@@ -21,6 +21,7 @@ import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/streaming_manager.dart';
 import 'package:chuk_chat/services/tour_key_registry.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/widgets/app_mode_switch.dart';
 import 'package:chuk_chat/widgets/brand_wordmark.dart';
 import 'package:chuk_chat/widgets/credit_display.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
@@ -48,6 +49,10 @@ class SidebarDesktop extends StatefulWidget {
   /// this row (see `RootWrapperDesktop`).
   final bool showSettingsGear;
 
+  /// Drawn at the foot of the panel, above the account line: the Agents
+  /// build's Chats | Sidekicks switch. Null draws nothing.
+  final Widget? footer;
+
   const SidebarDesktop({
     super.key,
     required this.onChatSelected,
@@ -61,6 +66,7 @@ class SidebarDesktop extends StatefulWidget {
     required this.showWorkspacesButton,
     this.onAddComputerTapped,
     this.showSettingsGear = true,
+    this.footer,
   });
 
   @override
@@ -152,9 +158,9 @@ class _SidebarDesktopState extends State<SidebarDesktop>
     } else {
       final lowerQuery = searchQuery.toLowerCase();
       filteredRecentChats = ChatStorageService.savedChats.where((chat) {
-        final titleMatches = deriveSidebarChatTitle(
-          chat,
-        ).toLowerCase().contains(lowerQuery);
+        final titleMatches = deriveSidebarChatTitle(chat)
+            .toLowerCase()
+            .contains(lowerQuery);
         if (titleMatches) return true;
         return (chat.messagesOrNull ?? const []).any(
           (message) => message.text.toLowerCase().contains(lowerQuery),
@@ -189,7 +195,8 @@ class _SidebarDesktopState extends State<SidebarDesktop>
     final double navBlockBottom =
         kSbNavBlockTop + navCards.length * kSbNavRowStep - kSbCardGap;
     const double topChromeHeight = kMenuButtonHeight;
-    const double bottomChromeHeight = 54.0;
+    final double bottomChromeHeight =
+        54.0 + (widget.footer == null ? 0 : AppModeSwitch.height + 6);
     const double topInset = kTopInitialSpacing;
     const double bottomInset = kSbFooterBottomInset;
 
@@ -202,9 +209,8 @@ class _SidebarDesktopState extends State<SidebarDesktop>
             // and the list already says where it stands through its group
             // headers.
             child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(scrollbars: false),
               child: CustomScrollView(
                 controller: scrollController,
                 slivers: <Widget>[
@@ -216,7 +222,7 @@ class _SidebarDesktopState extends State<SidebarDesktop>
                     child: SizedBox(height: navBlockBottom + 6),
                   ),
                   ..._buildDesktopSlivers(iconFg, accent),
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: SizedBox(height: bottomChromeHeight + bottomInset),
                   ),
                 ],
@@ -277,8 +283,20 @@ class _SidebarDesktopState extends State<SidebarDesktop>
               mainAxisSize: MainAxisSize.min,
               children: [
                 const UpdateBanner(),
+                if (widget.footer != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      kSbBlockInset,
+                      6,
+                      kSbBlockInset,
+                      0,
+                    ),
+                    child: widget.footer,
+                  ),
                 KeyedSubtree(
-                  key: TourKeyRegistry.instance.anchorFor(TourSlots.settingsEntry),
+                  key: TourKeyRegistry.instance.anchorFor(
+                    TourSlots.settingsEntry,
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
                       kSbBlockInset,

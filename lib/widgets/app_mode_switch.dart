@@ -9,9 +9,11 @@
 ///  * **Phone**: the middle of the top row. In Chats it replaces chuk's title
 ///    pill (`RootWrapperMobile.headerCenter`); in Agents it floats at the top
 ///    centre of the Agents pages.
-///  * **Desktop**: floating at the top centre of the window, on the line of
-///    the 40 px chrome buttons, pushed sideways only as far as it takes to
-///    clear them (`TopCentreSlot`, `widgets/top_centre_slot.dart`).
+///  * **Desktop**: at the foot of the open sidebar, above the account line
+///    (owner, 2026-11-29), in both halves. With the sidebar folded it floats
+///    at the top centre of the window, on the line of the 40 px chrome
+///    buttons, pushed sideways only as far as it takes to clear them
+///    (`TopCentreSlot`, `widgets/top_centre_slot.dart`).
 ///
 /// On a phone the switch has a third segment on the left, Home (owner,
 /// 2026-11-05): **Home | Chats | Agents**. Home is the dashboard; it is not
@@ -32,7 +34,12 @@ class AppModeSwitch extends StatelessWidget {
     this.home = false,
     this.onHome,
     this.large = false,
+    this.fill = false,
   });
+
+  /// Takes the whole width it is given at the normal [height]: the foot of
+  /// a desktop sidebar, above the account line.
+  final bool fill;
 
   /// The head of the phone's sidebar: the switch takes the whole width it
   /// is given and is [largeHeight] high, so a thumb hits a segment easily.
@@ -104,7 +111,7 @@ class AppModeSwitch extends StatelessWidget {
       explicitChildNodes: true,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: large
+          maxWidth: large || fill
               ? double.infinity
               : preferredWidth(context, withHome: withHome),
         ),

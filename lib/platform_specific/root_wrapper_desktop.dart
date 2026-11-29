@@ -60,12 +60,18 @@ class RootWrapperDesktop extends StatefulWidget {
   /// (and its icon in the folded rail). Null, as in chuk_chat, draws nothing.
   final VoidCallback? onAddComputer;
 
+  /// Drawn at the foot of the open sidebar, above the account line. The
+  /// Agents build hands in its Chats | Sidekicks switch here too; while the
+  /// sidebar is open, [headerCenter] then stays hidden.
+  final Widget? sidebarFooter;
+
   const RootWrapperDesktop({
     super.key,
     required this.config,
     this.headerCenter,
     this.selectedChatIdReader,
     this.onAddComputer,
+    this.sidebarFooter,
   });
 
   @override
@@ -633,7 +639,10 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop>
 
     // The header slot (the Chat | Agents switch) belongs to a new chat only.
     // An open chat gets chuk_chat's plain layout: no switch, no inset.
-    final Widget? headerCenter = _selectedChatId == null
+    // With the switch at the foot of the open sidebar, the top stays empty.
+    final Widget? headerCenter =
+        _selectedChatId == null &&
+            !(_isSidebarExpanded && widget.sidebarFooter != null)
         ? widget.headerCenter
         : null;
 
@@ -869,6 +878,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop>
                     onAddComputerTapped: widget.onAddComputer,
                     // The gear is drawn here, above the panel, so it can fly.
                     showSettingsGear: false,
+                    footer: widget.sidebarFooter,
                   ),
                 ),
               ),

@@ -46,6 +46,7 @@ import 'package:chuk_chat/utils/roster_time_label.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:chuk_chat/widgets/agents_desktop/desktop_controls.dart';
 import 'package:chuk_chat/widgets/agents_host_tag.dart';
+import 'package:chuk_chat/widgets/app_mode_switch.dart';
 import 'package:chuk_chat/widgets/brand_wordmark.dart';
 import 'package:chuk_chat/widgets/agent_name_dialog.dart';
 import 'package:chuk_chat/widgets/agents_wait_label.dart';
@@ -116,9 +117,14 @@ class AgentRosterView extends StatefulWidget {
     this.mainAgentSection = false,
     this.onOpenHome,
     this.homeSelected = false,
+    this.footer,
   });
 
   final AgentRosterSource source;
+
+  /// Drawn at the foot of the open pane, above the account line: the
+  /// Chats | Sidekicks switch. The rail does not draw it.
+  final Widget? footer;
 
   /// Opens Home (the dashboard, docs/DASHBOARD.md). Non-null draws a "Home"
   /// row at the top of the list, above the main agent, and a Home slot at
@@ -751,9 +757,13 @@ class _AgentRosterViewState extends State<AgentRosterView> {
                   ..._buildGroups(context, iconFg),
                   SliverToBoxAdapter(
                     child: SizedBox(
-                      height: widget.onOpenSettings == null
-                          ? _kBottomInset
-                          : _kBottomChromeHeight + _kBottomInset,
+                      height:
+                          (widget.onOpenSettings == null
+                              ? _kBottomInset
+                              : _kBottomChromeHeight + _kBottomInset) +
+                          (widget.footer == null
+                              ? 0
+                              : AppModeSwitch.height + 6),
                     ),
                   ),
                 ],
@@ -803,7 +813,7 @@ class _AgentRosterViewState extends State<AgentRosterView> {
           ),
           if (hasMenuButton) _menuButton(context, folded: false),
 
-          if (widget.onOpenSettings != null)
+          if (widget.onOpenSettings != null || widget.footer != null)
             Positioned(
               bottom: 0,
               left: 0,
@@ -811,36 +821,48 @@ class _AgentRosterViewState extends State<AgentRosterView> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const UpdateBanner(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      kSbBlockInset,
-                      6,
-                      kSbBlockInset,
-                      _kBottomInset,
+                  if (widget.onOpenSettings != null) const UpdateBanner(),
+                  if (widget.footer != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        kSbBlockInset,
+                        6,
+                        kSbBlockInset,
+                        widget.onOpenSettings == null ? _kBottomInset : 0,
+                      ),
+                      child: widget.footer,
                     ),
-                    child: SbAccountLine(
-                      name: widget.accountLabel ?? sidebarDisplayName(_profile),
-                      onTap: widget.onOpenSettings,
-                      onSettings: widget.onOpenSettings,
-                      balance: _hosted
-                          ? BalanceBadge(
-                              textStyle: TextStyle(
-                                color: theme.accentForegroundOn(
-                                  theme.m3.surfaceContainer,
+                  if (widget.onOpenSettings != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        kSbBlockInset,
+                        6,
+                        kSbBlockInset,
+                        _kBottomInset,
+                      ),
+                      child: SbAccountLine(
+                        name:
+                            widget.accountLabel ?? sidebarDisplayName(_profile),
+                        onTap: widget.onOpenSettings,
+                        onSettings: widget.onOpenSettings,
+                        balance: _hosted
+                            ? BalanceBadge(
+                                textStyle: TextStyle(
+                                  color: theme.accentForegroundOn(
+                                    theme.m3.surfaceContainer,
+                                  ),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              placeholderStyle: TextStyle(
-                                color: theme.m3.onSurfaceVariant,
-                                fontSize: 13,
-                              ),
-                              padding: EdgeInsets.zero,
-                            )
-                          : null,
+                                placeholderStyle: TextStyle(
+                                  color: theme.m3.onSurfaceVariant,
+                                  fontSize: 13,
+                                ),
+                                padding: EdgeInsets.zero,
+                              )
+                            : null,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

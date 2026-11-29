@@ -510,28 +510,34 @@ class _MessengerShellState extends State<MessengerShell>
   /// On a phone it is Home | Chats | Agents (owner, 2026-11-05): Home is a
   /// segment of its own, not a page the swipe passes through. Agents then
   /// means the conversations, so picking it leaves Home.
-  Widget _buildModeSwitch({bool large = false}) => AppModeSwitch(
-    large: large,
-    mode: _shownMode,
-    home: _isPhone && _agentsHomeShown.value,
-    onHome: _isPhone
-        ? () {
-            // Home has no list to show: the sidebar closes.
-            _phoneSidebarOpen.value = false;
-            _showAgentsHome();
-            unawaited(_appMode.select(AppMode.agents));
-          }
-        : null,
-    onChanged: (AppMode mode) {
-      if (_isPhone && mode == AppMode.agents) _leaveAgentsHome();
-      unawaited(_appMode.select(mode));
-    },
-  );
+  Widget _buildModeSwitch({bool large = false, bool fill = false}) =>
+      AppModeSwitch(
+        large: large,
+        fill: fill,
+        mode: _shownMode,
+        home: _isPhone && _agentsHomeShown.value,
+        onHome: _isPhone
+            ? () {
+                // Home has no list to show: the sidebar closes.
+                _phoneSidebarOpen.value = false;
+                _showAgentsHome();
+                unawaited(_appMode.select(AppMode.agents));
+              }
+            : null,
+        onChanged: (AppMode mode) {
+          if (_isPhone && mode == AppMode.agents) _leaveAgentsHome();
+          unawaited(_appMode.select(mode));
+        },
+      );
 
   /// The switch for the Agents half's own layouts, or null without a Chats
   /// half.
   @override
   Widget? _agentsModeSwitch() => _chatModeAvailable ? _buildModeSwitch() : null;
+
+  @override
+  Widget? _agentsSidebarModeSwitch() =>
+      _chatModeAvailable ? _buildModeSwitch(fill: true) : null;
 
   /// "Add your computer": the install page, and the Agents half once the
   /// computer is linked.
@@ -651,6 +657,8 @@ class _MessengerShellState extends State<MessengerShell>
     return RootWrapperDesktop(
       config: config,
       headerCenter: modeSwitch,
+      // The switch's home on the desktop: the foot of the open sidebar.
+      sidebarFooter: _buildModeSwitch(fill: true),
       selectedChatIdReader: _readChatModeChatId,
       onAddComputer: addComputer,
     );

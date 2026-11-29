@@ -43,6 +43,10 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
   /// The Chats | Agents switch, or null when there is no Chats half.
   Widget? _agentsModeSwitch();
 
+  /// The switch for the foot of the open roster, or null without a Chats
+  /// half.
+  Widget? _agentsSidebarModeSwitch();
+
   /// Home (the dashboard), for the centre pane.
   Widget _buildHome(BuildContext context);
 
@@ -446,6 +450,8 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
       // Home is the first place in the list, above the main agent.
       onOpenHome: _showAgentsHome,
       homeSelected: home,
+      // The open roster carries the switch at its foot (owner, 2026-11-29).
+      footer: rail ? null : _agentsSidebarModeSwitch(),
     );
 
     // The Chats | Agents switch: at the top centre of the window, on the line
@@ -454,7 +460,8 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
     // room's two). The header's fade is under it, so the transcript never
     // runs into it. When the centre pane cannot hold all three, the switch
     // takes a line of its own and the centre pane starts under it.
-    final Widget? modeSwitch = _agentsModeSwitch();
+    // The open roster holds it at its foot; only the rail leaves it here.
+    final Widget? modeSwitch = rail ? _agentsModeSwitch() : null;
     double centreTop = 0;
     Widget? switchSlot;
     if (modeSwitch != null) {

@@ -794,8 +794,34 @@ void main() {
     for (final Size size in <Size>[
       const Size(1200, 800),
       const Size(800, 700),
-      const Size(640, 700),
     ]) {
+      testWidgets('${size.width.toInt()} px: the switch sits at the foot of '
+          'the open roster, above the account line', (tester) async {
+        await pumpShell(tester, size: size);
+        expect(shownMode(tester), AppMode.agents);
+        expect(tester.widget<AppModeSwitch>(onStageSwitch()).onHome, isNull);
+        expect(tester.widget<AppModeSwitch>(onStageSwitch()).fill, isTrue);
+        expect(
+          find.descendant(
+            of: find.byType(AgentRosterView),
+            matching: onStageSwitch(),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('desk-mode-switch')),
+          findsNothing,
+          reason: 'no second switch at the top',
+        );
+        final Rect sw = tester.getRect(onStageSwitch());
+        final Rect roster = tester.getRect(find.byType(AgentRosterView));
+        expect(sw.left, greaterThanOrEqualTo(roster.left));
+        expect(sw.right, lessThanOrEqualTo(roster.right));
+        expect(sw.center.dy, greaterThan(roster.center.dy));
+      }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+    }
+
+    for (final Size size in <Size>[const Size(640, 700)]) {
       testWidgets('${size.width.toInt()} px: the switch floats top centre and '
           'clears the thread\'s buttons', (tester) async {
         await pumpShell(tester, size: size);
@@ -850,11 +876,6 @@ void main() {
       expect(homeRect.left, greaterThanOrEqualTo(roster.right));
       expect(find.byType(AgentsThreadView), findsNothing, reason: 'off stage');
       expect(threadView, findsOneWidget);
-      // Home sits under the switch's row.
-      expect(
-        tester.getRect(home).top,
-        greaterThan(tester.getRect(onStageSwitch()).bottom),
-      );
       final SbChatTile homeRow = tester.widget<SbChatTile>(rosterHome);
       expect(homeRow.selected, isTrue);
 
