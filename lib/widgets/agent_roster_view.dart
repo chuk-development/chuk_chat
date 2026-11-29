@@ -118,6 +118,7 @@ class AgentRosterView extends StatefulWidget {
     this.onOpenHome,
     this.homeSelected = false,
     this.footer,
+    this.onOpenChats,
   });
 
   final AgentRosterSource source;
@@ -125,6 +126,10 @@ class AgentRosterView extends StatefulWidget {
   /// Drawn at the foot of the open pane, above the account line: the
   /// Chats | Sidekicks switch. The rail does not draw it.
   final Widget? footer;
+
+  /// The rail's stand-in for [footer]: one icon that brings the Chats half
+  /// to the front. Null draws none.
+  final VoidCallback? onOpenChats;
 
   /// Opens Home (the dashboard, docs/DASHBOARD.md). Non-null draws a "Home"
   /// row at the top of the list, above the main agent, and a Home slot at
@@ -1351,6 +1356,19 @@ class _AgentRosterViewState extends State<AgentRosterView> {
                         selected: widget.homeSelected,
                         onTap: widget.onOpenHome,
                         child: const SbNavIcon(icon: Icons.home_rounded),
+                      ),
+                    ),
+                  if (widget.onOpenChats != null)
+                    slot(
+                      SbRailSlot(
+                        key: const ValueKey<String>('rail-chats'),
+                        tooltip:
+                            AppLocalizations.of(context)?.agentsModeChats ??
+                            'Chats',
+                        onTap: widget.onOpenChats,
+                        child: const SbNavIcon(
+                          icon: Icons.chat_bubble_outline_rounded,
+                        ),
                       ),
                     ),
                   for (final AgentsAgent agent in agents)

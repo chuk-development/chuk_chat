@@ -773,18 +773,6 @@ void main() {
   });
 
   group('desktop', () {
-    /// The rect of the switch's painted strip, not its 48 px box.
-    Rect strip(WidgetTester tester) {
-      final Rect box = tester.getRect(onStageSwitch());
-      final double inset = (AppModeSwitch.boxHeight - AppModeSwitch.height) / 2;
-      return Rect.fromLTRB(
-        box.left,
-        box.top + inset,
-        box.right,
-        box.bottom - inset,
-      );
-    }
-
     final Finder agentTile = find.byWidgetPredicate(
       (Widget w) =>
           w.key is ValueKey<String> &&
@@ -821,38 +809,17 @@ void main() {
       }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
     }
 
-    for (final Size size in <Size>[const Size(640, 700)]) {
-      testWidgets('${size.width.toInt()} px: the switch floats top centre and '
-          'clears the thread\'s buttons', (tester) async {
-        await pumpShell(tester, size: size);
-        expect(shownMode(tester), AppMode.agents);
-        // Two segments on the desktop: Chats | Agents, no Home.
-        expect(tester.widget<AppModeSwitch>(onStageSwitch()).onHome, isNull);
-        expect(
-          find.descendant(of: onStageSwitch(), matching: find.text('Home')),
-          findsNothing,
-        );
-
-        final Rect sw = strip(tester);
-        expect(sw.center.dy, closeTo(16 + 20, 1));
-        expect(
-          sw.center.dy,
-          AgentsThreadHeader.rowTop + AgentsThreadHeader.chipBox / 2,
-        );
-        final Finder buttons = find.descendant(
-          of: find.byType(AgentsThreadHeader),
-          matching: find.byType(Tooltip),
-        );
-        expect(buttons, findsWidgets);
-        for (final Element e in buttons.evaluate()) {
-          final Rect r = tester.getRect(find.byWidget(e.widget));
-          expect(r.overlaps(sw), isFalse, reason: 'overlaps $r');
-        }
-        final Rect roster = tester.getRect(find.byType(AgentRosterView));
-        expect(sw.left, greaterThanOrEqualTo(roster.right));
-        expect(sw.right, lessThanOrEqualTo(size.width));
-      }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
-    }
+    testWidgets('640 px: the roster folds to its rail; no switch anywhere, '
+        'one Chats icon in the rail brings Chats to the front', (tester) async {
+      await pumpShell(tester, size: const Size(640, 700));
+      expect(shownMode(tester), AppMode.agents);
+      expect(onStageSwitch(), findsNothing);
+      final Finder chats = find.byKey(const ValueKey<String>('rail-chats'));
+      expect(chats, findsOneWidget);
+      await tester.tap(chats);
+      await tester.pumpAndSettle();
+      expect(shownMode(tester), AppMode.chats);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
     testWidgets('the roster\'s "Home" row sits above the main agent; Home '
         'takes the centre pane and a pick leaves it', (tester) async {
@@ -903,17 +870,25 @@ void main() {
       expect(controllerBuilds, 1);
     }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
-    testWidgets('the details pane on a narrow window gives the switch a line '
-        'of its own', (tester) async {
+    testWidgets('the details pane never brings a switch to the top', (
+      tester,
+    ) async {
       await pumpShell(tester, size: const Size(800, 700));
       await tester.tap(
         find.byKey(const ValueKey<String>('thread-header-panel')),
       );
       await tester.pumpAndSettle();
-
-      final Rect sw = strip(tester);
+      expect(
+        find.byKey(const ValueKey<String>('desk-mode-switch')),
+        findsNothing,
+      );
       final Rect header = tester.getRect(find.byType(AgentsThreadHeader));
-      expect(header.top, greaterThanOrEqualTo(sw.bottom));
+      for (final Element e in onStageSwitch().evaluate()) {
+        expect(
+          tester.getRect(find.byWidget(e.widget)).top,
+          greaterThan(header.bottom),
+        );
+      }
     }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
   });
 

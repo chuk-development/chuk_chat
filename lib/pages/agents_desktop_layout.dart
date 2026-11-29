@@ -40,12 +40,12 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
 
   void _openSettings();
 
-  /// The Chats | Agents switch, or null when there is no Chats half.
-  Widget? _agentsModeSwitch();
-
   /// The switch for the foot of the open roster, or null without a Chats
   /// half.
   Widget? _agentsSidebarModeSwitch();
+
+  /// Brings the Chats half to the front.
+  void _agentsOpenChats();
 
   /// Home (the dashboard), for the centre pane.
   Widget _buildHome(BuildContext context);
@@ -450,49 +450,12 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
       // Home is the first place in the list, above the main agent.
       onOpenHome: _showAgentsHome,
       homeSelected: home,
-      // The open roster carries the switch at its foot (owner, 2026-11-29).
-      footer: rail ? null : _agentsSidebarModeSwitch(),
+      // The roster carries the switch at its foot (owner, 2026-11-29), and
+      // only there: nothing at the top of the window.
+      footer: _agentsSidebarModeSwitch(),
+      // The rail has no room for it: one icon back to Chats instead.
+      onOpenChats: _agentsSidebarModeSwitch() == null ? null : _agentsOpenChats,
     );
-
-    // The Chats | Agents switch: at the top centre of the window, on the line
-    // of the thread header's row, kept clear of the roster, of the agent
-    // pill at the left of the header and of its chips at the right (or a
-    // room's two). The header's fade is under it, so the transcript never
-    // runs into it. When the centre pane cannot hold all three, the switch
-    // takes a line of its own and the centre pane starts under it.
-    // The open roster holds it at its foot; only the rail leaves it here.
-    final Widget? modeSwitch = rail ? _agentsModeSwitch() : null;
-    double centreTop = 0;
-    Widget? switchSlot;
-    if (modeSwitch != null) {
-      // Home has no header row of its own: nothing to clear but the edges.
-      final double chips = home
-          ? AgentsThreadHeader.edge
-          : room != null
-          ? AgentsThreadHeader.edge + 2 * AgentsThreadHeader.chipBox
-          : AgentsThreadHeader.trailingExtent(panelMode: agent != null);
-      final double leading = home || room != null || agent == null
-          ? AgentsThreadHeader.edge
-          : AgentsThreadHeader.edge + AgentsThreadHeader.leadingMaxWidth;
-      final double left = rosterW + leading + 8;
-      final double paneRight = (showRight ? rightW : 0) + 12;
-      final double besideButtons = (showRight ? rightW : 0) + chips + 8;
-      final bool inline =
-          width - left - besideButtons >= AppModeSwitch.preferredWidth(context);
-      if (!inline) centreTop = AgentsThreadHeader.rowBottom;
-      switchSlot = Positioned(
-        key: const ValueKey<String>('desk-mode-switch'),
-        top: AgentsThreadHeader.rowTop,
-        left: 0,
-        right: 0,
-        height: AppModeSwitch.boxHeight,
-        child: TopCentreSlot(
-          left: inline ? left : rosterW + 12,
-          right: inline ? besideButtons : paneRight,
-          child: modeSwitch,
-        ),
-      );
-    }
 
     final Widget centre = Stack(
       children: <Widget>[
@@ -528,13 +491,12 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
             key: const ValueKey<String>('desk-home'),
             child: ColoredBox(
               color: theme.scaffoldBackgroundColor,
-              // Home starts under the switch's row, as the thread's first
-              // message starts under its header.
+              // Home starts under the header row, as the thread's first
+              // message does.
               child: MediaQuery(
                 data: MediaQuery.of(context).copyWith(
-                  padding: MediaQuery.paddingOf(context).copyWith(
-                    top: centreTop == 0 ? AgentsThreadHeader.rowBottom : 0,
-                  ),
+                  padding: MediaQuery.paddingOf(context)
+                      .copyWith(top: AgentsThreadHeader.rowBottom),
                 ),
                 child: _buildHome(context),
               ),
@@ -558,12 +520,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             SizedBox(width: rosterW, child: roster),
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(top: centreTop),
-                child: centre,
-              ),
-            ),
+            Expanded(child: centre),
             if (right != null)
               // chuk's artifact panel slot: the page colour, a left border.
               Container(
@@ -601,7 +558,6 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
               },
             ),
           ),
-        ?switchSlot,
       ],
     );
 

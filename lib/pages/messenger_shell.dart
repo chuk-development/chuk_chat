@@ -134,7 +134,6 @@ import 'package:chuk_chat/services/share/share_intent_service.dart';
 import 'package:chuk_chat/services/share/share_target_icon.dart';
 import 'package:chuk_chat/services/agents/main_agent_launcher.dart';
 import 'package:chuk_chat/widgets/chat_documents_panel.dart';
-import 'package:chuk_chat/widgets/top_centre_slot.dart';
 import 'package:chuk_chat/platform_specific/mobile/mobile_chat_chrome.dart'
     show ChromeChip;
 import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
@@ -532,8 +531,10 @@ class _MessengerShellState extends State<MessengerShell>
 
   /// The switch for the Agents half's own layouts, or null without a Chats
   /// half.
-  @override
   Widget? _agentsModeSwitch() => _chatModeAvailable ? _buildModeSwitch() : null;
+
+  @override
+  void _agentsOpenChats() => unawaited(_appMode.select(AppMode.chats));
 
   @override
   Widget? _agentsSidebarModeSwitch() =>
@@ -656,8 +657,8 @@ class _MessengerShellState extends State<MessengerShell>
     }
     return RootWrapperDesktop(
       config: config,
-      headerCenter: modeSwitch,
-      // The switch's home on the desktop: the foot of the open sidebar.
+      // The switch's one place on the desktop: the foot of the sidebar.
+      // Nothing at the top of the window.
       sidebarFooter: _buildModeSwitch(fill: true),
       selectedChatIdReader: _readChatModeChatId,
       onAddComputer: addComputer,

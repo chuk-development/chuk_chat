@@ -9,11 +9,10 @@
 ///  * **Phone**: the middle of the top row. In Chats it replaces chuk's title
 ///    pill (`RootWrapperMobile.headerCenter`); in Agents it floats at the top
 ///    centre of the Agents pages.
-///  * **Desktop**: at the foot of the open sidebar, above the account line
-///    (owner, 2026-11-29), in both halves. With the sidebar folded it floats
-///    at the top centre of the window, on the line of the 40 px chrome
-///    buttons, pushed sideways only as far as it takes to clear them
-///    (`TopCentreSlot`, `widgets/top_centre_slot.dart`).
+///  * **Desktop**: only at the foot of the sidebar, above the account line
+///    (owner, 2026-11-29), in both halves. Never at the top of the window.
+///    The Sidekicks roster's rail has no room for it and shows one Chats
+///    icon instead; a folded Chats sidebar opens with the menu button.
 ///
 /// On a phone the switch has a third segment on the left, Home (owner,
 /// 2026-11-05): **Home | Chats | Agents**. Home is the dashboard; it is not
