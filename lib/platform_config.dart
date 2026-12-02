@@ -88,9 +88,11 @@ const bool kFeatureMcp = bool.fromEnvironment(
 /// Artifact hosting: the `create_artifact` / `update_artifact` tools publish a
 /// self-contained HTML page to the artifacts host and return a public,
 /// unguessable URL. Backed by the artifacts service (see ARTIFACTS_BASE_URL).
+/// Off by default: `artifacts.chuk.chat` is not deployed (no DNS record on
+/// 2026-12-02), so the tools would only fail. Turn on once it is live.
 const bool kFeatureArtifactHosting = bool.fromEnvironment(
   'FEATURE_ARTIFACT_HOSTING',
-  defaultValue: true,
+  defaultValue: false,
 );
 
 /// Desktop system tray integration (Linux, Windows, macOS).

@@ -36,9 +36,19 @@ flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flat
 ### Install Required Runtimes
 
 ```bash
-flatpak install flathub org.freedesktop.Platform//23.08
-flatpak install flathub org.freedesktop.Sdk//23.08
+flatpak install flathub org.gnome.Platform//50
+flatpak install flathub org.gnome.Sdk//50
 ```
+
+The manifest uses the GNOME runtime (since 2026-12) because it ships
+WebKitGTK 4.1. The inline HTML artifact view links it
+(`webview_all_linux`), so the app costs no extra megabytes for a browser
+engine. The old `org.freedesktop.Platform` 23.08 runtime is end of life.
+Not yet tested with a real Flatpak build: if `flutter build linux` stops at
+`pkg_check_modules(... webkit2gtk-4.1)`, the GNOME SDK branch lacks
+WebKitGTK 4.1; then pick the branch that has it.
+WebKitGTK cannot start its own bubblewrap sandbox inside Flatpak; it uses
+the Flatpak sandbox (`flatpak-spawn --sandbox`), like GNOME Web does.
 
 ## Building
 
@@ -262,7 +272,7 @@ For GitHub Actions or other CI systems:
     sudo apt-get update
     sudo apt-get install -y flatpak flatpak-builder
     flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-    flatpak install -y flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
+    flatpak install -y flathub org.gnome.Platform//50 org.gnome.Sdk//50
 
 - name: Build Flatpak
   run: ./build_flatpak.sh --bundle

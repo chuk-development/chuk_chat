@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 #
+# RETIRED (2026-12): Linux renders HTML artifacts inline with the system
+# WebKitGTK 4.1 (webview_all_linux). Do not build or release the -full
+# variant; see docs/LINUX_BUILDS.md, "The -full CEF variant is retired".
+#
 # Applied by the `build-linux-x64-full` / `build-linux-arm64-full` CI
 # jobs before `flutter pub get`. Transforms the default slim codebase
 # into a "full" Linux build by:

@@ -65,7 +65,9 @@ stops hosting it.
 
 ## Client wiring (this repo)
 
-Feature flag `kFeatureArtifactHosting` (`FEATURE_ARTIFACT_HOSTING`, default on)
+Feature flag `kFeatureArtifactHosting` (`FEATURE_ARTIFACT_HOSTING`, default **off**
+since 2026-12-02: `artifacts.chuk.chat` has no DNS record, the service is not
+deployed; pass `--dart-define=FEATURE_ARTIFACT_HOSTING=true` once it is live)
 gates two builtin tools registered like any other:
 
 | Edit point | File |

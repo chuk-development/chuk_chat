@@ -6,6 +6,11 @@
 // "allow-same-origin", so scripts cannot read our cookies, local
 // storage, or fetch from our origin. The iframe also cannot navigate
 // the top frame or auto-open popups.
+//
+// The iframe holds the same secure wrapper as the native views
+// (artifact_wrapper.dart): a CSP with `connect-src 'none'` and the artifact
+// in a second sandboxed iframe. The shipped libraries (three.js, Chart.js,
+// D3) load from this web app's own assets, not from a CDN.
 
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
@@ -15,6 +20,8 @@ import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
 import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/services/artifacts/artifact_libs.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_wrapper.dart';
 
 /// Matches the native predicate so the test surface is shared.
 bool shouldLoadInWebView(Uri? uri) {
@@ -89,14 +96,27 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
     }
   }
 
+  /// Absolute URL of the shipped library folder in this web app's assets.
+  static String _libBase() {
+    final String probe = ui_web.assetManager.getAssetUrl(
+      '$kArtifactLibAssetDir/x',
+    );
+    final String folder = probe.substring(0, probe.length - 1);
+    return Uri.base.resolve(folder).toString();
+  }
+
   web.HTMLIFrameElement _buildIframe(String html) {
+    final String wrapper = buildArtifactWrapper(
+      artifactHtml: html,
+      libBase: _libBase(),
+    );
     final iframe = web.HTMLIFrameElement()
       ..style.border = '0'
       ..style.width = '100%'
       ..style.height = '100%'
       ..setAttribute('sandbox', 'allow-scripts')
       ..setAttribute('referrerpolicy', 'no-referrer')
-      ..srcdoc = html.toJS;
+      ..srcdoc = wrapper.toJS;
     return iframe;
   }
 

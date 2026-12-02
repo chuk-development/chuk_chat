@@ -241,7 +241,7 @@ Description: Privacy-focused AI chat with end-to-end encryption
  $DISPLAY_NAME is a cross-platform chat application that uses
  open-weight AI models with AES-256-GCM end-to-end encryption.
  Your messages are encrypted on your device before leaving it.
-Depends: libgtk-3-0, libblkid1, liblzma5
+Depends: libgtk-3-0, libwebkit2gtk-4.1-0, libblkid1, liblzma5
 EOF
 
     # Post-install script
@@ -300,7 +300,7 @@ License:        BSL-1.1
 URL:            https://chuk.chat
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      $rpm_arch
-Requires:       gtk3, libblkid, xz-libs
+Requires:       gtk3, webkit2gtk4.1, libblkid, xz-libs
 
 %description
 $DISPLAY_NAME is a cross-platform chat application that uses

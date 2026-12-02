@@ -1,4 +1,5 @@
 import 'package:chuk_chat/models/skill.dart';
+import 'package:chuk_chat/services/artifacts/artifact_libs.dart';
 import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
 import 'package:chuk_chat/services/mcp/mcp_on_demand.dart';
 import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
@@ -978,6 +979,8 @@ Use artifact_manager for substantial outputs such as:
 - SVG content (type: svg)
 - Technical / engineering drawings (type: technical_drawing)
 - Excalidraw sketches / flowcharts / architecture diagrams (type: excalidraw)
+
+${artifactLibraryPrompt()}
 
 For Typst documents (math, tables, reports) use the dedicated `typst_compile` tool, NOT artifact_manager.
 

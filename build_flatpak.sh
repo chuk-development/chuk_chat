@@ -16,10 +16,10 @@ if ! command -v flatpak-builder &> /dev/null; then
     exit 1
 fi
 
-# Check if Freedesktop runtime is installed
-if ! flatpak list --runtime | grep -q "org.freedesktop.Platform.*23.08"; then
-    echo -e "${YELLOW}Installing Freedesktop runtime 23.08...${NC}"
-    flatpak install -y flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
+# Check if the GNOME runtime is installed (ships WebKitGTK 4.1)
+if ! flatpak list --runtime | grep -q "org.gnome.Platform.*50"; then
+    echo -e "${YELLOW}Installing GNOME runtime 50...${NC}"
+    flatpak install -y flathub org.gnome.Platform//50 org.gnome.Sdk//50
 fi
 
 # Load environment variables if .env exists

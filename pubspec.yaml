@@ -111,13 +111,18 @@ dependencies:
   sqflite_common_ffi: ^2.4.2  # SQLite on desktop (Linux/Windows/macOS)
   path: ^1.9.1
   sqlite3_flutter_libs: ^0.6.0+eol
-  # System-WebView renderer for HTML artifacts on
-  # Android/iOS/macOS/Windows/Web. Linux has no stable federation for
-  # this plugin, so the desktop Linux build falls back to a source view.
-  # A separate "-full" Linux artifact built via CI injects `webview_cef`
-  # (CEF/Chromium) for real HTML rendering. See .github/workflows and
-  # ci/linux_full/ for the swap-in files.
+  # System-WebView renderer for HTML artifacts on Android/iOS/macOS/Windows.
+  # Linux uses webview_all_linux below. The old "-full" Linux variant
+  # (ci/linux_full/, webview_cef) is retired.
   flutter_inappwebview: ^6.1.5
+  # Linux inline view for HTML artifacts: the system WebKitGTK 4.1 in a
+  # GtkOverlay (lib/widgets/artifact_html/linux_inline_webview.dart). Only the
+  # Linux implementation of webview_all, on purpose: the app-facing package
+  # would also pull in its own Android/iOS/Windows plugins next to
+  # flutter_inappwebview and webview_flutter. Links libwebkit2gtk-4.1, so the
+  # .deb/.rpm depend on it and the build needs libwebkit2gtk-4.1-dev.
+  webview_all_linux: ^1.5.2
+  webview_platform_interface: ^1.5.2
   # Native cross-platform Excalidraw-compatible drawing widget. Replaces
   # the old WebView-based renderer — works on every Flutter platform
   # without bundling Chromium or shipping the official Excalidraw bundle.
@@ -238,6 +243,10 @@ flutter:
     - assets/novnc/vendor/pako/lib/utils/
     - assets/novnc/vendor/pako/lib/zlib/
     - assets/icons/chuk_chat_tray_brand.png
+    # Pinned three.js / Chart.js / D3 for HTML artifacts, served to the
+    # artifact page by lib/widgets/artifact_html/artifact_local_server.dart
+    # (native) or from the web app's assets. Licenses in LICENSES.txt.
+    - assets/artifact_libs/
     - assets/mcp_icons/
     # Lab logos in front of each model in the model menu. The same SVGs as the
     # website (chuk.chat static/logos/models/), drawn as one-colour silhouettes.

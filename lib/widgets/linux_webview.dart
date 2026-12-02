@@ -1,55 +1,86 @@
 // lib/widgets/linux_webview.dart
 //
-// DEFAULT (slim) implementation of the Linux WebView shim.
+// Browser fallback for HTML artifacts, used when no inline WebView is
+// available (Linux without WebKitGTK 4.1, or an inline view that failed).
 //
-// Linux desktop has no stable Flutter WebView backend that can be bundled
-// without a ~120 MB Chromium runtime, so the slim chuk_chat build does not
-// render HTML inline. Instead of a dead-end "unavailable" card, it renders the
-// HTML at full fidelity in the user's own default browser: the content is
-// written to a temp file and opened via url_launcher. No bundled engine, full
-// JS + CSS. The `-full` Linux build still swaps in a webview_cef-backed view
-// (via `ci/linux_full/apply.sh`) for true inline rendering.
+// A button opens the artifact in the user's default browser. The page comes
+// from the app's token-protected loopback server (ArtifactLocalServer), in
+// the same secure wrapper as the inline views: CSP with
+// `connect-src 'none'`, the artifact in a sandboxed iframe, the shipped
+// libraries from the same server. No `file://` temp file. The page expires
+// after ArtifactLocalServer.browserPageLifetime.
 //
-// The public API — `LinuxWebView.html` — matches
-// `ci/linux_full/lib/widgets/linux_webview.dart` so the call site in
-// `html_artifact_view_io.dart` never changes across variants.
+// The public API — `LinuxWebView.html` — is kept so the old `-full` CEF
+// variant (`ci/linux_full/`, retired) still matches the call site.
 
-import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:chuk_chat/widgets/app_notification.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_local_server.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 
 class LinuxWebView extends StatelessWidget {
   const LinuxWebView._html({
     required this.htmlContent,
     required this.captureKey,
+    required this.reason,
   });
 
   final String htmlContent;
   final GlobalKey? captureKey;
 
-  /// Renders user-provided HTML. Slim build: opens it in the system browser.
-  static Widget html({required String html, GlobalKey? captureKey}) =>
-      LinuxWebView._html(htmlContent: html, captureKey: captureKey);
+  /// One line that says why there is no inline view.
+  final String reason;
+
+  /// Shows an "Open in browser" button for user-provided HTML.
+  static Widget html({
+    required String html,
+    GlobalKey? captureKey,
+    String? reason,
+  }) => LinuxWebView._html(
+    htmlContent: html,
+    captureKey: captureKey,
+    reason:
+        reason ??
+        'No embedded web view is available on this system '
+            '(it needs WebKitGTK 4.1). Your default browser shows the page '
+            'offline, in the same sandbox.',
+  );
 
   Future<void> _openInBrowser(BuildContext context) async {
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
+      context,
+    );
     try {
-      final dir = await Directory.systemTemp.createTemp('chuk_html_');
-      final file = File('${dir.path}/artifact.html');
-      await file.writeAsString(htmlContent);
-      final launched = await launchUrl(
-        Uri.file(file.path),
+      final ArtifactLocalServer server = await ArtifactLocalServer.shared();
+      final Uri url = server.register(
+        htmlContent,
+        lifetime: ArtifactLocalServer.browserPageLifetime,
+      );
+      final bool launched = await launchUrl(
+        url,
         mode: LaunchMode.externalApplication,
       );
-      if (!launched && context.mounted) {
-        AppNotifications.show(context, 'Could not open the system browser.');
+      if (!launched) {
+        server.unregister(url);
+        if (messenger != null) {
+          AppNotifications.showOn(
+            messenger,
+            'Could not open the system browser.',
+            kind: AppNotificationKind.error,
+          );
+        }
       }
     } catch (e) {
-      if (context.mounted) {
-        AppNotifications.show(context, 'Open failed: $e');
+      if (messenger != null) {
+        AppNotifications.showOn(
+          messenger,
+          'Open failed: ${e.runtimeType}',
+          kind: AppNotificationKind.error,
+        );
       }
     }
   }
@@ -70,16 +101,14 @@ class LinuxWebView extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'The slim Linux build has no embedded WebView. Your default '
-              'browser renders it with full JS + CSS. Install the -full Linux '
-              'build to render inline instead.',
+            Text(
+              reason,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: () => _openInBrowser(context),
+              onPressed: () => unawaited(_openInBrowser(context)),
               icon: const AppIcon(Icons.open_in_browser, size: 18),
               label: const Text('Open in browser'),
             ),

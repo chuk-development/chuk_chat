@@ -22,12 +22,12 @@ on:
         default: true
         type: boolean
       build_linux_x64_full:
-        description: 'Build Linux x86_64 -full (webview_cef / CEF bundled, ~120 MB)'
+        description: 'RETIRED (docs/LINUX_BUILDS.md): Linux x86_64 -full (webview_cef / CEF bundled)'
         required: false
         default: false
         type: boolean
       build_linux_arm64_full:
-        description: 'Build Linux ARM64 -full (webview_cef / CEF bundled, ~120 MB)'
+        description: 'RETIRED (docs/LINUX_BUILDS.md): Linux ARM64 -full (webview_cef / CEF bundled)'
         required: false
         default: false
         type: boolean
@@ -417,7 +417,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
@@ -541,7 +541,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev libstdc++-14-dev libsecret-1-dev \
+            libgtk-3-dev liblzma-dev libstdc++-14-dev libsecret-1-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
@@ -696,7 +696,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
@@ -822,7 +822,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev libstdc++-14-dev libsecret-1-dev \
+            libgtk-3-dev liblzma-dev libstdc++-14-dev libsecret-1-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \

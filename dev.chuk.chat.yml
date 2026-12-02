@@ -1,7 +1,9 @@
 app-id: dev.chuk.chat
-runtime: org.freedesktop.Platform
-runtime-version: '23.08'
-sdk: org.freedesktop.Sdk
+# GNOME runtime, not freedesktop: it ships WebKitGTK 4.1, which the inline
+# HTML artifact view links (webview_all_linux). freedesktop 23.08 is end of life.
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
 command: chuk_chat
 
 finish-args:

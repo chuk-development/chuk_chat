@@ -15,6 +15,41 @@ chuk_chat supports multiple Linux distribution formats:
 
 All formats can be built using Fastlane for a consistent development experience.
 
+### HTML artifacts: WebKitGTK 4.1 (since 2026-12)
+
+The app shows HTML artifacts (three.js, Chart.js, D3) inline with the system
+WebKitGTK 4.1 (package `webview_all_linux`,
+`lib/widgets/artifact_html/linux_inline_webview.dart`). The plugin links
+`libwebkit2gtk-4.1.so.0`, so:
+
+- **Build:** install `libwebkit2gtk-4.1-dev` (Fedora: `webkit2gtk4.1-devel`,
+  Arch: `webkit2gtk-4.1`). Without it CMake stops at
+  `pkg_check_modules(WEBKIT ... webkit2gtk-4.1)`.
+- **`.deb` / `.rpm`:** depend on `libwebkit2gtk-4.1-0` / `webkit2gtk4.1`
+  (`scripts/linux_repo/make_deb.sh`, `make_rpm.sh`, `build.sh`).
+- **Flatpak:** the GNOME runtime ships WebKitGTK (`dev.chuk.chat.yml`).
+- **AppImage:** uses the host library. A host without WebKitGTK 4.1 cannot
+  start the AppImage (missing shared library). If the library is there but
+  its helper `WebKitWebProcess` is not, the app finds this at run time
+  (`linux_webkit_check.dart`) and shows "Open in browser" instead.
+- **Browser fallback:** the page is served by a token-protected loopback
+  server (`artifact_local_server.dart`), not a `file://` temp file.
+  `CHUK_ARTIFACT_WEBVIEW=browser` forces it (for example for a GPU that
+  breaks WebKit), `CHUK_ARTIFACT_WEBVIEW=inline` skips the check.
+- **NVIDIA / Wayland:** WebKitGTK can show a blank or black view with the
+  DMA-BUF renderer. Workaround: start the app with
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+
+### The `-full` CEF variant is retired
+
+The `-full` packages (CEF via `webview_cef`, `ci/linux_full/`, CI jobs
+`build-linux-x64-full` / `build-linux-arm64-full`) are retired since
+2026-12. WebKitGTK replaces them: about 0 MB instead of about 210 MB, the
+same package for the apt/dnf repository, and a sandboxed web process
+(CEF ran with `--no-sandbox`). The CI jobs are still in the workflow, off
+unless their inputs are set; `apply.sh` pins `webview_cef` 0.2.2 and would
+need rework for 0.6.x. Do not build or release them.
+
 ## Prerequisites
 
 ### System Requirements
@@ -24,6 +59,7 @@ All formats can be built using Fastlane for a consistent development experience.
 sudo apt-get update
 sudo apt-get install -y \
   clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
+  libwebkit2gtk-4.1-dev \
   libstdc++-12-dev rpm fuse libfuse2 wget file \
   flatpak flatpak-builder \
   ruby-full
@@ -31,13 +67,14 @@ sudo apt-get install -y \
 # Fedora
 sudo dnf install -y \
   clang cmake ninja-build pkg-config gtk3-devel xz-devel \
+  webkit2gtk4.1-devel \
   libstdc++-devel rpm fuse fuse-libs wget file \
   flatpak flatpak-builder \
   ruby ruby-devel
 
 # Arch
 sudo pacman -S \
-  clang cmake ninja pkg-config gtk3 xz \
+  clang cmake ninja pkg-config gtk3 xz webkit2gtk-4.1 \
   rpm fuse2 wget file \
   flatpak flatpak-builder \
   ruby
@@ -145,7 +182,7 @@ bundle exec fastlane build_flatpak
 
 **What it does:**
 1. Checks if `flatpak-builder` is installed
-2. Installs Freedesktop Platform 23.08 if needed
+2. Installs the GNOME Platform 50 runtime if needed (it ships WebKitGTK 4.1)
 3. Downloads Flutter SDK (3.24.5 stable)
 4. Builds the Flatpak using the manifest
 5. Creates a local repository in `repo/`
@@ -275,7 +312,7 @@ sudo apt-get install -y \
 
 # Setup Flatpak runtimes
 sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-sudo flatpak install -y flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
+sudo flatpak install -y flathub org.gnome.Platform//50 org.gnome.Sdk//50
 
 # Get dependencies
 flutter pub get
@@ -295,11 +332,11 @@ bundle exec fastlane release
 sudo apt install flatpak flatpak-builder
 ```
 
-### Flatpak: "Freedesktop Platform not found"
+### Flatpak: "GNOME Platform not found"
 
 ```bash
 flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
+flatpak install flathub org.gnome.Platform//50 org.gnome.Sdk//50
 ```
 
 ### AppImage: "appimagetool not found"
@@ -449,7 +486,7 @@ repository too. Then the update commands above work.
 - **`.rpm` (`chuk-chat`):** owns `/etc/yum.repos.d/chuk-chat.repo` as
   `%config(noreplace)`. `enabled=0` in that file survives updates. `dnf
   remove` deletes the file. dnf imports the key from `gpgkey=` on first use.
-- **Full variant:** the package name is `chuk-chat-full`. It conflicts with
+- **Full variant (retired 2026-12, see "HTML artifacts" above):** the package name is `chuk-chat-full`. It conflicts with
   and replaces `chuk-chat`. It is not in the repository (the files are over
   the 100 MB Pages limit) and does not add it. Thus apt never "upgrades" a
   full install to slim.

@@ -36,10 +36,10 @@ platform :linux do
 
     # Check if required runtimes are installed
     begin
-      sh("flatpak list --runtime | grep -q 'org.freedesktop.Platform.*23.08'")
+      sh("flatpak list --runtime | grep -q 'org.gnome.Platform.*50'")
     rescue
-      UI.important("⚠️  Freedesktop Platform 23.08 not found, installing...")
-      sh("flatpak install -y flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08")
+      UI.important("⚠️  GNOME Platform 50 not found, installing...")
+      sh("flatpak install -y flathub org.gnome.Platform//50 org.gnome.Sdk//50")
     end
 
     UI.message("🔨 Building Flatpak package...")

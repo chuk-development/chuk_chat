@@ -37,7 +37,7 @@ case "$ARCH" in x86_64|aarch64) ;; *) echo "bad --arch $ARCH" >&2; exit 2 ;; esa
 printf '%s' "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(~pre\.[0-9]+)?$' \
   || { echo "bad --version $VERSION" >&2; exit 2; }
 
-BASE_REQ="gtk3, libblkid, xz-libs, gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good"
+BASE_REQ="gtk3, webkit2gtk4.1, libblkid, xz-libs, gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good"
 case "$VARIANT" in
   slim)
     NAME=chuk-chat

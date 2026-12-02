@@ -1,45 +1,47 @@
 // lib/widgets/html_artifact_view_io.dart
 // Native implementation of HtmlArtifactView.
 //
-// On Android/iOS/macOS/Windows: renders the user-provided HTML inside
-// an InAppWebView sandbox. JavaScript is allowed so that LLM output
-// using <script> tags works, but file-system access, universal CORS,
-// auto window-opening, and navigation away from the artifact content
-// are all blocked. External http(s) links are opened via url_launcher
-// in the system browser instead of navigating the WebView.
+// Every native platform shows the artifact the same way: the app's
+// loopback server (ArtifactLocalServer) serves it inside one secure wrapper
+// page (artifact_wrapper.dart): CSP with `connect-src 'none'`, the artifact
+// in `<iframe sandbox="allow-scripts">`, three.js / Chart.js / D3 from the
+// app's own assets. See docs/research/WEBVIEW_ARTIFACTS_2026-12.md.
 //
-// Desktop Linux builds don't ship a stable WebView backend in this
-// default codebase, so Linux shows a read-only source view. The `-full`
-// Linux CI variant swaps in a `webview_cef`-backed LinuxWebView for
-// real rendering (see `ci/linux_full/`).
+//  * Android, iOS, macOS, Windows: flutter_inappwebview (system WebView,
+//    WKWebView, WebView2), incognito, no file or content access.
+//  * Linux: the system WebKitGTK 4.1 through webview_all_linux, when its
+//    helper process is installed (linux_webkit_check.dart). Otherwise, or
+//    when the view fails, a button opens the same page in the browser.
+//
+// Under `flutter test` no WebView plugin exists, so the source view shows.
 
+import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_local_server.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_navigation.dart';
+import 'package:chuk_chat/widgets/artifact_html/linux_inline_webview.dart';
+import 'package:chuk_chat/widgets/artifact_html/linux_webkit_check.dart';
+import 'package:chuk_chat/widgets/html_artifact_view_source_fallback.dart';
 import 'package:chuk_chat/widgets/linux_webview.dart';
 
 /// Returns true for schemes that are allowed to load inside the WebView
-/// (i.e. the artifact's own content). Everything else is opened via
-/// url_launcher so the artifact panel stays put.
-bool shouldLoadInWebView(Uri? uri) {
-  if (uri == null) return true;
-  final scheme = uri.scheme.toLowerCase();
-  return scheme.isEmpty ||
-      scheme == 'about' ||
-      scheme == 'data' ||
-      scheme == 'blob';
-}
+/// (i.e. the artifact's own content). Everything else is cancelled; web
+/// links are offered to the user (artifact_navigation.dart). The native
+/// views also allow the app's own loopback pages, see
+/// [artifactNavigationAllowed].
+bool shouldLoadInWebView(Uri? uri) =>
+    artifactNavigationAllowed(uri, (_) => false);
 
-class HtmlArtifactView extends StatelessWidget {
-  const HtmlArtifactView({
-    super.key,
-    required this.html,
-    this.captureKey,
-  });
+enum _Mode { starting, inline, linuxInline, browser, source, failed }
+
+class HtmlArtifactView extends StatefulWidget {
+  const HtmlArtifactView({super.key, required this.html, this.captureKey});
 
   final String html;
 
@@ -47,35 +49,140 @@ class HtmlArtifactView extends StatelessWidget {
   final GlobalKey? captureKey;
 
   @override
-  Widget build(BuildContext context) {
-    if (Platform.isLinux) {
-      return LinuxWebView.html(html: html, captureKey: captureKey);
-    }
-    return _HtmlWebView(html: html, captureKey: captureKey);
-  }
+  State<HtmlArtifactView> createState() => _HtmlArtifactViewState();
 }
 
-class _HtmlWebView extends StatelessWidget {
-  const _HtmlWebView({required this.html, this.captureKey});
-
-  final String html;
-  final GlobalKey? captureKey;
-
-  static final InAppWebViewSettings _settings = InAppWebViewSettings(
-    javaScriptEnabled: true,
-    javaScriptCanOpenWindowsAutomatically: false,
-    allowFileAccessFromFileURLs: false,
-    allowUniversalAccessFromFileURLs: false,
-    mediaPlaybackRequiresUserGesture: true,
-    supportZoom: true,
-    transparentBackground: false,
+class _HtmlArtifactViewState extends State<HtmlArtifactView> {
+  static final bool _underTest = Platform.environment.containsKey(
+    'FLUTTER_TEST',
   );
+
+  _Mode _mode = _Mode.starting;
+  ArtifactLocalServer? _server;
+  Uri? _pageUrl;
+  String? _browserReason;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_underTest) {
+      _mode = _Mode.source;
+      return;
+    }
+    if (Platform.isLinux && !linuxInlineWebViewAvailable()) {
+      _mode = _Mode.browser;
+      return;
+    }
+    unawaited(_publish());
+  }
+
+  @override
+  void didUpdateWidget(covariant HtmlArtifactView old) {
+    super.didUpdateWidget(old);
+    if (old.html == widget.html) return;
+    if (_mode == _Mode.inline ||
+        _mode == _Mode.linuxInline ||
+        _mode == _Mode.starting) {
+      // A new version is a new page: the native view loads once.
+      _release();
+      setState(() => _mode = _Mode.starting);
+      unawaited(_publish());
+    }
+  }
+
+  Future<void> _publish() async {
+    final int generation = ++_generation;
+    try {
+      final ArtifactLocalServer server = await ArtifactLocalServer.shared();
+      if (!mounted || generation != _generation) return;
+      final Uri url = server.register(widget.html);
+      setState(() {
+        _server = server;
+        _pageUrl = url;
+        _mode = Platform.isLinux ? _Mode.linuxInline : _Mode.inline;
+      });
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Artifact server failed to start: ${e.runtimeType}');
+      }
+      if (!mounted || generation != _generation) return;
+      setState(() => _mode = _Mode.failed);
+    }
+  }
+
+  void _release() {
+    final Uri? url = _pageUrl;
+    _pageUrl = null;
+    if (url != null) _server?.unregister(url);
+  }
+
+  void _onLinuxViewFailed(Object error) {
+    if (!mounted) return;
+    _release();
+    setState(() {
+      _mode = _Mode.browser;
+      _browserReason =
+          'The embedded web view (WebKitGTK) could not start. Your default '
+          'browser shows the page offline, in the same sandbox.';
+    });
+  }
+
+  bool _ownsUrl(Uri url) => _server?.ownsUrl(url) ?? false;
+
+  @override
+  void dispose() {
+    _generation++;
+    _release();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final Uri? pageUrl = _pageUrl;
+    switch (_mode) {
+      case _Mode.source:
+        return HtmlSourceFallback(html: widget.html);
+      case _Mode.browser:
+        return LinuxWebView.html(
+          html: widget.html,
+          captureKey: widget.captureKey,
+          reason: _browserReason,
+        );
+      case _Mode.failed:
+        return LinuxWebView.html(
+          html: widget.html,
+          captureKey: widget.captureKey,
+          reason: 'The local page server could not start.',
+        );
+      case _Mode.starting:
+        return _frame(context, const SizedBox.expand());
+      case _Mode.linuxInline:
+        if (pageUrl == null) return _frame(context, const SizedBox.expand());
+        // A native GTK overlay: no rounded clip, no RepaintBoundary capture.
+        return LinuxInlineArtifactView(
+          key: ValueKey<Uri?>(_pageUrl),
+          pageUrl: pageUrl,
+          ownsUrl: _ownsUrl,
+          onFailed: _onLinuxViewFailed,
+        );
+      case _Mode.inline:
+        if (pageUrl == null) return _frame(context, const SizedBox.expand());
+        return _frame(
+          context,
+          _InAppArtifactView(
+            key: ValueKey<Uri?>(_pageUrl),
+            pageUrl: pageUrl,
+            ownsUrl: _ownsUrl,
+          ),
+        );
+    }
+  }
+
+  Widget _frame(BuildContext context, Widget child) {
     final iconFg = Theme.of(context).resolvedIconColor;
     return RepaintBoundary(
-      key: captureKey,
+      key: widget.captureKey,
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -83,30 +190,61 @@ class _HtmlWebView extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InAppWebView(
-          initialData: InAppWebViewInitialData(
-            data: html,
-            baseUrl: WebUri('about:blank'),
-          ),
-          initialSettings: _settings,
-          shouldOverrideUrlLoading: (controller, action) async {
-            final url = action.request.url;
-            if (shouldLoadInWebView(url)) {
-              return NavigationActionPolicy.ALLOW;
-            }
-            final scheme = url!.scheme.toLowerCase();
-            if (scheme == 'http' || scheme == 'https') {
-              // Fire-and-forget launch; failures are swallowed so the
-              // WebView stays on the artifact.
-              // ignore: discarded_futures
-              launchUrl(
-                Uri.parse(url.toString()),
-                mode: LaunchMode.externalApplication,
-              );
-            }
-            return NavigationActionPolicy.CANCEL;
-          },
-        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Android, iOS, macOS, Windows.
+class _InAppArtifactView extends StatelessWidget {
+  const _InAppArtifactView({
+    super.key,
+    required this.pageUrl,
+    required this.ownsUrl,
+  });
+
+  final Uri pageUrl;
+  final bool Function(Uri url) ownsUrl;
+
+  static final InAppWebViewSettings _settings = InAppWebViewSettings(
+    javaScriptEnabled: true,
+    javaScriptCanOpenWindowsAutomatically: false,
+    supportMultipleWindows: false,
+    // Without this flag shouldOverrideUrlLoading is never called.
+    useShouldOverrideUrlLoading: true,
+    // No persistent cookies, cache or storage (Android/iOS/macOS).
+    incognito: true,
+    cacheEnabled: false,
+    thirdPartyCookiesEnabled: false,
+    allowFileAccess: false,
+    allowContentAccess: false,
+    allowFileAccessFromFileURLs: false,
+    allowUniversalAccessFromFileURLs: false,
+    mediaPlaybackRequiresUserGesture: true,
+    geolocationEnabled: false,
+    isInspectable: false,
+    supportZoom: true,
+    transparentBackground: false,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return InAppWebView(
+      initialUrlRequest: URLRequest(url: WebUri.uri(pageUrl)),
+      initialSettings: _settings,
+      shouldOverrideUrlLoading: (controller, action) async {
+        final Uri? url = action.request.url?.uriValue;
+        if (artifactNavigationAllowed(url, ownsUrl)) {
+          return NavigationActionPolicy.ALLOW;
+        }
+        if (url != null && context.mounted) offerExternalLink(context, url);
+        return NavigationActionPolicy.CANCEL;
+      },
+      onCreateWindow: (controller, action) async => false,
+      onPermissionRequest: (controller, request) async => PermissionResponse(
+        resources: request.resources,
+        action: PermissionResponseAction.DENY,
       ),
     );
   }

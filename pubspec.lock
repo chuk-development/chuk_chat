@@ -2371,6 +2371,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.1"
+  webview_all_linux:
+    dependency: "direct main"
+    description:
+      name: webview_all_linux
+      sha256: "48a45cba8b364c006954136359c7ad989c6a355a214f64d685ec3c0b4e8594eb"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.3"
   webview_flutter:
     dependency: "direct main"
     description:
@@ -2403,6 +2411,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.27.2"
+  webview_platform_interface:
+    dependency: "direct main"
+    description:
+      name: webview_platform_interface
+      sha256: "5c5aa2a4194cf1595a2074966a69d47590bbe52ce2c25a61d16ff87f3c4dec26"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.3"
   win32:
     dependency: transitive
     description:

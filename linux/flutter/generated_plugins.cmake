@@ -16,6 +16,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   record_linux
   super_native_extensions
   url_launcher_linux
+  webview_all_linux
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
