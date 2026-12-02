@@ -2,11 +2,14 @@
 //
 // Pictures that a chat turn produced, as VoiceCards for the call stage.
 // generate_image / fetch_image leave `IMAGE:{…}` on the tool result; a
-// real-photo answer leaves `<image>{…}</image>` in the text. The worker
-// never sees those unless we lift them here.
+// real-photo answer leaves `<image>{…}</image>` in the text. A file the
+// Agents host sends (`send_file_to_user`) is a `sandboxArtifact` block with
+// a local blob path: a picture becomes an image card, anything else a file
+// card. The worker never sees those unless we lift them here.
 
 import 'dart:convert';
 
+import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/services/api_config_base.dart' show getApiBaseUrl;
 import 'package:chuk_chat/voice/voice_call_models.dart';
 
@@ -64,6 +67,7 @@ List<VoiceCard> voiceCardsFromChatMessage(
   final List<VoiceCard> cards = <VoiceCard>[
     ...voiceCardsFromToolCallsJson(message['toolCalls'], at: when),
     ...voiceCardsFromImageBlocks(message['text'], at: when),
+    ...voiceCardsFromContentBlocksJson(message['contentBlocks'], at: when),
   ];
   if (cards.any((VoiceCard c) => c.kind == 'image' && c.text('url') != null)) {
     return cards;
@@ -202,4 +206,117 @@ String? _captionOf(Map<String, dynamic> call) {
     }
   } catch (_) {}
   return null;
+}
+
+// ── Files a task sent (sandboxArtifact) ────────────────────────────────
+
+/// `data` key of a card whose bytes live in the blob store, not at a URL.
+const String kVoiceCardStoragePath = 'storagePath';
+
+/// Card kind of a file that is not a picture (zip, PDF, …).
+const String kVoiceFileCardKind = 'file';
+
+/// Pictures that `Image.memory` can draw. SVG and the like stay files.
+const Set<String> _rasterImageMimes = <String>{
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/gif',
+  'image/webp',
+  'image/bmp',
+};
+
+/// True when [card] shows a finished picture (a URL or a stored file).
+bool voiceCardHasPicture(VoiceCard card) =>
+    card.kind == 'image' &&
+    (card.text('url') != null || card.text(kVoiceCardStoragePath) != null);
+
+/// One card per file: an image card for a raster picture, a file card for
+/// anything else. Files with no stored bytes are skipped. The card id comes
+/// from the storage path, so the same file never shows twice.
+List<VoiceCard> voiceCardsFromArtifacts(
+  Iterable<SandboxArtifactPayload> files, {
+  DateTime? at,
+}) {
+  final DateTime when = at ?? DateTime.now();
+  final List<VoiceCard> cards = <VoiceCard>[];
+  final Set<String> seen = <String>{};
+  for (final SandboxArtifactPayload file in files) {
+    final String path = file.storagePath.trim();
+    if (path.isEmpty || !seen.add(path)) continue;
+    final String mime = file.mime.toLowerCase().split(';').first.trim();
+    final bool picture = _rasterImageMimes.contains(mime);
+    cards.add(
+      VoiceCard(
+        id: 'artifact-$path',
+        kind: picture ? 'image' : kVoiceFileCardKind,
+        title: file.filename,
+        at: when,
+        data: <String, dynamic>{
+          kVoiceCardStoragePath: path,
+          'filename': file.filename,
+          'mime': file.mime,
+          'sizeBytes': file.sizeBytes,
+        },
+      ),
+    );
+  }
+  return cards;
+}
+
+/// The `sandboxArtifact` blocks of a chat row's `contentBlocks` JSON.
+List<SandboxArtifactPayload> artifactsFromContentBlocksJson(String? raw) {
+  if (raw == null || raw.isEmpty) return const <SandboxArtifactPayload>[];
+  late final Object? decoded;
+  try {
+    decoded = jsonDecode(raw);
+  } catch (_) {
+    return const <SandboxArtifactPayload>[];
+  }
+  if (decoded is! List) return const <SandboxArtifactPayload>[];
+  final List<SandboxArtifactPayload> files = <SandboxArtifactPayload>[];
+  for (final Object? item in decoded) {
+    if (item is! Map) continue;
+    final Object? artifact = item['sandboxArtifact'];
+    if (artifact is! Map) continue;
+    try {
+      files.add(
+        SandboxArtifactPayload.fromJson(Map<String, dynamic>.from(artifact)),
+      );
+    } catch (_) {
+      // A broken block is skipped; the rest of the row still counts.
+    }
+  }
+  return files;
+}
+
+/// [voiceCardsFromArtifacts] for a chat row's `contentBlocks` JSON.
+List<VoiceCard> voiceCardsFromContentBlocksJson(String? raw, {DateTime? at}) =>
+    voiceCardsFromArtifacts(artifactsFromContentBlocksJson(raw), at: at);
+
+/// Marker of one line in a task result that names what the task put on the
+/// call screen. The worker reads it, so it can say "it is on your screen".
+const String kVoiceShownMarker = 'SHOWN:';
+
+/// The `SHOWN:{…}` and `IMAGE:{…}` lines for the cards a task produced, one
+/// per card, in the order given. A URL picture gets both: `IMAGE:` lets the
+/// worker draw it, `SHOWN:` names it. Loading cards are skipped.
+List<String> voiceShownLines(Iterable<VoiceCard> cards) {
+  final List<String> lines = <String>[];
+  final Set<String> seen = <String>{};
+  for (final VoiceCard card in cards) {
+    if (!seen.add(card.id)) continue;
+    final String? url = card.text('url');
+    final bool picture = voiceCardHasPicture(card);
+    if (!picture && card.kind != kVoiceFileCardKind) continue;
+    if (url != null) {
+      lines.add('IMAGE:${jsonEncode(<String, String>{'url': url})}');
+    }
+    final String name = (card.text('filename') ?? card.title).trim();
+    final Object? size = card.data['sizeBytes'];
+    lines.add(
+      '$kVoiceShownMarker${jsonEncode(<String, Object>{'kind': picture ? 'image' : kVoiceFileCardKind, if (name.isNotEmpty && name != 'Image') 'name': name, if (size is num && size > 0) 'size': size.toInt()})}',
+    );
+  }
+  return lines;
 }

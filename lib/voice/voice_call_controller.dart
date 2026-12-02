@@ -23,6 +23,7 @@ import 'package:uuid/uuid.dart';
 import 'package:chuk_chat/voice/voice_call_models.dart';
 import 'package:chuk_chat/voice/voice_audio_output.dart';
 import 'package:chuk_chat/voice/voice_call_service.dart';
+import 'package:chuk_chat/voice/voice_image_cards.dart';
 import 'package:chuk_chat/voice/voice_location.dart';
 import 'package:chuk_chat/voice/voice_protocol.dart';
 import 'package:chuk_chat/voice/voice_sounds.dart';
@@ -582,11 +583,11 @@ class VoiceCallController extends ChangeNotifier {
 
   void _putCard(VoiceCard card) {
     _cardList.removeWhere((VoiceCard c) => c.id == card.id);
-    // A finished picture replaces the generating placeholder of the same kind.
-    if (card.kind == 'image' && card.text('url') != null) {
+    // A finished picture (a URL or a file the task sent) replaces the
+    // generating placeholder, the app's own and the worker's.
+    if (voiceCardHasPicture(card)) {
       _cardList.removeWhere(
-        (VoiceCard c) =>
-            c.id == 'generating-image' && c.data['generating'] == true,
+        (VoiceCard c) => c.kind == 'image' && c.data['generating'] == true,
       );
     }
     _cardList.add(card);

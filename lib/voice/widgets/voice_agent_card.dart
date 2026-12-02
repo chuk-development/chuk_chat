@@ -12,8 +12,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:chuk_chat/constants.dart' show kRadiusMd;
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/voice/voice_image_cards.dart';
+import 'package:chuk_chat/voice/widgets/voice_file_stage.dart';
 
 class VoiceAgentCard extends StatelessWidget {
   const VoiceAgentCard({super.key, required this.card, this.fill});
@@ -39,6 +42,8 @@ class VoiceAgentCard extends StatelessWidget {
     'task': HugeIcons.timer01,
     'reminder': HugeIcons.notification01,
     'device': HugeIcons.laptop,
+    'image': HugeIcons.image01,
+    kVoiceFileCardKind: HugeIcons.file01,
   };
 
   @override
@@ -73,6 +78,13 @@ class VoiceAgentCard extends StatelessWidget {
   }
 
   Widget _body() => switch (card.kind) {
+    // A file the task sent: its own name row and Save, under the header.
+    kVoiceFileCardKind when card.text(kVoiceCardStoragePath) != null =>
+      VoiceFileCard(card: card),
+    'image' when card.text(kVoiceCardStoragePath) != null => ClipRRect(
+      borderRadius: BorderRadius.circular(kRadiusMd),
+      child: SizedBox(height: 140, child: VoiceArtifactImage(card: card)),
+    ),
     'weather' => _WeatherBody(card: card),
     'search' => _SearchBody(card: card),
     'news' => _LinksBody(entries: card.list('items').take(8).toList()),

@@ -10,6 +10,7 @@ import 'package:chuk_chat/utils/favicon.dart';
 import 'package:chuk_chat/voice/voice_call_models.dart';
 import 'package:chuk_chat/voice/voice_image_cards.dart';
 import 'package:chuk_chat/voice/widgets/voice_agent_card.dart';
+import 'package:chuk_chat/voice/widgets/voice_file_stage.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 
 /// Card kinds that never lift the bars: a search stays a line under them.
@@ -199,6 +200,16 @@ class VoiceCardStage extends StatelessWidget {
     final Widget body = switch (card.kind) {
       'image' when card.data['generating'] == true => const _GeneratingImage(),
       'image' when _imageUrl(card) != null => _GeneratedImage(card: card),
+      'image' when card.text(kVoiceCardStoragePath) != null => _StoredImage(
+        card: card,
+      ),
+      kVoiceFileCardKind when card.text(kVoiceCardStoragePath) != null =>
+        Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 56, 20),
+            child: VoiceFileCard(key: ValueKey(card.id), card: card),
+          ),
+        ),
       'images' when card.list('items').isNotEmpty => _FoundImages(card: card),
       _ => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
@@ -322,6 +333,31 @@ class _GeneratedImage extends StatelessWidget {
             label: card.title.isEmpty || card.title == 'Image'
                 ? null
                 : card.title,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A picture the task sent as a file (host render), with its name.
+class _StoredImage extends StatelessWidget {
+  const _StoredImage({required this.card});
+
+  final VoiceCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        VoiceArtifactImage(key: ValueKey(card.id), card: card),
+        Positioned(
+          left: 12,
+          top: 12,
+          child: VoiceStageChip(
+            icon: HugeIcons.image01,
+            label: card.title.isEmpty ? null : card.title,
           ),
         ),
       ],

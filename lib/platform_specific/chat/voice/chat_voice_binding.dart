@@ -6,7 +6,10 @@
 //    agent's name and the last messages as context;
 //  * hands the call a delegate that sends spoken tasks through the screen's
 //    own send path (voice_task_delegates.dart);
-//  * writes finalized voice turns into the chat's ordinary message history.
+//  * writes finalized voice turns into the chat's ordinary message history;
+//  * in an Agents thread, puts each file the host sends during the call
+//    (a render, a zip) on the call stage at once, and tells the worker
+//    which ones a task produced.
 //
 // A chat screen creates one binding ONLY when [voiceCallUiEnabled] is true.
 // With the flag off nothing here is built, listened to or registered.
@@ -17,9 +20,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/agents_agent.dart';
+import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/voice_call_context.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/voice_task_delegates.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
+import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
@@ -80,7 +85,12 @@ class ChatVoiceBinding {
     this.discardChat,
     bool Function()? isOffline,
     VoiceCallController? controller,
-  }) : controller = controller ?? VoiceCallController.instance {
+    Listenable? liveFiles,
+    Iterable<SandboxArtifactPayload> Function(String chatId)? liveFilesOf,
+  }) : controller = controller ?? VoiceCallController.instance,
+       _liveFiles =
+           liveFiles ?? (isAgentsScreen ? AgentsRunLedger.instance : null),
+       _liveFilesOf = liveFilesOf ?? (isAgentsScreen ? _ledgerFilesOf : null) {
     _queue = VoiceTurnQueue(
       send: send,
       isBusy: isBusy,
@@ -92,6 +102,7 @@ class ChatVoiceBinding {
     );
     _endedSub = this.controller.onCallEnded.listen(_onCallEnded);
     this.controller.addListener(_onController);
+    _liveFiles?.addListener(_onLiveFiles);
     ChatVoiceSessions.instance._add(this);
   }
 
@@ -130,6 +141,19 @@ class ChatVoiceBinding {
   /// call is over and nothing landed in the chat (no message, no call
   /// record), so no empty chat is left behind.
   final Future<void> Function(String chatId)? discardChat;
+
+  /// Fires when a file may have arrived for a running host task (the Agents
+  /// run ledger). Null outside an Agents thread.
+  final Listenable? _liveFiles;
+
+  /// The files the running task of a chat has sent so far.
+  final Iterable<SandboxArtifactPayload> Function(String chatId)? _liveFilesOf;
+
+  /// Live file cards already on the stage (or there before the call).
+  final Set<String> _seenLiveFiles = <String>{};
+
+  /// Live file cards since the last finished task, for its result.
+  final List<VoiceCard> _taskFileCards = <VoiceCard>[];
 
   late final VoiceTurnQueue _queue;
   StreamSubscription<VoiceCallRecord>? _endedSub;
@@ -206,6 +230,7 @@ class ChatVoiceBinding {
       _endCallTasks();
       final VoiceTurnDelegate delegate = _adopt(chatId, mode);
       _appendedVoiceTurns.clear();
+      _resetLiveFiles(chatId);
       final String? title = storedChatTitle(chatId);
       final String? name = mode == VoiceCallMode.agents
           ? (_nonEmpty(agentName) ?? _nonEmpty(this.agentName?.call()) ?? title)
@@ -358,7 +383,9 @@ class ChatVoiceBinding {
   @visibleForTesting
   VoiceTurnDelegate debugAdoptDelegate() {
     final String chatId = currentChatId()!;
-    return _adopt(chatId, voiceCallModeFor(chatId));
+    final VoiceTurnDelegate delegate = _adopt(chatId, voiceCallModeFor(chatId));
+    _resetLiveFiles(chatId);
+    return delegate;
   }
 
   static String? _nonEmpty(String? s) {
@@ -456,13 +483,62 @@ class ChatVoiceBinding {
     unawaited(old.close());
   }
 
+  // ── Files the host sends during a call ─────────────────────────────
+
+  static Iterable<SandboxArtifactPayload> _ledgerFilesOf(String chatId) sync* {
+    final AgentsRunLedger ledger = AgentsRunLedger.instance;
+    for (final String key in <String>[chatId, agentsSideLedgerKey(chatId)]) {
+      final List<ContentBlock> blocks =
+          ledger.runFor(key)?.blocks ?? const <ContentBlock>[];
+      for (final ContentBlock block in blocks) {
+        final SandboxArtifactPayload? file = block.sandboxArtifact;
+        if (file != null) yield file;
+      }
+    }
+  }
+
+  /// A new call: the files already in the ledger belong to earlier work and
+  /// do not jump onto the stage.
+  void _resetLiveFiles(String chatId) {
+    _seenLiveFiles.clear();
+    _taskFileCards.clear();
+    final Iterable<SandboxArtifactPayload> Function(String)? of = _liveFilesOf;
+    if (of == null) return;
+    for (final VoiceCard card in voiceCardsFromArtifacts(of(chatId))) {
+      _seenLiveFiles.add(card.id);
+    }
+  }
+
+  void _onLiveFiles() {
+    final Iterable<SandboxArtifactPayload> Function(String)? of = _liveFilesOf;
+    final String? chatId = _delegateChatId;
+    if (_disposed || of == null || chatId == null || !isLiveFor(chatId)) {
+      return;
+    }
+    for (final VoiceCard card in voiceCardsFromArtifacts(of(chatId))) {
+      if (!_seenLiveFiles.add(card.id)) continue;
+      _taskFileCards.add(card);
+      controller.addCard(card);
+    }
+  }
+
   // ── Turn hooks (called by the chat screen) ──────────────────────────
 
   /// The screen finalized assistant row [index] of [chatId] with [text].
   void completeTurn(String? chatId, int index, String text) {
     if (chatId == null) return;
-    final List<VoiceCard> images = _publishVoiceImages(chatId, index);
-    _queue.complete(chatId, index, _resultWithImages(text, images));
+    final bool ours = chatId == _delegateChatId;
+    final List<VoiceCard> cards = <VoiceCard>[
+      ..._publishVoiceImages(chatId, index),
+      if (ours) ..._taskFileCards,
+    ];
+    if (ours) {
+      _taskFileCards.clear();
+      for (final VoiceCard card in cards) {
+        _seenLiveFiles.add(card.id);
+      }
+    }
+    _queue.complete(chatId, index, resultWithCards(text, cards));
   }
 
   /// A streaming turn wrote new [toolCallsJson]. Running `generate_image`
@@ -492,19 +568,14 @@ class ChatVoiceBinding {
     return cards;
   }
 
-  /// Spoken answer plus `IMAGE:{…}` so the worker can draw the same card.
-  static String _resultWithImages(String text, List<VoiceCard> cards) {
-    final List<String> urls = <String>[
-      for (final VoiceCard card in cards)
-        if (card.text('url') != null) card.text('url')!,
-    ];
-    if (urls.isEmpty) return text;
-    final String images = urls
-        .map(
-          (String url) => 'IMAGE:${jsonEncode(<String, String>{'url': url})}',
-        )
-        .join('\n');
-    return '$text\n$images';
+  /// `IMAGE:{…}` / `SHOWN:{…}` lines, then the spoken answer. The worker
+  /// draws a URL picture again and learns what is on the screen. The lines
+  /// go first: a long answer is cut at its end on the way to the worker.
+  @visibleForTesting
+  static String resultWithCards(String text, List<VoiceCard> cards) {
+    final List<String> lines = voiceShownLines(cards);
+    if (lines.isEmpty) return text;
+    return '${lines.join('\n')}\n$text';
   }
 
   /// The turn at row [index] of [chatId] was torn down without an answer.
@@ -525,6 +596,7 @@ class ChatVoiceBinding {
   }
 
   void _stopTranscriptListening() {
+    _liveFiles?.removeListener(_onLiveFiles);
     controller.removeListener(_onController);
     unawaited(_endedSub?.cancel());
     _endedSub = null;
