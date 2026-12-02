@@ -32,6 +32,7 @@ import os
 import re
 import secrets
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -152,6 +153,7 @@ class ToolSpill:
         self.session_cap_bytes = max(1, int(session_cap_bytes))
         self._session_id: int | None = None
         self._lock = threading.Lock()
+        self._last_stamp_ns = 0
 
     # -- binding ----------------------------------------------------------
 
@@ -230,6 +232,12 @@ class ToolSpill:
                 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 with os.fdopen(fd, "wb") as handle:
                     handle.write(data)
+                # Strictly increasing mtimes: a coarse file-system clock
+                # gives equal stamps to quick writes, and the cap must still
+                # drop the oldest file first.
+                stamp = max(time.time_ns(), self._last_stamp_ns + 1)
+                self._last_stamp_ns = stamp
+                os.utime(path, ns=(stamp, stamp))
                 self._enforce_cap(folder, keep=path)
         except OSError:
             logger.warning("tool spill: writing a result failed", exc_info=True)
