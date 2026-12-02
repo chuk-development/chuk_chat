@@ -58,6 +58,7 @@ const List<String> _jsonFields = <String>[
   'attachments',
   'attachedFilesJson',
   'variants',
+  'signedReasoning',
 ];
 
 const String _refKey = '_ref';
@@ -255,6 +256,7 @@ const List<String> _canonicalStringKeys = <String>[
   'voiceDurationMs',
   'modelContext',
   'usage',
+  'signedReasoning',
   'compactSummary',
   'hostMid', // checkpoints
 ];

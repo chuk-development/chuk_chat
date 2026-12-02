@@ -19,12 +19,25 @@
 // block becomes stale at once.
 //
 // Where it lives: the client. It holds the history and sends it in full on
-// every request, so it is the only place that knows the rebuilt prefix. The
-// api_server does not forward `reasoning_details` today (it streams only
-// the reasoning text, `routers/ai/multiplex.py`), so nothing is stored yet.
-// When the server forwards the blocks, the send path stores a
-// [SignedReasoning] with the assistant message and the history builder
-// calls [withReplayedReasoning] for each assistant entry.
+// every request, so it is the only place that knows the rebuilt prefix.
+//
+// The flow (CHAT-207):
+// * The api_server sends one `reasoning_details` frame per answer that has
+//   signed or encrypted blocks (`{model, provider, blocks}`, OpenRouter
+//   route only, api_server `chat/reasoning_details.py`). The multiplex
+//   connection passes it on as a meta field; the send layer
+//   (`WebSocketChatService`) binds it to the digest of the request that
+//   produced it ([signedReasoningFromFrame]).
+// * Stored as [kSignedReasoningField]: on a tool round's assistant entry
+//   (the tool loop; persisted in the turn's transcript) and on the final
+//   answer's message (`ChatMessage.signedReasoning`). The history builder
+//   puts it on the assistant history entry.
+// * Before each send, [applyReasoningReplay] turns the stored field into
+//   [kReasoningDetailsField] where [SignedReasoning.replayableTo] allows and
+//   drops it everywhere else. A history without stored blocks is returned
+//   unchanged (same list, same bytes).
+// * The server forwards the blocks on the OpenRouter route only and retries
+//   once without them when the provider rejects the request.
 //
 // Pure Dart: no Flutter, no storage.
 
@@ -38,6 +51,11 @@ const String kReasoningPrefixSeed = 'chuk-reasoning-prefix-v1';
 /// The message field that carries signed reasoning blocks (OpenRouter's
 /// name; the server maps it to the provider's form).
 const String kReasoningDetailsField = 'reasoning_details';
+
+/// The field that stores a [SignedReasoning] (its [SignedReasoning.toJson])
+/// on a history entry and, as a JSON string, on a message map. Never sent:
+/// [applyReasoningReplay] removes it.
+const String kSignedReasoningField = 'signedReasoning';
 
 /// A SHA-256 chain over a request prefix: the seed, the system prompt,
 /// `tools[]`, then one link per message. The digest after N messages
@@ -165,3 +183,108 @@ Map<String, dynamic> withReplayedReasoning(
   }
   return out;
 }
+
+/// [entry] without the stored and the replayed reasoning fields: the form
+/// the prefix digest covers.
+Map<String, dynamic> _withoutReasoning(Map<String, dynamic> entry) =>
+    entry.containsKey(kSignedReasoningField) ||
+        entry.containsKey(kReasoningDetailsField)
+    ? (Map<String, dynamic>.from(entry)
+        ..remove(kSignedReasoningField)
+        ..remove(kReasoningDetailsField))
+    : entry;
+
+bool _carriesReasoning(Map<String, dynamic> entry) =>
+    entry.containsKey(kSignedReasoningField) ||
+    entry.containsKey(kReasoningDetailsField);
+
+/// The history to send to [modelId]: every assistant entry that stores a
+/// [SignedReasoning] ([kSignedReasoningField]) gets its blocks as
+/// [kReasoningDetailsField] when [SignedReasoning.replayableTo] allows,
+/// for the digest of the entries before it. Every other stored or replayed
+/// field is dropped. A history without either field is returned as it is
+/// (the same list), so its request stays byte-identical.
+List<Map<String, dynamic>> applyReasoningReplay(
+  List<Map<String, dynamic>> history, {
+  required String systemPrompt,
+  required List<Map<String, dynamic>> tools,
+  required String modelId,
+}) {
+  if (!history.any(_carriesReasoning)) return history;
+  final chain = PrefixDigestChain(systemPrompt: systemPrompt, tools: tools);
+  final out = <Map<String, dynamic>>[];
+  for (final entry in history) {
+    final clean = _withoutReasoning(entry);
+    if (_carriesReasoning(entry) && entry['role'] == 'assistant') {
+      out.add(
+        withReplayedReasoning(
+          clean,
+          decodeSignedReasoning(entry[kSignedReasoningField]),
+          modelId: modelId,
+          prefixDigest: chain.digest,
+        ),
+      );
+    } else {
+      out.add(clean);
+    }
+    chain.add(clean);
+  }
+  return out;
+}
+
+/// The digest of the request that sends [history] and [message] (the
+/// server appends a non-empty message as a trailing user turn): the prefix
+/// the answer of that request follows in the next history.
+String requestDigestFor({
+  required String systemPrompt,
+  required List<Map<String, dynamic>> tools,
+  required List<Map<String, dynamic>> history,
+  required String message,
+}) => requestPrefixDigest(
+  systemPrompt: systemPrompt,
+  tools: tools,
+  messages: [
+    for (final entry in history) _withoutReasoning(entry),
+    if (message.isNotEmpty)
+      <String, dynamic>{'role': 'user', 'content': message},
+  ],
+);
+
+/// The [SignedReasoning] of a server `reasoning_details` frame
+/// (`{model, provider, blocks}`), bound to [prefixDigest]. Null for a frame
+/// without a model or blocks.
+SignedReasoning? signedReasoningFromFrame(Object? data, String prefixDigest) {
+  if (data is! Map) return null;
+  final model = data['model'];
+  final blocks = data['blocks'];
+  if (model is! String || model.isEmpty || blocks is! List) return null;
+  final record = SignedReasoning.fromJson(<String, dynamic>{
+    'model': model,
+    'prefix': prefixDigest,
+    'blocks': blocks,
+  });
+  if (record == null || record.blocks.isEmpty) return null;
+  return record;
+}
+
+/// A stored record in either form (a map, or its JSON string on a message
+/// map), or null.
+SignedReasoning? decodeSignedReasoning(Object? raw) {
+  if (raw is String) {
+    if (raw.isEmpty) return null;
+    try {
+      return SignedReasoning.fromJson(jsonDecode(raw));
+    } on FormatException {
+      return null;
+    }
+  }
+  return SignedReasoning.fromJson(raw);
+}
+
+/// [history] without any stored or replayed reasoning field (for a route
+/// that takes none). The same list when no entry carries one.
+List<Map<String, dynamic>> withoutStoredReasoning(
+  List<Map<String, dynamic>> history,
+) => history.any(_carriesReasoning)
+    ? [for (final entry in history) _withoutReasoning(entry)]
+    : history;

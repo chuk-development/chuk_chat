@@ -246,6 +246,7 @@ abstract final class HeadlessChatTurn {
             if (tps != null) reply['tps'] = tps.toString();
             final String? usage = ChatTurnStats.instance.usageOf(c)?.encode();
             if (usage != null) reply['usage'] = usage;
+            ChatTurnStats.instance.stampSignedReasoning(reply, c);
           }
       ..onToolCallsUpdate = (int i, List<ToolCall> calls, String c) {
         noteAccepted();

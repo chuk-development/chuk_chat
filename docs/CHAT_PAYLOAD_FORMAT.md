@@ -47,6 +47,13 @@ an older payload loads without them):
   (`prompt_tokens`, `completion_tokens`, `total_tokens`, `cached_tokens`).
   The meta line, the stats row and the context estimate read it after a
   reload.
+- `signedReasoning` (assistant): the answer's signed reasoning blocks,
+  `SignedReasoning` JSON (`model`, `prefix` digest, `blocks`,
+  `lib/services/prompt_cache/reasoning_replay.dart`). Stored as real JSON
+  in v3 (a `_jsonFields` entry). The history builder puts it on the answer's
+  entry; the send layer replays the blocks as `reasoning_details` only to
+  the same model after the same prefix and drops them otherwise. A tool
+  round's blocks ride in the turn's `modelContext` transcript instead.
 - `compactSummary` (user): a `CompactionRecord` JSON (`summary`, `madeAt`,
   `model`). The newest one replaces every message before it in the request
   history (docs/GOTCHAS.md, "Chat compaction"). The messages stay in the

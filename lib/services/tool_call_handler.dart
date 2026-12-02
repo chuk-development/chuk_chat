@@ -13,6 +13,7 @@ import 'package:chuk_chat/services/agents/agents_tool_call_handler.dart';
 import 'package:chuk_chat/services/composer/follow_up_queue.dart';
 import 'package:chuk_chat/services/per_model_system_prompt_service.dart';
 import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
+import 'package:chuk_chat/services/prompt_cache/reasoning_replay.dart';
 import 'package:chuk_chat/services/skills/skill_registry.dart';
 import 'package:chuk_chat/services/skills/skills_catalog_service.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
@@ -2010,10 +2011,19 @@ class ToolCallHandler {
           },
       ];
       final interim = _stripToolCallBlocks(cleanedContent).trim();
+      // Signed reasoning blocks of this pass (CHAT-207), stored on the
+      // round's assistant entry. The send layer replays them only to the
+      // same model after the same prefix (reasoning_replay.dart); the
+      // transcript keeps them for later turns.
+      final Object? signedReasoning =
+          turnSignals?.rawMeta?[kReasoningDetailsField];
       session.history.add({
         'role': 'assistant',
         'content': interim.isEmpty ? null : interim,
         'tool_calls': assistantToolCalls,
+        if (signedReasoning is Map<String, dynamic> &&
+            decodeSignedReasoning(signedReasoning) != null)
+          kSignedReasoningField: signedReasoning,
       });
       for (final id in orderedIds) {
         session.history.add({

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-
 import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/chat_stream_event.dart';
@@ -10,6 +9,7 @@ import 'package:chuk_chat/services/client_request_ids.dart';
 import 'package:chuk_chat/services/model_capabilities_service.dart';
 import 'package:chuk_chat/services/prompt_cache/image_budget.dart';
 import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
+import 'package:chuk_chat/services/prompt_cache/reasoning_replay.dart';
 import 'package:chuk_chat/services/multiplex_connection.dart';
 import 'package:chuk_chat/services/provider_cache_affinity.dart';
 import 'package:chuk_chat/services/chat_profile_service.dart';
@@ -164,7 +164,8 @@ class WebSocketChatService {
         message: message,
         modelId: modelId,
         providerSlug: providerSlug,
-        history: history,
+        // Signed reasoning is a hosted-route feature: the host gets none.
+        history: history == null ? null : withoutStoredReasoning(history),
         systemPrompt: systemPrompt,
         maxTokens: maxTokens,
         temperature: temperature,
@@ -326,6 +327,24 @@ class WebSocketChatService {
 
     final registry = ToolResultCacheRegistry.instance;
 
+    // Signed reasoning blocks (CHAT-207, reasoning_replay.dart): a stored
+    // block goes back only to the same model and only after the same
+    // prefix. The digest of THIS request binds the blocks its answer
+    // brings. A history without stored blocks is the same list as before.
+    final String digestSystem = systemPrompt ?? '';
+    final List<Map<String, dynamic>> digestTools =
+        tools ?? const <Map<String, dynamic>>[];
+    final List<Map<String, dynamic>> logicalHistory =
+        history ?? const <Map<String, dynamic>>[];
+    if (history != null) {
+      history = applyReasoningReplay(
+        history,
+        systemPrompt: digestSystem,
+        tools: digestTools,
+        modelId: modelId,
+      );
+    }
+
     // Standard: the marker slug becomes `profile`, and the server picks
     // model and providers (ChatProfileService). The model id stays as the
     // fallback for a server that does not know the profile.
@@ -475,12 +494,20 @@ class WebSocketChatService {
     // Route through the per-chatId tracker so two concurrent chat
     // streams for the same chat (e.g. title generation racing the
     // main response) can never interleave into the same UI buffer.
-    final Stream<ChatStreamEvent> events = runIdempotent(
-      payload: payload,
-      send: (p) => MultiplexSession.chatForChat(chatId: chatId, payload: p),
-      onRequestId: (id) {
-        if (trackForStop) _activeRequestIds[chatId] = id;
-      },
+    final Stream<ChatStreamEvent> events = bindSignedReasoning(
+      runIdempotent(
+        payload: payload,
+        send: (p) => MultiplexSession.chatForChat(chatId: chatId, payload: p),
+        onRequestId: (id) {
+          if (trackForStop) _activeRequestIds[chatId] = id;
+        },
+      ),
+      () => requestDigestFor(
+        systemPrompt: digestSystem,
+        tools: digestTools,
+        history: logicalHistory,
+        message: message.trim(),
+      ),
     );
     // Remember which provider served this chat and how big the prompt was,
     // so the next Auto send can stay on a warm prompt cache. Title requests
@@ -493,6 +520,32 @@ class WebSocketChatService {
             modelId: modelId,
             requestedProviderSlug: providerSlug,
           );
+  }
+
+  /// Binds the `reasoning_details` meta of [events] (the server frame,
+  /// `{model, provider, blocks}`) to the request's prefix digest
+  /// ([requestDigest], computed only when such a frame arrives): the meta
+  /// then holds a [SignedReasoning] (`{model, prefix, blocks}`) that the
+  /// tool loop and the answer store. A malformed one is dropped.
+  @visibleForTesting
+  static Stream<ChatStreamEvent> bindSignedReasoning(
+    Stream<ChatStreamEvent> events,
+    String Function() requestDigest,
+  ) async* {
+    await for (final event in events) {
+      if (event is MetaEvent &&
+          event.meta.containsKey(kReasoningDetailsField)) {
+        final record = signedReasoningFromFrame(
+          event.meta[kReasoningDetailsField],
+          requestDigest(),
+        );
+        if (record != null) {
+          yield ChatStreamEvent.meta({kReasoningDetailsField: record.toJson()});
+        }
+        continue;
+      }
+      yield event;
+    }
   }
 
   /// Most polls of a request the server still runs (`duplicate_in_flight`)
@@ -789,6 +842,8 @@ class WebSocketChatService {
           if (toolCallId != null) folded['tool_call_id'] = toolCallId;
           final toolCalls = entry['tool_calls'];
           if (toolCalls != null) folded['tool_calls'] = toolCalls;
+          final details = entry[kReasoningDetailsField];
+          if (details != null) folded[kReasoningDetailsField] = details;
           return folded;
         }
       }

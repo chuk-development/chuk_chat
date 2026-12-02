@@ -969,6 +969,10 @@ class ChatStorageCrud {
         // The reply's token usage: the meta line, the stats row and the
         // context estimate read it after a reload.
         usage: role == 'user' ? null : m['usage']?.toString(),
+        // The answer's signed reasoning (reasoning_replay.dart).
+        signedReasoning: role == 'user'
+            ? null
+            : m['signedReasoning']?.toString(),
         // The summary of everything before this message (compaction).
         compactSummary: role == 'user' ? m['compactSummary']?.toString() : null,
         // checkpoints: the host's row id of an Agents message (fork).

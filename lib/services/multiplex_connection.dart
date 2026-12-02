@@ -14,6 +14,7 @@ import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:chuk_chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/services/prompt_cache/reasoning_replay.dart';
 import 'package:chuk_chat/services/tool_result_cache_registry.dart';
 import 'package:chuk_chat/services/websocket_connector.dart' as ws_connector;
 import 'package:chuk_chat/utils/stream_error_notice.dart';
@@ -744,6 +745,16 @@ class MultiplexConnection {
         final meta = data['data'];
         if (meta is Map<String, dynamic>) {
           ctrl.add(ChatStreamEvent.meta(meta));
+        }
+        break;
+      case 'reasoning_details':
+        // Signed reasoning blocks of this answer (CHAT-207). Passed on as a
+        // meta field: the send layer binds them to the request's prefix
+        // digest, the tool loop reads them from the merged meta
+        // (prompt_cache/reasoning_replay.dart). Never logged.
+        final details = data['data'];
+        if (details is Map<String, dynamic>) {
+          ctrl.add(ChatStreamEvent.meta({kReasoningDetailsField: details}));
         }
         break;
       case 'tps':

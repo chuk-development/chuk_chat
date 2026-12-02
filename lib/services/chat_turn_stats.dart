@@ -5,9 +5,12 @@
 // under the composer reads them. Kept apart from the message maps so the row
 // updates the moment the reply ends, without a rebuild of the chat screen.
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/turn_usage.dart';
+import 'package:chuk_chat/services/prompt_cache/reasoning_replay.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/model_cache_service.dart';
 
@@ -118,6 +121,8 @@ class ChatTurnStats extends ChangeNotifier {
   /// after the first reply started).
   void rename(String fromChatId, String toChatId) {
     if (fromChatId == toChatId) return;
+    final String? signed = _signedReasoning.remove(fromChatId);
+    if (signed != null) _signedReasoning[toChatId] = signed;
     final ChatTurnStatsEntry? entry = _byChat.remove(fromChatId);
     if (entry == null) return;
     _put(toChatId, entry);
@@ -135,8 +140,47 @@ class ChatTurnStats extends ChangeNotifier {
   @visibleForTesting
   void debugReset() {
     _byChat.clear();
+    _signedReasoning.clear();
     _contextLengths.clear();
     notifyListeners();
+  }
+
+  // ── Signed reasoning of the last pass ──────────────────────────────
+
+  /// chatId → the `SignedReasoning` JSON of the pass that runs or ran last
+  /// (prompt_cache/reasoning_replay.dart). Cleared when a pass starts, so
+  /// an answer is stamped only with blocks of its own pass. No listeners:
+  /// nothing on screen shows it.
+  final Map<String, String> _signedReasoning = <String, String>{};
+
+  /// The signed reasoning of the last pass in [chatId] as the JSON string
+  /// stored on the answer (`message['signedReasoning']`), or null.
+  String? signedReasoningOf(String? chatId) =>
+      chatId == null ? null : _signedReasoning[chatId];
+
+  /// Stamps [message] (an answer's message map) with the signed reasoning
+  /// of [chatId]'s last pass, or removes the one of an earlier answer
+  /// (a regenerated answer must not keep the old blocks).
+  void stampSignedReasoning(Map<String, Object?> message, String? chatId) {
+    final String? signed = signedReasoningOf(chatId);
+    if (signed == null) {
+      message.remove(kSignedReasoningField);
+    } else {
+      message[kSignedReasoningField] = signed;
+    }
+  }
+
+  /// A pass starts in [chatId]: the blocks of the pass before it go.
+  void clearSignedReasoning(String chatId) => _signedReasoning.remove(chatId);
+
+  /// Record the signed reasoning ([record], `SignedReasoning.toJson`) of
+  /// the pass that runs in [chatId].
+  void recordSignedReasoning(String chatId, Map<String, dynamic> record) {
+    _signedReasoning.remove(chatId);
+    _signedReasoning[chatId] = jsonEncode(record);
+    while (_signedReasoning.length > _maxChats) {
+      _signedReasoning.remove(_signedReasoning.keys.first);
+    }
   }
 
   // ── Context length of a model ──────────────────────────────────────

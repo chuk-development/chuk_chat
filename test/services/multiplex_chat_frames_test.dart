@@ -142,6 +142,27 @@ void main() {
     expect(finishReasons(await chat()), ['stop']);
   });
 
+  test('reasoning_details frame becomes a meta field (CHAT-207)', () async {
+    final details = {
+      'model': 'anthropic/claude-test',
+      'provider': 'anthropic',
+      'blocks': [
+        {'type': 'reasoning.text', 'text': 't', 'signature': 's'},
+      ],
+    };
+    server.chatReply = (id) => [
+      {'req_id': id, 'kind': 'content', 'data': 'hi'},
+      {'req_id': id, 'kind': 'reasoning_details', 'data': details},
+      {'req_id': id, 'kind': 'reasoning_details', 'data': 'not a map'},
+      {'req_id': id, 'kind': 'done'},
+    ];
+    final events = await chat();
+    final metas = events.whereType<MetaEvent>().toList();
+    expect(metas, hasLength(1));
+    expect(metas.single.meta, {'reasoning_details': details});
+    expect(events.last, isA<DoneEvent>());
+  });
+
   test('heartbeat frame becomes a HeartbeatEvent', () async {
     // The server forwards upstream keepalives while a long prompt is still
     // being read; the event is what resets the client's idle watchdog.

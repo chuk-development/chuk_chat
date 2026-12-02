@@ -634,6 +634,10 @@ class ChatUiHelpers {
     if (compactSummary != null && compactSummary.isNotEmpty) {
       map['compactSummary'] = compactSummary;
     }
+    final String? signedReasoning = message.signedReasoning;
+    if (signedReasoning != null && signedReasoning.isNotEmpty) {
+      map['signedReasoning'] = signedReasoning;
+    }
     final String? hostMid = message.hostMid; // checkpoints
     if (hostMid != null && hostMid.isNotEmpty) map['hostMid'] = hostMid;
     return map;

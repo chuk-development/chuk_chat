@@ -2711,6 +2711,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         if (tps != null) message['tps'] = tps.toString();
         final String? usage = ChatTurnStats.instance.usageOf(chatId)?.encode();
         if (usage != null) message['usage'] = usage;
+        // The answer's signed reasoning (reasoning_replay.dart).
+        ChatTurnStats.instance.stampSignedReasoning(message, chatId);
         // Clear any prior `interrupted` flag — a clean finalize means the
         // assistant body is complete now, so we drop the Continue button.
         if (message['status'] == 'interrupted') {
@@ -2778,6 +2780,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         if (tps != null) fullMessages[index]['tps'] = tps.toString();
         final String? usage = ChatTurnStats.instance.usageOf(chatId)?.encode();
         if (usage != null) fullMessages[index]['usage'] = usage;
+        ChatTurnStats.instance.stampSignedReasoning(
+          fullMessages[index],
+          chatId,
+        );
         if (fullMessages[index]['status'] == 'interrupted') {
           fullMessages[index].remove('status');
         }

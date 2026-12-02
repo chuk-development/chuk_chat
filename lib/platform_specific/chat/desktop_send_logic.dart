@@ -896,6 +896,12 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                       'usage': ?ChatTurnStats.instance
                           .usageOf(chatIdForStream)
                           ?.encode(),
+                      // Empty clears the blocks of an earlier answer.
+                      'signedReasoning':
+                          ChatTurnStats.instance.signedReasoningOf(
+                            chatIdForStream,
+                          ) ??
+                          '',
                     },
                     foldVariant: true,
                   );
@@ -2461,6 +2467,11 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                       if (usageStored != null) {
                         _messages[placeholderIndex]['usage'] = usageStored;
                       }
+                      // The answer's signed reasoning (reasoning_replay.dart).
+                      ChatTurnStats.instance.stampSignedReasoning(
+                        _messages[placeholderIndex],
+                        chatIdForStream,
+                      );
                     }
                     if (mounted) {
                       setState(() {
@@ -2486,6 +2497,12 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                         'usage': ?ChatTurnStats.instance
                             .usageOf(chatIdForStream)
                             ?.encode(),
+                        // Empty clears the blocks of an earlier answer.
+                        'signedReasoning':
+                            ChatTurnStats.instance.signedReasoningOf(
+                              chatIdForStream,
+                            ) ??
+                            '',
                       },
                     );
                   }
@@ -3087,6 +3104,8 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
         message['reasoning'] = reasoning ?? '';
         if (tps != null) message['tps'] = tps.toString();
         if (usageStored != null) message['usage'] = usageStored;
+        // The answer's signed reasoning (reasoning_replay.dart).
+        ChatTurnStats.instance.stampSignedReasoning(message, finalizingChatId);
         if (contentBlocks != null) message['contentBlocks'] = contentBlocks;
         markTurnError(message, failed: failed);
         _markInterruptedOnError(message, failed: failed, code: failureCode);
@@ -3102,6 +3121,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
       message['reasoning'] = reasoning ?? '';
       if (tps != null) message['tps'] = tps.toString();
       if (usageStored != null) message['usage'] = usageStored;
+      ChatTurnStats.instance.stampSignedReasoning(message, finalizingChatId);
       if (contentBlocks != null) message['contentBlocks'] = contentBlocks;
       markTurnError(message, failed: failed);
       _markInterruptedOnError(message, failed: failed, code: failureCode);

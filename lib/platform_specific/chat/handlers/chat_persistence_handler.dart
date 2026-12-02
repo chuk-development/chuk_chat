@@ -486,6 +486,11 @@ class ChatPersistenceHandler {
           .usageOf(pending.chatId)
           ?.encode();
       if (usage != null) messages[pending.messageIndex]['usage'] = usage;
+      // The answer's signed reasoning (reasoning_replay.dart).
+      ChatTurnStats.instance.stampSignedReasoning(
+        messages[pending.messageIndex],
+        pending.chatId,
+      );
       if (pending.status != null) {
         messages[pending.messageIndex]['status'] = pending.status;
       }

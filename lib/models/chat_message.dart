@@ -80,6 +80,7 @@ class ChatMessage {
     this.voiceDurationMs,
     this.modelContext,
     this.usage,
+    this.signedReasoning,
     this.compactSummary,
     this.hostMid, // checkpoints
   });
@@ -113,6 +114,7 @@ class ChatMessage {
       voiceDurationMs: json['voiceDurationMs']?.toString(),
       modelContext: json['modelContext'] as String?,
       usage: json['usage'] as String?,
+      signedReasoning: json['signedReasoning'] as String?,
       compactSummary: json['compactSummary'] as String?,
       hostMid: json['hostMid']?.toString(), // checkpoints
     );
@@ -220,6 +222,13 @@ class ChatMessage {
   /// Tokens`). Absent on older messages; an older app ignores it.
   final String? usage;
 
+  /// Assistant messages: the answer's signed reasoning blocks with the model
+  /// and request prefix they are bound to (`SignedReasoning` JSON,
+  /// lib/services/prompt_cache/reasoning_replay.dart). Sent back only to the
+  /// same model after the same prefix. Absent on most messages; an older
+  /// app ignores it.
+  final String? signedReasoning;
+
   /// User messages: a summary of everything before this message, as JSON
   /// (`CompactionRecord`, lib/services/chat_compaction.dart). The newest one
   /// in a chat makes the history start with the summary and continue with
@@ -280,6 +289,7 @@ class ChatMessage {
     String? voiceDurationMs,
     String? modelContext,
     String? usage,
+    String? signedReasoning,
     String? compactSummary,
     String? hostMid,
   }) {
@@ -311,6 +321,7 @@ class ChatMessage {
       voiceDurationMs: voiceDurationMs ?? this.voiceDurationMs,
       modelContext: modelContext ?? this.modelContext,
       usage: usage ?? this.usage,
+      signedReasoning: signedReasoning ?? this.signedReasoning,
       compactSummary: compactSummary ?? this.compactSummary,
       hostMid: hostMid ?? this.hostMid,
     );
@@ -354,6 +365,8 @@ class ChatMessage {
     if (modelContext != null && modelContext!.isNotEmpty)
       'modelContext': modelContext,
     if (usage case final String u when u.isNotEmpty) 'usage': u,
+    if (signedReasoning case final String r when r.isNotEmpty)
+      'signedReasoning': r,
     if (compactSummary case final String c when c.isNotEmpty)
       'compactSummary': c,
     if (hostMid case final String m when m.isNotEmpty) 'hostMid': m,

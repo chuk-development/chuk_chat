@@ -25,6 +25,7 @@ import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
 import 'package:chuk_chat/services/chat_compaction.dart';
 import 'package:chuk_chat/services/image_storage_service.dart';
 import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
+import 'package:chuk_chat/services/prompt_cache/reasoning_replay.dart';
 import 'package:chuk_chat/utils/input_validator.dart';
 import 'package:chuk_chat/utils/tool_history_formatter.dart';
 
@@ -271,7 +272,17 @@ class ChatHistoryBuilder {
         );
         roundsReplayed = false;
         if (assistantContent == null) continue;
-        history.add({'role': 'assistant', 'content': assistantContent});
+        // The answer's signed reasoning (CHAT-207). Stored only; the send
+        // layer replays it when model and prefix still match
+        // (reasoning_replay.dart). Without it the entry is unchanged.
+        final SignedReasoning? signed = decodeSignedReasoning(
+          message[kSignedReasoningField],
+        );
+        history.add({
+          'role': 'assistant',
+          'content': assistantContent,
+          if (signed != null) kSignedReasoningField: signed.toJson(),
+        });
         lastIsUser = false;
       }
     }

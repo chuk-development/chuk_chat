@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:chuk_chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/models/stream_phase.dart';
 import 'package:chuk_chat/services/chat_turn_stats.dart';
+import 'package:chuk_chat/services/prompt_cache/reasoning_replay.dart';
 import 'package:chuk_chat/utils/stream_error_sanitizer.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/services/streaming_chat_service.dart';
@@ -279,6 +280,8 @@ abstract class StreamingManagerBase {
     await cancelStream(chatId);
     _interruptedPartials.remove(chatId);
     _serverAccepted.remove(chatId);
+    // Signed reasoning is per pass (reasoning_replay.dart).
+    ChatTurnStats.instance.clearSignedReasoning(chatId);
 
     // Note: the foreground service is started only when the app goes to
     // background — see onAppLifecycleChanged(). This avoids showing a
@@ -510,6 +513,12 @@ abstract class StreamingManagerBase {
         ...?activeStream.latestMeta,
         ...event.meta,
       };
+      // Signed reasoning blocks of this pass (CHAT-207): the tool loop reads
+      // them from the meta, the answer is stamped from ChatTurnStats.
+      final Object? signed = event.meta[kReasoningDetailsField];
+      if (signed is Map<String, dynamic>) {
+        ChatTurnStats.instance.recordSignedReasoning(chatId, signed);
+      }
     } else if (event is HeartbeatEvent) {
       // Agents: proof of life and nothing else. It has already reset the idle
       // timer (where there is one) and moved `connecting` to `processing`.
