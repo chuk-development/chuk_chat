@@ -149,13 +149,61 @@ AgentsRunOutcome agentsRunOutcomeFor({String? reason, String? finalAnswer}) {
 /// up ...", "This model is not available right now ..."): when it came, the
 /// line is that reason, so the thread and the roster preview say what went
 /// wrong instead of a generic "failed" (CHAT-84).
-String? agentsRunEndNotice(AgentsRunOutcome outcome, {String? error}) {
-  final String reason = (error ?? '').trim();
-  if (outcome == AgentsRunOutcome.failed && reason.isNotEmpty) {
-    return _clipNotice(reason);
+///
+/// [reason] is the run's `done.reason`: a host that restarted or was shut
+/// down under the run says so in its own line (#116). [inputReturned] is
+/// `done.input_returned` (#107): a stopped or failed run that kept the
+/// user's message says that the message goes with the next one.
+String? agentsRunEndNotice(
+  AgentsRunOutcome outcome, {
+  String? error,
+  String? reason,
+  bool inputReturned = false,
+}) {
+  final String? line = _runEndLine(outcome, error: error, reason: reason);
+  if (line == null) return null;
+  if (inputReturned &&
+      (outcome == AgentsRunOutcome.stopped ||
+          outcome == AgentsRunOutcome.failed)) {
+    return '$line$kAgentsInputReturnedNotice';
+  }
+  return line;
+}
+
+String? _runEndLine(AgentsRunOutcome outcome, {String? error, String? reason}) {
+  if (outcome == AgentsRunOutcome.answered ||
+      outcome == AgentsRunOutcome.notDelivered) {
+    return _plainRunEndNotice(outcome);
+  }
+  if (reason == kAgentsHostRestartedReason) return kAgentsHostRestartedNotice;
+  if (reason == kAgentsHostShutdownReason) return kAgentsHostShutdownNotice;
+  final String text = (error ?? '').trim();
+  if (outcome == AgentsRunOutcome.failed && text.isNotEmpty) {
+    return _clipNotice(text);
   }
   return _plainRunEndNotice(outcome);
 }
+
+/// `done.reason` of a run that was in flight when the host process
+/// restarted (#116). A replayed, failed run with no error text.
+const String kAgentsHostRestartedReason = 'host_restarted';
+
+/// `done.reason` of a run that was in flight when the host was stopped.
+const String kAgentsHostShutdownReason = 'host_shutdown';
+
+/// The line of a run the host's restart ended.
+const String kAgentsHostRestartedNotice =
+    'Your computer restarted the Sidekicks host while this ran. No answer '
+    'was written.';
+
+/// The line of a run the host's shutdown ended.
+const String kAgentsHostShutdownNotice =
+    'The Sidekicks host was shut down while this ran. No answer was written.';
+
+/// Added to the end line of a stopped or failed run that kept the user's
+/// message (`done.input_returned`, #107).
+const String kAgentsInputReturnedNotice =
+    ' Your message is kept and goes with your next one.';
 
 String? _plainRunEndNotice(AgentsRunOutcome outcome) => switch (outcome) {
   AgentsRunOutcome.answered => null,
@@ -209,6 +257,22 @@ enum AgentsRunSignal {
 class AgentsRun {
   /// The host's reason when the run failed (CHAT-84), for the end notice.
   String? error;
+
+  /// The host kept the user's message for the next one (`done.input_returned`,
+  /// #107), for the end notice.
+  bool inputReturned = false;
+
+  /// This run's one quiet end line ([agentsRunEndNotice]), or null.
+  String? get endNotice {
+    final AgentsRunOutcome? ended = outcome;
+    if (ended == null) return null;
+    return agentsRunEndNotice(
+      ended,
+      error: error,
+      reason: reason,
+      inputReturned: inputReturned,
+    );
+  }
 
   AgentsRun(this.sessionKey);
 
@@ -1004,7 +1068,10 @@ class AgentsRunLedger extends ChangeNotifier {
   /// exception is the race the header cannot know about: a task submitted a
   /// moment ago, whose header was computed before it reached the host. That
   /// one is left alone for [idleHeaderGrace].
-  void reconcileIdle(String sessionKey) {
+  ///
+  /// [lastRun] is the header's `last_run` (#116): when it is this run, its
+  /// reason and error say how the run ended, instead of `lost`.
+  void reconcileIdle(String sessionKey, {AgentsRelayLastRun? lastRun}) {
     final run = _runs[sessionKey];
     if (run == null || !run.running) return;
     // CHAT-122: an open chat stream owns this run. Its answer is in the
@@ -1015,10 +1082,53 @@ class AgentsRunLedger extends ChangeNotifier {
         DateTime.now().difference(run.startedAt) < idleHeaderGrace) {
       return;
     }
+    if (lastRun != null && _isLastRunOf(run, lastRun)) {
+      final AgentsRunOutcome outcome = _lastRunOutcome(lastRun);
+      run
+        ..reason = lastRun.reason ?? run.reason
+        ..error = lastRun.error ?? run.error;
+      if (lastRun.finishedAt != null) run.finishedAt = lastRun.finishedAt;
+      _endWithoutAnswer(
+        sessionKey,
+        outcome == AgentsRunOutcome.lost && run.stopRequested
+            ? AgentsRunOutcome.stopped
+            : outcome,
+      );
+      return;
+    }
     _endWithoutAnswer(
       sessionKey,
       run.stopRequested ? AgentsRunOutcome.stopped : AgentsRunOutcome.lost,
     );
+  }
+
+  /// Whether the header's [last] is [run]: the same run id, or, for a run
+  /// that never learned its id, a run that finished after it started.
+  static bool _isLastRunOf(AgentsRun run, AgentsRelayLastRun last) {
+    final String? own = run.runId;
+    if (own != null) return own == last.runId;
+    final DateTime? finished = last.finishedAt;
+    return finished != null && finished.isAfter(run.startedAt);
+  }
+
+  /// How a run ended, from the header's `last_run.state` and its reason.
+  static AgentsRunOutcome _lastRunOutcome(AgentsRelayLastRun last) {
+    final String? reason = last.reason;
+    switch (last.state) {
+      case 'finished':
+        return agentsRunOutcomeFor(reason: reason ?? 'finished');
+      case 'failed':
+        if (reason == null || reason == 'finished') {
+          return AgentsRunOutcome.failed;
+        }
+        return agentsRunOutcomeFor(reason: reason);
+      default:
+        // `incomplete`, or a state this build does not know.
+        if (reason == null || reason == 'finished') {
+          return AgentsRunOutcome.lost;
+        }
+        return agentsRunOutcomeFor(reason: reason);
+    }
   }
 
   /// Opens a tool line. The relay reports one `tool` event per *completed*
@@ -1299,12 +1409,15 @@ class AgentsRunLedger extends ChangeNotifier {
     int? lastMid,
     AgentsRunCost? cost, // F1: cost
     String? error,
+    bool inputReturned = false,
   }) {
     final run = _ensure(sessionKey);
     run.running = false;
     run.finalAnswer = finalAnswer;
     run.reason = reason;
     if (error != null && error.trim().isNotEmpty) run.error = error.trim();
+    // A second finish (the thread view's) may not know it: never undone.
+    if (inputReturned) run.inputReturned = true;
     run.outcome = agentsRunOutcomeFor(reason: reason, finalAnswer: finalAnswer);
     run.iterations = iterations;
     run.tokensSpent = tokensSpent;

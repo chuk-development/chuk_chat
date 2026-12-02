@@ -48,6 +48,11 @@ def mac(key: bytes, label: str, message: bytes) -> bytes:
 #: How many replaced sessions one device keeps next to its newest one.
 MAX_OLDER = 2
 
+#: Frames every attached device gets, not only the one whose request caused
+#: them: the agent list, and the shared read position per thread (research
+#: #117), so all devices show the same unread state.
+BROADCAST_TYPES = frozenset({"agent_list", "thread_read_state"})
+
 
 @dataclass
 class Session:
@@ -218,7 +223,7 @@ class ControllerSessions:
                 }
                 for device, session in self._all_sessions()
             ]
-        return OutboundBatch(frames, payload.get("type") == "agent_list")
+        return OutboundBatch(frames, payload.get("type") in BROADCAST_TYPES)
 
     def _all_sessions(self) -> list[tuple[str, Session]]:
         result = list(self.sessions.items())

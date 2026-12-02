@@ -349,4 +349,6 @@ def test_stopping_the_executor_interrupts_the_run_in_flight(tmp_path):
     assert time.monotonic() - started < 10.0, "stop() waited for the run"
 
     assert model.cancelled is True
-    assert controller.collect(request_id, timeout=5.0)[-1]["reason"] == "interrupted"
+    # Research #116: the host's own shutdown is named, not reported as the
+    # user's Stop.
+    assert controller.collect(request_id, timeout=5.0)[-1]["reason"] == "host_shutdown"

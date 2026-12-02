@@ -456,9 +456,18 @@ mixin AgentsShellHost on State<MessengerShell> {
         final controller = _controller.value;
         if (controller != null && controller.state.value.isPaired) {
           unawaited(controller.requestAgentList().catchError((Object _) {}));
+          // #117: the broadcasts missed while the app slept.
+          _requestThreadReads(controller);
         }
+        // Back in front: the open thread's newest turn is read now.
+        _autoReadOpenThreadAfterFrame();
       },
     );
+    // #117: local reads go to the host of the thread, which shares them with
+    // every device of the user.
+    _readMarks
+      ..hostReadSink = _sendThreadRead
+      ..hostUnreadSink = _sendThreadUnread;
     // Both stores read one preferences key each and then notify; the inbox and
     // every face listen to them, so a late load lands on its own.
     unawaited(_readMarks.load());
@@ -553,6 +562,13 @@ mixin AgentsShellHost on State<MessengerShell> {
   /// link's computer.
   void _onHostInbound(AgentsRelayInbound event, {String? hostId}) {
     final String? host = hostId ?? AgentsRelayLinks.instance.primaryHostId;
+    if (event is AgentsRelayThreadReadState) {
+      // #117: the host's shared read records. A turn that just finished on
+      // the thread in front of the reader is read once it is drawn.
+      _readMarks.applyHostState(event, hostId: host);
+      _autoReadOpenThreadAfterFrame();
+      return;
+    }
     final AgentsRelayController? hostController = hostId == null
         ? _controller.value
         : AgentsRelayLinks.instance.secondaryFor(hostId)?.controller.value;
@@ -884,8 +900,70 @@ mixin AgentsShellHost on State<MessengerShell> {
     });
   }
 
+  /// Asks [controller]'s host for every thread's read record (#117). An old
+  /// host ignores it.
+  void _requestThreadReads(AgentsRelayController? controller) {
+    if (controller case final AgentsThreadReadsControl reads) {
+      unawaited(reads.requestThreadReads().catchError((Object _) {}));
+    }
+  }
+
+  /// The controller of the computer [threadKey] lives on.
+  AgentsRelayController? _controllerForThread(String threadKey) {
+    final String? agentId = _agentIdForThread(threadKey);
+    final AgentsAgent? agent = agentId == null ? null : _roster.byId(agentId);
+    return agent == null ? _controller.value : _controllerForAgent(agent);
+  }
+
+  void _sendThreadRead(
+    String sessionKey, {
+    String? runId,
+    required String source,
+  }) {
+    if (_controllerForThread(sessionKey)
+        case final AgentsThreadReadsControl reads) {
+      unawaited(
+        reads
+            .sendThreadRead(sessionKey, runId: runId, source: source)
+            .catchError((Object _) {}),
+      );
+    }
+  }
+
+  void _sendThreadUnread(String sessionKey) {
+    if (_controllerForThread(sessionKey)
+        case final AgentsThreadReadsControl reads) {
+      unawaited(reads.sendThreadUnread(sessionKey).catchError((Object _) {}));
+    }
+  }
+
+  /// Whether the app window has the user's attention: resumed, not hidden,
+  /// not in the background, not behind another window on a desktop. Only
+  /// then is what the open thread shows read.
+  bool get _appFocused {
+    final AppLifecycleState? state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
+
+  /// After the next frame, the open thread's newest finished turn is read on
+  /// the host, when the thread is on screen and the window focused.
+  void _autoReadOpenThreadAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final String key = _selectedThreadKey;
+      if (key.isEmpty || !_threadIsOnScreen || !_appFocused) return;
+      _readMarks.autoRead(key);
+    });
+  }
+
   /// The `dispose` half of the host. Called by the state before `super`.
   void _hostDispose() {
+    if (_readMarks.hostReadSink == _sendThreadRead) {
+      _readMarks.hostReadSink = null;
+    }
+    if (_readMarks.hostUnreadSink == _sendThreadUnread) {
+      _readMarks.hostUnreadSink = null;
+    }
     _agentsHomeShown.dispose();
     if (_rememberTimer != null) {
       _rememberTimer!.cancel();
@@ -1352,6 +1430,8 @@ mixin AgentsShellHost on State<MessengerShell> {
     // reinstall and a second device show the same agents. The answer
     // lands in [_onHostInbound].
     unawaited(_controller.value?.requestAgentList());
+    // #117: the shared read records, once per paired session.
+    _requestThreadReads(_controller.value);
     // `ensureHostAgent` notifies the roster, which lands the restore; this only
     // covers the case where the agent was already listed, so nothing notified.
     if (_selectedAgentId == null) _autoSelect();
@@ -1409,9 +1489,13 @@ mixin AgentsShellHost on State<MessengerShell> {
           _roster.markActivity(agentId, threadKey, when);
         }
         // The reader has this thread in front of them, so what just arrived is
-        // read. A thread that is only selected behind the phone inbox is not.
-        if (threadKey == _selectedThreadKey && _threadIsOnScreen) {
+        // read. A thread that is only selected behind the phone inbox is not,
+        // and neither is one in a window in the background (#117).
+        if (threadKey == _selectedThreadKey &&
+            _threadIsOnScreen &&
+            _appFocused) {
           unawaited(_readMarks.markRead(threadKey, when: when));
+          _readMarks.autoRead(threadKey);
         }
       },
       onController: _onController,

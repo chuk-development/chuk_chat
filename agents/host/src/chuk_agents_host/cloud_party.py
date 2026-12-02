@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
 from collections import OrderedDict
 
 from chuk_agents_crypto.frame import AgentsFrame
@@ -70,6 +71,10 @@ class CloudHostParty(HostParty):
         # task_id -> the executor request id it became. Ordered so the oldest
         # entry is the one that is evicted.
         self._seen_tasks: "OrderedDict[str, str]" = OrderedDict()
+        # The app's ``account_authentication`` and the host's own start
+        # without the app (:meth:`provision_at_boot`) must not both build a
+        # task server.
+        self._provision_lock = threading.RLock()
 
     def on_controller_joined(self, token):
         # Once independently authenticated controllers are active, a relay
@@ -224,6 +229,19 @@ class CloudHostParty(HostParty):
 
         if task_id is not None:
             known = self._seen_tasks.get(task_id)
+            run_id = None
+            stored = self._executor_knows(session_key, task_id)
+            if stored is not None and stored.get("state") == "refused":
+                # The executor turned this id away before it ran (an
+                # attachment it did not have, research #106): the app sends
+                # it again after it fixed that, and that copy must run.
+                self._seen_tasks.pop(task_id, None)
+                known = None
+            elif stored is not None:
+                # Persisted per thread, so it holds after a host restart that
+                # emptied the memory above.
+                run_id = stored.get("run_id")
+                known = known or run_id or task_id
             if known is not None:
                 # The app re-sent a task it never saw acknowledged. It did
                 # arrive, so running it again would answer the same question
@@ -232,7 +250,7 @@ class CloudHostParty(HostParty):
                     kind, DECISION_DUPLICATE, device=device, task_id=task_id
                 )
                 self._ack_task(sessions, device, task_id, session_key, ACK_DUPLICATE,
-                               request_id=known)
+                               request_id=known, run_id=run_id)
                 return
 
         try:
@@ -278,7 +296,25 @@ class CloudHostParty(HostParty):
 
     # -- provisioning -----------------------------------------------------
 
+    def provision_at_boot(self, token: dict) -> bool:
+        """Build the task server from the host's stored account token, with no
+        app attached (docs/research/AGENT_UX_2026-12-02.md, F6). Only for a
+        paired host. The sealer is the controller-session table: with no
+        session in it, a frame for the app is sealed for nobody and dropped
+        (the app replays from the store). True when a task server exists."""
+        with self._provision_lock:
+            if self._task_server is not None:
+                return True
+            if self._trust_provider() is None:
+                return False
+            self._provision_from(self._sessions(), token)
+            return self._task_server is not None
+
     def _provision_from(self, sessions: ControllerSessions, payload: dict) -> None:
+        with self._provision_lock:
+            self._provision_from_locked(sessions, payload)
+
+    def _provision_from_locked(self, sessions: ControllerSessions, payload: dict) -> None:
         """Build or refresh the task server from an ``account_authentication``."""
         if self._task_server is None:
             # Inbound frames have already been opened once; the executor
@@ -299,6 +335,19 @@ class CloudHostParty(HostParty):
 
     # -- acknowledgement --------------------------------------------------
 
+    def _executor_knows(self, session_key, task_id: str) -> dict | None:
+        """The executor's persisted word on ``task_id`` in this thread
+        (``Executor.task_known``), or ``None``: unknown, or a task server
+        that cannot say. Never raises: the in-memory check still stands."""
+        ask = getattr(self._task_server, "task_known", None)
+        if not callable(ask) or not isinstance(session_key, str) or not session_key:
+            return None
+        try:
+            answer = ask(session_key, task_id)
+        except Exception:  # noqa: BLE001 - a lookup must never cost the message
+            return None
+        return answer if isinstance(answer, dict) else None
+
     def _remember_task(self, task_id: str, request_id: str) -> None:
         self._seen_tasks[task_id] = request_id
         while len(self._seen_tasks) > MAX_REMEMBERED_TASKS:
@@ -314,6 +363,7 @@ class CloudHostParty(HostParty):
         *,
         request_id: str | None = None,
         reason: str | None = None,
+        run_id: str | None = None,
     ) -> None:
         """Tell the controller that sent this task what became of it.
 
@@ -333,6 +383,10 @@ class CloudHostParty(HostParty):
             payload["session_key"] = session_key
         if request_id:
             payload["request_id"] = request_id
+        if run_id:
+            # The host-side run the id became (research #106): stable across
+            # a reconnect and a host restart, unlike the request id.
+            payload["run_id"] = run_id
         if reason:
             payload["reason"] = reason
         try:

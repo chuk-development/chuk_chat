@@ -249,6 +249,10 @@ class AgentsHostLinks {
       // the groups every computer is the home of (CHAT-177 phase 2).
       unawaited(controller.requestAgentList().catchError((Object _) {}));
       unawaited(controller.requestRoomList().catchError((Object _) {}));
+      // #117: this computer's shared read records.
+      if (controller case final AgentsThreadReadsControl reads) {
+        unawaited(reads.requestThreadReads().catchError((Object _) {}));
+      }
     } catch (error) {
       if (kDebugMode) {
         debugPrint('[agents-host-links] dial failed: ${error.runtimeType}');

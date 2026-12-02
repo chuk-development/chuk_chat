@@ -540,6 +540,14 @@ class _AgentRosterViewState extends State<AgentRosterView> {
         pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
         () => _pins.toggle(agent.id),
       ),
+      // #117: the dot comes back on every device, until the thread is
+      // opened again.
+      if (agent.threads.isNotEmpty && !_marks.isUnread(agent))
+        _menuItem(
+          AppLocalizations.of(context)?.agentsMarkUnread ?? 'Mark as unread',
+          Icons.mark_chat_unread_outlined,
+          () => _marks.markUnread(agent.threads.first.key),
+        ),
       _menuItem(
         'Hide',
         Icons.visibility_off_outlined,

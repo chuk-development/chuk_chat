@@ -434,6 +434,20 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// Run ids already acknowledged, so a rebuild cannot ack the same run twice.
   final Set<String> _ackedRuns = <String>{};
 
+  /// F1/F2 (docs/research/AGENT_UX_2026-12-02.md): a finished run, an
+  /// approval card or a key request this view rendered while the user did
+  /// not see it. The host pushes after 15 s unless a `run_ack` with
+  /// `visible: true` comes; if the user looks within that time, it is sent
+  /// then. Key = `run:<id>`, `approval:<id>` or `secret:<id>`.
+  final Map<
+    String,
+    ({String? run, String? approval, String? secret, int ticks})
+  >
+  _unseen =
+      <String, ({String? run, String? approval, String? secret, int ticks})>{};
+  final Set<String> _seenSent = <String>{};
+  Timer? _seenTimer;
+
   String? _localError;
   bool _busy = false;
 
@@ -633,6 +647,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   @override
   void dispose() {
     _replayWhenIdleTimer?.cancel();
+    _seenTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     OfflineRetryManager.instance.registerFlush(widget.threadKey, null);
     OfflineRetryManager.instance.registerReconnect(null);
@@ -1818,6 +1833,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           _takeoverContinuing = false;
         });
         _syncWaitingForUser();
+        _noteSeen(approval: event.approvalId);
       case AgentsRelaySecretRequest():
         // The model asked for keys by name and the run waits on the answer.
         // Another agent's run asked: its own view prompts, not this one.
@@ -1833,6 +1849,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           }
         });
         _syncWaitingForUser();
+        _noteSeen(secret: event.requestId);
       case AgentsRelayDone():
         if (event.isReplay) return;
         if (event.sessionKey != null && event.sessionKey != widget.threadKey) {
@@ -1850,6 +1867,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
               finalAnswer: event.finalAnswer,
               reason: event.reason,
               runId: doneRun,
+              inputReturned: event.inputReturned,
             );
           }
           return;
@@ -1898,6 +1916,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
             runId: event.runId,
             startedAt: event.startedAt,
             finishedAt: event.finishedAt,
+            inputReturned: event.inputReturned,
           );
           if (!localStreamActive && !event.hostNotified) {
             _requestReplay();
@@ -1922,9 +1941,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         // not flag the run `while_away`. Best effort: a lost ack only costs a
         // redundant "Answer ready" badge, so a failure is swallowed.
         final runId = event.runId;
-        final controller = _controller;
-        if (runId != null && controller != null && _ackedRuns.add(runId)) {
-          unawaited(controller.sendRunAck(runId).catchError((Object _) {}));
+        if (runId != null && _controller != null && _ackedRuns.add(runId)) {
+          // F1: "seen" only when the user sees this thread now; else the
+          // host still pushes (to the phone) unless the user looks in time.
+          _noteSeen(run: runId);
         }
         // WS-7 anti-duplicate rule, app side: the host saw a controller and
         // does not push, so if the app is in the background the toast is
@@ -2037,6 +2057,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       case AgentsRelaySkillsList():
       case AgentsRelaySkillProposal(): // skill proposals: SkillProposalsSource
       case AgentsRelayAgentList():
+      case AgentsRelayThreadReadState(): // #117: the shell feeds the read marks
       case AgentsRelayUserSaved(): // CHAT-200: the send's own stream
         // Transcript events belong to the adapter and the replay loader; room
         // and browser frames to the shell's own pages; automation frames to
@@ -2194,6 +2215,86 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       _takeoverContinuing = false;
     });
     _syncWaitingForUser();
+    _noteSeen(approval: event.approvalId);
+  }
+
+  /// How many 1 s checks a rendered, unseen item waits for the user to look
+  /// (a little under the host's 15 s clock).
+  static const int _seenWindowTicks = 14;
+
+  /// Tells the host the user sees [run] / [approval] / [secret], now or as
+  /// soon as the thread is visible within [_seenWindowTicks] seconds (F1, F2). An older
+  /// controller without [AgentsSeenAckControl] gets the plain `run_ack`.
+  void _noteSeen({String? run, String? approval, String? secret}) {
+    final controller = _controller;
+    if (controller == null) return;
+    if (controller is! AgentsSeenAckControl) {
+      if (run != null) {
+        unawaited(controller.sendRunAck(run).catchError((Object _) {}));
+      }
+      return;
+    }
+    final String key = run != null
+        ? 'run:$run'
+        : approval != null
+        ? 'approval:$approval'
+        : 'secret:$secret';
+    if (_seenSent.contains(key) || _unseen.containsKey(key)) return;
+    _unseen[key] = (
+      run: run,
+      approval: approval,
+      secret: secret,
+      ticks: _seenWindowTicks,
+    );
+    _flushSeen();
+    if (_unseen.isNotEmpty) {
+      _seenTimer ??= Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => _flushSeen(tick: true),
+      );
+    }
+  }
+
+  void _flushSeen({bool tick = false}) {
+    final Object? controller = _controller;
+    if (tick) {
+      for (final entry in _unseen.entries.toList()) {
+        final String key = entry.key;
+        final item = entry.value;
+        if (item.ticks <= 0) {
+          _unseen.remove(key);
+        } else {
+          _unseen[key] = (
+            run: item.run,
+            approval: item.approval,
+            secret: item.secret,
+            ticks: item.ticks - 1,
+          );
+        }
+      }
+    }
+    if (controller is AgentsSeenAckControl &&
+        _unseen.isNotEmpty &&
+        AgentsNotifications.instance.isThreadVisible(widget.threadKey)) {
+      for (final entry in _unseen.entries) {
+        _seenSent.add(entry.key);
+        unawaited(
+          controller
+              .sendSeenAck(
+                runId: entry.value.run,
+                approvalId: entry.value.approval,
+                secretRequestId: entry.value.secret,
+                visible: true,
+              )
+              .catchError((Object _) {}),
+        );
+      }
+      _unseen.clear();
+    }
+    if (_unseen.isEmpty) {
+      _seenTimer?.cancel();
+      _seenTimer = null;
+    }
   }
 
   /// The host closed [event] without the user's answer (timeout, Stop) and
@@ -2336,7 +2437,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       if (outcome == null || !run.endedWithoutAnswer) return;
       // Queued, not failed: the stream said so already.
       if (run.reason == kAgentsQueuedReason) return;
-      final notice = agentsRunEndNotice(outcome, error: run.error);
+      final notice = run.endNotice;
       if (notice == null) return;
       // An open chat stream ends its own turn with this line (CHAT-122);
       // writing it here as well would put it in the thread twice.

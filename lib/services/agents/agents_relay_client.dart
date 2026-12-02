@@ -41,6 +41,7 @@ import 'package:chuk_chat/services/agents/agents_approved_devices.dart';
 import 'package:chuk_chat/services/agents/agents_frame.dart';
 import 'package:chuk_chat/services/agents/agents_frame_codec.dart';
 import 'package:chuk_chat/services/agents/agents_frame_fragments.dart';
+import 'package:chuk_chat/services/computer/computer_tool_results.dart';
 import 'package:chuk_chat/services/agents/agents_pairing.dart';
 import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
 import 'package:chuk_chat/services/agents/agents_relay_link.dart';
@@ -794,7 +795,13 @@ class AgentsRelayDone extends AgentsRelayInbound {
     // ── F1: approvals + cost ──
     this.cost,
     // ── end F1 ──
+    this.inputReturned = false,
   });
+
+  /// The run ended before its first model step, and the host kept the
+  /// user's message in the thread (wire `done.input_returned`, #107): the
+  /// agent reads it with the next message. False on an old host.
+  final bool inputReturned;
 
   // ── F1: approvals + cost ──
   /// What the run cost (docs/WIRE_CONTRACT.md, "Cost per run and weekly
@@ -905,6 +912,7 @@ class AgentsRelayRunState extends AgentsRelayInbound {
     this.browserOpen,
     this.vncAvailable = false,
     this.browserTarget, // own browser
+    this.lastRun,
   });
 
   /// Builds a run state from a decoded `run_state` payload, or null when the
@@ -928,8 +936,14 @@ class AgentsRelayRunState extends AgentsRelayInbound {
       vncAvailable: payload['vnc_available'] == true,
       // own browser
       browserTarget: parseBrowserTarget(payload['browser_target']),
+      lastRun: AgentsRelayLastRun.fromPayload(payload['last_run']),
     );
   }
+
+  /// The session's latest run, on an idle header (`run_state.last_run`,
+  /// #116). Null on an old host, on a running header, and for a thread with
+  /// no run yet.
+  final AgentsRelayLastRun? lastRun;
 
   // ── own browser ──
   /// Which browser this agent drives (`run_state.browser_target`):
@@ -965,6 +979,143 @@ class AgentsRelayRunState extends AgentsRelayInbound {
 
   /// True when a run for [sessionKey] is in flight on the host.
   bool get isRunning => state == 'running';
+}
+
+/// How a session's latest run ended, as an idle `run_state` reports it
+/// (`last_run`, #116). It tells the app why a run it still drew as live is
+/// over, instead of "lost".
+@immutable
+class AgentsRelayLastRun {
+  const AgentsRelayLastRun({
+    required this.runId,
+    required this.state,
+    this.reason,
+    this.error,
+    this.finishedAt,
+  });
+
+  /// Null when [value] is not an object with a `run_id` and a `state`.
+  static AgentsRelayLastRun? fromPayload(Object? value) {
+    if (value is! Map) return null;
+    final Object? runId = value['run_id'];
+    final Object? state = value['state'];
+    if (runId is! String || runId.isEmpty || state is! String) return null;
+    final Object? reason = value['reason'];
+    final Object? error = value['error'];
+    return AgentsRelayLastRun(
+      runId: runId,
+      state: state,
+      reason: reason is String && reason.isNotEmpty ? reason : null,
+      error: error is String && error.trim().isNotEmpty ? error.trim() : null,
+      finishedAt: epochSecondsToDateTime(value['finished_at']),
+    );
+  }
+
+  final String runId;
+
+  /// `finished`, `failed` or `incomplete`.
+  final String state;
+
+  /// The run's `done.reason` (`finished`, `host_restarted`, …).
+  final String? reason;
+
+  /// The host's reason in words, for a failed run.
+  final String? error;
+
+  final DateTime? finishedAt;
+}
+
+/// One thread's shared read record (`thread_read_state.threads[]`, #117).
+@immutable
+class AgentsRelayThreadRead {
+  const AgentsRelayThreadRead({
+    required this.sessionKey,
+    this.latestRunId,
+    this.latestFinishedAt,
+    this.failed = false,
+    this.readRunId,
+    this.readAt,
+    this.manualUnread = false,
+    this.unread = false,
+  });
+
+  /// Null when the entry names no thread.
+  static AgentsRelayThreadRead? fromPayload(Object? value) {
+    if (value is! Map) return null;
+    final Object? key = value['session_key'];
+    if (key is! String || key.isEmpty) return null;
+    final Object? latest = value['latest_run_id'];
+    final Object? read = value['read_run_id'];
+    return AgentsRelayThreadRead(
+      sessionKey: key,
+      latestRunId: latest is String && latest.isNotEmpty ? latest : null,
+      latestFinishedAt: epochSecondsToDateTime(value['latest_finished_at']),
+      failed: value['failed'] == true,
+      readRunId: read is String && read.isNotEmpty ? read : null,
+      readAt: epochSecondsToDateTime(value['read_at']),
+      manualUnread: value['manual_unread'] == true,
+      unread: value['unread'] == true,
+    );
+  }
+
+  final String sessionKey;
+
+  /// The newest finished run of the thread.
+  final String? latestRunId;
+  final DateTime? latestFinishedAt;
+
+  /// The newest run failed.
+  final bool failed;
+
+  /// How far the user has read, on any device.
+  final String? readRunId;
+  final DateTime? readAt;
+
+  /// The user marked the thread unread. Only an `open` clears it.
+  final bool manualUnread;
+
+  /// The host's answer: the thread has something the user has not seen.
+  final bool unread;
+
+  AgentsRelayThreadRead copyWith({
+    String? readRunId,
+    bool? manualUnread,
+    bool? unread,
+  }) => AgentsRelayThreadRead(
+    sessionKey: sessionKey,
+    latestRunId: latestRunId,
+    latestFinishedAt: latestFinishedAt,
+    failed: failed,
+    readRunId: readRunId ?? this.readRunId,
+    readAt: readAt,
+    manualUnread: manualUnread ?? this.manualUnread,
+    unread: unread ?? this.unread,
+  );
+}
+
+/// The host's read records (`thread_read_state`, #117): the answer to
+/// `thread_reads_get` ([full] true, every thread with a finished run), and
+/// the broadcast to every device when a record changes ([full] false, only
+/// the listed threads).
+class AgentsRelayThreadReadState extends AgentsRelayInbound {
+  const AgentsRelayThreadReadState({required this.full, required this.threads});
+
+  static AgentsRelayThreadReadState fromPayload(Map<String, dynamic> payload) {
+    final Object? list = payload['threads'];
+    return AgentsRelayThreadReadState(
+      full: payload['full'] == true,
+      threads: <AgentsRelayThreadRead>[
+        if (list is List)
+          for (final Object? entry in list)
+            if (AgentsRelayThreadRead.fromPayload(entry)
+                case final AgentsRelayThreadRead read)
+              read,
+      ],
+    );
+  }
+
+  final bool full;
+  final List<AgentsRelayThreadRead> threads;
 }
 
 /// A child agent's lifecycle step (§7.6). Only state transitions surface here —
@@ -2111,6 +2262,25 @@ abstract interface class AgentsDocumentsControl {
 /// Sends an agent's avatar PNG to the host (`agent_avatar_set`,
 /// docs/agents/NOTIFICATIONS.md "Avatar on the host"). The host uses it as
 /// the icon of its desktop toast.
+/// The shared read state of threads (#117; docs/WIRE_CONTRACT.md). The
+/// answers and broadcasts arrive on [AgentsRelayController.inbound] as
+/// [AgentsRelayThreadReadState]. An old host ignores all three frames.
+abstract interface class AgentsThreadReadsControl {
+  /// `thread_reads_get`: the host answers with a full `thread_read_state`.
+  Future<void> requestThreadReads();
+
+  /// `thread_read`: [source] is `open` (the user opened the thread) or
+  /// `auto` (a visible, focused view rendered the finished run [runId]).
+  Future<void> sendThreadRead(
+    String sessionKey, {
+    String? runId,
+    required String source,
+  });
+
+  /// `thread_unread`: the user marked the thread unread.
+  Future<void> sendThreadUnread(String sessionKey);
+}
+
 abstract interface class AgentsAvatarControl {
   /// [pngBase64] is the base64 of a PNG of at most 128 KB.
   Future<void> setAgentAvatar(String agentId, String pngBase64);
@@ -2148,9 +2318,26 @@ abstract interface class AgentsHostPeersControl {
   });
 }
 
+/// The "the user sees it" ack (docs/WIRE_CONTRACT.md, `run_ack`;
+/// docs/research/AGENT_UX_2026-12-02.md, F1/F2). The host stops a push only
+/// for an ack with `visible: true`. Its own interface, like
+/// [AgentsAvatarControl]: test fakes of [AgentsRelayController] need not
+/// grow it.
+abstract interface class AgentsSeenAckControl {
+  /// One `run_ack` that names the run, the approval card or the key request
+  /// the user sees (or, with [visible] false, only rendered) on this device.
+  Future<void> sendSeenAck({
+    String? runId,
+    String? approvalId,
+    String? secretRequestId,
+    required bool visible,
+  });
+}
+
 class AgentsRelayClient
     implements
         AgentsRelayController,
+        AgentsSeenAckControl,
         AgentsLinkProbe,
         AgentsLinkRefresh,
         ExecutorTransport,
@@ -2160,6 +2347,7 @@ class AgentsRelayClient
         // ── end F2 ──
         AgentsDocumentsControl,
         AgentsAvatarControl,
+        AgentsThreadReadsControl,
         AgentsAgentStatusControl,
         AgentsHostPeersControl,
         AgentsSkillsControl,
@@ -3401,6 +3589,40 @@ class AgentsRelayClient
   }
 
   @override
+  Future<void> requestThreadReads() async {
+    // Auth first, like [requestAgentList].
+    await _awaitProvisionGate();
+    if (_disposed) return;
+    return _sendFramePayload(<String, dynamic>{'type': 'thread_reads_get'});
+  }
+
+  @override
+  Future<void> sendThreadRead(
+    String sessionKey, {
+    String? runId,
+    required String source,
+  }) async {
+    await _awaitProvisionGate();
+    if (_disposed) return;
+    return _sendFramePayload(<String, dynamic>{
+      'type': 'thread_read',
+      'session_key': sessionKey,
+      if (runId != null && runId.isNotEmpty) 'run_id': runId,
+      'source': source,
+    });
+  }
+
+  @override
+  Future<void> sendThreadUnread(String sessionKey) async {
+    await _awaitProvisionGate();
+    if (_disposed) return;
+    return _sendFramePayload(<String, dynamic>{
+      'type': 'thread_unread',
+      'session_key': sessionKey,
+    });
+  }
+
+  @override
   Future<void> addRoomMember(
     String roomId,
     String agentId,
@@ -3519,6 +3741,21 @@ class AgentsRelayClient
       // A sealed control frame, sent the same way as a stop: no running phase,
       // nothing to await — the host just marks the run seen.
       _sendFramePayload(<String, dynamic>{'type': 'run_ack', 'run_id': runId});
+
+  @override
+  Future<void> sendSeenAck({
+    String? runId,
+    String? approvalId,
+    String? secretRequestId,
+    required bool visible,
+  }) => _sendFramePayload(<String, dynamic>{
+    'type': 'run_ack',
+    'run_id': ?runId,
+    'approval_id': ?approvalId,
+    'secret_request_id': ?secretRequestId,
+    'visible': visible,
+    'device_id': _deviceId,
+  });
 
   /// Send one `replay` per session key the provider reports, at most once per
   /// socket. Fire-and-forget: a failed replay must never break the just-paired
@@ -4052,6 +4289,10 @@ class AgentsRelayClient
         }
       case 'host_peer_list':
         _onHostPeerList(payload);
+      case 'chat_tool_result':
+        // A normal chat's command on this computer (docs/WIRE_CONTRACT.md,
+        // "Chat tools"): the waiting ComputerToolClient takes it by call_id.
+        ComputerToolResults.add(payload);
       case 'delta':
         final text =
             payload['text'] ?? payload['delta'] ?? payload['content'] ?? '';
@@ -4237,6 +4478,9 @@ class AgentsRelayClient
         }
       case 'agent_list':
         _addRouted(AgentsRelayAgentList.fromPayload(payload));
+      case 'thread_read_state':
+        // #117: the shared read records; the shell feeds AgentReadMarks.
+        _addRouted(AgentsRelayThreadReadState.fromPayload(payload));
       case 'agent_permissions':
         agentPermissionsSink?.call(payload);
       // ── own browser ──
@@ -4294,6 +4538,7 @@ class AgentsRelayClient
             oldestMid: AgentsRelayTool._asInt(payload['oldest_mid']),
             pageBeforeId: AgentsRelayTool._asInt(payload['before_id']),
             cost: AgentsRunCost.fromJson(payload['cost']), // F1: cost
+            inputReturned: payload['input_returned'] == true,
           ),
         );
       // ── F1: approvals + cost ──

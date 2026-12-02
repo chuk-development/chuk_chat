@@ -315,6 +315,42 @@ def test_a_resent_task_runs_once_and_is_acked_as_a_duplicate(party):
     assert [ack["status"] for ack in app.acks()] == [ACK_ACCEPTED, ACK_DUPLICATE]
 
 
+def test_a_resend_after_a_host_restart_is_a_duplicate(party):
+    """Research #106: the party's memory of task ids dies with the process,
+    the executor's record of them does not. A resend after a restart is
+    acked ``duplicate`` with the run it became, and never submitted again."""
+    app = wire(party)
+    app.provision()
+    server = party.servers[0]
+    server.task_known = lambda key, tid: (  # type: ignore[attr-defined]
+        {"run_id": "run-9", "state": "finished"} if (key, tid) == ("s", "t5") else None
+    )
+
+    app.send({"type": "task", "prompt": "noch mal", "session_key": "s", "task_id": "t5"})
+
+    assert server.submitted == []
+    [ack] = app.acks()
+    assert ack["status"] == ACK_DUPLICATE
+    assert ack["run_id"] == "run-9"
+
+
+def test_an_id_the_executor_refused_may_be_sent_again(party):
+    """Research #106, the error path: the executor turned the id away before
+    it ran (a missing attachment). The party must not answer the fixed resend
+    with ``duplicate`` from its memory."""
+    app = wire(party)
+    app.provision()
+    server = party.servers[0]
+    payload = {"type": "task", "prompt": "bild", "session_key": "s", "task_id": "t6"}
+    app.send(payload)
+    server.task_known = lambda key, tid: {"run_id": None, "state": "refused"}  # type: ignore[attr-defined]
+
+    app.send(payload)
+
+    assert len(server.submitted) == 2
+    assert [ack["status"] for ack in app.acks()] == [ACK_ACCEPTED, ACK_ACCEPTED]
+
+
 def test_a_task_without_a_task_id_is_unchanged(party):
     """An older app sends no ``task_id``. It must behave exactly as before."""
     app = wire(party)

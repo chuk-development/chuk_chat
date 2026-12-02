@@ -352,7 +352,10 @@ class AgentsReplayLoader extends ChangeNotifier {
         } else {
           _hostRunning.remove(event.sessionKey);
           _hostPrompts.remove(event.sessionKey);
-          AgentsRunLedger.instance.reconcileIdle(event.sessionKey);
+          AgentsRunLedger.instance.reconcileIdle(
+            event.sessionKey,
+            lastRun: event.lastRun,
+          );
         }
         notifyListeners();
 
@@ -512,6 +515,7 @@ class AgentsReplayLoader extends ChangeNotifier {
       case AgentsRelayDocuments():
       case AgentsRelaySkillsList():
       case AgentsRelayAgentList():
+      case AgentsRelayThreadReadState(): // #117: the shell feeds the read marks
       // CHAT-200: live only; the send that owns the run takes it.
       case AgentsRelayUserSaved():
         // Owned by the automations source / the shell's roster; never part
@@ -576,6 +580,8 @@ class AgentsReplayLoader extends ChangeNotifier {
             finalAnswer: event.finalAnswer,
           ),
           error: event.error,
+          reason: event.reason,
+          inputReturned: event.inputReturned,
         );
         // A turn the host reports as STILL RUNNING is not a dead turn. The
         // `run_state` header that opened this replay says so, and its word

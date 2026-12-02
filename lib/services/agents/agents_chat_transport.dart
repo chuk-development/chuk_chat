@@ -292,7 +292,12 @@ class AgentsChatTransport {
     /// Ends the turn without an answer, with the run's one quiet line. No
     /// code: none of the retryable codes applies, and a retry would send the
     /// task to the host a second time.
-    void endWithNotice(AgentsRunOutcome outcome, {String? error}) {
+    void endWithNotice(
+      AgentsRunOutcome outcome, {
+      String? error,
+      String? reason,
+      bool inputReturned = false,
+    }) {
       if (terminated) return;
       terminated = true;
       final run = ledger.runFor(ledgerKey);
@@ -304,7 +309,12 @@ class AgentsChatTransport {
       flushPass();
       emit(
         ErrorEvent(
-          agentsRunEndNotice(outcome, error: error) ??
+          agentsRunEndNotice(
+                outcome,
+                error: error,
+                reason: reason,
+                inputReturned: inputReturned,
+              ) ??
               agentsRunEndNotice(AgentsRunOutcome.lost) ??
               '',
         ),
@@ -325,6 +335,7 @@ class AgentsChatTransport {
       int? firstMid,
       int? lastMid,
       AgentsRunCost? cost, // F1: cost
+      bool inputReturned = false,
     }) {
       if (terminated) return;
       terminated = true;
@@ -348,6 +359,7 @@ class AgentsChatTransport {
         firstMid: firstMid,
         lastMid: lastMid,
         cost: cost, // F1: cost
+        inputReturned: inputReturned,
       );
       // Token delivery is provisional: the host's terminal answer is the
       // complete canonical response, even after missing/filtered tail deltas.
@@ -738,6 +750,7 @@ class AgentsChatTransport {
         case AgentsRelayDocuments():
         case AgentsRelaySkillsList():
         case AgentsRelayAgentList():
+        case AgentsRelayThreadReadState(): // #117: the shell feeds the read marks
           break;
 
         case AgentsRelayUserSaved(:final userMid):
@@ -883,6 +896,7 @@ class AgentsChatTransport {
             firstMid: event.firstMid,
             lastMid: event.lastMid,
             cost: event.cost, // F1: cost
+            inputReturned: event.inputReturned,
           );
         // The `run_ack` is the thread view's (its `_onInbound`, WS-7): it
         // sees every live terminal for the thread, including a run adopted
@@ -967,6 +981,8 @@ class AgentsChatTransport {
               endWithNotice(
                 outcome ?? AgentsRunOutcome.lost,
                 error: thisRun.error,
+                reason: thisRun.reason,
+                inputReturned: thisRun.inputReturned,
               );
             });
           });

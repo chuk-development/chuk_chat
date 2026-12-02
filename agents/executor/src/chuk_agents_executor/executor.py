@@ -94,6 +94,8 @@ from chuk_agents_runtime import (
     run_stamp_fields,
     skills_inventory,
 )
+from chuk_agents_runtime.state import ORIGIN_APP as ORIGIN_APP_INPUT
+from chuk_agents_runtime.state import run_end_reason
 from chuk_agents_runtime.agent_mail import (
     KEY_FRAME_TYPE,
     ORIGIN_MAIL,
@@ -689,6 +691,11 @@ class _Run:
     #: docs/WIRE_CONTRACT.md, "Attachments to Agents": the task's finished
     #: uploads (inbox metadata); the prompt names their paths.
     attachments: list | None = None
+    #: The app's ``task_id`` of this prompt (research #106): stable over every
+    #: resend of one message, so a known id is answered with this run.
+    task_id: str | None = None
+    #: The id of the run's user row once the loop wrote it (research #107).
+    user_mid: int | None = None
 
 
 class _PreRunClock:
@@ -997,6 +1004,10 @@ def _clip(text: str, limit: int) -> str:
 #: The ``done.reason`` of a run the guard stopped (docs/WIRE_CONTRACT.md, ``done``).
 RUN_TIMEOUT_REASON = "timeout"
 
+#: ``done.reason`` of a run the host stopped because it is shutting down
+#: (research #116): not the user's Stop, so the app says what happened.
+HOST_SHUTDOWN_REASON = "host_shutdown"
+
 #: How often a running task says "still here" (the ``heartbeat`` frame, see
 #: ``protocol.py``). Nothing else on the stream proves a silent run is alive: a
 #: model reading a 290k-token prompt sends no token until the prefill is done,
@@ -1041,14 +1052,43 @@ class _PendingSecretRequest:
     event: threading.Event = field(default_factory=threading.Event)
 
 
-def _run_error(run: "_Run", message: str) -> dict[str, Any]:
+def _run_error(run: "_Run", message: str, *, input_returned: bool = False) -> dict[str, Any]:
     """The ``error`` that ends one run. It names the run and its thread: the
     app ends that stream only, and an ``error`` that names no run (a refused
-    control frame) ends none."""
+    control frame) ends none. ``input_returned``: the run failed before its
+    first step and the prompt waits, unanswered, in the thread (#107)."""
     payload = {**error_payload(message), "session_key": run.session_key}
     if getattr(run, "run_id", None):
         payload["run_id"] = run.run_id
+    if input_returned:
+        payload["input_returned"] = True
     return payload
+
+
+#: The longest ``task_id`` the executor keeps (docs/WIRE_CONTRACT.md, "Task
+#: acknowledgement": an opaque string of at most 64 characters).
+MAX_TASK_ID_CHARS = 64
+
+
+def _task_id_of(payload: dict) -> str | None:
+    """The app's ``task_id`` of a task frame, or ``None`` (an old app sends
+    none and keeps exactly the old behaviour)."""
+    value = payload.get("task_id")
+    if isinstance(value, str) and 0 < len(value) <= MAX_TASK_ID_CHARS:
+        return value
+    return None
+
+
+#: Why the host, not the loop, wrote a prompt into the thread (the ``returned``
+#: field of that user row, research #107).
+RETURNED_BEFORE_START = "failed_before_start"
+RETURNED_SIDE = "side_run_unanswered"
+
+
+def _input_owner(run: "_Run") -> str:
+    """Who owns the run's input, for the ``runs.origin`` column: ``app`` only
+    for a prompt the user typed. A restricted mail run names its profile."""
+    return run.origin if run.profile is None else str(run.profile)
 
 
 #: What ``request_secrets`` tells the model when the user switched the agent's
@@ -1859,6 +1899,10 @@ class Executor:
         # the serve thread writes it (accept, stop) while the worker clears it.
         self._runs: dict[str, _Run] = {}
         self._runs_lock = threading.Lock()
+        # Research #106: (session key, task id) of prompts this executor
+        # refused before it admitted them (an attachment it did not have). A
+        # resend of such an id is NOT a duplicate; the host party asks here.
+        self._refused_tasks: set[tuple[str, str]] = set()
         self._queue: "queue.Queue[_Run]" = queue.Queue()
         # CHAT-80: one worker per agent (session key), not one for the whole
         # executor. Runs of one agent stay in order; two agents run at once,
@@ -1988,6 +2032,14 @@ class Executor:
         for thread in (serve, worker):
             if thread is not None:
                 thread.join(join_timeout)
+        # A run that had started unwinds on its lane thread, which is not
+        # joined above: give it the same time to send its own ``done``
+        # (``host_shutdown``, research #116) before it is called never-run.
+        deadline = time.monotonic() + join_timeout
+        while time.monotonic() < deadline and any(
+            run.dequeued_at for run in self._live_runs()
+        ):
+            time.sleep(0.02)
         # Anything still registered never ran: say so instead of leaving the
         # controller waiting for a terminal that will never come.
         for run in self._live_runs():
@@ -2200,7 +2252,10 @@ class Executor:
             # The host's automation bookkeeping ends with the run. A no-op
             # when the run already finished it before the crash.
             automation_result = self._finish_automation(run, ok=False)
-            self._terminal(run.request_id, _run_error(run, message))
+            # Research #107: it failed before its first step; the prompt
+            # stays in the thread instead of vanishing with the run.
+            returned = self._give_back_input(run)
+            self._terminal(run.request_id, _run_error(run, message, input_returned=returned))
             self._call_hook(
                 self._on_run_finished,
                 self._run_summary(
@@ -2359,6 +2414,12 @@ class Executor:
             # it opens and closes one request stream, so it keeps this request id.
             self._handle_replay(request_id, payload)
             return
+        if kind in ("thread_reads_get", "thread_read", "thread_unread"):
+            # Research #117: the shared read position per thread. Answered
+            # with one terminal ``thread_read_state``, which the host sends to
+            # every attached device, not only to the one that asked.
+            self._handle_thread_read_frame(kind, request_id, payload)
+            return
         if kind == "approval_decision":
             # The user's answer to a pending here.now publish. A control frame
             # like a stop: it resolves a wait, it does not open or close a task,
@@ -2459,6 +2520,12 @@ class Executor:
             # ``user_browser_status``. Only a sealed frame of the paired app
             # gets this far.
             self._handle_user_browser_resume(request_id, payload)
+            return
+        if kind == "chat_tool":
+            # A normal chat runs a command on this computer (docs/WIRE_CONTRACT.md,
+            # "Chat tools"). The host's chat_tools module answers with one
+            # terminal ``chat_tool_result``, on its own thread.
+            self._handle_chat_tool(request_id, payload)
             return
         if kind == "mcp_probe":
             # The app just connected a server (or opened the connector list) and
@@ -2568,10 +2635,19 @@ class Executor:
             model = stored["id"]
             provider = stored.get("provider")
             reasoning_effort = stored.get("reasoning_effort")
+        task_id = _task_id_of(payload)
+        # Research #106: a resend of a prompt this thread already took is
+        # answered with the run it became — even after a host restart, when
+        # the host party's memory of the id is gone.
+        if task_id is not None and self._answer_known_task(
+            request_id, str(session_key), task_id
+        ):
+            return
         run = _Run(
             request_id=request_id,
             session_key=str(session_key),
             prompt=prompt,
+            task_id=task_id,
             # Built here, not in the loop, so a stop that arrives while the task
             # is still queued has something to fire.
             kill=KillSwitch(self._estop_path),
@@ -2601,6 +2677,15 @@ class Executor:
                     raise AttachmentError("this agent has no workspace for attachments")
                 attached = AttachmentInbox(workspace_dir).resolve_task(raw_attachments)
             except AttachmentError as exc:
+                # The error path checks again (research #106): a parallel
+                # copy of this prompt may have been admitted meanwhile, and
+                # then the answer is that run, not an error.
+                if task_id is not None and self._answer_known_task(
+                    request_id, str(session_key), task_id
+                ):
+                    return
+                if task_id is not None:
+                    self._refused_tasks.add((str(session_key), task_id))
                 self._terminal(
                     request_id,
                     {**error_payload(f"attachments: {exc}"), "session_key": str(session_key)},
@@ -2658,32 +2743,50 @@ class Executor:
                 session_key,
                 live.run_id,
             )
-            self._event(
-                request_id,
-                run_state_payload(
-                    str(session_key),
-                    "running",
-                    run_id=live.run_id,
-                    started_at=live.started_at,
-                    prompt=live.prompt,
-                    browser_open=self._browser_open,
-                    vnc_available=self._vnc_available(str(session_key)),
-                    browser_target=self._browser_target_name(str(session_key)),
-                ),
-            )
-            # Close this request so the sender is not left waiting on a stream
-            # that will never open. The answer arrives on the original run.
-            self._terminal(
-                request_id,
-                done_payload(
-                    final_answer=None,
-                    reason="duplicate",
-                    iterations=0,
-                    run_id=live.run_id,
-                    session_key=str(session_key),
-                ),
-            )
+            self._answer_live_duplicate(request_id, str(session_key), live)
             return
+        self._admit_task(request_id, run)
+
+    def _answer_live_duplicate(self, request_id: str, session_key: str, live: "_Run") -> None:
+        """The prompt is already in flight as ``live``: name that run, then
+        close this request with ``done`` ``duplicate`` so the app adopts it."""
+        self._event(
+            request_id,
+            run_state_payload(
+                str(session_key),
+                "running",
+                run_id=live.run_id,
+                started_at=live.started_at,
+                prompt=live.prompt,
+                browser_open=self._browser_open,
+                vnc_available=self._vnc_available(str(session_key)),
+                browser_target=self._browser_target_name(str(session_key)),
+            ),
+        )
+        # Close this request so the sender is not left waiting on a stream
+        # that will never open. The answer arrives on the original run.
+        self._terminal(
+            request_id,
+            done_payload(
+                final_answer=None,
+                reason="duplicate",
+                iterations=0,
+                run_id=live.run_id,
+                session_key=str(session_key),
+            ),
+        )
+
+    def _admit_task(self, request_id: str, run: "_Run") -> None:
+        """Admit one checked task: record it, queue it."""
+        task_id = run.task_id
+        # Checked again after the attachments were resolved (research #106):
+        # two parallel resends admit only one run. The serve thread admits
+        # one frame at a time, and the run is registered in ``_runs`` below
+        # before the next frame is read, so check and admit cannot interleave.
+        if task_id is not None:
+            if self._answer_known_task(request_id, run.session_key, task_id):
+                return
+            self._refused_tasks.discard((run.session_key, task_id))
         # One line per accepted task naming the model it will run on — never the
         # prompt. This is what makes a live run provable from the host log.
         logger.info(
@@ -2716,6 +2819,157 @@ class Executor:
                     return run
         return None
 
+    # -- read and unread per thread (research #117) -------------------------
+
+    def _handle_thread_read_frame(self, kind: str, request_id: str, payload: dict) -> None:
+        from chuk_agents_runtime import thread_reads
+
+        session_key = payload.get("session_key")
+        try:
+            store = StateStore(self._db_path)
+            try:
+                if kind == "thread_reads_get":
+                    answer = thread_reads.read_state_payload(
+                        thread_reads.all_thread_states(store), full=True
+                    )
+                elif not isinstance(session_key, str) or not session_key:
+                    answer = error_payload(f"{kind}: session_key missing")
+                elif kind == "thread_unread":
+                    entry = thread_reads.mark_unread(store, session_key)
+                    answer = thread_reads.read_state_payload(
+                        [entry] if entry else [], full=False
+                    )
+                else:
+                    run_id = payload.get("run_id")
+                    entry = thread_reads.mark_read(
+                        store,
+                        session_key,
+                        run_id=run_id if isinstance(run_id, str) and run_id else None,
+                        source=str(payload.get("source") or thread_reads.SOURCE_AUTO),
+                    )
+                    # Nothing moved: an empty list tells the asker so, and
+                    # costs the other devices nothing to read.
+                    answer = thread_reads.read_state_payload(
+                        [entry] if entry else [], full=False
+                    )
+            finally:
+                store.close()
+        except Exception as exc:  # noqa: BLE001 — answer, never kill the serve loop
+            answer = error_payload(f"{kind} failed: {type(exc).__name__}")
+        self._terminal(request_id, answer)
+
+    def _emit_thread_read_state(self, run: "_Run") -> None:
+        """The run closed: its thread's latest finished turn moved. Every
+        attached device hears it on the run's stream (broadcast by the host),
+        so a phone and a desktop show the same unread dot. Best-effort."""
+        from chuk_agents_runtime import thread_reads
+
+        if run.profile is not None:
+            return  # a restricted mail run streams nothing (AGENT_MAIL.md §7)
+        try:
+            store = StateStore(self._db_path)
+            try:
+                entry = thread_reads.thread_state(store, run.session_key)
+            finally:
+                store.close()
+        except Exception:  # noqa: BLE001 — bookkeeping must not mask a result
+            return
+        if entry is not None:
+            self._event(
+                run.request_id, thread_reads.read_state_payload([entry], full=False)
+            )
+
+    # -- prompt idempotency (research #106) --------------------------------
+
+    def _live_task(self, session_key: str, task_id: str) -> "_Run | None":
+        with self._runs_lock:
+            for run in self._runs.values():
+                if run.session_key == session_key and run.task_id == task_id:
+                    return run
+        return None
+
+    def _stored_task(self, session_key: str, task_id: str) -> dict | None:
+        """The ``runs`` row that answers ``task_id`` in this thread. Persisted
+        and bounded per thread (``StateStore.run_for_task_id``), so it survives
+        a host restart. A store failure is "not known": the task then runs."""
+        try:
+            store = StateStore(self._db_path)
+            try:
+                return store.run_for_task_id(session_key, task_id)
+            finally:
+                store.close()
+        except Exception:  # noqa: BLE001 — bookkeeping must not refuse a task
+            return None
+
+    def task_known(self, session_key: str, task_id: str) -> dict | None:
+        """What the host party asks before it acks a ``task_id``: ``None`` when
+        this thread never took it, else ``{"run_id", "state"}``. ``state`` is
+        ``refused`` for an id the executor turned away before it admitted it
+        (the app may send it again), else the run's state."""
+        if (session_key, task_id) in self._refused_tasks:
+            return {"run_id": None, "state": "refused"}
+        live = self._live_task(session_key, task_id)
+        if live is not None:
+            return {"run_id": live.run_id, "state": "running"}
+        row = self._stored_task(session_key, task_id)
+        if row is None:
+            return None
+        return {"run_id": row.get("run_id"), "state": row.get("state")}
+
+    def _answer_known_task(self, request_id: str, session_key: str, task_id: str) -> bool:
+        """Answer a resend of a prompt this thread already took, and return
+        True; False when the id is new. A live run is adopted (``done``
+        ``duplicate``); a closed run sends its stored end again, marked
+        ``resent``, so the app draws the answer it missed."""
+        live = self._live_task(session_key, task_id)
+        if live is not None:
+            logger.warning(
+                "known task refused request=%s session=%s: task id already runs as run=%s",
+                request_id,
+                session_key,
+                live.run_id,
+            )
+            self._answer_live_duplicate(request_id, session_key, live)
+            return True
+        row = self._stored_task(session_key, task_id)
+        if row is None:
+            return False
+        logger.warning(
+            "known task refused request=%s session=%s: task id already ran as run=%s",
+            request_id,
+            session_key,
+            row.get("run_id"),
+        )
+        if row.get("state") == "running":
+            # Recorded as running but not live here: a run the sweep has not
+            # closed yet. Adopt it like a live one; its end comes on replay.
+            self._terminal(
+                request_id,
+                done_payload(
+                    final_answer=None,
+                    reason="duplicate",
+                    iterations=0,
+                    run_id=row.get("run_id"),
+                    session_key=session_key,
+                ),
+            )
+            return True
+        reason, error = run_end_reason(row)
+        payload = done_payload(
+            final_answer=row.get("final_answer"),
+            reason=reason,
+            iterations=int(row.get("iterations") or 0),
+            tokens_spent=int(row.get("tokens_spent") or 0),
+            run_id=row.get("run_id"),
+            run_stamps=run_stamp_fields(row),
+            session_key=session_key,
+        )
+        if error:
+            payload["error"] = error
+        payload["resent"] = True
+        self._terminal(request_id, payload)
+        return True
+
     def _enqueue_run(self, run: _Run) -> None:
         """Record the run, then queue it. Shared by a task frame and a fired
         automation, so both go through the ONE worker queue of this executor
@@ -2737,6 +2991,8 @@ class Executor:
                     model=run.model,
                     provider=run.provider,
                     reasoning_effort=run.reasoning_effort,
+                    task_id=run.task_id,
+                    origin=_input_owner(run),
                 )
             finally:
                 store.close()
@@ -2846,18 +3102,26 @@ class Executor:
         """A side run ended. Its question and answer join the agent's thread:
         at once when the background run is over, else when it ends (its rows
         must not interleave). The background run hears of it meanwhile."""
-        answer = (run.final_answer or "").strip()
+        answer: str | None = (run.final_answer or "").strip()
         background = run.side_of
-        if background is None or not answer:
+        if background is None:
             return
+        if not answer:
+            # Research #107: a side run that ended without an answer (a Stop,
+            # a failure before its step) gives its prompt back to the thread,
+            # unanswered, so the next run reads it. Only what the user typed.
+            if _input_owner(run) != ORIGIN_APP_INPUT:
+                return
+            answer = None
         prompt = self._scrub_text(run.prompt)
         with self._runs_lock:
             still = background.request_id in self._runs
         if still:
             with self._side_lock:
-                self._side_notes.setdefault(run.session_key, []).append(
-                    SIDE_DONE_NOTE.format(prompt=_clip(prompt, 400), answer=_clip(answer, 800))
-                )
+                if answer is not None:
+                    self._side_notes.setdefault(run.session_key, []).append(
+                        SIDE_DONE_NOTE.format(prompt=_clip(prompt, 400), answer=_clip(answer, 800))
+                    )
                 self._side_merges.setdefault(background.request_id, []).append((prompt, answer))
             return
         self._merge_side_turns(run.session_key, [(prompt, answer)])
@@ -2871,12 +3135,23 @@ class Executor:
         if turns:
             self._merge_side_turns(run.session_key, turns)
 
-    def _merge_side_turns(self, session_key: str, turns: list[tuple[str, str]]) -> None:
+    def _merge_side_turns(
+        self, session_key: str, turns: list[tuple[str, str | None]]
+    ) -> None:
+        """Write side turns into the thread. ``None`` as the answer is a prompt
+        the side run gave back unanswered (research #107)."""
         try:
             store = StateStore(self._db_path)
             try:
                 sid = store.route(session_key)
                 for prompt, answer in turns:
+                    if answer is None:
+                        store.append_message(
+                            sid,
+                            "user",
+                            {"role": "user", "content": prompt, "returned": RETURNED_SIDE},
+                        )
+                        continue
                     store.append_message(sid, "user", {"role": "user", "content": prompt})
                     store.append_message(sid, "assistant", {"role": "assistant", "content": answer})
             finally:
@@ -3801,12 +4076,60 @@ class Executor:
             return None
 
         def sink(mid: int) -> None:
+            # Research #107: from here on the prompt is in the thread, so a
+            # crash no longer needs to give it back.
+            run.user_mid = int(mid)
+            self._record_user_mid(run)
             self._event(
                 request_id,
                 {"type": "user_saved", "user_mid": int(mid), "session_key": session_key},
             )
 
         return sink
+
+    def _record_user_mid(self, run: "_Run") -> None:
+        if not run.run_id or run.user_mid is None:
+            return
+        try:
+            store = StateStore(self._db_path)
+            try:
+                store.set_run_user_mid(run.run_id, run.user_mid)
+            finally:
+                store.close()
+        except Exception:  # noqa: BLE001 — bookkeeping must not fail a run
+            pass
+
+    def _give_back_input(self, run: "_Run") -> bool:
+        """Research #107: the run ended before its first model step. Make sure
+        the user's prompt is in the thread, unanswered, so the next run of the
+        thread reads it, and return True (the ``done`` then says
+        ``input_returned``). False for input the user did not type (a goal
+        round, a schedule, a mail own their retry) and for a side run (its
+        prompt is given back when it ends, ``_finish_side``)."""
+        if _input_owner(run) != ORIGIN_APP_INPUT or run.side_of is not None:
+            return False
+        if run.user_mid is not None:
+            return True  # the loop wrote it; it stays, unanswered
+        try:
+            store = StateStore(self._db_path)
+            try:
+                sid = store.route(run.session_key)
+                run.user_mid = store.append_message(
+                    sid,
+                    "user",
+                    {
+                        "role": "user",
+                        "content": self._scrub_text(run.prompt),
+                        "returned": RETURNED_BEFORE_START,
+                    },
+                )
+            finally:
+                store.close()
+        except Exception as exc:  # noqa: BLE001 — the error still reaches the app
+            logger.info("give back of a prompt failed: %s", type(exc).__name__)
+            return False
+        self._record_user_mid(run)
+        return True
 
     def _skill_proposal_sink(self, request_id: str, run: "_Run", session_key: str):
         """The ``propose_skill`` sink of one run, or ``None`` for a run that
@@ -3855,18 +4178,33 @@ class Executor:
         self._terminal(request_id, skill_proposal_result_payload(result))
 
     def _handle_run_ack(self, payload: dict) -> None:
+        # docs/WIRE_CONTRACT.md, ``run_ack``: ``visible`` says the user sees
+        # it on that device (only such an ack stops the host's push), and an
+        # ack may name an approval card or a key request instead of a run.
+        ack: dict = {}
+        for key in ("device_id", "approval_id", "secret_request_id"):
+            value = payload.get(key)
+            if isinstance(value, str) and value:
+                ack[key] = value
+        if isinstance(payload.get("visible"), bool):
+            ack["visible"] = payload["visible"]
         run_id = payload.get("run_id")
-        if not isinstance(run_id, str) or not run_id:
-            return
-        try:
-            store = StateStore(self._db_path)
+        if isinstance(run_id, str) and run_id:
+            ack["run_id"] = run_id
+        if isinstance(run_id, str) and run_id and ack.get("visible") is not False:
+            # Rendered where nobody looks is not "seen": the next replay
+            # still says ``while_away``.
             try:
-                store.mark_run_seen(run_id)
-            finally:
-                store.close()
-        except Exception:  # noqa: BLE001 — an ack is best-effort
-            pass
-        self._call_hook(self._on_run_ack, {"run_id": run_id})
+                store = StateStore(self._db_path)
+                try:
+                    store.mark_run_seen(run_id)
+                finally:
+                    store.close()
+            except Exception:  # noqa: BLE001 — an ack is best-effort
+                pass
+        if "run_id" not in ack and "approval_id" not in ack and "secret_request_id" not in ack:
+            return
+        self._call_hook(self._on_run_ack, ack)
 
     def _call_hook(self, hook: Callable[[dict], None] | None, payload: dict) -> None:
         """Call an optional host hook. A raising hook is swallowed: a notifier
@@ -4044,11 +4382,26 @@ class Executor:
                 vnc_available=self._vnc_available(session_key),
                 browser_target=self._browser_target_name(session_key),
             )
-        return run_state_payload(
+        payload = run_state_payload(
             session_key, "idle", browser_open=self._browser_open,
             vnc_available=self._vnc_available(session_key),
             browser_target=self._browser_target_name(session_key),
         )
+        # Research #116: how the session's latest run ended, so an app whose
+        # live terminal was lost (a host restart) says why instead of "lost".
+        if latest is not None and latest.get("state") in ("finished", "failed", "incomplete"):
+            reason, error = run_end_reason(latest)
+            last_run: dict[str, Any] = {
+                "run_id": latest.get("run_id"),
+                "state": latest.get("state"),
+                "reason": reason,
+            }
+            if error:
+                last_run["error"] = error
+            if latest.get("finished_at") is not None:
+                last_run["finished_at"] = latest.get("finished_at")
+            payload["last_run"] = last_run
+        return payload
 
     def _browser_target_name(self, session_key: str | None) -> str:
         """``user_browser`` or ``sandbox``: which browser this agent drives."""
@@ -5329,6 +5682,19 @@ class Executor:
             return False
         self._close_approval(pending, approved=False, reason=reason)
         pending.event.set()
+        if reason == APPROVAL_TIMEOUT and payload.get("action") != ACTION_PLAN_REVIEW:
+            # Nobody answered: tell the user the step was skipped
+            # (docs/research/AGENT_UX_2026-12-02.md, F2).
+            self._call_hook(
+                self._on_approval_pending,
+                {
+                    "approval_id": payload.get("approval_id"),
+                    "request_id": request_id,
+                    "action": payload.get("action"),
+                    "session_key": payload.get("session_key"),
+                    "expired": True,
+                },
+            )
         try:
             self._event(
                 request_id,
@@ -6686,7 +7052,12 @@ class Executor:
             self._after_run_goal(run, "failed")
             if run.side_of is None:
                 self._flush_side_merges(run)
-            self._terminal(request_id, _run_error(run, message))
+            # Research #107: a failure before the first model step leaves the
+            # prompt unanswered in the thread, and the app is told so.
+            returned = (
+                run.user_mid is None or not getattr(loop, "last_step_started", True)
+            ) and self._give_back_input(run)
+            self._terminal(request_id, _run_error(run, message, input_returned=returned))
             # The run is over once its terminal went out: drop it from the
             # registry now, so a replay that races the hook below reports idle.
             self._forget(request_id)
@@ -6746,6 +7117,20 @@ class Executor:
             if run.timed_out and result.reason is StopReason.INTERRUPTED
             else result.reason.value
         )
+        # Research #116: say why. A Stop the executor fired because the host is
+        # shutting down is not the user's stop.
+        if (
+            result.reason is StopReason.INTERRUPTED
+            and not run.timed_out
+            and self._stop.is_set()
+        ):
+            reason = HOST_SHUTDOWN_REASON
+        # Research #107: the run ended before its first model step (a Stop
+        # while it prepared or compacted). The prompt stays in the thread,
+        # unanswered; the next run reads it.
+        input_returned = (
+            not getattr(result, "step_started", True) and self._give_back_input(run)
+        )
         # One line per run: where the time between the task frame and the
         # answer went (bead chuk_chat-4xc5).
         run.timing = clock.summary(getattr(result, "timings", None), reason=reason)
@@ -6793,6 +7178,7 @@ class Executor:
                 cost=run.cost,
                 automation_result=automation_result,
                 goal=goal_state,
+                input_returned=input_returned,
             ),
         )
         # The run is over once its terminal went out: drop it from the registry
@@ -7599,11 +7985,14 @@ class Executor:
                         cost_block(store.usage_lines(run.run_id)),
                         timings and timings.as_row(),
                     )
-                return run_stamp_fields(store.get_run(run.run_id))
+                stamps = run_stamp_fields(store.get_run(run.run_id))
             finally:
                 store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not mask a result
             return {}
+        # Research #117: the thread's latest finished turn changed.
+        self._emit_thread_read_state(run)
+        return stamps
 
     @staticmethod
     def _run_summary(
@@ -8089,6 +8478,33 @@ class Executor:
                 }
             )
         return servers
+
+    def _handle_chat_tool(self, request_id: str, payload: dict) -> None:
+        """Hand one ``chat_tool`` frame to the host (``on_agent_frame``) off
+        the frame loop: a command may run for minutes. No host hook: one
+        ``ok: false`` answer, so the app's tool call ends at once."""
+        hook = self._on_agent_frame
+        call_id = payload.get("call_id") if isinstance(payload.get("call_id"), str) else ""
+        if hook is None:
+            self._terminal(request_id, {"type": "chat_tool_result", "call_id": call_id,
+                                        "ok": False, "error": "chat tools are not enabled on this computer"})
+            return
+
+        def work() -> None:
+            try:
+                answer = hook(payload)
+            except Exception as exc:  # noqa: BLE001 — never kill the serve loop
+                answer = {"type": "chat_tool_result", "call_id": call_id, "ok": False,
+                          "error": f"the computer failed: {type(exc).__name__}"}
+            if not isinstance(answer, dict) or answer.get("type") != "chat_tool_result":
+                answer = {"type": "chat_tool_result", "call_id": call_id, "ok": False,
+                          "error": "chat tools are not enabled on this computer"}
+            try:
+                self._terminal(request_id, answer)
+            except Exception as exc:  # noqa: BLE001
+                logger.info("chat tool answer failed: %s", type(exc).__name__)
+
+        threading.Thread(target=work, name=f"chat-tool-{request_id[:8]}", daemon=True).start()
 
     def _handle_mcp_probe(self, request_id: str, payload: dict) -> None:
         """Dial the forwarded connectors now and answer with what they hold.

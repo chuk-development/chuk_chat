@@ -843,6 +843,12 @@ class AppLocalizations {
   String get workspaces => _get('workspaces');
   String get workspacesEnable => _get('workspacesEnable');
   String get workspacesEnableSubtitle => _get('workspacesEnableSubtitle');
+  String get computerInChats => _get('computerInChats');
+  String get computerInChatsCloud => _get('computerInChatsCloud');
+  String get computerInChatsCloudSubtitle =>
+      _get('computerInChatsCloudSubtitle');
+  String get computerInChatsPc => _get('computerInChatsPc');
+  String get computerInChatsPcSubtitle => _get('computerInChatsPcSubtitle');
   String get media => _get('media');
   String get search => _get('search');
   String get retryConnection => _get('retryConnection');
@@ -1213,6 +1219,7 @@ class AppLocalizations {
   String get agentsYourAssistant => _get('agentsYourAssistant');
   String get agentsMakeMainAgent => _get('agentsMakeMainAgent');
   String get agentsMakeMainAgentSubtitle => _get('agentsMakeMainAgentSubtitle');
+  String get agentsMarkUnread => _get('agentsMarkUnread');
   String get agentsDefaultAssistantName => _get('agentsDefaultAssistantName');
   String get agentModelListFailed => _get('agentModelListFailed');
   String get profileSaveFailedPlain => _get('profileSaveFailedPlain');

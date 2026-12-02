@@ -335,6 +335,11 @@ class LoopResult:
     #: Why a finished run has no answer, when the provider said so:
     #: ``length`` (output limit) or ``content_filter``. ``None`` otherwise.
     note: str | None = None
+    #: False when the run ended before its first model step started (a Stop
+    #: while it prepared or compacted, research #107). The prompt row stays in
+    #: the thread, unanswered, so the next run reads it: it is given back, not
+    #: lost. ``True`` by default, so a hand-built result means "it ran".
+    step_started: bool = True
 
 
 def _tool_schema_tokens(tools: object) -> int:
@@ -609,6 +614,11 @@ class _ActiveRun:
     session_key: str
     session_id: int
     round: int = 0
+    #: True once the first model request of the run really started: its
+    #: history was built (compaction included) and no Stop had landed by
+    #: then. Until then the user's prompt is only claimed, not consumed
+    #: (research #107): a run that ends before has not answered it.
+    step_started: bool = False
     outbound: list[dict] = field(default_factory=list)
     prepare_ms: float = 0.0
     written_calls: set[str] = field(default_factory=set)
@@ -885,6 +895,13 @@ class AgentLoop:
         return self._budget
 
     @property
+    def last_step_started(self) -> bool:
+        """Whether the last :meth:`run` reached its first model step. Read by
+        the executor when the run raised: a failure before the step leaves the
+        prompt unanswered in the thread (research #107)."""
+        return bool(getattr(self, "_last_step_started", True))
+
+    @property
     def tokens_spent(self) -> int:
         return self._tokens_spent
 
@@ -1124,7 +1141,14 @@ class AgentLoop:
         started = time.monotonic()
         outbound = self._outbound_messages(active.session_id)
         elapsed = time.monotonic() - started
-        # The history is built; what follows in this node is the request.
+        # The history is built; what follows in this node is the request. A
+        # Stop that landed while it was built (a long compaction) means the
+        # step never starts: the request is cancelled before it is sent.
+        if self._kill.interrupted():
+            # Research #107: do not send it. The run ends as interrupted and
+            # the prompt stays, unanswered, for the next run.
+            raise RunCancelled("stopped before the first model step")
+        active.step_started = True
         self._phase(PHASE_MODEL)
         active.outbound = outbound
         active.prepare_ms = elapsed * 1000
@@ -1239,6 +1263,7 @@ class AgentLoop:
                         pass
         finally:
             self._active = None
+            self._last_step_started = active.step_started
             if pending_recall is not None:
                 # Late: the rows belong to this prompt and this run is over.
                 # The lookup still warmed the store for the next one.
@@ -1258,6 +1283,7 @@ class AgentLoop:
             tokens_spent=self._tokens_spent,
             timings=timings,
             note=note,
+            step_started=active.step_started,
         )
         if tracer.enabled:
             tracer.emit(

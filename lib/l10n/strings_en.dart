@@ -804,6 +804,13 @@ const Map<String, String> stringsEn = {
   'workspacesEnable': 'Use workspaces',
   'workspacesEnableSubtitle':
       'Custom AI personas with their own prompt, files and memory. Shows Workspaces in the sidebar and the chat composer.',
+  'computerInChats': 'Your computer in chats',
+  'computerInChatsCloud': 'Use my cloud computer in chats',
+  'computerInChatsCloudSubtitle':
+      'Normal chats can run commands, make images, ZIP files and compile documents on your cloud computer. Each chat has its own folder there.',
+  'computerInChatsPc': 'Use my own PC in chats',
+  'computerInChatsPcSubtitle':
+      'Off by default. Only for a PC that fences commands (bubblewrap). Each chat gets its own folder; your files and keys stay out of reach.',
   'media': 'Media',
   'search': 'Search',
   'retryConnection': 'Try again',
@@ -1198,6 +1205,7 @@ const Map<String, String> stringsEn = {
   'agentsYourAssistant': 'Your assistant',
   'agentsMakeMainAgent': 'Make main agent',
   'agentsMakeMainAgentSubtitle': 'Show it at the top of your agents and open it from Home',
+  'agentsMarkUnread': 'Mark as unread',
   'agentsDefaultAssistantName': 'Assistant',
   'agentModelListFailed': 'Could not load the model list',
   'profileSaveFailedPlain': 'Could not save your profile. Please try again.',

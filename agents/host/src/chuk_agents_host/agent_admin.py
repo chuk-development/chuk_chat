@@ -209,5 +209,7 @@ def _purge_session(conn: sqlite3.Connection, agent_id: str) -> int:
         conn.execute("DELETE FROM runs WHERE session_id = ?", (sid,))
     if "chat_documents" in tables:
         conn.execute("DELETE FROM chat_documents WHERE session_key = ?", (agent_id,))
+    if "thread_reads" in tables:
+        conn.execute("DELETE FROM thread_reads WHERE session_key = ?", (agent_id,))
     conn.execute("DELETE FROM session_routes WHERE session_key = ?", (agent_id,))
     return len(ids)

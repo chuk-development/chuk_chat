@@ -829,6 +829,13 @@ const Map<String, String> stringsDe = {
   'workspacesEnable': 'Arbeitsbereiche nutzen',
   'workspacesEnableSubtitle':
       'Eigene KI-Personas mit eigenem Prompt, Dateien und Gedächtnis. Zeigt Arbeitsbereiche in der Seitenleiste und im Chat-Eingabefeld.',
+  'computerInChats': 'Dein Rechner in Chats',
+  'computerInChatsCloud': 'Meinen Cloud-Rechner in Chats nutzen',
+  'computerInChatsCloudSubtitle':
+      'Normale Chats können auf deinem Cloud-Rechner Befehle ausführen, Bilder erstellen, Dateien zippen und Dokumente kompilieren. Jeder Chat hat dort seinen eigenen Ordner.',
+  'computerInChatsPc': 'Meinen eigenen PC in Chats nutzen',
+  'computerInChatsPcSubtitle':
+      'Standardmäßig aus. Nur für einen PC, der Befehle abschirmt (bubblewrap). Jeder Chat bekommt einen eigenen Ordner; deine Dateien und Schlüssel bleiben unerreichbar.',
   'media': 'Medien',
   'search': 'Suche',
   'retryConnection': 'Erneut versuchen',
@@ -1231,6 +1238,7 @@ const Map<String, String> stringsDe = {
   'agentsYourAssistant': 'Dein Assistent',
   'agentsMakeMainAgent': 'Zum Hauptagenten machen',
   'agentsMakeMainAgentSubtitle': 'Ganz oben bei deinen Agenten zeigen und von Home aus öffnen',
+  'agentsMarkUnread': 'Als ungelesen markieren',
   'agentsDefaultAssistantName': 'Assistent',
   'agentModelListFailed': 'Die Modellliste konnte nicht geladen werden',
   'profileSaveFailedPlain': 'Ihr Profil konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.',

@@ -231,6 +231,14 @@ class TaskServer:
         self._controller_ep.send(encode_frame(envelope))
         return request_id
 
+    def task_known(self, session_key: str, task_id: str) -> dict | None:
+        """The executor's persisted record of the app's ``task_id`` in this
+        thread (research #106), or ``None``. See ``Executor.task_known``."""
+        executor = self._supervisor.executor(self._agent_id)
+        if executor is None:
+            return None
+        return executor.task_known(session_key, task_id)
+
     def rebind(self, opener: AgentsFrameOpener, sealer: AgentsFrameSealer) -> None:
         """Hand the Executor a fresh frame codec for a new app session. The
         Executor, its queue, the sandbox and a run in flight all stay as they

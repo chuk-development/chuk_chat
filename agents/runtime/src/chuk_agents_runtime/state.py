@@ -185,6 +185,18 @@ CREATE TABLE IF NOT EXISTS session_features (
     PRIMARY KEY (session_key, kind)
 );
 
+-- Where the reader is in each thread (research #117,
+-- chuk_agents_runtime.thread_reads): the newest finished run any device
+-- rendered, and a manual "mark unread". Shared by every device of the
+-- account; the position only moves forward.
+CREATE TABLE IF NOT EXISTS thread_reads (
+    session_key   TEXT PRIMARY KEY,
+    read_run_id   TEXT,
+    read_at       REAL,
+    manual_unread INTEGER NOT NULL DEFAULT 0,
+    updated_at    REAL NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_usage_lines_run ON usage_lines(run_id);
 CREATE INDEX IF NOT EXISTS idx_usage_lines_time ON usage_lines(created_at);
 """
@@ -218,6 +230,16 @@ RUNS_MIGRATIONS: tuple[tuple[str, str], ...] = (
     ("context_tokens", "INTEGER NOT NULL DEFAULT 0"),
     ("context_window", "INTEGER NOT NULL DEFAULT 0"),
     ("compacted", "INTEGER NOT NULL DEFAULT 0"),
+    # Prompt idempotency (research #106): the app's ``task_id`` of the prompt
+    # this run answers. A resend with a known id is answered with this run.
+    ("task_id", "TEXT"),
+    # Who asked (``_Run.origin``: ``app``, ``automation``, ...). NULL on rows
+    # written before the column existed; :meth:`StateStore.sweep_orphan_runs`
+    # gives back only the input of an ``app`` run (research #107).
+    ("origin", "TEXT"),
+    # The id of the run's user row once the loop wrote it. NULL = the prompt
+    # never reached the thread (still queued or preparing).
+    ("user_mid", "INTEGER"),
     # An old database can also have a ``changes_json`` column. Nothing reads
     # or writes it; it stays so that no migration drops user data.
 )
@@ -258,6 +280,21 @@ RUN_INCOMPLETE = "incomplete"
 #: The ``reason`` values that close a run as :data:`RUN_INCOMPLETE`.
 INCOMPLETE_REASONS = frozenset({"max_iterations", "budget_exhausted", "token_budget_exhausted"})
 
+#: How many of a thread's newest runs a resent ``task_id`` is matched against
+#: (research #106). The app re-sends an unacknowledged prompt within minutes,
+#: so the window only has to outlive a reconnect or a host restart, not the
+#: whole thread; it keeps the lookup bounded on a thread with years of runs.
+TASK_ID_WINDOW = 200
+
+#: The ``origin`` of a run the user typed in the app. Only its input is given
+#: back after a crash: an automation, a goal round or a job wake owns its own
+#: retry (research #107).
+ORIGIN_APP = "app"
+
+#: Why a prompt was written into the thread by the host instead of by the loop
+#: (the ``returned`` field of such a user row, research #107).
+RETURNED_HOST_RESTARTED = "host_restarted"
+
 # Run ids bound per ``IN (...)`` query; below SQLite's oldest 999-parameter cap.
 _USAGE_IN_CHUNK = 500
 
@@ -272,7 +309,22 @@ class Message:
 
 
 #: Failure reasons that are a code word, not a message for the reader.
-_FAIL_CODES = frozenset({"failed", "host_restarted", "error", "bridge_failed"})
+_FAIL_CODES = frozenset(
+    {"failed", "host_restarted", "host_shutdown", "error", "bridge_failed"}
+)
+
+
+def run_end_reason(row: dict) -> tuple[str, str | None]:
+    """``(reason, error)`` of a closed ``runs`` row, as a ``done`` says them.
+
+    A failed run's row holds either a code word (``host_restarted``, ...) or
+    the user-facing message (``fail_run``): a message goes out as ``error``
+    and the reason is the word ``failed``, so the app can show the real cause
+    (research #116: say why a run ended)."""
+    reason = row.get("reason") or ("finished" if row.get("state") == RUN_FINISHED else "failed")
+    if row.get("state") == RUN_FAILED and reason not in _FAIL_CODES:
+        return "failed", str(reason)
+    return str(reason), None
 
 
 def run_stamp_fields(row: dict | None) -> dict[str, Any]:
@@ -316,6 +368,31 @@ def _close_open_approvals(
         )
         count += 1
     return count
+
+
+def _give_back_orphan_input(cur: sqlite3.Cursor, row: Any, reason: str) -> bool:
+    """Research #107: the user typed this prompt, the host took it, and the
+    process ended before the loop wrote it into the thread (it was still
+    queued or preparing). Write it now, marked ``returned``, so it is in the
+    thread and the next run of the thread reads it — never silently lost.
+
+    Only an ``app`` run: an automation, a goal round or a job wake owns its own
+    retry. A row written before the ``origin`` column existed is left alone.
+    Returns True when a row was written."""
+    if row["origin"] != ORIGIN_APP or row["user_mid"] is not None:
+        return False
+    prompt = row["prompt"]
+    if not isinstance(prompt, str) or not prompt.strip():
+        return False
+    content = {"role": "user", "content": prompt, "returned": reason}
+    cur.execute(
+        "INSERT INTO messages(session_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+        (int(row["session_id"]), "user", json.dumps(content), time.time()),
+    )
+    cur.execute(
+        "UPDATE runs SET user_mid=? WHERE run_id=?", (int(cur.lastrowid), row["run_id"])
+    )
+    return True
 
 
 def _close_orphan_calls(
@@ -467,6 +544,10 @@ class StateStore:
         for column, sql_type in RUNS_MIGRATIONS:
             if column not in present:
                 conn.execute(f"ALTER TABLE runs ADD COLUMN {column} {sql_type}")
+        # After the migration: the column must exist before its index.
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_runs_task ON runs(session_key, task_id)"
+        )
         conn.commit()
         return ensure_fts_schema(conn)
 
@@ -989,6 +1070,8 @@ class StateStore:
         model: str | None = None,
         provider: str | None = None,
         reasoning_effort: str | None = None,
+        task_id: str | None = None,
+        origin: str | None = None,
     ) -> None:
         """Record an accepted task as ``running``. ``first_mid`` is the message
         cursor at that moment, so the run's own turns are the rows after it.
@@ -1002,8 +1085,9 @@ class StateStore:
         def op(cur: sqlite3.Cursor) -> None:
             cur.execute(
                 "INSERT INTO runs(run_id, session_id, session_key, prompt, state, "
-                "first_mid, started_at, model, provider, reasoning_effort) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "first_mid, started_at, model, provider, reasoning_effort, "
+                "task_id, origin) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(run_id) DO NOTHING",
                 (
                     run_id,
@@ -1016,10 +1100,37 @@ class StateStore:
                     model,
                     provider,
                     reasoning_effort,
+                    task_id,
+                    origin,
                 ),
             )
 
         self._write(op)
+
+    def set_run_user_mid(self, run_id: str, mid: int) -> None:
+        """The loop wrote the run's user row (``mid``): from here on the prompt
+        is in the thread, whatever happens to the run (research #107)."""
+
+        def op(cur: sqlite3.Cursor) -> None:
+            cur.execute(
+                "UPDATE runs SET user_mid=? WHERE run_id=? AND user_mid IS NULL",
+                (int(mid), run_id),
+            )
+
+        self._write(op)
+
+    def run_for_task_id(self, session_key: str, task_id: str) -> dict | None:
+        """The run of ``session_key`` that answers the app's ``task_id``, among
+        the thread's :data:`TASK_ID_WINDOW` newest runs (research #106).
+
+        Per thread on purpose: a forked thread copies messages, never runs, so
+        a fork never inherits the ids of the thread it came from."""
+        row = self._conn().execute(
+            "SELECT * FROM (SELECT * FROM runs WHERE session_key=? "
+            "ORDER BY started_at DESC, rowid DESC LIMIT ?) WHERE task_id=? LIMIT 1",
+            (session_key, TASK_ID_WINDOW, task_id),
+        ).fetchone()
+        return dict(row) if row else None
 
     def update_run_reasoning_effort(self, run_id: str, effort: str | None) -> None:
         """Record the level a run actually ran on when the executor's selector
@@ -1243,13 +1354,7 @@ class StateStore:
         lines = self.usage_lines_for([r["run_id"] for r in rows])
         events: list[dict] = []
         for r in rows:
-            reason = r["reason"] or ("finished" if r["state"] == RUN_FINISHED else "failed")
-            error: str | None = None
-            if r["state"] == RUN_FAILED and reason not in _FAIL_CODES:
-                # A failed run's row holds the user-facing message
-                # (``fail_run``): it goes out as ``error`` and the reason is
-                # the word ``failed``, so the app can show the real cause.
-                error, reason = reason, "failed"
+            reason, error = run_end_reason(dict(r))
             events.append(
                 {
                     "type": "done",
@@ -1303,6 +1408,16 @@ class StateStore:
 
         return bool(self._write(op))
 
+    def open_runs(self) -> list[dict]:
+        """Every run still ``running``: on host start, the runs a crash or a
+        restart cut off, before :meth:`sweep_orphan_runs` closes them. The host
+        reads them to resume or report each one
+        (docs/research/AGENT_UX_2026-12-02.md, F3)."""
+        rows = self._conn().execute(
+            "SELECT * FROM runs WHERE state=? ORDER BY started_at, rowid", (RUN_RUNNING,)
+        ).fetchall()
+        return [dict(row) for row in rows]
+
     def sweep_orphan_runs(self, *, reason: str = "host_restarted") -> int:
         """On host start: a run still ``running`` was cut off by a crash or a
         restart. Close it as failed so it never shows as live. Returns the count.
@@ -1315,7 +1430,8 @@ class StateStore:
 
         def op(cur: sqlite3.Cursor) -> int:
             runs = cur.execute(
-                "SELECT session_id, first_mid, started_at FROM runs WHERE state=?",
+                "SELECT run_id, session_id, first_mid, started_at, prompt, origin, "
+                "user_mid FROM runs WHERE state=? ORDER BY started_at, rowid",
                 (RUN_RUNNING,),
             ).fetchall()
             orphaned = {int(row["session_id"]) for row in runs}
@@ -1323,6 +1439,8 @@ class StateStore:
                 _close_orphan_calls(
                     cur, int(row["session_id"]), row["first_mid"], float(row["started_at"])
                 )
+            for row in runs:
+                _give_back_orphan_input(cur, row, reason)
             cur.execute(
                 "UPDATE runs SET state=?, reason=?, finished_at=? WHERE state=?",
                 (RUN_FAILED, reason, time.time(), RUN_RUNNING),

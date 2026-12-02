@@ -65,7 +65,7 @@ unlocked to transfer pairing; a successful JWT login alone does not unlock it.
 | `task` | `prompt`, `session_key`, `task_id`? (NEW), `model`?, `provider`?, `reasoning_effort`?, `mcp_servers`?, `herenow`?, `debug`?, `regenerate`?, `plan`? (see "Plan mode") | Existing. Field names are `model` and `provider` (NOT `model_id` / `provider_slug`). There is no `fast_mode` field. `provider` may be the app's Standard marker `profile:standard`; the API server then picks model and providers. `task_id` is NEW and optional — see "Task acknowledgement". |
 | `stop` | `session_key` | Existing. It is sent ONLY for an explicit user stop (bead cowork-gnr8). A stream subscription that is merely cancelled — the reader leaves the thread, the chat page is rebuilt or disposed, the app goes to the background, one stream replaces the next — must NOT produce a `stop`: a controller that goes away leaves its runs going and the results wait in the store. The executor answers with a `stop_ack` listing the run request ids it fired at (`[]` = nothing matched); that frame carries no `session_key`, so the app cannot route it per thread and does not surface it. The terminal `done` with `reason: "interrupted"` is what ends the run for the app. |
 | `replay` | `session_key`, `after_id`? (int, default 0), `before_id`? (int), `limit`? (int) | `after_id` is NEW. Replay only the messages with `mid > after_id`. `0` replays the full history (fresh install). `limit` / `before_id`: see "Replay paging" (Bead cowork-axx). |
-| `run_ack` | `run_id` | NEW. The app sends it after it rendered a live `done`. The host marks the run as seen (`runs.seen_at`), so a later replay does not flag it `while_away`, and it can skip a push notification. The host waits for it at most 15 s (`AGENTS_RUN_ACK_TIMEOUT_SECONDS`) after a `done` that ended with an app attached; no ack in that window and the run is announced as finished while away (desktop toast + cloud push, once per run) — Bead cowork-sq3. |
+| `run_ack` | `run_id` or `approval_id` or `secret_request_id`; `visible`, `device_id` | The app sends it after it rendered a live `done`, an approval card or a key request. `visible: true` means the app is in the foreground (on desktop: focused and used in the last 5 min) and that thread is on screen. Only such an ack stops the host's push (docs/research/AGENT_UX_2026-12-02.md, F1/F2); an ack without `visible: true` (an old app) changes nothing for the push, and `visible: false` does not set `seen_at`. The app sends nothing while it does not show the item, and sends the visible ack if the user looks within 14 s. The host marks the run as seen (`runs.seen_at`), so a later replay does not flag it `while_away`, and it can skip a push notification. The host waits for it at most 15 s (`AGENTS_RUN_ACK_TIMEOUT_SECONDS`) after a `done` that ended with an app attached; no ack in that window and the run is announced as finished while away (desktop toast + cloud push, once per run) — Bead cowork-sq3. |
 | `account_authentication` | `access_token`, `refresh_token`? (only with `session_kind: "host"`; an old app sends its own), `session_kind`? (NEW), `user_id`, `supabase_url`, `anon_key`, `expires_at`? (epoch seconds, NEW) | Existing. NEW rule: it can arrive again during a session (token rotation, re-provision). The executor MUST route it to the host as a re-provision and MUST NOT treat it as a task. The app sends it (a) once after pairing, (b) at once on Supabase `AuthChangeEvent.tokenRefreshed`, even while a task runs, (c) as the answer to a `reprovision_request`, (d) as the ack of an `account_session_rotated`. |
 
 ### Task acknowledgement (NEW, additive)
@@ -103,6 +103,58 @@ risk of running — and billing — the same question twice.
 The host also answers `rejected` for the cases that used to be silent. So after
 this change, **no ack at all means one thing only: the frame never reached the
 host**, and the app re-sends it on the next reconnect.
+
+### Prompt idempotency per thread (IMPLEMENTED, additive; research #106)
+
+The host party's memory of `task_id`s lives in the process. The executor also
+keeps the id on the run's `runs` row (`runs.task_id`), so the record survives a
+host restart. The lookup is **per thread** and **bounded**: only the thread's
+200 newest runs are searched (`state.TASK_ID_WINDOW`). A forked thread copies
+messages, never runs, so a fork never inherits an id.
+
+- The host party checks the executor's record before it acks. A known id is
+  acked `duplicate` and gets the field `run_id` (the host-side run the id
+  became, stable over reconnects and restarts) next to `request_id`.
+- The executor checks three times: when the frame arrives, again in the error
+  path (an attachment it does not have: if a parallel copy was admitted
+  meanwhile, the answer is that run, not the error), and again right before it
+  admits the run (after the attachments were resolved). So two parallel resends
+  admit one run.
+- A known id whose run is in flight: `run_state` `running` + `done`
+  `reason: "duplicate"` with that `run_id`, as in "One question, one run".
+- A known id whose run is closed: the run's stored end again, as a `done` with
+  `"resent": true` (final answer, reason, `error`, `run_id`, stamps). The app
+  draws the answer it missed. No second run, no second bill.
+- An id the executor refused **before** it admitted it (a missing attachment)
+  is not a duplicate: the app may send it again, and that copy runs.
+- No `task_id` (an old app): exactly the old behaviour.
+
+### Given-back input (IMPLEMENTED, additive; research #107)
+
+A run that ends before its first model step really started has not consumed
+the user's prompt. The step starts when the run's first request history is
+built (compaction included) and no Stop has landed. The prompt stays in the
+thread, unanswered, and the next run of the thread reads it:
+
+- **Stop while queued, preparing or compacting:** the loop wrote the prompt row
+  before it stopped; the row stays. The `done` (`reason: "interrupted"`) carries
+  `"input_returned": true`.
+- **Failure before the first step** (the model cannot be built, the runtime
+  build raises): the executor writes the prompt row itself, marked
+  `"returned": "failed_before_start"`. The `error` terminal carries
+  `"input_returned": true`.
+- **A side run that ends without an answer** (CHAT-80): its prompt joins the
+  thread when the running work ends, marked `"returned": "side_run_unanswered"`.
+- **A crash or restart** while the run waited in the queue or prepared: on the
+  next start, `sweep_orphan_runs` writes the prompt row, marked
+  `"returned": "host_restarted"`, in the order the runs were taken. The runs
+  row tracks this with `runs.user_mid` (set when the loop wrote the row) and
+  `runs.origin`.
+
+Only a prompt the user typed (`origin` `app`) is given back. A fired schedule,
+a goal round, a job wake or a mail run owns its own retry. The app shows the
+notice of the run's end and adds that the message is kept and goes with the
+next one.
 
 ### One question, one run (NEW, host-side rule)
 
@@ -689,6 +741,57 @@ Emitted first in every replay response.
 - `running`: a run for this session is in flight on the host (it may have started
   before this app connected). The app shows "Working…" with the original prompt.
 - `idle`: no run in flight.
+- `last_run` (additive, research #116, only with `idle`): how the session's
+  latest run ended, `{"run_id", "state": "finished" | "failed" | "incomplete",
+  "reason", "error"?, "finished_at"?}`. An app whose live terminal was lost (the
+  host restarted under it) closes its run with this reason instead of "lost".
+
+### Say why a run ended (IMPLEMENTED, additive; research #116)
+
+`done.reason` names an abnormal end, so the app shows a reason instead of a
+silent stop:
+
+- `host_restarted`: the host process ended while the run was in flight; the next
+  start closed it (replayed `done`, failed run, no `error`).
+- `host_shutdown`: the host was stopped while the run was in flight (live
+  `done`). It is not the user's Stop.
+- `timeout`, `interrupted`, `estop`: as before. A failed run with a message
+  (model error, no credits) carries it in `error`.
+
+### Read and unread per thread (IMPLEMENTED, additive; research #117)
+
+The host keeps one read record per thread in its state store (`thread_reads`):
+the newest finished run a device rendered and a manual "mark unread". The latest
+finished turn and its failure flag come from `runs`. Every device of the account
+shares it.
+
+App → host:
+
+| type | fields | notes |
+|---|---|---|
+| `thread_reads_get` | — | Answered with one terminal `thread_read_state`, `full: true`. The app asks once per controller session. |
+| `thread_read` | `session_key`, `run_id`?, `source`: `auto` \| `open` | `auto`: a visible, focused thread view rendered the finished run `run_id` (without `run_id` it is ignored). `open`: the user opened the thread; without `run_id` it reads up to the latest finished run, and it clears a manual mark. |
+| `thread_unread` | `session_key` | The user's "mark unread". It survives `auto` reads until an `open`. |
+
+Host → every attached device (broadcast like `agent_list`):
+
+```json
+{"type": "thread_read_state", "full": false,
+ "threads": [{"session_key": "<key>", "latest_run_id": "<run>",
+              "latest_finished_at": <unix s>, "failed": false,
+              "read_run_id": "<run>"?, "read_at": <unix s>?,
+              "manual_unread": false, "unread": true}]}
+```
+
+- Sent as the answer to the three frames (an empty `threads` = nothing moved),
+  and as an event on a run's stream when the run closes, so every device sees
+  the new turn at once.
+- The read position only moves forward (by the run's `finished_at`).
+- A run that finished while every device was offline is unread when they ask.
+- A thread with no record yet is unread when its latest run was never seen live
+  (`runs.seen_at`, set by `run_ack`), so the threads the user already watched do
+  not all light up after an upgrade.
+- `full: false` lists only the threads that changed.
 
 ### `run_state.browser_open` and `browser_view` `opened` / `closed` (additive, cowork-vzm)
 
@@ -857,6 +960,24 @@ it, expiry treats the run as finished while away and notifies exactly as a
 detached run would (`notified_at` dedups). `seen_at` stays unset, so the next
 replay's `done` says `while_away` too. Runs an automation or job started are
 unattended by definition and skip the timer (they notify at once).
+
+The same 15 s rule holds for an `approval_request` and a `secret_request`
+(F2): with an app attached the push waits for a visible `run_ack` that names
+the card, with none it goes at once. An approval that times out (no answer
+in `APPROVAL_WAIT_SECONDS`) is pushed once more as "skipped a step". Every
+clock is also a row in `push-outbox.db` (state home): a host stop does not
+lose it, the next start fires a run clock that is due (an approval clock is
+dropped: its run died with the host).
+
+On host start the runs left `running` are read before the sweep (F3). A run
+of origin `app` or `automation` that started less than 1 h ago
+(`AGENTS_RESUME_WINDOW_SECONDS`) gets ONE resume run per thread (origin
+`resume`, a short system note as prompt; never resumed again). The list
+waits in `pending-resumes.json` until the executor is up. An older run, or
+one that cannot start within the hour, is pushed as "stopped" (once per run,
+`notified_at`). A paired cloud host builds its task server at start from the
+stored account token (F6, `AGENTS_BOOT_PROVISION=0` turns it off), so
+automations, gateways, mail and resumes do not wait for the app.
 
 ## Detachment rule (informative)
 
@@ -5848,3 +5969,102 @@ Done 2026-11-22 (app side, `docs/agents/MULTI_HOST.md` "App, phase 2").
    turns (optional: a file chip that parses the `ref`).
 6. Settings > Computers: show `peers[].online` only as a hint; use
    `executor_status` for presence.
+
+## Chat tools (a normal chat uses the user's computer)
+
+IMPLEMENTED 2026-12-02. Design: `docs/agents/BOX_FOR_CHATS.md`.
+Host: `agents/host/src/chuk_agents_host/chat_tools.py` (the executor hands
+the frame to the host's `on_agent_frame` hook on its own thread,
+`Executor._handle_chat_tool`). App: `lib/services/computer/`.
+Tests: `agents/host/tests/test_chat_tools.py`,
+`agents/executor/tests/test_chat_tool_frame.py`,
+`test/services/computer/computer_tools_test.dart`.
+
+A normal chat keeps its model call on the hosted API. When the model calls a
+`computer_*` tool (or `typst_compile` needs chat files), the app sends one
+sealed `chat_tool` frame to the host. The host answers with one terminal
+`chat_tool_result`. No agent loop, no model call and no credits on the host.
+A large answer comes in `fragment` parts like every terminal.
+
+### App to host: `chat_tool`
+
+```json
+{"type": "chat_tool", "call_id": "<uuid>", "chat_id": "<chat id>",
+ "tool": "run" | "write_file" | "read_file" | "get_files" | "put_file"
+       | "typst" | "forget" | "capabilities",
+ "args": {...}}
+```
+
+| `tool` | `args` | Answer fields (besides `ok`) |
+|---|---|---|
+| `run` | `command`, `timeout_s` (default 120, max 600) | `exit_code`, `stdout`, `stderr` (each cut at 16 KB), `out_files` [`{path, size}`] new or changed in `out/`, `timed_out`, `quota_exceeded` |
+| `write_file` | `path`, `content` (text) or `data` (base64) | `path`, `size` |
+| `read_file` | `path` | `content` (text, max 64 KB), `truncated`; a folder gives `listing` |
+| `get_files` | `paths` [..], `zip_name` | `files` [`{name, mime_type, size, data}`]: one file as it is, several files or a folder as one ZIP; max 8 MiB |
+| `put_file` | `name`, `offset`, `data` (base64, max 512 KiB raw; the app sends 256 KiB) | `path` (`in/<name>`), `size`. `offset` 0 starts the file anew; another offset must equal the current size |
+| `typst` | `source` (max 256 KB), `format` (`pdf`, `svg`, `png`, `docx`), `filename` | `files` (one), `path`, `warnings`, `layout` `{pages, last_page_fill}` (0..1, PDF only, when pypdfium2 is installed) |
+| `forget` | (none) | `forgotten` (bool). The user deleted the chat |
+| `capabilities` | (none) | `capabilities` (the list below) |
+
+Every answer of a tool with a chat folder carries `folder_was_new: true`
+when the folder was made by this call (first use, or after the 30-day
+cleanup). The app then copies the attachments again.
+
+### Host to app: `chat_tool_result`
+
+```json
+{"type": "chat_tool_result", "call_id": "<same>", "ok": true, ...}
+{"type": "chat_tool_result", "call_id": "<same>", "ok": false, "error": "<words for the model>"}
+```
+
+The host never answers with a bare `error` frame. A host without the hook
+answers `ok: false`, `"chat tools are not enabled on this computer"`.
+
+### Host rules
+
+- Folder: `<root>/<h>/`, `h` = the first 32 hex characters of SHA-256 of the
+  chat id. Root: `$AGENTS_CHATS_DIR`, else `~/chats` on the cloud box
+  (`AGENTS_HOST_KIND=cloud`), else `$XDG_DATA_HOME/chuk-agents-chats`.
+  Inside: `in/` (attachments), `out/` (files for the user), `.tmp/` (the
+  command's `/tmp`), `.pkgs/` (`pip install --target`), `.cache/`.
+- Fence: `run` and `typst` run only under bubblewrap: `/` read-only, the home
+  directory hidden by a tmpfs, only the tool folders (`~/venv`,
+  `~/.local/bin`, `~/.local/apt`, uv, Node and others) bound back read-only,
+  the chat folder writable, private PID and IPC namespaces, `--new-session`.
+  The environment is new: `PATH`, `HOME` = the chat folder, `LANG`,
+  `PYTHONPATH` = `.pkgs`, no host variable. Without a working bwrap the host
+  refuses the command.
+- File tools run in the host process. Every path must resolve (symlinks
+  followed) inside the chat folder. A file with more than one hard link is
+  refused. A write does not follow a symlink.
+- Quota: 2 GiB per chat folder (`RLIMIT_FSIZE` too). At the limit a call
+  fails with a clear message.
+- Cleanup: a folder not used for 30 days is deleted (sweep at start and every
+  6 hours).
+
+### Capabilities in `host_route`
+
+`chat_tools` (takes `chat_tool`), `chat_tools_sandboxed` (bwrap runs here),
+`typst` (on the PATH), `pandoc_typst` (pandoc reads Typst).
+
+### App rules
+
+- The tools `computer_run`, `computer_write_file`, `computer_read_file`,
+  `computer_send_files` (`ToolType.computer`) are offered while
+  `ComputerAvailability` has a target: the Agents build, a cloud pairing,
+  the setting "Use my cloud computer in chats" on (default on), the add-on
+  not `setting_up` / `suspended` / gone; or a PC pairing with the PC setting
+  on (default off) that reported `chat_tools_sandboxed` once. Offline does
+  not remove the tools (stable prompt); a call then returns an error result.
+- A call opens the link when it is down: a pending call is work for
+  `AgentsBackgroundLink`. Wait for `paired`: 10 s. A link that closes
+  mid-call ends the wait at once.
+- `computer_send_files` stores the file end-to-end encrypted and adds a
+  `sandboxArtifact` block with `origin: "computer"`.
+- Before a call, the chat's attachments not yet copied go to `in/` with
+  `put_file` (pictures as bytes, documents as their extracted text).
+- `typst_compile` compiles on the computer when the source names a file or a
+  package, or the chat used a `computer_*` tool; otherwise, and when the
+  computer is offline, on the server. A compile error from the computer goes
+  to the model.
+- Delete chat sends `forget` (best effort, only when the link is up).

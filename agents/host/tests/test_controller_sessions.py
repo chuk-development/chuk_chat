@@ -77,6 +77,9 @@ def test_two_devices_reconnect_and_broadcast(host):
             ]
             == "new"
         )
+    # Research #117: the shared read position reaches every device too.
+    assert host.seal(b'{"type":"thread_read_state","threads":[]}').broadcast
+    assert not host.seal(b'{"type":"done"}').broadcast
     old = phone[2].seal(b'{"type":"stop"}')
     controller(host, "phone", phone[0])
     # A second connection of the phone leaves its first one usable, until the

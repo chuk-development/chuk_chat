@@ -921,6 +921,7 @@ def done_payload(
     cost: dict[str, Any] | None = None,
     automation_result: dict[str, Any] | None = None,
     goal: dict[str, Any] | None = None,
+    input_returned: bool = False,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "type": "done",
@@ -963,6 +964,10 @@ def done_payload(
     # with ``continues: true`` when the host already queued the next round.
     if goal is not None:
         payload["goal"] = dict(goal)
+    # Research #107: the run ended before its first model step; the user's
+    # prompt waits, unanswered, in the thread and goes with the next run.
+    if input_returned:
+        payload["input_returned"] = True
     return payload
 
 

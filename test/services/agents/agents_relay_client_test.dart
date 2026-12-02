@@ -2643,4 +2643,137 @@ void main() {
     });
   });
   // ── end CHAT-177 phase 2 ──
+
+  // ── #116 / #107 / #117: run end reasons and shared read state ──
+  group('read state and run ends', () {
+    test('thread_read_state arrives typed, full and partial', () async {
+      final (client, host, _) = await paired();
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
+      await host.emit(<String, dynamic>{
+        'type': 'thread_read_state',
+        'full': true,
+        'threads': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'session_key': 'amber-otter-2',
+            'latest_run_id': 'run-9',
+            'latest_finished_at': 1723478400.5,
+            'failed': true,
+            'read_run_id': 'run-8',
+            'read_at': 1723478300,
+            'manual_unread': false,
+            'unread': true,
+          },
+          // No session key: dropped.
+          <String, dynamic>{'latest_run_id': 'run-1'},
+        ],
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'thread_read_state',
+        'full': false,
+        'threads': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'session_key': 'amber-otter-2',
+            'latest_run_id': 'run-9',
+            'manual_unread': true,
+            'unread': true,
+          },
+        ],
+      });
+      await settle();
+      final states = events.whereType<AgentsRelayThreadReadState>().toList();
+      expect(states, hasLength(2));
+      expect(states.first.full, isTrue);
+      final read = states.first.threads.single;
+      expect(read.sessionKey, 'amber-otter-2');
+      expect(read.latestRunId, 'run-9');
+      expect(read.failed, isTrue);
+      expect(read.readRunId, 'run-8');
+      expect(read.unread, isTrue);
+      expect(read.manualUnread, isFalse);
+      expect(read.latestFinishedAt, isNotNull);
+      expect(states.last.full, isFalse);
+      expect(states.last.threads.single.manualUnread, isTrue);
+      await sub.cancel();
+      await client.dispose();
+    });
+
+    test('the three read frames go out as the contract names them', () async {
+      final (client, host, _) = await paired();
+      await client.requestThreadReads();
+      await client.sendThreadRead('t1', source: 'open');
+      await client.sendThreadRead('t1', runId: 'run-3', source: 'auto');
+      await client.sendThreadUnread('t1');
+      await settle();
+      expect(
+        host.received.where((p) => p['type'] == 'thread_reads_get'),
+        hasLength(1),
+      );
+      final reads = host.received
+          .where((p) => p['type'] == 'thread_read')
+          .toList();
+      expect(reads, hasLength(2));
+      expect(reads.first['session_key'], 't1');
+      expect(reads.first['source'], 'open');
+      expect(reads.first.containsKey('run_id'), isFalse);
+      expect(reads.last['run_id'], 'run-3');
+      expect(reads.last['source'], 'auto');
+      final unread = host.received.singleWhere(
+        (p) => p['type'] == 'thread_unread',
+      );
+      expect(unread['session_key'], 't1');
+      await client.dispose();
+    });
+
+    test('done carries input_returned; an idle run_state its last_run',
+        () async {
+      final (client, host, _) = await paired();
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
+      await host.emit(<String, dynamic>{
+        'type': 'done',
+        'session_key': 't1',
+        'reason': 'interrupted',
+        'run_id': 'run-1',
+        'input_returned': true,
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'done',
+        'session_key': 't1',
+        'reason': 'host_shutdown',
+        'run_id': 'run-2',
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'run_state',
+        'session_key': 't1',
+        'state': 'idle',
+        'last_run': <String, dynamic>{
+          'run_id': 'run-2',
+          'state': 'incomplete',
+          'reason': 'host_restarted',
+          'finished_at': 1723478400,
+        },
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'run_state',
+        'session_key': 't2',
+        'state': 'idle',
+      });
+      await settle();
+      final dones = events.whereType<AgentsRelayDone>().toList();
+      expect(dones.first.inputReturned, isTrue);
+      expect(dones.last.inputReturned, isFalse);
+      expect(dones.last.reason, 'host_shutdown');
+      final states = events.whereType<AgentsRelayRunState>().toList();
+      final last = states.first.lastRun;
+      expect(last, isNotNull);
+      expect(last?.runId, 'run-2');
+      expect(last?.state, 'incomplete');
+      expect(last?.reason, 'host_restarted');
+      expect(last?.finishedAt, isNotNull);
+      expect(states.last.lastRun, isNull);
+      await sub.cancel();
+      await client.dispose();
+    });
+  });
 }

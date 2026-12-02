@@ -12,6 +12,12 @@
 /// while the reader was away, and a made-up number would be worse than a dot.
 /// The one number it can honestly show is how many agents are unread, which
 /// is what the "Unread" filter counts.
+///
+/// A host that keeps a shared read record per thread (#117,
+/// `thread_read_state`) is a second layer above the timestamps: when the host
+/// has a record for a thread, the record's `unread` decides, so every device
+/// of the user shows the same dot. A thread the host has no record for (an
+/// old host, a thread with no finished run) keeps the local answer.
 library;
 
 import 'dart:async';
@@ -21,6 +27,18 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/models/agents_agent.dart';
+import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+
+/// Sends `thread_read` for [sessionKey] to the host of that thread.
+/// [source] is [AgentReadMarks.sourceOpen] or [AgentReadMarks.sourceAuto].
+typedef AgentsThreadReadSink = void Function(
+  String sessionKey, {
+  String? runId,
+  required String source,
+});
+
+/// Sends `thread_unread` for [sessionKey] to the host of that thread.
+typedef AgentsThreadUnreadSink = void Function(String sessionKey);
 
 class AgentReadMarks extends ChangeNotifier {
   AgentReadMarks();
@@ -49,21 +67,133 @@ class AgentReadMarks extends ChangeNotifier {
   /// When the user last had [threadKey] open, or null if never.
   DateTime? lastRead(String threadKey) => _marks[threadKey];
 
+  // --- the host layer (#117) -------------------------------------------------
+
+  /// `thread_read.source` of a thread the user opened.
+  static const String sourceOpen = 'open';
+
+  /// `thread_read.source` of a finished turn a visible, focused view drew.
+  static const String sourceAuto = 'auto';
+
+  /// The host's record per thread key, and the computer it came from (null:
+  /// the primary link's computer).
+  final Map<String, AgentsRelayThreadRead> _host =
+      <String, AgentsRelayThreadRead>{};
+  final Map<String, String?> _hostOf = <String, String?>{};
+
+  /// Threads the user marked unread on this device whose mark the host has
+  /// not echoed yet (or never will: an old host). Only an open clears it.
+  final Set<String> _manualUnread = <String>{};
+
+  /// The run id of the last auto read sent per thread, so one rendered turn
+  /// is one frame.
+  final Map<String, String> _autoSent = <String, String>{};
+
+  /// Installed by the relay wiring (the shell); null sends nothing.
+  AgentsThreadReadSink? hostReadSink;
+  AgentsThreadUnreadSink? hostUnreadSink;
+
+  /// The host's record of [threadKey], or null.
+  AgentsRelayThreadRead? hostRecord(String threadKey) => _host[threadKey];
+
+  /// Takes a `thread_read_state` from [hostId]'s computer. A full state
+  /// drops that computer's records it no longer lists.
+  void applyHostState(AgentsRelayThreadReadState state, {String? hostId}) {
+    if (state.full) {
+      final Set<String> listed = <String>{
+        for (final AgentsRelayThreadRead read in state.threads) read.sessionKey,
+      };
+      final List<String> gone = <String>[
+        for (final MapEntry<String, String?> e in _hostOf.entries)
+          if (e.value == hostId && !listed.contains(e.key)) e.key,
+      ];
+      for (final String key in gone) {
+        _host.remove(key);
+        _hostOf.remove(key);
+      }
+    }
+    for (final AgentsRelayThreadRead read in state.threads) {
+      _host[read.sessionKey] = read;
+      _hostOf[read.sessionKey] = hostId;
+      // The host holds the mark now; it decides from here on.
+      if (read.manualUnread) _manualUnread.remove(read.sessionKey);
+    }
+    notifyListeners();
+  }
+
+  /// Whether [threadKey] carries a manual "unread" mark, here or on the
+  /// host.
+  bool isManualUnread(String threadKey) =>
+      _manualUnread.contains(threadKey) ||
+      (_host[threadKey]?.manualUnread ?? false);
+
+  /// The user marked [threadKey] unread: the dot shows at once, and the host
+  /// keeps the mark for every device. A later auto read never clears it.
+  void markUnread(String threadKey) {
+    _manualUnread.add(threadKey);
+    final AgentsRelayThreadRead? record = _host[threadKey];
+    if (record != null) {
+      _host[threadKey] = record.copyWith(manualUnread: true, unread: true);
+    }
+    _autoSent.remove(threadKey);
+    hostUnreadSink?.call(threadKey);
+    notifyListeners();
+  }
+
+  /// A visible, focused view of [threadKey] drew its newest finished turn:
+  /// tells the host, with the run id of the host's record. Nothing without a
+  /// record (an old host has no read state to move), and nothing twice for
+  /// one run. A manual unread mark stays.
+  void autoRead(String threadKey) {
+    final AgentsRelayThreadRead? record = _host[threadKey];
+    final String? runId = record?.latestRunId;
+    if (record == null || runId == null) return;
+    if (_autoSent[threadKey] == runId) return;
+    if (record.readRunId == runId && !record.unread) return;
+    _autoSent[threadKey] = runId;
+    hostReadSink?.call(threadKey, runId: runId, source: sourceAuto);
+    if (!isManualUnread(threadKey) && record.unread) {
+      _host[threadKey] = record.copyWith(readRunId: runId, unread: false);
+      notifyListeners();
+    }
+  }
+
+  /// The user opened [threadKey]: the host moves the read position to its
+  /// newest run and clears a manual mark. Applied here at once.
+  void _openOnHost(String threadKey) {
+    final bool hadManual = _manualUnread.remove(threadKey);
+    final AgentsRelayThreadRead? record = _host[threadKey];
+    if (record != null) {
+      _host[threadKey] = record.copyWith(
+        readRunId: record.latestRunId,
+        manualUnread: false,
+        unread: false,
+      );
+    }
+    hostReadSink?.call(
+      threadKey,
+      runId: record?.latestRunId,
+      source: sourceOpen,
+    );
+    if (hadManual || record != null) notifyListeners();
+  }
+
   /// True when something happened in one of [agent]'s threads after the user
   /// last had it open. An agent that never did anything is not unread.
   bool isUnread(AgentsAgent agent) {
     for (final AgentsThreadInfo thread in agent.threads) {
-      final DateTime? activity = thread.lastActivity ?? agent.lastActivity;
-      if (activity == null) continue;
-      final DateTime? read = _marks[thread.key];
-      if (read == null || activity.isAfter(read)) return true;
+      if (isThreadUnread(agent, thread)) return true;
     }
     return false;
   }
 
   /// True when something happened in [thread] of [agent] after the user last
-  /// had it open — the per-thread half of [isUnread].
+  /// had it open — the per-thread half of [isUnread]. The host's record
+  /// decides when there is one; a manual mark always shows.
   bool isThreadUnread(AgentsAgent agent, AgentsThreadInfo thread) {
+    if (_manualUnread.contains(thread.key)) return true;
+    final AgentsRelayThreadRead? record = _host[thread.key];
+    if (record != null) return record.unread;
     final DateTime? activity = thread.lastActivity ?? agent.lastActivity;
     if (activity == null) return false;
     final DateTime? read = _marks[thread.key];
@@ -80,10 +210,7 @@ class AgentReadMarks extends ChangeNotifier {
   int unreadThreads(AgentsAgent agent) {
     int count = 0;
     for (final AgentsThreadInfo thread in agent.threads) {
-      final DateTime? activity = thread.lastActivity ?? agent.lastActivity;
-      if (activity == null) continue;
-      final DateTime? read = _marks[thread.key];
-      if (read == null || activity.isAfter(read)) count++;
+      if (isThreadUnread(agent, thread)) count++;
     }
     return count;
   }
@@ -131,12 +258,22 @@ class AgentReadMarks extends ChangeNotifier {
     } else {
       _unreadSince[threadKey] = previous;
     }
-    return markRead(threadKey, when: when);
+    return markRead(threadKey, when: when, byUser: true);
   }
 
   /// Marks [threadKey] read as of [when] (now by default). A mark never moves
   /// backwards.
-  Future<void> markRead(String threadKey, {DateTime? when}) async {
+  ///
+  /// [byUser] is the user's own act (opening the thread, "Mark as read"): it
+  /// also clears a manual unread mark and sends `thread_read` with source
+  /// `open` to the host. Without it the mark is local only (history seeding,
+  /// a frame on the open thread; the shell sends that one as [autoRead]).
+  Future<void> markRead(
+    String threadKey, {
+    DateTime? when,
+    bool byUser = false,
+  }) async {
+    if (byUser) _openOnHost(threadKey);
     final DateTime at = when ?? DateTime.now();
     final DateTime? previous = _marks[threadKey];
     if (previous != null && !at.isAfter(previous)) return;
@@ -147,6 +284,9 @@ class AgentReadMarks extends ChangeNotifier {
 
   /// Drops the mark of a thread whose agent is gone.
   Future<void> forget(String threadKey) async {
+    _manualUnread.remove(threadKey);
+    _autoSent.remove(threadKey);
+    if (_host.remove(threadKey) != null) _hostOf.remove(threadKey);
     if (_marks.remove(threadKey) == null) return;
     notifyListeners();
     await _schedulePersist();

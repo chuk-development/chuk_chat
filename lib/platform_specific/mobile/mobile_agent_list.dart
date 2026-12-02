@@ -430,12 +430,17 @@ class _MobileAgentListState extends State<MobileAgentList> {
             child: _MenuRow(icon: Icons.edit_rounded, label: 'Rename'),
           ),
         PopupMenuItem<String>(
-          value: 'read',
+          // #117: read marks the thread read; on a read agent the row marks
+          // it unread again, on every device.
+          value: unread ? 'read' : 'unread',
           child: _MenuRow(
             icon: unread
                 ? Icons.mark_chat_read_rounded
                 : Icons.mark_chat_unread_rounded,
-            label: unread ? 'Mark as read' : 'Already read',
+            label: unread
+                ? 'Mark as read'
+                : AppLocalizations.of(rowContext)?.agentsMarkUnread ??
+                      'Mark as unread',
           ),
         ),
         const PopupMenuItem<String>(
@@ -468,7 +473,11 @@ class _MobileAgentListState extends State<MobileAgentList> {
         widget.onRenameAgent?.call(agent);
       case 'read':
         for (final AgentsThreadInfo thread in agent.threads) {
-          unawaited(_marks.markRead(thread.key));
+          unawaited(_marks.markRead(thread.key, byUser: true));
+        }
+      case 'unread':
+        if (agent.threads.isNotEmpty) {
+          _marks.markUnread(agent.threads.first.key);
         }
       case 'hide':
         widget.source.hideAgent(agent.id);
