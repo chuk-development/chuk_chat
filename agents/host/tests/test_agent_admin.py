@@ -77,6 +77,27 @@ def test_delete_with_purge(tmp_path):
     conn.close()
 
 
+def test_delete_with_purge_removes_the_threads_spilled_results(tmp_path):
+    """CHAT-202: oversized tool results of the thread live in the host's
+    spill folder; a purge removes them, other threads keep theirs."""
+    from chuk_agents_runtime.tool_spill import ToolSpill, default_spill_root
+
+    _seed(tmp_path)
+    conn = sqlite3.connect(str(tmp_path / "executor-state.db"))
+    sid = conn.execute(
+        "SELECT session_id FROM session_routes WHERE session_key = ?", (AGENT,)
+    ).fetchone()[0]
+    conn.close()
+    root = default_spill_root(tmp_path / "executor-state.db")
+    spill = ToolSpill(root)
+    spill.spill("run_command", "x" * 20_000, session_id=sid)
+    spill.spill("run_command", "y" * 20_000, session_id=sid + 1000)
+    result = delete_agent(tmp_path, AGENT, purge=True, device_id="cowork-host")
+    assert result["spill_files_removed"] == 1
+    assert not (root / str(sid)).exists()
+    assert (root / str(sid + 1000)).is_dir()
+
+
 def test_delete_without_purge_keeps_the_history(tmp_path):
     ws = _seed(tmp_path)
     assert delete_agent(tmp_path, AGENT, device_id="cowork-host")["ok"]

@@ -146,7 +146,18 @@ def delete_agent(
             )
             result["automations_stopped"] = cur.rowcount
             if purge:
+                sid = _session_id(conn, agent_id)
                 result["messages_removed"] = _purge_session(conn, agent_id)
+                if sid is not None:
+                    # Research item 9: the thread's spilled tool results.
+                    from chuk_agents_runtime.tool_spill import purge_session
+
+                    try:
+                        result["spill_files_removed"] = purge_session(
+                            state_dir / STATE_FILE, sid
+                        )
+                    except OSError:
+                        result["spill_files_removed"] = 0
         conn.close()
     if purge:
         removed = []
@@ -156,6 +167,16 @@ def delete_agent(
         result["workspaces_removed"] = removed
     result["at"] = time.time()
     return result
+
+
+def _session_id(conn: sqlite3.Connection, agent_id: str) -> int | None:
+    try:
+        row = conn.execute(
+            "SELECT session_id FROM session_routes WHERE session_key = ?", (agent_id,)
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    return None if row is None else int(row["session_id"])
 
 
 def _purge_session(conn: sqlite3.Connection, agent_id: str) -> int:

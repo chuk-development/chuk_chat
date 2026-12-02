@@ -3791,6 +3791,23 @@ class Executor:
         self._terminal(request_id, skills_list_payload(body["skills"], body["errors"]))
 
     # -- skill proposals (docs/WIRE_CONTRACT.md, "Skill proposals") -------
+    def _user_saved_sink(self, request_id: str, run: "_Run", session_key: str):
+        """The loop's ``user_row_observer``: one live ``user_saved`` frame with
+        the stored prompt row's id (docs/WIRE_CONTRACT.md, "Checkpoints,
+        rewind and fork"). ``None`` for a side run (CHAT-80): its prompt row
+        lives in a private store session, so its id names nothing in the
+        thread the app shows."""
+        if run.store_key:
+            return None
+
+        def sink(mid: int) -> None:
+            self._event(
+                request_id,
+                {"type": "user_saved", "user_mid": int(mid), "session_key": session_key},
+            )
+
+        return sink
+
     def _skill_proposal_sink(self, request_id: str, run: "_Run", session_key: str):
         """The ``propose_skill`` sink of one run, or ``None`` for a run that
         must not offer one (the restricted run of an unknown mail)."""
@@ -6619,6 +6636,10 @@ class Executor:
             context_observer=lambda event: self._event(
                 request_id, {**event, "session_key": session_key}
             ),
+            # The prompt row's id, live (docs/WIRE_CONTRACT.md, "Checkpoints,
+            # rewind and fork", ``user_saved``): the app names the message
+            # it just sent, so "Fork from here" works before any replay.
+            user_row_observer=self._user_saved_sink(request_id, run, session_key),
         )
 
         clock.lap("runtime_built")

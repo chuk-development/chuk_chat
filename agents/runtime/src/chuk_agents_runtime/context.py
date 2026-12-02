@@ -306,14 +306,19 @@ def redact_message(message: dict) -> dict:
 
 # -- summary template ---------------------------------------------------------
 
+#: Fixed sections, always in this order (research item 7, from
+#: deepseek-harness ``compaction-basic``): a summary that keeps the same
+#: shape every time is easier for the model to read and to update.
 SUMMARY_TEMPLATE = """\
 GOAL:
+USER PREFERENCES:
 CONSTRAINTS:
+DECISIONS:
+FILES TOUCHED:
 COMPLETED:
 ACTIVE:
+OPEN ITEMS:
 BLOCKED:
-DECISIONS:
-FILES:
 CRITICAL:"""
 
 # The marker that labels the injected summary in the message list. Kept as a
@@ -333,8 +338,13 @@ Rules, all mandatory:
   an intention will be executed a second time.
 - Never reproduce a secret, token, password, key, or credential. Write
   [REDACTED] instead.
-- Reply with the template below and nothing else. Keep every heading, even when
-  a section is empty."""
+- Reply with the template below and nothing else. Keep every heading, in this
+  order, even when a section is empty (write "(none)").
+- Use terse bullets, not prose. Keep exact file paths, commands, error
+  strings, identifiers and numbers. Keep what the user asked for and every
+  correction or preference the user stated.
+- Be SHORT: the summary must be at most half as long as the text it
+  replaces. Drop tool output, keep only what it showed."""
 
 _SUMMARY_TEMPLATE_BLOCK = f"Template:\n{SUMMARY_TEMPLATE}"
 
@@ -1120,16 +1130,66 @@ SUMMARY_FAILURE_COOLDOWN_S = 120.0
 #: A summary shorter than this is no summary (an empty reply, "OK", "...").
 MIN_SUMMARY_CHARS = 4
 
+#: A summary must be clearly smaller than what it replaces (research item 7,
+#: deepseek-harness rejects a summary that is not smaller): at most this
+#: share of the replaced text (the transcript slice plus the summary it
+#: updates). Measured in characters, the same scale on both sides.
+SUMMARY_MAX_RATIO = 0.5
+#: ... but a short slice may still take a summary up to this many characters
+#: (the fixed template alone is about 150), never more than
+#: :data:`SUMMARY_SMALL_RATIO` of the replaced text.
+SUMMARY_FLOOR_CHARS = 1200
+SUMMARY_SMALL_RATIO = 0.9
 
-def summary_is_junk(summary: str | None, transcript: str) -> bool:
+
+def summary_limit(transcript: str, previous: str | None = None) -> int:
+    """The longest summary that may replace ``transcript`` (and the
+    ``previous`` summary it updates), in characters."""
+    replaced = len(transcript or "") + len(previous or "")
+    return int(
+        max(
+            SUMMARY_MAX_RATIO * replaced,
+            min(SUMMARY_FLOOR_CHARS, SUMMARY_SMALL_RATIO * replaced),
+            MIN_SUMMARY_CHARS,
+        )
+    )
+
+
+def summary_is_junk(summary: str | None, transcript: str, previous: str | None = None) -> bool:
     """True when an aux summary cannot stand in for the transcript: empty,
-    too short to say anything, or more than twice as long as the transcript
-    (a runaway reply; it would grow the context it should shrink). Checked
-    by size only, never by what the text says."""
+    too short to say anything, or not clearly smaller than what it replaces
+    (:func:`summary_limit`; a runaway reply would grow the context it should
+    shrink). Checked by size only, never by what the text says."""
     text = (summary or "").strip()
     if len(text) < MIN_SUMMARY_CHARS:
         return True
-    return len(text) > 2 * max(len(transcript), MIN_SUMMARY_CHARS)
+    return len(text) > summary_limit(transcript, previous)
+
+
+def summarize_checked(
+    summarizer: "Summarizer", transcript: str, previous: str | None
+) -> tuple[str, bool]:
+    """Ask ``summarizer`` for a summary, and once more when the first one is
+    junk (:func:`summary_is_junk`). Returns ``(summary, junk)``: ``junk`` is
+    True when the second answer was junk too; the caller then falls back.
+    The output is redacted. An exception of the first call propagates; one
+    of the retry counts as junk (the first answer was junk already)."""
+    summary = redact_secrets(summarizer.summarize(transcript, previous) or "").strip()
+    if not summary_is_junk(summary, transcript, previous):
+        return summary, False
+    logger.info(
+        "context ladder: aux summary unusable (%d chars, limit %d); asking once more",
+        len(summary),
+        summary_limit(transcript, previous),
+    )
+    try:
+        again = redact_secrets(summarizer.summarize(transcript, previous) or "").strip()
+    except Exception:  # noqa: BLE001 — the retry is a bonus, junk stays junk
+        logger.warning("context ladder: aux summary retry failed", exc_info=True)
+        return summary, True
+    if summary_is_junk(again, transcript, previous):
+        return again or summary, True
+    return again, False
 
 
 def _trim_message(previous: str | None = None) -> dict:
@@ -1307,6 +1367,9 @@ class ContextLadder:
     _last_stats: CompressionStats = field(
         default_factory=CompressionStats, init=False, repr=False
     )
+    # One-shot: the next pass compacts whatever the pressure says (the
+    # provider refused the request as too long, research item 18).
+    _force_next: bool = field(default=False, init=False, repr=False)
 
     # -- observation ------------------------------------------------------
 
@@ -1334,6 +1397,15 @@ class ContextLadder:
         if observed is None or observed <= 0 or self._last_estimate <= 0:
             return
         self._calibration = observed / self._last_estimate
+
+    def force_compact(self) -> None:
+        """Make the next :meth:`prepare` compact now, whatever the estimate
+        says: the provider refused the last request because it was over the
+        model's context window (``model_retry.is_context_overflow``). The
+        estimate was wrong, so the pass summarizes (blocking, no deferral)
+        with half the usual verbatim tail, or trims when no summary can be
+        had. One pass only."""
+        self._force_next = True
 
     # -- entry point ------------------------------------------------------
 
@@ -1718,14 +1790,16 @@ class ContextLadder:
         self._decision_extra = max(0, self._measure_all(messages) - self._measure_all(marked))
         pressure = self._pressure(self._measure_all(messages))
         stats.pressure = pressure
+        force = self._force_next
+        self._force_next = False
 
-        if pressure < cfg.tier1_threshold:
+        if pressure < cfg.tier1_threshold and not force:
             stats.skipped_reason = "below_threshold"
             return self._finish(marked, stats, record=False)
         intended_tier = (
             2 if self.summarizer is not None and pressure >= cfg.tier2_threshold else 1
         )
-        if self._thrashing(intended_tier):
+        if not force and self._thrashing(intended_tier):
             # Tier 1 still runs: it is free, and switching it off would put
             # the truncated rows back whole, a prefix-cache miss and more
             # tokens on every later round. Only the aux attempt is skipped.
@@ -1740,23 +1814,30 @@ class ContextLadder:
         self._refresh_from_background()
         self._check_summary(messages, head_end)
 
-        raw_tail_start, _ = _tail_start(marked, cfg.tail_budget)
+        tail_budget = cfg.tail_budget // 2 if force else cfg.tail_budget
+        raw_tail_start, _ = _tail_start(marked, tail_budget)
         tail_start = max(head_end, raw_tail_start)
 
         # -- tier 1: deterministic, no LLM ---------------------------------
         working = self._tier1(marked, head_end)
         stats.tier = 1
 
+        if force and self.summarizer is None and tail_start > head_end:
+            # Over the window and no aux model: the deterministic trim.
+            stats.summary_fallback = "forced_trim"
+            working = self._deterministic_trim(working, head_end, tail_start, self._summary)
+            return self._finish(working, stats, record=True)
+
         # -- tier 2/3: aux-model summary of the middle ---------------------
         had_summary = self._summary is not None
         if (
             self.summarizer is not None
-            and self._pressure(self._decision_size(working)) >= cfg.tier2_threshold
+            and (force or self._pressure(self._decision_size(working)) >= cfg.tier2_threshold)
             and tail_start > head_end
         ):
             covered = (self._summary, self._summarized_upto)
             summarized = self._summarize_middle(
-                working, head_end, tail_start, source=messages, stats=stats
+                working, head_end, tail_start, source=messages, stats=stats, force=force
             )
             if summarized is not None:
                 working = summarized
@@ -1882,6 +1963,7 @@ class ContextLadder:
         *,
         source: list[dict] | None = None,
         stats: CompressionStats | None = None,
+        force: bool = False,
     ) -> list[dict] | None:
         assert self.summarizer is not None
         cfg = self.config
@@ -1903,12 +1985,19 @@ class ContextLadder:
                 + [_summary_message(previous, _skill_names(messages, head_end, slice_start))]
                 + messages[slice_start:]
             )
-            if not new_slice or self._pressure(self._decision_size(kept)) < cfg.tier2_threshold:
+            if not force and (
+                not new_slice or self._pressure(self._decision_size(kept)) < cfg.tier2_threshold
+            ):
                 return self._repair_dangling_refs(kept, messages)
         if not new_slice:
+            if force:
+                # Nothing new to fold, and still too long: trim.
+                if stats is not None:
+                    stats.summary_fallback = "forced_trim"
+                return self._deterministic_trim(messages, head_end, tail_start, previous)
             return None
 
-        if self._can_defer() and source is not None:
+        if self._can_defer() and source is not None and not force:
             # cowork-z9mo: the summary is made in the background and the turn
             # goes on with what it has, as long as that fits the hard ceiling.
             candidate = kept if kept is not None else messages
@@ -1939,8 +2028,7 @@ class ContextLadder:
             return self._deterministic_trim(messages, head_end, tail_start, previous)
         started = time.monotonic()
         try:
-            summary = self.summarizer.summarize(transcript, previous)
-            summary = redact_secrets(summary or "").strip()
+            summary, junk = summarize_checked(self.summarizer, transcript, previous)
         except Exception as exc:  # noqa: BLE001 — a summary failure must never end the run
             logger.warning(
                 "context ladder: aux summary failed (%s); trimming instead",
@@ -1955,9 +2043,9 @@ class ContextLadder:
             (time.monotonic() - started) * 1000,
             len(transcript),
         )
-        if summary_is_junk(summary, transcript):
+        if junk:
             logger.warning(
-                "context ladder: aux summary unusable (%d chars for %d transcript "
+                "context ladder: aux summary unusable twice (%d chars for %d transcript "
                 "chars); trimming instead",
                 len(summary),
                 len(transcript),
@@ -2048,8 +2136,8 @@ class ContextLadder:
             started = time.monotonic()
             summarizer = factory()
             try:
-                summary = redact_secrets(summarizer.summarize(transcript, previous) or "").strip()
-                if summary and summary_is_junk(summary, transcript):
+                summary, junk = summarize_checked(summarizer, transcript, previous)
+                if summary and junk:
                     # A junk summary is never stored (CHAT-181): the turn
                     # path trims when it must, and a later job tries again.
                     logger.warning(

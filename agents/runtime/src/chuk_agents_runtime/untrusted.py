@@ -51,6 +51,8 @@ UNTRUSTED_TOOLS = frozenset(
         "fetch_file",
         "ask_agent",
         "call_status",
+        # A slice of a spilled result (CHAT-202): it may be any of the above.
+        "read_tool_result",
     }
 )
 #: Name prefixes of tools with outside content: every MCP connector tool

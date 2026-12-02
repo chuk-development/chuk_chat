@@ -862,3 +862,30 @@ def test_the_old_task_cut_keeps_the_prefix_up_to_the_previous_prompt():
     ]
     second = ContextLadder(config=LadderConfig()).prepare(later, turn_start=len(later) - 1)
     assert second[: len(head)] == head
+
+
+class _JunkThenGood(StubSummarizer):
+    """CHAT-201: the first answer is far too long, the second is fine."""
+
+    def summarize(self, transcript: str, previous: str | None) -> str:
+        self.calls.append((transcript, previous))
+        if len(self.calls) == 1:
+            return "x" * (len(transcript) * 3)
+        return "GOAL: ship\nCOMPLETED: second try"
+
+
+def test_a_junk_background_summary_is_asked_once_more(tmp_path):
+    store, sid = _store(tmp_path)
+    built: list[StubSummarizer] = []
+
+    def factory() -> StubSummarizer:
+        stub = _JunkThenGood()
+        built.append(stub)
+        return stub
+
+    ladder = _ladder(store, StubSummarizer(), factory)
+    ladder.prepare(_history(8), session_id=sid)
+    assert ladder.wait_background(5)
+    assert len(built) == 1 and len(built[0].calls) == 2
+    row = store.load_context_summary(sid)
+    assert row is not None and row["summary"] == "GOAL: ship\nCOMPLETED: second try"

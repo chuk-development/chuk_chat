@@ -944,6 +944,25 @@ not part of this change).
   (the call) and `created_at` of the matching `tool` row (the result).
 - `duration_ms`: `completed_at - started_at`, for old apps that read only this.
 
+- Long results (CHAT-202, research item 9): a result over 4096 + 1024 code
+  points is stored cut. The full text is in a spill file in the host state
+  folder (`$XDG_STATE_HOME/chuk-agents/tool-spill/`, never in a workspace).
+  A string result is stored as head 4096 + `[... N chars omitted ...]` +
+  tail 1024 + `[full result: N chars, id=<id>; call read_tool_result(id,
+  offset, limit) to read more]`. A dict result whose bulk is one string
+  field keeps its shape: only that field is cut that way, and the dict gets
+  `"spilled": {"id", "chars", "field"}`. The live frame has the full result;
+  a replayed frame has the stored (cut) one. The model reads on with the
+  tool `read_tool_result(id, offset=0, limit=4096)` (read-only, limit at
+  most 16384, the current thread's results only), which returns `{ok, id,
+  offset, returned, total_chars, next_offset, content}`. Files go with the
+  thread (agent delete with purge); each thread keeps at most 64 MB, the
+  oldest first out.
+- Timed out (CHAT-201, research item 24): a built-in tool call over its time
+  limit (120 s; longer or none for tools that wait on purpose) is given up.
+  Its result is `{"error": "tool call timed out after N s ...", "tool",
+  "timed_out": true}`, `status` `error`. The run goes on.
+
 Not covered here: `subagent`, `file` and `approval_request` frames. Their
 persistence and replay is the section "Persisted subagent / file / approval
 events" below (bead cowork-266); the contract above does not change them.
@@ -4899,6 +4918,34 @@ the state before that run changed anything.
 - Errors: `no such thread`, `the message is not in this thread`, `the new
   thread already exists`, `mid must be a message id`.
 
+### The id of a live-sent message: `user_saved` (CHAT-200)
+
+The app learns the `mid` of a user row from the replay. A message the user
+just sent has no replay yet. So the host sends one live event per task, right
+after it stores the prompt row:
+
+```json
+{"type": "user_saved", "user_mid": 815, "session_key": "<key>", "run_id": "<run>"}
+```
+
+- `user_mid` is the row id of the prompt row. It is the `mid` that the
+  replay gives the same `user` row later, and the `mid` of `thread_fork`.
+- The field is `user_mid`, not `mid`: the frame does not move the replay
+  cursor.
+- It is a normal event of the run: it carries `run_id` and `session_key`
+  (CHAT-80). It comes before the run's terminal.
+- A side run (CHAT-80) sends no `user_saved`: its prompt row lives in a
+  private store session.
+- `task_ack` cannot carry the id: the host acks the task before the
+  executor stores the row.
+- The app writes `user_mid` as `hostMid` on the user message that it sent
+  with this task (`AgentsLiveUserMids`,
+  `lib/services/agents/agents_checkpoints.dart`). An old host sends no
+  `user_saved`; then the id comes with the next replay, as before.
+- Host side: `AgentLoop(user_row_observer=)`,
+  `build_runtime(user_row_observer=)`, `Executor._user_saved_sink`. Test:
+  `agents/executor/tests/test_user_saved.py`.
+
 ### Host side (implemented)
 
 `chuk_agents_runtime.workspace_git` (`create_checkpoint`,
@@ -5050,7 +5097,8 @@ says `complete`, the app sends the file again from chunk 0 under a new
 ## Login vault for the browser (Hermes H32)
 
 App side IMPLEMENTED 2026-11-05 (`lib/services/agents/agents_login_vault.dart`,
-`lib/pages/agents_login_vault_page.dart`); item 8 is not built yet.
+`lib/pages/agents_login_vault_page.dart`); item 8 and the QR scan of item 3
+IMPLEMENTED 2026-12-02 (CHAT-197, `lib/widgets/agents_save_login_offer.dart`).
 
 ### The idea
 
@@ -5304,8 +5352,23 @@ mode 0600). The sandbox cannot read this directory.
    `login_vault_delete {id}`.
 7. Do not keep a password or a TOTP key in the app after the send. Do not
    write them to logs, to the local cache or to Supabase.
-8. Optional, later: after a `browser_takeover` of kind `login` is done, show
-   "Save this login for <site>?" and open the sheet with the origin filled.
+8. After a `browser_takeover` of kind `login` is done, show "Save this
+   login for <site>?" and open the sheet with the origin filled.
+   IMPLEMENTED (CHAT-197). No new frame: the app already has what it needs.
+   The `approval_request` of the takeover carries `kind`, `url` and `site`,
+   and "done" is the user's `approved: true` or the host's decided frame
+   with `decision_reason: "auto"`. The app makes the origin from `url`
+   (else `site`) with the vault's origin rule (https only), and offers it
+   only when the vault has no login for that origin. The card stays in the
+   thread until the user saves or dismisses it. The sheet fills only the
+   site. The user types the username and the password: the host never sends
+   them, and the app never fills in a secret that the user did not give.
+   The 2FA field has a QR scan button on the phone (`mobile_scanner`, the
+   pairing screen's package) and a paste button everywhere. Both take an
+   `otpauth://totp/...` URI (`parseOtpauthUri`, the same rules as the host's
+   `parse_totp_secret`) or a bare base32 key. A default URI (6 digits, 30 s,
+   SHA-1) fills the bare key; another URI fills the whole URI, which the host
+   reads. The account of the URI fills an empty username.
 9. Add the strings in English and German.
 
 ## Inbound webhooks (Hermes H44)
@@ -5578,7 +5641,12 @@ No signature header and a secret on the row: `bad_signature`.
    the host's relay executor id and `agent_id` = the agent. Keep `id`. Show
    `url` ONE time with a copy button and the note "Anyone with this URL can
    start this task. You see it only now." The app may keep the URL in its
-   encrypted store to show it again.
+   encrypted store to show it again. IMPLEMENTED (CHAT-199): the app seals
+   the URL with the user's chat key on this device only
+   (`lib/services/agents/agents_webhook_url_store.dart`, keyed by webhook
+   id), shows it again with "Show URL" in the webhook list, and deletes the
+   copy when the webhook is deleted and at sign-out. The note then says
+   that this device keeps an encrypted copy.
 2. Create flow, step 2: send `automation_create` with `kind: "webhook"` and
    `spec.webhook_id` = `id`, plus prompt, name, notify switch, optional
    filter, `debounce_s`, `max_wait_s` and optional `signing_secret`. On

@@ -51,11 +51,14 @@ class RecordingAux:
 
 
 class EchoAux:
-    """A mock aux model that replies with the prompt it was given. Any secret in
-    its answer proves the transcript reached it unredacted."""
+    """A mock aux model that replies with the start of the transcript it was
+    given. Any secret in its answer proves the transcript reached it
+    unredacted. Short, so the summary size rule (CHAT-201) keeps it."""
 
     def complete(self, messages: list[dict]) -> ModelResponse:
-        return ModelResponse(text=messages[-1]["content"])
+        prompt = messages[-1]["content"]
+        _, _, transcript = prompt.partition("=== TRANSCRIPT ===\n")
+        return ModelResponse(text=(transcript or prompt)[:400])
 
 
 def _sysuser() -> list[dict]:
@@ -463,9 +466,13 @@ def test_summary_prompt_carries_the_hard_instructions():
     assert "SUMMARIZE, DO NOT ANSWER" in prompt
     assert "PAST TENSE" in prompt  # past-tense anchoring
     assert "[REDACTED]" in prompt  # forced redaction instruction
-    for section in ("GOAL:", "CONSTRAINTS:", "COMPLETED:", "ACTIVE:", "BLOCKED:",
-                    "DECISIONS:", "FILES:", "CRITICAL:"):
-        assert section in prompt
+    # CHAT-201: fixed sections, in a fixed order.
+    sections = ("GOAL:", "USER PREFERENCES:", "CONSTRAINTS:", "DECISIONS:",
+                "FILES TOUCHED:", "COMPLETED:", "ACTIVE:", "OPEN ITEMS:",
+                "BLOCKED:", "CRITICAL:")
+    positions = [prompt.index(section) for section in sections]
+    assert positions == sorted(positions)
+    assert "at most half as long" in prompt
 
 
 def test_tier3_updates_the_existing_summary_instead_of_regenerating_it():

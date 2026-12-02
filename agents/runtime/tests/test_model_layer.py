@@ -30,6 +30,7 @@ from chuk_agents_runtime.context import (
     ContextLadder,
     LadderConfig,
     summary_is_junk,
+    summary_limit,
 )
 from chuk_agents_runtime.cost import (
     PriceBook,
@@ -495,11 +496,24 @@ def test_a_failing_summary_call_trims_instead_of_ending_the_run():
 
 @pytest.mark.parametrize("junk", ["", "  ", "ok", "x" * 200_000])
 def test_a_useless_summary_trims_too(junk):
+    # CHAT-201: one retry first; junk twice falls back to the trim.
     history = _history(12)
-    ladder = _ladder(_Aux([junk]))
+    aux = _Aux([junk, junk])
+    ladder = _ladder(aux)
     out = ladder.compress(history)
     _check_trim(out, history)
     assert ladder.summary is None
+    assert aux.calls == 2
+
+
+def test_a_junk_summary_is_asked_once_more_and_the_second_one_is_used():
+    history = _history(12)
+    aux = _Aux(["x" * 200_000, "GOAL: ship it\nCOMPLETED: read the files"])
+    ladder = _ladder(aux)
+    ladder.compress(history)
+    assert aux.calls == 2
+    assert ladder.summary == "GOAL: ship it\nCOMPLETED: read the files"
+    assert ladder.last_stats.summary_fallback is None
 
 
 def test_after_a_failure_the_aux_model_rests_then_is_asked_again(monkeypatch):
@@ -524,3 +538,18 @@ def test_the_junk_rule_is_by_size_only():
     assert summary_is_junk(None, "abc")
     assert not summary_is_junk("GOAL: s", "a long transcript " * 10)
     assert summary_is_junk("y" * 1000, "short transcript")
+
+
+def test_a_summary_must_be_clearly_smaller_than_what_it_replaces():
+    # CHAT-201 (research item 7): at most half of the replaced text, the
+    # transcript slice plus the summary it updates. A short slice has a
+    # floor, but the summary is never as long as the slice.
+    transcript = "t" * 10_000
+    assert not summary_is_junk("s" * 5_000, transcript)
+    assert summary_is_junk("s" * 5_001, transcript)
+    assert summary_is_junk("s" * 9_000, transcript)  # smaller, but not clearly
+    assert not summary_is_junk("s" * 6_000, transcript, previous="p" * 2_000)
+    short = "t" * 1_000
+    assert not summary_is_junk("s" * 800, short)  # the floor
+    assert summary_is_junk("s" * 950, short)
+    assert summary_limit("t" * 100_000) == 50_000

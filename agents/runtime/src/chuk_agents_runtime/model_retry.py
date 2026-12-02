@@ -24,6 +24,7 @@ the autonomous retry off (the first failure ends the turn, as before).
 from __future__ import annotations
 
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
@@ -159,6 +160,82 @@ def classify(exc: BaseException) -> tuple[bool, str]:
     if any(type(item).__name__ == "ModelAPIError" for item in _chain(exc)):
         return True, "network error"
     return False, type(exc).__name__
+
+
+#: Error codes / types / classes that name a request over the model's
+#: context window (research item 18). OpenAI and OpenRouter send ``code:
+#: context_length_exceeded``; the OpenAI Responses API
+#: ``context_window_exceeded`` / ``model_context_window_exceeded``; our
+#: api.chuk.chat route adds ``class: context_window_exceeded`` to every
+#: upstream error (api_server ``chat/upstream_errors.py``).
+CONTEXT_OVERFLOW_CODES = frozenset(
+    {
+        "context_length_exceeded",
+        "context_window_exceeded",
+        "model_context_window_exceeded",
+        "context_overflow",
+        "request_too_large",
+    }
+)
+#: The error fields read for :data:`CONTEXT_OVERFLOW_CODES`.
+_CODE_FIELDS = ("code", "type", "class", "error_class", "error_code")
+#: Only for a 400 whose body has none of the codes above (Anthropic,
+#: DeepSeek and vLLM say it in the message only): the wording the providers
+#: use, the same list the api_server classifier uses.
+_OVERFLOW_WORDING = re.compile(
+    r"context[ _-]length|context[ _-]window|maximum context|prompt is too long"
+    r"|too many tokens|input is too long|exceeds? the model'?s? (?:maximum )?context",
+    re.IGNORECASE,
+)
+
+
+def _error_bodies(item: BaseException) -> list[dict]:
+    """The error dicts an exception carries: ``body`` (the parsed JSON of an
+    SDK status error, either the whole ``{"error": {...}}`` or its inner
+    dict), and the inner ``error`` of it."""
+    out: list[dict] = []
+    body = getattr(item, "body", None)
+    if isinstance(body, dict):
+        out.append(body)
+        inner = body.get("error")
+        if isinstance(inner, dict):
+            out.append(inner)
+    return out
+
+
+def is_context_overflow(exc: BaseException) -> bool:
+    """True when a failed model call was refused because the request is
+    longer than the model's context window. Classified from the structured
+    error first: an error ``code`` / ``type`` / ``class`` field
+    (:data:`CONTEXT_OVERFLOW_CODES`), or HTTP 413. Only a 400 that carries no
+    such field at all is read for the providers' wording."""
+    chain = _chain(exc)
+    coded = False
+    for item in chain:
+        for body in _error_bodies(item):
+            for key in _CODE_FIELDS:
+                value = body.get(key)
+                if isinstance(value, str) and value.strip():
+                    if value.strip().lower() in CONTEXT_OVERFLOW_CODES:
+                        return True
+                    if key != "type":
+                        # A real code that names something else: trust it.
+                        coded = True
+        if _status(item) == 413:
+            return True
+    if coded:
+        return False
+    for item in chain:
+        if _status(item) != 400:
+            continue
+        texts = [str(item)]
+        for body in _error_bodies(item):
+            message = body.get("message")
+            if isinstance(message, str):
+                texts.append(message)
+        if any(_OVERFLOW_WORDING.search(text) for text in texts):
+            return True
+    return False
 
 
 def retry_after_seconds(exc: BaseException) -> float | None:

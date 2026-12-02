@@ -75,6 +75,7 @@ from .goal_judge import make_judge
 from .run_modes import apply_mode_to_approvals, apply_mode_to_registry, mode_context_rows
 from .plan_mode import PlanMode, register_plan_tool
 from .todo import register_todo_tool
+from .tool_spill import ToolSpill, default_spill_root, register_read_tool_result
 from .skill_proposals import SkillProposalSink, register_propose_skill_tool
 from .project_rules import ProjectRules
 from .skills import SkillLibrary, SkillSettingsStore, load_skills, register_skill_tool
@@ -465,6 +466,7 @@ def build_runtime(
     todo_sink: Callable[[list[dict]], None] | None = None,
     questions: QuestionBackend | None = None,
     context_observer: Callable[[dict], None] | None = None,
+    user_row_observer: Callable[[int], None] | None = None,
     checkpoint_sink: Callable[[str, Any], None] | None = None,
     run_mode: Any = None,
 ) -> AgentLoop:
@@ -796,6 +798,12 @@ def build_runtime(
         ladder.summary_store = store
     # ``todo_write`` (docs/WIRE_CONTRACT.md, "Todo list"): per session.
     register_todo_tool(registry, store, shell_session_key, todo_sink)
+    # Research item 9: an oversized tool result goes to a file in the host
+    # state folder; the row keeps head + tail, ``read_tool_result`` reads on.
+    spill_root = default_spill_root(db_path)
+    tool_spill = ToolSpill(spill_root) if spill_root is not None else None
+    if tool_spill is not None:
+        register_read_tool_result(registry, tool_spill)
     if file_sink is not None and shell_session_key:
         register_document_tool(registry, DocumentStore(db_path, shell_session_key), file_sink)
     if enable_chat_search:
@@ -1085,6 +1093,7 @@ def build_runtime(
         registry,
         store,
         **loop_extra,
+        tool_spill=tool_spill,
         max_iterations=max_iterations,
         budget=IterationBudget(budget if budget is not None else max_iterations),
         token_budget=token_budget,
@@ -1119,6 +1128,8 @@ def build_runtime(
         ) or None,
         # Typed context rows (``source``) as live ``context`` frames.
         context_observer=context_observer,
+        # The prompt row's id as a live ``user_saved`` frame (fork from here).
+        user_row_observer=user_row_observer,
         interim_writer=interim_writer,
         context_ladder=ladder,
         # The debug "copy raw context" tap (off by default): fired each round with

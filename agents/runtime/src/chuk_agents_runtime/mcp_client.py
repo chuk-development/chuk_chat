@@ -2225,6 +2225,19 @@ def _annotations(raw: Any) -> dict:
     return out
 
 
+def concurrency_safe(info: Any) -> bool:
+    """Whether calls of this MCP tool may run beside other read-only calls
+    of the same turn (research item 25): the server marks it
+    ``readOnlyHint: true`` and not ``destructiveHint: true``. Browser tools
+    never: they share one page."""
+    annotations = getattr(info, "annotations", None) or {}
+    if not isinstance(annotations, dict):
+        return False
+    if _is_browser_tool(getattr(info, "name", "")):
+        return False
+    return annotations.get("readOnlyHint") is True and annotations.get("destructiveHint") is not True
+
+
 def _is_browser_tool(tool: str) -> bool:
     return str(tool).startswith("browser_") or "__browser_" in str(tool)
 
@@ -2785,6 +2798,7 @@ class MCPManager:
                     _make_handler(self, name, info.name),
                     check_fn=_make_check(self, name),
                     deferrable=True,
+                    concurrency_safe=concurrency_safe(info),
                 )
                 self._registered.add(full)
                 registered.append(full)

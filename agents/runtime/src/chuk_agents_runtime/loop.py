@@ -56,7 +56,13 @@ from .context import (
     total_tokens_from_usage,
 )
 from .cost import cache_hit_tokens
-from .model_retry import EmptyModelResponse, RetryPolicy, RetryTracker, attended_policy
+from .model_retry import (
+    EmptyModelResponse,
+    RetryPolicy,
+    RetryTracker,
+    attended_policy,
+    is_context_overflow,
+)
 from .registry import ToolRegistry
 from .tool_search import relevance_search
 from .sources import REPLAYED_CONTEXT_SOURCES, tag_row, valid_source
@@ -544,8 +550,23 @@ STOP_SETTLE_S = 10.0
 STOPPED_TOOL_RESULT = UNKNOWN_OUTCOME_RESULT
 
 
+#: The retry reason the app sees while a request that was over the context
+#: window is compacted and sent again.
+CONTEXT_OVERFLOW_REASON = "context too long, compacted"
+
+#: How the calls of one model turn run (research item 25). Only
+#: ``concurrency_safe`` tools run side by side (``ToolRegistry.
+#: is_concurrency_safe``, at most ``pai.tools.MAX_PARALLEL_TOOLS``); every
+#: other call is a barrier (``sequential`` on its tool definition) and runs
+#: alone. Results are stored in the order of the calls.
+TOOL_PARALLEL_MODE = "parallel_ordered_events"
+
+
 @dataclass
 class _DriveState:
+    #: This round's request was over the context window once already and
+    #: was compacted and sent again; a second overflow ends the run.
+    overflow_retried: bool = False
     iterations: int = 0
     reason: StopReason = StopReason.FINISHED
     final_answer: str | None = None
@@ -737,6 +758,7 @@ class AgentLoop:
         clock_provider: Callable[[], list[dict]] | None = None,
         task_context_providers: Sequence[Callable[[], list[dict]]] | None = None,
         context_observer: Callable[[dict], None] | None = None,
+        user_row_observer: Callable[[int], None] | None = None,
         interim_writer: Callable[[str, Sequence[str]], str | None] | None = None,
         # -- Pydantic AI only -------------------------------------------
         model_settings: ModelSettings | None = None,
@@ -749,6 +771,7 @@ class AgentLoop:
         expose_tools: bool = True,
         model_factory: Callable[[], Model] | None = None,
         model_fallback: Callable[[], Any] | None = None,
+        tool_spill: Any = None,
     ) -> None:
         if token_budget is not None and token_budget < 0:
             raise ValueError("token_budget must be >= 0")
@@ -791,6 +814,9 @@ class AgentLoop:
         self._debug_observer = debug_observer
         self._tool_event_observer = tool_event_observer
         self._persist_filter = persist_filter
+        #: Oversized tool results go to a file, the row keeps head + tail
+        #: (research item 9, ``tool_spill.ToolSpill``). ``None`` = stored whole.
+        self._tool_spill = tool_spill
         self._recall_provider = recall_provider
         #: ``None``: the recall runs before the first round and the run waits
         #: for it (the provider bounds itself). A number: the recall runs in
@@ -810,6 +836,11 @@ class AgentLoop:
         #: draw its chip live (docs/WIRE_CONTRACT.md, "Typed source on
         #: synthetic rows"). ``None``: not wired.
         self._context_observer = context_observer
+        #: Told the row id (``mid``) of each task's prompt row right after it
+        #: is stored, so the app can name a live-sent message for "Fork from
+        #: here" (docs/WIRE_CONTRACT.md, "Checkpoints, rewind and fork",
+        #: ``user_saved``). ``None``: not wired.
+        self._user_row_observer = user_row_observer
         self._interim_writer = interim_writer
         self._turn_observer = turn_observer
         #: Told what the run does right now (docs/WIRE_CONTRACT.md,
@@ -922,6 +953,11 @@ class AgentLoop:
                     k: (v if k in ("role", "tool_call_id", "name", "source") else None)
                     for k, v in content.items()
                 }
+        if role == "tool" and self._tool_spill is not None:
+            try:
+                content = self._spill_row(session_id, content)
+            except Exception:  # noqa: BLE001 — a failed spill stores the row whole
+                logger.warning("tool spill failed", exc_info=True)
         if role not in ("user", "assistant", "tool", "system"):
             content = tag_row(role, content)
         mid = self._store.append_message(session_id, role, content)
@@ -944,6 +980,15 @@ class AgentLoop:
         return mid
 
     # -- what the model sees ---------------------------------------------
+
+    def _spill_row(self, session_id: int, row: dict) -> dict:
+        """A ``tool`` row with an oversized result cut to head + tail and the
+        full text in the session's spill file (after the secret scrubber)."""
+        result = row.get("content")
+        spilled = self._tool_spill.spill(str(row.get("name") or ""), result, session_id)
+        if spilled is result:
+            return row
+        return {**row, "content": spilled}
 
     def _stored_rows(self, session_id: int) -> list[dict]:
         return [m.content for m in self._store.get_conversation(session_id)]
@@ -1149,7 +1194,12 @@ class AgentLoop:
         for key, value in (row_extra or {}).items():
             if key not in ("role", "content") and value is not None:
                 user_row[key] = value
-        self._append(session_id, "user", user_row)
+        user_mid = self._append(session_id, "user", user_row)
+        if self._user_row_observer is not None:
+            try:
+                self._user_row_observer(user_mid)
+            except Exception:  # noqa: BLE001 — a UI sink never fails a run
+                pass
         self._append_clock(session_id)
         self._append_task_context(session_id)
         pending_recall: _PendingRecall | None = None
@@ -1159,6 +1209,9 @@ class AgentLoop:
             timings.recall_ms = self._inject_recall(session_id, user_message)
 
         active = _ActiveRun(session_key=session_key, session_id=session_id)
+        if self._tool_spill is not None:
+            # ``read_tool_result`` reads this session's spill files only.
+            self._tool_spill.bind(session_id)
         active.recall = pending_recall
         active.user_message = user_message or ""
         active.interactive = not valid_source(source) and not regenerate
@@ -1294,7 +1347,7 @@ class AgentLoop:
                             deferred=self._registry.deferred_names(),
                             image_loader=self.image_loader,
                         )
-                    with ToolManager.parallel_execution_mode("sequential"):
+                    with ToolManager.parallel_execution_mode(TOOL_PARALLEL_MODE):
                         async with self._agent.iter(
                             None,
                             model=run_model,
@@ -1342,6 +1395,26 @@ class AgentLoop:
                                         if self._kill.interrupted():
                                             state.reason = StopReason.INTERRUPTED
                                             break
+                                        if (
+                                            not state.overflow_retried
+                                            and self._ladder is not None
+                                            and is_context_overflow(exc)
+                                        ):
+                                            # Over the context window (research
+                                            # item 18): compact now and ask once
+                                            # more, instead of ending the run.
+                                            state.overflow_retried = True
+                                            self._ladder.force_compact()
+                                            state.iterations -= 1
+                                            active.round = state.iterations
+                                            self._budget.refund()
+                                            logger.warning(
+                                                "model call over the context window; "
+                                                "compacting and asking once more"
+                                            )
+                                            raise _RetryModelCall(
+                                                0.0, CONTEXT_OVERFLOW_REASON, 1
+                                            ) from exc
                                         switched = (
                                             fallback.next_model()
                                             if fallback is not None
@@ -1395,6 +1468,7 @@ class AgentLoop:
                                         raise
                                     state.in_request = False
                                     tracker.reset()
+                                    state.overflow_retried = False
                                     _count_retries(request_log, timings)
                                     elapsed_ms = (time.monotonic() - model_started) * 1000
                                     timings.model_calls += 1

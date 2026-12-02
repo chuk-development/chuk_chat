@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import re
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
@@ -75,6 +76,94 @@ def reset_current_call_id(token: contextvars.Token) -> None:
         _CURRENT_CALL_ID.set("")
 
 
+#: Set while a tool call runs inside the loop's toolset: the call's cancel
+#: flag. A long tool may poll :func:`call_cancelled` and stop early after its
+#: time ran out (research item 24, cooperative cancel). Unset elsewhere.
+_CURRENT_CANCEL: contextvars.ContextVar[threading.Event | None] = contextvars.ContextVar(
+    "chuk_agents_current_cancel", default=None
+)
+
+
+def call_cancelled() -> bool:
+    """True when the tool call running in this context was given up (its
+    time ran out, research item 24). A tool that loops may check it and
+    return early; nothing forces it."""
+    event = _CURRENT_CANCEL.get()
+    return event is not None and event.is_set()
+
+
+def set_current_cancel(event: threading.Event | None) -> contextvars.Token:
+    return _CURRENT_CANCEL.set(event)
+
+
+def reset_current_cancel(token: contextvars.Token) -> None:
+    try:
+        _CURRENT_CANCEL.reset(token)
+    except ValueError:  # another context made the token
+        _CURRENT_CANCEL.set(None)
+
+
+# -- per-tool limits (research items 24 and 25) ----------------------------
+
+#: The general time limit of one built-in tool call, in seconds. A call over
+#: it becomes an error result; the run goes on.
+DEFAULT_TOOL_TIMEOUT_S = 120.0
+#: Overrides by tool name. ``None`` = no general limit: the tool has its own
+#: (``run_command`` moves a long command to a background job; ``python``,
+#: ``run_ffmpeg`` and ``terminal_wait`` take a timeout argument) or it waits
+#: for a person or another agent on purpose.
+TOOL_TIMEOUTS: dict[str, float | None] = {
+    "run_command": None,
+    "python": None,
+    "run_ffmpeg": None,
+    "run_ffprobe": None,
+    "terminal_wait": None,
+    "run_tool_script": None,
+    "browser_task": None,
+    "delegate_task": None,
+    "subagent_control": None,
+    "hand_off_tasks": None,
+    "ask_agent": None,
+    "ask_user": None,
+    "call_user": None,
+    "request_secrets": None,
+    "request_takeover": None,
+    "mcp_oauth_connect": None,
+    "mail_wait": None,
+    "read_document": 600.0,
+    "send_file_to_user": 600.0,
+    "send_file_to_agent": 600.0,
+    "share_file": 600.0,
+    "fetch_file": 600.0,
+    "herenow_publish": 600.0,
+}
+#: Tools that only read, so two calls of one turn may run at the same time
+#: (research item 25). Everything else (writes, shell, asks the user, sends)
+#: is a barrier and runs alone, in call order. An MCP tool opts in with
+#: ``readOnlyHint`` (``mcp_client``).
+CONCURRENCY_SAFE_TOOLS = frozenset(
+    {
+        "read_file",
+        "list_dir",
+        "web_search",
+        "web_fetch",
+        "read_document",
+        "memory_search",
+        "search_chats",
+        "workspace_history",
+        "get_goal",
+        "job_status",
+        "job_output",
+        "read_tool_result",
+    }
+)
+#: Prefix of tool names that come from an MCP server: their own client
+#: bounds them, the general limit does not apply.
+MCP_TOOL_PREFIX = "mcp__"
+
+_DEFAULT: Any = object()
+
+
 def unknown_tool_message(name: str) -> str:
     """The error body for a name no tool answers to."""
     if name.startswith(BROWSER_TOOL_PREFIX):
@@ -96,6 +185,12 @@ class ToolSpec:
     #: opt in. Every core tool leaves this at ``False`` and can therefore never
     #: be deferred — see :meth:`ToolRegistry.defer`.
     deferrable: bool = False
+    #: May this tool run at the same time as other concurrency-safe calls of
+    #: the same turn? Only read-only tools (research item 25).
+    concurrency_safe: bool = False
+    #: Seconds before a call is given up; ``None`` = no general limit,
+    #: ``_DEFAULT`` = :data:`TOOL_TIMEOUTS` / :data:`DEFAULT_TOOL_TIMEOUT_S`.
+    timeout_s: Any = _DEFAULT
 
 
 @dataclass
@@ -127,6 +222,8 @@ class ToolRegistry:
         check_fn: CheckFn | None = None,
         is_async: bool = False,
         deferrable: bool = False,
+        concurrency_safe: bool | None = None,
+        timeout_s: Any = _DEFAULT,
     ) -> None:
         if name in self._tools:
             raise ValueError(f"tool already registered: {name}")
@@ -137,6 +234,10 @@ class ToolRegistry:
             check_fn=check_fn,
             is_async=is_async,
             deferrable=deferrable,
+            concurrency_safe=(
+                name in CONCURRENCY_SAFE_TOOLS if concurrency_safe is None else bool(concurrency_safe)
+            ),
+            timeout_s=timeout_s,
         )
 
     def has(self, name: str) -> bool:
@@ -160,6 +261,33 @@ class ToolRegistry:
             return bool(spec.check_fn())
         except Exception:
             return False
+
+    def is_concurrency_safe(self, name: str) -> bool:
+        """Whether calls of ``name`` may run beside other safe calls of the
+        same turn. An unknown name is not."""
+        spec = self._tools.get(name)
+        return bool(spec is not None and spec.concurrency_safe)
+
+    def timeout_for(self, name: str) -> float | None:
+        """The general time limit of one call of ``name`` in seconds, or
+        ``None`` for none (an MCP tool, a tool with its own limit, an
+        unknown name)."""
+        spec = self._tools.get(name)
+        if spec is None:
+            return None
+        if spec.timeout_s is not _DEFAULT:
+            value = spec.timeout_s
+        elif name.startswith(MCP_TOOL_PREFIX):
+            return None
+        else:
+            value = TOOL_TIMEOUTS.get(name, DEFAULT_TOOL_TIMEOUT_S)
+        if value is None:
+            return None
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return DEFAULT_TOOL_TIMEOUT_S
+        return value if value > 0 else None
 
     def openai_tool(self, name: str) -> dict:
         """One registered tool as OpenAI function-tool JSON.

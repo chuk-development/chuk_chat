@@ -28,6 +28,7 @@ user in the same run.
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -42,7 +43,7 @@ from pydantic_ai.toolsets.abstract import ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
 from ..loop import INTERRUPTED_TOOL_RESULT, KillSwitch
-from ..registry import ToolRegistry
+from ..registry import ToolRegistry, reset_current_cancel, set_current_cancel
 
 #: Arguments are validated by the registry (schema coercion), not by Pydantic
 #: AI: a second, stricter validation would turn today's lenient coercion into
@@ -58,6 +59,22 @@ TOOL_RETRIES = 1_000_000
 
 #: A call that has no result yet (it is running, or it never started).
 UNSET: Any = object()
+
+#: How many tool calls of one turn run at the same time, at most (research
+#: item 25). Only concurrency-safe tools overlap at all.
+MAX_PARALLEL_TOOLS = 4
+
+#: The result of a call that ran over its time limit (research item 24).
+TIMEOUT_MESSAGE = (
+    "tool call timed out after {seconds:g} s and was given up. It may still "
+    "finish in the background: check its effect before you call it again, "
+    "or try a smaller request."
+)
+
+
+def timeout_result(name: str, seconds: float) -> dict:
+    """The error envelope of a call over its time limit."""
+    return {"error": TIMEOUT_MESSAGE.format(seconds=seconds), "tool": name, "timed_out": True}
 
 
 @dataclass
@@ -86,6 +103,12 @@ class CallRecord:
     #: card). Taken off the result, so the model and the stored row never
     #: carry it; the loop puts it on the live ``tool`` frame.
     ui: Any = None
+    #: The call ran over its time limit; :attr:`result` holds the timeout
+    #: error, and a late handler result is dropped.
+    timed_out: bool = False
+    #: Set when the call is given up (its time ran out); the handler can
+    #: poll it through ``registry.call_cancelled()``.
+    cancel: threading.Event = field(default_factory=threading.Event)
 
     def begin(self) -> bool:
         """Called on the worker thread right before the handler. ``False``
@@ -163,6 +186,7 @@ class RegistryToolset(AbstractToolset[Any]):
     #: and ``search_tools``, and it left the array again when the context
     #: ladder summarized or idle-dropped the search that found it.
     found: Callable[[], Sequence[str]] | None = None
+    _limiters: dict[Any, Any] = field(default_factory=dict, repr=False)
 
     @property
     def id(self) -> str | None:
@@ -196,8 +220,13 @@ class RegistryToolset(AbstractToolset[Any]):
         overrides: dict[str, Any] = {}
         if deferred:
             overrides["defer_loading"] = True
-        if self.requires_approval(name):
+        approval = self.requires_approval(name)
+        if approval:
             overrides["kind"] = "unapproved"
+        # Research item 25: a call that is not read-only, or that needs the
+        # user's yes, is a barrier. It runs alone, after the calls before it
+        # and before the calls after it; safe calls in between run together.
+        overrides["sequential"] = approval or not registry.is_concurrency_safe(name)
         tools[name] = ToolsetTool(
             toolset=self,
             tool_def=tool_definition(registry, name, **overrides),
@@ -233,20 +262,64 @@ class RegistryToolset(AbstractToolset[Any]):
                     self.on_tool_start(name)
                 except Exception:  # noqa: BLE001 — a status sink never fails a call
                     pass
+            token = set_current_cancel(record.cancel)
             try:
                 result = split_ui(registry.dispatch(name, args, call_id=call_id), record)
-                record.result = result
+                with record.lock:
+                    if record.timed_out:
+                        # Given up already: the row holds the timeout error.
+                        return record.result
+                    record.result = result
                 return result
             finally:
-                record.completed_at = time.time()
+                reset_current_cancel(token)
+                if record.completed_at is None:
+                    record.completed_at = time.time()
                 record.done.set()
 
-        return await anyio.to_thread.run_sync(work, abandon_on_cancel=True)
+        timeout = registry.timeout_for(name)
+        limiter = self._limiter()
+        if timeout is None:
+            return await anyio.to_thread.run_sync(work, abandon_on_cancel=True, limiter=limiter)
+        try:
+            with anyio.fail_after(timeout):
+                return await anyio.to_thread.run_sync(
+                    work, abandon_on_cancel=True, limiter=limiter
+                )
+        except TimeoutError:
+            # Research item 24: the run goes on with an error result. The
+            # worker thread is abandoned; a tool that polls
+            # ``call_cancelled()`` stops early.
+            record.cancel.set()
+            with record.lock:
+                if record.result is not UNSET and not record.timed_out:
+                    return record.result  # it finished at the very last moment
+                record.timed_out = True
+                record.raised = True
+                record.result = timeout_result(name, timeout)
+                record.completed_at = time.time()
+                if not record.started:
+                    record.closed = True
+                    record.done.set()
+            return record.result
+
+    def _limiter(self) -> anyio.CapacityLimiter:
+        """The run's bound on calls in flight, one per event loop (the
+        executor runs each task on its own loop)."""
+        key = id(asyncio.get_running_loop())
+        cached = self._limiters.get(key)
+        if cached is None:
+            cached = anyio.CapacityLimiter(MAX_PARALLEL_TOOLS)
+            self._limiters = {key: cached}
+        return cached
 
 
 __all__ = [
     "ANY_ARGS",
     "CallRecord",
+    "MAX_PARALLEL_TOOLS",
+    "TIMEOUT_MESSAGE",
+    "timeout_result",
     "RegistryToolset",
     "TOOL_RETRIES",
     "UNSET",

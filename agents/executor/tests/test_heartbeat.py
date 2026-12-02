@@ -111,6 +111,10 @@ def test_a_silent_run_still_says_it_is_alive(tmp_path):
         beats: list[dict] = []
         for _ in range(200):
             for event in controller.collect(request_id, timeout=0.05):
+                # The stored prompt's id (``user_saved``, CHAT-200) is not
+                # model output: it comes before the model says anything.
+                if event["type"] == "user_saved":
+                    continue
                 assert event["type"] == "heartbeat", f"unexpected frame: {event}"
                 beats.append(event)
             if len(beats) >= 3:
