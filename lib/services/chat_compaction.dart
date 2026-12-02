@@ -36,6 +36,7 @@ class CompactionRecord {
     required this.summary,
     required this.madeAt,
     this.modelId,
+    this.rebuildSystem = false,
   });
 
   /// The 8-section summary text the model wrote.
@@ -49,10 +50,19 @@ class CompactionRecord {
   /// The model that wrote the summary.
   final String? modelId;
 
+  /// The next request after this summary rebuilds the system prompt once,
+  /// from the prompt state the chat had reached at the summary (idea #94,
+  /// docs/CHAT_COMPACTION.md): the notes that updated the old prompt were
+  /// summarized away with their messages. The summary itself was written
+  /// under the old prompt (a cache hit). Records from before this flag keep
+  /// the chat's first snapshot, so their prefix does not change.
+  final bool rebuildSystem;
+
   String encode() => jsonEncode(<String, dynamic>{
     'summary': summary,
     'madeAt': madeAt,
     if (modelId != null) 'model': modelId,
+    if (rebuildSystem) 'sys': 1,
   });
 
   /// Reads [encode]'s output. Null for null, empty or broken input.
@@ -68,6 +78,7 @@ class CompactionRecord {
         summary: summary,
         madeAt: madeAt is num ? madeAt.toInt() : 0,
         modelId: raw['model'] as String?,
+        rebuildSystem: raw['sys'] == 1,
       );
     } on FormatException {
       return null;
@@ -415,21 +426,28 @@ class ChatCompaction {
     return best;
   }
 
-  /// Whether a model switch needs the old model to summarize: the chat's
-  /// last answer came from [previousModelId] with a larger window than the
-  /// one it switches to.
+  /// Whether the summary is written by the model that last answered
+  /// ([previousModelId]) instead of the one the chat switches to (idea #97).
+  /// The model that answered last holds the warm prefix cache of the
+  /// history, so summarizing there is a cache hit; a newly selected model
+  /// pays the whole prefix. The new model is used only after it answered
+  /// once. The old model is kept when its window is known and the request
+  /// fits it: a window at least as large as the new one, or one larger than
+  /// [estimate] (the prompt estimate). Otherwise the new model summarizes.
   static bool summarizeWithPrevious({
     required String currentModelId,
     required String? previousModelId,
     required int? currentWindow,
     required int? previousWindow,
+    int? estimate,
   }) =>
       previousModelId != null &&
       previousModelId.isNotEmpty &&
       previousModelId != currentModelId &&
       previousWindow != null &&
-      currentWindow != null &&
-      previousWindow > currentWindow;
+      (currentWindow == null ||
+          previousWindow >= currentWindow ||
+          (estimate != null && estimate < previousWindow));
 
   /// The model and provider of the chat's last answer before [end].
   static (String, String?)? lastAnswerModel(
@@ -571,6 +589,7 @@ class ChatCompaction {
       summary: summary,
       madeAt: madeAt,
       modelId: summaryModelId,
+      rebuildSystem: true,
     ).encode();
     messages[tailStart] = Map<String, String>.from(messages[tailStart])
       ..[fieldKey] = record;

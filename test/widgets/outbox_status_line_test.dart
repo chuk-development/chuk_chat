@@ -69,12 +69,14 @@ Future<void> pumpLine(WidgetTester tester, Widget widget) async {
 void main() {
   final List<String> retried = <String>[];
   final List<String> discarded = <String>[];
+  final List<String> recalled = <String>[];
   int fallbackRetries = 0;
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     retried.clear();
     discarded.clear();
+    recalled.clear();
     fallbackRetries = 0;
   });
 
@@ -92,6 +94,7 @@ void main() {
       onRetryFallback: () => fallbackRetries++,
       retryRow: (String id) async => retried.add(id),
       discardRow: (String id) async => discarded.add(id),
+      recallRow: (String id) async => recalled.add(id),
     ),
   );
 
@@ -191,6 +194,31 @@ void main() {
     await tester.pump();
     expect(discarded, <String>['q1']);
     expect(fallbackRetries, 0);
+  });
+
+  testWidgets('failed: Edit takes the text back into the composer', (
+    tester,
+  ) async {
+    setRows(<QueuedMessage>[row('q1', state: OutboxState.failed)]);
+    await pumpLine(tester, line(status: ChatMessageStatus.failed));
+    final Finder edit = find.byKey(const ValueKey<String>('outbox_edit'));
+    expect(edit, findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    await tester.tap(edit);
+    await tester.pump();
+    expect(recalled, <String>['q1']);
+    expect(discarded, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed voice row: no Edit (no text to take back)', (
+    tester,
+  ) async {
+    setRows(<QueuedMessage>[
+      row('q1', state: OutboxState.failed, kind: OutboxKind.voice),
+    ]);
+    await pumpLine(tester, line(status: ChatMessageStatus.failed));
+    expect(find.byKey(const ValueKey<String>('outbox_edit')), findsNothing);
   });
 
   testWidgets('held: transcript ready, Send and Delete', (tester) async {

@@ -193,10 +193,12 @@ void main() {
           _sentAt1,
         );
         expect(request.system, isNot(contains('Today is')));
-        expect(request.system, contains(kSentStampSystemLine));
+        // A new chat frames the stamp in a <system-reminder> block.
+        expect(request.system, contains(kSentStampSystemLineFramed));
         expect(
           session.firstPassMessage,
-          '[Sent: Wed 2026-11-04 14:32]\nwhat is 2+2',
+          '<system-reminder>\n[Sent: Wed 2026-11-04 14:32]\n'
+          '</system-reminder>\n\nwhat is 2+2',
         );
       },
     );
@@ -396,7 +398,7 @@ void main() {
         _sentAt2,
       );
       expectPrefixStable(first, second);
-      expect(second.message, startsWith('[memory updated]'));
+      expect(second.message, startsWith('<system-reminder>\n[memory updated]'));
       expect(second.message, contains('The user lives in Kiel.'));
       expect(second.message, contains('[Sent: Wed 2026-11-04 14:40]'));
 
@@ -888,7 +890,7 @@ void main() {
       );
       expectPrefixStable(first, second);
       expect(second.system, isNot(contains('brand-new-skill')));
-      expect(second.message, startsWith('[skills updated]'));
+      expect(second.message, startsWith('<system-reminder>\n[skills updated]'));
       expect(second.message, contains('- brand-new-skill: Does a new thing.'));
     });
 

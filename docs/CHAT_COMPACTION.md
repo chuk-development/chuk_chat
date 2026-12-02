@@ -54,9 +54,16 @@ group in `prompt_cache_stability_test.dart`.
 - **Usage is per turn.** Every send calls `ChatTurnStats.beginTurn`, so an
   answer without usage never stores (and the estimate never anchors on)
   the reply before it.
-- **Model switch (17):** when the last answer came from a model with a larger
-  window, that model writes the summary (its prefix is cached, the history
-  fits it). Threshold and tail come from the new model.
+- **Model switch (17, 97):** the model that answered last writes the
+  summary (its prefix is cached); a newly selected model only after it
+  answered once. It is kept when its window is known and the request fits
+  it (window at least the new one, or above the estimate;
+  `ChatCompaction.summarizeWithPrevious`). Threshold and tail come from the
+  new model.
+- **System rebuild (94):** a new record carries `sys: 1`. The summary is
+  written under the old system prompt; the next request builds the system
+  prompt once from the state reached at the first kept message
+  (`docs/PROMPT_CACHE_SECTIONS.md`). Older records keep the first snapshot.
 - **Storage:** `compactSummary` on the first kept user message (see
   `docs/CHAT_PAYLOAD_FORMAT.md`). From then on the history is
   `[checkpoint preamble + <compacted-summary>…]` + the tail, after the frozen

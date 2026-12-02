@@ -131,9 +131,19 @@ List<ScriptTurn> parseScript(Object? body) {
 /// stays deterministic and the integration test can find it.
 final RegExp _sentStampLine = RegExp(r'^\s*\[Sent: [^\]\n]*\]\s*\n?');
 
+/// The `<system-reminder>` block a newer chat puts in front of a user
+/// message instead (notes and the `[Sent: …]` line). Dropped for the same
+/// reason.
+final RegExp _reminderBlock = RegExp(
+  r'^\s*<system-reminder>[\s\S]*?</system-reminder>\s*',
+);
+
 /// The answer when no script is queued: a deterministic echo.
 ScriptTurn defaultTurn(String message) {
-  final body = message.replaceFirst(_sentStampLine, '').trim();
+  final body = message
+      .replaceFirst(_reminderBlock, '')
+      .replaceFirst(_sentStampLine, '')
+      .trim();
   final text = body.isEmpty ? 'Echo: (empty message)' : 'Echo: $body';
   return [
     ScriptStep('text', {'type': 'text', 'text': text}),

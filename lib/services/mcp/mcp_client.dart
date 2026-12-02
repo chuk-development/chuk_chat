@@ -42,6 +42,53 @@ class McpException implements Exception {
   String toString() => message;
 }
 
+/// The server no longer knows the session the request named: HTTP 404, or
+/// HTTP 400 whose body names the session (Streamable HTTP, spec revision
+/// 2025-06-18). The request did not run.
+class McpSessionExpired extends McpException {
+  const McpSessionExpired(super.message);
+}
+
+/// A call that was waiting on a session the server dropped while another
+/// call reconnected. It may or may not have run, so it is not sent again.
+class McpServerUnavailable extends McpException {
+  const McpServerUnavailable(super.message);
+}
+
+/// The delays between reconnect attempts after the server dropped the
+/// session: 500 ms, doubled after each failed attempt, at most 30 s.
+class McpReconnectBackoff {
+  const McpReconnectBackoff({
+    this.initial = const Duration(milliseconds: 500),
+    this.max = const Duration(seconds: 30),
+    this.attempts = 6,
+  });
+
+  final Duration initial;
+  final Duration max;
+
+  /// Reconnect attempts before the call fails.
+  final int attempts;
+
+  /// The wait before attempt [attempt] (0 based).
+  Duration delayFor(int attempt) {
+    var ms = initial.inMilliseconds;
+    for (var i = 0; i < attempt && ms < max.inMilliseconds; i++) {
+      ms *= 2;
+    }
+    return Duration(milliseconds: ms.clamp(0, max.inMilliseconds));
+  }
+}
+
+/// Whether an HTTP error answer to a request that named a session says the
+/// server dropped it: 404 (the spec's answer), or 400 whose body names the
+/// session (servers that answer "Bad Request: No valid session ID").
+bool isMcpSessionExpiredResponse(int status, String body) {
+  if (status == 404) return true;
+  if (status != 400) return false;
+  return body.toLowerCase().contains('session');
+}
+
 /// What a server says about itself in the initialize result.
 class McpServerInfo {
   const McpServerInfo({
@@ -157,16 +204,32 @@ class McpClient {
     this.accessToken,
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 60),
-  }) : _http = httpClient ?? http.Client();
+    this.backoff = const McpReconnectBackoff(),
+    Future<void> Function(Duration)? sleep,
+  }) : _http = httpClient ?? http.Client(),
+       _sleep = sleep ?? Future<void>.delayed;
 
   final Uri endpoint;
   final String? accessToken;
   final Duration timeout;
+  final McpReconnectBackoff backoff;
+  final Future<void> Function(Duration) _sleep;
   final http.Client _http;
 
   int _nextId = 1;
   String? _sessionId;
   String _protocolVersion = kMcpProtocolVersion;
+
+  /// The parameters of the last initialize, sent again on a reconnect.
+  Map<String, dynamic>? _initializeParams;
+
+  /// Counts sessions: a reconnect starts a new one. A request remembers the
+  /// session it was sent on, so a stale one is told apart from the one that
+  /// found the session gone.
+  int _sessionGeneration = 0;
+
+  /// The reconnect on its way, shared by every request that needs it.
+  Future<void>? _reconnecting;
 
   /// The credentials this client sends, masked out of every error text.
   List<String> get _secrets => mcpSecretsOf(endpoint, accessToken: accessToken);
@@ -178,11 +241,17 @@ class McpClient {
 
   /// Handshake. Returns what the server says about itself.
   Future<McpServerInfo> initialize({Future<void>? abortTrigger}) async {
-    final result = await _request('initialize', {
+    final params = <String, dynamic>{
       'protocolVersion': kMcpProtocolVersion,
       'capabilities': <String, dynamic>{},
       'clientInfo': {'name': 'Chuk Chat', 'version': '1.0'},
-    }, abortTrigger: abortTrigger);
+    };
+    _initializeParams = params;
+    final result = await _request(
+      'initialize',
+      params,
+      abortTrigger: abortTrigger,
+    );
 
     final negotiated = result['protocolVersion'];
     if (negotiated is String && negotiated.isNotEmpty) {
@@ -317,7 +386,70 @@ class McpClient {
     }
   }
 
+  /// One request. When the server answers that it no longer knows the
+  /// session (idea #109), the client starts a new session with backoff
+  /// ([backoff]) and sends the rejected request once more: it did not run.
+  /// A request that was sent on a session already replaced by another
+  /// request's reconnect fails with [McpServerUnavailable] instead.
   Future<Map<String, dynamic>> _request(
+    String method,
+    Map<String, dynamic> params, {
+    Future<void>? abortTrigger,
+  }) async {
+    // A reconnect on its way: wait for the new session first.
+    final pending = _reconnecting;
+    if (pending != null && method != 'initialize') await pending;
+    final generation = _sessionGeneration;
+    try {
+      return await _requestOnce(method, params, abortTrigger: abortTrigger);
+    } on McpSessionExpired {
+      if (method == 'initialize' || _initializeParams == null) rethrow;
+      if (generation != _sessionGeneration) {
+        throw const McpServerUnavailable(
+          'The MCP server dropped the session while this call was waiting. '
+          'The call was not finished; try it again.',
+        );
+      }
+      await (_reconnecting ??= _reconnect(abortTrigger).whenComplete(() {
+        _reconnecting = null;
+      }));
+      return _requestOnce(method, params, abortTrigger: abortTrigger);
+    }
+  }
+
+  /// A new session: initialize again, with backoff between attempts.
+  Future<void> _reconnect(Future<void>? abortTrigger) async {
+    _sessionGeneration++;
+    _sessionId = null;
+    Object? lastError;
+    var aborted = false;
+    unawaited(abortTrigger?.then((_) => aborted = true));
+    for (var attempt = 0; attempt < backoff.attempts; attempt++) {
+      await _sleep(backoff.delayFor(attempt));
+      if (aborted) break;
+      try {
+        await _requestOnce(
+          'initialize',
+          _initializeParams ?? const <String, dynamic>{},
+          abortTrigger: abortTrigger,
+        );
+        unawaited(_notify('notifications/initialized'));
+        return;
+      } on McpUnauthorized {
+        rethrow;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (kDebugMode) {
+      debugPrint('[MCP] reconnect failed: ${lastError.runtimeType}');
+    }
+    throw const McpServerUnavailable(
+      'The MCP server dropped the session and did not take a new one.',
+    );
+  }
+
+  Future<Map<String, dynamic>> _requestOnce(
     String method,
     Map<String, dynamic> params, {
     Future<void>? abortTrigger,
@@ -377,6 +509,13 @@ class McpClient {
     }
     if (response.statusCode >= 400) {
       final body = await response.stream.bytesToString();
+      if (request.headers.containsKey('mcp-session-id') &&
+          isMcpSessionExpiredResponse(response.statusCode, body)) {
+        throw McpSessionExpired(
+          'The MCP server no longer knows the session '
+          '(HTTP ${response.statusCode}).',
+        );
+      }
       throw McpException(
         _redact(
           'The server answered ${response.statusCode}'
@@ -449,6 +588,9 @@ class McpClient {
     }
     throw const McpException('The server closed the stream without answering');
   }
+
+  @visibleForTesting
+  int get debugSessionGeneration => _sessionGeneration;
 
   static String? _firstIcon(Object? icons) {
     if (icons is! List) return null;

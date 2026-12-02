@@ -1030,6 +1030,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                 errorText,
                 contentBlocks: errorBlocksJson,
                 failed: true,
+                failureCode: code,
               );
               _persistChatWithId(chatIdForStream);
             } else {
@@ -1542,8 +1543,10 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
 
       // Credit/free message checks are handled server-side (API returns 402)
 
+      // A continue sends no written request in a chuk_chat chat: the
+      // request carries `x_chuk.retry` instead (turn_continuation.dart).
       final String originalUserInput = isContinuation
-          ? ChatUiHelpers.continueGenerationPrompt
+          ? TurnContinuation.inputFor(_activeChatId)
           : (voiceText ?? composerController.text.trim());
 
       // Use MessageCompositionService to prepare the message
@@ -1570,6 +1573,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
         getProviderSlug: isContinuation
             ? () async => providerOverride
             : ensureProviderSlugForCurrentModel,
+        continuation: isContinuation,
       );
 
       if (!result.isValid) {
@@ -1811,7 +1815,12 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
           );
         }
 
-        if (voiceText == null) composerController.clear();
+        if (voiceText == null) {
+          composerController.clear();
+          // The text is a message now; a send the outbox refuses puts it
+          // back and the listener keeps it as the draft again.
+          if (_draftsOn) unawaited(_draftAutosave.sent(_activeChatId));
+        }
         _isSending = true;
         if (hasAttachments) {
           _fileHandler.attachedFiles.clear();
@@ -2141,6 +2150,11 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
           requestPass: currentPass + 1,
           turnHistoryIndex: turnHistoryIndex,
           clientRequestId: requestId,
+          // "Continue generating" with no written request: the server goes
+          // on with the cut answer (turn_continuation.dart).
+          retryKind: isContinuation && originalUserInput.isEmpty
+              ? TurnContinuation.retryKind
+              : null,
         );
 
         await _streamingManager.startStream(
@@ -2674,6 +2688,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                 errorText,
                 contentBlocks: errorBlocksJson,
                 failed: true,
+                failureCode: code,
               );
               if (mounted) {
                 AppNotifications.show(
@@ -2773,7 +2788,12 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     final String toolCallsJson = ChatUiHelpers.encodeToolCalls(toolCalls);
 
     final bool isActiveChat = _activeChatId == chatId;
-    if (mounted && isActiveChat && index >= 0 && index < _messages.length) {
+    // Never into a row that is not the answer (stream_window_guard.dart).
+    if (mounted &&
+        isActiveChat &&
+        (StreamWindowGuard.canApply(_messages, index) ||
+            (rebuildStreamWindow(chatId, index) &&
+                StreamWindowGuard.canApply(_messages, index)))) {
       setState(() {
         ChatUiHelpers.replaceMessageField(
           _messages,
@@ -2996,6 +3016,25 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     });
   }
 
+  /// The `interrupted` mark and failure code of a finalized answer row.
+  void _markInterruptedOnError(
+    Map<String, String> message, {
+    required bool failed,
+    required String? code,
+  }) {
+    if (!failed) {
+      if (message['status'] == 'interrupted') message.remove('status');
+      return;
+    }
+    if (code == null ||
+        code == StreamErrorCodes.connectionLost ||
+        code == StreamErrorCodes.duplicateUnavailable) {
+      return;
+    }
+    message['status'] = 'interrupted';
+    message[TurnContinuation.failureCodeKey] = code;
+  }
+
   void _finalizeAiMessage(
     int index,
     String content, {
@@ -3006,6 +3045,11 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     // The turn ended on an error (provider, stream, start). Only such an
     // answer offers Retry (MessageActionsHandler.buildActionsForMessage).
     bool failed = false,
+    // The code of a stream error. The answer is then marked `interrupted`
+    // like on mobile, and the code decides whether the composer offers
+    // Continue (turn_continuation.dart). A dropped socket keeps no mark:
+    // Retry asks the server for the same request ids instead.
+    String? failureCode,
   }) {
     _voice?.completeTurn(_activeChatId, index, content);
     _autoSaveTimer?.cancel();
@@ -3045,6 +3089,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
         if (usageStored != null) message['usage'] = usageStored;
         if (contentBlocks != null) message['contentBlocks'] = contentBlocks;
         markTurnError(message, failed: failed);
+        _markInterruptedOnError(message, failed: failed, code: failureCode);
         foldRegenVariantOnto(message);
         _messages[index] = message;
         _isSending = false;
@@ -3059,6 +3104,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
       if (usageStored != null) message['usage'] = usageStored;
       if (contentBlocks != null) message['contentBlocks'] = contentBlocks;
       markTurnError(message, failed: failed);
+      _markInterruptedOnError(message, failed: failed, code: failureCode);
       foldRegenVariantOnto(message);
       _messages[index] = message;
       _isSending = false;
@@ -3204,6 +3250,21 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     if (!restored || !mounted) return;
     setState(() {});
     if (!_isSending && !_isStreaming) _drainPendingMessage();
+  }
+
+  /// A failed message of the chat on screen came back for editing: its
+  /// text goes after the draft in the composer.
+  void _onComposerRecall(ComposerRecallEvent event) {
+    if (!mounted || event.chatId != _activeChatId) return;
+    final String merged = ComposerRecall.merge(
+      composerController.text,
+      event.text,
+    );
+    composerController.value = TextEditingValue(
+      text: merged,
+      selection: TextSelection.collapsed(offset: merged.length),
+    );
+    composerFocusNode.requestFocus();
   }
 
   /// The outbox wrote into [chatId] (a reply, a transcript, an uploaded

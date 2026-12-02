@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/chat_stream_event.dart' show NativeToolCall;
+import 'package:chuk_chat/models/client_tool.dart';
 import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/models/skill.dart';
 import 'package:chuk_chat/models/tool_call.dart';
@@ -25,6 +26,7 @@ import 'package:chuk_chat/services/chukdoo/chukdoo_connector.dart';
 import 'package:chuk_chat/services/chukdoo/chukdoo_tool_bridge.dart';
 import 'package:chuk_chat/services/mcp/mcp_availability.dart';
 import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/services/mcp/mcp_on_demand.dart';
 import 'package:chuk_chat/services/mcp/mcp_service.dart';
 import 'package:chuk_chat/services/mcp/mcp_sync_service.dart';
 import 'package:chuk_chat/services/mcp/mcp_tool_bridge.dart';
@@ -196,8 +198,10 @@ class ToolLoopSession {
     this.promptSnapshot,
     this.promptEffective,
     this.toolHistory = true,
+    List<String> loadedMcpTools = const <String>[],
   }) : turnHistoryStart = history.length,
-       firstPassMessage = latestUserMessage;
+       firstPassMessage = latestUserMessage,
+       loadedMcpTools = List<String>.of(loadedMcpTools);
 
   String latestUserMessage;
 
@@ -254,6 +258,20 @@ class ToolLoopSession {
   /// snapshot's frozen value; without a snapshot (tool calling off) always
   /// on, the same rule the history builder uses.
   bool get runtimeContextOn => promptSnapshot?.runtimeContextOn ?? true;
+
+  /// Whether this chat frames injected context in `<system-reminder>`
+  /// blocks (frozen in the snapshot; off for older chats).
+  bool get remindersOn => promptSnapshot?.remindersOn ?? false;
+
+  /// Whether large MCP servers' tools load on demand in this chat: native
+  /// tool calling and a snapshot that records the catalog
+  /// (mcp_on_demand.dart). Older chats keep every MCP tool in `tools[]`.
+  bool get mcpOnDemand =>
+      nativeToolCalling && (promptSnapshot?.mcpOnDemand ?? false);
+
+  /// On-demand MCP tools loaded in this chat (registered names), in load
+  /// order. They follow the other tools in `tools[]`, in this order.
+  final List<String> loadedMcpTools;
 
   /// Takes the persona flags of the chat's [workspace] (null: none, the
   /// defaults). Call before [ToolCallHandler.buildInitialSystemPrompt].
@@ -758,6 +776,7 @@ class ToolCallHandler {
       promptSnapshot: historyContext?.snapshot,
       promptEffective: historyContext?.effective,
       toolHistory: historyContext?.toolHistory ?? true,
+      loadedMcpTools: historyContext?.loadedMcpTools ?? const <String>[],
       history: _cloneHistory(history),
       accessToken: accessToken,
       enforcer: enforcer,
@@ -832,6 +851,7 @@ class ToolCallHandler {
       skills: _liveSkillCatalog()
           .map((s) => SkillCatalogEntry(s.name, s.description))
           .toList(),
+      mcpTools: mcpCatalogsOf(_toolExecutor.allTools),
     );
   }
 
@@ -855,20 +875,25 @@ class ToolCallHandler {
     final sentText = session.latestUserMessage.trim();
     if (sentText.isNotEmpty) session.turnContext.sent = sentText;
     if (session.toolCallingEnabled) {
-      final current = await _currentPromptState(session);
+      var current = await _currentPromptState(session);
       final snapshot = session.promptSnapshot;
       if (snapshot == null) {
         final taken = current.withExtras(
           toolHistory: session.toolHistory,
           complete: session.personaComplete ? true : null,
           runtimeContext: session.includeRuntimeContext ? null : false,
+          // New chats frame injected context (idea #98).
+          reminders: true,
         );
         session.promptSnapshot = taken;
         session.turnContext.snapshot = taken;
       } else {
         final before = session.promptEffective ?? snapshot;
+        // A chat from before on-demand loading records no catalog: leave it
+        // out of the comparison and of the stored state.
+        if (snapshot.mcpTools == null) current = current.withoutMcpTools();
         if (!before.sameIdentityAs(current)) {
-          notes.add(memoryUpdatedNote(current));
+          notes.add(memoryUpdatedNote(current, before: before));
         }
         if (!before.sameMcpAs(current)) {
           notes.add(
@@ -877,6 +902,11 @@ class ToolCallHandler {
         }
         if (!_effectiveSkills(before).sameSkillsAs(current)) {
           notes.add(skillsUpdatedNote(current));
+        }
+        // A chat without a recorded catalog keeps its tools eager and gets
+        // no catalog note ([PromptState.sameMcpToolsAs]).
+        if (session.mcpOnDemand && !before.sameMcpToolsAs(current)) {
+          notes.add(mcpToolsUpdatedNote(current.mcpTools ?? const []));
         }
         if (notes.isNotEmpty) {
           session.turnContext.notes.addAll(notes);
@@ -896,22 +926,56 @@ class ToolCallHandler {
       text: session.latestUserMessage,
       sentAt: session.runtimeContextOn ? session.userSentAt : null,
       notes: notes,
+      framed: session.remindersOn,
     );
     session.latestUserMessage = rendered;
     session.firstPassMessage = rendered;
     PromptContextLedger.put(session.userSentAt, session.turnContext);
   }
 
-  /// The note that replaces the identity copy of the system prompt.
+  /// The note that replaces the identity copy of the system prompt. With
+  /// [before] (the state the model has now), only the sections that changed
+  /// are sent (idea #93): a changed memory does not send soul and user info
+  /// again. A section that became empty is sent with its empty marker, which
+  /// retires the old text.
   @visibleForTesting
-  static String memoryUpdatedNote(PromptState state) {
+  static String memoryUpdatedNote(PromptState state, {PromptState? before}) {
     if (!state.identity) {
       return '[memory updated] Memory is now off for this chat. Do not use '
           'the soul, user info and memory of the system prompt any more.';
     }
-    return '[memory updated] The soul, user info and memory below replace '
-            'the copies in the system prompt.\n'
-            '${ToolPromptBuilder.identityDataSection(state.soul, state.user, state.memory)}'
+    final all = ToolPromptBuilder.identityDataSection(
+      state.soul,
+      state.user,
+      state.memory,
+    );
+    if (before == null || !before.identity) {
+      return '[memory updated] The soul, user info and memory below replace '
+              'the copies in the system prompt.\n$all'
+          .trimRight();
+    }
+    final changed = <String>[
+      if (state.soul != before.soul) 'SOUL',
+      if (state.user != before.user) 'USER',
+      if (state.memory != before.memory) 'MEMORY',
+    ];
+    if (changed.isEmpty || changed.length == 3) {
+      return '[memory updated] The soul, user info and memory below replace '
+              'the copies in the system prompt.\n$all'
+          .trimRight();
+    }
+    final sections = ToolPromptBuilder.identityDataSections(
+      state.soul,
+      state.user,
+      state.memory,
+    );
+    final body = StringBuffer();
+    for (final heading in changed) {
+      body.write(sections[heading]);
+    }
+    return '[memory updated] The sections below replace the same sections '
+            'in the system prompt. The other sections did not change.\n'
+            '$body'
         .trimRight();
   }
 
@@ -976,14 +1040,89 @@ class ToolCallHandler {
     if (!session.toolCallingEnabled || !session.nativeToolCalling) {
       return const <Map<String, dynamic>>[];
     }
-    return _toolExecutor.allTools
+    final onDemand = session.mcpOnDemand;
+    final registered = _toolExecutor.allTools;
+    final defs = registered
         // find_tools is a discovery meta-tool: pointless in native mode, where
         // every tool is already declared in tools[]. notes is withheld when
         // memory is disabled so it can't overwrite/delete memory.
         .where((t) => t.name != 'find_tools')
         .where((t) => !session.skipIdentity || t.name != 'notes')
+        // On demand (mcp_on_demand.dart): the loader in its sorted place,
+        // the server's tools only once loaded. A chat without a recorded
+        // catalog keeps every MCP tool, as before, and no loader.
+        .where((t) => onDemand ? mcpDeferredLoaderOf(t) == null : true)
+        .where((t) => onDemand || !isMcpLoaderTool(t))
         .map((t) => t.toOpenAiFunction())
         .toList();
+    if (!onDemand || session.loadedMcpTools.isEmpty) return defs;
+    // Loaded tools go last, in load order: a load only appends to tools[].
+    final byName = <String, ClientTool>{for (final t in registered) t.name: t};
+    for (final name in session.loadedMcpTools) {
+      final tool = byName[name];
+      if (tool != null && mcpDeferredLoaderOf(tool) != null) {
+        defs.add(tool.toOpenAiFunction());
+      }
+    }
+    return defs;
+  }
+
+  /// Runs a loader call of an on-demand MCP server: marks the requested
+  /// tools as loaded for the chat (they join `tools[]` from the next pass,
+  /// [nativeToolDefinitions]) and records them on the turn, so later turns
+  /// keep them. Returns the tool result and whether it is an error.
+  (String, bool) _runMcpLoader(
+    ToolLoopSession session,
+    ClientTool loader,
+    Map<String, dynamic> arguments,
+  ) {
+    final requested = mcpLoaderRequestedNames(arguments);
+    final offered = <String, ClientTool>{
+      for (final t in _toolExecutor.allRegisteredTools)
+        if (mcpDeferredLoaderOf(t) == loader.name) t.name: t,
+    };
+    final loaded = <String>[];
+    final unknown = <String>[];
+    for (final name in requested) {
+      // The catalog names the registered tool; accept the server's own
+      // name too (the part after the connection prefix).
+      final match =
+          offered[name] ??
+          offered.values.where((t) => t.name.endsWith('_$name')).firstOrNull;
+      if (match == null) {
+        unknown.add(name);
+        continue;
+      }
+      _markMcpToolLoaded(session, match.name);
+      loaded.add(match.name);
+    }
+    if (loaded.isEmpty) {
+      return (
+        'No tool was loaded. Use names from the MCP TOOL CATALOG under '
+            '"${loader.config[kMcpLoaderConfigKey] ?? loader.name}"'
+            '${unknown.isEmpty ? '' : ' (not found: ${unknown.join(', ')})'}.',
+        true,
+      );
+    }
+    return (
+      'Loaded: ${loaded.join(', ')}. You can call them now.'
+          '${unknown.isEmpty ? '' : ' Not found: ${unknown.join(', ')}.'}',
+      false,
+    );
+  }
+
+  /// The loader tool registered as [name], or null.
+  ClientTool? _mcpLoaderNamed(String name) {
+    final tool = _toolExecutor.tools[name];
+    return tool != null && isMcpLoaderTool(tool) ? tool : null;
+  }
+
+  /// Adds [name] to the chat's loaded on-demand tools once.
+  void _markMcpToolLoaded(ToolLoopSession session, String name) {
+    if (session.loadedMcpTools.contains(name)) return;
+    session.loadedMcpTools.add(name);
+    session.turnContext.mcpLoaded.add(name);
+    PromptContextLedger.put(session.userSentAt, session.turnContext);
   }
 
   /// The `tool_choice` for the next request: `none` once the tools are shut in
@@ -1752,7 +1891,20 @@ class ToolCallHandler {
             '${closingTools ? ' $kToolsClosedNote' : ''}\n\n'
             '${priorResults[toolCallIdentityKey(call.name, call.arguments)]}';
         isError = false;
+      } else if (_mcpLoaderNamed(call.name) case final loader?) {
+        // An on-demand server's loader runs here: it changes the session's
+        // tools[], which the executor cannot see.
+        (rawResult, isError) = _runMcpLoader(session, loader, call.arguments);
       } else {
+        // A call of an on-demand tool the model has not loaded (it knows the
+        // name from the catalog) loads it: the history now holds a call of
+        // it, so later requests must declare it.
+        if (session.mcpOnDemand) {
+          final tool = _toolExecutor.tools[call.name];
+          if (tool != null && mcpDeferredLoaderOf(tool) != null) {
+            _markMcpToolLoaded(session, call.name);
+          }
+        }
         try {
           final executionResult =
               await (inFlight[call.callId] ??
@@ -2350,8 +2502,11 @@ class ToolCallHandler {
     // When memory is disabled (skipIdentity), exclude the `notes` tool from
     // the prompt's tool list so the assistant can't invoke it to
     // overwrite/delete memory. Identity text injection is already gated above.
+    // Loader tools of on-demand MCP servers are only for the native path,
+    // where `tools[]` carries them; the prompt never names them.
     final tools = _toolExecutor.allTools
         .where((t) => !skipIdentity || t.name != 'notes')
+        .where((t) => !isMcpLoaderTool(t))
         .map((t) => t.toJson())
         .toList();
     final promptBuilder = ToolPromptBuilder(discoveryMode: discoveryMode);
@@ -2376,6 +2531,10 @@ class ToolCallHandler {
           artifactSchemaToolDef: artifactSchemaToolDef,
           skillToolDef: skillToolDef,
           skillCatalog: skillCatalog,
+          framedContext: snapshot.remindersOn,
+          mcpToolCatalog: session.mcpOnDemand
+              ? snapshot.mcpTools ?? const <McpToolCatalog>[]
+              : const <McpToolCatalog>[],
         )
         .trim();
 

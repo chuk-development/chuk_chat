@@ -24,6 +24,8 @@ import 'package:chuk_chat/services/agents/agents_attachment_store.dart';
 import 'package:chuk_chat/services/agents/agents_task_outbox.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/client_request_ids.dart';
+import 'package:chuk_chat/services/composer/composer_draft_store.dart';
+import 'package:chuk_chat/services/composer/composer_recall.dart';
 import 'package:chuk_chat/services/follow_up_parking_service.dart';
 import 'package:chuk_chat/services/image_storage_service.dart';
 import 'package:chuk_chat/services/offline_queue_service.dart';
@@ -311,6 +313,35 @@ class OfflineSendCoordinator {
     await OfflineRetryManager.instance.retryRow(queueId);
   }
 
+  /// "Edit" on a message that failed for good: its text goes back into the
+  /// chat's composer (composer_recall.dart), then the row and the bubble go
+  /// as with [discard]. A message with no text (a voice row with no
+  /// transcript) is left as it is. Returns whether it was recalled.
+  static Future<bool> recallToComposer(String queueId) async {
+    final row =
+        rowFor(queueId) ?? await OfflineQueueService.instance.getById(queueId);
+    final String? chatId = row?.chatId ?? ChatStorageService.selectedChatId;
+    if (chatId == null || chatId.isEmpty) return false;
+    final String? text = await queuedMessageText(chatId, queueId);
+    if (text == null || text.trim().isEmpty) return false;
+    await ComposerRecall.recall(chatId, text);
+    await discard(queueId);
+    return true;
+  }
+
+  /// The text of the bubble whose `queueId` is [queueId] in [chatId].
+  static Future<String?> queuedMessageText(
+    String chatId,
+    String queueId,
+  ) async {
+    final chat = await ChatStorageService.loadFullChat(chatId);
+    if (chat == null) return null;
+    for (final ChatMessage m in chat.messages) {
+      if (m.queueId == queueId) return m.text;
+    }
+    return null;
+  }
+
   /// Delete: drops the row, its files and the bubble.
   static Future<void> discard(String queueId) async {
     final row = await OfflineQueueService.instance.getById(queueId);
@@ -362,6 +393,7 @@ class OfflineSendCoordinator {
     await _bestEffort(() => VoiceSpoolService.wipeUser('anon'));
     await _bestEffort(() => ImageStorageService.wipeOfflineImages(userId));
     await _bestEffort(() => FollowUpParkingService.wipeUser(userId));
+    await _bestEffort(() => ComposerDraftStore.wipeUser(userId));
     await _bestEffort(AgentsTaskOutbox.wipeAll);
     await _bestEffort(() => AgentsAttachmentStore.wipeUser(userId));
   }

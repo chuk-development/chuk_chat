@@ -12,6 +12,7 @@ import 'package:chuk_chat/constants/file_constants.dart';
 import 'package:chuk_chat/models/chat_model.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_api_service.dart';
 import 'package:chuk_chat/services/image_storage_service.dart';
+import 'package:chuk_chat/services/image_byte_budget.dart';
 import 'package:chuk_chat/services/offline_image_preparer.dart';
 import 'package:chuk_chat/utils/file_upload_validator.dart';
 import 'package:chuk_chat/platform_specific/chat/handlers/agents_composer_files.dart';
@@ -401,8 +402,14 @@ class FileAttachmentHandler {
     String fileId,
   ) async {
     try {
-      final String storagePath = await OfflineImageAttach.uploadOrKeep(
-        imageBytes,
+      final String storagePath = await ImageByteBudget.runWith(
+        // The pictures of this message share one byte budget
+        // (image_byte_budget.dart): smaller files with more pictures, and
+        // smaller again on a phone.
+        ImageByteBudget.forImage(
+          imagesInRequest: _attachedFiles.where((f) => f.isImage).length,
+        ),
+        () => OfflineImageAttach.uploadOrKeep(imageBytes),
       );
       // The name the host gets for the picture of an Agents task.
       AgentsAttachmentStore.rememberName(storagePath, fileName);

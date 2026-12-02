@@ -412,6 +412,87 @@ is `offline_images/<user>/<id>.enc` (and `.promoted`). So voice and images
 are kept and sent later on web too. A browser without IndexedDB falls back
 to the old behaviour (voice transcribed live only, no offline images).
 
+## Failure codes
+
+`lib/models/chat_failure_codes.dart` lists every code a chat turn can end
+on: the codes the server sends (api_server `chat/failure_codes.py`, the
+same table; its test fails when `multiplex.py` sends a code that is not
+listed) and the codes the app raises (`StreamErrorCodes`). Each code has a
+kind (`rateLimit`, `server`, `timeout`, `transport`, `emptyResponse`,
+`streamClosed`, `invalidToolArguments`, `billing`, `rejected`, `protocol`,
+`cancelled`). The first seven are continuable. `upstream_status` and
+`upstream_rejected` follow the upstream `class` when there is one.
+
+Broken tool-call JSON (`invalid_tool_arguments`) never fails a turn: the
+tool loop does not run the call, returns "the arguments were not valid
+JSON, send the call again" as its result, and the model answers on the
+next pass (`ToolCallHandler`, malformed arguments). A reply cut at the
+token limit inside a call is asked to finish the same way.
+
+## Continue generating
+
+When the last turn ended on a continuable code (or is marked
+`interrupted` with no code, e.g. after a restart), the user's message was
+delivered, and there is a cut answer to go on from, the composer shows a
+Continue row (`ContinueDock`, `TurnContinuation.eligible`). It is hidden
+while a turn runs, while the composer holds text or files, and while a
+follow-up is queued; never in an Agents thread. The bubble's own Continue
+button stays.
+
+Continue sends an empty message with `x_chuk.retry = "continue"` and the
+history up to the cut answer. No "please continue" text enters the history.
+The server adds a one-request note when the history ends with the cut
+answer (api_server `chat/continuation.py`); after tool results it adds
+nothing. The new text goes on after the cut answer in the same bubble, so
+the turn's tool work stays. An Agents thread still sends the written
+request (the host does not read `x_chuk`). Regenerate is different: it
+asks again and makes a new answer variant. The api_server change must be
+deployed before an app that sends the empty continue.
+
+The failure code lives on the answer row in memory only
+(`turnErrorCode`). Desktop now marks a failed answer `interrupted` like
+mobile, except for `connection_lost` (Retry asks the server with the same
+request ids instead) and `duplicate_unavailable`.
+
+## Image byte budget
+
+The pictures of one message share one byte budget
+(`lib/services/image_byte_budget.dart`): 8 MB on desktop and web, 3 MB on a
+phone (taken as mobile data). Each picture aims for budget / pictures
+(at most 2 MB, phone 1 MB, at least 200 KB) and never ends over 1.5 times
+that (`compressImage` shrinks down to 256 px at quality 40 for the cap). The
+size is set at attach time (`ImageByteBudget.runWith` around the upload in
+both file handlers), so the stored bytes are the bytes sent with every
+later request; nothing is compressed again at send time.
+
+## Drafts
+
+The composer text of each chat is kept on disk
+(`lib/services/composer/composer_draft_store.dart`, `kv_cache` key
+`composer.draft.<user>.<chat>`, sealed with the chat key like the parked
+follow-ups). It is written 600 ms after typing stops, at once when the app
+goes to the background and when the user leaves a chat (mobile), and
+deleted when a send takes the text. An empty composer of a chat on screen
+gets its draft back after a switch or an app kill. On desktop the composer
+keeps its text across a switch as before, and the draft moves to the chat
+now on screen. Not in the Agents messenger or an Agents thread. Sign-out
+wipes the drafts. Attachments are not kept.
+
+A message that failed for good (outbox row `failed`) has "Edit" next to
+Retry and Delete: the text goes back into the composer after any draft,
+the row and the bubble go (`OfflineSendCoordinator.recallToComposer`,
+`ComposerRecall`). A voice row with no transcript has no Edit.
+
+## Stream window rebuild
+
+A streamed delta names its answer row by index. When the visible list
+moved under the stream (a reload, a sync), the row at that index is not
+the answer. The screen then never writes there: it rebuilds the whole
+window from the stream's own snapshot (`getBackgroundMessages`, the list
+as the turn started plus the live text) and writes after that
+(`StreamWindowGuard`, at most once per 2 s per chat). Tool calls and
+content blocks of the turn come back with their next update.
+
 ## Known limits
 
 - A row of the chat outbox whose bubble was replaced by a cloud copy from

@@ -35,6 +35,7 @@ class OutboxStatusLine extends StatefulWidget {
     this.onRetryFallback,
     this.retryRow,
     this.discardRow,
+    this.recallRow,
   });
 
   /// The message's local delivery status.
@@ -56,6 +57,10 @@ class OutboxStatusLine extends StatefulWidget {
 
   /// Delete. Defaults to [OfflineSendCoordinator.discard].
   final OutboxRowAction? discardRow;
+
+  /// "Edit" of a failed message: the text goes back into the composer.
+  /// Defaults to [OfflineSendCoordinator.recallToComposer].
+  final OutboxRowAction? recallRow;
 
   /// True when a user message with these values can show the line.
   static bool applies(ChatMessageStatus? status, String? queueId) =>
@@ -133,6 +138,12 @@ class _OutboxStatusLineState extends State<OutboxStatusLine> {
   void _discard(String queueId) => _run(
     () => (widget.discardRow ?? OfflineSendCoordinator.discard)(queueId),
   );
+
+  void _recall(String queueId) =>
+      _run(() => (widget.recallRow ?? _recallDefault)(queueId));
+
+  static Future<void> _recallDefault(String queueId) =>
+      OfflineSendCoordinator.recallToComposer(queueId);
 
   @override
   Widget build(BuildContext context) {
@@ -251,7 +262,17 @@ class _OutboxStatusLineState extends State<OutboxStatusLine> {
           label: label,
           color: t.colorScheme.error,
           tooltip: error == null ? label : '$label: $error',
-          actions: [retryAction(retryLabel), deleteAction],
+          // Edit: the text goes back into the composer (failed for good).
+          actions: [
+            retryAction(retryLabel),
+            if (!row.isVoice)
+              _OutboxAction(
+                key: const ValueKey<String>('outbox_edit'),
+                label: loc?.outboxEditDraft ?? 'Edit',
+                onTap: _busy ? null : () => _recall(row.id),
+              ),
+            deleteAction,
+          ],
         );
       case OutboxState.held:
         final String label = loc?.outboxTranscriptReady ?? 'Transcript ready';

@@ -42,6 +42,9 @@ import 'package:chuk_chat/models/chat_reply.dart';
 import 'package:chuk_chat/services/chat_compaction.dart';
 import 'package:chuk_chat/services/chat_compaction_runner.dart';
 import 'package:chuk_chat/platform_specific/chat/manual_compaction.dart';
+import 'package:chuk_chat/platform_specific/chat/stream_window_guard.dart';
+import 'package:chuk_chat/platform_specific/chat/turn_continuation.dart';
+import 'package:chuk_chat/widgets/composer/continue_dock.dart';
 import 'package:chuk_chat/services/chat_model_selection_service.dart';
 import 'package:chuk_chat/services/chat_reaction_service.dart';
 import 'package:chuk_chat/widgets/messenger_typing_indicator.dart';
@@ -72,6 +75,8 @@ import 'package:chuk_chat/widgets/chat_reference_picker.dart';
 import 'package:chuk_chat/services/agents/agents_thread_composer.dart';
 import 'package:chuk_chat/services/share/share_intent_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
+import 'package:chuk_chat/services/composer/composer_draft_store.dart';
+import 'package:chuk_chat/services/composer/composer_recall.dart';
 import 'package:chuk_chat/services/composer_draft_carry.dart';
 import 'package:chuk_chat/services/chat_storage_state.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
@@ -601,8 +606,35 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// Reloads the open chat when the offline outbox wrote into it.
   StreamSubscription<OfflineRetryEvent>? _outboxSub;
 
+  /// Texts of failed sends the user took back into the composer
+  /// (composer_recall.dart).
+  StreamSubscription<ComposerRecallEvent>? _recallSub;
+
   /// Messenger mode only: the message the next send quotes, per chat.
   final Map<String, ChatReply> _replyDrafts = <String, ChatReply>{};
+
+  /// The composer draft per chat, kept on disk (composer_draft_store.dart).
+  /// Not in the Agents messenger: its threads carry their own prefill.
+  final ComposerDraftAutosave _draftAutosave = ComposerDraftAutosave();
+  bool get _draftsOn => !widget.messengerMode;
+
+  /// Puts the stored draft of [chatId] into an empty composer once the
+  /// chat is on screen.
+  Future<void> _restoreDraft(String? chatId) async {
+    if (!_draftsOn) return;
+    _draftAutosave.enter(chatId);
+    final String? draft = await ComposerDraftStore.load(chatId);
+    if (draft == null || draft.isEmpty || !mounted) return;
+    if (ComposerDraftStore.chatKey(widget.selectedChatId) !=
+        ComposerDraftStore.chatKey(chatId)) {
+      return;
+    }
+    if (composerController.text.isNotEmpty) return;
+    composerController.value = TextEditingValue(
+      text: draft,
+      selection: TextSelection.collapsed(offset: draft.length),
+    );
+  }
 
   /// Whether the messenger listeners were attached in [initState].
   bool _messengerListening = false;
@@ -726,6 +758,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // single entry point, so startup writes and picked-model refreshes run
     // only once.
     _outboxSub = OfflineSendBridge.listen(_onOutboxChangedChat);
+    _recallSub = ComposerRecall.events.listen(_onComposerRecall);
     _loadInitialData();
     _takeCarriedDraft();
   }
@@ -939,13 +972,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       ..onMessageFinalize = _finalizeAiMessage
       // The turn ended on an error after its retries: only this answer
       // offers Retry (MessageActionsHandler.buildActionsForMessage).
-      ..onTurnError = (String chatId, int index, String _, String? _) {
+      ..onTurnError = (String chatId, int index, String _, String? code) {
         if (!mounted || _activeChatId != chatId) return;
         if (index < 0 || index >= _messages.length) return;
-        // A new map, so the row memo sees a changed row.
+        // A new map, so the row memo sees a changed row. The code decides
+        // whether the composer offers Continue (turn_continuation.dart).
         setState(() {
-          _messages[index] = Map<String, String>.from(_messages[index])
-            ..[kTurnErrorKey] = '1';
+          _messages[index] = TurnContinuation.withFailureCode(
+            _messages[index],
+            code,
+          )..[kTurnErrorKey] = '1';
         });
       }
       ..onToolCallsUpdate = _updateToolCallsForMessage
@@ -1080,6 +1116,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
   void _handleAppPaused() {
     _isAppInBackground = true;
+    // The app may be killed in the background: the draft goes to disk now.
+    if (_draftsOn) unawaited(_draftAutosave.flush());
 
     // Snapshot active chat state so streaming/tool loops can persist updates
     // while the app is backgrounded or the device is locked.
@@ -1229,6 +1267,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   void _onControllerChanged() {
     final bool currentTextIsEmpty = composerController.text.trim().isEmpty;
     final String text = composerController.text;
+    // The draft of this chat survives a switch and an app kill.
+    if (_draftsOn) _draftAutosave.typed(_activeChatId, text);
 
     final int newlineCount = '\n'.allMatches(text).length;
     final bool shouldShowFullscreen = text.length > 66 || newlineCount >= 2;
@@ -1245,6 +1285,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   void _loadInitialData() {
     // Load chat synchronously (uses microtask internally)
     _loadChatById(widget.selectedChatId);
+    unawaited(_restoreDraft(widget.selectedChatId));
 
     // Defer all network-dependent loading to after first frame
     // This ensures the UI renders immediately
@@ -1380,6 +1421,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         }
       }
 
+      // Keep the draft of the chat being left before the composer clears.
+      if (_draftsOn) {
+        unawaited(_draftAutosave.leave(_activeChatId, composerController.text));
+      }
       setState(() {
         _messages.clear();
         _messageRenderCache.clear();
@@ -1400,6 +1445,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         );
       }
       _loadChatById(widget.selectedChatId);
+      unawaited(_restoreDraft(widget.selectedChatId));
       if (widget.messengerMode) {
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _takeAgentsPrefill(),
@@ -1559,6 +1605,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     AgentsThreadComposer.detach(_agentsThreadSend); // AGENTS
     AgentsThreadComposer.prefillChanges.removeListener(_takeAgentsPrefill);
     _outboxSub?.cancel();
+    _recallSub?.cancel();
     _followUps.dispose();
     _trigger.dispose();
     _fileHandler.dispose();
@@ -1583,6 +1630,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     TtsAudioService.activeText.removeListener(_onSpeechPlaybackChanged);
     TtsAudioService.phase.removeListener(_onSpeechPlaybackChanged);
     composerController.removeListener(_onControllerChanged);
+    if (_draftsOn) unawaited(_draftAutosave.flush());
+    _draftAutosave.dispose();
     _composerCaretFollower.dispose();
     composerController.dispose();
     scrollController.dispose();
@@ -2009,6 +2058,9 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     pinnedExtraSpace = 0;
     _pinnedUiKey = null;
 
+    if (_draftsOn) {
+      unawaited(_draftAutosave.leave(_activeChatId, composerController.text));
+    }
     // Clear UI immediately for instant response
     setState(() {
       _messages.clear();
@@ -2452,7 +2504,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     final String toolCallsJson = ChatUiHelpers.encodeToolCalls(toolCalls);
 
     final bool isActiveChat = _activeChatId == chatId;
-    if (mounted && isActiveChat && index >= 0 && index < _messages.length) {
+    // Never into a row that is not the answer (stream_window_guard.dart).
+    if (mounted && isActiveChat && _streamRowReady(chatId, index)) {
       setState(() {
         ChatUiHelpers.replaceMessageField(
           _messages,
@@ -2551,7 +2604,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     String chatId,
   ) {
     final bool isActiveChat = _activeChatId == chatId;
-    if (mounted && isActiveChat && index >= 0 && index < _messages.length) {
+    if (mounted && isActiveChat && _streamRowReady(chatId, index)) {
       setState(() {
         final message = Map<String, String>.from(_messages[index]);
         message['contentBlocks'] = contentBlocksJson;
@@ -2969,6 +3022,52 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     return true;
   }
 
+  /// Whether a stream update for row [index] can be written now, after a
+  /// rebuild of the window when the row moved (stream_window_guard.dart).
+  bool _streamRowReady(String chatId, int index) =>
+      StreamWindowGuard.canApply(_messages, index) ||
+      (rebuildStreamWindow(chatId, index) &&
+          StreamWindowGuard.canApply(_messages, index));
+
+  @override
+  bool rebuildStreamWindow(String chatId, int index) {
+    if (!mounted ||
+        !StreamWindowGuard.mayRebuild(
+          chatId,
+          'row $index of ${_messages.length} is not the answer',
+        )) {
+      return false;
+    }
+    final List<Map<String, String>>? rows = StreamWindowGuard.rebuildFrom(
+      _streamingHandler.getBackgroundMessages(chatId),
+      index,
+    );
+    if (rows == null) return false;
+    setState(() {
+      _messages
+        ..clear()
+        ..addAll(rows);
+      _messageRenderCache.clear();
+      _rowMemo.clear();
+    });
+    return true;
+  }
+
+  /// A failed message of the chat on screen came back for editing: its
+  /// text goes after the draft in the composer.
+  void _onComposerRecall(ComposerRecallEvent event) {
+    if (!mounted || event.chatId != _activeChatId) return;
+    final String merged = ComposerRecall.merge(
+      composerController.text,
+      event.text,
+    );
+    composerController.value = TextEditingValue(
+      text: merged,
+      selection: TextSelection.collapsed(offset: merged.length),
+    );
+    composerFocusNode.requestFocus();
+  }
+
   /// The outbox wrote into [chatId] (a reply, a transcript, an uploaded
   /// image, a deleted row). The open chat reloads from storage unless a
   /// turn runs, which saves its own list and would be overwritten.
@@ -3303,6 +3402,9 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       // A voice task leaves the reader's draft and attachments alone.
       if (voiceText == null) {
         composerController.clear();
+        // The text is a message now. A send the outbox refuses puts it
+        // back, and the composer listener keeps it as the draft again.
+        if (_draftsOn) unawaited(_draftAutosave.sent(_activeChatId));
         // Always clear attachments after sending (not just uploaded ones)
         // Clear directly without relying on callback since we're already in setState
         if (_fileHandler.attachedFiles.isNotEmpty) {
@@ -4064,6 +4166,28 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     };
   }
 
+  /// The composer's Continue row (turn_continuation.dart). It follows the
+  /// draft and the queue, so typing hides it at once.
+  Widget _buildContinueDock() {
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        composerController,
+        _followUps.queue,
+      ]),
+      builder: (BuildContext context, _) => ContinueDock(
+        visible: TurnContinuation.eligible(
+          messages: _messages,
+          busy: composerBusy,
+          hasDraft: composerController.text.trim().isNotEmpty,
+          hasAttachments: _fileHandler.attachedFiles.isNotEmpty,
+          hasQueued: _followUps.queue.items.isNotEmpty,
+          agentsThread: ChatOrigin.isAgentsThread(_activeChatId),
+        ),
+        onContinue: () => _continueGenerationAt(_messages.length - 1),
+      ),
+    );
+  }
+
   /// Continue an interrupted assistant message — appends new tokens onto the
   /// existing message instead of creating a fresh placeholder.
   ///
@@ -4129,7 +4253,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
       handedToStreamingHandler = true;
       await _streamingHandler.sendMessage(
-        userInput: ChatUiHelpers.continueGenerationPrompt,
+        userInput: TurnContinuation.inputFor(chatId),
         attachedFiles: const <AttachedFile>[],
         selectedModelId: request.modelId,
         selectedProviderSlug: request.provider,
@@ -5091,6 +5215,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                           ),
                       // The `/` and `@` menu, while a trigger is open.
                       ComposerTriggerMenu(controller: _trigger),
+                      // "Continue generating" after a transient failure.
+                      _buildContinueDock(),
                       // The queue dock: messages sent while the reply runs.
                       QueueDock(
                         queue: _followUps.queue,

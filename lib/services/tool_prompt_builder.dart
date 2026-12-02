@@ -1,5 +1,6 @@
 import 'package:chuk_chat/models/skill.dart';
 import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/services/mcp/mcp_on_demand.dart';
 import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
 
 /// Builds system prompts with tool calling protocol for LLM.
@@ -67,6 +68,8 @@ class ToolPromptBuilder {
     List<Skill> skillCatalog = const [],
     List<Map<String, dynamic>> extraAlwaysAvailableTools = const [],
     bool nativeToolCalling = false,
+    bool framedContext = false,
+    List<McpToolCatalog> mcpToolCatalog = const [],
   }) {
     _catalogSkillNames = skillCatalog.map((s) => s.name).toSet();
     final buffer = StringBuffer();
@@ -75,7 +78,9 @@ class ToolPromptBuilder {
     // provider's prompt cache misses on the whole history. Each user message
     // carries its own `[Sent: …]` line instead (prompt_context.dart).
     buffer.writeln();
-    buffer.writeln(kSentStampSystemLine);
+    buffer.writeln(
+      framedContext ? kSentStampSystemLineFramed : kSentStampSystemLine,
+    );
 
     // Identity system -- always injected (Soul > User > Memory).
     buffer.writeln(_buildIdentitySection(soulText, userInfoText, memoryText));
@@ -221,6 +226,13 @@ class ToolPromptBuilder {
           native: nativeToolCalling,
         ),
       );
+    }
+
+    // Tools of large MCP servers that load on demand (native path only):
+    // one line per tool, from the chat's snapshot. A change reaches the
+    // model as an `[mcp tools updated]` note.
+    if (nativeToolCalling && mcpToolCatalog.isNotEmpty) {
+      buffer.writeln(mcpToolCatalogSection(mcpToolCatalog));
     }
 
     // Skills, emitted once after the branch dispatch above rather than inside
@@ -447,41 +459,31 @@ class ToolPromptBuilder {
     String? userInfoText,
     String? memoryText,
   ) {
-    final buffer = StringBuffer();
+    final sections = identityDataSections(soulText, userInfoText, memoryText);
+    return '${sections['SOUL']}${sections['USER']}${sections['MEMORY']}';
+  }
 
-    // ── Soul (personality / tone / boundaries) ──
-    buffer.writeln();
-    buffer.writeln('## SOUL');
-    buffer.writeln();
-    final soul = soulText?.trim() ?? '';
-    if (soul.isEmpty) {
-      buffer.writeln('_(No soul defined yet.)_');
-    } else {
-      buffer.writeln(soul);
+  /// The three parts of [identityDataSection], keyed `SOUL`, `USER` and
+  /// `MEMORY`, each with its heading. A `[memory updated]` note sends only
+  /// the parts that changed.
+  static Map<String, String> identityDataSections(
+    String? soulText,
+    String? userInfoText,
+    String? memoryText,
+  ) {
+    String part(String heading, String? text, String empty) {
+      final body = text?.trim() ?? '';
+      return '\n## $heading\n\n${body.isEmpty ? empty : body}\n';
     }
 
-    // ── User (facts about the human) ──
-    buffer.writeln();
-    buffer.writeln('## USER');
-    buffer.writeln();
-    final user = userInfoText?.trim() ?? '';
-    if (user.isEmpty) {
-      buffer.writeln('_(No user info saved yet.)_');
-    } else {
-      buffer.writeln(user);
-    }
-
-    // ── Memory (long-term knowledge, free text) ──
-    buffer.writeln();
-    buffer.writeln('## MEMORY');
-    buffer.writeln();
-    final memory = memoryText?.trim() ?? '';
-    if (memory.isEmpty) {
-      buffer.writeln('_(No memories saved yet.)_');
-    } else {
-      buffer.writeln(memory);
-    }
-    return buffer.toString();
+    return <String, String>{
+      // Soul: personality, tone, boundaries.
+      'SOUL': part('SOUL', soulText, '_(No soul defined yet.)_'),
+      // User: facts about the human.
+      'USER': part('USER', userInfoText, '_(No user info saved yet.)_'),
+      // Memory: long-term knowledge, free text.
+      'MEMORY': part('MEMORY', memoryText, '_(No memories saved yet.)_'),
+    };
   }
 
   /// Build the full identity section: Soul, User, Memory.

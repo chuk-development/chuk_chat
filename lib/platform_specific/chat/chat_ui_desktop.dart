@@ -50,6 +50,8 @@ import 'package:chuk_chat/widgets/composer/composer_bottom_band.dart';
 import 'package:chuk_chat/widgets/composer/queue_dock.dart';
 import 'package:chuk_chat/platform_specific/chat/offline_send_bridge.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
+import 'package:chuk_chat/services/composer/composer_draft_store.dart';
+import 'package:chuk_chat/services/composer/composer_recall.dart';
 import 'package:chuk_chat/services/composer_draft_carry.dart';
 import 'package:chuk_chat/services/chat_storage_state.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
@@ -117,6 +119,9 @@ import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
 import 'package:chuk_chat/platform_specific/chat/regen_variant_seed.dart';
 import 'package:chuk_chat/platform_specific/chat/row_extent_cache.dart';
 import 'package:chuk_chat/platform_specific/chat/transcript_row_memo.dart';
+import 'package:chuk_chat/platform_specific/chat/stream_window_guard.dart';
+import 'package:chuk_chat/platform_specific/chat/turn_continuation.dart';
+import 'package:chuk_chat/widgets/composer/continue_dock.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/platform_specific/chat/handlers/desktop_clipboard_handler.dart';
 import 'package:chuk_chat/platform_specific/chat/handlers/desktop_file_handler.dart';
@@ -268,6 +273,32 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
         OutboxScreenTurnMixin,
         RegenVariantSeedMixin<ChukChatUIDesktop>
     implements ChatDebugSnapshot {
+  /// The composer draft, kept on disk (composer_draft_store.dart). Not in
+  /// an Agents thread: its composer takes the shell's prefill.
+  final ComposerDraftAutosave _draftAutosave = ComposerDraftAutosave();
+  bool get _draftsOn => !widget.agentsThread;
+
+  void _onComposerDraftChanged() {
+    if (_draftsOn) _draftAutosave.typed(_activeChatId, composerController.text);
+  }
+
+  /// Puts the stored draft of [chatId] into an empty composer.
+  Future<void> _restoreDraft(String? chatId) async {
+    if (!_draftsOn) return;
+    _draftAutosave.enter(chatId);
+    final String? draft = await ComposerDraftStore.load(chatId);
+    if (draft == null || draft.isEmpty || !mounted) return;
+    if (ComposerDraftStore.chatKey(widget.selectedChatId) !=
+        ComposerDraftStore.chatKey(chatId)) {
+      return;
+    }
+    if (composerController.text.isNotEmpty) return;
+    composerController.value = TextEditingValue(
+      text: draft,
+      selection: TextSelection.collapsed(offset: draft.length),
+    );
+  }
+
   // RENAMED STATE
   @override
   /// Keeps `/` and `@` picks as atomic chips (idea 68).
@@ -563,6 +594,10 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   /// Reloads the open chat when the offline outbox wrote into it.
   StreamSubscription<OfflineRetryEvent>? _outboxSub;
 
+  /// Texts of failed sends the user took back into the composer
+  /// (composer_recall.dart).
+  StreamSubscription<ComposerRecallEvent>? _recallSub;
+
   // Computed property - checks if CURRENT chat is streaming
   bool get _isStreaming =>
       _activeChatId != null && _streamingManager.isStreaming(_activeChatId!);
@@ -659,6 +694,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     // entry point, so startup writes and picked-model refreshes run once.
     _audioHandler = AudioRecordingHandler();
     _outboxSub = OfflineSendBridge.listen(_onOutboxChangedChat);
+    _recallSub = ComposerRecall.events.listen(_onComposerRecall);
     messageActionsHandler = MessageActionsHandler()
       ..onShowSnackBar = showSnackBar
       ..onSubmitEdit = (index, newText) {
@@ -809,6 +845,9 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     _selectedWorkspaceId = widget.workspaceId;
     _loadChatById(widget.selectedChatId);
     _takeCarriedDraft();
+    // The draft survives an app kill (composer_draft_store.dart).
+    composerController.addListener(_onComposerDraftChanged);
+    unawaited(_restoreDraft(widget.selectedChatId));
     unawaited(_clipboardHandler.cleanupOldPasteTempDirectories());
 
     // Defer network-dependent loading to after first frame for faster startup
@@ -945,7 +984,20 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
       // goes out from there (FollowUpDispatcher), never into the next chat.
       _followUps.leaveChat(_activeChatId);
       FollowUpDispatcher.instance.kick();
+      // The desktop composer keeps its text across a switch, so its draft
+      // moves with it to the chat now on screen.
+      if (_draftsOn) {
+        unawaited(_draftAutosave.flush());
+        unawaited(ComposerDraftStore.clear(_activeChatId));
+      }
       _loadChatById(widget.selectedChatId);
+      if (_draftsOn) {
+        _draftAutosave.enter(widget.selectedChatId);
+        _draftAutosave.typed(widget.selectedChatId, composerController.text);
+        if (composerController.text.isEmpty) {
+          unawaited(_restoreDraft(widget.selectedChatId));
+        }
+      }
       if (widget.agentsThread) {
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _takeAgentsPrefill(),
@@ -1040,6 +1092,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     AgentsThreadComposer.detach(_agentsThreadSend); // AGENTS
     AgentsThreadComposer.prefillChanges.removeListener(_takeAgentsPrefill);
     _outboxSub?.cancel();
+    _recallSub?.cancel();
     _followUps.dispose();
     _trigger.dispose();
     _fileHandler.dispose();
@@ -1059,6 +1112,9 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     scrollController.removeListener(onScrollChanged);
     TtsAudioService.activeText.removeListener(_onSpeechPlaybackChanged);
     TtsAudioService.phase.removeListener(_onSpeechPlaybackChanged);
+    composerController.removeListener(_onComposerDraftChanged);
+    if (_draftsOn) unawaited(_draftAutosave.flush());
+    _draftAutosave.dispose();
     _composerCaretFollower.dispose();
     composerController.dispose();
     scrollController.dispose();
@@ -2036,6 +2092,53 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
       modelIdOverride: request.modelId,
       providerOverride: request.provider,
     );
+  }
+
+  /// The composer's Continue row (turn_continuation.dart). It follows the
+  /// draft and the queue, so typing hides it at once.
+  Widget _buildContinueDock({double trailingInset = 0}) {
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        composerController,
+        _followUps.queue,
+      ]),
+      builder: (BuildContext context, _) => ContinueDock(
+        trailingInset: trailingInset,
+        visible: TurnContinuation.eligible(
+          messages: _messages,
+          busy: composerBusy,
+          hasDraft: composerController.text.trim().isNotEmpty,
+          hasAttachments: _fileHandler.attachedFiles.isNotEmpty,
+          hasQueued: _followUps.queue.items.isNotEmpty,
+          agentsThread: ChatOrigin.isAgentsThread(_activeChatId),
+        ),
+        onContinue: () => _continueGenerationAt(_messages.length - 1),
+      ),
+    );
+  }
+
+  @override
+  bool rebuildStreamWindow(String chatId, int index) {
+    if (!mounted ||
+        !StreamWindowGuard.mayRebuild(
+          chatId,
+          'row $index of ${_messages.length} is not the answer',
+        )) {
+      return false;
+    }
+    final List<Map<String, String>>? rows = StreamWindowGuard.rebuildFrom(
+      _streamingManager.getBackgroundMessages(chatId),
+      index,
+    );
+    if (rows == null) return false;
+    setState(() {
+      _messages
+        ..clear()
+        ..addAll(rows);
+      _messageRenderCache.clear();
+      _rowMemo.clear();
+    });
+    return true;
   }
 
   List<MessageBubbleAction> _buildMessageActionsForIndex(
@@ -3065,6 +3168,8 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                     controller: _trigger,
                     trailingInset: btnW + 8,
                   ),
+                  // "Continue generating" after a transient failure.
+                  _buildContinueDock(trailingInset: btnW + 8),
                   // The queue dock: messages sent while the reply runs. They go
                   // out after it (queued) or into it at its next step (steer).
                   QueueDock(

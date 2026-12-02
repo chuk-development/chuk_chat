@@ -764,6 +764,9 @@ class AppLocalizations {
   String get composerQueueRemove => _get('composerQueueRemove');
   String get composerQueueSteerNow => _get('composerQueueSteerNow');
   String get composerQueueTitle => _get('composerQueueTitle');
+  String get composerContinueLabel => _get('composerContinueLabel');
+  String get composerContinueAction => _get('composerContinueAction');
+  String get outboxEditDraft => _get('outboxEditDraft');
   String get composerBusyModeTitle => _get('composerBusyModeTitle');
   String get composerBusyModeQueue => _get('composerBusyModeQueue');
   String get composerBusyModeSteer => _get('composerBusyModeSteer');
@@ -2106,6 +2109,31 @@ class AppLocalizations {
   String get cloudBoxKeep => _get('cloudBoxKeep');
   String get cloudBoxCancelled => _get('cloudBoxCancelled');
   // ── end tray menu ──
+  // ── CHAT-197..199: login vault, webhooks, automations ──
+  String takeoverSaveLogin(String site) =>
+      _get('takeoverSaveLogin').replaceAll('{site}', site);
+  String get takeoverSaveLoginHelp => _get('takeoverSaveLoginHelp');
+  String get loginVaultScanQr => _get('loginVaultScanQr');
+  String get loginVaultPasteTotp => _get('loginVaultPasteTotp');
+  String get loginVaultQrHint => _get('loginVaultQrHint');
+  String get loginVaultQrNotTotp => _get('loginVaultQrNotTotp');
+  String get loginVaultQrCameraError => _get('loginVaultQrCameraError');
+  String loginVaultTotpRead(String name) =>
+      _get('loginVaultTotpRead').replaceAll('{name}', name);
+  String get webhookShowUrl => _get('webhookShowUrl');
+  String get webhookUrlGone => _get('webhookUrlGone');
+  String automationsIntroChat(String chat) =>
+      _get('automationsIntroChat').replaceAll('{chat}', chat);
+  String get automationsIntroAll => _get('automationsIntroAll');
+  String get automationsThisChat => _get('automationsThisChat');
+  String get automationsOffline => _get('automationsOffline');
+  String get automationsEmpty => _get('automationsEmpty');
+  String get automationsWaiting => _get('automationsWaiting');
+  String get automationsHideFinished => _get('automationsHideFinished');
+  String automationsShowFinished(int count) =>
+      _get('automationsShowFinished').replaceAll('{count}', '$count');
+  String get takeoverSaveLoginNotNow => _get('takeoverSaveLoginNotNow');
+  // ── end CHAT-197..199 ──
   // ── feedback ──
   // ── end feedback ──
 }

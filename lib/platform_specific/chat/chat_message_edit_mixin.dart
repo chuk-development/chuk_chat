@@ -23,6 +23,7 @@ import 'package:uuid/uuid.dart';
 
 import 'package:chuk_chat/models/chat_model.dart';
 import 'package:chuk_chat/models/stored_chat.dart';
+import 'package:chuk_chat/platform_specific/chat/stream_window_guard.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_scroll_mixin.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
 import 'package:chuk_chat/platform_specific/chat/handlers/chat_persistence_handler.dart';
@@ -340,14 +341,27 @@ mixin ChatMessageEditMixin<W extends StatefulWidget>
   /// [chatId] is nullable because desktop drives this from the active chat and
   /// has nothing to write when there is none; a mismatch (mobile's background
   /// chat) is dropped for the same reason.
+  /// Rebuilds the visible list of [chatId] from the stream's snapshot when
+  /// a delta for row [index] cannot be applied. Returns whether it did.
+  /// The screens override it; the default does nothing.
+  bool rebuildStreamWindow(String chatId, int index) => false;
+
   void updateAiMessage(
     int index,
     String content,
     String reasoning,
     String? chatId,
   ) {
-    if (!mounted || index < 0 || index >= messages.length) return;
-    if (chatId == null || activeChatId != chatId) return;
+    if (!mounted || chatId == null || activeChatId != chatId) return;
+    // The row moved under the stream (a reload, a sync, a reconnect): never
+    // write into the wrong row. Rebuild the window from the stream's own
+    // snapshot instead (stream_window_guard.dart), then write.
+    if (!StreamWindowGuard.canApply(messages, index)) {
+      if (!rebuildStreamWindow(chatId, index) ||
+          !StreamWindowGuard.canApply(messages, index)) {
+        return;
+      }
+    }
 
     // Keep the backing list in sync (for persistence + finalize) but WITHOUT a
     // screen-wide setState per token. Per-token rebuilds are scoped to the

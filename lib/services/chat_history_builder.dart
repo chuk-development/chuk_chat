@@ -80,9 +80,13 @@ class ChatHistoryBuilder {
             : null,
     ];
     PromptState? snapshot;
-    for (final context in contexts) {
-      if (context?.snapshot != null) {
-        snapshot = context!.snapshot;
+    // The message that took the snapshot. Messages before it were sent
+    // before the chat had one, so they keep the unframed form.
+    var snapshotAt = -1;
+    for (var i = 0; i < contexts.length; i++) {
+      if (contexts[i]?.snapshot != null) {
+        snapshot = contexts[i]!.snapshot;
+        snapshotAt = i;
         break;
       }
     }
@@ -99,6 +103,12 @@ class ChatHistoryBuilder {
     final CompactionRecord? record = compactedAt > 0
         ? CompactionRecord.decode(messages[compactedAt][ChatCompaction.fieldKey])
         : null;
+    // The system prompt's state after a summary that rebuilds it (idea
+    // #94): the state reached before the first kept message. Its notes
+    // went into the summary; the kept tail's notes still follow.
+    PromptState? rebuilt;
+    // On-demand MCP tools the chat loaded, in load order.
+    final loadedMcpTools = <String>[];
     if (record != null) {
       history.add({
         'role': 'user',
@@ -135,6 +145,15 @@ class ChatHistoryBuilder {
 
       if (sender == 'user') {
         final context = contexts[i];
+        if (i == compactedAt &&
+            record != null &&
+            record.rebuildSystem &&
+            snapshot != null) {
+          rebuilt = (effective ?? snapshot).asSnapshotOf(snapshot);
+        }
+        for (final name in context?.mcpLoaded ?? const <String>[]) {
+          if (!loadedMcpTools.contains(name)) loadedMcpTools.add(name);
+        }
         if (context?.state != null) {
           effective = context!.state;
         } else if (context?.stateDiff != null) {
@@ -169,6 +188,7 @@ class ChatHistoryBuilder {
               ? message['sentAt']
               : null,
           notes: context?.notes ?? const <String>[],
+          framed: i >= snapshotAt && (snapshot?.remindersOn ?? false),
         );
 
         final groupStart = history.length;
@@ -274,9 +294,10 @@ class ChatHistoryBuilder {
     HistoryPromptContext.attach(
       history,
       HistoryPromptContext(
-        snapshot: snapshot,
+        snapshot: rebuilt ?? snapshot,
         effective: effective,
         toolHistory: replayTools,
+        loadedMcpTools: loadedMcpTools,
       ),
     );
     return history;

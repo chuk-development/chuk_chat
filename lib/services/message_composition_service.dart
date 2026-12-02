@@ -71,6 +71,9 @@ class MessageCompositionService {
     required List<Map<String, dynamic>> apiHistory,
     String? systemPrompt,
     required Future<String?> Function() getProviderSlug,
+    // "Continue generating": an empty message is the request
+    // (turn_continuation.dart), so no content is needed.
+    bool continuation = false,
   }) async {
     // Validate message length
     if (userInput.isNotEmpty) {
@@ -103,7 +106,7 @@ class MessageCompositionService {
       debugPrint('  - hasAttachments: $hasAttachments');
     }
 
-    if (!hasText && !hasAttachments) {
+    if (!hasText && !hasAttachments && !continuation) {
       return MessageCompositionResult.error('No content to send');
     }
 

@@ -27,6 +27,16 @@ void main() {
     expect(_echo('[Sent: Thu 2026-11-12 00:52 UTC+01:00]\nhi'), 'Echo: hi');
   });
 
+  test('drops a leading <system-reminder> block', () {
+    expect(
+      _echo(
+        '<system-reminder>\n[Sent: Thu 2026-11-12 00:52]\n'
+        '</system-reminder>\n\nHello from the integration test',
+      ),
+      'Echo: Hello from the integration test',
+    );
+  });
+
   test('keeps a [Sent: ...] text that is not the first line', () {
     expect(_echo('hi\n[Sent: x]'), 'Echo: hi\n[Sent: x]');
   });

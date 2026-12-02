@@ -2,7 +2,7 @@
 //
 // The app side of chat compaction (lib/services/chat_compaction.dart): reads
 // the model's window from the catalogue, picks the summarizing model (the
-// previous one when the chat switches to a smaller window) and sends the
+// one that answered last, its cache is warm) and sends the
 // summary request over the chat's own connection with purpose `compact`.
 // Called by the send paths after the turn's system prompt is built and
 // before the first pass goes out ([beforeSend]), and by the `/compact`
@@ -80,8 +80,8 @@ class ChatCompactionRunner {
   }
 
   /// Compacts the chat before a send when its next request reaches the
-  /// trigger of [modelId] (or when the chat switches from a model with a
-  /// larger window: the old model summarizes, its cache is warm).
+  /// trigger of [modelId]. After a model switch the model that answered
+  /// last summarizes, its cache is warm.
   ///
   /// [messages] holds the chat; `0..end-1` is what comes before the message
   /// being sent. It is only read: the summary goes onto a copy of those
@@ -182,19 +182,21 @@ class ChatCompactionRunner {
         );
       }
 
-      // A switch to a smaller window: the previous model writes the
-      // summary (its prefix is cached, and the history fits it).
+      // The model that answered last writes the summary: its prefix cache
+      // is warm. A newly selected model only after it answered once
+      // (ChatCompaction.summarizeWithPrevious).
       var summaryModel = modelId;
       var summaryProvider = providerSlug;
       int? summaryWindow = window;
       final previous = ChatCompaction.lastAnswerModel(rows, cut);
-      if (window != null && previous != null && previous.$1 != modelId) {
+      if (previous != null && previous.$1 != modelId) {
         final int? previousWindow = await _window(previous.$1, previous.$2);
         if (ChatCompaction.summarizeWithPrevious(
           currentModelId: modelId,
           previousModelId: previous.$1,
           currentWindow: window,
           previousWindow: previousWindow,
+          estimate: estimate,
         )) {
           final String? slug = debugSend != null
               ? previous.$2

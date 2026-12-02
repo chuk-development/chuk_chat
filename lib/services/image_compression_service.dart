@@ -1,6 +1,10 @@
 // lib/services/image_compression_service.dart
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
+
+import 'package:chuk_chat/services/image_byte_budget.dart';
 
 /// Top-level function for background image compression
 /// This function runs in a separate isolate to avoid blocking the UI
@@ -85,15 +89,31 @@ Future<Uint8List> _compressImageInBackground(_CompressionParams params) async {
     }
   }
 
-  // Final fallback: 640px at minimum quality
-  final smallImage = img.copyResize(
-    image,
-    width: image.width >= image.height ? 640 : null,
-    height: image.height > image.width ? 640 : null,
-    interpolation: img.Interpolation.linear,
-  );
-  final finalBytes = img.encodeJpg(smallImage, quality: params.minQuality);
+  // Final fallback: 640px at minimum quality, then smaller until the hard
+  // cap holds (image_byte_budget.dart). A picture is never sent over it.
+  int side = 640;
+  List<int> finalBytes = _encodeAt(image, side, params.minQuality);
+  while (finalBytes.length > params.hardCapBytes &&
+      side > ImageCompressionService.minFallbackDimension) {
+    side = math.max(
+      ImageCompressionService.minFallbackDimension,
+      (side * 0.7).round(),
+    );
+    finalBytes = _encodeAt(image, side, ImageCompressionService.floorQuality);
+  }
   return Uint8List.fromList(finalBytes);
+}
+
+List<int> _encodeAt(img.Image image, int side, int quality) {
+  final img.Image small = image.width <= side && image.height <= side
+      ? image
+      : img.copyResize(
+          image,
+          width: image.width >= image.height ? side : null,
+          height: image.height > image.width ? side : null,
+          interpolation: img.Interpolation.linear,
+        );
+  return img.encodeJpg(small, quality: quality);
 }
 
 /// Parameters for background image compression
@@ -101,6 +121,7 @@ class _CompressionParams {
   final Uint8List imageBytes;
   final int maxDimension;
   final int targetFileSizeBytes;
+  final int hardCapBytes;
   final int initialQuality;
   final int minQuality;
 
@@ -108,6 +129,7 @@ class _CompressionParams {
     required this.imageBytes,
     required this.maxDimension,
     required this.targetFileSizeBytes,
+    required this.hardCapBytes,
     required this.initialQuality,
     required this.minQuality,
   });
@@ -123,6 +145,10 @@ class ImageCompressionService {
       2 * 1024 * 1024; // Target 2MB for optimal API performance
   static const int initialQuality = 85;
   static const int minQuality = 50;
+
+  /// Quality and smallest side of the last steps that enforce the hard cap.
+  static const int floorQuality = 40;
+  static const int minFallbackDimension = 256;
 
   /// Maximum raw input size before decoding (50MB sanity check)
   static const int maxInputSizeBytes = 50 * 1024 * 1024;
@@ -140,7 +166,14 @@ class ImageCompressionService {
   /// - Will reduce dimensions if needed for large images
   /// - No hard size limit - images are always compressed and sent
   /// - Runs in background isolate to prevent UI blocking
-  static Future<Uint8List> compressImage(Uint8List imageBytes) async {
+  ///
+  /// The target and hard cap come from [target], else from the budget set
+  /// for the code running now ([ImageByteBudget.runWith]), else
+  /// [ImageByteBudget.fallback] (one picture on a wide link).
+  static Future<Uint8List> compressImage(
+    Uint8List imageBytes, {
+    ImageByteTarget? target,
+  }) async {
     // Check raw input size before attempting decode
     if (imageBytes.length > maxInputSizeBytes) {
       final sizeMB = (imageBytes.length / (1024 * 1024)).toStringAsFixed(1);
@@ -158,10 +191,13 @@ class ImageCompressionService {
       );
     }
 
+    final ImageByteTarget size =
+        target ?? ImageByteBudget.current ?? ImageByteBudget.fallback;
     final params = _CompressionParams(
       imageBytes: imageBytes,
       maxDimension: maxDimension,
-      targetFileSizeBytes: targetFileSizeBytes,
+      targetFileSizeBytes: size.targetBytes,
+      hardCapBytes: size.hardCapBytes,
       initialQuality: initialQuality,
       minQuality: minQuality,
     );

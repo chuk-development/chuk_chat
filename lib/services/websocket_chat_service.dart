@@ -17,6 +17,7 @@ import 'package:chuk_chat/services/provider_resolution_service.dart';
 import 'package:chuk_chat/services/multiplex_session.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/services/tool_result_cache_registry.dart';
+import 'package:chuk_chat/utils/local_time_zone.dart';
 import 'package:chuk_chat/utils/stream_error_notice.dart';
 
 /// Service for handling streaming chat responses.
@@ -155,6 +156,7 @@ class WebSocketChatService {
     int? requestPass,
     int? turnHistoryIndex,
     String? clientRequestId,
+    String? retryKind,
   }) {
     if (usesAgentsTransport(chatId)) {
       return AgentsChatTransport.sendStreamingChat(
@@ -193,7 +195,35 @@ class WebSocketChatService {
       requestPass: requestPass,
       turnHistoryIndex: turnHistoryIndex,
       clientRequestId: clientRequestId,
+      retryKind: retryKind,
     );
+  }
+
+  /// The `x_chuk` object of one chat pass. [retryKind] `continue` marks
+  /// "Continue generating" (turn_continuation.dart): an empty message that
+  /// goes on with the same turn; the server adds its own note for a cut
+  /// answer (api_server `chat/continuation.py`).
+  @visibleForTesting
+  static Map<String, dynamic> requestMeta({
+    String? requestPurpose,
+    String? toolChoice,
+    String? chatId,
+    int? requestPass,
+    String? retryKind,
+  }) {
+    // The user's time zone (idea #99): request metadata, never prompt
+    // text, so it cannot move the prompt cache. The IANA name is read once
+    // in the background; until then only the offset goes out.
+    unawaited(localTimeZoneName());
+    final Map<String, dynamic> meta = xChukMetadata(
+      purpose: requestPurpose ?? (toolChoice == 'none' ? 'final' : 'chat'),
+      chatId: chatId,
+      pass: requestPass,
+      timeZone: cachedLocalTimeZoneName,
+      utcOffsetMinutes: localUtcOffsetMinutes(),
+    );
+    if (retryKind != null) meta['retry'] = retryKind;
+    return meta;
   }
 
   /// Upstream chuk_chat's send: the shared multiplex connection.
@@ -214,6 +244,7 @@ class WebSocketChatService {
     int? requestPass,
     int? turnHistoryIndex,
     String? clientRequestId,
+    String? retryKind,
   }) async* {
     // One connection carries everything. When [chatId] is supplied the
     // multiplex routes through [MultiplexSession.chatForChat] (single
@@ -250,6 +281,7 @@ class WebSocketChatService {
       requestPass: requestPass,
       turnHistoryIndex: turnHistoryIndex,
       clientRequestId: clientRequestId,
+      retryKind: retryKind,
     );
   }
 
@@ -274,6 +306,7 @@ class WebSocketChatService {
     int? requestPass,
     int? turnHistoryIndex,
     String? clientRequestId,
+    String? retryKind,
   }) async* {
     // Last guard: the Auto marker is the reader's choice, not a provider the
     // server knows. Every send path resolves it earlier; one that forgot
@@ -297,6 +330,16 @@ class WebSocketChatService {
     // model and providers (ChatProfileService). The model id stays as the
     // fallback for a server that does not know the profile.
     final String? profileId = ChatProfileService.profileIdOf(providerSlug);
+    // Request metadata for the server (cache affinity, logs). The server
+    // strips it before the upstream call. A hash of the chat id only,
+    // nothing about the user.
+    final Map<String, dynamic> xChuk = requestMeta(
+      requestPurpose: requestPurpose,
+      toolChoice: toolChoice,
+      chatId: chatId,
+      requestPass: requestPass,
+      retryKind: retryKind,
+    );
     final payload = <String, dynamic>{
       'message': message,
       'model_id': modelId,
@@ -304,16 +347,7 @@ class WebSocketChatService {
       if (profileId == null) 'provider_slug': providerSlug,
       'max_tokens': maxTokens,
       'temperature': temperature,
-      // Request metadata for the server (cache affinity, logs). The server
-      // strips it before the upstream call. A hash of the chat id only,
-      // nothing about the user.
-      'x_chuk': xChukMetadata(
-        purpose:
-            requestPurpose ??
-            (toolChoice == 'none' ? 'final' : 'chat'),
-        chatId: chatId,
-        pass: requestPass,
-      ),
+      'x_chuk': xChuk,
     };
 
     // Native tool calling: OpenAI-format function defs the model may call this

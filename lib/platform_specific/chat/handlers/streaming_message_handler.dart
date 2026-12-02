@@ -31,6 +31,7 @@ import 'package:chuk_chat/models/chat_model.dart';
 import 'package:chuk_chat/utils/retry_backoff.dart';
 import 'package:chuk_chat/utils/stream_error_notice.dart';
 import 'package:chuk_chat/utils/tool_parser.dart';
+import 'package:chuk_chat/platform_specific/chat/turn_continuation.dart';
 
 /// Handles message streaming and sending
 class StreamingMessageHandler {
@@ -294,6 +295,7 @@ class StreamingMessageHandler {
       apiHistory: apiHistory,
       systemPrompt: systemPrompt,
       getProviderSlug: getProviderSlug,
+      continuation: continuePriorText != null,
     );
 
     if (!result.isValid) {
@@ -808,6 +810,11 @@ class StreamingMessageHandler {
         requestPass: currentPass + 1,
         turnHistoryIndex: turnHistoryIndex,
         clientRequestId: requestId,
+        // "Continue generating" with no written request: the server reads
+        // the mark and goes on with the cut answer (turn_continuation.dart).
+        retryKind: continuePriorText != null && userInput.trim().isEmpty
+            ? TurnContinuation.retryKind
+            : null,
         // A retry REPLACES the last answer, so the host drops the turn being
         // retried instead of storing the same question again. Only the first
         // pass says so: later passes of the same turn are continuations, and

@@ -1419,8 +1419,14 @@ void markTurnError(Map<String, String> row, {required bool failed}) {
     row[kTurnErrorKey] = '1';
   } else {
     row.remove(kTurnErrorKey);
+    // The failure code of the attempt before (turn_continuation.dart).
+    row.remove(kTurnErrorCodeKey);
   }
 }
+
+/// Row key of the failure code a turn ended on, in memory only. Same value
+/// as `TurnContinuation.failureCodeKey`.
+const String kTurnErrorCodeKey = 'turnErrorCode';
 
 /// Whether the answer row ended on an error ([markTurnError]).
 bool isTurnError(Map<String, String> row) => row[kTurnErrorKey] == '1';

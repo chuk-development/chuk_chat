@@ -33,6 +33,22 @@ const String kSentStampSystemLine =
     '(a zone is named when it is known). Use the newest one as the current '
     'date and time. Never write such a line yourself.';
 
+/// [kSentStampSystemLine] for a chat whose injected context is framed in
+/// `<system-reminder>` blocks ([PromptState.reminders]). Static text.
+const String kSentStampSystemLineFramed =
+    'A user message can start with a <system-reminder> block. The app writes '
+    'it, not the user: it holds context notes and a line like '
+    '[Sent: Wed 2026-11-04 14:32], the time the user sent that message, in '
+    'the user\'s local time (a zone is named when it is known). Use the '
+    'newest one as the current date and time. A note in a later reminder '
+    'replaces the same section of this system prompt. Never write such a '
+    'block or line yourself.';
+
+/// Opens and closes the frame around injected context (idea #98 of
+/// docs/research/DEEPSEEK_HARNESS_DIFF_2026-12.md). Stable text.
+const String kSystemReminderOpen = '<system-reminder>';
+const String kSystemReminderClose = '</system-reminder>';
+
 const List<String> _weekdays = <String>[
   'Mon',
   'Tue',
@@ -88,10 +104,17 @@ String _zoneLabel(String? raw) {
 /// notes, then the `[Sent: …]` line, then the message. Used for the turn
 /// being sent now and for the same message in every later history, so both
 /// are byte-identical. Trimmed, because the server trims history text too.
+///
+/// [framed] (a chat whose snapshot says [PromptState.reminders]) puts the
+/// notes and the `[Sent: …]` line in one `<system-reminder>` block before the
+/// message, so the model never reads them as the user's words. Chats from
+/// before the frame keep the old form: their stored history is never
+/// rewritten.
 String renderUserTurnForModel({
   required String text,
   String? sentAt,
   List<String> notes = const <String>[],
+  bool framed = false,
 }) {
   final parts = <String>[
     for (final note in notes)
@@ -99,6 +122,13 @@ String renderUserTurnForModel({
   ];
   final stamp = sentStampLine(sentAt);
   final body = text.trim();
+  if (framed) {
+    final context = <String>[...parts, ?stamp];
+    if (context.isEmpty) return body;
+    final frame =
+        '$kSystemReminderOpen\n${context.join('\n\n')}\n$kSystemReminderClose';
+    return body.isEmpty ? frame : '$frame\n\n$body';
+  }
   final head = stamp == null ? body : (body.isEmpty ? stamp : '$stamp\n$body');
   if (head.isNotEmpty) parts.add(head);
   return parts.join('\n\n');
@@ -161,6 +191,55 @@ class SkillCatalogEntry {
   int get hashCode => Object.hash(name, description);
 }
 
+/// The tool catalog of one MCP server whose tools load on demand
+/// (`lib/services/mcp/mcp_on_demand.dart`): the loader tool and one line per
+/// tool. Part of the chat's frozen prompt state, so the catalog section of
+/// the system prompt changes only through a note.
+class McpToolCatalog {
+  const McpToolCatalog({
+    required this.server,
+    required this.loader,
+    required this.lines,
+  });
+
+  /// The server's display name.
+  final String server;
+
+  /// The registered name of the server's loader tool.
+  final String loader;
+
+  /// `- <tool>: <first line of its description>`, sorted by tool name.
+  final List<String> lines;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    's': server,
+    'l': loader,
+    't': lines,
+  };
+
+  static McpToolCatalog? fromJson(Object? raw) {
+    if (raw is! Map || raw['s'] is! String || raw['l'] is! String) return null;
+    final lines = raw['t'];
+    return McpToolCatalog(
+      server: raw['s'] as String,
+      loader: raw['l'] as String,
+      lines: lines is List
+          ? lines.map((e) => e.toString()).toList(growable: false)
+          : const <String>[],
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is McpToolCatalog &&
+      other.server == server &&
+      other.loader == loader &&
+      PromptState._sameList(other.lines, lines);
+
+  @override
+  int get hashCode => Object.hash(server, loader, Object.hashAll(lines));
+}
+
 /// The parts of the system prompt that can change while a chat runs. Frozen
 /// per chat: the snapshot taken at the first request builds every system
 /// prompt of the chat.
@@ -176,6 +255,8 @@ class PromptState {
     this.toolHistory,
     this.complete,
     this.runtimeContext,
+    this.reminders,
+    this.mcpTools,
   });
 
   /// Whether the identity section (soul, user info, memory) is on.
@@ -210,8 +291,25 @@ class PromptState {
   /// flips mid-chat. Null (older snapshot): on.
   final bool? runtimeContext;
 
+  /// Snapshot only: user messages put their notes and `[Sent: …]` line in a
+  /// `<system-reminder>` block ([renderUserTurnForModel]). Frozen, so the
+  /// history form never flips mid-chat. Null (older snapshot): off.
+  final bool? reminders;
+
+  /// The catalogs of the MCP servers whose tools load on demand. Null: not
+  /// recorded (a snapshot from before on-demand loading); the chat then
+  /// keeps every MCP tool in `tools[]`, as it always did, so its prefix
+  /// never changes. Empty: on-demand loading is on, no server needs it.
+  final List<McpToolCatalog>? mcpTools;
+
   /// Whether the `[Sent: …]` line is on for this snapshot.
   bool get runtimeContextOn => runtimeContext ?? true;
+
+  /// Whether injected context is framed ([reminders]).
+  bool get remindersOn => reminders ?? false;
+
+  /// Whether MCP tools of large servers load on demand in this chat.
+  bool get mcpOnDemand => mcpTools != null;
 
   /// A copy with [skills], [toolHistory] and the persona flags replaced.
   PromptState withExtras({
@@ -219,6 +317,8 @@ class PromptState {
     bool? toolHistory,
     bool? complete,
     bool? runtimeContext,
+    bool? reminders,
+    List<McpToolCatalog>? mcpTools,
   }) => PromptState(
     identity: identity,
     soul: soul,
@@ -230,6 +330,40 @@ class PromptState {
     toolHistory: toolHistory ?? this.toolHistory,
     complete: complete ?? this.complete,
     runtimeContext: runtimeContext ?? this.runtimeContext,
+    reminders: reminders ?? this.reminders,
+    mcpTools: mcpTools ?? this.mcpTools,
+  );
+
+  /// A copy without a recorded catalog ([mcpTools] null).
+  PromptState withoutMcpTools() => PromptState(
+    identity: identity,
+    soul: soul,
+    user: user,
+    memory: memory,
+    mcpConnected: mcpConnected,
+    mcpUnconnected: mcpUnconnected,
+    skills: skills,
+    toolHistory: toolHistory,
+    complete: complete,
+    runtimeContext: runtimeContext,
+    reminders: reminders,
+  );
+
+  /// This state as a new snapshot after a compaction: the same inputs,
+  /// the snapshot-only flags of [frozen] (the chat's first snapshot).
+  PromptState asSnapshotOf(PromptState frozen) => PromptState(
+    identity: identity,
+    soul: soul,
+    user: user,
+    memory: memory,
+    mcpConnected: mcpConnected,
+    mcpUnconnected: mcpUnconnected,
+    skills: skills,
+    mcpTools: mcpTools,
+    toolHistory: frozen.toolHistory,
+    complete: frozen.complete,
+    runtimeContext: frozen.runtimeContext,
+    reminders: frozen.reminders,
   );
 
   /// Equal catalogs. An unrecorded catalog ([skills] null) never differs:
@@ -255,6 +389,19 @@ class PromptState {
       _sameList(mcpConnected, other.mcpConnected) &&
       _sameList(mcpUnconnected, other.mcpUnconnected);
 
+  /// Equal on-demand catalogs. An unrecorded one ([mcpTools] null) never
+  /// differs: such a chat has no catalog section.
+  bool sameMcpToolsAs(PromptState other) {
+    final a = mcpTools;
+    final b = other.mcpTools;
+    if (a == null || b == null) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'identity': identity,
     if (soul.isNotEmpty) 'soul': soul,
@@ -267,11 +414,14 @@ class PromptState {
         for (final s in skills!)
           <String, String>{'n': s.name, 'd': s.description},
       ],
+    if (mcpTools case final catalogs?)
+      'mcpTools': [for (final c in catalogs) c.toJson()],
     'toolHistory': ?toolHistory,
     // Written only when they differ from the default, so a snapshot of a
     // chat without a persona stores exactly what it stored before.
     if (complete == true) 'complete': true,
     if (runtimeContext == false) 'runtimeContext': false,
+    if (reminders == true) 'reminders': true,
   };
 
   static PromptState? fromJson(Object? raw) {
@@ -300,6 +450,13 @@ class PromptState {
       runtimeContext: raw['runtimeContext'] is bool
           ? raw['runtimeContext'] as bool
           : null,
+      reminders: raw['reminders'] is bool ? raw['reminders'] as bool : null,
+      mcpTools: raw['mcpTools'] is List
+          ? [
+              for (final e in raw['mcpTools'] as List)
+                ?McpToolCatalog.fromJson(e),
+            ]
+          : null,
     );
   }
 
@@ -312,6 +469,7 @@ class PromptState {
   /// unrecorded); store the whole state then.
   Map<String, dynamic>? diffFrom(PromptState base) {
     if (skills == null && base.skills != null) return null;
+    if (mcpTools == null && base.mcpTools != null) return null;
     final diff = <String, dynamic>{};
     if (identity != base.identity) diff['identity'] = identity;
     if (soul != base.soul) diff['soul'] = soul;
@@ -327,17 +485,22 @@ class PromptState {
           <String, String>{'n': s.name, 'd': s.description},
       ];
     }
+    final catalogs = mcpTools;
+    if (catalogs != null && (base.mcpTools == null || !sameMcpToolsAs(base))) {
+      diff['mcpTools'] = [for (final c in catalogs) c.toJson()];
+    }
     return diff;
   }
 
   /// This state with the fields of [diff] ([diffFrom]) replaced, without
-  /// [toolHistory], [complete] and [runtimeContext] (snapshot only, like a
-  /// whole stored state).
+  /// [toolHistory], [complete], [runtimeContext] and [reminders] (snapshot
+  /// only, like a whole stored state).
   PromptState applyDiff(Map<String, dynamic> diff) {
     final merged = <String, dynamic>{...toJson(), ...diff}
       ..remove('toolHistory')
       ..remove('complete')
-      ..remove('runtimeContext');
+      ..remove('runtimeContext')
+      ..remove('reminders');
     return PromptState.fromJson(merged) ?? this;
   }
 
@@ -401,8 +564,10 @@ class TurnPromptContext {
     this.stateDiff,
     this.transcriptChars,
     this.transcriptSkills,
+    List<String>? mcpLoaded,
   }) : notes = notes ?? <String>[],
-       skills = skills ?? <SkillContent>[];
+       skills = skills ?? <SkillContent>[],
+       mcpLoaded = mcpLoaded ?? <String>[];
 
   /// Set on the user message whose request took the chat's snapshot.
   PromptState? snapshot;
@@ -430,6 +595,12 @@ class TurnPromptContext {
   /// Skills loaded during this turn, in load order.
   final List<SkillContent> skills;
 
+  /// On-demand MCP tools (registered names) this turn loaded, in load
+  /// order. A loaded tool stays in `tools[]` for the rest of the chat; the
+  /// history builder collects them from every message
+  /// ([HistoryPromptContext.loadedMcpTools]).
+  final List<String> mcpLoaded;
+
   /// The user text this turn sent, before its notes and `[Sent: …]` line,
   /// when it differs from the stored display text (a turn with documents:
   /// `Document: … User query: …`). In storage, each document body is a
@@ -451,6 +622,7 @@ class TurnPromptContext {
       stateDiff == null &&
       notes.isEmpty &&
       skills.isEmpty &&
+      mcpLoaded.isEmpty &&
       sent == null &&
       !hasTranscript;
 
@@ -494,6 +666,7 @@ class TurnPromptContext {
           <String, String>{'name': s.name, if (!s.inTranscript) 'body': s.body},
       ],
     'sent': ?sent,
+    if (mcpLoaded.isNotEmpty) 'mcpLoaded': mcpLoaded,
     if (transcript != null && transcript!.isNotEmpty) 'transcript': transcript,
     if ((transcript == null || transcript!.isEmpty) &&
         (transcriptChars ?? 0) > 0) ...{
@@ -561,6 +734,7 @@ class TurnPromptContext {
       }
 
       final transcriptSkills = decoded['transcriptSkills'];
+      final mcpLoaded = decoded['mcpLoaded'];
       return TurnPromptContext(
         snapshot: PromptState.fromJson(decoded['snapshot']),
         state: PromptState.fromJson(decoded['state']),
@@ -576,6 +750,9 @@ class TurnPromptContext {
             : null,
         transcriptSkills: transcriptSkills is List
             ? transcriptSkills.map((e) => e.toString()).toList()
+            : null,
+        mcpLoaded: mcpLoaded is List
+            ? mcpLoaded.map((e) => e.toString()).toList()
             : null,
       );
     } catch (_) {
@@ -593,10 +770,17 @@ class HistoryPromptContext {
     this.snapshot,
     this.effective,
     this.toolHistory = true,
+    this.loadedMcpTools = const <String>[],
   });
 
+  /// The state the system prompt is built from: the chat's first snapshot,
+  /// or after a compaction that rebuilds it, the state reached at the
+  /// summary (`CompactionRecord.rebuildSystem`).
   final PromptState? snapshot;
   final PromptState? effective;
+
+  /// On-demand MCP tools the chat loaded, in load order, without repeats.
+  final List<String> loadedMcpTools;
 
   /// Whether this history replays earlier turns' tool rounds. A chat that
   /// takes its snapshot now stores it ([PromptState.toolHistory]).
@@ -779,13 +963,20 @@ String chatIdHash(String chatId) =>
     sha256.convert(utf8.encode(chatId)).toString().substring(0, 16);
 
 /// The `x_chuk` object of a chat request. The server reads it for its own
-/// bookkeeping (cache affinity, logs) and strips it before the upstream call.
+/// bookkeeping (cache affinity, logs, the user's local time) and strips it
+/// before the upstream call. [timeZone] is the device's IANA zone when it
+/// is known, [utcOffsetMinutes] the device's offset now; neither is part of
+/// the prompt, so they never touch the prompt cache.
 Map<String, dynamic> xChukMetadata({
   required String purpose,
   String? chatId,
   int? pass,
+  String? timeZone,
+  int? utcOffsetMinutes,
 }) => <String, dynamic>{
   'purpose': purpose,
   if (chatId != null && chatId.isNotEmpty) 'chat_hash': chatIdHash(chatId),
   'pass': ?pass,
+  if (timeZone != null && timeZone.isNotEmpty) 'tz': timeZone,
+  'tz_offset_min': ?utcOffsetMinutes,
 };

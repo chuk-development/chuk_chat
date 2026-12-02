@@ -2,37 +2,59 @@
 //
 // Connected servers become ordinary tools.
 //
-// Nothing about MCP reaches the model: its tools are registered with the
-// same executor the built-in ones use, so they are found through
-// `find_tools` and called through the same path. That also keeps them out
-// of every prompt — a server with forty tools costs nothing until the
-// model goes looking for one.
+// Connected servers' tools are registered with the same executor the
+// built-in ones use, so they are found through `find_tools` (prompt-based
+// path) and called through the same path. On the native path they go into
+// `tools[]`; a large server's tools load on demand instead
+// (mcp_on_demand.dart).
 
 import 'package:chuk_chat/models/client_tool.dart';
+import 'package:chuk_chat/services/mcp/mcp_on_demand.dart';
 import 'package:chuk_chat/services/mcp/mcp_service.dart';
 import 'package:chuk_chat/services/tool_executor.dart';
 
 /// Register the tools of every connected server, replacing whatever was
 /// registered before.
+///
+/// A large server (`mcpServerIsOnDemand`) also registers its loader tool,
+/// and its tools are marked on demand (mcp_on_demand.dart): the native tool
+/// path keeps them out of `tools[]` until the model loads them.
 void syncMcpTools(ToolExecutor executor) {
   for (final tool in executor.allRegisteredTools) {
     if (tool.type == ToolType.mcp) executor.unregisterTool(tool.name);
   }
 
   for (final connection in McpService.connections.value) {
-    for (final tool in connection.tools) {
-      final name = connection.toolNameFor(tool.name);
-      executor.registerTool(
+    final tools = <ClientTool>[
+      for (final tool in connection.tools)
         ClientTool(
-          name: name,
+          name: connection.toolNameFor(tool.name),
           description: tool.description.trim().isEmpty
               ? '${connection.name}: ${tool.name}'
               : '${connection.name}: ${tool.description}',
           parameters: tool.inputSchema,
           type: ToolType.mcp,
           tags: _tagsFor(connection.name, connection.id, tool.name),
+          config: <String, String>{
+            kMcpCatalogLineConfigKey: mcpCatalogDescription(tool.description),
+          },
+        ),
+    ];
+    if (tools.isNotEmpty && mcpServerIsOnDemand(tools)) {
+      final loader = connection.toolNameFor(kMcpLoaderToolSuffix);
+      for (final tool in tools) {
+        executor.registerTool(mcpDeferredTool(tool, loader: loader));
+      }
+      executor.registerTool(
+        mcpLoaderTool(
+          name: loader,
+          server: connection.name,
+          toolCount: tools.length,
+          tags: _tagsFor(connection.name, connection.id, 'load tools'),
         ),
       );
+    } else {
+      tools.forEach(executor.registerTool);
     }
   }
 }

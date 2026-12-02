@@ -1,5 +1,6 @@
 import 'package:chuk_chat/models/client_tool.dart';
 import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/services/mcp/mcp_on_demand.dart';
 
 /// Companion tools that are always bundled together.
 /// When a trigger tool is discovered, its companions are auto-included.
@@ -209,6 +210,9 @@ String executeFindTools({
 
   for (final tool in tools.values) {
     if (tool.name == 'find_tools') continue;
+    // An on-demand MCP loader is for the native path only; find_tools
+    // returns the server's tools themselves.
+    if (isMcpLoaderTool(tool)) continue;
     if (!isAvailable(tool.name)) continue;
 
     int score = 0;
