@@ -295,3 +295,106 @@ class AgentsLoginVault extends ChangeNotifier {
 /// they are.
 const String kLoginVaultNotConnected = 'login_vault:not_connected';
 const String kLoginVaultNoReply = 'login_vault:no_reply';
+
+/// A TOTP key read from an `otpauth://totp/...` URI (the QR code of a
+/// site's 2FA setup). The rules follow the host's `parse_totp_secret`
+/// (`agents/runtime/src/chuk_agents_runtime/login_vault.py`), so what the app
+/// accepts the host accepts too.
+@immutable
+class OtpauthKey {
+  const OtpauthKey({
+    required this.secret,
+    required this.source,
+    this.issuer,
+    this.account,
+    this.digits = 6,
+    this.period = 30,
+    this.algorithm = 'sha1',
+  });
+
+  /// The base32 key: upper case, no spaces, no padding.
+  final String secret;
+
+  /// The URI as the user gave it (trimmed).
+  final String source;
+  final String? issuer;
+  final String? account;
+  final int digits;
+  final int period;
+  final String algorithm;
+
+  /// Six digits, 30 seconds, SHA-1: the bare key says it all.
+  bool get isDefault => digits == 6 && period == 30 && algorithm == 'sha1';
+
+  /// What goes into the 2FA field: the bare key, or the whole URI when it
+  /// sets other digits, period or algorithm (the host reads those from it).
+  String get fieldValue => isDefault ? secret : source;
+
+  /// "GitHub (octo@example.com)", "GitHub", "octo@example.com" or "".
+  String get displayName {
+    final String? i = issuer;
+    final String? a = account;
+    if (i != null && a != null) return '$i ($a)';
+    return i ?? a ?? '';
+  }
+}
+
+final RegExp _base32 = RegExp(r'^[A-Z2-7]+=*$');
+
+/// The key in [text] as the host keeps it (upper case, no spaces or dashes,
+/// no padding), or null when it is not base32.
+String? normalizeTotpKey(String text) {
+  final String key = text.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+  if (key.isEmpty || !_base32.hasMatch(key)) return null;
+  final String bare = key.replaceAll('=', '');
+  return bare.isEmpty ? null : bare;
+}
+
+/// Reads an `otpauth://totp/<label>?secret=...&issuer=...` URI. Null for
+/// anything else: another scheme, `hotp`, no or a bad secret, digits outside
+/// 6..10, a period of 0 or less, or an algorithm other than SHA-1/256/512.
+OtpauthKey? parseOtpauthUri(String text) {
+  final String source = text.trim();
+  if (!source.toLowerCase().startsWith('otpauth://')) return null;
+  final Uri? uri = Uri.tryParse(source);
+  if (uri == null || uri.host.toLowerCase() != 'totp') return null;
+  final Map<String, String> query = <String, String>{
+    for (final MapEntry<String, List<String>> e
+        in uri.queryParametersAll.entries)
+      if (e.value.isNotEmpty) e.key.toLowerCase(): e.value.last,
+  };
+  final String? secret = normalizeTotpKey(query['secret'] ?? '');
+  if (secret == null) return null;
+  final int? digits = int.tryParse(query['digits'] ?? '6');
+  final int? period = int.tryParse(query['period'] ?? '30');
+  final String algorithm = (query['algorithm'] ?? 'sha1').toLowerCase();
+  if (digits == null || digits < 6 || digits > 10) return null;
+  if (period == null || period <= 0) return null;
+  if (!const <String>{'sha1', 'sha256', 'sha512'}.contains(algorithm)) {
+    return null;
+  }
+  // The label: "Issuer:account" or "account", percent-encoded.
+  String label = uri.path.startsWith('/') ? uri.path.substring(1) : uri.path;
+  try {
+    label = Uri.decodeComponent(label);
+  } on ArgumentError {
+    // Kept as it is.
+  }
+  String? labelIssuer;
+  String account = label.trim();
+  final int colon = account.indexOf(':');
+  if (colon >= 0) {
+    labelIssuer = account.substring(0, colon).trim();
+    account = account.substring(colon + 1).trim();
+  }
+  final String issuer = (query['issuer'] ?? labelIssuer ?? '').trim();
+  return OtpauthKey(
+    secret: secret,
+    source: source,
+    issuer: issuer.isEmpty ? null : issuer,
+    account: account.isEmpty ? null : account,
+    digits: digits,
+    period: period,
+    algorithm: algorithm,
+  );
+}

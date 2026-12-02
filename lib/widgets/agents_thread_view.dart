@@ -25,9 +25,12 @@ import 'package:chuk_chat/services/streaming_manager.dart';
 import 'package:chuk_chat/services/agents/agent_file_saver.dart';
 import 'package:chuk_chat/services/agents/agent_profile_store.dart';
 import 'package:chuk_chat/services/agents/chat_debug_export.dart';
+import 'package:chuk_chat/pages/agents_login_vault_page.dart'
+    show showLoginVaultSheet;
 import 'package:chuk_chat/pages/agents_pairing_page.dart';
 import 'package:chuk_chat/services/agents/agents_cloud_relay.dart';
 import 'package:chuk_chat/services/agents/agents_invite_pairing.dart';
+import 'package:chuk_chat/services/agents/agents_login_vault.dart';
 import 'package:chuk_chat/services/agents/agents_pairing_uri.dart';
 import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
@@ -60,6 +63,7 @@ import 'package:chuk_chat/widgets/automation_card.dart';
 import 'package:chuk_chat/widgets/chat_documents_panel.dart';
 import 'package:chuk_chat/widgets/agents_thread_header.dart';
 import 'package:chuk_chat/widgets/agents_checkpoints_sheet.dart'; // checkpoints
+import 'package:chuk_chat/widgets/agents_save_login_offer.dart';
 import 'package:chuk_chat/widgets/agents_takeover_card.dart';
 import 'package:chuk_chat/widgets/agents_action_approval_card.dart'; // F1
 import 'package:chuk_chat/widgets/agents_attachment_chips.dart';
@@ -367,6 +371,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// goes away with the run's next frame, or when the run ends.
   bool _takeoverContinuing = false;
 
+  /// CHAT-197: the site of a login takeover the user just finished, offered
+  /// for the login vault ("Save login for <site>") until saved or dismissed.
+  String? _saveLoginOrigin;
+
   // ── F1: approvals + cost ──
   /// The option the user picked on a per-action approval card ([_approval]
   /// with `options`). The card then says what the answer covered until the
@@ -587,6 +595,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       _approvalDecision = null;
       _takeoverVisited = false;
       _takeoverContinuing = false;
+      _saveLoginOrigin = null; // CHAT-197
       _approvalScope = null; // F1
       _budgetRefusal = null; // F1
       _browserTarget = null; // own browser
@@ -2028,6 +2037,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       case AgentsRelaySkillsList():
       case AgentsRelaySkillProposal(): // skill proposals: SkillProposalsSource
       case AgentsRelayAgentList():
+      case AgentsRelayUserSaved(): // CHAT-200: the send's own stream
         // Transcript events belong to the adapter and the replay loader; room
         // and browser frames to the shell's own pages; automation frames to
         // the automations source; the agent names (agent_list) to the
@@ -2113,12 +2123,38 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       if (request.isTakeover) {
         if (approved) {
           _takeoverContinuing = true;
+          _saveLoginOrigin = _saveLoginOfferFor(request) ?? _saveLoginOrigin;
         } else {
           _approval = null;
         }
       }
     });
     _syncWaitingForUser();
+  }
+
+  /// CHAT-197: the site to offer for the login vault after [request] ended
+  /// "done", or null: not a login, no https origin, or already saved.
+  String? _saveLoginOfferFor(AgentsRelayApprovalRequest request) {
+    final String? origin = saveLoginOriginFor(request);
+    if (origin == null) return null;
+    final bool saved = AgentsLoginVault.instance.entries.any(
+      (AgentsLoginEntry e) => e.origin == origin,
+    );
+    return saved ? null : origin;
+  }
+
+  /// Opens the vault sheet with the site filled in. The user types the
+  /// username and the password; the offer goes once a login is saved.
+  Future<void> _saveOfferedLogin() async {
+    final String? origin = _saveLoginOrigin;
+    if (origin == null) return;
+    final AgentsLoginEntry? saved = await showLoginVaultSheet(
+      context,
+      vault: AgentsLoginVault.instance,
+      initialOrigin: origin,
+    );
+    if (!mounted || saved == null) return;
+    setState(() => _saveLoginOrigin = null);
   }
 
   /// A browser takeover from the host (`approval_request` with action
@@ -2136,6 +2172,8 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         setState(() {
           _approvalDecision = true;
           _takeoverContinuing = true;
+          // The host saw the sign-in done by itself (`auto`).
+          _saveLoginOrigin = _saveLoginOfferFor(current) ?? _saveLoginOrigin;
         });
         _syncWaitingForUser();
       } else {
@@ -2495,9 +2533,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
             if (connected && secretRequest != null)
               _buildSecretRequestBar(context, secretRequest),
             if (showCards) _buildAutomationCards(context, automations),
-            // The files of a send going out to the host, per file.
-            if (widget.threadKey.isNotEmpty)
-              AgentsUploadStrip(sessionKey: widget.threadKey),
             Expanded(key: const ValueKey('persistent-chat'), child: body),
             if (_useDesktopChat(context) &&
                 !connected &&
@@ -3007,7 +3042,16 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     final refusal = _budgetRefusal;
     // own browser
     final UserBrowserNotice? browserNotice = _userBrowserNotice();
+    final String? saveLogin = _saveLoginOrigin;
     final List<Widget> cards = <Widget>[
+      // CHAT-197: "Save login for <site>" after a finished login takeover.
+      if (saveLogin != null)
+        AgentsSaveLoginOffer(
+          origin: saveLogin,
+          dense: dense,
+          onSave: () => unawaited(_saveOfferedLogin()),
+          onDismiss: () => setState(() => _saveLoginOrigin = null),
+        ),
       // ── own browser ──
       if (browserNotice != null)
         AgentsUserBrowserNoticeView(
@@ -3217,18 +3261,27 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// banner, above the composer.
   Widget? _composerAbove({required bool dense}) {
     if (widget.threadKey.isEmpty) return null;
-    return AgentsModeBar(
-      threadKey: widget.threadKey,
-      dense: dense,
-      onGoalControlFailed: () {
-        if (!mounted) return;
-        AppNotifications.show(
-          context,
-          AppLocalizations.of(context)?.agentsNotConnected ??
-              'Not connected to your computer. Try again when it is back.',
-          duration: const Duration(seconds: 3),
-        );
-      },
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AgentsModeBar(
+          threadKey: widget.threadKey,
+          dense: dense,
+          onGoalControlFailed: () {
+            if (!mounted) return;
+            AppNotifications.show(
+              context,
+              AppLocalizations.of(context)?.agentsNotConnected ??
+                  'Not connected to your computer. Try again when it is back.',
+              duration: const Duration(seconds: 3),
+            );
+          },
+        ),
+        // CHAT-198: the files of a send going out to the host, per file,
+        // right above the composer that sent them (not above the chat).
+        AgentsUploadStrip(sessionKey: widget.threadKey),
+      ],
     );
   }
 

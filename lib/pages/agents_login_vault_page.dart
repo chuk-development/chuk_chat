@@ -9,8 +9,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
+import 'package:chuk_chat/pages/agents_pairing_page.dart'
+    show agentsCameraIsDefault;
 import 'package:chuk_chat/services/agents/agents_login_vault.dart';
 import 'package:chuk_chat/ui/expressive/feedback.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
@@ -246,28 +250,56 @@ class _AgentsLoginVaultPageState extends State<AgentsLoginVaultPage> {
 }
 
 /// Opens the add / change sheet. Completes with the entry the host saved,
-/// or null when the sheet was closed.
+/// or null when the sheet was closed. [initialOrigin] fills the site of a
+/// new login (CHAT-197: "Save this login?" after a takeover); the user
+/// still types the username and the password.
 Future<AgentsLoginEntry?> showLoginVaultSheet(
   BuildContext context, {
   required AgentsLoginVault vault,
   AgentsLoginEntry? entry,
+  String? initialOrigin,
 }) {
   final AppLocalizations l = _l10n(context);
   return expressiveSheet<AgentsLoginEntry>(
     context,
     title: entry == null ? l.loginVaultAdd : l.loginVaultEditTitle,
-    child: LoginVaultForm(vault: vault, entry: entry),
+    child: LoginVaultForm(
+      vault: vault,
+      entry: entry,
+      initialOrigin: initialOrigin,
+    ),
   );
 }
 
+/// Opens the camera on the QR code of a site's 2FA setup and completes with
+/// the text of the first code it reads, or null when the user backs out.
+typedef TotpQrScanner = Future<String?> Function(BuildContext context);
+
 /// The form inside the sheet. Public so a test can pump it without a sheet.
 class LoginVaultForm extends StatefulWidget {
-  const LoginVaultForm({super.key, required this.vault, this.entry});
+  const LoginVaultForm({
+    super.key,
+    required this.vault,
+    this.entry,
+    this.initialOrigin,
+    this.scanQr,
+    this.canScan,
+  });
 
   final AgentsLoginVault vault;
 
   /// The login being changed: origin and username are fixed then.
   final AgentsLoginEntry? entry;
+
+  /// The site of a new login, filled in and still editable.
+  final String? initialOrigin;
+
+  /// Overrides the camera page (tests). Null uses [TotpQrScanPage].
+  final TotpQrScanner? scanQr;
+
+  /// Overrides the platform check. Null asks [agentsCameraIsDefault]: the
+  /// scanner exists on the phone only.
+  final bool? canScan;
 
   @override
   State<LoginVaultForm> createState() => _LoginVaultFormState();
@@ -275,7 +307,7 @@ class LoginVaultForm extends StatefulWidget {
 
 class _LoginVaultFormState extends State<LoginVaultForm> {
   late final TextEditingController _site = TextEditingController(
-    text: widget.entry?.origin ?? '',
+    text: widget.entry?.origin ?? widget.initialOrigin ?? '',
   );
   late final TextEditingController _username = TextEditingController(
     text: widget.entry?.username ?? '',
@@ -297,6 +329,9 @@ class _LoginVaultFormState extends State<LoginVaultForm> {
   String? _fieldKey;
   String? _fieldError;
   String? _hostError;
+
+  /// "2FA key read for GitHub": the last QR code or link the user gave.
+  String? _totpRead;
 
   bool get _editing => widget.entry != null;
 
@@ -334,6 +369,45 @@ class _LoginVaultFormState extends State<LoginVaultForm> {
   void _clearTotp() {
     _totp = _fresh(_totp);
     _totpUndo.value = UndoHistoryValue.empty;
+    _totpRead = null;
+  }
+
+  /// Takes a 2FA key the user gave by QR code or by paste: an
+  /// `otpauth://totp/...` link (its key goes into the field, and its account
+  /// fills an empty username) or a bare base32 key. Anything else is
+  /// refused with a line under the field; the text is never shown.
+  void _takeTotp(String? raw) {
+    if (raw == null || !mounted) return;
+    final AppLocalizations l = _l10n(context);
+    final OtpauthKey? key = parseOtpauthUri(raw);
+    final String? bare = key == null ? normalizeTotpKey(raw) : null;
+    if (key == null && bare == null) {
+      _fail('totp', l.loginVaultQrNotTotp);
+      return;
+    }
+    setState(() {
+      _fieldKey = null;
+      _fieldError = null;
+      _hostError = null;
+      _totp.text = key?.fieldValue ?? bare ?? '';
+      _totpRead = key == null || key.displayName.isEmpty
+          ? null
+          : l.loginVaultTotpRead(key.displayName);
+      final String? account = key?.account;
+      if (!_editing && account != null && _username.text.trim().isEmpty) {
+        _username.text = account;
+      }
+    });
+  }
+
+  Future<void> _pasteTotp() async {
+    final ClipboardData? data = await Clipboard.getData(Clipboard.kTextPlain);
+    _takeTotp(data?.text);
+  }
+
+  Future<void> _scanTotp() async {
+    final TotpQrScanner scan = widget.scanQr ?? TotpQrScanPage.open;
+    _takeTotp(await scan(context));
   }
 
   static TextEditingController _fresh(TextEditingController old) {
@@ -529,10 +603,35 @@ class _LoginVaultFormState extends State<LoginVaultForm> {
                 controller: _totp,
                 undo: _totpUndo,
                 label: l.loginVaultTotp,
+                suffix: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (widget.canScan ?? agentsCameraIsDefault())
+                      ExpressiveIconButton(
+                        key: const ValueKey<String>('login-vault-scan-totp'),
+                        hugeIcon: HugeIcons.qrCode,
+                        size: 40,
+                        color: Colors.transparent,
+                        onColor: theme.colorScheme.onSurfaceVariant,
+                        tooltip: l.loginVaultScanQr,
+                        onTap: _saving ? null : () => unawaited(_scanTotp()),
+                      ),
+                    ExpressiveIconButton(
+                      key: const ValueKey<String>('login-vault-paste-totp'),
+                      hugeIcon: HugeIcons.clipboardPaste,
+                      size: 40,
+                      color: Colors.transparent,
+                      onColor: theme.colorScheme.onSurfaceVariant,
+                      tooltip: l.loginVaultPasteTotp,
+                      onTap: _saving ? null : () => unawaited(_pasteTotp()),
+                    ),
+                  ],
+                ),
               ),
               _help(
                 'totp',
-                hasTotp ? l.loginVaultTotpKeep : l.loginVaultTotpHelp,
+                _totpRead ??
+                    (hasTotp ? l.loginVaultTotpKeep : l.loginVaultTotpHelp),
               ),
             ],
             if (hasTotp)
@@ -595,6 +694,111 @@ class _LoginVaultFormState extends State<LoginVaultForm> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The camera on the QR code of a site's 2FA setup (CHAT-197). Pops the
+/// text of the first code it reads; the form decides whether it is a 2FA
+/// key. Phone only: [mobile_scanner] has no Linux or Windows camera, so the
+/// form offers the button only where [agentsCameraIsDefault] says so.
+class TotpQrScanPage extends StatefulWidget {
+  const TotpQrScanPage({super.key});
+
+  static Future<String?> open(BuildContext context) =>
+      Navigator.of(context).push<String>(
+        MaterialPageRoute<String>(
+          builder: (_) => const TotpQrScanPage(),
+          fullscreenDialog: true,
+        ),
+      );
+
+  @override
+  State<TotpQrScanPage> createState() => _TotpQrScanPageState();
+}
+
+class _TotpQrScanPageState extends State<TotpQrScanPage> {
+  /// A scan resolves once: the detector fires many times a second.
+  bool _handled = false;
+  String? _error;
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_handled) return;
+    for (final Barcode code in capture.barcodes) {
+      final String? value = code.rawValue;
+      if (value != null && value.isNotEmpty) {
+        _handled = true;
+        Navigator.of(context).pop(value);
+        return;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppLocalizations l = _l10n(context);
+    final String? error = _error;
+    return FloatingPageScaffold(
+      appBar: FloatingAppBar(title: Text(l.loginVaultScanQr)),
+      body: error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  error,
+                  key: const ValueKey<String>('login-vault-qr-error'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge,
+                ),
+              ),
+            )
+          : Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                MobileScanner(
+                  onDetect: _onDetect,
+                  onDetectError: (Object _, StackTrace _) {},
+                  errorBuilder:
+                      (BuildContext context, MobileScannerException e) {
+                        // Deferred: the builder runs during layout.
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) {
+                            setState(() => _error = l.loginVaultQrCameraError);
+                          }
+                        });
+                        return const ColoredBox(color: Colors.black);
+                      },
+                ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    // A flat scrim keeps the hint readable over the camera
+                    // image. No blurred shadow: that reads as a glow.
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          l.loginVaultQrHint,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

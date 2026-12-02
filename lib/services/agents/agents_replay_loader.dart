@@ -512,6 +512,8 @@ class AgentsReplayLoader extends ChangeNotifier {
       case AgentsRelayDocuments():
       case AgentsRelaySkillsList():
       case AgentsRelayAgentList():
+      // CHAT-200: live only; the send that owns the run takes it.
+      case AgentsRelayUserSaved():
         // Owned by the automations source / the shell's roster; never part
         // of a transcript.
         break;

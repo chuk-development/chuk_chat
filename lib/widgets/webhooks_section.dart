@@ -5,8 +5,9 @@
 ///
 /// Off turns the server webhook off (`PATCH enabled`) and pauses its
 /// automation; on does the reverse. Delete cancels the automation, then
-/// deletes the server webhook. The URL is never shown here: the server
-/// returns it only once, when it is made.
+/// deletes the server webhook. The server returns the URL only once, when it
+/// is made; "Show URL" opens this device's sealed copy of it
+/// ([AgentsWebhookUrlStore], CHAT-199), offered only where a copy exists.
 library;
 
 import 'dart:async';
@@ -20,6 +21,8 @@ import 'package:chuk_chat/services/automations/automations_source.dart';
 import 'package:chuk_chat/ui/expressive/feedback.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:chuk_chat/ui/expressive/motion.dart';
+import 'package:chuk_chat/widgets/automation_editor_sheet.dart'
+    show WebhookUrlOnceView;
 import 'package:chuk_chat/widgets/expressive_settings.dart';
 
 class WebhooksSection extends StatefulWidget {
@@ -50,6 +53,9 @@ class WebhooksSectionState extends State<WebhooksSection> {
 
   List<AgentsWebhook> _hooks = const <AgentsWebhook>[];
   final Set<String> _busy = <String>{};
+
+  /// The webhook ids this device keeps a sealed URL copy for (CHAT-199).
+  Set<String> _kept = const <String>{};
 
   @override
   void initState() {
@@ -82,10 +88,43 @@ class WebhooksSectionState extends State<WebhooksSection> {
   Future<void> reload() async {
     try {
       final List<AgentsWebhook> hooks = await _service.list();
-      if (mounted) setState(() => _hooks = hooks);
+      final Set<String> kept = await _service.urlStore.ids();
+      if (mounted) {
+        setState(() {
+          _hooks = hooks;
+          _kept = kept;
+        });
+      }
     } on AgentsWebhookException {
       // Signed out or offline: nothing to show, nothing to say.
     }
+  }
+
+  /// Opens this device's copy of [hook]'s URL, with a copy button.
+  Future<void> _showUrl(AgentsWebhook hook) async {
+    final AppLocalizations l = _l10n(context);
+    final String? url = await _service.urlStore.read(hook.id);
+    if (!mounted) return;
+    if (url == null) {
+      setState(() => _kept = <String>{..._kept}..remove(hook.id));
+      pillToast(context, l.webhookUrlGone);
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: WebhookUrlOnceView(
+              url: url,
+              onDone: () => Navigator.of(ctx).pop(),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   /// The live automation that this server webhook starts, when the app
@@ -182,6 +221,8 @@ class WebhooksSectionState extends State<WebhooksSection> {
           for (final AgentsWebhook h in _hooks)
             if (h.id != hook.id) h,
         ];
+        // The service deleted this device's copy of its URL as well.
+        _kept = <String>{..._kept}..remove(hook.id);
       });
     } on AgentsWebhookException {
       if (mounted) pillToast(context, l.webhookFailed);
@@ -231,6 +272,16 @@ class WebhooksSectionState extends State<WebhooksSection> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
+          if (_kept.contains(hook.id))
+            ExpressiveIconButton(
+              key: ValueKey<String>('webhook-show-url-${hook.id}'),
+              hugeIcon: HugeIcons.view,
+              size: 40,
+              color: Colors.transparent,
+              onColor: Theme.of(context).colorScheme.onSurfaceVariant,
+              tooltip: l.webhookShowUrl,
+              onTap: busy ? null : () => _showUrl(hook),
+            ),
           Switch(
             key: ValueKey<String>('webhook-enabled-${hook.id}'),
             value: hook.enabled,

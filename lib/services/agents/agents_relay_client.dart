@@ -245,6 +245,22 @@ AgentsRelayInbound debugRouteAgentsRelay(
   return event;
 }
 
+/// The host stored the prompt row of a task (wire `user_saved`, CHAT-200;
+/// docs/WIRE_CONTRACT.md, "Checkpoints, rewind and fork"). [userMid] is the
+/// `mid` the replay gives that row later: the app writes it on the message it
+/// just sent, so "Fork from here" works before the next replay.
+class AgentsRelayUserSaved extends AgentsRelayInbound {
+  const AgentsRelayUserSaved({
+    required this.userMid,
+    this.sessionKey,
+    this.runId,
+  });
+
+  final int userMid;
+  final String? sessionKey;
+  final String? runId;
+}
+
 /// A chat message the agent sent while it keeps working (wire `message`,
 /// CHAT-79, `send_message`). The thread draws it as its own bubble; it is
 /// never part of the run's answer.
@@ -4067,6 +4083,23 @@ class AgentsRelayClient
             attachments: _userAttachments(payload['attachments']),
           ),
         );
+      case 'user_saved':
+        // CHAT-200: the id of the prompt row this run just stored. Live
+        // only; `user_mid`, not `mid`, so it never moves a replay cursor.
+        final int? userMid = AgentsRelayTool._asInt(payload['user_mid']);
+        if (userMid != null && !replay) {
+          _addRouted(
+            AgentsRelayUserSaved(
+              userMid: userMid,
+              sessionKey: routeKey is String && routeKey.isNotEmpty
+                  ? routeKey
+                  : null,
+              runId: routeRun is String && routeRun.isNotEmpty
+                  ? routeRun
+                  : null,
+            ),
+          );
+        }
       case 'context':
         // A row nobody typed (a goal round, a loaded skill, a settled
         // subagent, the plan rules): a chip, never a user bubble.

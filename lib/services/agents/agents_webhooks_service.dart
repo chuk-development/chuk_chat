@@ -8,7 +8,8 @@
 /// is queued and tried again ([WebhookRollbackQueue]).
 ///
 /// The URL is the credential. It comes back from `POST` only, once. It is
-/// never logged here and never sent anywhere else.
+/// never logged here and never sent anywhere else. This device keeps a
+/// sealed copy to show it again ([AgentsWebhookUrlStore], CHAT-199).
 library;
 
 import 'dart:async';
@@ -23,6 +24,7 @@ import 'package:chuk_chat/services/agents/agent_mail_service.dart'
 import 'package:chuk_chat/services/agents/agents_cloud_relay.dart';
 import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
 import 'package:chuk_chat/services/agents/agents_relay_link.dart';
+import 'package:chuk_chat/services/agents/agents_webhook_url_store.dart';
 import 'package:chuk_chat/services/api_config_service.dart';
 import 'package:chuk_chat/services/automations/agents_automation.dart';
 import 'package:chuk_chat/services/automations/automations_source.dart';
@@ -119,6 +121,7 @@ class AgentsWebhooksService {
     this.baseUrl,
     AgentMailTokenSource? token,
     this.timeout = const Duration(seconds: 15),
+    this.urlCopies,
   }) : _token = token ?? supabaseAgentMailToken;
 
   static final AgentsWebhooksService instance = AgentsWebhooksService();
@@ -130,6 +133,13 @@ class AgentsWebhooksService {
   final String? baseUrl;
   final AgentMailTokenSource _token;
   final Duration timeout;
+
+  /// This device's sealed URL copies (CHAT-199). Null = the app's.
+  final AgentsWebhookUrlStore? urlCopies;
+
+  /// The store the URL copies of this service live in.
+  AgentsWebhookUrlStore get urlStore =>
+      urlCopies ?? AgentsWebhookUrlStore.instance;
 
   static const String _root = '/v1/agents/webhooks';
 
@@ -189,14 +199,14 @@ class AgentsWebhooksService {
   }
 
   /// Deletes a server webhook. A row that is already gone (404) counts as
-  /// deleted.
+  /// deleted. Either way this device's copy of its URL goes too (CHAT-199).
   Future<void> delete(String id) async {
     try {
       await _send('DELETE', _uri('/${Uri.encodeComponent(id)}'));
     } on AgentsWebhookException catch (error) {
-      if (error.notFound) return;
-      rethrow;
+      if (!error.notFound) rethrow;
     }
+    await urlStore.remove(id);
   }
 
   Future<http.Response> _send(String method, Uri uri, {Object? body}) async {
@@ -376,6 +386,7 @@ Future<WebhookCreateResult> createWebhookAutomation({
   WebhookAutomationCreator? createAutomation,
   AutomationsSource? source,
   WebhookRollbackQueue? rollback,
+  AgentsWebhookUrlStore? urlStore,
 }) async {
   final AgentsWebhooksService api = service ?? AgentsWebhooksService.instance;
   final WebhookRollbackQueue queue = rollback ?? WebhookRollbackQueue.instance;
@@ -450,6 +461,9 @@ Future<WebhookCreateResult> createWebhookAutomation({
       rollbackFailed: !rolledBack,
     );
   }
+  // CHAT-199: a sealed copy on this device, so the URL can be shown again
+  // (docs/WIRE_CONTRACT.md, "Inbound webhooks", App work 1).
+  await (urlStore ?? api.urlStore).save(id, created.url);
   return WebhookCreateResult.saved(
     automation: saved,
     url: created.url,

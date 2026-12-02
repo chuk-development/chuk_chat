@@ -101,7 +101,11 @@ class _AutomationsPageState extends State<AutomationsPage> {
       unawaited(_webhooksKey.currentState?.reload());
     }
     if (!mounted || sent) return;
-    AppNotifications.show(context, 'Not connected to the host');
+    AppNotifications.show(
+      context,
+      AppLocalizations.of(context)?.automationNotConnected ??
+          'Not connected to the host',
+    );
   }
 
   // ── F2: automations + cost totals ──
@@ -154,6 +158,7 @@ class _AutomationsPageState extends State<AutomationsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
+    final AppLocalizations l = l10n ?? AppLocalizations(const Locale('en'));
     // One row per automation. A restarted watcher leaves its old row behind,
     // and showing both is what made the same automation read as two.
     final all = _source.distinct
@@ -171,7 +176,7 @@ class _AutomationsPageState extends State<AutomationsPage> {
       appBar: FloatingAppBar(
         // The bar carries the name of the page. Repeating it as a heading in
         // the body says the same thing twice.
-        title: const Text('Automations'),
+        title: Text(l10n?.automationsTitle ?? 'Automations'),
         actions: <Widget>[
           FloatingHeaderButton(
             key: const ValueKey<String>('automations-new'),
@@ -181,7 +186,7 @@ class _AutomationsPageState extends State<AutomationsPage> {
           ),
           FloatingHeaderButton(
             icon: Icons.refresh,
-            tooltip: 'Refresh',
+            tooltip: l10n?.refresh ?? 'Refresh',
             onPressed: _refreshing ? null : _refresh,
           ),
         ],
@@ -194,25 +199,21 @@ class _AutomationsPageState extends State<AutomationsPage> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
+            // CHAT-199: localised, and it names webhooks too.
             ExpressiveInfoCard(
+              key: const ValueKey<String>('automations-intro'),
               icon: Icons.schedule,
               text: widget.sessionKey != null
-                  ? 'Schedules and watchers for ${widget.chatName ?? 'this chat'}. '
-                        'Ask this agent to schedule a task or watch something. '
-                        'Automations from other chats are not shown here.'
-                  : 'A schedule starts a task in its agent\'s thread when '
-                        'it is due. A watcher is a script that runs in the sandbox '
-                        'and wakes its agent only when it sees something change. '
-                        'Every row below says which of the two it is, and every '
-                        'task it starts ends with a notification.',
+                  ? l.automationsIntroChat(
+                      widget.chatName ?? l.automationsThisChat,
+                    )
+                  : l.automationsIntroAll,
             ),
             if (_offline) ...[
               const SizedBox(height: 12),
-              const ExpressiveInfoCard(
+              ExpressiveInfoCard(
                 icon: Icons.cloud_off_outlined,
-                text:
-                    'Not connected to the host. The list shows what this '
-                    'app last heard; connect to refresh or change anything.',
+                text: l.automationsOffline,
               ),
             ],
             if (shown.isEmpty && !_refreshing)
@@ -220,9 +221,8 @@ class _AutomationsPageState extends State<AutomationsPage> {
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
                   _source.listed(widget.sessionKey)
-                      ? 'No automations. Ask an agent to schedule a task '
-                            'or to watch something for you.'
-                      : 'Waiting for the host…',
+                      ? l.automationsEmpty
+                      : l.automationsWaiting,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -263,8 +263,8 @@ class _AutomationsPageState extends State<AutomationsPage> {
                     ),
                     label: Text(
                       _showFinished
-                          ? 'Hide finished'
-                          : 'Show ${finished.length} finished',
+                          ? l.automationsHideFinished
+                          : l.automationsShowFinished(finished.length),
                     ),
                   ),
                 ),

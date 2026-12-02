@@ -15,6 +15,8 @@ import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/services/agents/agents_attachments.dart';
+import 'package:chuk_chat/services/agents/agents_checkpoints.dart'
+    show AgentsLiveUserMids;
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
 import 'package:chuk_chat/services/agents/agents_relay_link.dart';
 import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
@@ -198,6 +200,9 @@ class AgentsChatTransport {
     // pass two silently undone, which is the failure this whole mechanism
     // exists to remove.
     String wireTaskId = mintTaskId();
+    // CHAT-200: when this send started. The host's `user_saved` names the
+    // message the user sent just before it.
+    final DateTime sentFrom = DateTime.now();
     final selectedRoute = modelSelectionCaptured
         ? Future.value(
             ChatModelSelection(modelId: modelId, providerSlug: providerSlug),
@@ -549,7 +554,8 @@ class AgentsChatTransport {
       // A pass is over when anything but its own tokens arrives.
       if (event is! AgentsRelayDelta &&
           event is! AgentsRelayHeartbeat &&
-          event is! AgentsRelayTaskAck) {
+          event is! AgentsRelayTaskAck &&
+          event is! AgentsRelayUserSaved) {
         flushPass();
       }
 
@@ -733,6 +739,20 @@ class AgentsChatTransport {
         case AgentsRelaySkillsList():
         case AgentsRelayAgentList():
           break;
+
+        case AgentsRelayUserSaved(:final userMid):
+          // CHAT-200: the host stored this send's prompt as row [userMid].
+          // The message on screen takes it, so "Fork from here" works now,
+          // not after the next replay. A retry replaced an older row whose
+          // message already has an id: the replay brings the new one.
+          if (!regenerate) {
+            AgentsLiveUserMids.instance.record(
+              sessionKey,
+              text: message,
+              mid: userMid,
+              sentFrom: sentFrom,
+            );
+          }
 
         case AgentsRelayApprovalRequest():
           ledger.approval(ledgerKey, event);

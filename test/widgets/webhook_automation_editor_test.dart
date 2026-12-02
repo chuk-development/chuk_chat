@@ -229,7 +229,8 @@ void main() {
       expect(find.text(_url), findsOneWidget);
       expect(
         find.text(
-          'Anyone with this URL can start this task. You see it only now.',
+          'Anyone with this URL can start this task. Only this device keeps '
+          'a copy, encrypted: Automations > Webhooks shows it again.',
         ),
         findsOneWidget,
       );

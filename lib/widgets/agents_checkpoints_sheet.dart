@@ -625,7 +625,9 @@ MessageBubbleAction? agentsForkAction(
   AgentsCheckpoints? service,
 }) {
   if (chatId == null || !ChatOrigin.isAgentsThread(chatId)) return null;
-  final int? mid = int.tryParse(message[kAgentsHostMidKey] ?? '');
+  // The replay's id, or the one the host sent live for this message
+  // (`user_saved`, CHAT-200), written onto [message] here.
+  final int? mid = AgentsLiveUserMids.instance.claim(chatId, message);
   if (mid == null) return null;
   final String label = _l10n(context).ckFork;
   return MessageBubbleAction(

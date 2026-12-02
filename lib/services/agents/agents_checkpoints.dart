@@ -22,6 +22,106 @@ import 'package:chuk_chat/services/agents/agents_reply_frames.dart';
 /// replay loader writes it on user rows; "Fork from here" reads it.
 const String kAgentsHostMidKey = 'hostMid';
 
+/// The ids of the prompt rows the host stored for messages sent live from
+/// this app (wire `user_saved`, CHAT-200; docs/WIRE_CONTRACT.md,
+/// "Checkpoints, rewind and fork").
+///
+/// The replay loader writes [kAgentsHostMidKey] on the user rows it rebuilds.
+/// A message the user just sent has no replay yet, so its id comes live: the
+/// send that owns the run [record]s it, and [claim] writes it onto the
+/// message map the chat screen draws (and saves). Matched by the text the
+/// send carried and the time the user sent it, oldest first, each id once.
+class AgentsLiveUserMids extends ChangeNotifier {
+  AgentsLiveUserMids._();
+
+  static final AgentsLiveUserMids instance = AgentsLiveUserMids._();
+
+  /// Ids kept per thread until a message takes them.
+  static const int _keep = 20;
+
+  /// A message counts as this send's when the user sent it at most this long
+  /// before the send started (a send waits for its uploads first).
+  static const Duration _before = Duration(minutes: 10);
+
+  /// ... or this long after (clocks of one device, rounding).
+  static const Duration _after = Duration(seconds: 5);
+
+  final Map<String, List<_LiveUserMid>> _bySession =
+      <String, List<_LiveUserMid>>{};
+
+  /// The host stored [text], sent by this app at [sentFrom], as row [mid]
+  /// of [sessionKey].
+  void record(
+    String sessionKey, {
+    required String text,
+    required int mid,
+    required DateTime sentFrom,
+  }) {
+    if (sessionKey.isEmpty) return;
+    final List<_LiveUserMid> list = _bySession.putIfAbsent(
+      sessionKey,
+      () => <_LiveUserMid>[],
+    );
+    if (list.any((_LiveUserMid e) => e.mid == mid)) return;
+    list.add(_LiveUserMid(text.trim(), mid, sentFrom));
+    while (list.length > _keep) {
+      list.removeAt(0);
+    }
+    notifyListeners();
+  }
+
+  /// The host's row id of [message] in [sessionKey]: the one it already
+  /// carries, else a live id recorded for it, which is then written onto
+  /// [message] so the next save keeps it. Null when there is none.
+  int? claim(String? sessionKey, Map<String, String> message) {
+    final int? known = int.tryParse(message[kAgentsHostMidKey] ?? '');
+    if (known != null) return known;
+    if (sessionKey == null || message['sender'] != 'user') return null;
+    final List<_LiveUserMid>? list = _bySession[sessionKey];
+    if (list == null || list.isEmpty) return null;
+    final String text = (message['text'] ?? '').trim();
+    final DateTime? sentAt = DateTime.tryParse(message['sentAt'] ?? '');
+    for (int i = 0; i < list.length; i++) {
+      final _LiveUserMid entry = list[i];
+      // The sent text can carry more than the bubble shows (a pasted file
+      // added to the prompt); then the send time has to agree as well.
+      final bool sameText =
+          entry.text == text ||
+          (sentAt != null && text.isNotEmpty && entry.text.contains(text));
+      if (!sameText) continue;
+      if (sentAt != null &&
+          (sentAt.isBefore(entry.sentFrom.subtract(_before)) ||
+              sentAt.isAfter(entry.sentFrom.add(_after)))) {
+        continue;
+      }
+      try {
+        message[kAgentsHostMidKey] = '${entry.mid}';
+        list.removeAt(i);
+      } on UnsupportedError {
+        // A read-only copy: the action still works; the id stays here for
+        // the next build of the same message.
+      }
+      return entry.mid;
+    }
+    return null;
+  }
+
+  /// Sign-out or tests.
+  void clear() {
+    if (_bySession.isEmpty) return;
+    _bySession.clear();
+    notifyListeners();
+  }
+}
+
+class _LiveUserMid {
+  const _LiveUserMid(this.text, this.mid, this.sentFrom);
+
+  final String text;
+  final int mid;
+  final DateTime sentFrom;
+}
+
 /// The rewind modes the host takes.
 abstract final class AgentsRewindMode {
   /// Nothing changes when a file changed outside the agent (default).
