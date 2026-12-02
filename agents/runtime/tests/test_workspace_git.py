@@ -525,6 +525,47 @@ def test_a_broken_repo_does_not_take_the_dispatch_down(tmp_path):
     assert (workspace.root / "after.txt").read_text() == "still works\n"
 
 
+def test_a_lost_git_dir_never_commits_into_an_enclosing_repo(tmp_path):
+    # The workspace sits inside a repo of the user's own. When the
+    # workspace's ``.git`` disappears, git must not climb up and commit
+    # the agent's change into the user's repo.
+    import subprocess
+
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    subprocess.run(["git", "init", "-q", str(outer)], check=True)
+    subprocess.run(
+        ["git", "-C", str(outer), "-c", "user.name=t", "-c", "user.email=t@t",
+         "commit", "-q", "--allow-empty", "-m", "base"],
+        check=True,
+    )
+    head_before = subprocess.run(
+        ["git", "-C", str(outer), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+
+    workspace = _ws(outer, name="ws")
+    registry = _registry(workspace)
+    shutil.rmtree(workspace.root / ".git")
+
+    result = registry.dispatch(
+        "write_file",
+        {"path": str(workspace.root / "after.txt"), "content": "x\n"},
+    )
+
+    assert result["ok"] is True
+    head_after = subprocess.run(
+        ["git", "-C", str(outer), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    assert head_after == head_before
+    staged = subprocess.run(
+        ["git", "-C", str(outer), "diff", "--cached", "--name-only"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert staged == ""
+
+
 def test_no_workspace_means_no_versioning():
     assert GitWorkspace.open(None) is None
     registry = JournalingRegistry(None)

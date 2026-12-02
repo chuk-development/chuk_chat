@@ -700,6 +700,11 @@ class GitWorkspace:
         worktree. A worktree finds its git directory through its ``.git`` file,
         so it never gets ``GIT_DIR``."""
         env = _hardened_env(extra_env)
+        if "GIT_DIR" not in env:
+            # Never let discovery climb out of the checkout: when the
+            # workspace's own ``.git`` is gone, git would otherwise find an
+            # enclosing repo (the user's) and commit into it.
+            env["GIT_CEILING_DIRECTORIES"] = str(Path(cwd).resolve().parent)
         if args and args[0] in _DIFF_COMMANDS:
             # No external diff, no textconv: both run a program the repo
             # config (agent-writable for an own ``.git``) names.
