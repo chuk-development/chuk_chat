@@ -23,8 +23,13 @@ Rules:
   ``pushed_at`` check make a retry harmless.
 - Never on the task worker. Delivery runs on one background thread, so a slow
   network can never delay the next task.
-- Best-effort with an outbox. A failed delivery is kept (bounded) and retried
-  when the app re-provisions (it just handed the host a fresh token).
+- Durable outbox (:mod:`chuk_agents_host.push_outbox`). A failed delivery
+  is kept in SQLite, so it survives a host restart, and a retry thread sends
+  it again with backoff (30 s, 2 min, 10 min, ...) with or without an app.
+  A re-provision retries every parked push at once. A push counts as sent
+  only when ``notify-run`` says at least one device got it: a row that
+  exists with an empty ``pushed_at`` (a half-failed earlier try) is sent
+  again, not skipped.
 - Optional keyless sinks (``AGENTS_NTFY_TOPIC``, ``AGENTS_WEBHOOK_URL``) for
   self-hosters without Firebase. They have no key, so they get the generic
   text only.
@@ -35,7 +40,6 @@ from __future__ import annotations
 import json
 import os
 import threading
-from collections import deque
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -47,13 +51,17 @@ from chuk_agents_runtime import StateStore, SupabaseSession
 from .desktop_notify import DesktopNotifier, set_labels_provider
 from .notification_text import (
     RunLabels,
+    approval_expired_text,
     approval_text,
     budget_text,
     completion_text,
     connector_expired_text,
     resolve_labels,
+    restart_text,
+    secret_request_text,
     takeover_text,
 )
+from .push_outbox import PushOutbox, outbox_key
 from .push_preview import preview_plaintext, seal_for_trusts
 
 KIND_COMPLETED = "completed"
@@ -65,6 +73,11 @@ KIND_MCP_SIGNIN_EXPIRED = "mcp_signin_expired"
 #: The ``session_key`` prefix of that notification: the app reads the
 #: connector id after it (lib/services/notifications/notification_router.dart).
 MCP_CONNECTOR_TARGET = "mcp-connector:"
+
+#: What ``notify-run`` made of one push (:meth:`SupabaseNotifier._call_function`).
+PUSH_SENT = "sent"
+PUSH_NO_DEVICES = "no_devices"
+PUSH_ALL_FAILED = "all_failed"
 
 #: A pending cloud delivery: the row to insert, as the REST API wants it.
 Record = dict[str, Any]
@@ -95,6 +108,8 @@ class SupabaseNotifier:
         trusts_provider: Callable[[], Iterable[Any]] | None = None,
         agent_id_for: Callable[[str], str] | None = None,
         avatar_for: Callable[[str], str | None] | None = None,
+        outbox_path: str | None = None,
+        retry_interval: float = 15.0,
     ) -> None:
         self._session_provider = session_provider
         self._user_id_provider = user_id_provider
@@ -115,8 +130,14 @@ class SupabaseNotifier:
         self._agent_id_for = agent_id_for or (lambda key: key)
         # The agent's avatar file, the icon of the desktop toast.
         self._avatar_for = avatar_for or (lambda _agent_id: None)
-        self._outbox: deque[Record] = deque(maxlen=max_outbox)
-        self._outbox_lock = threading.Lock()
+        # Parked pushes, durable when ``outbox_path`` is a file (the host
+        # passes ``push-outbox.db`` in its state home). ``max_outbox`` is
+        # kept for old callers; the store has its own bound.
+        del max_outbox
+        self._outbox = PushOutbox(outbox_path or ":memory:")
+        self._retry_interval = retry_interval
+        self._retry_stop = threading.Event()
+        self._retry_thread: threading.Thread | None = None
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="agents-notify") if background else None
         # Diagnostics, read by tests and logs.
         self.delivered = 0
@@ -243,8 +264,15 @@ class SupabaseNotifier:
             title, body = takeover_text(labels, kind=str(info.get("kind") or ""))
         else:
             title, body = approval_text(labels, action_class=str(info.get("action_class") or ""))
+        # One row per approval, not per run: two approvals of one run share
+        # the stream's ``request_id``, and the table keeps one row per id.
+        approval_id = str(info.get("approval_id") or "")
         record = self._record(
-            run_id=str(info.get("request_id") or info.get("approval_id") or ""),
+            run_id=(
+                f"approval:{approval_id}"
+                if approval_id
+                else str(info.get("request_id") or "")
+            ),
             agent_id=self._agent_id(),
             agent_name=labels.coworker or "",
             session_key=session_key,
@@ -253,6 +281,68 @@ class SupabaseNotifier:
             body=body,
         )
         self._fire(title, body, record)
+
+    def notify_approval_expired(self, info: dict) -> None:
+        """Nobody answered an approval in time and the step was denied
+        (F2). One push per approval."""
+        session_key = str(info.get("session_key") or "default")
+        labels = self.labels(session_key=session_key)
+        title, body = approval_expired_text(labels)
+        approval_id = str(info.get("approval_id") or info.get("request_id") or "")
+        record = self._record(
+            run_id=f"approval-expired:{approval_id}",
+            agent_id=self._agent_id(),
+            agent_name=labels.coworker or "",
+            session_key=session_key,
+            kind=KIND_APPROVAL,
+            title=title,
+            body=body,
+        )
+        self._fire(title, body, record)
+
+    def notify_secret_request(self, info: dict) -> None:
+        """A run waits for an API key the user must type in the app. The
+        readable row has no key names; the sealed preview and the local
+        toast name them (names only, never a value)."""
+        session_key = str(info.get("session_key") or "default")
+        labels = self.labels(session_key=session_key)
+        title, body = secret_request_text(labels)
+        names = info.get("names")
+        listed = ", ".join(str(n) for n in names) if isinstance(names, list) else ""
+        preview = f"Open the app to enter: {listed}" if listed else body
+        record = self._record(
+            run_id=f"secret:{info.get('request_id') or ''}",
+            agent_id=self._agent_id(),
+            agent_name=labels.coworker or "",
+            session_key=session_key,
+            kind=KIND_APPROVAL,
+            title=title,
+            body=body,
+            preview_body=preview,
+        )
+        self._fire(title, preview, record)
+
+    def notify_task_stopped(self, info: dict) -> bool:
+        """A task the host restart cut off and could not resume (F3). Once
+        per run (``notified_at``), like a finished run."""
+        run_id = str(info.get("run_id") or "")
+        if run_id and not self._mark_notified_once(run_id):
+            self.dropped_duplicates += 1
+            return False
+        session_key = str(info.get("session_key") or "default")
+        labels = self.labels(info)
+        title, body = restart_text(labels, resumed=False)
+        record = self._record(
+            run_id=run_id,
+            agent_id=self._agent_id(),
+            agent_name=labels.coworker or "",
+            session_key=session_key,
+            kind=KIND_FAILED,
+            title=title,
+            body=body,
+        )
+        self._fire(title, body, record)
+        return True
 
     def notify_budget(self, info: dict) -> None:
         """An agent's week reached 80 % or 100 % of its budget
@@ -296,22 +386,52 @@ class SupabaseNotifier:
         self._fire(title, body, record)
 
     def flush_outbox(self) -> None:
-        """Retry what could not be delivered. Called when the app re-provisions
-        (a fresh token) and on demand."""
-        with self._outbox_lock:
-            pending = list(self._outbox)
-            self._outbox.clear()
+        """Retry every parked push now. Called when the app re-provisions (a
+        fresh token) and on demand."""
+        self._retry(force=True)
+
+    def retry_due(self) -> int:
+        """Retry the parked pushes whose backoff has passed. Returns how many
+        were tried. The retry thread calls this; tests call it directly."""
+        return self._retry(force=False)
+
+    def _retry(self, *, force: bool) -> int:
+        pending = self._outbox.due(force=force)
         if not pending:
-            return
+            return 0
         self._submit(lambda: [self._deliver_cloud(r, retry_on_fail=True) for r in pending])
+        return len(pending)
+
+    def start(self) -> None:
+        """Start the retry thread: a push parked by this or an earlier host
+        process goes out when its backoff passes, whether or not an app ever
+        connects. The first pass runs at once (pushes from before a restart)."""
+        if self._retry_thread is not None:
+            return
+
+        def loop() -> None:
+            while not self._retry_stop.is_set():
+                try:
+                    self.retry_due()
+                except Exception as exc:  # noqa: BLE001 — the loop must live
+                    self._log(f"notify: retry pass failed: {type(exc).__name__}")
+                self._retry_stop.wait(self._retry_interval)
+
+        self._retry_thread = threading.Thread(target=loop, name="agents-notify-retry", daemon=True)
+        self._retry_thread.start()
 
     @property
     def outbox_size(self) -> int:
-        with self._outbox_lock:
-            return len(self._outbox)
+        return self._outbox.size()
+
+    @property
+    def outbox(self) -> PushOutbox:
+        """The durable store; the host keeps its ack clocks in it too."""
+        return self._outbox
 
     def close(self) -> None:
         set_labels_provider(None)
+        self._retry_stop.set()
         if self._pool is not None:
             self._pool.shutdown(wait=False)
 
@@ -424,7 +544,7 @@ class SupabaseNotifier:
         session = self._session_provider()
         user_id = self._user_id_provider()
         if session is None or not session.supabase_url or not user_id:
-            self._park(record)
+            self._park(record, "no_session")
             return False
         row = {**record, "user_id": user_id}
         client = self._client()
@@ -437,20 +557,40 @@ class SupabaseNotifier:
                     session.refresh()
                 except Exception as exc:  # noqa: BLE001 — a refresh failure parks the record
                     self._log(f"notify: token refresh failed: {type(exc).__name__}")
-                    self._park(record)
+                    self._park(record, "refresh_failed")
                     return False
                 inserted = self._insert_row(client, session, row)
             if inserted is None:
-                # Duplicate (unique key): already in the table, already pushed.
-                self.dropped_duplicates += 1
-                return True
-            self._call_function(client, session, inserted)
+                # Duplicate (unique key): the row exists. It was pushed only
+                # when its ``pushed_at`` is set; an earlier try that inserted
+                # the row and then failed on the function left it empty
+                # (docs/research/AGENT_UX_2026-12-02.md, F5).
+                existing = self._existing_row(client, session, user_id, str(row["run_id"]))
+                if existing is None or existing.get("pushed_at"):
+                    self.dropped_duplicates += 1
+                    self._outbox.done(outbox_key(record))
+                    return True
+                inserted = str(existing.get("id") or "")
+                if not inserted:
+                    self.dropped_duplicates += 1
+                    self._outbox.done(outbox_key(record))
+                    return True
+            outcome = self._call_function(client, session, inserted)
+            if outcome != PUSH_SENT:
+                # Nothing reached a device (no device registered yet, every
+                # send failed): keep it and try again later.
+                self._log(f"notify: push not delivered ({outcome}), parked")
+                if retry_on_fail:
+                    self._park(record, outcome)
+                return False
             self.delivered += 1
+            self._outbox.done(outbox_key(record))
             return True
         except Exception as exc:  # noqa: BLE001 — never let delivery raise
-            self._log(f"notify: cloud delivery failed: {type(exc).__name__}: {exc}")
+            # The class name only: a message can carry a URL with the user id.
+            self._log(f"notify: cloud delivery failed: {type(exc).__name__}")
             if retry_on_fail:
-                self._park(record)
+                self._park(record, type(exc).__name__)
             return False
         finally:
             if own_client:
@@ -481,7 +621,33 @@ class SupabaseNotifier:
             return str(data[0].get("id") or "") or None
         return None
 
-    def _call_function(self, client: httpx.Client, session: SupabaseSession, notification_id: str) -> None:
+    def _existing_row(
+        self, client: httpx.Client, session: SupabaseSession, user_id: str, run_id: str
+    ) -> dict | None:
+        """The stored row of a duplicate insert (``id``, ``pushed_at``), or
+        ``None`` when it cannot be read."""
+        url = f"{session.supabase_url.rstrip('/')}/rest/v1/{self.TABLE}"
+        resp = client.get(
+            url,
+            headers=self._headers(session),
+            params={
+                "select": "id,pushed_at",
+                "user_id": f"eq.{user_id}",
+                "run_id": f"eq.{run_id}",
+                "limit": "1",
+            },
+        )
+        if resp.status_code == 401:
+            raise _Unauthorized()
+        resp.raise_for_status()
+        data = resp.json()
+        if isinstance(data, list) and data and isinstance(data[0], dict):
+            return data[0]
+        return None
+
+    def _call_function(self, client: httpx.Client, session: SupabaseSession, notification_id: str) -> str:
+        """Ask ``notify-run`` to push the row. Returns :data:`PUSH_SENT` when
+        at least one device got it (or it was pushed before), else why not."""
         url = f"{session.supabase_url.rstrip('/')}/functions/v1/{self.FUNCTION}"
         resp = client.post(
             url,
@@ -491,6 +657,25 @@ class SupabaseNotifier:
         if resp.status_code == 401:
             raise _Unauthorized()
         resp.raise_for_status()
+        try:
+            answer = resp.json()
+        except ValueError:
+            return PUSH_SENT  # an old function with no body: trust the 2xx
+        if not isinstance(answer, dict):
+            return PUSH_SENT
+        if answer.get("already_pushed") is True:
+            return PUSH_SENT
+        if answer.get("no_devices") is True:
+            return PUSH_NO_DEVICES
+        sent = answer.get("sent")
+        failed = answer.get("failed")
+        if isinstance(sent, int) and sent > 0:
+            return PUSH_SENT
+        if isinstance(failed, int) and failed > 0:
+            return PUSH_ALL_FAILED
+        # ``sent: 0, failed: 0`` from an old function means "no device"; it
+        # has set ``pushed_at`` already, so a retry ends as already pushed.
+        return PUSH_NO_DEVICES if sent == 0 else PUSH_SENT
 
     def _deliver_sinks(self, title: str, body: str) -> None:
         """Optional keyless channels. Same generic text, best-effort."""
@@ -519,9 +704,11 @@ class SupabaseNotifier:
             if own_client:
                 client.close()
 
-    def _park(self, record: Record) -> None:
-        with self._outbox_lock:
-            self._outbox.append(record)
+    def _park(self, record: Record, error: str | None = None) -> None:
+        try:
+            self._outbox.park(outbox_key(record), record, error=error)
+        except Exception as exc:  # noqa: BLE001 — a store error must not raise into a run
+            self._log(f"notify: could not park a push: {type(exc).__name__}")
 
 
 class _Unauthorized(Exception):

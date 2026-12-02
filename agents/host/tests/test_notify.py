@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 
 import httpx
 
@@ -28,6 +29,9 @@ class _Cloud:
         self.fail_insert = False
         self.duplicate_insert = False
         self._refreshed = False
+        # The stored row a duplicate insert finds (``id``, ``pushed_at``).
+        self.existing_rows: list[dict] = []
+        self.function_answer = httpx.Response(200, json={"sent": 1, "failed": 0})
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -35,6 +39,8 @@ class _Cloud:
         if path.endswith("/auth/v1/token"):
             self._refreshed = True
             return httpx.Response(200, json={"access_token": "fresh", "refresh_token": "r2", "expires_in": 3600})
+        if path.endswith("/rest/v1/cowork_run_notifications") and request.method == "GET":
+            return httpx.Response(200, json=self.existing_rows)
         if path.endswith("/rest/v1/cowork_run_notifications"):
             if self.fail_insert:
                 return httpx.Response(503, text="down")
@@ -44,7 +50,7 @@ class _Cloud:
                 return httpx.Response(201, json=[])
             return httpx.Response(201, json=[{"id": "n-1"}])
         if path.endswith("/functions/v1/notify-run"):
-            return httpx.Response(200, json={"sent": 1, "failed": 0})
+            return self.function_answer
         return httpx.Response(404)
 
     def bodies(self, suffix: str) -> list[dict]:
@@ -499,3 +505,103 @@ def test_the_desktop_only_path_shows_the_preview_once(tmp_path):
     assert "--icon=/ws/avatars/a.png" in calls[0]
     # No cloud row: the app is attached.
     assert cloud.requests == []
+
+
+# -- delivery guarantees (docs/research/AGENT_UX_2026-12-02.md, F4, F5) -------
+
+
+def test_a_row_that_exists_but_was_never_pushed_is_pushed_now(tmp_path):
+    cloud = _Cloud()
+    cloud.duplicate_insert = True
+    cloud.existing_rows = [{"id": "n-old", "pushed_at": None}]
+    notifier = _notifier(tmp_path, cloud, _session(cloud))
+    notifier.notify_run_finished(_finished_run(tmp_path))
+    assert cloud.bodies("/functions/v1/notify-run") == [{"notification_id": "n-old"}]
+    assert notifier.delivered == 1 and notifier.outbox_size == 0
+
+
+def test_a_push_no_device_got_stays_parked(tmp_path):
+    cloud = _Cloud()
+    cloud.function_answer = httpx.Response(502, json={"sent": 0, "failed": 1, "retryable": True})
+    notifier = _notifier(tmp_path, cloud, _session(cloud))
+    notifier.notify_run_finished(_finished_run(tmp_path))
+    assert notifier.delivered == 0 and notifier.outbox_size == 1
+    cloud.function_answer = httpx.Response(200, json={"sent": 0, "failed": 0, "no_devices": True})
+    notifier.flush_outbox()
+    assert notifier.outbox_size == 1
+    cloud.duplicate_insert = True
+    cloud.existing_rows = [{"id": "n-1", "pushed_at": None}]
+    cloud.function_answer = httpx.Response(200, json={"sent": 1, "failed": 0})
+    notifier.flush_outbox()
+    assert notifier.delivered == 1 and notifier.outbox_size == 0
+
+
+def test_a_parked_push_survives_a_restart_and_is_sent_without_the_app(tmp_path):
+    cloud = _Cloud()
+    cloud.fail_insert = True
+    path = str(tmp_path / "push-outbox.db")
+    first = SupabaseNotifier(
+        session_provider=lambda: _session(cloud),
+        user_id_provider=lambda: "user-1",
+        agent_provider=lambda: ("agent-1", "Ada"),
+        db_path=str(tmp_path / "state.db"),
+        http_client=httpx.Client(transport=httpx.MockTransport(cloud.handler)),
+        background=False, ntfy_topic="", webhook_url="", outbox_path=path,
+    )
+    first.notify_run_finished(_finished_run(tmp_path))
+    assert first.outbox_size == 1
+    first.close()
+    cloud.fail_insert = False
+    second = SupabaseNotifier(
+        session_provider=lambda: _session(cloud),
+        user_id_provider=lambda: "user-1",
+        agent_provider=lambda: ("agent-1", "Ada"),
+        db_path=str(tmp_path / "state.db"),
+        http_client=httpx.Client(transport=httpx.MockTransport(cloud.handler)),
+        background=False, ntfy_topic="", webhook_url="", outbox_path=path,
+        retry_interval=0.05,
+    )
+    assert second.outbox_size == 1
+    # Not due yet (backoff); a forced pass is what a re-provision does, the
+    # retry thread does the same once the backoff passed.
+    assert second.retry_due() == 0
+    second.outbox._conn.execute("UPDATE outbox SET next_at=0")
+    second.start()
+    deadline = time.time() + 2.0
+    while second.outbox_size and time.time() < deadline:
+        time.sleep(0.02)
+    second.close()
+    assert second.outbox_size == 0 and second.delivered == 1
+
+
+def test_an_approval_row_is_one_per_approval_not_per_run(tmp_path):
+    cloud = _Cloud()
+    notifier = _notifier(tmp_path, cloud, _session(cloud))
+    notifier.notify_approval_pending({"approval_id": "a1", "request_id": "stream-1"})
+    notifier.notify_approval_pending({"approval_id": "a2", "request_id": "stream-1"})
+    ids = [b["run_id"] for b in cloud.bodies("/rest/v1/cowork_run_notifications")]
+    assert ids == ["approval:a1", "approval:a2"]
+
+
+def test_an_expired_approval_and_a_key_request_never_name_the_key_in_the_row(tmp_path):
+    cloud = _Cloud()
+    notifier = _notifier(tmp_path, cloud, _session(cloud))
+    notifier.notify_approval_expired({"approval_id": "a1", "session_key": "thread-1"})
+    notifier.notify_secret_request({"request_id": "s1", "names": ["OPENAI_API_KEY"]})
+    rows = cloud.bodies("/rest/v1/cowork_run_notifications")
+    assert [r["run_id"] for r in rows] == ["approval-expired:a1", "secret:s1"]
+    assert all("OPENAI_API_KEY" not in json.dumps(r) for r in rows)
+
+
+def test_a_task_the_restart_stopped_is_pushed_once(tmp_path):
+    cloud = _Cloud()
+    notifier = _notifier(tmp_path, cloud, _session(cloud))
+    store = StateStore(str(tmp_path / "state.db"))
+    sid = store.route("thread-1")
+    store.begin_run("cut", sid, "thread-1", "work")
+    store.sweep_orphan_runs()
+    store.close()
+    assert notifier.notify_task_stopped({"run_id": "cut", "session_key": "thread-1"}) is True
+    assert notifier.notify_task_stopped({"run_id": "cut", "session_key": "thread-1"}) is False
+    rows = cloud.bodies("/rest/v1/cowork_run_notifications")
+    assert len(rows) == 1 and rows[0]["kind"] == "failed"

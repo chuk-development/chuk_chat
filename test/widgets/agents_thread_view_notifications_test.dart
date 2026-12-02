@@ -62,6 +62,27 @@ Widget _app(Widget child) => MaterialApp(
       home: Scaffold(body: child),
     );
 
+/// A controller that speaks the visible-ack frame (F1/F2).
+class _SeenAckController extends FakeRelayController
+    implements AgentsSeenAckControl {
+  final List<Map<String, Object?>> seenAcks = <Map<String, Object?>>[];
+
+  @override
+  Future<void> sendSeenAck({
+    String? runId,
+    String? approvalId,
+    String? secretRequestId,
+    required bool visible,
+  }) async {
+    seenAcks.add(<String, Object?>{
+      'run': runId,
+      'approval': approvalId,
+      'secret': secretRequestId,
+      'visible': visible,
+    });
+  }
+}
+
 void main() {
   // The Agents chat core (host-run tools, relay transport), selected for this
   // flag-off test process.
@@ -114,13 +135,16 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  Future<FakeRelayController> pumpPaired(WidgetTester tester) async {
+  Future<FakeRelayController> pumpPaired(
+    WidgetTester tester, {
+    FakeRelayController? use,
+  }) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = FakeRelayController();
+    final controller = use ?? FakeRelayController();
     await tester.pumpWidget(
       _app(
         AgentsThreadView(
@@ -229,5 +253,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(consumedSessions, <String?>['thread-1']);
     expect(backend.cancelled, hasLength(cancelledBefore));
+  });
+
+  testWidgets(
+    'F1: a done the user does not see sends no ack until the thread is seen',
+    (tester) async {
+      final controller = _SeenAckController();
+      await pumpPaired(tester, use: controller);
+      bool onScreen = false;
+      AgentsNotifications.instance.threadOnScreen = (String key) => onScreen;
+      AgentsNotifications.instance.lifecycleOverride =
+          AppLifecycleState.resumed;
+
+      controller.emit(
+        const AgentsRelayDone(reason: 'finished', runId: 'run-9'),
+      );
+      await tester.pump();
+      expect(controller.seenAcks, isEmpty, reason: 'not on screen: no ack');
+      expect(controller.ackedRunIds, isEmpty);
+
+      onScreen = true;
+      await tester.pump(const Duration(seconds: 2));
+      expect(controller.seenAcks, <Map<String, Object?>>[
+        <String, Object?>{
+          'run': 'run-9',
+          'approval': null,
+          'secret': null,
+          'visible': true,
+        },
+      ]);
+      await tester.pump(const Duration(seconds: 20));
+      expect(controller.seenAcks, hasLength(1));
+    },
+  );
+
+  testWidgets('F1: a done that is not seen in time is never acked', (
+    tester,
+  ) async {
+    final controller = _SeenAckController();
+    await pumpPaired(tester, use: controller);
+    AgentsNotifications.instance.threadOnScreen = (String key) => false;
+    controller.emit(const AgentsRelayDone(reason: 'finished', runId: 'run-8'));
+    await tester.pump(const Duration(seconds: 16));
+    AgentsNotifications.instance.threadOnScreen = (String key) => true;
+    await tester.pump(const Duration(seconds: 2));
+    expect(controller.seenAcks, isEmpty);
   });
 }

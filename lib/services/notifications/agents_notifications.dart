@@ -13,13 +13,21 @@
 ///    with `while_away` ([onAnswerReplayed]): then the row is consumed and
 ///    any OS toast for the thread is cleared.
 ///
-/// "Foreground" is `WidgetsBinding.lifecycleState == resumed`. A null state
-/// (no lifecycle event yet, which happens on desktop) counts as foreground —
-/// the window that just started is in front of the user.
+/// "Foreground" is `WidgetsBinding.lifecycleState == resumed`. On desktop
+/// that is not enough (docs/research/AGENT_UX_2026-12-02.md, F1): a window
+/// that runs 24/7 stays "resumed" while nobody sits at the PC. So on desktop
+/// the window must also have had user input (pointer or key) in the last
+/// [desktopIdleLimit], and a null state (no lifecycle event yet) is NOT
+/// foreground. The thread view sends a `run_ack` with `visible: true` only
+/// when [isThreadVisible] holds; the host stops the phone's push only for
+/// such an ack.
 library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:chuk_chat/services/notifications/local_notifications.dart';
@@ -61,7 +69,54 @@ class AgentsNotifications {
   @visibleForTesting
   AppLifecycleState? lifecycleOverride;
 
+  /// Test seam: overrides whether the desktop rules apply.
+  @visibleForTesting
+  bool? desktopOverride;
+
+  /// On desktop, how long after the last pointer or key event the user still
+  /// counts as present.
+  static const Duration desktopIdleLimit = Duration(minutes: 5);
+
+  /// The last pointer or key event the app saw (desktop presence).
+  DateTime? lastUserInput;
+
   bool _initialized = false;
+  bool _inputHooked = false;
+
+  bool get _isDesktop =>
+      desktopOverride ??
+      (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.linux ||
+              defaultTargetPlatform == TargetPlatform.windows ||
+              defaultTargetPlatform == TargetPlatform.macOS));
+
+  /// Starts recording user input for the desktop presence rule. Safe to call
+  /// twice. Called by [initialize].
+  void hookUserInput() {
+    if (_inputHooked || !_isDesktop) return;
+    try {
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+      HardwareKeyboard.instance.addHandler(_onKey);
+      _inputHooked = true;
+    } catch (_) {
+      // No binding yet (a test, or a call before runApp): no presence
+      // signal, so desktop counts as "not seen" and the push goes.
+    }
+  }
+
+  void _onPointer(PointerEvent event) {
+    if (event is PointerDownEvent ||
+        event is PointerMoveEvent ||
+        event is PointerHoverEvent ||
+        event is PointerScrollEvent) {
+      lastUserInput = DateTime.now();
+    }
+  }
+
+  bool _onKey(KeyEvent event) {
+    lastUserInput = DateTime.now();
+    return false;
+  }
 
   /// Initialises the local plugin and starts push registration. Both are
   /// best-effort and independent of each other. Safe to call twice.
@@ -71,6 +126,7 @@ class AgentsNotifications {
   }) async {
     if (_initialized) return;
     _initialized = true;
+    hookUserInput();
     await LocalNotifications.instance.initialize(backend: localBackend);
     await LocalNotifications.instance.checkLaunchNotification();
     if (startPush) await PushService.instance.start();
@@ -79,7 +135,13 @@ class AgentsNotifications {
   bool get _inForeground {
     final AppLifecycleState? state =
         lifecycleOverride ?? WidgetsBinding.instance.lifecycleState;
-    return state == null || state == AppLifecycleState.resumed;
+    if (!_isDesktop) {
+      return state == null || state == AppLifecycleState.resumed;
+    }
+    if (state != AppLifecycleState.resumed) return false;
+    final DateTime? input = lastUserInput;
+    return input != null &&
+        DateTime.now().difference(input) <= desktopIdleLimit;
   }
 
   /// A live `done` reached the thread view for [sessionKey]. Toast only when
@@ -133,6 +195,8 @@ class AgentsNotifications {
   void reset() {
     _initialized = false;
     lifecycleOverride = null;
+    desktopOverride = null;
+    lastUserInput = null;
     threadLabel = (String sessionKey) => 'Chuk Chat';
     threadAgentId = (String sessionKey) => null;
     threadOnScreen = (String sessionKey) => false;

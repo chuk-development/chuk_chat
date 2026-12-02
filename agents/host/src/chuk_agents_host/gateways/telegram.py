@@ -66,6 +66,12 @@ PAIR_FAILURE_WINDOW = 600.0
 FINISHED_MEMORY = 256
 #: The sub-directory of the agent workspace that takes incoming files.
 INBOX_DIR = "telegram"
+#: Extra tries of a send that failed on a 429, a network error or a 5xx, the
+#: wait before each (a 429 waits its ``retry_after`` instead, at most
+#: SEND_RETRY_MAX_WAIT).
+SEND_RETRIES = 2
+SEND_RETRY_DELAYS = (2.0, 4.0)
+SEND_RETRY_MAX_WAIT = 30.0
 
 REFUSAL_TEXT = "This bot is private."
 NOT_READY_TEXT = (
@@ -138,6 +144,10 @@ class TelegramGateway(Gateway):
         self._threads: list[threading.Thread] = []
         self._bot_name: str | None = None
         self._last_error: str | None = None
+
+    def _sleep(self, seconds: float) -> None:
+        """Wait before a send retry; a stop ends the wait."""
+        self._stop.wait(max(0.0, seconds))
 
     # -- lifecycle -------------------------------------------------------------
 
@@ -597,7 +607,9 @@ class TelegramGateway(Gateway):
         text, buttons = self._approval_card(approval_id, payload)
         markup = {"inline_keyboard": [buttons]} if buttons else None
         try:
-            message_id = self._message_id(self._api.send_message(stream.chat_id, text, markup))
+            message_id = self._message_id(
+                self._with_retry(lambda: self._api.send_message(stream.chat_id, text, markup))
+            )
         except TelegramApiError as exc:
             self._note_error(exc)
             return
@@ -719,10 +731,31 @@ class TelegramGateway(Gateway):
 
     def _send(self, chat_id: int, text: str) -> int | None:
         try:
-            return self._message_id(self._api.send_message(chat_id, text))
+            return self._message_id(
+                self._with_retry(lambda: self._api.send_message(chat_id, text))
+            )
         except TelegramApiError as exc:
             self._note_error(exc)
             return None
+
+    def _with_retry(self, call: Callable[[], Any]) -> Any:
+        """Run one Bot API send, with up to :data:`SEND_RETRIES` more tries on
+        a 429 (after its ``retry_after``), a network error or a 5xx
+        (docs/research/AGENT_UX_2026-12-02.md, item 7). A 4xx other than 429
+        is final: the same request fails the same way again."""
+        attempt = 0
+        while True:
+            try:
+                return call()
+            except TelegramApiError as exc:
+                retryable = exc.code in (0, 429) or exc.code >= 500
+                if not retryable or attempt >= SEND_RETRIES:
+                    raise
+                delay = SEND_RETRY_DELAYS[min(attempt, len(SEND_RETRY_DELAYS) - 1)]
+                if exc.code == 429 and exc.retry_after:
+                    delay = min(float(exc.retry_after), SEND_RETRY_MAX_WAIT)
+                attempt += 1
+                self._sleep(delay)
 
     def _edit_or_send(self, chat_id: int, message_id: int | None, text: str) -> None:
         if message_id is not None:

@@ -618,3 +618,24 @@ def test_host_bridge_finds_the_executor_late():
     ]
     assert bridge.secret("TELEGRAM_BOT_TOKEN") == "t"
     assert ("approve", "a", True, "once") in calls
+
+
+# -- send retries (docs/research/AGENT_UX_2026-12-02.md, item 7) -----------------
+
+
+def test_a_429_is_retried_after_its_retry_after(env):
+    waits: list[float] = []
+    env.gw._sleep = waits.append  # type: ignore[method-assign]
+    env.bot.fail["sendMessage"] = {"error_code": 429, "description": "Too Many Requests",
+                                   "parameters": {"retry_after": 3}}
+    assert env.gw._send(OWNER, "the answer") is not None
+    assert waits == [3.0]
+    assert [b["text"] for b in env.bot.sent("sendMessage")] == ["the answer", "the answer"]
+
+
+def test_a_plain_400_is_not_retried(env):
+    waits: list[float] = []
+    env.gw._sleep = waits.append  # type: ignore[method-assign]
+    env.bot.fail["sendMessage"] = {"error_code": 400, "description": "Bad Request: chat not found"}
+    assert env.gw._send(OWNER, "x") is None
+    assert waits == [] and len(env.bot.sent("sendMessage")) == 1

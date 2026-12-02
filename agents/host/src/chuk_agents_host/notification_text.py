@@ -156,6 +156,37 @@ def approval_text(labels: RunLabels, *, action_class: str = "") -> tuple[str, st
     return (f"{labels.who} needs your approval", body)
 
 
+def approval_expired_text(labels: RunLabels) -> tuple[str, str]:
+    """Title and body for an approval nobody answered in time: the agent
+    skipped the step (docs/research/AGENT_UX_2026-12-02.md, F2)."""
+    return (
+        f"{labels.who} skipped a step",
+        "Nobody answered the approval in time, so the step was not done. "
+        "Open the app to do it again.",
+    )
+
+
+def secret_request_text(labels: RunLabels) -> tuple[str, str]:
+    """Title and body for a run that waits for an API key. Never the key
+    names in the readable row: the push is not end-to-end."""
+    return (f"{labels.who} needs an API key", "Open the app to enter it.")
+
+
+def restart_text(labels: RunLabels, *, resumed: bool) -> tuple[str, str]:
+    """Title and body for a task the host restart cut off (F3). ``resumed``:
+    the host started it again; else it stopped for good."""
+    if resumed:
+        return (
+            f"{labels.who} continues your task",
+            "The computer restarted during your task. The agent checks what is "
+            "done and goes on.",
+        )
+    return (
+        f"{labels.who} stopped your task",
+        "The computer restarted during your task. Open the app to start it again.",
+    )
+
+
 #: The body of a takeover push per kind (docs/WIRE_CONTRACT.md, "Browser
 #: takeover"). Generic text only: the push is not end-to-end, so it never
 #: names the site the agent's browser is on.

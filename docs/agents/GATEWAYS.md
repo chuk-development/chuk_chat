@@ -41,8 +41,10 @@ The code is in `agents/host/src/chuk_agents_host/gateways/`.
 
 5. In Telegram, send `/pair <code>` to your bot within 10 minutes.
 
-The host must have a connection to the app one time after each restart.
-Until then the bot answers: "The Agents host is not ready yet."
+A paired cloud host starts its task server by itself after a restart, from
+the stored account token (docs/WIRE_CONTRACT.md, "Host-side record"). Only a
+host with no stored token, or a dead one, needs the app once; until then the
+bot answers: "The Agents host is not ready yet."
 
 Other commands:
 

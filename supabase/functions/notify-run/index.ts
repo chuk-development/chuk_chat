@@ -5,7 +5,17 @@
 //   Authorization: Bearer <the caller's user access token>   (host or app)
 //   apikey: <anon key>
 //   { "notification_id": "<uuid>" }
-//   -> 200 { sent, failed, already_pushed }  | 401 | 404
+//   -> 200 { sent, failed, already_pushed }        at least one device got it
+//   -> 200 { sent: 0, failed: 0, no_devices: true } no device registered yet
+//   -> 502 { sent: 0, failed, retryable: true }     every send failed
+//   | 401 | 404
+//
+// `pushed_at` is set only when at least one device got the push. A caller
+// (the host's durable outbox) retries the other two answers later
+// (docs/research/AGENT_UX_2026-12-02.md, F5). An FCM 429 or 5xx is retried
+// once here. A device token is removed only when FCM says it is gone
+// (UNREGISTERED, or a 404, or an INVALID_ARGUMENT about the token itself),
+// never for a bad message.
 //
 // The caller's JWT is the authorization: this function builds a Supabase client
 // with that token, so RLS scopes every read and write to the caller's own rows.
@@ -157,6 +167,34 @@ export function buildFcmMessage(
   };
 }
 
+/** Whether an FCM error answer says the device token itself is dead. A bad
+ * message (too large, a wrong field) is also INVALID_ARGUMENT; that one must
+ * not cost a good token. */
+export function fcmTokenIsDead(status: number, text: string): boolean {
+  if (status === 404 || text.includes("UNREGISTERED")) return true;
+  if (!text.includes("INVALID_ARGUMENT")) return false;
+  const lower = text.toLowerCase();
+  return lower.includes("registration token") || lower.includes("message.token");
+}
+
+/** Send one FCM message, with one retry on a 429 or a 5xx. */
+async function sendFcm(google: string, body: string): Promise<Response> {
+  const url = `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`;
+  const init = {
+    method: "POST",
+    headers: { Authorization: `Bearer ${google}`, "Content-Type": "application/json" },
+    body,
+  };
+  let resp = await fetch(url, init);
+  if (resp.status === 429 || resp.status >= 500) {
+    await resp.body?.cancel();
+    const wait = Math.min(Number(resp.headers.get("Retry-After") ?? "1") || 1, 5);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    resp = await fetch(url, init);
+  }
+  return resp;
+}
+
 /** POST one push to a UnifiedPush endpoint. Returns the HTTP status. */
 async function sendUnifiedPush(endpoint: string, row: Record<string, unknown>): Promise<number> {
   let url: URL;
@@ -215,8 +253,9 @@ Deno.serve(async (req) => {
     : [];
   const upTargets = (devices ?? []).filter((d) => d.platform === "unifiedpush");
   if (fcmTargets.length === 0 && upTargets.length === 0) {
-    await supabase.from("cowork_run_notifications").update({ pushed_at: new Date().toISOString() }).eq("id", id);
-    return json(200, { sent: 0, failed: 0, already_pushed: false });
+    // Nothing sent: `pushed_at` stays empty, so a later retry (a device that
+    // registers meanwhile) can still deliver it.
+    return json(200, { sent: 0, failed: 0, already_pushed: false, no_devices: true });
   }
 
   let sent = 0, failed = 0;
@@ -240,24 +279,28 @@ Deno.serve(async (req) => {
 
   const google = fcmTargets.length > 0 ? await fcmAccessToken() : "";
   for (const d of fcmTargets) {
-    const resp = await fetch(
-      `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
-      {
-        method: "POST",
-        headers: { Authorization: `Bearer ${google}`, "Content-Type": "application/json" },
-        body: JSON.stringify(buildFcmMessage(d.token, row, d.platform)),
-      },
-    );
+    let resp: Response;
+    try {
+      resp = await sendFcm(google, JSON.stringify(buildFcmMessage(d.token, row, d.platform)));
+    } catch {
+      failed++;
+      continue;
+    }
     if (resp.ok) {
+      await resp.body?.cancel();
       sent++;
       continue;
     }
     failed++;
     const text = await resp.text();
     // A token that no longer exists (reinstall) is removed, so the table heals.
-    if (text.includes("UNREGISTERED") || text.includes("INVALID_ARGUMENT")) {
+    if (fcmTokenIsDead(resp.status, text)) {
       await supabase.from("cowork_device_tokens").delete().eq("device_id", d.device_id);
     }
+  }
+  if (sent === 0) {
+    // No device got it: leave `pushed_at` empty so the host retries.
+    return json(502, { sent, failed, already_pushed: false, retryable: true });
   }
   await supabase.from("cowork_run_notifications").update({ pushed_at: new Date().toISOString() }).eq("id", id);
   return json(200, { sent, failed, already_pushed: false });

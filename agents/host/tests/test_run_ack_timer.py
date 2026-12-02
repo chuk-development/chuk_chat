@@ -67,7 +67,7 @@ def test_a_run_ack_inside_the_window_disarms_the_timer(tmp_path, monkeypatch):
     host, notifier = _host(tmp_path, monkeypatch)
     host._on_run_finished(_summary())
     assert "run-1" in host._ack_pending
-    host._on_run_ack({"run_id": "run-1"})
+    host._on_run_ack({"run_id": "run-1", "visible": True, "device_id": "phone"})
     assert host._ack_pending == {}
     assert not notifier.fired.wait(0.4)
     assert notifier.summaries == []

@@ -195,3 +195,23 @@ Code in `lib/services/notifications/` unless named otherwise.
   SharedPreferences), so a launch with nothing new sends nothing. The
   host's `agent_avatar` answer is not read yet: a rejected PNG is not sent
   again until the picture changes.
+
+## Delivery guarantees (docs/research/AGENT_UX_2026-12-02.md)
+
+- **Who stops a push.** Only a `run_ack` with `visible: true` (the app is
+  in front, on desktop also focused with input in the last 5 min, and the
+  thread is on screen). A desktop window that is merely open does not stop
+  the phone's push. Runs, approvals and key requests use the same 15 s
+  rule; with no app attached the push goes at once.
+- **Approval expired.** Nobody answered in time: one more push, "skipped a
+  step".
+- **Durable outbox.** A push that did not reach a device is kept in
+  `push-outbox.db` and retried with backoff (30 s, 2 min, 10 min, 30 min,
+  1 h; dropped after 48 h), also after a host restart and with no app. A
+  row that exists with an empty `pushed_at` is pushed again, not skipped.
+- **notify-run.** Sets `pushed_at` only when at least one device got it.
+  No device: `200 {no_devices: true}`. Every send failed: `502` (the host
+  retries). An FCM 429 or 5xx is retried once. A token is removed only on
+  `UNREGISTERED`, a 404, or an `INVALID_ARGUMENT` about the token itself.
+- **Restart.** A cut-off task is resumed (under 1 h) or pushed as
+  "stopped".

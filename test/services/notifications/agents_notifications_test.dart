@@ -41,6 +41,8 @@ void main() {
       startPush: false,
     );
     AgentsNotifications.instance.threadLabel = (String key) => 'Agent $key';
+    // The phone rules unless a test says otherwise (the test host is Linux).
+    AgentsNotifications.instance.desktopOverride = false;
   });
 
   tearDown(() {
@@ -178,5 +180,49 @@ void main() {
     RunNotifications.instance.configure(userId: () => null);
     await AgentsNotifications.instance.onAnswerReplayed('t5');
     expect(consumed, isEmpty);
+  });
+
+  group('desktop presence (F1)', () {
+    test('an unfocused desktop window is not foreground', () {
+      final n = AgentsNotifications.instance;
+      n.desktopOverride = true;
+      n.lifecycleOverride = AppLifecycleState.inactive;
+      n.threadOnScreen = (String key) => key == 't1';
+      n.lastUserInput = DateTime.now();
+      expect(n.isThreadVisible('t1'), isFalse);
+    });
+
+    test('a resumed desktop window counts only with recent input', () {
+      final n = AgentsNotifications.instance;
+      n.desktopOverride = true;
+      n.lifecycleOverride = AppLifecycleState.resumed;
+      n.threadOnScreen = (String key) => key == 't1';
+      n.lastUserInput = null;
+      expect(n.isThreadVisible('t1'), isFalse);
+      n.lastUserInput = DateTime.now().subtract(
+        AgentsNotifications.desktopIdleLimit + const Duration(seconds: 1),
+      );
+      expect(n.isThreadVisible('t1'), isFalse);
+      n.lastUserInput = DateTime.now();
+      expect(n.isThreadVisible('t1'), isTrue);
+      expect(n.isThreadVisible('t2'), isFalse);
+    });
+
+    test('an idle desktop window toasts a live done', () async {
+      final n = AgentsNotifications.instance;
+      n.desktopOverride = true;
+      n.lifecycleOverride = AppLifecycleState.resumed;
+      n.lastUserInput = null;
+      await n.onLiveDone('t1', runId: 'run-1');
+      expect(backend.shown, hasLength(1));
+    });
+
+    test('a phone keeps the old rule: resumed is foreground', () {
+      final n = AgentsNotifications.instance;
+      n.desktopOverride = false;
+      n.lifecycleOverride = AppLifecycleState.resumed;
+      n.threadOnScreen = (String key) => true;
+      expect(n.isThreadVisible('t1'), isTrue);
+    });
   });
 }
