@@ -31,6 +31,7 @@ import 'package:chuk_chat/services/agents/agents_relay_client.dart';
 import 'package:chuk_chat/services/agents/agents_relay_factory.dart';
 import 'package:chuk_chat/services/agents/agents_relay_link.dart';
 import 'package:chuk_chat/services/agents/agents_task_outbox.dart';
+import 'package:chuk_chat/services/computer/computer_tool_results.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
 
 class AgentsBackgroundLink {
@@ -104,9 +105,17 @@ class AgentsBackgroundLink {
     _instance = null;
   }
 
-  /// Whether anything waits for the host: a due outbox entry, or a task the
-  /// host never acknowledged.
+  /// A normal chat's computer tool call waits for the link
+  /// (docs/agents/BOX_FOR_CHATS.md): look now instead of at the next tick.
+  static void wake() {
+    final AgentsBackgroundLink? self = _instance;
+    if (self != null) unawaited(self.check());
+  }
+
+  /// Whether anything waits for the host: a due outbox entry, a task the
+  /// host never acknowledged, or a chat tool call in flight.
   static Future<bool> hasQueuedWork() async {
+    if (ComputerToolResults.pendingCalls > 0) return true;
     try {
       if (await AgentsTaskOutbox.anyDue()) return true;
       for (final String key in await AgentsPendingTasks.sessionKeys()) {

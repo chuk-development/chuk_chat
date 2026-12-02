@@ -137,6 +137,7 @@ from .secrets_key import mail_key_at_rest_key, mcp_grants_at_rest_key, secrets_a
 from .seed_skills import seed_skills_dir, seed_workspace_skills
 from .desktop_notify import DesktopNotifier
 from .avatars import AVATAR_CAPABILITY, AVATAR_SET_FRAME, AvatarStore
+from .chat_tools import CHAT_TOOL_FRAME, ChatWorkspaces
 from chuk_agents_runtime.automations import owner_session_key
 
 from .automations import AutomationManager
@@ -150,6 +151,36 @@ from .serve import TaskServer
 # Bead cowork-sq3: how long a run that ended with an app attached may go
 # without the app's ``run_ack`` before it is announced as finished while away.
 RUN_ACK_TIMEOUT_SECONDS = float(os.environ.get("AGENTS_RUN_ACK_TIMEOUT_SECONDS", "15") or 15)
+
+#: The kinds of "push unless the user sees it" clocks (F1, F2, F9 of
+#: docs/research/AGENT_UX_2026-12-02.md). ``run``: a finished run waits for a
+#: visible ``run_ack``; ``approval`` and ``secret``: a card waits for the
+#: visible ack of the app that shows it.
+WAIT_RUN = "run"
+WAIT_APPROVAL = "approval"
+WAIT_SECRET = "secret"
+
+#: A task a host restart cut off is started again only when it began less
+#: than this long ago (F3). Older, or when it cannot start in that time: it is
+#: reported as stopped, with a push.
+RESUME_WINDOW_SECONDS = float(os.environ.get("AGENTS_RESUME_WINDOW_SECONDS", "3600") or 3600)
+
+#: How often the host tries to start the pending resume runs and, on a cloud
+#: host, to build its task server without the app (F6).
+RESUME_POLL_SECONDS = 5.0
+BOOT_PROVISION_RETRY_SECONDS = 30.0
+
+#: The run origin of such a restart. It is a user run for the notifications
+#: (``run_ack`` clock), and it is never resumed again (no loop).
+ORIGIN_RESUME = "resume"
+
+#: The note the resume run gets. The tool calls of the cut-off run already
+#: carry an "unknown outcome" result, so the agent checks before it repeats.
+RESUME_PROMPT = (
+    "[The computer restarted while you worked on the task above. Check what is "
+    "already done, then finish the task. Do not repeat a step that already "
+    "worked.]"
+)
 
 #: For help texts only. The real default is resolved by
 #: :func:`chuk_agents_config.resolve_state_home`: ``$AGENTS_HOME``, else
@@ -347,6 +378,11 @@ class LocalHost:
         # Each agent's face, sent by the app (``agent_avatar_set``): the icon
         # of the desktop toast (docs/agents/NOTIFICATIONS.md).
         self._avatars = AvatarStore(Path(self._workspace) / "avatars")
+        # Chat tools (docs/agents/BOX_FOR_CHATS.md): a normal chat runs
+        # commands in a fenced folder of its own. Idle folders go after 30 days.
+        self._chat_tools = ChatWorkspaces()
+        self._chat_tools.warm_up()
+        self._chat_tools.start_sweeper()
 
         # Group rooms (§16.1). The stores are SQLite files (opened per party
         # thread, like the roster); the binding is pure-Python and thread-safe,
@@ -791,6 +827,7 @@ class LocalHost:
     def start(self) -> None:
         """Start the relay and the host party. Non-blocking."""
         self._reap_orphan_containers()
+        self._background_stop = threading.Event()
         self._sweep_orphan_runs()
         # The user's own browser (docs/WIRE_CONTRACT.md, "The user's own
         # browser"): listen for the add-on from the start, on local unix
@@ -825,7 +862,15 @@ class LocalHost:
             trusts_provider=self._stored_trusts,
             agent_id_for=self._app_agent_id,
             avatar_for=self._avatars.icon_for,
+            # Parked pushes and ack clocks survive a restart (F4, F9).
+            outbox_path=str(self._workspace / "push-outbox.db"),
         )
+        # Retries parked pushes with backoff, also with no app (F4).
+        self._notifier.start()
+        # Clocks a stopped host left armed fire now or later (F9).
+        self._restore_waits()
+        # Tasks the restart cut off: resumed or reported (F3).
+        self._start_resume_worker()
         # Automations (docs/WIRE_CONTRACT.md, "Automations"): the clock, the
         # watcher supervisor and the self-wake watchdog. Started before the
         # party: a persisted watcher must run again whether or not an app
@@ -979,6 +1024,9 @@ class LocalHost:
             on_auth_rejected=self._refresh_rejected_token,
         )
         self._party.start()
+        # A cloud host serves automations, gateways and resumes after a
+        # restart without waiting for the app (F6).
+        self._start_boot_provision()
 
     def _build_transport(self):
         """Open the pipe this host runs on and return it with its controller-token
@@ -1084,6 +1132,9 @@ class LocalHost:
             party.on_controller_left(token)
 
     def stop(self) -> None:
+        stop_event = getattr(self, "_background_stop", None)
+        if stop_event is not None:
+            stop_event.set()
         keeper = getattr(self, "_grant_keeper", None)
         if keeper is not None:
             keeper.stop()
@@ -1117,7 +1168,16 @@ class LocalHost:
             self._party.stop()
             self._party = None
         self._relay.stop()
+        # The in-memory timers only: their rows stay, and the next start
+        # fires what is due (F9).
         self._cancel_ack_timers()
+        notifier = getattr(self, "_notifier", None)
+        close = getattr(notifier, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:  # noqa: BLE001
+                pass
         if self._containers is not None:
             # Releases the handles. The agent's own container is deliberately left
             # in place: it is the box the agent installed into, and the next start
@@ -1135,6 +1195,11 @@ class LocalHost:
         try:
             store = StateStore(self._db_path)
             try:
+                # Read first: the sweep closes them (F3 resumes or reports).
+                try:
+                    cut_off = store.open_runs()
+                except Exception:  # noqa: BLE001 — an old store: sweep only
+                    cut_off = []
                 swept = store.sweep_orphan_runs()
             finally:
                 store.close()
@@ -1143,6 +1208,183 @@ class LocalHost:
             return
         if swept:
             self._log(f"closed {swept} run(s) left running by a previous host process")
+        self._queue_resumes(cut_off)
+
+    # -- tasks a restart cut off (F3) ---------------------------------------
+
+    def _queue_resumes(self, runs: list[dict]) -> None:
+        """Pick what to do with each run a restart cut off. One resume per
+        thread, only for a run the user or an automation started less than
+        :data:`RESUME_WINDOW_SECONDS` ago, never for a resume run itself. The
+        rest is reported as stopped. The list is kept in a file, so a second
+        restart before the resume ran does not lose it."""
+        path = self._workspace / "pending-resumes.json"
+        pending = self._load_pending_resumes()
+        now = time.time()
+        known = {entry.get("run_id") for entry in pending}
+        for row in runs:
+            run_id = str(row.get("run_id") or "")
+            origin = str(row.get("origin") or "")
+            session_key = str(row.get("session_key") or "")
+            if not run_id or not session_key or run_id in known:
+                continue
+            if origin not in ("app", "automation", ""):
+                # A goal round, a job wake or a mail run owns its own retry;
+                # a resume run is never resumed again.
+                continue
+            entry = {
+                "run_id": run_id,
+                "session_key": session_key,
+                "origin": origin or "app",
+                "started_at": float(row.get("started_at") or now),
+                "automation_id": row.get("automation_id"),
+            }
+            pending.append(entry)
+            known.add(run_id)
+        self._pending_resumes = pending
+        self._save_pending_resumes(path)
+
+    def _load_pending_resumes(self) -> list[dict]:
+        path = self._workspace / "pending-resumes.json"
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            return []
+        return [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
+
+    def _save_pending_resumes(self, path: Path | None = None) -> None:
+        path = path or self._workspace / "pending-resumes.json"
+        pending = getattr(self, "_pending_resumes", [])
+        try:
+            if pending:
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(pending))
+                os.replace(tmp, path)
+            elif path.exists():
+                path.unlink()
+        except OSError as exc:
+            self._log(f"could not store the pending resumes: {type(exc).__name__}")
+
+    def _start_resume_worker(self) -> None:
+        if not getattr(self, "_pending_resumes", None):
+            return
+        stop = getattr(self, "_background_stop", None) or threading.Event()
+
+        def loop() -> None:
+            while getattr(self, "_pending_resumes", None) and not stop.is_set():
+                try:
+                    self._process_resumes()
+                except Exception as exc:  # noqa: BLE001 — never takes the host down
+                    self._log(f"resume pass failed: {type(exc).__name__}")
+                stop.wait(RESUME_POLL_SECONDS)
+
+        threading.Thread(target=loop, name="agents-resume", daemon=True).start()
+
+    def _process_resumes(self) -> None:
+        """Start each pending resume once the executor is there; report the
+        ones that ran out of time. Thread-safe enough: one worker thread."""
+        pending = list(getattr(self, "_pending_resumes", []))
+        if not pending:
+            return
+        now = time.time()
+        executor = self._mail_executor()
+        left: list[dict] = []
+        resumed_threads: set[str] = set()
+        for entry in pending:
+            session_key = str(entry.get("session_key") or "")
+            too_old = now - float(entry.get("started_at") or 0) > RESUME_WINDOW_SECONDS
+            if session_key in resumed_threads:
+                continue  # one resume per thread covers every cut-off run of it
+            if too_old:
+                self._report_stopped(entry)
+                continue
+            if executor is None:
+                left.append(entry)
+                continue
+            try:
+                run_id = executor.submit_task(
+                    session_key,
+                    RESUME_PROMPT,
+                    {"origin": ORIGIN_RESUME, "resumes": entry.get("run_id")},
+                )
+            except Exception as exc:  # noqa: BLE001 — report instead of losing it
+                self._log(f"could not resume run {entry.get('run_id')}: {type(exc).__name__}")
+                self._report_stopped(entry)
+                continue
+            resumed_threads.add(session_key)
+            self._log(f"resumed run {entry.get('run_id')} as {run_id} after a restart")
+        self._pending_resumes = left
+        self._save_pending_resumes()
+
+    def _report_stopped(self, entry: dict) -> None:
+        notifier = getattr(self, "_notifier", None)
+        notify = getattr(notifier, "notify_task_stopped", None)
+        if not callable(notify):
+            return
+        try:
+            notify(
+                {
+                    "run_id": entry.get("run_id"),
+                    "session_key": entry.get("session_key"),
+                    "automation_id": entry.get("automation_id"),
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._log(f"could not report a stopped task: {type(exc).__name__}")
+
+    # -- the task server without the app (F6) --------------------------------
+
+    def _start_boot_provision(self) -> None:
+        """A paired cloud host builds its task server from the stored account
+        token, so automations, gateways, mail and resumes work after a restart
+        before any app connects. A failure (no network, a dead token) is
+        retried; the app's own provision still works as before."""
+        if self._transport_kind != TRANSPORT_CLOUD or self._trust is None:
+            return
+        if os.environ.get("AGENTS_BOOT_PROVISION", "1") == "0":
+            return
+        party = self._party
+        provision = getattr(party, "provision_at_boot", None)
+        if not callable(provision):
+            return
+        stop = getattr(self, "_background_stop", None) or threading.Event()
+
+        def loop() -> None:
+            while not stop.is_set():
+                current = self._party
+                if current is None or current.task_server is not None:
+                    return
+                token = self._boot_token()
+                if token is not None:
+                    try:
+                        if current.provision_at_boot(token):
+                            self._log("task server started from the stored account (no app needed)")
+                            return
+                    except Exception as exc:  # noqa: BLE001 — retried
+                        self._log(f"could not start the task server without the app: {type(exc).__name__}")
+                stop.wait(BOOT_PROVISION_RETRY_SECONDS)
+
+        threading.Thread(target=loop, name="agents-boot-provision", daemon=True).start()
+
+    def _boot_token(self) -> dict | None:
+        """The stored account token with the live (refreshed) session pair, or
+        ``None`` when there is none or it is dead."""
+        if self._credential_dead:
+            return None
+        token = self._account.token()
+        if not isinstance(token, dict) or not token.get("access_token"):
+            return None
+        access = self._relay_access_token()
+        if not access:
+            return None
+        session = self._session
+        merged = {**token, "type": "account_authentication", "access_token": access}
+        if session is not None:
+            if session.refresh_token:
+                merged["refresh_token"] = session.refresh_token
+            if session.expires_at is not None:
+                merged["expires_at"] = session.expires_at
+        return merged
 
     def _reap_orphan_containers(self) -> None:
         """Remove containers a killed previous run left behind (§6 orphan reaper).
@@ -2235,42 +2477,115 @@ class LocalHost:
         run_id = str(summary.get("run_id") or "") if isinstance(summary, dict) else ""
         if not run_id:
             return
-        timer = threading.Timer(
-            RUN_ACK_TIMEOUT_SECONDS, self._on_ack_timeout, args=(run_id, summary)
-        )
+        self._arm_wait(run_id, WAIT_RUN, summary, RUN_ACK_TIMEOUT_SECONDS)
+
+    def _wait_store(self):
+        """The durable clock store (the notifier's outbox), or ``None``."""
+        store = getattr(getattr(self, "_notifier", None), "outbox", None)
+        return store if hasattr(store, "arm") else None
+
+    def _arm_wait(self, key: str, kind: str, data: dict, delay: float, *, persist: bool = True) -> None:
+        """Push ``data`` after ``delay`` seconds unless a visible ack comes.
+        The clock is also a row (F9): a host stop does not lose it."""
+        timer = threading.Timer(max(0.0, delay), self._on_wait_due, args=(key, kind, data))
         timer.daemon = True
         with self._ack_lock:
-            old = self._ack_pending.pop(run_id, None)
-            self._ack_pending[run_id] = timer
+            old = self._ack_pending.pop(key, None)
+            self._ack_pending[key] = timer
         if old is not None:
             old.cancel()
+        store = self._wait_store()
+        if persist and store is not None:
+            try:
+                store.arm(key, kind, data, time.time() + delay)
+            except Exception as exc:  # noqa: BLE001 — the in-memory clock still runs
+                self._log(f"could not store an ack clock: {type(exc).__name__}")
         timer.start()
 
-    def _on_run_ack(self, payload: dict) -> None:
-        """The app rendered the live ``done``: the run is seen, no announcement."""
-        run_id = str(payload.get("run_id") or "") if isinstance(payload, dict) else ""
-        if not run_id:
-            return
+    def _disarm_wait(self, key: str) -> bool:
         with self._ack_lock:
-            timer = self._ack_pending.pop(run_id, None)
+            timer = self._ack_pending.pop(key, None)
         if timer is not None:
             timer.cancel()
+        store = self._wait_store()
+        if store is not None:
+            try:
+                store.disarm(key)
+            except Exception:  # noqa: BLE001
+                pass
+        return timer is not None
+
+    def _restore_waits(self) -> None:
+        """Clocks a stopped host left armed (F9). A run clock fires now when
+        it is due, else it is armed for the rest of its time. An approval or
+        key clock is dropped: its run died with the host, and F3 reports it."""
+        store = self._wait_store()
+        if store is None:
+            return
+        try:
+            waits = store.waits()
+        except Exception:  # noqa: BLE001
+            return
+        now = time.time()
+        for key, kind, data, due_at in waits:
+            if kind != WAIT_RUN:
+                store.disarm(key)
+                continue
+            self._arm_wait(key, kind, data, max(0.0, due_at - now), persist=False)
+
+    def _on_run_ack(self, payload: dict) -> None:
+        """An app acked a ``done`` or a card. Only an ack that says the user
+        SEES it (``visible: true``: the app is in the foreground and that
+        thread is on screen) stops the push (F1). An app that only rendered it
+        (a desktop window in the background, a phone with the screen off)
+        does not, so the phone still rings."""
+        if not isinstance(payload, dict):
+            return
+        if payload.get("visible") is not True:
+            return
+        run_id = str(payload.get("run_id") or "")
+        if run_id:
+            self._disarm_wait(run_id)
+        approval_id = str(payload.get("approval_id") or "")
+        if approval_id:
+            self._disarm_wait(f"{WAIT_APPROVAL}:{approval_id}")
+        secret_id = str(payload.get("secret_request_id") or "")
+        if secret_id:
+            self._disarm_wait(f"{WAIT_SECRET}:{secret_id}")
 
     def _on_ack_timeout(self, run_id: str, summary: dict) -> None:
-        """No ``run_ack`` within the window: the app was attached but did not
-        show the answer (backgrounded, a socket half-open, a lost frame). Treat
-        the run as finished while away: the same desktop toast + cloud push a
-        detached run gets, once per run (``notified_at``). ``seen_at`` stays
-        unset, so the next replay says ``while_away`` too."""
+        """Kept for callers of the old name: a run clock that ran out."""
+        self._on_wait_due(run_id, WAIT_RUN, summary)
+
+    def _on_wait_due(self, key: str, kind: str, data: dict) -> None:
+        """No visible ack within the window: the app was attached but nobody
+        looked (backgrounded, a desktop window nobody uses, a socket
+        half-open, a lost frame). Push like a detached event. A run is pushed
+        once (``notified_at``); ``seen_at`` stays unset, so the next replay
+        says ``while_away`` too."""
         with self._ack_lock:
-            if self._ack_pending.pop(run_id, None) is None:
+            if self._ack_pending.pop(key, None) is None:
                 return  # acked or cancelled in the meantime
+        store = self._wait_store()
+        if store is not None:
+            try:
+                store.disarm(key)
+            except Exception:  # noqa: BLE001
+                pass
         notifier = getattr(self, "_notifier", None)
         if notifier is None:
             return
         try:
-            self._log(f"run {run_id}: no run_ack within {RUN_ACK_TIMEOUT_SECONDS:.0f}s, notifying")
-            notifier.notify_run_finished(summary)
+            if kind == WAIT_APPROVAL:
+                self._log(f"approval {key}: not seen within {RUN_ACK_TIMEOUT_SECONDS:.0f}s, notifying")
+                notifier.notify_approval_pending(data)
+            elif kind == WAIT_SECRET:
+                notify = getattr(notifier, "notify_secret_request", None)
+                if callable(notify):
+                    notify(data)
+            else:
+                self._log(f"run {key}: no run_ack within {RUN_ACK_TIMEOUT_SECONDS:.0f}s, notifying")
+                notifier.notify_run_finished(data)
         except Exception:  # noqa: BLE001 — a notifier must never take the host down
             pass
 
@@ -2438,6 +2753,9 @@ class LocalHost:
         """The app's ``agent_create`` / ``agent_rename`` / ``agent_list``: keep
         the name, answer with the current list. The ``agent_permissions_*``
         frames ride the same hook and are answered with one dict."""
+        if isinstance(payload, dict) and payload.get("type") == CHAT_TOOL_FRAME:
+            # A normal chat's command on this computer: one chat_tool_result.
+            return self._chat_tools.handle(payload)
         if isinstance(payload, dict) and payload.get("type") in AGENT_PERMISSION_FRAMES:
             return self._on_permissions_frame(payload)
         if isinstance(payload, dict) and payload.get("type") == USER_BROWSER_RESUME_FRAME:
@@ -2467,6 +2785,9 @@ class LocalHost:
                 AVATAR_CAPABILITY,
                 # ``host_peer_*`` and group members with ``host_id`` (CHAT-177).
                 HOST_PEERS_CAPABILITY,
+                # ``chat_tool`` (docs/WIRE_CONTRACT.md, "Chat tools"), plus
+                # whether bwrap fences it and which document tools exist.
+                *self._chat_tools.capabilities(),
             ],
         })
         names = handle_agent_frame(self._coworker_names, payload, log=self._log)
@@ -2788,18 +3109,32 @@ class LocalHost:
             calls.handle_frame(payload)
 
     def _on_secret_request_pending(self, info: dict) -> None:
-        """A run is blocked on ``request_secrets`` and no app is attached to
-        show the dialog: nudge the user on the desktop. Names only, never a
-        value (there is none yet)."""
-        if self._controller_attached():
+        """A run is blocked on ``request_secrets``. The same rule as an
+        approval (F2): with an app attached, push unless the app acks within
+        the window that the dialog is on screen; with none, push now. The
+        cloud push reaches a phone also from a cloud box with no desktop.
+        Names only, never a value (there is none yet)."""
+        if not isinstance(info, dict):
             return
-        notifier = getattr(self, "_desktop_notifier", None)
-        if notifier is None:
+        request_id = str(info.get("request_id") or "")
+        if self._controller_attached() and request_id:
+            self._arm_wait(f"{WAIT_SECRET}:{request_id}", WAIT_SECRET, dict(info), RUN_ACK_TIMEOUT_SECONDS)
             return
-        names = info.get("names") if isinstance(info, dict) else None
+        notifier = getattr(self, "_notifier", None)
+        notify = getattr(notifier, "notify_secret_request", None)
+        if callable(notify):
+            try:
+                notify(info)
+            except Exception:  # noqa: BLE001 — a push must never take a run down
+                pass
+            return
+        desktop = getattr(self, "_desktop_notifier", None)
+        if desktop is None:
+            return
+        names = info.get("names")
         listed = ", ".join(str(n) for n in names) if isinstance(names, list) else ""
         try:
-            notifier.notify(
+            desktop.notify(
                 f"{self._agent.name} needs an API key",
                 f"Open the app to enter: {listed}" if listed else "Open the app to enter it",
             )
@@ -2834,11 +3169,34 @@ class LocalHost:
                 self._log(f"connector notice failed: {type(exc).__name__}")
 
     def _on_approval_pending(self, info: dict) -> None:
-        """A run is blocked on a here.now publish approval. With no app attached
-        the user cannot see the card, so nudge them to open the app."""
-        if self._controller_attached():
+        """A run is blocked on an approval (a publish, a per-action approval,
+        a takeover, a plan review, a question). F2: "attached" is only a
+        guess (a locked phone keeps its socket, a desktop window nobody
+        looks at), so with an app attached the push waits
+        :data:`RUN_ACK_TIMEOUT_SECONDS` for the app's visible ack of the card
+        and goes when none comes. With no app it goes now.
+
+        ``expired: true``: nobody answered in time and the step was denied.
+        That is pushed too, once, so the user knows what was skipped."""
+        if not isinstance(info, dict):
             return
+        approval_id = str(info.get("approval_id") or "")
         notifier = getattr(self, "_notifier", None)
+        if info.get("expired") is True:
+            if approval_id:
+                self._disarm_wait(f"{WAIT_APPROVAL}:{approval_id}")
+            notify = getattr(notifier, "notify_approval_expired", None)
+            if callable(notify):
+                try:
+                    notify(info)
+                except Exception:  # noqa: BLE001
+                    pass
+            return
+        if self._controller_attached() and approval_id:
+            self._arm_wait(
+                f"{WAIT_APPROVAL}:{approval_id}", WAIT_APPROVAL, dict(info), RUN_ACK_TIMEOUT_SECONDS
+            )
+            return
         if notifier is not None:
             notifier.notify_approval_pending(info)
 

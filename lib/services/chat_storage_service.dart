@@ -41,6 +41,8 @@ import 'package:chuk_chat/services/chat_storage_mutations.dart';
 import 'package:chuk_chat/services/chat_storage_sidebar.dart';
 import 'package:chuk_chat/services/chat_storage_state.dart';
 import 'package:chuk_chat/services/chat_storage_sync.dart';
+import 'package:chuk_chat/services/computer/computer_availability.dart';
+import 'package:chuk_chat/services/computer/computer_tool_client.dart';
 import 'package:chuk_chat/services/storage/agents_chat_store.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:flutter/foundation.dart';
@@ -217,6 +219,11 @@ class ChatStorageService {
     if (ChatOrigin.isAgentsThread(chatId)) {
       await AgentsChatStore.deleteThread(chatId);
       return;
+    }
+    // The chat's folder on the user's computer goes too (best effort; an
+    // unreached folder is deleted after 30 idle days). BOX_FOR_CHATS.md §2.3.
+    if (ComputerAvailability.instance.target != null) {
+      unawaited(ComputerToolClient.instance.forget(chatId));
     }
     if (ChatOrigin.agentsEnabled && !AgentsChatStore.cloudAvailable) {
       ChatStorageState.markDeleted(chatId);

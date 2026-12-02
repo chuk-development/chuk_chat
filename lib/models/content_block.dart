@@ -25,6 +25,10 @@ class SandboxArtifactPayload {
   /// [origin] of a file the chat itself fetched with the `fetch_files` tool.
   static const String originFetchFiles = 'fetch_files';
 
+  /// [origin] of a file a normal chat got from the user's computer with
+  /// `computer_send_files` (docs/agents/BOX_FOR_CHATS.md).
+  static const String originComputer = 'computer';
+
   /// Storage path returned by [PdfAttachmentService.upload]:
   /// `"{user_id}/{uuid}.enc"`. The bucket-level content type is `image/png`
   /// (the bucket only allows image/*), but the underlying bytes are opaque

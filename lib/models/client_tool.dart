@@ -54,6 +54,7 @@ enum ToolType {
   builtin, // Built-in tools (calculator, time, weather, etc.)
   mcp, // Tools a connected remote MCP server offers
   chukdoo, // Tools of the built-in Chukdoo connector (paired chukdoo account)
+  computer, // Run on the user's cloud box / opted-in PC (BOX_FOR_CHATS.md)
 }
 
 /// Tool categories for grouping and enabling/disabling.

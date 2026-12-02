@@ -25,6 +25,7 @@ import 'package:chuk_chat/services/tool_pairing_validator.dart';
 import 'package:chuk_chat/services/tool_prompt_builder.dart';
 import 'package:chuk_chat/services/chukdoo/chukdoo_connector.dart';
 import 'package:chuk_chat/services/chukdoo/chukdoo_tool_bridge.dart';
+import 'package:chuk_chat/services/computer/computer_tools.dart';
 import 'package:chuk_chat/services/mcp/mcp_availability.dart';
 import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
 import 'package:chuk_chat/services/mcp/mcp_on_demand.dart';
@@ -637,6 +638,9 @@ class ToolCallHandler {
     watchChukdooConnector(_toolExecutor);
     syncChukdooTools(_toolExecutor);
     unawaited(ChukdooConnector.instance.pull(force: true));
+    // The user's cloud computer (or opted-in PC): the `computer_*` tools
+    // follow ComputerAvailability (docs/agents/BOX_FOR_CHATS.md).
+    watchComputerTools(_toolExecutor);
     unawaited(_toolExecutor.loadPreferences());
     unawaited(platform_tools.initPlatformServices());
     // Fire-and-forget: until it lands only built-ins are in the catalog,
@@ -720,6 +724,12 @@ class ToolCallHandler {
     // would fire a spurious [VERIFY] fact-check round against nothing.
     'create_artifact',
     'update_artifact',
+    // The user's own computer: command output and file receipts, not facts
+    // from sources (docs/agents/BOX_FOR_CHATS.md).
+    'computer_run',
+    'computer_write_file',
+    'computer_read_file',
+    'computer_send_files',
   };
 
   static const int _maxDiscoveryContexts = 200;

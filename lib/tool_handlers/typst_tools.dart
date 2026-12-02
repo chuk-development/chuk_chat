@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:chuk_chat/models/artifact.dart';
 import 'package:chuk_chat/services/artifact_storage_service.dart';
+import 'package:chuk_chat/services/computer/computer_tools.dart';
 import 'package:chuk_chat/services/pdf_attachment_service.dart';
 
 /// Result of a Typst compile: the rendered bytes plus optional layout
@@ -77,6 +78,8 @@ Future<String> executeTypstCompile({
   required String? accessToken,
   required String? chatId,
   required Map<String, dynamic> args,
+  Future<ComputerTypstOutcome?> Function(String source, String chatId)?
+  computerCompile,
 }) async {
   if (chatId == null || chatId.isEmpty) {
     return 'Error: No active chat. Start or select a chat first.';
@@ -113,18 +116,50 @@ Future<String> executeTypstCompile({
   // Compile once. We keep the bytes so we can persist the rendered PDF
   // as an encrypted attachment — the client no longer has to re-compile
   // every time the artifact is reopened.
-  TypstCompileResult compile;
+  //
+  // Box or server (docs/agents/BOX_FOR_CHATS.md §3.4): a document that
+  // names chat files or packages, or a chat that already used the computer,
+  // compiles on the user's computer. Null = the server (no computer, a plain
+  // document, the computer offline).
+  TypstCompileResult? onComputer;
   try {
-    compile = await compileTypstToPdf(
-      serverHttpUrl: baseUrl,
-      accessToken: accessToken,
-      source: source,
-      format: 'pdf',
-    );
-  } on _TypstCompileError catch (e) {
-    return _compileErrorGuidance(e.message);
-  } catch (e) {
-    return _compileErrorGuidance(e.toString());
+    final ComputerTypstOutcome? box =
+        await (computerCompile ?? _computerCompile)(source, chatId);
+    final String? boxError = box?.error;
+    if (boxError != null) {
+      return _compileErrorGuidance(boxError);
+    }
+    final Uint8List? bytes = box?.bytes;
+    if (box != null && bytes != null) {
+      final int? pages = box.pages;
+      final double? fill = box.lastPageFillPct;
+      onComputer = TypstCompileResult(
+        bytes: bytes,
+        layout: pages != null && pages > 0 && fill != null
+            ? TypstLayoutSnapshot(pageCount: pages, lastPageFillPct: fill)
+            : null,
+      );
+    }
+  } catch (_) {
+    onComputer = null; // The server below.
+  }
+
+  TypstCompileResult compile;
+  if (onComputer != null) {
+    compile = onComputer;
+  } else {
+    try {
+      compile = await compileTypstToPdf(
+        serverHttpUrl: baseUrl,
+        accessToken: accessToken,
+        source: source,
+        format: 'pdf',
+      );
+    } on _TypstCompileError catch (e) {
+      return _compileErrorGuidance(e.message);
+    } catch (e) {
+      return _compileErrorGuidance(e.toString());
+    }
   }
 
   final pdfBytes = compile.bytes;
@@ -198,6 +233,9 @@ Future<String> executeTypstCompile({
     return 'Error: Could not save Typst artifact: $e';
   }
 }
+
+Future<ComputerTypstOutcome?> _computerCompile(String source, String chatId) =>
+    compileTypstOnComputer(source: source, chatId: chatId);
 
 /// Appended to every successful compile result. The compiled PDF is shown to
 /// the user as a downloadable artifact card the moment this tool returns —

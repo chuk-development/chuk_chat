@@ -17,6 +17,7 @@ import 'package:chuk_chat/services/skills/skill_registry.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/mcp/mcp_availability.dart';
 import 'package:chuk_chat/services/chukdoo/chukdoo_connector.dart';
+import 'package:chuk_chat/services/computer/computer_tools.dart';
 import 'package:chuk_chat/services/mcp/mcp_service.dart';
 import 'package:chuk_chat/services/tool_registry.dart' as registry;
 import 'package:chuk_chat/tool_handlers/calculate_handler.dart' as calculate;
@@ -523,6 +524,10 @@ class ToolExecutor {
   static const Map<String, Duration> _toolTimeouts = <String, Duration>{
     // Three-minute call deadline in file_fetch_tools.dart.
     'fetch_files': Duration(seconds: 200),
+    // A command may run 600 s on the computer (computer_tools.dart adds 30 s
+    // for the relay); the outer limit sits above both.
+    'computer_run': Duration(seconds: 660),
+    'computer_send_files': Duration(seconds: 150),
     // 120 s request timeout in image_tools.dart, plus the download.
     'generate_image': Duration(seconds: 180),
   };
@@ -622,6 +627,29 @@ class ToolExecutor {
     if (tool.type == ToolType.chukdoo) {
       final result = await ChukdooConnector.instance.callTool(toolName, args);
       return ToolExecutionResult(output: result.text, isError: result.isError);
+    }
+
+    if (tool.type == ToolType.computer) {
+      // The user's cloud computer (or opted-in PC), through the relay
+      // (docs/agents/BOX_FOR_CHATS.md). Offline is an error result, never a
+      // throw, so the model goes on without it.
+      final outcome = await ComputerToolRunner.instance.execute(
+        toolName,
+        args,
+        chatId:
+            HeadlessTurnScope.chatId ??
+            currentChatId ??
+            ChatStorageService.selectedChatId ??
+            ChatStorageService.activeMessageChatId,
+      );
+      final file = outcome.file;
+      return ToolExecutionResult(
+        output: outcome.text,
+        isError: outcome.isError,
+        producedBlocks: file == null
+            ? const []
+            : <ContentBlock>[ContentBlock.sandboxArtifact(file)],
+      );
     }
 
     if (tool.type != ToolType.builtin) {

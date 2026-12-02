@@ -31,6 +31,8 @@ import 'package:chuk_chat/widgets/icons/icon_map.dart';
 import 'package:chuk_chat/services/agents/agents_chat_core.dart';
 import 'package:chuk_chat/services/settings/verbose_service.dart';
 import 'package:chuk_chat/services/settings/tool_detail_service.dart';
+import 'package:chuk_chat/platform_config.dart';
+import 'package:chuk_chat/services/settings/computer_in_chats_setting.dart';
 import 'package:chuk_chat/services/settings/workspaces_setting.dart';
 
 class CustomizationPage extends StatefulWidget {
@@ -401,6 +403,40 @@ class _CustomizationPageState extends State<CustomizationPage> {
               ),
             ],
           ),
+
+          // The user's computer in normal chats (docs/agents/BOX_FOR_CHATS.md):
+          // only the Agents build pairs computers.
+          if (kFeatureAgents) ...[
+            ExpressiveSectionHeader(l.computerInChats),
+            ExpressiveGroup(
+              children: [
+                ValueListenableBuilder<ComputerInChatsChoice>(
+                  valueListenable: ComputerInChatsSetting.instance,
+                  builder: (context, choice, _) => ExpressiveSwitchRow(
+                    icon: Icons.cloud_outlined,
+                    title: l.computerInChatsCloud,
+                    subtitle: l.computerInChatsCloudSubtitle,
+                    value: choice.cloud,
+                    onChanged: (bool value) => unawaited(
+                      ComputerInChatsSetting.instance.setCloud(value),
+                    ),
+                  ),
+                ),
+                ValueListenableBuilder<ComputerInChatsChoice>(
+                  valueListenable: ComputerInChatsSetting.instance,
+                  builder: (context, choice, _) => ExpressiveSwitchRow(
+                    icon: Icons.computer_outlined,
+                    title: l.computerInChatsPc,
+                    subtitle: l.computerInChatsPcSubtitle,
+                    value: choice.pc,
+                    onChanged: (bool value) => unawaited(
+                      ComputerInChatsSetting.instance.setPc(value),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
 
           // Typography.
           const ExpressiveSectionHeader('Typography'),
