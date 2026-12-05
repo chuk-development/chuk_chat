@@ -1299,9 +1299,10 @@ jobs:
           gh release download "$TAG" --dir downloads --repo ${{ github.repository }} --pattern '*'
 
           # Create stable-named copies for public repo
-          for f in downloads/chuk_chat-*-android-arm64.apk; do [ -f "$f" ] && cp "$f" release-assets/chuk_chat-android-armv8.apk; done
-          for f in downloads/chuk_chat-*-android-arm32.apk; do [ -f "$f" ] && cp "$f" release-assets/chuk_chat-android-armv7.apk; done
-          for f in downloads/chuk_chat-*-android-x64.apk; do [ -f "$f" ] && cp "$f" release-assets/chuk_chat-android-x64.apk; done
+          # The APKs carry their real ABI name (arm64-v8a, armeabi-v7a, x86_64).
+          for f in downloads/chuk_chat-*-android-arm64-v8a.apk; do [ -f "$f" ] && cp "$f" release-assets/chuk_chat-android-armv8.apk; done
+          for f in downloads/chuk_chat-*-android-armeabi-v7a.apk; do [ -f "$f" ] && cp "$f" release-assets/chuk_chat-android-armv7.apk; done
+          for f in downloads/chuk_chat-*-android-x86_64.apk; do [ -f "$f" ] && cp "$f" release-assets/chuk_chat-android-x64.apk; done
           for f in downloads/chuk_chat-*-linux-amd64.deb; do [ -f "$f" ] && cp "$f" release-assets/chuk_chat-linux-amd64.deb; done
           for f in downloads/chuk_chat-*-linux-x86_64.AppImage; do [ -f "$f" ] && cp "$f" release-assets/chuk_chat-linux-x86_64.AppImage; done
           for f in downloads/chuk_chat-*-linux-x86_64.rpm; do [ -f "$f" ] && cp "$f" release-assets/chuk_chat-linux-x86_64.rpm; done
@@ -1327,7 +1328,16 @@ jobs:
             echo "No assets to upload!"
             exit 1
           fi
-          echo "Found $ASSET_COUNT assets to mirror"
+          echo "Found $ASSET_COUNT stable-named assets"
+
+      # chuk.chat/downloads links to releases/latest/download/<stable name>.
+      # Those names only exist if they are uploaded to the release itself.
+      - name: Upload stable-named assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=${{ needs.version-bump.outputs.tag }}
+          gh release upload "$TAG" release-assets/* --clobber --repo ${{ github.repository }}
 
       # Mirror to chuk_chat_releases removed — CLAUDE.md states the repo is
       # public, single-release. The mirror step's RELEASES_PAT scope no longer
