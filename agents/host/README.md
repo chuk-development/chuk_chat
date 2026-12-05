@@ -127,7 +127,12 @@ agents-host trace --last          # text report in the terminal
 agents-host trace <run> --json    # the same timeline as JSON
 ```
 
-The page and `GET /api/runs`, `GET /api/runs/<id>` read the trace file only.
+The page opens on Chats: pick an agent, then a chat
+(`/chat/<session key>`), and read what the agent thought, wrote, and which
+exact command or code each tool call ran, with its result and time (from the
+state store, so old chats work too). Runs is the per-run waterfall. JSON:
+`/api/agents`, `/api/chats/<key>/transcript`, `/api/runs`, `/api/runs/<id>`.
+Everything is read-only.
 Details: `docs/PYDANTIC_AI_LOOP.md`, section "Tracing".
 
 ## The party protocol (the same on both pipes)

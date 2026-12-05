@@ -111,6 +111,7 @@ class TraceIndex:
         self._trace_runs: dict[str, set[str]] = defaultdict(set)
         self._lib: dict[str, list[dict]] = defaultdict(list)  # trace id -> spans
         self._parent: dict[str, str | None] = {}
+        self._calls: dict[str, dict] = {}  # tool call id -> timing
         self._ino: int | None = None
         self._offset = 0
         self._partial = b""
@@ -182,6 +183,15 @@ class TraceIndex:
             if not run_id:
                 return  # relay frames outside any run
             self._phases[run_id].append(line)
+            phase = line.get("phase")
+            if phase in ("tool_start", "tool_end") and line.get("call_id"):
+                call = self._calls.setdefault(str(line["call_id"]), {"run_id": run_id, "tool": line.get("tool")})
+                if phase == "tool_start":
+                    call["start"] = line.get("wall")
+                else:
+                    call["end"] = line.get("wall")
+                    call["ms"] = line.get("ms")
+                    call["status"] = line.get("status")
             if line.get("_parent"):
                 self._run_spans.setdefault(str(line["_parent"]), run_id)
             if line.get("_trace"):
@@ -310,6 +320,20 @@ class TraceIndex:
             "prompt": prompt,
             "lines": len(lines),
         }
+
+    def tool_timing(self, call_id: str) -> dict | None:
+        """The traced timing of one tool call (``ms``, ``start``, ``end``,
+        ``status``), or ``None`` when the trace never saw it."""
+        self.refresh()
+        with self._lock:
+            call = self._calls.get(str(call_id))
+            return dict(call) if call else None
+
+    def run_lines(self, run_id: str) -> list[dict]:
+        """Every phase line of one run (exact id), in file order."""
+        self.refresh()
+        with self._lock:
+            return list(self._phases.get(run_id) or [])
 
     def resolve(self, prefix: str) -> list[str]:
         """Run ids that start with ``prefix`` (an exact id wins)."""

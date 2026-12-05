@@ -287,13 +287,28 @@ flat traces) for `agents-host trace`. `trace.py` / `trace_report.py` are gone.
 **Reading a trace.** `agents-host trace [<run id prefix>|--last|--list]`
 prints the buckets and the phase timeline; add `--json` for the same data a
 coding agent can parse. `agents-host debug` (default `http://127.0.0.1:8791/`,
-`--port`, `--host`, `--trace-dir`) serves a live page over the same file: the
-runs (running ones update every 2 s) and per run a millisecond waterfall of
-setup, each model call (time to first token, stream, tokens) and each tool
-call, with "where the time went". JSON for agents: `GET /api/runs`,
-`GET /api/runs/<id prefix>`, `GET /api/runs/<id>/report` (the text report).
-It only reads the file and opens one loopback port. Unit template:
+`--port`, `--host`, `--workspace`, `--trace-dir`) serves a live page. It only
+reads (the trace file, and `executor-state.db` / `roster.db` opened with
+`mode=ro` per request) and opens one loopback port. Unit template:
 `agents/host/systemd/agents-debug.service` (not installed by anything).
+
+- **Chats** (main view, `/chat/<session key>`): agents by display name, each
+  with its chats (the main session and each `~side~` session of a side run),
+  newest first. A chat is a transcript from the state store, so it covers
+  runs from before content tracing: user messages (with a steered mark), the
+  agent's thinking and text, every tool call with its exact command or code
+  and its result (stdout, stderr, exit code; long output clipped with "show
+  all"), run dividers with total time and end reason. Times come from the
+  trace (`tool_call_id` = trace `call_id`; a model step = the run's
+  `model_call` that ended just before the row); without a trace entry the
+  tool's own `duration_s` is shown, else no time. A tool call over 10 s is
+  marked slow. A running chat refreshes every 1.5 s.
+- **Runs** (`/run/<id>`): the per-run waterfall and "where the time went".
+- JSON: `GET /api/agents`, `/api/chats/<key>`,
+  `/api/chats/<key>/transcript[?limit=&before=]`, `/api/runs`,
+  `/api/runs/<id>`, `/api/runs/<id>/report`. Every JSON string passes the
+  host's vault scrubber (read from `secrets.enc` with the host key, read-only)
+  and `redact_secret_shapes` before it leaves the server.
 
 **Content.** `AGENTS_TRACE=1` writes structure only (names, sizes,
 durations, tool status and exit code). `AGENTS_TRACE_CONTENT=1` (or

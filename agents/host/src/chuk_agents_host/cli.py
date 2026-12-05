@@ -365,11 +365,13 @@ def _build_parser() -> argparse.ArgumentParser:
     debug_parser = sub.add_parser(
         "debug",
         help="serve a local web page that shows the run trace live",
-        description="A debug web UI over the run trace: every run, and per run "
-        "a millisecond timeline of setup, model calls and tool calls (with "
-        "arguments and results when AGENTS_TRACE_CONTENT=1). JSON at /api/runs "
-        "and /api/runs/<id>. Starts nothing else and opens only this port; it "
-        "does not change how runs execute.",
+        description="A debug web UI. Chats: agents, their chats, and a chat as "
+        "a transcript (thinking, text, each tool call's exact command or code, "
+        "result and time) from the state store, read-only. Runs: the trace's "
+        "millisecond waterfall per run. JSON at /api/agents, "
+        "/api/chats/<key>/transcript, /api/runs and /api/runs/<id>. Starts "
+        "nothing else and opens only this port; it does not change how runs "
+        "execute.",
     )
     debug_parser.add_argument("--port", type=int, default=8791, help="port (default 8791)")
     debug_parser.add_argument(
@@ -1117,6 +1119,7 @@ def cmd_debug(args: argparse.Namespace) -> int:
         host=args.host,
         port=args.port,
         running_window_s=getattr(args, "running_window", None),
+        workspace=args.workspace,
     )
 
 

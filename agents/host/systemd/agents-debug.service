@@ -11,7 +11,7 @@
 # host's environment, plus AGENTS_TRACE_CONTENT=1 for tool arguments, results
 # and model text (scrubbed and clipped).
 [Unit]
-Description=Agents debug UI (run trace viewer, 127.0.0.1:8791)
+Description=Agents debug UI (chats + run trace viewer, 127.0.0.1:8791)
 After=agents-manager.service
 
 [Service]
