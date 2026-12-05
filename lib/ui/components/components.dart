@@ -20,10 +20,13 @@
 /// - [StateSurface], [listItemRadius], [listItemStateLayer]: the one
 ///   interactive list item. Rest, hover, focus, press and selection paint in
 ///   one shape.
+/// - [SidebarFrame]: the desktop sidebar's open and close (fade + content
+///   glide), shared by the Chats and the Agents halves.
 library;
 
 export 'package:chuk_chat/ui/expressive/expressive_screen.dart';
 export 'package:chuk_chat/ui/components/page_header.dart';
+export 'package:chuk_chat/ui/components/sidebar_frame.dart';
 export 'package:chuk_chat/ui/components/state_surface.dart';
 export 'package:chuk_chat/ui/expressive/motion.dart' show ExpressiveIconButton;
 export 'package:chuk_chat/widgets/accent_icon_button.dart';

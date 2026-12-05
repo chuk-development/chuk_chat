@@ -116,6 +116,12 @@ Agents desktop: `AgentRosterView` re-implements all of it (`_header` 602,
 `showAgentsConfirmDialog`). Right pane `DeskPaneHeader` / `PaneResizeHandle`
 vs chuk's `ArtifactPanel` header and divider.
 
+Open and close (2026-12-05): one widget, `SidebarFrame`
+(`lib/ui/components/sidebar_frame.dart`). `RootWrapperDesktop` and the
+Agents roster (`agents_desktop_layout.dart`) both use it: 300 ms,
+easeInOutCubic, the panel fades at full width, the content glides. Do not
+add a second sidebar animation.
+
 ### 5. Settings
 
 `settings_page.dart:136` → `_buildAgentsHub` (566-835): `ExpressiveScreen`

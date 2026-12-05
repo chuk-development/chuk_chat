@@ -30,6 +30,7 @@ import 'package:chuk_chat/services/developer_options_service.dart';
 import 'package:chuk_chat/services/tour_key_registry.dart';
 import 'package:chuk_chat/services/tray_action_bus.dart';
 import 'package:chuk_chat/widgets/top_centre_slot.dart';
+import 'package:chuk_chat/ui/components/sidebar_frame.dart';
 import 'package:chuk_chat/widgets/artifact_panel.dart';
 import 'package:chuk_chat/utils/debug_chat_formatter.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
@@ -78,8 +79,7 @@ class RootWrapperDesktop extends StatefulWidget {
   State<RootWrapperDesktop> createState() => _RootWrapperDesktopState();
 }
 
-class _RootWrapperDesktopState extends State<RootWrapperDesktop>
-    with SingleTickerProviderStateMixin {
+class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   /// What [RootWrapperDesktop.headerCenter] keeps clear on the right: the
   /// copy button (48 wide, 12 from the edge) and a gap.
   static const double _kCopyButtonReserve = 12 + 48 + 8;
@@ -102,26 +102,10 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop>
   static const double _kRailGearTopFromBottom =
       kSbFooterSettingsCentreFromBottom + kSbNavIconTile / 2;
 
+  /// Open or folded. The open and the close themselves (the panel's fade,
+  /// the chat's glide, the gear's flight) are [SidebarFrame]'s, the one
+  /// mechanism the Agents roster uses too.
   bool _isSidebarExpanded = false;
-  bool _hasOpenedSidebar = false;
-
-  /// The panel opening (1) and closing (0). The panel's fade and the
-  /// settings gear's flight between the rail and the account line both read
-  /// this one value, so every frame shows them at the same point.
-  late final AnimationController _sidebarAnim = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 300),
-  )..addStatusListener(_onSidebarAnimStatus);
-  late final Animation<double> _sidebarProgress = CurvedAnimation(
-    parent: _sidebarAnim,
-    curve: Curves.easeInOutCubic,
-  );
-
-  /// The panel stays in place while it fades out, and leaves once the
-  /// closing animation has run.
-  void _onSidebarAnimStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && mounted) setState(() {});
-  }
 
   String? _activeProjectId;
 
@@ -209,7 +193,6 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop>
 
   @override
   void dispose() {
-    _sidebarAnim.dispose();
     WorkspacesSetting.instance.removeListener(_onWorkspacesSettingChanged);
     if (kFeatureSystemTray) {
       TrayActionBus.instance.newChatRequested.removeListener(_onTrayNewChat);
@@ -408,17 +391,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop>
 
   void _toggleSidebar() {
     // Allow opening sidebar even while streaming - streams continue in background
-    setState(() {
-      if (!_isSidebarExpanded) {
-        _hasOpenedSidebar = true;
-      }
-      _isSidebarExpanded = !_isSidebarExpanded;
-    });
-    if (_isSidebarExpanded) {
-      _sidebarAnim.forward();
-    } else {
-      _sidebarAnim.reverse();
-    }
+    setState(() => _isSidebarExpanded = !_isSidebarExpanded);
   }
 
   void _copyDebugChat() {
@@ -528,9 +501,13 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop>
   /// The sidebar's one settings gear. Folded, it stands at the foot of the
   /// rail, on the column of the icons above it. Open, it sits at the right
   /// end of the account line, in the place [SidebarDesktop] keeps free for
-  /// it. In between it flies along the bottom with [_sidebarProgress], the
+  /// it. In between it flies along the bottom with [progress], the
   /// value the panel fades with, so the two always move together.
-  Widget _sidebarSettingsGear(AppLocalizations l, double panelWidth) {
+  Widget _sidebarSettingsGear(
+    AppLocalizations l,
+    double panelWidth,
+    Animation<double> progress,
+  ) {
     const double railCentre = kSbNavIconCentre;
     final double openCentre = panelWidth - kSbFooterSettingsCentreFromRight;
     final Widget gear = _railTile(
@@ -540,10 +517,10 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop>
       onPressed: _openSettingsPage,
     );
     return AnimatedBuilder(
-      animation: _sidebarProgress,
+      animation: progress,
       child: gear,
       builder: (context, child) {
-        final double t = _sidebarProgress.value;
+        final double t = progress.value;
         final double centre = railCentre + (openCentre - railCentre) * t;
         return Positioned(
           left: centre - kSbNavIconTile / 2,
@@ -749,37 +726,42 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop>
       }
     }
 
-    final Widget window = Scaffold(
-      body: Stack(
-        children: [
-          // Always keep chatArea in the tree to avoid GlobalKey
-          // removal/insertion conflicts.  Hide via Offstage when the
-          // sidebar covers the full screen in compact mode or assistants
-          // is showing full-page.
-          // The chat moves with the sidebar: its left edge follows the
-          // same animation as the panel, so opening or closing the sidebar
-          // glides the chat over instead of jumping it in the first frame.
-          AnimatedBuilder(
-            animation: _sidebarProgress,
-            child: Offstage(offstage: !showContent, child: chatArea),
-            builder: (BuildContext context, Widget? offstageChat) {
-              // Reserve 48px for collapsed sidebar icons when artifact panel
-              // is open, so chat content doesn't slide under the hamburger.
-              final double collapsedLeft =
-                  showPanel && effectivePanel == 'artifact' ? 48 : 0;
-              final double expandedLeft = isCompactMode
-                  ? collapsedLeft
-                  : effectiveSidebarWidth;
-              return Positioned.fill(
-                left:
-                    collapsedLeft +
-                    (expandedLeft - collapsedLeft) * _sidebarProgress.value,
-                right: showPanel ? panelWidth : 0,
-                child: offstageChat ?? const SizedBox.shrink(),
-              );
-            },
-          ),
+    // Reserve 48px for collapsed sidebar icons when artifact panel is open,
+    // so chat content doesn't slide under the hamburger.
+    final double collapsedLeft = showPanel && effectivePanel == 'artifact'
+        ? 48
+        : 0;
 
+    final Widget window = Scaffold(
+      // The open and the close are the shared SidebarFrame's: the panel
+      // fades at its full width, the chat glides with it, the gear flies.
+      body: SidebarFrame(
+        expanded: _isSidebarExpanded,
+        panelWidth: effectiveSidebarWidth,
+        // Always keep chatArea in the tree to avoid GlobalKey
+        // removal/insertion conflicts.  Hide via Offstage when the
+        // sidebar covers the full screen in compact mode or assistants
+        // is showing full-page.
+        content: Offstage(offstage: !showContent, child: chatArea),
+        collapsedInset: collapsedLeft,
+        expandedInset: isCompactMode ? collapsedLeft : effectiveSidebarWidth,
+        contentRight: showPanel ? panelWidth : 0,
+        panel: SidebarDesktop(
+          onChatSelected: _handleChatSelected,
+          onSettingsTapped: _openSettingsPage,
+          onWorkspacesTapped: _openWorkspacesPage,
+          onMediaTapped: _openMediaPage,
+          onNewChatTapped: _handleNewChatFromSidebar,
+          onChatDeleted: _handleChatDeleted,
+          selectedChatId: _selectedChatId,
+          isCompactMode: isCompactMode,
+          showWorkspacesButton: !isCompactMode || _isSidebarExpanded,
+          onAddComputerTapped: widget.onAddComputer,
+          // The gear is drawn above the panel, so it can fly.
+          showSettingsGear: false,
+          footer: widget.sidebarFooter,
+        ),
+        behindPanel: (BuildContext context, Animation<double> _) => <Widget>[
           // Full-page workspaces view (replaces chat area)
           if (isWorkspacesFullPage)
             Positioned.fill(
@@ -850,127 +832,103 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop>
                 ),
               ),
             ),
-
-          // Lazy-mount sidebar to keep startup frame light.
-          if (_isSidebarExpanded || _hasOpenedSidebar)
-            Positioned(
-              // Kept in place until the closing fade has run.
-              left: _isSidebarExpanded || !_sidebarAnim.isDismissed
-                  ? 0
-                  : -effectiveSidebarWidth,
-              top: 0,
-              bottom: 0,
-              width: effectiveSidebarWidth,
-              child: FadeTransition(
-                opacity: _sidebarProgress,
-                child: IgnorePointer(
-                  ignoring: !_isSidebarExpanded,
-                  child: SidebarDesktop(
-                    onChatSelected: _handleChatSelected,
-                    onSettingsTapped: _openSettingsPage,
-                    onWorkspacesTapped: _openWorkspacesPage,
-                    onMediaTapped: _openMediaPage,
-                    onNewChatTapped: _handleNewChatFromSidebar,
-                    onChatDeleted: _handleChatDeleted,
-                    selectedChatId: _selectedChatId,
-                    isCompactMode: isCompactMode,
-                    showWorkspacesButton: !isCompactMode || _isSidebarExpanded,
-                    onAddComputerTapped: widget.onAddComputer,
-                    // The gear is drawn here, above the panel, so it can fly.
-                    showSettingsGear: false,
-                    footer: widget.sidebarFooter,
-                  ),
-                ),
-              ),
-            ),
-
-          // Hamburger menu — stays anchored at the top-left, never moves.
-          // Uses an IconButton sized 48×40 so its elliptical splash matches
-          // the mini-rail icons below (which are also 48-wide IconButtons
-          // sized to kButtonVisualHeight). Without the 48×40 box the
-          // splash would render as a perfect circle instead of the egg-
-          // shaped ellipse the rail icons have, and the two wouldn't
-          // match visually when the sidebar is collapsed.
-          Positioned(
-            top:
-                kTopInitialSpacing +
-                (kMenuButtonHeight - kButtonVisualHeight) / 2,
-            // Centred on the same line as the icons below it, not inset from
-            // the panel edge: its box is wider than theirs.
-            left: kSbNavIconCentre - kMenuButtonHeight / 2,
-            child: KeyedSubtree(
-              key: TourKeyRegistry.instance.anchorFor(TourSlots.menuButton),
-              child: SizedBox(
-                width: kMenuButtonHeight,
-                height: kButtonVisualHeight,
-                child: IconButton(
-                  icon: AppIcon(Icons.menu_rounded, color: iconFg, size: 24),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.standard,
-                  constraints: const BoxConstraints.tightFor(
+        ],
+        // The sidebar panel itself (lazy-mounted on the first open) sits
+        // between these two lists.
+        abovePanel: (BuildContext context, Animation<double> progress) =>
+            <Widget>[
+              // Hamburger menu — stays anchored at the top-left, never moves.
+              // Uses an IconButton sized 48×40 so its elliptical splash matches
+              // the mini-rail icons below (which are also 48-wide IconButtons
+              // sized to kButtonVisualHeight). Without the 48×40 box the
+              // splash would render as a perfect circle instead of the egg-
+              // shaped ellipse the rail icons have, and the two wouldn't
+              // match visually when the sidebar is collapsed.
+              Positioned(
+                top:
+                    kTopInitialSpacing +
+                    (kMenuButtonHeight - kButtonVisualHeight) / 2,
+                // Centred on the same line as the icons below it, not inset from
+                // the panel edge: its box is wider than theirs.
+                left: kSbNavIconCentre - kMenuButtonHeight / 2,
+                child: KeyedSubtree(
+                  key: TourKeyRegistry.instance.anchorFor(TourSlots.menuButton),
+                  child: SizedBox(
                     width: kMenuButtonHeight,
                     height: kButtonVisualHeight,
+                    child: IconButton(
+                      icon: AppIcon(
+                        Icons.menu_rounded,
+                        color: iconFg,
+                        size: 24,
+                      ),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.standard,
+                      constraints: const BoxConstraints.tightFor(
+                        width: kMenuButtonHeight,
+                        height: kButtonVisualHeight,
+                      ),
+                      onPressed: _toggleSidebar,
+                    ),
                   ),
-                  onPressed: _toggleSidebar,
                 ),
               ),
-            ),
-          ),
 
-          // Mini rail — visible only when sidebar is collapsed. Each icon's
-          // visual centre lines up *exactly* with the matching SbRailRow in
-          // the expanded sidebar: brand row is kMenuButtonHeight (48) tall,
-          // then nav rows are kButtonVisualHeight (40) tall. Search is NOT
-          // in the mini-rail — only New chat, Workspaces, Media.
-          ...miniRail,
-          _sidebarSettingsGear(l, effectiveSidebarWidth),
+              // Mini rail — visible only when sidebar is collapsed. Each icon's
+              // visual centre lines up *exactly* with the matching SbRailRow in
+              // the expanded sidebar: brand row is kMenuButtonHeight (48) tall,
+              // then nav rows are kButtonVisualHeight (40) tall. Search is NOT
+              // in the mini-rail — only New chat, Workspaces, Media.
+              ...miniRail,
+              _sidebarSettingsGear(l, effectiveSidebarWidth, progress),
 
-          // Copy full chat button (top-right of chat area)
-          if (showContent && _activeProjectId == null)
-            // A chrome chip like the Agents header, centred on the line of
-            // the chrome buttons (48 px press on a 40 px line).
-            Positioned(
-              top:
-                  kTopInitialSpacing +
-                  (kButtonVisualHeight - kMinInteractiveDimension) / 2,
-              right: (showPanel ? panelWidth : 0) + 12,
-              child: ChromeChip(
-                icon: Icons.copy_all_rounded,
-                tooltip: 'Copy full chat',
-                semanticsId: 'desktop_copy_full_chat',
-                onTap: _copyDebugChat,
-              ),
-            ),
+              // Copy full chat button (top-right of chat area)
+              if (showContent && _activeProjectId == null)
+                // A chrome chip like the Agents header, centred on the line of
+                // the chrome buttons (48 px press on a 40 px line).
+                Positioned(
+                  top:
+                      kTopInitialSpacing +
+                      (kButtonVisualHeight - kMinInteractiveDimension) / 2,
+                  right: (showPanel ? panelWidth : 0) + 12,
+                  child: ChromeChip(
+                    icon: Icons.copy_all_rounded,
+                    tooltip: 'Copy full chat',
+                    semanticsId: 'desktop_copy_full_chat',
+                    onTap: _copyDebugChat,
+                  ),
+                ),
 
-          // The optional header slot: a 48 px band centred on the line of
-          // the chrome buttons, across the whole window. Its free part starts
-          // right of the menu button (or of the open sidebar) and ends left
-          // of the copy button, the workspace panel and the side panel.
-          if (headerCenter != null && (!isCompactMode || !_isSidebarExpanded))
-            Positioned(
-              key: const ValueKey<String>('root-desktop-header-center'),
-              top:
-                  kTopInitialSpacing +
-                  (kButtonVisualHeight - kMinInteractiveDimension) / 2,
-              left: 0,
-              right: 0,
-              height: kMinInteractiveDimension,
-              child: TopCentreSlot(
-                left:
-                    math.max(
-                      _isSidebarExpanded ? effectiveSidebarWidth : 0,
-                      kSbNavIconCentre + kMenuButtonHeight / 2,
-                    ) +
-                    8,
-                right:
-                    (showPanel ? panelWidth : 0) +
-                    (_activeProjectId != null
-                        ? _kWorkspacePanelReserve
-                        : _kCopyButtonReserve),
-                child: headerCenter,
-              ),
-            ),
-        ],
+              // The optional header slot: a 48 px band centred on the line of
+              // the chrome buttons, across the whole window. Its free part starts
+              // right of the menu button (or of the open sidebar) and ends left
+              // of the copy button, the workspace panel and the side panel.
+              if (headerCenter != null &&
+                  (!isCompactMode || !_isSidebarExpanded))
+                Positioned(
+                  key: const ValueKey<String>('root-desktop-header-center'),
+                  top:
+                      kTopInitialSpacing +
+                      (kButtonVisualHeight - kMinInteractiveDimension) / 2,
+                  left: 0,
+                  right: 0,
+                  height: kMinInteractiveDimension,
+                  child: TopCentreSlot(
+                    left:
+                        math.max(
+                          _isSidebarExpanded ? effectiveSidebarWidth : 0,
+                          kSbNavIconCentre + kMenuButtonHeight / 2,
+                        ) +
+                        8,
+                    right:
+                        (showPanel ? panelWidth : 0) +
+                        (_activeProjectId != null
+                            ? _kWorkspacePanelReserve
+                            : _kCopyButtonReserve),
+                    child: headerCenter,
+                  ),
+                ),
+            ],
       ),
     );
     return _tabletBack(showPanel: showPanel, child: window);

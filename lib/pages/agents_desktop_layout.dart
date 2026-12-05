@@ -416,7 +416,9 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
     }
     final bool showRight = wantsRight && rightW > 0;
 
-    final Widget roster = AgentRosterView(
+    // One roster for both shapes: the open pane and the folded rail are the
+    // same view, [collapsed] picks the shape.
+    AgentRosterView rosterView({required bool collapsed}) => AgentRosterView(
       source: _roster,
       readMarks: _readMarks,
       profiles: _agentProfiles,
@@ -424,7 +426,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
       selectedAgentId: home || room != null ? null : _selectedAgentId,
       selectedThreadKey: _selectedThreadKey,
       selectedRoomId: home ? null : room?.id,
-      collapsed: rail,
+      collapsed: collapsed,
       onToggleCollapsed: _deskToggleRoster,
       onOpenQuickSwitcher: _deskOpenQuickSwitcher,
       onSelect: (String agentId, String threadKey) {
@@ -514,28 +516,51 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
                 : _buildDeskDetailsPane(context, detailsAgent!));
     }
 
-    final Widget body = Stack(
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            SizedBox(width: rosterW, child: roster),
-            Expanded(child: centre),
-            if (right != null)
-              // chuk's artifact panel slot: the page colour, a left border.
-              Container(
-                key: const ValueKey<String>('desk-right-pane'),
-                width: rightW,
-                decoration: BoxDecoration(
-                  color: theme.scaffoldBackgroundColor,
-                  border: Border(
-                    left: BorderSide(color: iconFg.withValues(alpha: 0.2)),
-                  ),
-                ),
-                child: right,
+    // chuk's sidebar mechanism, the same widget the Chats half uses: the
+    // open roster fades in and out at its full width over the rail, and the
+    // thread glides between the rail's edge and the roster's.
+    final Widget body = SidebarFrame(
+      expanded: !rail,
+      panelWidth: rosterFull,
+      collapsedInset: kDeskRailWidth,
+      // The right pane opens at once while the roster may still be folding
+      // away: the thread and the pane keep the width they end up with.
+      contentMinWidth: width - rosterW,
+      panel: rosterView(collapsed: false),
+      // The rail stays under the roster until the roster has fully faded
+      // in, so the menu button and the faces never blink out mid-open.
+      behindPanel: (BuildContext context, Animation<double> progress) =>
+          <Widget>[
+            if (rail || !progress.isCompleted)
+              Positioned(
+                key: const ValueKey<String>('desk-roster-rail'),
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: kDeskRailWidth,
+                child: rosterView(collapsed: true),
               ),
           ],
-        ),
+      content: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(child: centre),
+          if (right != null)
+            // chuk's artifact panel slot: the page colour, a left border.
+            Container(
+              key: const ValueKey<String>('desk-right-pane'),
+              width: rightW,
+              decoration: BoxDecoration(
+                color: theme.scaffoldBackgroundColor,
+                border: Border(
+                  left: BorderSide(color: iconFg.withValues(alpha: 0.2)),
+                ),
+              ),
+              child: right,
+            ),
+        ],
+      ),
+      abovePanel: (BuildContext context, Animation<double> _) => <Widget>[
         if (right != null)
           Positioned(
             key: const ValueKey<String>('desk-details-resize'),
