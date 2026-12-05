@@ -48,7 +48,7 @@ import httpx
 
 from .cost import cache_hit_tokens
 from .model import ModelResponse, ToolCall
-from .telemetry import get_tracer
+from .telemetry import get_tracer, trace_clip
 
 logger = logging.getLogger(__name__)
 
@@ -901,7 +901,12 @@ class BackendModelClient:
             cached = cache_hit_tokens(reply.usage)
             if cached:
                 usage["cached_tokens"] = cached
-        timing = self._record(started, usage, error_code=None)
+        timing = self._record(
+            started,
+            usage,
+            error_code=None,
+            content={"text": text or None, "reasoning": reasoning or None, "tool_calls": [c.name for c in calls] or None},
+        )
         if reasoning and self.on_reasoning is not None:
             _safe_sink(self.on_reasoning, reasoning)
         if text and self.on_delta is not None:
@@ -918,7 +923,14 @@ class BackendModelClient:
             },
         )
 
-    def _record(self, started: float, usage: dict | None, *, error_code: str | None) -> dict[str, Any]:
+    def _record(
+        self,
+        started: float,
+        usage: dict | None,
+        *,
+        error_code: str | None,
+        content: dict | None = None,
+    ) -> dict[str, Any]:
         """The one description of a finished call: the info log line, the
         trace line and the ``timing`` the loop reads. A token refresh after a
         ``401`` has its own ``retry`` trace line (``SupabaseJwtAuth``)."""
@@ -941,7 +953,14 @@ class BackendModelClient:
         _log_model_call(record)
         tracer = get_tracer()
         if tracer.enabled:
-            tracer.emit("model_call", **record)
+            extra: dict[str, Any] = {}
+            if content:
+                # Structure (tool names) always; text only through the
+                # content switch and its scrubber.
+                extra["tool_calls"] = content.get("tool_calls")
+                extra["text"] = trace_clip(tracer, content.get("text"))
+                extra["reasoning"] = trace_clip(tracer, content.get("reasoning"))
+            tracer.emit("model_call", **record, **extra)
         return {"total_ms": total_ms, "attempts": 1}
 
     # -- clones, tools, lifecycle ------------------------------------------

@@ -1,0 +1,29 @@
+# Template, not installed. The debug web UI over the run trace
+# (agents-host debug). It reads the trace file only: it starts no host,
+# opens only this one port (loopback), and does not change how runs execute.
+#
+# Install (user unit), when wanted:
+#   cp agents/host/systemd/agents-debug.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user start agents-debug
+# Then open http://127.0.0.1:8791/  (JSON: /api/runs, /api/runs/<id>).
+#
+# The host must trace for there to be anything to show: AGENTS_TRACE=1 in the
+# host's environment, plus AGENTS_TRACE_CONTENT=1 for tool arguments, results
+# and model text (scrubbed and clipped).
+[Unit]
+Description=Agents debug UI (run trace viewer, 127.0.0.1:8791)
+After=agents-manager.service
+
+[Service]
+Type=simple
+EnvironmentFile=-%h/.config/chuk-agents/host.env
+ExecStart=%h/.local/bin/agents-host debug --port 8791 --host 127.0.0.1
+Restart=on-failure
+RestartSec=5
+# Reads only; keep it small and unprivileged.
+NoNewPrivileges=yes
+MemoryMax=1G
+Nice=10
+
+[Install]
+WantedBy=default.target

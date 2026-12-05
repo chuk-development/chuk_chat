@@ -284,6 +284,27 @@ every phase (`task_received` … `run_finished`, `tool_end`, `model_call`,
 a rolling JSON-lines span exporter; `telemetry_report.py` reads it (and old
 flat traces) for `agents-host trace`. `trace.py` / `trace_report.py` are gone.
 
+**Reading a trace.** `agents-host trace [<run id prefix>|--last|--list]`
+prints the buckets and the phase timeline; add `--json` for the same data a
+coding agent can parse. `agents-host debug` (default `http://127.0.0.1:8791/`,
+`--port`, `--host`, `--trace-dir`) serves a live page over the same file: the
+runs (running ones update every 2 s) and per run a millisecond waterfall of
+setup, each model call (time to first token, stream, tokens) and each tool
+call, with "where the time went". JSON for agents: `GET /api/runs`,
+`GET /api/runs/<id prefix>`, `GET /api/runs/<id>/report` (the text report).
+It only reads the file and opens one loopback port. Unit template:
+`agents/host/systemd/agents-debug.service` (not installed by anything).
+
+**Content.** `AGENTS_TRACE=1` writes structure only (names, sizes,
+durations, tool status and exit code). `AGENTS_TRACE_CONTENT=1` (or
+`--trace-content`) adds the tool arguments (the command, the code), the tool
+result (each string keeps its first and last 4 KB), and each model call's text
+and reasoning. Every content string goes through the executor's vault
+scrubber and then `redact_secret_shapes` (bearer tokens, `sk-`/`ghp_` keys,
+JWTs, private keys, `password=...`); without a scrubber no content is
+written. Both switches are read when the host starts, so a host restart is
+needed after changing them.
+
 ## 18. Migration (done)
 
 1. Spike: `pai/` package, gates with fakes.

@@ -69,7 +69,7 @@ from .sources import REPLAYED_CONTEXT_SOURCES, is_steered, tag_row, valid_source
 from .state import UNKNOWN_OUTCOME_RESULT, StateStore
 from .tool_events import tool_event_fields, tool_status
 from .tools import FINISH_TOOL
-from .telemetry import get_tracer, set_round
+from .telemetry import get_tracer, set_round, trace_clip, trace_data
 
 logger = logging.getLogger(__name__)
 
@@ -1880,6 +1880,14 @@ class AgentLoop:
             completion_tokens=usage.get("completion_tokens"),
             total_tokens=usage.get("total_tokens"),
             finish_reason=response.finish_reason,
+            tool_calls=[c.tool_name for c in _calls(response)] or None,
+            # Content: what the model said and thought in this call, clipped.
+            text=trace_clip(tracer, _response_text(response)),
+            reasoning=trace_clip(
+                tracer,
+                "".join(p.content for p in response.parts if isinstance(p, ThinkingPart) and p.content)
+                or None,
+            ),
         )
         if usage:
             tracer.emit(
@@ -2096,14 +2104,24 @@ class AgentLoop:
         completed_at = record.completed_at if record and record.completed_at else time.time()
         tracer = get_tracer()
         if tracer.enabled:
+            exit_code = result.get("exit_code") if isinstance(result, dict) else None
             tracer.emit(
                 "tool_end",
                 tool=call.tool_name,
                 call_id=call_id,
                 ms=round(max(0.0, completed_at - started_at) * 1000, 3),
                 ok=not raised,
+                status=tool_status(result, raised=raised),
+                exit_code=exit_code if isinstance(exit_code, int) else None,
+                timed_out=(result.get("timed_out") or None) if isinstance(result, dict) else None,
                 result_chars=len(str(result)),
-                text=tracer.text(str(result) if result is not None else None),
+                # Content (AGENTS_TRACE_CONTENT, scrubbed): the result with its
+                # head and tail, every string field clipped on its own.
+                result=(
+                    trace_data(tracer, result)
+                    if isinstance(result, (dict, list))
+                    else trace_clip(tracer, None if result is None else str(result))
+                ),
             )
         self._emit_tool(
             call,
@@ -2221,7 +2239,9 @@ class AgentLoop:
                 tool=call.tool_name,
                 call_id=call.tool_call_id,
                 args_chars=len(str(args)),
-                text=tracer.text(str(args) if args else None),
+                # Content: the arguments as the model sent them (the command,
+                # the code), scrubbed; a long string keeps head and tail.
+                args=trace_data(tracer, args, 12_000, 4_000) if args else None,
             )
 
     def _emit_tool(

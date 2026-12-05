@@ -30,6 +30,7 @@ not duplicated here — this module only decides *when* to pair.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import threading
@@ -80,7 +81,7 @@ INSTALL_TOKEN_ENV = "AGENTS_INSTALL_TOKEN"
 #: Exit code for a usage error (the same code argparse uses).
 EXIT_USAGE = 2
 
-SUBCOMMANDS = ("run", "connect", "status", "doctor", "trace")
+SUBCOMMANDS = ("run", "connect", "status", "doctor", "trace", "debug")
 
 
 def _mock_model_factory():
@@ -353,6 +354,42 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="read the trace from this directory or file instead of "
         "<workspace>/trace (or $AGENTS_TRACE_DIR)",
+    )
+    trace_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="print JSON instead of the text report: the run list, or one run "
+        "as a millisecond timeline (the same data as the debug UI's /api routes)",
+    )
+
+    debug_parser = sub.add_parser(
+        "debug",
+        help="serve a local web page that shows the run trace live",
+        description="A debug web UI over the run trace: every run, and per run "
+        "a millisecond timeline of setup, model calls and tool calls (with "
+        "arguments and results when AGENTS_TRACE_CONTENT=1). JSON at /api/runs "
+        "and /api/runs/<id>. Starts nothing else and opens only this port; it "
+        "does not change how runs execute.",
+    )
+    debug_parser.add_argument("--port", type=int, default=8791, help="port (default 8791)")
+    debug_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="address to bind (default 127.0.0.1; the trace may hold private content)",
+    )
+    debug_parser.add_argument("--workspace", default=None, help=WORKSPACE_HELP)
+    debug_parser.add_argument(
+        "--trace-dir",
+        default=None,
+        help="read the trace from this directory or file instead of "
+        "<workspace>/trace (or $AGENTS_TRACE_DIR)",
+    )
+    debug_parser.add_argument(
+        "--running-window",
+        type=float,
+        default=None,
+        help="seconds of silence after which a run with no end counts as "
+        "unfinished instead of running (default 1800)",
     )
     return parser
 
@@ -1018,6 +1055,8 @@ def cmd_trace(args: argparse.Namespace, *, out: Callable[..., Any] = print) -> i
         out(f"  No trace at {source}.")
         out(TRACE_HOW_TO)
         return 1
+    if getattr(args, "json", False):
+        return _trace_json(args, source, out)
 
     run_id = getattr(args, "run_id", None)
     if not run_id and getattr(args, "last", False):
@@ -1043,6 +1082,42 @@ def cmd_trace(args: argparse.Namespace, *, out: Callable[..., Any] = print) -> i
         return 1
     out(waterfall(lines))
     return 0
+
+
+def _trace_json(args: argparse.Namespace, source, out: Callable[..., Any]) -> int:
+    """``trace --json``: the debug UI's data on stdout, for a coding agent."""
+    from chuk_agents_runtime.telemetry_debug import TraceIndex
+
+    index = TraceIndex(source)
+    run_id = getattr(args, "run_id", None)
+    if not run_id and getattr(args, "last", False):
+        runs = index.runs(limit=1)
+        run_id = runs[0]["run_id"] if runs else None
+        if not run_id:
+            out(json.dumps({"error": "no run in the trace"}))
+            return 1
+    if not run_id:
+        runs = index.runs()
+        out(json.dumps({"trace": str(index.path), "count": len(runs), "runs": runs}, ensure_ascii=False, default=str))
+        return 0
+    matches = index.resolve(run_id)
+    if len(matches) != 1:
+        out(json.dumps({"error": "no run" if not matches else "ambiguous run id prefix", "matches": matches[:50]}))
+        return 1
+    out(json.dumps(index.run(matches[0]), ensure_ascii=False, default=str))
+    return 0
+
+
+def cmd_debug(args: argparse.Namespace) -> int:
+    """``agents-host debug``: the live trace page. Starts no host."""
+    from .debug_ui import run_debug_ui
+
+    return run_debug_ui(
+        _trace_source(args),
+        host=args.host,
+        port=args.port,
+        running_window_s=getattr(args, "running_window", None),
+    )
 
 
 # --------------------------------------------------------------------------
@@ -1079,6 +1154,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_doctor(args)
     if command == "trace":
         return cmd_trace(args)
+    if command == "debug":
+        return cmd_debug(args)
     if command == "agents":
         return cmd_agents(args)
     if command == "telegram":

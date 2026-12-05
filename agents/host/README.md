@@ -115,6 +115,21 @@ The relay wants a Supabase JWT, and a brand-new host has no account. So:
    every later connect is the ordinary `{"type":"auth","token":...}` handshake.
    The unauthenticated path runs **once per host**.
 
+## Debugging a slow or broken run
+
+Start the host with `AGENTS_TRACE=1` (structure) and, for what the agent
+actually ran, `AGENTS_TRACE_CONTENT=1` (tool arguments, clipped results and
+model text, secrets scrubbed). Then:
+
+```bash
+agents-host debug                 # live page on http://127.0.0.1:8791/
+agents-host trace --last          # text report in the terminal
+agents-host trace <run> --json    # the same timeline as JSON
+```
+
+The page and `GET /api/runs`, `GET /api/runs/<id>` read the trace file only.
+Details: `docs/PYDANTIC_AI_LOOP.md`, section "Tracing".
+
 ## The party protocol (the same on both pipes)
 
 - On connect a party sends `{"type":"join","channel":"<id>","role":"executor"|"controller"}`.
