@@ -365,6 +365,39 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
+    // 2026-12-05: the switch held only on the phone; the desktop Agents
+    // thread still showed the agent's thinking with it off.
+    testWidgets('desktop Agents thread: Show thinking off hides reasoning', (
+      tester,
+    ) async {
+      debugAgentsChatCoreOverride = true;
+      addTearDown(() => debugAgentsChatCoreOverride = null);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          home: const Scaffold(
+            body: MessageBubble(
+              message: 'The song is X',
+              isUser: false,
+              chatId: 'agent:chief:main',
+              maxWidth: 360,
+              showToolCalls: true,
+              showReasoningTokens: false,
+              contentBlocks: <ContentBlock>[
+                ContentBlock.reasoning('Internal plan'),
+                ContentBlock.text('The song is X'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Internal plan'), findsNothing);
+      // Nor its folded summary ("Thought for 3s").
+      expect(find.textContaining('Thought'), findsNothing);
+      expect(find.textContaining('The song is X'), findsWidgets);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
     testWidgets('a tablet has no hover: "more" shows at all times, finger '
         'sized, and opens the menu', (tester) async {
       debugAgentsChatCoreOverride = true;

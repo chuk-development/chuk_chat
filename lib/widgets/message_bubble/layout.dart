@@ -293,6 +293,11 @@ extension _MessageBubbleLayout on _MessageBubbleState {
 
   /// An Agents thread (the phone messenger view or the desktop thread): every
   /// message is its own bubble, the answer included (CHAT-52).
+  /// The Agents "Show thinking" switch is off: an Agents thread (phone or
+  /// desktop) draws no reasoning. A plain chuk_chat answer is not affected.
+  bool get _hidesAgentsReasoning =>
+      _agentsBubbles && widget.showReasoningTokens != true;
+
   bool get _agentsBubbles =>
       widget.messengerMode || ChatOrigin.isAgentsThread(widget.chatId);
 
@@ -1121,8 +1126,8 @@ extension _MessageBubbleLayout on _MessageBubbleState {
       blockIndex++;
       switch (block.type) {
         case ContentBlockType.reasoning:
-          // The phone thread's "Show thinking" switch (see tools.dart).
-          if (widget.messengerMode && widget.showReasoningTokens != true) {
+          // The Agents "Show thinking" switch (see tools.dart).
+          if (_hidesAgentsReasoning) {
             break;
           }
           final r = block.text?.trim() ?? '';

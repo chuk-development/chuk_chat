@@ -513,10 +513,11 @@ extension _MessageBubbleTools on _MessageBubbleState {
                   t.status == ToolCallStatus.pending,
             ));
 
-    // The phone thread's "Show thinking" switch: off keeps the tool steps and
-    // drops the reasoning, which the host sends as content blocks.
-    final hideReasoning =
-        widget.messengerMode && widget.showReasoningTokens != true;
+    // The Agents "Show thinking" switch: off keeps the tool steps and drops
+    // the reasoning, which the host sends as content blocks. It holds in
+    // every Agents thread, the desktop one too (it showed "Thought for"
+    // there with the switch off, 2026-12-05).
+    final hideReasoning = _hidesAgentsReasoning;
     final steps = hideReasoning
         ? <AgentActivityStep>[
             for (final call in toolCalls) AgentActivityStep.tool(call),
