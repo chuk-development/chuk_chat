@@ -42,19 +42,47 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     }
   }
 
+  /// Desktop: the reaction choice as a popover at the pointer.
+  Future<void> _showReactionPopover(Offset position) async {
+    final String? emoji = await showReactionPopover(
+      context: context,
+      position: position,
+      current: widget.reaction,
+    );
+    if (!mounted || emoji == null) return;
+    widget.onReaction?.call(emoji);
+  }
+
+  Future<void> _copyMessage() async {
+    await Clipboard.setData(ClipboardData(text: widget.message));
+    if (!mounted) return;
+    final AppLocalizations l =
+        AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
+    AppNotifications.show(context, l.copiedToClipboard);
+  }
+
   Widget _withMessengerMenu(Widget child) {
     if (widget.message.trim().isEmpty) return child;
-    // A desktop Agents thread also shows react, reply and more beside the
-    // bubble on hover (CHAT-52); the phone keeps the long press.
-    // The phone thread (messengerMode) never hovers. A tablet has the
-    // desktop thread but no hover: there only "more" shows, always, as a
-    // finger-sized target (the long press selects text there).
-    if (!kPlatformMobile && !widget.messengerMode && _agentsBubbles) {
-      child = AgentsBubbleHoverActions(
-        touch: MobileLayout.isTouchPlatform,
+    // A desktop OS has no messenger menu at all (owner, 2026-12-05): no long
+    // press, no right-click overlay with a blurred window. React, reply and
+    // copy sit beside the bubble on hover (CHAT-52), and a right click on
+    // the text is the desktop's own selection menu.
+    if (!MobileLayout.isTouchPlatform) {
+      return AgentsBubbleHoverActions(
         alignEnd: widget.isUser,
-        onReact: widget.onReaction == null ? null : _showMessengerMenu,
+        onReact: widget.onReaction == null ? null : _showReactionPopover,
         onReply: widget.onReply,
+        onCopy: () => unawaited(_copyMessage()),
+        child: child,
+      );
+    }
+    // Android and iOS keep the long-press menu. The tablet has the wide
+    // thread but no hover: there "more" shows, always, as a finger-sized
+    // target (the long press selects text there).
+    if (!kPlatformMobile && !widget.messengerMode) {
+      child = AgentsBubbleHoverActions(
+        touch: true,
+        alignEnd: widget.isUser,
         onMore: _showMessengerMenu,
         child: child,
       );
@@ -63,9 +91,6 @@ extension _MessageBubbleLayout on _MessageBubbleState {
       onLongPress: () => _showMessengerMenu(null),
       child: GestureDetector(
         onLongPressStart: (details) =>
-            _showMessengerMenu(details.globalPosition),
-        // A mouse: right click opens the same menu (desktop Agents thread).
-        onSecondaryTapDown: (details) =>
             _showMessengerMenu(details.globalPosition),
         child: child,
       ),

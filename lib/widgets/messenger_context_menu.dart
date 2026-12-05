@@ -1,12 +1,45 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/ui/expressive/icon_map.dart';
 import 'package:chuk_chat/widgets/menu_tile_group.dart';
 
+/// The reactions a message can get, in the order every picker shows them.
+const List<String> kMessengerReactions = <String>[
+  '👍',
+  '👎',
+  '❤️',
+  '😂',
+  '😮',
+  '🙏',
+  '🔥',
+  '🎉',
+  '✅',
+  '💡',
+  '🤔',
+  '👀',
+  '💯',
+  '🙌',
+  '😊',
+  '😍',
+  '🥳',
+  '😢',
+  '😅',
+  '🤝',
+  '🚀',
+  '⭐',
+  '🫶',
+  '🤯',
+];
+
 /// A focused message above a separate action sheet, like a messenger's
 /// long-press menu. The transcript remains in place beneath a soft scrim.
+///
+/// Phones and tablets only (Android, iOS). A desktop OS has the hover row
+/// beside the bubble instead ([AgentsBubbleHoverActions]); there this menu
+/// sat at the window's left edge with a blurred window (owner, 2026-12-05).
 Future<String?> showMessengerContextMenu({
   required BuildContext context,
   required Rect anchor,
@@ -117,39 +150,14 @@ Future<String?> showMessengerContextMenu({
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            for (final emoji in const [
-                              '👍',
-                              '👎',
-                              '❤️',
-                              '😂',
-                              '😮',
-                              '🙏',
-                              '🔥',
-                              '🎉',
-                              '✅',
-                              '💡',
-                              '🤔',
-                              '👀',
-                              '💯',
-                              '🙌',
-                              '😊',
-                              '😍',
-                              '🥳',
-                              '😢',
-                              '😅',
-                              '🤝',
-                              '🚀',
-                              '⭐',
-                              '🫶',
-                              '🤯',
-                            ])
+                            for (final emoji in kMessengerReactions)
                               Semantics(
                                 label: 'React $emoji',
                                 selected: reaction == emoji,
                                 child: InkWell(
-                                  onTap: () => Navigator.of(
-                                    context,
-                                  ).pop('reaction:$emoji'),
+                                  onTap: () =>
+                                      Navigator.of(context)
+                                          .pop('reaction:$emoji'),
                                   child: Container(
                                     width: 48,
                                     height: 48,

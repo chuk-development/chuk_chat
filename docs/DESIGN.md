@@ -411,10 +411,12 @@ group. The thread does the same. The bubble itself is chuk_chat's
   shape and colours of chuk_chat's user bubble (`m3.userBubble`,
   `m3.onUserBubble`, the hairline, tail bottom left). Several answers are
   several bubbles. Pictures are their own tiles under the bubble. Copy,
-  reply and react sit in the messenger menu (long press, right click), not
-  in a pill under every bubble. On desktop, react, reply and more show
+  reply and react are not a pill under every bubble. On Android and iOS
+  they sit in the messenger menu (long press). A desktop OS has no
+  messenger menu at all (owner, 2026-12-05): react, reply and copy show
   beside the bubble while the mouse is over it, centred on it
-  (`AgentsBubbleHoverActions`).
+  (`AgentsBubbleHoverActions`); react opens a small emoji popover at the
+  button (`reaction_popover.dart`), no scrim, no blur.
   Only the final answer text is in the bubble. The turn's work (thinking,
   tools, interim lines like "I'll check the mailbox") folds into the one
   work block above it ("Thought for 13s ›"). A turn with no answer text
@@ -629,8 +631,8 @@ in `mobile_chat_chrome.dart`), so both layouts read the same.
 ### 14.4 Transcript
 
 - Reading measure stays 720 px, centred in the centre pane.
-- Message actions sit in the messenger menu (right click, long press); an
-  Agents thread draws no action pill under its bubbles and no retry (the
+- Message actions sit beside the bubble on hover (react, reply, copy), never
+  in the phone's messenger menu; an Agents thread draws no action pill under its bubbles and no retry (the
   host retries). chuk_chat keeps its action bar under the
   answer (AGENTS_UI_UNIFY.md: `MessageHoverActions` was deleted, chuk's action
   bar wins).

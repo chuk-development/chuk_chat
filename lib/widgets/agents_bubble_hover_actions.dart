@@ -1,8 +1,9 @@
 // lib/widgets/agents_bubble_hover_actions.dart
 //
 // Desktop Agents thread: a few quiet actions beside a bubble while the mouse
-// is over it (react, reply, more), like a desktop messenger. The phone keeps
-// the long-press menu. See docs/DESIGN.md §9 (CHAT-52).
+// is over it (react, reply, copy), like a desktop messenger. A desktop OS has
+// no long-press menu at all (owner, 2026-12-05); the phone keeps it, and a
+// tablet shows "more", which opens it. See docs/DESIGN.md §9 (CHAT-52).
 
 import 'package:flutter/material.dart';
 
@@ -17,9 +18,10 @@ class AgentsBubbleHoverActions extends StatefulWidget {
     super.key,
     required this.child,
     required this.alignEnd,
-    required this.onMore,
+    this.onMore,
     this.onReact,
     this.onReply,
+    this.onCopy,
     this.touch = false,
   });
 
@@ -36,8 +38,12 @@ class AgentsBubbleHoverActions extends StatefulWidget {
   /// Quotes the message in the composer; null hides the target.
   final VoidCallback? onReply;
 
-  /// Opens the full message menu (copy and the rest).
-  final void Function(Offset globalPosition) onMore;
+  /// Copies the message text; null hides the target. Desktop only.
+  final VoidCallback? onCopy;
+
+  /// Opens the full message menu (the tablet's way to react, reply and
+  /// copy); null hides the target.
+  final void Function(Offset globalPosition)? onMore;
 
   @override
   State<AgentsBubbleHoverActions> createState() =>
@@ -88,12 +94,21 @@ class _AgentsBubbleHoverActionsState extends State<AgentsBubbleHoverActions> {
             (_) => reply(),
             const ValueKey<String>('bubble-hover-reply'),
           ),
-      _target(
-        'More',
-        HugeIcons.moreHorizontal,
-        widget.onMore,
-        const ValueKey<String>('bubble-hover-more'),
-      ),
+      if (!widget.touch)
+        if (widget.onCopy case final VoidCallback copy)
+          _target(
+            'Copy',
+            HugeIcons.copy01,
+            (_) => copy(),
+            const ValueKey<String>('bubble-hover-copy'),
+          ),
+      if (widget.onMore case final void Function(Offset) more)
+        _target(
+          'More',
+          HugeIcons.moreHorizontal,
+          more,
+          const ValueKey<String>('bubble-hover-more'),
+        ),
     ];
     final Widget actions = AnimatedOpacity(
       opacity: shown ? 1 : 0,

@@ -64,6 +64,7 @@ import 'package:chuk_chat/utils/openui_fence.dart';
 import 'package:chuk_chat/models/chat_reply.dart';
 import 'package:chuk_chat/widgets/menu_tile_group.dart';
 import 'package:chuk_chat/widgets/messenger_context_menu.dart';
+import 'package:chuk_chat/widgets/reaction_popover.dart';
 import 'package:chuk_chat/services/settings/mobile_chat_preferences.dart';
 import 'package:chuk_chat/widgets/messenger_typing_indicator.dart';
 import 'package:chuk_chat/widgets/agent_thread_accent.dart';

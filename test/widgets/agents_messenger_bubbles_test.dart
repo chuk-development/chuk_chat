@@ -2,8 +2,10 @@
 // every message its own bubble, the user's in the agent's colour (CHAT-52),
 // and no Resend or Retry on a good answer (CHAT-32).
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodCall, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -188,7 +190,7 @@ void main() {
       );
     });
 
-    testWidgets('desktop hover shows react, reply and more, no Resend', (
+    testWidgets('desktop hover shows react, reply and copy, no Resend', (
       tester,
     ) async {
       debugAgentsChatCoreOverride = true;
@@ -216,15 +218,151 @@ void main() {
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(find.text('Hello there')));
       await tester.pump(const Duration(milliseconds: 300));
-      for (final String id in <String>['react', 'reply', 'more']) {
+      for (final String id in <String>['react', 'reply', 'copy']) {
         expect(
           find.byKey(ValueKey<String>('bubble-hover-$id')),
           findsOneWidget,
         );
       }
+      // No "more": the messenger menu does not exist on a desktop OS.
+      expect(
+        find.byKey(const ValueKey<String>('bubble-hover-more')),
+        findsNothing,
+      );
       expect(find.byTooltip('Resend message'), findsNothing);
       expect(find.byTooltip('Retry response'), findsNothing);
       // A desktop OS: a tablet has no hover (see the next test).
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    // Owner, 2026-12-05: the phone's long-press menu (blurred window, a copy
+    // of the message, an action sheet) is mobile only. On a desktop OS it
+    // used to open on right click at the window's left edge.
+    Future<void> pumpDesktopBubble(
+      WidgetTester tester, {
+      void Function(String emoji)? onReaction,
+    }) async {
+      debugAgentsChatCoreOverride = true;
+      addTearDown(() => debugAgentsChatCoreOverride = null);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: kTestLocalizationsDelegates,
+          home: Scaffold(
+            body: Center(
+              child: MessageBubble(
+                message: 'Hello there',
+                isUser: false,
+                chatId: 'agent:chief:main',
+                maxWidth: 360,
+                onReply: () {},
+                onReaction: onReaction ?? (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<TestGesture> hover(WidgetTester tester) async {
+      final TestGesture mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text('Hello there')));
+      await tester.pump(const Duration(milliseconds: 300));
+      return mouse;
+    }
+
+    testWidgets('desktop: right click and long press open no messenger menu', (
+      tester,
+    ) async {
+      await pumpDesktopBubble(tester);
+      final TestGesture right = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await right.down(tester.getCenter(find.text('Hello there')));
+      await right.up();
+      await right.removePointer();
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Hello there'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('context_message_actions')),
+        findsNothing,
+      );
+      expect(find.byType(BackdropFilter), findsNothing);
+      // The menu would show the message a second time as its preview.
+      expect(find.byType(MessageBubble), findsOneWidget);
+      // Nothing in the bubble opens it: no long-press or right-click handler.
+      expect(
+        find.byWidgetPredicate(
+          (Widget w) =>
+              w is GestureDetector &&
+              (w.onLongPressStart != null || w.onSecondaryTapDown != null),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (Widget w) => w is Semantics && w.properties.onLongPress != null,
+        ),
+        findsNothing,
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('desktop: react opens a popover at the button, no blur', (
+      tester,
+    ) async {
+      String? reacted;
+      await pumpDesktopBubble(tester, onReaction: (e) => reacted = e);
+      await hover(tester);
+      final Offset button = tester.getCenter(
+        find.byKey(const ValueKey<String>('bubble-hover-react')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('bubble-hover-react')),
+      );
+      await tester.pumpAndSettle();
+      final Finder popover = find.byKey(
+        const ValueKey<String>('reaction-popover'),
+      );
+      expect(popover, findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+      final Rect box = tester.getRect(popover);
+      // Next to the button that opened it, not at the window's edge.
+      expect((box.center.dx - button.dx).abs(), lessThan(box.width / 2 + 1));
+      expect(box.bottom, lessThanOrEqualTo(button.dy));
+      await tester.tap(find.text('🔥'));
+      await tester.pumpAndSettle();
+      expect(reacted, '🔥');
+      expect(popover, findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('desktop: copy puts the text on the clipboard', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await pumpDesktopBubble(tester);
+      await hover(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('bubble-hover-copy')));
+      await tester.pump();
+      expect(copied, 'Hello there');
+      await tester.pump(const Duration(seconds: 5));
     }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
     testWidgets('a tablet has no hover: "more" shows at all times, finger '
