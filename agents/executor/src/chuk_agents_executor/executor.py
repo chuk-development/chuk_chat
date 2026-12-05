@@ -53,6 +53,7 @@ start the executor with ``estop_path`` and ``touch`` that file. See
 from __future__ import annotations
 
 import base64
+import contextvars
 import json
 import logging
 import os
@@ -96,6 +97,7 @@ from chuk_agents_runtime import (
 )
 from chuk_agents_runtime.state import ORIGIN_APP as ORIGIN_APP_INPUT
 from chuk_agents_runtime.state import run_end_reason
+from chuk_agents_runtime.sources import STEERED_KEY
 from chuk_agents_runtime.agent_mail import (
     KEY_FRAME_TYPE,
     ORIGIN_MAIL,
@@ -230,6 +232,7 @@ from .protocol import (
     APPROVAL_BY_USER,
     APPROVAL_STOPPED,
     APPROVAL_TIMEOUT,
+    PHASE_MODEL,
     PHASE_PREPARING,
     PHASE_QUEUED,
     PHASE_TOOL,
@@ -639,14 +642,30 @@ class _Run:
     # across a reconnect; this id can.
     run_id: str = ""
     started_at: float = 0.0
-    # CHAT-80: a run that answers a new message while another run of the
-    # same agent is still working ("side run"). ``side_of`` is that
-    # background run; ``store_key`` the private store session the side run's
-    # model context lives in, so the two runs never interleave their rows.
-    side_of: "_Run | None" = None
-    store_key: str | None = None
-    #: The final answer, once the run has one (merging a side run's answer).
+    # Steering (docs/WIRE_CONTRACT.md, "Steering"): a message the user typed
+    # while a run of this agent works goes INTO that run, like a coding agent
+    # (no second run, no copy of the history). ``steered_into`` is the run it
+    # went into, while it waits for that run's end; ``steer_mid`` the id of
+    # the user row written into that run's thread (``None`` while the run has
+    # not written its own prompt row yet).
+    steered_into: "_Run | None" = None
+    steer_mid: int | None = None
+    # On a run that takes steers: the steered tasks it carries, and whether
+    # it still takes new ones (closed for good once the run ended).
+    steers: list = field(default_factory=list)
+    steer_closed: bool = False
+    #: The final answer, once the run has one.
     final_answer: str | None = None
+    # How the run ended (``done.reason`` / the ``error`` text), for the
+    # steered tasks that end with it.
+    end_reason: str | None = None
+    end_error: str | None = None
+    # ``loop.last_request_mid`` when the run ended: a steered row above it
+    # came too late for any model request of the run.
+    request_mid: int = 0
+    # The run's trace context, so a steer that arrives on the serve thread is
+    # traced inside this run (``agents-host trace <run id>``).
+    trace_ctx: Any = None
     # When the worker took the run off the queue (wall clock). With
     # ``started_at`` it splits the wait before preparation into queue time and
     # the sandbox lease (the pre-run trace, bead chuk_chat-4xc5).
@@ -978,24 +997,9 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
-#: CHAT-80: the context row a side run starts with. ``{prompt}`` is what the
-#: agent is still working on, ``{minutes}`` how long it has been at it.
-SIDE_RUN_NOTE = (
-    "[background] You are still working on an earlier request of this user "
-    "in the background: \"{prompt}\" (started {minutes} min ago). That work "
-    "goes on and its result comes as its own message. The user has now "
-    "written a NEW message (below). Answer it now and briefly. Do not start "
-    "the background work again; if the new message changes that work, say "
-    "what you will do."
-)
-#: CHAT-80: what the background run is told when a side run answered.
-SIDE_DONE_NOTE = (
-    "[meanwhile] While you worked, the user wrote: \"{prompt}\". It was "
-    "answered in a separate reply: \"{answer}\". Take it into account if it "
-    "changes your current work; do not answer it again."
-)
-#: How many earlier rows a side run's context copies at most.
-SIDE_HISTORY_ROWS = 160
+#: Steering: the ``done.reason`` / ``runs.reason`` of a message that went
+#: into a running run (docs/WIRE_CONTRACT.md, "Steering").
+STEERED_REASON = "steered"
 
 
 def _clip(text: str, limit: int) -> str:
@@ -1082,7 +1086,6 @@ def _task_id_of(payload: dict) -> str | None:
 #: Why the host, not the loop, wrote a prompt into the thread (the ``returned``
 #: field of that user row, research #107).
 RETURNED_BEFORE_START = "failed_before_start"
-RETURNED_SIDE = "side_run_unanswered"
 
 
 def _input_owner(run: "_Run") -> str:
@@ -1907,18 +1910,16 @@ class Executor:
         # CHAT-80: one worker per agent (session key), not one for the whole
         # executor. Runs of one agent stay in order; two agents run at once,
         # up to ``_max_parallel``. ``_lane_current`` is the run each lane
-        # works on now (what a side run answers next to).
+        # works on now (what a new message is steered into).
         self._lanes: dict[str, "queue.Queue[_Run]"] = {}
         self._lane_current: dict[str, _Run] = {}
         self._lanes_lock = threading.Lock()
         self._max_parallel = max(1, _env_int("AGENTS_MAX_PARALLEL_RUNS", 4))
         self._parallel = threading.BoundedSemaphore(self._max_parallel)
-        # Side runs that finished while their background run still works:
-        # the notes the background run is told after its next tool round, and
-        # the turns merged into the agent's thread when it ends.
-        self._side_notes: dict[str, list[str]] = {}
-        self._side_merges: dict[str, list[tuple[str, str]]] = {}
-        self._side_lock = threading.Lock()
+        # Steering: guards ``_Run.steers`` / ``steer_closed`` / ``steer_mid``
+        # between the serve thread (a new message) and the lane (run start,
+        # run end).
+        self._steer_lock = threading.Lock()
 
         # In-flight here.now publish approvals, by approval id. The worker thread
         # (inside the publish tool) registers one and blocks on its event; the
@@ -2161,22 +2162,14 @@ class Executor:
 
         One lane (worker thread) per session key: the runs of one agent stay
         in order, because they share its sandbox and its thread. Different
-        agents run at once, up to ``AGENTS_MAX_PARALLEL_RUNS``. A side run (a
-        new message while the agent works, see :meth:`_side_eligible`) gets a
-        thread of its own at once.
+        agents run at once, up to ``AGENTS_MAX_PARALLEL_RUNS``. A message the
+        user types while the agent works never gets here: it is steered into
+        the running run (:meth:`_steer_target`).
         """
         while not self._stop.is_set():
             try:
                 run = self._queue.get(timeout=self._poll)
             except queue.Empty:
-                continue
-            if run.side_of is not None:
-                threading.Thread(
-                    target=self._execute_run,
-                    args=(run,),
-                    name=f"executor-{self._name}-side",
-                    daemon=True,
-                ).start()
                 continue
             with self._lanes_lock:
                 lane = self._lanes.get(run.session_key)
@@ -2213,7 +2206,9 @@ class Executor:
                     with self._lanes_lock:
                         if self._lane_current.get(session_key) is run:
                             self._lane_current.pop(session_key, None)
-                    self._flush_side_merges(run)
+                    # The messages steered into this run end with it, or
+                    # (too late for its last model request) run next.
+                    self._settle_steers(run, lane)
 
     def _execute_run(self, run: _Run) -> None:
         """One run, start to terminal. Never raises."""
@@ -2246,6 +2241,7 @@ class Executor:
                 self._shim_for(run.session_key).on_run = None
             except Exception:  # noqa: BLE001 — never mask the real failure
                 pass
+            run.end_reason, run.end_error = "failed", message
             # The durable record closes first (docs/WIRE_CONTRACT.md): an
             # app that reconnects later must see this run as failed too.
             self._record_run(run, failed=message)
@@ -2269,8 +2265,6 @@ class Executor:
         finally:
             self._release_sandbox(leased)
             self._forget(run.request_id)
-            if run.side_of is not None:
-                self._finish_side(run)
             # A job wake queued for this run that its turn never consumed
             # becomes a new task of the session (docs/WIRE_CONTRACT.md,
             # "The wake-up", 5). Guarded like every hook.
@@ -2998,16 +2992,23 @@ class Executor:
                 store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not block a task
             pass
-        # CHAT-80: a new message while this agent works is answered at once,
-        # next to the running work, instead of waiting behind it.
-        background = self._side_eligible(run)
-        if background is not None:
-            run.side_of = background
-            run.store_key = f"{run.session_key}~side~{run.run_id[:12]}"
-            self._seed_side_session(run)
+        # Steering: a message the user types while this agent works goes
+        # into the running run (its next model request reads it), instead of
+        # waiting behind it or starting a second run next to it.
+        host = self._steer_target(run)
+        if host is not None:
+            with self._runs_lock:
+                self._runs[run.request_id] = run
+            if run.profile != PROFILE_MAIL_UNTRUSTED:
+                self._arm_heartbeat(run, PHASE_MODEL)
+            if self._steer(run, host):
+                return
+            # The run ended in between: this message is a run of its own.
+            with self._runs_lock:
+                self._runs.pop(run.request_id, None)
         with self._runs_lock:
             # A run waits only behind runs of its own agent (its lane).
-            behind = run.side_of is None and any(
+            behind = any(
                 other.session_key == run.session_key for other in self._runs.values()
             )
             self._runs[run.request_id] = run
@@ -3018,146 +3019,266 @@ class Executor:
             self._arm_heartbeat(run, PHASE_QUEUED if behind else PHASE_PREPARING)
         self._queue.put(run)
 
-    # -- side runs (CHAT-80) --------------------------------------------
-    def _side_eligible(self, run: _Run) -> "_Run | None":
-        """The background run a new task should answer next to, or ``None``
-        (then it waits in its lane as before). Only a message the user typed
-        in an agent's own thread, while that agent's lane works on a run that
-        is not itself a side run. A Retry, an automation or a mail run waits."""
+    # -- steering (docs/WIRE_CONTRACT.md, "Steering") ----------------------
+    def _steer_target(self, run: _Run) -> "_Run | None":
+        """The running run a new task is steered into, or ``None`` (then it
+        waits in its lane as before). Only a message the user typed (no Retry,
+        no profile) in an agent's own thread, while that agent's lane works on
+        a run the user started too. A Retry, an automation, a mail run, or a
+        message next to an automation's run waits in the lane."""
         if (
             run.origin != "app"
             or run.regenerate
             or run.profile is not None
+            or run.budget_override
             or not is_agent_session_key(run.session_key)
         ):
             return None
         with self._lanes_lock:
             current = self._lane_current.get(run.session_key)
-        if current is None or current.side_of is not None:
+        if (
+            current is None
+            or current.origin != "app"
+            or current.profile is not None
+            or current.steer_closed
+        ):
             return None
         with self._runs_lock:
             if current.request_id not in self._runs:
                 return None
         return current
 
-    def _seed_side_session(self, run: _Run) -> None:
-        """Give the side run its own store session: the agent's thread up to
-        the background run's start, then a note on what still runs. Its own
-        rows never land between the background run's tool calls."""
-        background = run.side_of
-        if background is None or not run.store_key:
+    def _steer(self, run: _Run, host: _Run) -> bool:
+        """Hand ``run``'s message to ``host``. After its current tool round
+        the host's loop writes it into the thread (:meth:`_steer_provider`)
+        and its next model request reads it (the history is rebuilt from the
+        store before every request). No second run starts. False when
+        ``host`` no longer takes steers."""
+        with self._steer_lock:
+            if host.steer_closed:
+                return False
+            run.steered_into = host
+            host.steers.append(run)
+        self._trace_steer(host, "user_steered", run)
+        logger.info(
+            "task %s steered into run %s (session %s)",
+            run.request_id,
+            host.run_id,
+            run.session_key,
+        )
+        return True
+
+    def _write_steer_row(self, run: _Run, host: _Run) -> bool:
+        """Write the steered row of ``run`` into the thread (call under
+        ``_steer_lock``, on the host's loop thread) and tell the app its id
+        (``user_saved``)."""
+        if run.steer_mid is not None:
+            return True
+        prompt = run.prompt
+        if run.attachments:
+            from .attachments import prompt_with_attachments
+
+            prompt = prompt_with_attachments(prompt, run.attachments, vision=False)
+        row: dict[str, Any] = {
+            "role": "user",
+            "content": self._scrub_text(prompt),
+            STEERED_KEY: True,
+        }
+        for key, value in (run.row_extra or {}).items():
+            if key not in ("role", "content") and value is not None:
+                row[key] = value
+        try:
+            store = StateStore(self._db_path)
+            try:
+                mid = store.append_message(store.route(host.session_key), "user", row)
+            finally:
+                store.close()
+        except Exception as exc:  # noqa: BLE001 — then it runs on its own after
+            logger.info("steer row failed: %s", type(exc).__name__)
+            return False
+        run.steer_mid = run.user_mid = int(mid)
+        self._record_user_mid(run)
+        self._event(
+            run.request_id,
+            {"type": "user_saved", "user_mid": int(mid), "session_key": run.session_key},
+        )
+        return True
+
+    def _steer_provider(self, host: _Run):
+        """A context provider of ``host``'s loop. The loop calls it after
+        each tool round, before the next model request: the messages steered
+        into the run since then go into the thread here, after the round's
+        tool results, so the rows never land in the middle of a round. A
+        message that arrives during the run's last model request (its final
+        answer) is never written here; it runs on its own after
+        (:meth:`_settle_steers`)."""
+
+        def deliver() -> list[dict]:
+            with self._steer_lock:
+                pending = [r for r in host.steers if r.steer_mid is None]
+                written = [r for r in pending if self._write_steer_row(r, host)]
+            for run in written:
+                self._trace_steer(host, "steer_delivered", run)
+            return []
+
+        return deliver
+
+    def _settle_steers(self, host: _Run, lane: "queue.Queue[_Run]") -> None:
+        """``host`` ended. Close it for steers, then end each message steered
+        into it: a message one of its model requests read ends with it (a
+        ``done`` with its answer); a message that came too late for its last
+        request (written after it, or never written) runs next in the lane,
+        as a normal run of its own."""
+        with self._steer_lock:
+            host.steer_closed = True
+            steers, host.steers = list(host.steers), []
+        stopped = host.kill.interrupted() or self._stop.is_set()
+        for run in steers:
+            run.steered_into = None
+            seen = run.steer_mid is not None and run.steer_mid <= host.request_mid
+            if seen:
+                self._end_steered(run, host)
+            elif stopped:
+                self._end_steered_unread(run, host)
+            else:
+                self._requeue_steered(run, host, lane)
+
+    def _end_steered(self, run: _Run, host: _Run) -> None:
+        """A steered message the run read ends with that run: the same end
+        (its answer, its reason, its error), on the message's own stream,
+        plus ``steered_into``. Its ``runs`` row closes as ``steered``."""
+        self._trace_steer(host, "steer_answered", run)
+        self._close_steered_row(run, host.final_answer)
+        if not self._take_live(run):
+            return
+        if host.end_error is not None:
+            payload = _run_error(run, host.end_error)
+        else:
+            payload = done_payload(
+                final_answer=host.final_answer,
+                reason=host.end_reason or StopReason.FINISHED.value,
+                iterations=0,
+                tokens_spent=0,
+                run_id=run.run_id,
+                run_stamps=self._run_stamps(run),
+                session_key=run.session_key,
+            )
+        payload["steered_into"] = host.run_id
+        self._terminal(run.request_id, payload)
+
+    def _end_steered_unread(self, run: _Run, host: _Run) -> None:
+        """The run was stopped before any model request read the message.
+        It stays in the thread, unanswered (research #107), for the next run."""
+        self._trace_steer(host, "steer_unread", run)
+        if run.steer_mid is None:
+            self._give_back_input(run)
+        self._close_steered_row(run, None)
+        if not self._take_live(run):
+            return
+        payload = done_payload(
+            final_answer=None,
+            reason=host.end_reason or StopReason.INTERRUPTED.value,
+            iterations=0,
+            tokens_spent=0,
+            run_id=run.run_id,
+            run_stamps=self._run_stamps(run),
+            session_key=run.session_key,
+            input_returned=True,
+        )
+        payload["steered_into"] = host.run_id
+        self._terminal(run.request_id, payload)
+
+    def _requeue_steered(self, run: _Run, host: _Run, lane: "queue.Queue[_Run]") -> None:
+        """The run gave its last answer before it could read the message: the
+        steered row goes, and the message runs next in the lane as a normal
+        run (it writes its own prompt row). Nothing is lost."""
+        self._trace_steer(host, "steer_requeued", run)
+        if run.steer_mid is not None:
+            try:
+                store = StateStore(self._db_path)
+                try:
+                    store.delete_message(store.route(run.session_key), run.steer_mid)
+                    if run.run_id:
+                        store.clear_run_user_mid(run.run_id)
+                finally:
+                    store.close()
+            except Exception as exc:  # noqa: BLE001 — the run still answers it
+                logger.info("steer row removal failed: %s", type(exc).__name__)
+        run.steer_mid = run.user_mid = None
+        with self._runs_lock:
+            live = run.request_id in self._runs
+        if not live:
+            return
+        self._set_phase(run.request_id, PHASE_QUEUED)
+        lane.put(run)
+
+    def _take_live(self, run: _Run) -> bool:
+        """Drop ``run`` from the registry; False when it was gone already (an
+        executor stop answered it), so it gets exactly one terminal."""
+        with self._runs_lock:
+            live = self._runs.pop(run.request_id, None) is not None
+        self._stop_beat(run.request_id)
+        return live
+
+    def _close_steered_row(self, run: _Run, answer: str | None) -> None:
+        if not run.run_id:
             return
         try:
             store = StateStore(self._db_path)
             try:
-                source = store.route(run.session_key)
-                target = store.route(run.store_key)
-                rows = [
-                    m
-                    for m in store.get_conversation(source)
-                    if m.created_at < (background.started_at or time.time())
-                ]
-                system = [m for m in rows if m.role == "system"][:1]
-                rest = [m for m in rows if m.role != "system"]
-                if len(rest) > SIDE_HISTORY_ROWS:
-                    rest = rest[-SIDE_HISTORY_ROWS:]
-                    # Start at a user turn: a tool row without its call is
-                    # not a valid history.
-                    while rest and rest[0].role != "user":
-                        rest.pop(0)
-                for message in system + rest:
-                    store.append_message(target, message.role, message.content)
-                minutes = max(0, round((time.time() - (background.started_at or time.time())) / 60))
-                store.append_message(
-                    target,
-                    "context",
-                    {
-                        "role": "user",
-                        "source": "background",
-                        "content": SIDE_RUN_NOTE.format(
-                            prompt=_clip(background.prompt, 400), minutes=minutes
-                        ),
-                    },
+                store.finish_run(
+                    run.run_id,
+                    reason=STEERED_REASON,
+                    final_answer=self._scrub_text(answer) if answer else None,
+                    iterations=0,
+                    tokens_spent=0,
                 )
             finally:
                 store.close()
-        except Exception as exc:  # noqa: BLE001 — then it answers with less context
-            logger.info("side run seed failed: %s", type(exc).__name__)
+        except Exception:  # noqa: BLE001 — bookkeeping must not block a terminal
+            pass
 
-    def _side_provider(self, session_key: str):
-        """A context provider for a background run: what side runs answered
-        while it worked, after its next tool round."""
-
-        def pending() -> list[dict]:
-            with self._side_lock:
-                texts = self._side_notes.pop(session_key, [])
-            return [
-                {"role": "user", "content": text, "role_tag": "context", "source": "background"}
-                for text in texts
-            ]
-
-        return pending
-
-    def _finish_side(self, run: _Run) -> None:
-        """A side run ended. Its question and answer join the agent's thread:
-        at once when the background run is over, else when it ends (its rows
-        must not interleave). The background run hears of it meanwhile."""
-        answer: str | None = (run.final_answer or "").strip()
-        background = run.side_of
-        if background is None:
-            return
-        if not answer:
-            # Research #107: a side run that ended without an answer (a Stop,
-            # a failure before its step) gives its prompt back to the thread,
-            # unanswered, so the next run reads it. Only what the user typed.
-            if _input_owner(run) != ORIGIN_APP_INPUT:
-                return
-            answer = None
-        prompt = self._scrub_text(run.prompt)
-        with self._runs_lock:
-            still = background.request_id in self._runs
-        if still:
-            with self._side_lock:
-                if answer is not None:
-                    self._side_notes.setdefault(run.session_key, []).append(
-                        SIDE_DONE_NOTE.format(prompt=_clip(prompt, 400), answer=_clip(answer, 800))
-                    )
-                self._side_merges.setdefault(background.request_id, []).append((prompt, answer))
-            return
-        self._merge_side_turns(run.session_key, [(prompt, answer)])
-
-    def _flush_side_merges(self, run: _Run) -> None:
-        """The lane's run ended: merge the side turns that waited for it."""
-        with self._side_lock:
-            turns = self._side_merges.pop(run.request_id, [])
-            if run.side_of is None:
-                self._side_notes.pop(run.session_key, None)
-        if turns:
-            self._merge_side_turns(run.session_key, turns)
-
-    def _merge_side_turns(
-        self, session_key: str, turns: list[tuple[str, str | None]]
-    ) -> None:
-        """Write side turns into the thread. ``None`` as the answer is a prompt
-        the side run gave back unanswered (research #107)."""
+    def _run_stamps(self, run: _Run) -> dict[str, Any]:
+        if not run.run_id:
+            return {}
         try:
             store = StateStore(self._db_path)
             try:
-                sid = store.route(session_key)
-                for prompt, answer in turns:
-                    if answer is None:
-                        store.append_message(
-                            sid,
-                            "user",
-                            {"role": "user", "content": prompt, "returned": RETURNED_SIDE},
-                        )
-                        continue
-                    store.append_message(sid, "user", {"role": "user", "content": prompt})
-                    store.append_message(sid, "assistant", {"role": "assistant", "content": answer})
+                return run_stamp_fields(store.get_run(run.run_id))
             finally:
                 store.close()
-        except Exception as exc:  # noqa: BLE001 — the answer was shown live
-            logger.info("side run merge failed: %s", type(exc).__name__)
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _trace_steer(self, host: _Run, phase: str, run: _Run, **fields: Any) -> None:
+        """One trace event in ``host``'s trace: a message went into it, ended
+        with it, or ran on its own. Inside the host's trace context when the
+        host has one, so ``agents-host trace <run id>`` shows it at its time."""
+        tracer = get_tracer()
+        if not tracer.enabled:
+            return
+
+        def emit() -> None:
+            tracer.emit(
+                phase,
+                steer_run_id=run.run_id,
+                steer_request_id=run.request_id,
+                into_run_id=host.run_id,
+                mid=run.steer_mid,
+                request_mid=host.request_mid or None,
+                prompt_chars=len(run.prompt or ""),
+                text=tracer.text(run.prompt),
+                **fields,
+            )
+
+        try:
+            ctx = host.trace_ctx
+            if ctx is not None:
+                ctx.copy().run(emit)
+            else:
+                emit()
+        except Exception:  # noqa: BLE001 — a trace never fails a message
+            pass
 
     # -- automations (docs/WIRE_CONTRACT.md, "Automations") ---------------
     def submit_task(self, session_key: str, prompt: str, meta: dict | None = None) -> str:
@@ -4069,11 +4190,7 @@ class Executor:
     def _user_saved_sink(self, request_id: str, run: "_Run", session_key: str):
         """The loop's ``user_row_observer``: one live ``user_saved`` frame with
         the stored prompt row's id (docs/WIRE_CONTRACT.md, "Checkpoints,
-        rewind and fork"). ``None`` for a side run (CHAT-80): its prompt row
-        lives in a private store session, so its id names nothing in the
-        thread the app shows."""
-        if run.store_key:
-            return None
+        rewind and fork")."""
 
         def sink(mid: int) -> None:
             # Research #107: from here on the prompt is in the thread, so a
@@ -4104,9 +4221,8 @@ class Executor:
         the user's prompt is in the thread, unanswered, so the next run of the
         thread reads it, and return True (the ``done`` then says
         ``input_returned``). False for input the user did not type (a goal
-        round, a schedule, a mail own their retry) and for a side run (its
-        prompt is given back when it ends, ``_finish_side``)."""
-        if _input_owner(run) != ORIGIN_APP_INPUT or run.side_of is not None:
+        round, a schedule, a mail own their retry)."""
+        if _input_owner(run) != ORIGIN_APP_INPUT:
             return False
         if run.user_mid is not None:
             return True  # the loop wrote it; it stays, unanswered
@@ -5268,7 +5384,12 @@ class Executor:
         if isinstance(target_id, str) and target_id:
             with self._runs_lock:
                 run = self._runs.get(target_id)
-            return [run] if run is not None else []
+            if run is None:
+                return []
+            # Steering: the message is part of the run it went into, so its
+            # Stop stops that run (the app's stop target is its newest send).
+            host = run.steered_into
+            return [run, host] if host is not None else [run]
         session_key = payload.get("session_key")
         if isinstance(session_key, str) and session_key:
             return [r for r in self._live_runs() if r.session_key == session_key]
@@ -6649,10 +6770,11 @@ class Executor:
         request_id, prompt, session_key = run.request_id, run.prompt, run.session_key
         clock = _PreRunClock(run)
         # A credential rotation that happens mid-task rides this task's stream.
-        # A side run (CHAT-80) leaves that to the run it answers next to.
-        if run.side_of is None:
-            with self._mcp_lock:
-                self._mcp_active_request[session_key] = request_id
+        with self._mcp_lock:
+            self._mcp_active_request[session_key] = request_id
+        # Steering: a message that arrives on the serve thread is traced in
+        # this run's trace (``_trace_steer``).
+        run.trace_ctx = contextvars.copy_context()
         # The environment's shell hook is NOT the tool stream any more
         # (docs/WIRE_CONTRACT.md, "Tool events and timestamps"): a ``write_file``
         # is one tool card, not the printf/base64 helper commands it runs. The
@@ -6952,8 +7074,8 @@ class Executor:
             shell_session_key=session_key,
             context_providers=[
                 self._jobs.provider(session_key),
-                # CHAT-80: what side runs answered while this run works.
-                *([self._side_provider(session_key)] if run.side_of is None else []),
+                # Steering: what the user wrote while this run works.
+                self._steer_provider(run),
             ],
             # The Home dashboard (docs/DASHBOARD.md): every agent of the host
             # gets the same store; ``by`` is this session's agent name.
@@ -7026,8 +7148,7 @@ class Executor:
         try:
             # Inside the run's trace scope (``_run_task``).
             result = loop.run(
-                # A side run keeps its model context in its own store session.
-                run.store_key or session_key,
+                session_key,
                 prompt,
                 regenerate=run.regenerate,
                 # A prompt nobody typed names its origin (docs/WIRE_CONTRACT.md,
@@ -7050,8 +7171,7 @@ class Executor:
                 run, ok=False, error=message, exc=exc, model_answered=self._run_was_billed(run, loop)
             )
             self._after_run_goal(run, "failed")
-            if run.side_of is None:
-                self._flush_side_merges(run)
+            run.end_reason, run.end_error = "failed", message
             # Research #107: a failure before the first model step leaves the
             # prompt unanswered in the thread, and the app is told so.
             returned = (
@@ -7073,6 +7193,8 @@ class Executor:
             )
             return
         finally:
+            # Steering: the newest row a model request of this run read.
+            run.request_mid = int(getattr(loop, "last_request_mid", 0) or 0)
             if guard is not None:
                 guard.cancel()
             # Before the terminal below: the last beat must not outlive the run.
@@ -7158,10 +7280,7 @@ class Executor:
         # not) before the ``done``, so the ``done`` can say so.
         goal_state = self._after_run_goal(run, reason)
         run.final_answer = result.final_answer
-        # CHAT-80: side turns that waited for this run join the thread now,
-        # before the ``done``, so the replay it triggers already has them.
-        if run.side_of is None:
-            self._flush_side_merges(run)
+        run.end_reason = reason
         self._terminal(
             request_id,
             done_payload(
@@ -9012,8 +9131,7 @@ class Executor:
 
     def _event(self, request_id: str, payload: dict) -> None:
         """Stream a progress event as a relay notification carrying a sealed frame."""
-        # CHAT-80: several runs stream at once now (one lane per agent, side
-        # runs). Every event of a run names it, so the app can tell them
+        # CHAT-80: several runs stream at once now (one lane per agent). Every event of a run names it, so the app can tell them
         # apart; an event that already names them is left as it is.
         with self._runs_lock:
             owner = self._runs.get(request_id)

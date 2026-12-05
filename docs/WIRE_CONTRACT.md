@@ -143,8 +143,10 @@ thread, unanswered, and the next run of the thread reads it:
   build raises): the executor writes the prompt row itself, marked
   `"returned": "failed_before_start"`. The `error` terminal carries
   `"input_returned": true`.
-- **A side run that ends without an answer** (CHAT-80): its prompt joins the
-  thread when the running work ends, marked `"returned": "side_run_unanswered"`.
+- **A steered message no request read, in a run that was stopped** (see
+  "Steering"): its row stays in the thread, unanswered; its `done` carries
+  `"input_returned": true`. (Rows marked `"returned": "side_run_unanswered"`
+  are from the old side runs, before 2026-12-05.)
 - **A crash or restart** while the run waited in the queue or prepared: on the
   next start, `sweep_orphan_runs` writes the prompt row, marked
   `"returned": "host_restarted"`, in the order the runs were taken. The runs
@@ -427,7 +429,7 @@ starts and the row carries `"error": "refused to start: <reason>"` with
   third-party text, and cut at 32 KB. It never enters the system prompt, so a
   server that connects late does not break the prompt cache.
 
-### No queue in an agent's thread: lanes and side runs (IMPLEMENTED; CHAT-80)
+### No queue in an agent's thread: lanes (IMPLEMENTED; CHAT-80)
 
 **One worker per agent.** The executor runs each session key in its own
 lane: the runs of one agent stay in order (they share its sandbox and its
@@ -443,29 +445,88 @@ own run in a stream: the `task_ack` of its `task_id` names the run; a frame
 of another run, or a run-stamped frame before that ack, is not its own. A
 host that stamps nothing is read as before.
 
-**A side run answers a new message next to running work.** A `task` the user
-typed (`origin` app, no `regenerate`, no profile) for an agent's own thread
-(`local:...`, `host:...`) while that agent's lane runs a task does not wait:
+### Steering: a message while the agent works goes into the run (IMPLEMENTED; replaces the CHAT-80 side runs, 2026-12-05)
 
-- it runs at once, on its own thread, in a private store session
-  `<session_key>~side~<run id>`: a copy of the thread up to the start of the
-  running work, plus a context row (`source: background`) that names the
-  work still running. So it knows about it and does not start it again.
-- It uses the agent's tools and sandbox. Its frames carry its own `run_id`,
-  its `done` closes its own stream.
-- When it ends, the running work is told after its next tool round (a
-  context row "while you worked, the user wrote ... it was answered ...").
-  The question and the answer join the thread itself when the running work
-  ends, before that work's `done`; never in between its tool calls.
-- A Retry, a fired automation, a mail run or a message to a non-agent
-  session waits in the lane as before.
+Like a coding agent (Claude Code, Codex): a message the user writes while
+the agent works goes INTO the running run. The run's next model request
+reads it and the agent reacts in the same run, one answer at the end.
+Before this, every such message started a "side run" with its own copy of
+the history; four reels sent one after another became four parallel
+download + Shazam pipelines in one sandbox (agent "Song", 2026-12-05).
+
+**Which `task` is steered.** A `task` the user typed (`origin` app, no
+`regenerate`, no profile, no `budget_override`) for an agent's own thread
+(`local:...`, `host:...`) while that agent's lane runs a run the user
+started too (`origin` app, no profile). A Retry, a fired automation, a mail
+run, a message to a non-agent session, and a message next to an automation's
+or a mail's run wait in the lane as before.
+
+**How.** The task is acked and recorded (`runs` row) as usual, then handed to
+the running run; no second run starts. After the run's current tool round
+(never inside it) the executor writes the message into the thread as a
+`user` row with `"steered": true` (the text the user typed, plus the
+attachment lines; `row_extra` fields such as `attachments` too). The history
+is rebuilt from the store before every model request, so the next request
+reads it. The model sees it behind the line `[new message from the user
+while you work: ...]` (`sources.STEERED_NOTE`); the row and the replay keep
+the user's own words. A steered row starts no turn: the context ladder keeps
+the run's tool rows, and a Retry of the run drops the run with its steered
+rows (`drop_last_user_turn`).
+
+**Frames on the steered task's own stream** (its `request_id`, its own
+`run_id`):
+
+- `heartbeat`s (phase `model`) while it waits for the run to end.
+- `user_saved` with the steered row's id, when the row is written.
+- One terminal when the run it went into ends. It mirrors that run's end:
+
+```json
+{"type": "done", "final_answer": "<the run's answer>", "reason": "finished",
+ "iterations": 0, "tokens_spent": 0, "run_id": "<this task's run>",
+ "session_key": "<key>", "steered_into": "<the run it went into>",
+ "started_at": ..., "finished_at": ..., "first_mid": ..., "last_mid": ...}
+```
+
+  `reason` and `final_answer` are the run's (`interrupted`, `timeout`, ...);
+  a run that failed gives an `error` terminal with the same message, plus
+  `steered_into`. So the app draws the message's bubble exactly as it would
+  draw that run's end, with no new rule. Cost and iterations stay on the
+  run's own `done`.
+- **Too late for the run's last model request** (the run was already
+  writing its final answer, ended with `finish`, or hit a limit): no request
+  read the message. Its row (if written) is removed again, and the task runs
+  next in the lane as a normal run: `heartbeat` `queued`, its own prompt
+  row, `user_saved`, its own `done` (no `steered_into`). Nothing is lost,
+  nothing is doubled.
+- **The run was stopped** before any request read the message: the message
+  stays in the thread, unanswered (research #107), and its `done` is
+  `reason` of the run (`interrupted`) + `"input_returned": true` +
+  `steered_into`.
+
+**Stop.** A `stop` that names the steered task's `request_id` stops the run
+it went into (`stopping` lists both): the app's stop target is its newest
+send.
+
+**Store and replay.** The steered task's `runs` row closes as `finished`
+with `reason: "steered"` and the run's answer. A replay sends no `done` for
+it (`run_terminals` leaves `steered` out); the run's own terminal closes the
+turn. A replayed `user` event of a steered row carries `"steered": true`.
+A re-sent `task_id` of a closed steered task gets its stored end again:
+`done` `reason: "steered"` + `resent: true`; the app reads `steered` as
+answered, no end line (`kAgentsSteeredReason`).
+
+**Trace.** `agents-host trace <run id>` of the run shows `user_steered`
+(arrived), `steer_delivered` (row written, `mid`), and at the end
+`steer_answered`, `steer_requeued` or `steer_unread`, each with
+`steer_run_id`, `steer_request_id` and `into_run_id`.
 
 **App.** In an Agents thread a send while the reply runs is never queued: the
 screen lets go of the running stream without a `stop` (the work goes on and
-shows in the line at the bottom), and the new message streams its own reply
-under its own ledger entry (`<thread>#side`). When the running work ends, the
-thread asks for a full replay and draws its answer from the host. A plain
-chat keeps its queue and its steer.
+shows in the line at the bottom), and the new message streams under its own
+ledger entry (`<thread>#side`). Its `done` draws the run's answer under it;
+when the run ends, the thread asks for a full replay, which draws the thread
+from the host in order (first message, tools, the steered message, more
+tools, the answer). A plain chat keeps its queue and its steer.
 
 ### `message`: a chat message while the run goes on (IMPLEMENTED, additive; CHAT-79)
 
@@ -5055,8 +5116,8 @@ after it stores the prompt row:
   cursor.
 - It is a normal event of the run: it carries `run_id` and `session_key`
   (CHAT-80). It comes before the run's terminal.
-- A side run (CHAT-80) sends no `user_saved`: its prompt row lives in a
-  private store session.
+- A steered task (see "Steering") sends `user_saved` with the id of its
+  steered row, on its own stream, when the row is written.
 - `task_ack` cannot carry the id: the host acks the task before the
   executor stores the row.
 - The app writes `user_mid` as `hostMid` on the user message that it sent

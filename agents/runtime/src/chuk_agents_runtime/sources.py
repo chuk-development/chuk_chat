@@ -86,3 +86,24 @@ def tag_row(role_tag: str, content: dict) -> dict:
     if source is None:
         return content
     return {**content, "source": source}
+
+
+#: A user row the executor wrote into a RUNNING run (steering, CHAT-80 v2):
+#: the user typed it while the agent worked on an earlier message. The row is
+#: a normal ``user`` row (the thread and the replay show it as the user's
+#: message), marked with this key. It does not start a new turn: the run it
+#: was steered into goes on, so the context ladder keeps that run's tool
+#: rows, and a Retry still replaces the whole run.
+STEERED_KEY = "steered"
+
+#: What the model reads in front of a steered row, so it knows the message
+#: arrived while it worked and reacts to it in the same run.
+STEERED_NOTE = (
+    "[new message from the user while you work: take it into account now, "
+    "in this same task; do not start over]"
+)
+
+
+def is_steered(row: Any) -> bool:
+    """True for a stored ``user`` row that was steered into a running run."""
+    return isinstance(row, dict) and row.get("role") == "user" and bool(row.get(STEERED_KEY))

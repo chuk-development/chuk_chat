@@ -30,7 +30,7 @@ from typing import Any
 from .cost import cost_block, with_context
 from .search import ensure_fts_schema, register_functions, search_messages
 from .sqlite_tuning import tune_connection
-from .sources import REPLAYED_CONTEXT_SOURCES, valid_source
+from .sources import REPLAYED_CONTEXT_SOURCES, STEERED_KEY, is_steered, valid_source
 from .tool_events import tool_event_fields
 
 _SCHEMA = """
@@ -278,6 +278,11 @@ RUN_FAILED = "failed"
 #: work was done (live test 2026-10-09: such a run said "finished").
 RUN_INCOMPLETE = "incomplete"
 #: The ``reason`` values that close a run as :data:`RUN_INCOMPLETE`.
+#: The ``runs.reason`` of a message that was steered into a running run
+#: (the executor's steering, docs/WIRE_CONTRACT.md "Steering"). Its answer is
+#: the answer of that run; a replay draws no terminal of its own for it.
+STEERED_REASON = "steered"
+
 INCOMPLETE_REASONS = frozenset({"max_iterations", "budget_exhausted", "token_budget_exhausted"})
 
 #: How many of a thread's newest runs a resent ``task_id`` is matched against
@@ -656,6 +661,20 @@ class StateStore:
 
         return self._write(op)
 
+    def delete_message(self, session_id: int, message_id: int) -> bool:
+        """Remove one row of a session. Used for a steered row that no model
+        request read (its run had already given its last answer): the message
+        then gets a run of its own, which writes its own prompt row."""
+
+        def op(cur: sqlite3.Cursor) -> bool:
+            cur.execute(
+                "DELETE FROM messages WHERE session_id=? AND id=?",
+                (int(session_id), int(message_id)),
+            )
+            return cur.rowcount > 0
+
+        return bool(self._write(op))
+
     # -- persisted stream events (docs/WIRE_CONTRACT.md, bead cowork-266) --
 
     def append_event(self, session_id: int, payload: dict) -> int:
@@ -747,11 +766,22 @@ class StateStore:
         """
 
         def op(cur: sqlite3.Cursor) -> int:
-            row = cur.execute(
-                "SELECT id FROM messages WHERE session_id=? AND role='user' "
-                "ORDER BY id DESC LIMIT 1",
+            # A steered row (``sources.STEERED_KEY``) is part of the run it
+            # was steered into, not a turn of its own: the turn starts at the
+            # run's own prompt, before it.
+            row = None
+            for candidate in cur.execute(
+                "SELECT id, content FROM messages WHERE session_id=? AND role='user' "
+                "ORDER BY id DESC",
                 (session_id,),
-            ).fetchone()
+            ).fetchall():
+                try:
+                    steered = is_steered(json.loads(candidate["content"]))
+                except (TypeError, ValueError):
+                    steered = False
+                if not steered:
+                    row = candidate
+                    break
             if row is None:
                 return 0
             cur.execute(
@@ -987,6 +1017,9 @@ class StateStore:
                 # to an ask_user question names the call it answers.
                 if valid_source(content.get("source")):
                     event["source"] = content["source"]
+                # Steering: the user wrote it while the run before it worked.
+                if is_steered(content):
+                    event[STEERED_KEY] = True
                 answer = content.get("answer_to_pending_question")
                 if isinstance(answer, str) and answer:
                     event["answer_to_pending_question"] = answer
@@ -1116,6 +1149,15 @@ class StateStore:
                 "UPDATE runs SET user_mid=? WHERE run_id=? AND user_mid IS NULL",
                 (int(mid), run_id),
             )
+
+        self._write(op)
+
+    def clear_run_user_mid(self, run_id: str) -> None:
+        """Forget the run's user row: the executor removed it (a steered
+        row no model request read) and the run writes its own again."""
+
+        def op(cur: sqlite3.Cursor) -> None:
+            cur.execute("UPDATE runs SET user_mid=NULL WHERE run_id=?", (run_id,))
 
         self._write(op)
 
@@ -1344,6 +1386,9 @@ class StateStore:
         and, with ``before_id`` (replay paging), below it."""
         rows = self._conn().execute(
             "SELECT * FROM runs WHERE session_key=? AND state IN (?, ?, ?) "
+            # A steered message ends with the run it was steered into; that
+            # run's own terminal closes the turn (``STEERED_REASON``).
+            "AND COALESCE(reason, '') != '" + STEERED_REASON + "' "
             "AND COALESCE(last_mid, 0) > ? "
             + ("AND COALESCE(last_mid, 0) < ? " if before_id > 0 else "")
             + "ORDER BY COALESCE(last_mid, 0), started_at",

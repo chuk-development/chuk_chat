@@ -135,8 +135,18 @@ AgentsRunOutcome agentsRunOutcomeFor({String? reason, String? finalAnswer}) {
   // empty answer field: the answer was streamed, or there was nothing to say.
   // `lost` is reserved for a run that produced no terminal at all.
   if (reason == null || reason == 'finished') return AgentsRunOutcome.answered;
+  // A message steered into a running run (docs/WIRE_CONTRACT.md,
+  // "Steering"): that run's own terminal says how it ended. This one is no
+  // failure and writes no line of its own.
+  if (reason == kAgentsSteeredReason) return AgentsRunOutcome.answered;
   return AgentsRunOutcome.failed;
 }
+
+/// `done.reason` of a message the host steered into the run that was
+/// already working (docs/WIRE_CONTRACT.md, "Steering"). Live, the `done`
+/// carries the reason of that run and `steered_into`; this word comes back
+/// only on a resent `done` (`resent: true`).
+const String kAgentsSteeredReason = 'steered';
 
 /// The one quiet line a run that produced nothing leaves in the thread. Null
 /// for a run that answered — that one speaks for itself.

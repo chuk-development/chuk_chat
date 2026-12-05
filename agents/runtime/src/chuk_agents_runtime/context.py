@@ -89,6 +89,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 from .skills import SKILL_BODY_PREFIX
+from .sources import is_steered
 from .think_scrubber import scrub_history
 
 logger = logging.getLogger(__name__)
@@ -824,7 +825,13 @@ def _is_fired_prompt(message: dict) -> bool:
 
 
 def _is_turn_start(message: dict) -> bool:
-    return message.get("role") == "user" and not _is_injected(message)
+    # A steered row (the user wrote it while a run worked) belongs to the
+    # run it was steered into: that run's tool rows must stay whole.
+    return (
+        message.get("role") == "user"
+        and not _is_injected(message)
+        and not is_steered(message)
+    )
 
 
 def _current_turn_start(messages: list[dict]) -> int:

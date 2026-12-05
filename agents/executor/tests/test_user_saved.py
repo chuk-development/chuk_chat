@@ -73,20 +73,3 @@ def test_user_saved_names_the_stored_prompt_row(tmp_path):
         [e for e in second if e["type"] == "user_saved"][0]["user_mid"],
     ]
     assert users[0]["text"] == "first question"
-
-
-def test_side_run_sends_no_user_saved(tmp_path):
-    """A side run keeps its prompt row in a private store session; its id
-    names nothing in the thread, so no frame goes out for it."""
-    from chuk_agents_runtime import KillSwitch
-
-    from chuk_agents_executor.executor import Executor as _E, _Run
-
-    run = _Run(
-        request_id="r1",
-        session_key="thread-u",
-        prompt="x",
-        kill=KillSwitch(),
-        store_key="thread-u~side~abc",
-    )
-    assert _E._user_saved_sink(object.__new__(_E), "r1", run, "thread-u") is None

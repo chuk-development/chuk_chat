@@ -45,6 +45,8 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
+from ..sources import STEERED_NOTE, is_steered
+
 
 #: The name Pydantic AI's ToolSearch capability gives its local search tool.
 #: Its calls and results are stored as ordinary rows; on the way back they
@@ -161,6 +163,11 @@ def row_to_request_part(row: dict, image_loader: ImageLoader = None) -> ModelReq
         return SystemPromptPart(content=content_text(row.get("content")))
     if role == "user":
         content = _user_content(row.get("content"))
+        if is_steered(row) and isinstance(content, str):
+            # Steering: the user wrote this while the run worked. Only the
+            # model reads the note; the stored row and the replay keep the
+            # user's own words.
+            content = f"{STEERED_NOTE}\n{content}"
         if image_loader is not None and row.get("attachments"):
             content = _with_images(content, row, image_loader)
         return UserPromptPart(content=content)
@@ -286,6 +293,10 @@ def rows_to_messages(
     if image_loader is not None:
         for candidate in reversed(rows):
             if candidate.get("role") == "user" and not candidate.get("source"):
+                if is_steered(candidate) and not candidate.get("attachments"):
+                    # A steered text message does not end the run's task:
+                    # the task's own pictures still go with it.
+                    continue
                 image_row = candidate if candidate.get("attachments") else None
                 break
     hidden = set(deferred)

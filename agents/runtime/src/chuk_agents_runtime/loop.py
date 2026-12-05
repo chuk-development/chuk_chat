@@ -65,7 +65,7 @@ from .model_retry import (
 )
 from .registry import ToolRegistry
 from .tool_search import relevance_search
-from .sources import REPLAYED_CONTEXT_SOURCES, tag_row, valid_source
+from .sources import REPLAYED_CONTEXT_SOURCES, is_steered, tag_row, valid_source
 from .state import UNKNOWN_OUTCOME_RESULT, StateStore
 from .tool_events import tool_event_fields, tool_status
 from .tools import FINISH_TOOL
@@ -902,6 +902,14 @@ class AgentLoop:
         return bool(getattr(self, "_last_step_started", True))
 
     @property
+    def last_request_mid(self) -> int:
+        """The id of the newest stored row the last model request of the
+        last :meth:`run` held (0: no request). The executor reads it when a
+        run ends: a message steered into the run with a higher row id came
+        too late for any request, so it gets a run of its own."""
+        return int(getattr(self, "_last_request_mid", 0) or 0)
+
+    @property
     def tokens_spent(self) -> int:
         return self._tokens_spent
 
@@ -1058,8 +1066,17 @@ class AgentLoop:
         and nudge rows have their own roles), before which the ladder drops
         the injected rows of earlier tasks."""
         rows = self._store.get_conversation(session_id)
+        # The newest row this history holds: a steered row (see
+        # ``sources.STEERED_KEY``) at or below it reaches this request.
+        self._ladder_read_mid = rows[-1].id if rows else 0
+        # A steered row is no new task: it was written into a running one.
         turn_start = next(
-            (i for i in range(len(rows) - 1, -1, -1) if rows[i].role == "user"), 0
+            (
+                i
+                for i in range(len(rows) - 1, -1, -1)
+                if rows[i].role == "user" and not is_steered(rows[i].content)
+            ),
+            0,
         )
         messages = [m.content for m in rows]
         if self._system_prompt_upgrade is not None:
@@ -1149,6 +1166,8 @@ class AgentLoop:
             # the prompt stays, unanswered, for the next run.
             raise RunCancelled("stopped before the first model step")
         active.step_started = True
+        # Steering (executor): every row up to here is in a model request.
+        self._last_request_mid = int(getattr(self, "_ladder_read_mid", 0) or 0)
         self._phase(PHASE_MODEL)
         active.outbound = outbound
         active.prepare_ms = elapsed * 1000
@@ -1198,6 +1217,7 @@ class AgentLoop:
             )
         session_id = store.route(session_key)
         self._context_tokens = 0
+        self._last_request_mid = 0
         self._summary_at_start = self._summarized_upto(session_id)
         if regenerate:
             store.drop_last_user_turn(session_id)
