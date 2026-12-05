@@ -25,6 +25,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show PostgrestException, SupabaseClient;
 
 import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
 import 'package:chuk_chat/services/encryption_service.dart';
@@ -70,11 +72,38 @@ abstract class AgentsPairingCloud {
 
 /// The production [AgentsPairingCloud]: the `cowork_pairings` table under
 /// row-level security, sealed with the account key.
+///
+/// **Schema lag.** The app can ship before the database migration that it
+/// needs is applied (2026-12-05: the CHAT-177 `host_id` column was missing in
+/// production for two weeks). Every read then failed with "column does not
+/// exist", the restore read that as "offline" for ever, and a second install
+/// never got the computer back. So each call falls back to the table as it
+/// was before CHAT-177 (one row per user, no `host_id`) when the server says
+/// the column or the conflict target is missing ([isSchemaLag]). The fallback
+/// costs one extra request only while the schema lags.
 class SupabaseAgentsPairingCloud extends AgentsPairingCloud {
-  const SupabaseAgentsPairingCloud();
+  const SupabaseAgentsPairingCloud({this._client});
+
+  final SupabaseClient Function()? _client;
+
+  SupabaseClient get _db => _client?.call() ?? SupabaseService.client;
+
+  /// PostgREST / Postgres codes that mean "the table is older than this app":
+  /// `42703` undefined column, `PGRST204` column not in the schema cache,
+  /// `42P10` no unique constraint matches the `on_conflict` target.
+  static const Set<String> schemaLagCodes = <String>{
+    '42703',
+    'PGRST204',
+    '42P10',
+  };
+
+  /// True when [error] says the table lacks the CHAT-177 shape.
+  static bool isSchemaLag(Object error) =>
+      error is PostgrestException && schemaLagCodes.contains(error.code);
 
   @override
   String? currentUserId() {
+    if (_client != null) return _db.auth.currentUser?.id;
     if (!SupabaseService.isInitialized) return null;
     return SupabaseService.auth.currentUser?.id;
   }
@@ -98,13 +127,23 @@ class SupabaseAgentsPairingCloud extends AgentsPairingCloud {
 
   @override
   Future<List<AgentsPairingRow>> selectAll(String userId) async {
-    final List<Map<String, dynamic>> rows = await SupabaseService.client
-        .from(SupabasePairingSync.table)
-        .select(
-          '${SupabasePairingSync.columnHostId},'
-          '${SupabasePairingSync.columnCiphertext}',
-        )
-        .eq(SupabasePairingSync.columnUserId, userId);
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await _db
+          .from(SupabasePairingSync.table)
+          .select(
+            '${SupabasePairingSync.columnHostId},'
+            '${SupabasePairingSync.columnCiphertext}',
+          )
+          .eq(SupabasePairingSync.columnUserId, userId);
+    } catch (error) {
+      if (!isSchemaLag(error)) rethrow;
+      // The table from before CHAT-177: its one row is the legacy host.
+      rows = await _db
+          .from(SupabasePairingSync.table)
+          .select(SupabasePairingSync.columnCiphertext)
+          .eq(SupabasePairingSync.columnUserId, userId);
+    }
     return <AgentsPairingRow>[
       for (final Map<String, dynamic> row in rows)
         if (row[SupabasePairingSync.columnCiphertext] is String)
@@ -119,29 +158,42 @@ class SupabaseAgentsPairingCloud extends AgentsPairingCloud {
 
   @override
   Future<void> upsert(String userId, String hostId, String ciphertext) async {
-    await SupabaseService.client.from(SupabasePairingSync.table).upsert(
-      <String, dynamic>{
+    final String now = DateTime.now().toUtc().toIso8601String();
+    try {
+      await _db.from(SupabasePairingSync.table).upsert(<String, dynamic>{
         SupabasePairingSync.columnUserId: userId,
         SupabasePairingSync.columnHostId: hostId,
         SupabasePairingSync.columnCiphertext: ciphertext,
-        SupabasePairingSync.columnUpdatedAt: DateTime.now()
-            .toUtc()
-            .toIso8601String(),
-      },
-      onConflict: SupabasePairingSync.conflictTarget,
-    );
+        SupabasePairingSync.columnUpdatedAt: now,
+      }, onConflict: SupabasePairingSync.conflictTarget);
+    } catch (error) {
+      if (!isSchemaLag(error)) rethrow;
+      // One row per user: the newest computer wins, as before CHAT-177.
+      await _db.from(SupabasePairingSync.table).upsert(<String, dynamic>{
+        SupabasePairingSync.columnUserId: userId,
+        SupabasePairingSync.columnCiphertext: ciphertext,
+        SupabasePairingSync.columnUpdatedAt: now,
+      }, onConflict: SupabasePairingSync.columnUserId);
+    }
   }
 
   @override
   Future<void> delete(String userId, {String? hostId}) async {
-    var query = SupabaseService.client
+    var query = _db
         .from(SupabasePairingSync.table)
         .delete()
         .eq(SupabasePairingSync.columnUserId, userId);
-    if (hostId != null) {
-      query = query.eq(SupabasePairingSync.columnHostId, hostId);
+    if (hostId == null) {
+      await query;
+      return;
     }
-    await query;
+    try {
+      await query.eq(SupabasePairingSync.columnHostId, hostId);
+    } catch (error) {
+      if (!isSchemaLag(error)) rethrow;
+      // Rows without a host id cannot be told apart. Deleting by user alone
+      // could drop the record a re-key just wrote, so nothing is deleted.
+    }
   }
 }
 

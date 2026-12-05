@@ -13,6 +13,7 @@ import 'package:chuk_chat/services/agents/agents_cloud_box_api.dart';
 import 'package:chuk_chat/services/agents/agents_cloud_box_flow.dart';
 import 'package:chuk_chat/services/agents/agents_cloud_relay.dart';
 import 'package:chuk_chat/services/agents/agents_install_ticket.dart';
+import 'package:chuk_chat/services/agents/agents_pairing_restore.dart';
 import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
 import 'package:chuk_chat/services/agents/agents_pairing_uri.dart';
 import 'package:chuk_chat/services/agents_plans.dart';
@@ -476,6 +477,56 @@ void main() {
 
       expect(f.phase, AgentsCloudBoxPhase.settingUp);
       expect(api.tokens, hasLength(1));
+    });
+  });
+
+  // 2026-12-05: a laptop of an account with a paired PC showed "Setting up
+  // your cloud computer" because the mirror read kept failing (a missing
+  // column in production) and the shell's 10 s grace turned "not known"
+  // into "no computer". Only a final answer may start the setup.
+  group('agentsCloudBoxMayStart', () {
+    bool may(bool? has, AgentsPairingRestoreReason r, {bool removed = false}) =>
+        agentsCloudBoxMayStart(
+          hasComputer: has,
+          restore: r,
+          pairingRemoved: removed,
+        );
+
+    test('waits while it is not known', () {
+      for (final AgentsPairingRestoreReason r
+          in AgentsPairingRestoreReason.values) {
+        expect(may(null, r), isFalse, reason: r.name);
+      }
+    });
+
+    test('runs next to a paired computer (CHAT-177)', () {
+      expect(may(true, AgentsPairingRestoreReason.paired), isTrue);
+    });
+
+    test('never starts while the restore can still bring a computer', () {
+      for (final AgentsPairingRestoreReason r
+          in AgentsPairingRestoreReason.values.where(
+            (r) => r.mayStillRestore,
+          )) {
+        expect(may(false, r), isFalse, reason: r.name);
+      }
+    });
+
+    test('starts once the restore says there is nothing', () {
+      expect(may(false, AgentsPairingRestoreReason.noCloudRecord), isTrue);
+      expect(may(false, AgentsPairingRestoreReason.noCloudRoute), isTrue);
+      expect(may(false, AgentsPairingRestoreReason.decryptFailed), isTrue);
+    });
+
+    test('a restore that just paired is not a no', () {
+      expect(may(false, AgentsPairingRestoreReason.paired), isFalse);
+    });
+
+    test('a removed computer is a no at once', () {
+      expect(
+        may(false, AgentsPairingRestoreReason.network, removed: true),
+        isTrue,
+      );
     });
   });
 }

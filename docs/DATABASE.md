@@ -298,6 +298,16 @@ Apply the SQL through the Management API instead:
   `pg_policies` through the same endpoint.
 - The table must exist in production before client code that uses it lands
   on master (a push to master deploys the web app).
+- `scripts/check_prod_migrations.py --all` checks every migration's tables,
+  columns, functions and policies against production. The pre-push hook
+  runs it on the migration files in the push and stops the push when one is
+  not applied (skip once: `NO_MIGCHECK=1`). Without the CLI login it warns.
+  Reason: on 2026-12-05 the CHAT-177 `cowork_pairings.host_id` column had
+  been missing for two weeks; every new install lost its paired computer
+  and showed the cloud computer setup instead.
+- The pairing mirror client also survives a lagging table: on "column does
+  not exist" it falls back to the pre-CHAT-177 shape
+  (`SupabaseAgentsPairingCloud.isSchemaLag`).
 
 ### Deploying an Edge Function
 

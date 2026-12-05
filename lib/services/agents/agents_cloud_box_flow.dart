@@ -42,6 +42,7 @@ import 'package:chuk_chat/services/agents/agents_cloud_box_api.dart';
 import 'package:chuk_chat/services/agents/agents_cloud_relay.dart';
 import 'package:chuk_chat/services/agents/agents_install_flow.dart';
 import 'package:chuk_chat/services/agents/agents_install_ticket.dart';
+import 'package:chuk_chat/services/agents/agents_pairing_restore.dart';
 
 enum AgentsCloudBoxPhase {
   idle,
@@ -63,6 +64,28 @@ enum AgentsCloudBoxPhase {
     AgentsCloudBoxPhase.failed => true,
     _ => false,
   };
+}
+
+/// Whether the zero-click setup may run on this device now.
+///
+/// * [hasComputer] null (not known yet): no.
+/// * true: yes. Since CHAT-177 the box is added next to a paired PC.
+/// * false: only when the device really has no computer: the user removed
+///   it ([pairingRemoved]), or the restore gave a final answer. A "no" that
+///   only comes from the shell's 10 s grace while the restore can still
+///   bring the computer back (no session yet, key locked, offline, a server
+///   error) is not enough. On 2026-12-05 such a lasting server error put the
+///   cloud setup screen on a laptop whose account had a paired PC.
+bool agentsCloudBoxMayStart({
+  required bool? hasComputer,
+  required AgentsPairingRestoreReason restore,
+  required bool pairingRemoved,
+}) {
+  if (hasComputer == null) return false;
+  if (hasComputer) return true;
+  if (pairingRemoved) return true;
+  return restore != AgentsPairingRestoreReason.paired &&
+      !restore.mayStillRestore;
 }
 
 /// Whether the user's plan includes a cloud computer: true, false, or null

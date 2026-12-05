@@ -36,6 +36,27 @@ if [ "${NO_ANALYZE:-}" != "1" ] && [ -x "$_repo_root/scripts/ci_analyze.sh" ] \
   done <<<"$_refs"
 fi
 
+# B) Migration gate, blocking (chuk_chat). A migration file in the push must
+#    already be applied in production (scripts/check_prod_migrations.py).
+#    2026-12-05: the CHAT-177 column sat unapplied for two weeks and broke
+#    the pairing restore on every new install. Without the Supabase CLI login
+#    in the keyring it only warns. Skip once with NO_MIGCHECK=1 git push.
+if [ "${NO_MIGCHECK:-}" != "1" ] && [ -x "$_repo_root/scripts/check_prod_migrations.py" ]; then
+  while read -r _lref _lsha _rref _rsha; do
+    [ -z "${_lsha:-}" ] && continue
+    [ "$_lsha" = "0000000000000000000000000000000000000000" ] && continue
+    _base="$_rsha"
+    if [ "$_base" = "0000000000000000000000000000000000000000" ]; then
+      _base="$(git merge-base "$_lsha" origin/master 2>/dev/null || true)"
+    fi
+    [ -z "$_base" ] && continue
+    if ! (cd "$_repo_root" && python3 scripts/check_prod_migrations.py --range "$_base..$_lsha"); then
+      echo "pre-push: migration not applied in production, push stopped." >&2
+      exit 1
+    fi
+  done <<<"$_refs"
+fi
+
 # 0) Nur laufen, wenn der Push aus einer Claude-Code-Sitzung kommt.
 #    Claude Code setzt CLAUDECODE=1. Im normalen Terminal ist die Variable
 #    nicht gesetzt -> Hook macht nichts, Push laeuft ohne Review durch.

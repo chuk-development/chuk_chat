@@ -91,15 +91,23 @@ mixin AgentsShellHost on State<MessengerShell> {
   /// or without one, and only a cloud computer that is already paired stops
   /// it.
   void _onHasComputerForCloudBox() {
-    if (_hasComputer.value == null) return;
+    if (!_cloudBoxMayStart) return;
     if (_hasCloudHost) return;
     unawaited(_cloudBox.maybeStart());
   }
 
+  /// See [agentsCloudBoxMayStart]: not while the restore can still bring a
+  /// computer back.
+  bool get _cloudBoxMayStart => agentsCloudBoxMayStart(
+    hasComputer: _hasComputer.value,
+    restore: _restoreReason.value,
+    pairingRemoved: _pairingRemoved,
+  );
+
   /// A new user status (after a payment the pricing page refreshes it) may
   /// now include a cloud computer.
   void _onUserStatusForCloudBox() {
-    if (_hasComputer.value != null && !_hasCloudHost) {
+    if (_cloudBoxMayStart && !_hasCloudHost) {
       unawaited(_cloudBox.planChanged());
     }
   }
@@ -450,7 +458,7 @@ mixin AgentsShellHost on State<MessengerShell> {
         _pairingRestore?.nudge();
         // A cloud computer setup that failed or was left half done is picked
         // up again (CHAT-164). The flow keeps 10 s between two requests.
-        if (_hasComputer.value != null && !_hasCloudHost) {
+        if (_cloudBoxMayStart && !_hasCloudHost) {
           unawaited(_cloudBox.resumed());
         }
         final controller = _controller.value;
@@ -497,6 +505,8 @@ mixin AgentsShellHost on State<MessengerShell> {
     // store signals every write and delete, the restore every new reason.
     _pairingStore.changes.addListener(_onPairingStoreChanged);
     _restoreReason.addListener(_resolveHasComputer);
+    // A final answer of the restore may come while [_hasComputer] stays false.
+    _restoreReason.addListener(_onHasComputerForCloudBox);
     _hasComputer.addListener(_onHasComputerForCloudBox);
     UserStatusService.status.addListener(_onUserStatusForCloudBox);
     _restoreGraceTimer = Timer(_kRestoreGrace, () {
@@ -996,6 +1006,7 @@ mixin AgentsShellHost on State<MessengerShell> {
     AgentMailKeyHandover.instance.stop();
     _pairingStore.changes.removeListener(_onPairingStoreChanged);
     _restoreReason.removeListener(_resolveHasComputer);
+    _restoreReason.removeListener(_onHasComputerForCloudBox);
     _hasComputer.removeListener(_onHasComputerForCloudBox);
     UserStatusService.status.removeListener(_onUserStatusForCloudBox);
     _cloudBox.dispose();
@@ -1351,7 +1362,9 @@ mixin AgentsShellHost on State<MessengerShell> {
       builder: (BuildContext context, Widget? _) {
         // The cloud computer is being set up (or needs the user): its calm
         // screen takes the place of "Add your computer" (CHAT-164).
-        if (_hasComputer.value != true && _cloudBox.phase.visible) {
+        if (_hasComputer.value != true &&
+            _cloudBoxMayStart &&
+            _cloudBox.phase.visible) {
           return AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
             child: AgentsCloudBoxPanel(
