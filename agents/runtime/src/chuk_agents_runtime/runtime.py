@@ -362,6 +362,44 @@ def model_limits(model: Any) -> tuple[int | None, int | None]:
     return None, None
 
 
+def _prompt_workspace(env: Any, workspace: str | None) -> str | None:
+    """The workspace path for the system prompt: the environment's own view
+    when it has one (a container's mount point), else the host path."""
+    if not workspace:
+        return workspace
+    seen = getattr(env, "prompt_workspace", None)
+    return seen if isinstance(seen, str) and seen else workspace
+
+
+def _workspace_path_upgrade(
+    host: str | None, seen: str | None
+) -> Callable[[str], str] | None:
+    """A stored (frozen) system prompt from before the fix names the host
+    path as the working directory. Rewrite that one sentence to the path the
+    tools see. Deterministic, so the cached prefix is stable after it."""
+    if not host or not seen or host == seen:
+        return None
+    old = f"Your working directory is `{host}`."
+    new = f"Your working directory is `{seen}`."
+    return lambda prompt: prompt.replace(old, new)
+
+
+def _compose_upgrades(
+    *steps: Callable[[str], str] | None,
+) -> Callable[[str], str] | None:
+    """Chain the system prompt upgrades that apply; None when none does."""
+    live = [s for s in steps if s is not None]
+    if not live:
+        return None
+
+    def run(prompt: str) -> str:
+        for step in live:
+            prompt = step(prompt)
+        return prompt
+
+    return run
+
+
 def _self_dirs(workspace: str | None) -> tuple[str, ...]:
     """Directories the agent must never delete (research H25): its own install
     (the package tree) and its per-workspace state (the state folders under
@@ -1022,7 +1060,9 @@ def build_runtime(
             registry,
             instructions=base_instructions,
             persona=system_prompt,
-            workspace=workspace,
+            # The path the tools see: inside a container that is its mount
+            # point, not the host directory (see prompt_workspace).
+            workspace=_prompt_workspace(env, workspace),
             skills=library.catalog(),
             memory=memory.snapshot() if memory else None,
             naming=(
@@ -1103,9 +1143,10 @@ def build_runtime(
         # more (DS #47): a changed catalogue arrives as one hashed
         # ``skill_catalog`` message after the task's prompt (see the clock
         # provider below), so the cached prefix of a long session survives.
-        system_prompt_upgrade=(
-            upgrade_research_instructions
-        ) if include_tool_docs else None,
+        system_prompt_upgrade=_compose_upgrades(
+            upgrade_research_instructions if include_tool_docs else None,
+            _workspace_path_upgrade(workspace, _prompt_workspace(env, workspace)),
+        ),
         context_providers=[
             library.pending_context,
             # "[subagent settled]" rows for children nobody waited on (DS #44).

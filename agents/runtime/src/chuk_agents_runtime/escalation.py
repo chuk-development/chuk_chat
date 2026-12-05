@@ -83,9 +83,11 @@ def parse_escalation(sandbox_permissions: Any, justification: Any) -> Escalation
     if given_perms and not given_reason:
         return Escalation(error="invalid escalation: sandbox_permissions requires a justification")
     if given_reason and not given_perms:
-        return Escalation(
-            error="invalid escalation: justification is only valid together with sandbox_permissions"
-        )
+        # A reason with nothing asked for asks for nothing: run the call as
+        # it is. Rejecting it cost two model rounds per run (2026-12-05: the
+        # model added a justification to a plain `which ffmpeg`, got this
+        # error twice and sent the same command a third time).
+        return Escalation()
     if not isinstance(justification, str) or not justification.strip():
         return Escalation(error="invalid justification: expected a non-empty sentence")
     raw = [sandbox_permissions] if isinstance(sandbox_permissions, str) else sandbox_permissions

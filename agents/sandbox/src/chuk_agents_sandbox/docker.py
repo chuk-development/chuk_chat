@@ -396,6 +396,14 @@ class DockerEnvironment(BaseEnvironment):
     # Identity
     # ------------------------------------------------------------------ #
     @property
+    def prompt_workspace(self) -> str | None:
+        """The workspace path as the agent sees it: the mount point inside the
+        container, not the host directory. The system prompt names this one;
+        naming the host path (2026-12-05) made the agent `cd` into a directory
+        that does not exist in the box and lose a round per attempt."""
+        return CONTAINER_WORKSPACE if self._workspace else None
+
+    @property
     def session_id(self) -> str:
         return self._session_id
 

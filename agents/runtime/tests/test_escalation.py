@@ -42,7 +42,10 @@ class _Gate:
 
 def test_pairing_rules():
     assert parse_escalation(["network"], None).error.startswith("invalid escalation: sandbox_permissions requires")
-    assert "only valid together" in parse_escalation(None, "why").error
+    # A reason alone asks for nothing: the call runs as it is (2026-12-05,
+    # rejecting it made the model resend the same command twice).
+    lone = parse_escalation(None, "why")
+    assert lone.error is None and lone.requested == ()
     assert "non-empty" in parse_escalation(["network"], "  ").error
     assert "unknown sandbox permission" in parse_escalation(["root"], "x").error
     ok = parse_escalation(["sudo", "network", "network"], "Install jq.")
