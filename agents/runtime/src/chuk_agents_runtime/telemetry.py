@@ -88,6 +88,10 @@ PHASES: tuple[str, ...] = (
     # The recall's real latency, when it ends (it no longer blocks the run).
     "memory_recall_done",
     "round_start",
+    # Pydantic AI's request setup before the history hook: the tool list
+    # (``tools_listed``) and the hook's wait for a worker thread.
+    "tools_listed",
+    "history_hook",
     "history_loaded",
     "ladder_pass",
     "payload_prepared",

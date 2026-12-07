@@ -44,6 +44,7 @@ from pydantic_core import SchemaValidator, core_schema
 
 from ..loop import INTERRUPTED_TOOL_RESULT, KillSwitch
 from ..registry import ToolRegistry, reset_current_cancel, set_current_cancel
+from ..telemetry import get_tracer
 
 #: Arguments are validated by the registry (schema coercion), not by Pydantic
 #: AI: a second, stricter validation would turn today's lenient coercion into
@@ -193,6 +194,14 @@ class RegistryToolset(AbstractToolset[Any]):
         return self.toolset_id
 
     async def get_tools(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
+        started = time.monotonic()
+        tools = self._tools()
+        tracer = get_tracer()
+        if tracer.enabled:
+            tracer.emit("tools_listed", tools=len(tools), ms=round((time.monotonic() - started) * 1000, 3))
+        return tools
+
+    def _tools(self) -> dict[str, ToolsetTool[Any]]:
         tools: dict[str, ToolsetTool[Any]] = {}
         if not self.enabled:
             return tools

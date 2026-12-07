@@ -40,7 +40,7 @@ CONTENT_FIELDS = ("args", "result", "text", "reasoning", "prompt")
 FRAME_FIELDS = ("t", "wall", "run_id", "session_key", "round", "phase", "dt_ms", "_span", "_parent", "_trace", "_start")
 #: Instant phases the page hides unless "all phases" is ticked: their numbers
 #: are already on the model call / round they belong to.
-MINOR_PHASES = ("usage", "first_reasoning", "first_content", "round_start", "history_loaded")
+MINOR_PHASES = ("usage", "first_reasoning", "first_content", "round_start", "tools_listed", "history_hook", "history_loaded")
 #: A run with no end and no line for this long is not running any more.
 DEFAULT_RUNNING_WINDOW_S = 30 * 60
 #: Attributes of a library span worth keeping (the rest is large or noise).

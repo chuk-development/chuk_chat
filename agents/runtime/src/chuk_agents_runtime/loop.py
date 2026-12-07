@@ -754,6 +754,10 @@ class AgentLoop:
         kill_switch: KillSwitch | None = None,
         system_prompt: str | Callable[[], str] | None = None,
         system_prompt_upgrade: Callable[[str], str] | None = None,
+        #: Applied to every stored row on the way to the model (the stored
+        #: row stays as written): a loaded skill body is brought up to the
+        #: SKILL.md on disk (:meth:`SkillLibrary.refresh_row`).
+        row_upgrade: Callable[[dict], dict] | None = None,
         context_providers: Sequence[Callable[[], list[dict]]] | None = None,
         context_ladder: ContextLadder | None = None,
         debug_observer: Callable[[dict], None] | None = None,
@@ -819,6 +823,7 @@ class AgentLoop:
         self._kill = kill_switch or KillSwitch()
         self._system_prompt = system_prompt
         self._system_prompt_upgrade = system_prompt_upgrade
+        self._row_upgrade = row_upgrade
         self._context_providers = list(context_providers or [])
         self._ladder = context_ladder
         self._debug_observer = debug_observer
@@ -1087,6 +1092,8 @@ class AgentLoop:
                 else message
                 for message in messages
             ]
+        if self._row_upgrade is not None:
+            messages = [self._row_upgrade(message) for message in messages]
         return messages, [m.created_at for m in rows], turn_start
 
     def _summarized_upto(self, session_id: int) -> int:
@@ -1152,6 +1159,13 @@ class AgentLoop:
         active = self._active
         if active is None:  # pragma: no cover — only called inside a run
             return messages
+        round_started = getattr(self, "_round_started", None)
+        tracer = get_tracer()
+        if tracer.enabled and round_started is not None:
+            # Round start -> this hook: Pydantic AI's request setup (tool list)
+            # and the wait for a worker thread. Live hosts lost 0.7-2 s per
+            # round here (2026-12-07) while the history read took 3 ms.
+            tracer.emit("history_hook", wait_ms=round((time.monotonic() - round_started) * 1000, 3))
         self._phase(PHASE_PREPARING)
         if active.recall is not None and not active.recall.consumed:
             self._take_recall(active)
@@ -1416,6 +1430,7 @@ class AgentLoop:
                                     if tracer.enabled:
                                         set_round(state.iterations)
                                         tracer.emit("round_start", iteration=state.iterations)
+                                    self._round_started = time.monotonic()
                                     model_started = time.monotonic()
                                     if joiner is not None:
                                         joiner.new_pass()

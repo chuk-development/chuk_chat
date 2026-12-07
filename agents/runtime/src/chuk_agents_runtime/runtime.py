@@ -1147,6 +1147,7 @@ def build_runtime(
             upgrade_research_instructions if include_tool_docs else None,
             _workspace_path_upgrade(workspace, _prompt_workspace(env, workspace)),
         ),
+        row_upgrade=library.refresh_row,
         context_providers=[
             library.pending_context,
             # "[subagent settled]" rows for children nobody waited on (DS #44).

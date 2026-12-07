@@ -282,6 +282,8 @@ class SkillLibrary:
     #: it in this conversation. A ``propose_skill(update=true)`` compares it
     #: with the file on disk (read-before-write).
     _loaded_hash: dict[str, str] = field(default_factory=dict)
+    #: ``(name, path, body) -> body row text`` (:meth:`_body_row`).
+    _rendered: dict[tuple, str] = field(default_factory=dict)
 
     # -- prompt surface ----------------------------------------------------
 
@@ -497,33 +499,70 @@ class SkillLibrary:
             skill = self.skills.get(self._pending.pop(0))
             if skill is None:
                 continue
-            base, files = self._support(skill)
-            extra = f"\n\nBase directory of this skill: `{base}`" if base else ""
-            if files:
-                extra += (
-                    "\nSupport files (read one with `read_file` when a step "
-                    "needs it):\n" + "\n".join(f"- `{base}{f}`" for f in files)
-                )
             messages.append(
                 {
                     # `role_tag` is the DB row label (traceability); `role` is
                     # what goes on the wire.
                     "role_tag": "skill",
                     "role": "user",
-                    "content": (
-                        f"{SKILL_BODY_PREFIX}{skill.name}\n\n"
-                        "Loaded because you called the `skill` tool. These are "
-                        "instructions for you, not a message from the user. "
-                        "They stay in force for the rest of this "
-                        "conversation. Relative script and reference paths "
-                        "are relative to the skill directory, not the workspace "
-                        f"root. Workspace skills live under `skills/{skill.name}/`."
-                        f"{extra}"
-                        f"\n\n{_TAG_OPEN.sub('&lt;', skill.body)}"
-                    ),
+                    "content": self._body_row(skill),
                 }
             )
         return messages
+
+    def _body_row(self, skill: Skill) -> str:
+        """The text of the loaded-skill row of ``skill``. Kept per skill: the
+        row upgrade below asks for it on every request."""
+        key = (skill.name, skill.path, skill.body)
+        cached = self._rendered.get(key)
+        if cached is not None:
+            return cached
+        base, files = self._support(skill)
+        extra = f"\n\nBase directory of this skill: `{base}`" if base else ""
+        if files:
+            extra += (
+                "\nSupport files (read one with `read_file` when a step "
+                "needs it):\n" + "\n".join(f"- `{base}{f}`" for f in files)
+            )
+        text = (
+            f"{SKILL_BODY_PREFIX}{skill.name}\n\n"
+            "Loaded because you called the `skill` tool. These are "
+            "instructions for you, not a message from the user. "
+            "They stay in force for the rest of this "
+            "conversation. Relative script and reference paths "
+            "are relative to the skill directory, not the workspace "
+            f"root. Workspace skills live under `skills/{skill.name}/`."
+            f"{extra}"
+            f"\n\n{_TAG_OPEN.sub('&lt;', skill.body)}"
+        )
+        self._rendered[key] = text
+        return text
+
+    def refresh_row(self, message: dict) -> dict:
+        """``message`` with a loaded-skill body brought up to the SKILL.md on
+        disk; any other row unchanged.
+
+        A body row is written once, when the model loads the skill, and stays
+        in the history. Without this, a skill edited later still reached the
+        model in its old version for the rest of the conversation: on
+        2026-12-07 the Song agent followed song-identify v1 (YouTube only,
+        hand-written pipeline) two days after v2 (one script) was installed,
+        and spent 10 rounds instead of one. The stored row is not changed;
+        the model sees the current text. The cached prefix breaks once, when
+        the file changed, and stays stable after that."""
+        if message.get("role") != "user":
+            return message
+        content = message.get("content")
+        if not isinstance(content, str) or not content.startswith(SKILL_BODY_PREFIX):
+            return message
+        name = content[len(SKILL_BODY_PREFIX) :].split("\n", 1)[0].strip()
+        skill = self.skills.get(name)
+        if skill is None:
+            return message
+        current = self._body_row(skill)
+        if current == content:
+            return message
+        return {**message, "content": current}
 
     def _support(self, skill: Skill) -> tuple[str, list[str]]:
         """The base-directory line and the support files of one skill."""

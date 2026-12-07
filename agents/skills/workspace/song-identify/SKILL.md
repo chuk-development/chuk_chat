@@ -2,7 +2,7 @@
 name: song-identify
 description: Identify the song playing in a video or an audio file, the way Shazam does, and report title and artist. Use whenever the user asks "which song is this", "what song is playing", "identify the song/track/music", "Shazam this", or sends an Instagram reel, TikTok, YouTube or other video link or an audio/video file and wants the music named.
 metadata:
-  version: "2.0"
+  version: "2.1"
 ---
 
 # Identify the song in a video or audio file
@@ -22,6 +22,10 @@ Pass every link the user sent in one call (Instagram reels, TikTok, YouTube,
 X, Facebook, SoundCloud, Vimeo, Reddit) or a local file path. Use
 `run_command` with a timeout of 300 s. Optional: `SONG_AT=75` when the user
 names a second, `SONG_LEN=20` for a longer sample.
+
+Run it from the workspace root as written (no `cd` first), and answer as
+soon as it prints. The script deletes its own temporary files: no cleanup
+step, no `memory_add`, no second check. One command, then the answer.
 
 ## Read the result
 

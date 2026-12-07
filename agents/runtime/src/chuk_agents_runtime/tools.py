@@ -272,6 +272,20 @@ def _shell_result(result, timeout: int) -> dict:
     }
 
 
+def _moved_cwd(env) -> str | None:
+    """Where the shell now stands, when a ``cd`` moved it away from the
+    workspace root; else ``None``. On 2026-12-07 the Song agent ran
+    ``cd tmp/reel`` and spent three rounds on "file not found" because no
+    result said that the next command starts there."""
+    try:
+        cwd, root = env.cwd, env.root
+    except Exception:  # noqa: BLE001 — an environment without the fields
+        return None
+    if not isinstance(cwd, str) or not isinstance(root, str):
+        return None
+    return cwd if cwd.rstrip("/") != root.rstrip("/") else None
+
+
 def _exit_last(result: dict) -> dict:
     """Keep ``exit_code`` the LAST key after extra fields were added."""
     if "exit_code" not in result:
@@ -357,6 +371,9 @@ def make_run_command_handler(
             extra = _esc.denial_fields(env, escalation_ask, out.get("exit_code"), "command")
             if extra:
                 out = {**out, **extra}
+            moved = _moved_cwd(env)
+            if moved:
+                out = {**out, "cwd": moved}
             out = _exit_last(out)
         return out
 
