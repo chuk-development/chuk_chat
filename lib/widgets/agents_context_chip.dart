@@ -41,6 +41,24 @@ HugeIconData agentsSourceIcon(String source) => switch (source) {
   _ => HugeIcons.informationCircle,
 };
 
+/// Sources that are the agent's own machinery, not something the user said
+/// or needs: a loaded skill, the plan rules, a subagent, the background
+/// review, the clock. The quiet chat shows only the answer (owner,
+/// 2026-12-07: "dem Nutzer interessiert nur die Antwort und dass es
+/// funktioniert"); the verbose view and the debug UI keep them.
+const Set<String> kAgentsInternalSources = <String>{
+  'skill',
+  'plan',
+  'subagent',
+  'review',
+  'time',
+};
+
+/// Whether the chat draws a context row of [source]. [verbose] is the
+/// transcript's "show activity" switch (`showToolCalls`).
+bool agentsShowsContextRow(String source, {required bool verbose}) =>
+    verbose || !kAgentsInternalSources.contains(source);
+
 class AgentsContextChip extends StatefulWidget {
   const AgentsContextChip({
     super.key,

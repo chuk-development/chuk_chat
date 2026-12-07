@@ -965,9 +965,9 @@ void main() {
       // Quiet by default (§ "quiet by default, full log on demand").
       expect(screen.showToolCalls, isFalse);
       expect(screen.showTps, isFalse);
-      // The thinking block is not part of verbose: it follows the user's own
-      // "show reasoning" setting, on by default like chuk (bead cowork-0ia).
-      expect(screen.showReasoningTokens, isTrue);
+      // The thinking block is part of verbose: the quiet view shows only the
+      // answer (owner, 2026-12-07).
+      expect(screen.showReasoningTokens, isFalse);
       // The first message starts below the header's band, fade included, so
       // neither a chip nor the fade ever covers it.
       expect(screen.topInset, kAgentsThreadHeaderInset);
@@ -999,44 +999,26 @@ void main() {
     });
 
     testWidgets(
-      'the thinking block follows the "show reasoning" setting, not verbose',
+      'the thinking block follows verbose, not the "show reasoning" setting',
       (tester) async {
-        // Bead cowork-0ia: a thinking model's reasoning is visible in the quiet
-        // view (the setting is on by default, like chuk) and hidden only when the
-        // user turns that setting off — verbose does not touch it either way.
-        // The setting is flipped through the persisted preference (what the
-        // Customization page writes), not the setter: the setter debounces a
-        // Supabase sync on a timer the test harness would have to wait out. The
-        // service caches the preferences instance it first sees, so the test
-        // writes through that same instance.
+        // Owner, 2026-12-07: the Agents chat shows only the answer. chuk's
+        // "show reasoning" setting (on by default) must not bring the
+        // thoughts back; only the verbose view shows them. The setting is
+        // flipped through the persisted preference, as the Customization
+        // page writes it (the setter debounces a Supabase sync).
         final prefs = await SharedPreferences.getInstance();
-        Future<void> setShowReasoning(bool show) async {
-          await prefs.setBool('showReasoningTokens', show);
-          await AppThemeService.instance.loadFromPrefs();
-          await tester.pumpAndSettle();
-        }
-
-        addTearDown(() async {
-          await prefs.setBool('showReasoningTokens', true);
-          await AppThemeService.instance.loadFromPrefs();
-        });
+        await prefs.setBool('showReasoningTokens', true);
+        await AppThemeService.instance.loadFromPrefs();
         await pumpPaired(tester);
 
         ChukChatUIDesktop screen() =>
             tester.widget<ChukChatUIDesktop>(find.byType(ChukChatUIDesktop));
 
-        expect(screen().showReasoningTokens, isTrue);
-        expect(screen().showToolCalls, isFalse);
-
-        await setShowReasoning(false);
+        expect(AppThemeService.instance.showReasoningTokens, isTrue);
         expect(screen().showReasoningTokens, isFalse);
 
         await VerboseService.instance.setEnabled(true);
         await tester.pumpAndSettle();
-        expect(screen().showToolCalls, isTrue);
-        expect(screen().showReasoningTokens, isFalse);
-
-        await setShowReasoning(true);
         expect(screen().showReasoningTokens, isTrue);
       },
     );

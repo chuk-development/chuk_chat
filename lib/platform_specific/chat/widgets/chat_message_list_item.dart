@@ -299,7 +299,8 @@ class ChatMessageListItem extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               for (final c in contextSplit!.context)
-                AgentsContextChip(source: c.source, text: c.text),
+                if (agentsShowsContextRow(c.source, verbose: showToolCalls))
+                  AgentsContextChip(source: c.source, text: c.text),
               plainAnswer,
             ],
           );
@@ -345,9 +346,14 @@ class ChatMessageListItem extends StatelessWidget {
       ChatOrigin.isAgentsThread(activeChatId) || messengerMode;
 
   /// Sources an Agents thread does not show as a row of their own: the
-  /// automation that fired is not something anybody said (CHAT-68).
+  /// automation that fired is not something anybody said (CHAT-68), and
+  /// the agent's own machinery (a loaded skill, ...) stays out of the
+  /// quiet view.
   bool _hidesSourceRow(String source) =>
-      _agentsThread && (source == 'schedule' || source == 'job');
+      _agentsThread &&
+      (source == 'schedule' ||
+          source == 'job' ||
+          !agentsShowsContextRow(source, verbose: showToolCalls));
 
   /// A fired automation that reached the thread as a user turn. The Agents
   /// thread shows its result, not the wake (CHAT-68).

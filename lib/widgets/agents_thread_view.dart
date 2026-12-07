@@ -315,10 +315,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// Settings reflows the transcript live, and it rides each task as
   /// `debug: true` so the executor echoes the raw model context.
   ///
-  /// The thinking block is NOT part of verbose: like chuk_chat it follows the
-  /// user's own "show reasoning" setting ([AppThemeService.showReasoningTokens],
-  /// on by default), so a thinking model's reasoning streams into the bubble
-  /// even in the quiet view (bead cowork-0ia).
+  /// The thinking block is part of verbose too: the quiet view shows only
+  /// the answer (owner, 2026-12-07), whatever chuk_chat's own "show
+  /// reasoning" setting says. The thoughts stay in the debug UI
+  /// (`agents-host debug`).
   bool _verbose = false;
 
   /// The replay revision this view has painted for [AgentsThreadView.threadKey].
@@ -2800,7 +2800,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           onChatIdChanged: _onChatIdChanged,
           isSidebarExpanded: false,
           isCompactMode: false,
-          showReasoningTokens: AppThemeService.instance.showReasoningTokens,
+          showReasoningTokens: _verbose,
           showModelInfo: config?.showModelInfo ?? _verbose,
           showTps: _verbose,
           showToolCalls: _verbose,

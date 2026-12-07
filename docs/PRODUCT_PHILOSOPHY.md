@@ -65,6 +65,10 @@ off by default, turns on the full informative view: every command the agent runs
 every MCP call, every Playwright browser action, all as a normal log. The server
 always streams these events; the toggle only decides whether the client shows them.
 Turning it on never changes what the agent does, only what the user sees.
+The quiet view also hides the model's thinking and the rows of the agent's
+own machinery (a loaded skill, the plan rules, a subagent, the background
+review); the toggle brings them back. To optimise a run, use the debug web UI
+(`agents-host debug`), not the chat.
 
 ## The look
 

@@ -155,7 +155,15 @@ extension _MessageBubbleTools on _MessageBubbleState {
         ListenableBuilder(
           listenable: live.listenable,
           builder: (BuildContext context, _) {
-            final rows = live.contextRows();
+            final rows = live
+                .contextRows()
+                .where(
+                  (row) => agentsShowsContextRow(
+                    row.source,
+                    verbose: widget.showToolCalls,
+                  ),
+                )
+                .toList();
             if (rows.isEmpty) return const SizedBox.shrink();
             return Column(
               key: const ValueKey<String>('agents-live-context'),
