@@ -148,6 +148,40 @@ th { color: var(--muted); font-weight: 500; }
   .row, .axis { grid-template-columns: 64px 0 minmax(90px, 140px) 1fr 70px; }
   .more { padding-left: 14px; }
 }
+/* chat view v3: one entry per agent, a chat like the app, work in steps */
+.ag { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.ag:hover { background: var(--sel); }
+.ag.sel { background: var(--sel); box-shadow: inset 3px 0 0 var(--accent); }
+.ag .nm { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.cv { max-width: 980px; margin: 0 auto; }
+.turn { margin: 22px 0 30px; }
+.u { display: flex; justify-content: flex-end; }
+.u .bub { background: var(--accent); color: #fff; border-radius: 16px 16px 4px 16px; padding: 9px 14px; max-width: 75%; white-space: pre-wrap; word-break: break-word; }
+.tag { font-size: 11px; font-weight: 700; letter-spacing: .02em; color: var(--muted); margin: 2px 4px 4px; }
+.u-wrap { text-align: right; }
+.work { margin: 12px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.work-h { display: flex; gap: 12px; align-items: center; padding: 8px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.work-h b { color: var(--text); }
+.step { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.step:last-child { border-bottom: none; }
+.step-h { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+.step-h .n { font-weight: 700; color: var(--text); min-width: 64px; }
+.row { display: flex; gap: 8px; align-items: baseline; margin: 5px 0 0 74px; cursor: pointer; font-size: 12.5px; }
+.row .k { flex: none; font-size: 11px; font-weight: 700; border-radius: 5px; padding: 1px 6px; }
+.row .k.think { background: var(--think); color: var(--muted); }
+.row .k.tool { background: color-mix(in srgb, var(--tool) 18%, transparent); color: var(--tool); }
+.row .k.say { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.row .k.sys { background: var(--think); color: var(--muted); }
+.row .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.row .txt.plain { font-family: inherit; }
+.row .st { flex: none; font-family: var(--mono); font-size: 12px; }
+.row .st.ok { color: var(--ok); } .row .st.err { color: var(--err); font-weight: 700; } .row .st.slow { color: var(--err); font-weight: 700; }
+.open-body { margin: 6px 0 4px 74px; }
+.a { display: flex; }
+.a .bub { background: var(--panel); border: 2px solid var(--ok); border-radius: 16px 16px 16px 4px; padding: 10px 14px; max-width: 85%; white-space: pre-wrap; word-break: break-word; }
+.sum { font-size: 12px; color: var(--muted); margin: 6px 4px 0; }
+.sum.bad { color: var(--err); }
 </style>
 </head>
 <body>
@@ -254,23 +288,20 @@ async function pollChats() {
   renderAgents();
   if (S.chat) await loadTranscript(false);
 }
+function mainChat(a) {
+  return a.chats.find((c) => !c.session_key.includes("~side~")) || a.chats[0];
+}
 function renderAgents() {
   const q = $("q").value.trim().toLowerCase();
   const out = [];
   for (const a of S.agents) {
-    const chats = a.chats.filter((c) => !q || (a.name + " " + c.title + " " + c.session_key + " " + c.subtitle).toLowerCase().includes(q));
-    if (q && !chats.length) continue;
-    const open = S.openAgents.has(a.agent_key) || !!q;
-    out.push('<div class="agent' + (open ? " open" : "") + '" data-agent="' + esc(a.agent_key) + '">' + CHEV +
-      '<span class="dot ' + (a.running ? "running" : "idle") + '"></span><span>' + esc(a.name) + '</span><span class="when">' + esc(ago(a.last_activity)) + "</span></div>");
-    if (!open) continue;
-    for (const c of chats) {
-      out.push('<div class="chat' + (c.session_key === S.chat ? " sel" : "") + '" data-chat="' + esc(c.session_key) + '">' +
-        '<span class="dot ' + (c.running ? "running" : "idle") + '"></span><span class="t">' + esc(c.title) + '</span><span class="when">' + esc(ago(c.last_activity)) + "</span>" +
-        '<span class="s">' + esc(c.session_key) + " · " + c.messages + " rows · " + c.runs + " runs" + (c.subtitle ? " · " + esc(c.subtitle) : "") + "</span></div>");
-    }
+    const c = mainChat(a);
+    if (!c) continue;
+    if (q && !(a.name + " " + c.session_key).toLowerCase().includes(q)) continue;
+    out.push('<div class="ag' + (c.session_key === S.chat ? " sel" : "") + '" data-chat="' + esc(c.session_key) + '">' +
+      '<span class="dot ' + (a.running ? "running" : "idle") + '"></span><span class="nm">' + esc(a.name) + '</span><span class="when">' + esc(ago(a.last_activity)) + "</span></div>");
   }
-  $("list").innerHTML = out.join("") || '<div class="note" style="padding:12px">No agents in the state store.</div>';
+  $("list").innerHTML = out.join("") || '<div class="note" style="padding:12px">Keine Agenten.</div>';
 }
 $("list").addEventListener("click", (ev) => {
   const agent = ev.target.closest("[data-agent]");
@@ -348,54 +379,111 @@ function modelChip(m) {
   if (m.completion_tokens) parts.push(m.prompt_tokens + " in / " + m.completion_tokens + " out tok");
   return '<span class="chip">' + esc(parts.join(" · ")) + "</span>";
 }
+function firstLine(t, n) { t = String(t || "").trim().split("\n").find((l) => l.trim()) || ""; return t.length > (n || 160) ? t.slice(0, n || 160) + " ..." : t; }
+function toolLine(c) {
+  if (c.command) return firstLine(c.command);
+  if (c.code) return firstLine(c.code);
+  if (c.args && typeof c.args === "object") {
+    const v = c.args.path || c.args.query || c.args.url || c.args.name || c.args.skill || JSON.stringify(c.args);
+    return firstLine(v);
+  }
+  return firstLine(c.args);
+}
+function toolState(c) {
+  if (c.running) return '<span class="st">läuft ...</span>';
+  const t = c.ms !== undefined && c.ms !== null ? ms(c.ms) : "";
+  if (c.status && c.status !== "ok") return '<span class="st err">FEHLER' + (c.exit_code !== null && c.exit_code !== undefined ? " (exit " + c.exit_code + ")" : "") + " · " + t + "</span>";
+  return '<span class="st ' + (c.slow ? "slow" : "ok") + '">' + (c.slow ? "LANGSAM " : "ok ") + t + "</span>";
+}
+function row(kind, label, text, plain, state, id) {
+  const open = S.expanded.has(id);
+  return '<div class="row" data-toggle="' + esc(id) + '"><span class="k ' + kind + '">' + esc(label) + '</span><span class="txt' + (plain ? " plain" : "") + '">' + esc(text) + "</span>" + (state || "") + "</div>";
+}
+// One turn = the user's message, the agent's work in numbered steps (one
+// step = one model call: its thought, its tool calls), then the final answer.
+function buildTurns(entries) {
+  const turns = []; let cur = null;
+  const start = (at) => { cur = { user: null, at, steps: [], answer: null, end: null, notes: [] }; turns.push(cur); };
+  for (const e of entries) {
+    if (e.kind === "run_start") { start(e.started_at); cur.run = e; continue; }
+    if (!cur) start(e.at);
+    if (e.kind === "user") { if (cur.user || cur.steps.length) { if (e.steered) { cur.steps.push({ steer: e }); continue; } start(e.at); } cur.user = e; }
+    else if (e.kind === "assistant") cur.steps.push({ a: e });
+    else if (e.kind === "tool_result") { const last = cur.steps[cur.steps.length - 1]; if (last && last.a) (last.extra = last.extra || []).push(e.call); else cur.steps.push({ a: { tool_calls: [e.call] } }); }
+    else if (e.kind === "run_end") cur.end = e;
+    else if (e.kind === "side_run") cur.steps.push({ side: e });
+    else if (e.kind === "note" && e.role === "context") cur.steps.push({ note: e });
+    else if (e.kind === "event") cur.steps.push({ sent: e });
+  }
+  for (const t of turns) {
+    // The answer is the last agent text that called no tool.
+    for (let i = t.steps.length - 1; i >= 0; i--) {
+      const s = t.steps[i];
+      if (s.a && s.a.text && !(s.a.tool_calls || []).length) { t.answer = s.a; t.steps.splice(i, 1); break; }
+      if (s.a && (s.a.tool_calls || []).length) break;
+    }
+  }
+  return turns.filter((t) => t.user || t.steps.length || t.answer);
+}
 function renderTranscript(first) {
   if (S.tab !== "chats") return;
   const pane = $("pane");
-  if (!S.chat) { pane.innerHTML = '<div class="empty">Select an agent and a chat on the left.</div>'; return; }
+  if (!S.chat) { pane.innerHTML = '<div class="empty">Links einen Agenten wählen.</div>'; return; }
   const t = S.tr;
-  if (!t) { pane.innerHTML = '<div class="empty">Loading ' + esc(S.chat) + " ...</div>"; return; }
+  if (!t) { pane.innerHTML = '<div class="empty">Lade ...</div>'; return; }
   const atBottom = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 40;
   const keep = pane.scrollTop;
-  let agentName = "", title = S.chat;
-  for (const a of S.agents) for (const c of a.chats) if (c.session_key === S.chat) { agentName = a.name; title = c.title; }
-  let h = '<div class="tr"><h2>' + esc(agentName ? agentName + " / " : "") + esc(title) + "</h2>";
-  h += '<div class="sub"><span class="dot ' + (t.running ? "running" : "idle") + '"></span><span>' + (t.running ? "working now" : "idle") + '</span><span class="mono">' + esc(S.chat) + "</span><span>" + t.runs.length + " runs</span>" +
-    (t.copied_rows_skipped ? "<span>" + t.copied_rows_skipped + " rows copied from the main chat hidden</span>" : "") + "</div>";
-  h += '<div class="toolbar"><label><input type="checkbox" id="notes"' + (S.showNotes ? " checked" : "") + "> runtime notes (clock, memory, skills)</label>" +
-    '<label><input type="checkbox" id="system"' + (S.showSystem ? " checked" : "") + "> system prompt</label>" +
-    (t.has_more ? '<button id="older">load older</button>' : "") + '<button id="bottom">latest</button></div>';
-  for (const e of t.entries) {
-    const eid = String(e.id || e.run_id || "");
-    if (e.kind === "run_start") {
-      h += '<div class="div"><span><b>Run ' + esc((e.run_id || "").slice(0, 12)) + "</b> · started " + esc(hms(e.started_at)) + (e.origin ? " · " + esc(e.origin) : "") + (e.model ? " · " + esc(e.model) : "") + "</span></div>";
-    } else if (e.kind === "run_end") {
-      h += '<div class="div"><span><b>' + esc(e.state || "") + (e.reason && e.reason !== e.state ? " (" + esc(e.reason) + ")" : "") + "</b> · " + ms(e.total_ms) + " total · " + (e.model_calls || 0) + " model calls · model wait " + ms(e.model_wait_ms) + " · tools " + ms(e.tool_ms) + " · " + (e.tokens || 0) + " tokens</span></div>";
-    } else if (e.kind === "side_run") {
-      h += '<div class="msg"><div class="who"><b>Side run</b><span>' + esc(hms(e.started_at)) + "</span><span>" + esc(e.state || "") + (e.total_ms ? " · " + ms(e.total_ms) : "") + '</span><span class="link" data-open="' + esc(e.session_key) + '">open its chat</span></div><div class="body">' + esc(e.prompt) + "</div></div>";
-    } else if (e.kind === "user") {
-      h += '<div class="msg user"><div class="who"><b>User</b><span>' + esc(hms(e.at)) + "</span>" + (e.steered ? '<span class="badge run">steered</span>' : "") + (e.source ? '<span class="badge">' + esc(e.source) + "</span>" : "") + '</div><div class="body">' + esc(e.text) + "</div></div>";
-    } else if (e.kind === "assistant") {
-      h += '<div class="msg"><div class="who"><b>Agent</b><span>' + esc(hms(e.at)) + "</span>" + modelChip(e.model) + "</div>";
-      if (e.reasoning) {
-        const tid = eid + ":think";
-        const long = e.reasoning.split("\n").length > 7 || e.reasoning.length > 900;
-        h += '<div class="lbl">thinking' + (long ? ' <span class="link" data-' + (S.expanded.has(tid) ? "collapse" : "expand") + '="' + esc(tid) + '">' + (S.expanded.has(tid) ? "less" : "show all") + "</span>" : "") + '</div><div class="think' + (long && !S.expanded.has(tid) ? " clamp" : "") + '">' + esc(e.reasoning) + "</div>";
+  let agentName = S.chat;
+  for (const a of S.agents) for (const c of a.chats) if (c.session_key === S.chat) agentName = a.name;
+  let h = '<div class="cv"><h2>' + esc(agentName) + "</h2>";
+  h += '<div class="sub"><span class="dot ' + (t.running ? "running" : "idle") + '"></span><span>' + (t.running ? "arbeitet gerade" : "bereit") + "</span>" +
+    (t.has_more ? '<button id="older">ältere laden</button>' : "") + '<button id="bottom">nach unten</button></div>';
+  let n = 0;
+  for (const turn of buildTurns(t.entries)) {
+    n++;
+    h += '<div class="turn">';
+    if (turn.user) h += '<div class="u-wrap"><div class="tag">DU · ' + esc(hms(turn.user.at)) + '</div><div class="u"><div class="bub">' + esc(turn.user.text) + "</div></div></div>";
+    if (turn.steps.length) {
+      const e = turn.end;
+      h += '<div class="work"><div class="work-h"><b>Was der Agent gemacht hat</b>' +
+        (e ? "<span>" + (e.model_calls || 0) + " Schritte</span><span>gesamt " + ms(e.total_ms) + "</span><span>Tools " + ms(e.tool_ms) + "</span><span>Modell " + ms(e.model_wait_ms) + "</span><span>" + (e.tokens || 0) + " Tokens</span>" : '<span class="badge run">läuft</span>') + "</div>";
+      let k = 0;
+      for (const s of turn.steps) {
+        const sid = "t" + n + ":" + (k++);
+        if (s.steer) { h += '<div class="step">' + row("say", "NEUE NACHRICHT", s.steer.text, true, "", sid) + "</div>"; continue; }
+        if (s.note) { h += '<div class="step">' + row("sys", "HINWEIS AN AGENT", s.note.text, true, "", sid) + (S.expanded.has(sid) ? '<div class="open-body"><pre>' + esc(s.note.text) + "</pre></div>" : "") + "</div>"; continue; }
+        if (s.sent) { h += '<div class="step">' + row("say", "GESENDET", s.sent.text || s.sent.type || "", true, "", sid) + "</div>"; continue; }
+        if (s.side) { h += '<div class="step">' + row("sys", "PARALLEL-RUN (alt)", s.side.prompt, true, '<span class="st">' + ms(s.side.total_ms) + "</span>", sid) + "</div>"; continue; }
+        const a = s.a; const calls = (a.tool_calls || []).concat(s.extra || []);
+        const m = a.model;
+        h += '<div class="step"><div class="step-h"><span class="n">Schritt ' + k + "</span>" + (a.at ? "<span>" + esc(hms(a.at)) + "</span>" : "") +
+          (m ? "<span>Modell " + ms(m.ms) + (m.first_token_ms ? " (erstes Token " + ms(m.first_token_ms) + ")" : "") + "</span>" : "") + "</div>";
+        if (a.reasoning) {
+          const id = sid + ":think";
+          h += row("think", "GEDANKE", firstLine(a.reasoning, 200), true, "", id);
+          if (S.expanded.has(id)) h += '<div class="open-body"><div class="think">' + esc(a.reasoning) + "</div></div>";
+        }
+        if (a.text) {
+          const id = sid + ":say";
+          h += row("say", "ZWISCHENTEXT", firstLine(a.text, 200), true, "", id);
+          if (S.expanded.has(id)) h += '<div class="open-body"><div class="body">' + esc(a.text) + "</div></div>";
+        }
+        for (const c of calls) {
+          const id = sid + ":" + c.id;
+          h += row("tool", c.name, toolLine(c), false, toolState(c), id);
+          if (S.expanded.has(id)) h += '<div class="open-body">' + toolCard(c, sid) + "</div>";
+        }
+        h += "</div>";
       }
-      if (e.text) h += '<div class="body">' + esc(e.text) + "</div>";
-      for (const c of e.tool_calls) h += toolCard(c, eid);
       h += "</div>";
-    } else if (e.kind === "tool_result") {
-      h += toolCard(e.call, eid);
-    } else if (e.kind === "event") {
-      h += '<div class="slim open"><b>sent to user</b> ' + esc(hms(e.at)) + " · " + esc(e.text || e.type || "") + "</div>";
-    } else if (e.kind === "system") {
-      if (S.showSystem) h += pre("system prompt", e.text, eid + ":sys");
-    } else if (e.kind === "note") {
-      if (S.showNotes || e.role === "context") {
-        const nid = eid + ":note";
-        h += '<div class="slim' + (S.expanded.has(nid) ? " open" : "") + '" data-toggle="' + esc(nid) + '"><b>' + esc(e.role) + "</b> " + esc(e.text) + "</div>";
-      }
     }
+    if (turn.answer) {
+      h += '<div class="tag">ANTWORT AN DICH · ' + esc(hms(turn.answer.at)) + '</div><div class="a"><div class="bub">' + esc(turn.answer.text) + "</div></div>";
+    } else if (turn.end) {
+      h += '<div class="sum bad">Keine Antwort (' + esc(turn.end.reason || turn.end.state || "") + ")</div>";
+    }
+    if (turn.end) h += '<div class="sum">' + esc(turn.end.reason === "finished" ? "fertig" : (turn.end.reason || "")) + " in " + ms(turn.end.total_ms) + "</div>";
+    h += "</div>";
   }
   h += "</div>";
   pane.innerHTML = h;
