@@ -38,7 +38,8 @@ from __future__ import annotations
 import json
 import re
 import shlex
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -634,8 +635,27 @@ class ActionApprovals:
     #: ``True`` when ``remember`` can keep an ``always_this_chat`` grant (the
     #: executor binds a chat): the card then offers "for this chat".
     chat_scope: bool = False
+    #: The policy read once for a whole tool list (:meth:`hold`).
+    _held: ActionPolicy | None = field(default=None, repr=False, compare=False)
+
+    @contextmanager
+    def hold(self) -> Iterator[None]:
+        """Read the policy once for everything inside. Listing the tools of
+        one request asked every rule, and each ask read the store again: 177
+        tools took ~880 ms per model round on a live host (2026-12-07). A
+        lasting decision still applies to the next round: the hold covers
+        one tool list only."""
+        self._held = None
+        self._held = self.current()
+        try:
+            yield
+        finally:
+            self._held = None
 
     def current(self) -> ActionPolicy:
+        held = self._held
+        if held is not None:
+            return held
         try:
             policy = self.policy()
         except Exception:  # noqa: BLE001 — an unreadable store falls back to the defaults

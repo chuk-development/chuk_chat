@@ -876,6 +876,7 @@ class AgentLoop:
             registry,
             kill=self._kill,
             requires_approval=self._policy.requires_approval,
+            hold_policy=self._policy.hold,
             deferred_mode=deferred_mode,
             enabled=expose_tools,
             on_tool_start=(

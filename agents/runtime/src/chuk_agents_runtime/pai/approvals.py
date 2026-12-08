@@ -31,7 +31,8 @@ input dialog in which the user types values, and it stays inside its tool.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -163,6 +164,19 @@ class ApprovalPolicy:
     #: The run's approval audit (CHAT-180): one entry per decided card and
     #: per refused action, read and cleared by :meth:`end_run`.
     audit: list[dict] = field(default_factory=list)
+
+    @contextmanager
+    def hold(self) -> Iterator[None]:
+        """Each run binding reads its policy once for everything inside
+        (:meth:`ActionApprovals.hold`): the tool list of one request."""
+        with ExitStack() as stack:
+            seen: set[int] = set()
+            for rule in self.rules.values():
+                approvals = rule.approvals
+                if approvals is not None and id(approvals) not in seen:
+                    seen.add(id(approvals))
+                    stack.enter_context(approvals.hold())
+            yield
 
     def requires_approval(self, name: str) -> bool:
         """Whether ``name`` is declared ``unapproved`` this step. Read live, so

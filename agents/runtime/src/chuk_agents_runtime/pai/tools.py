@@ -32,6 +32,7 @@ import asyncio
 import threading
 import time
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -187,6 +188,9 @@ class RegistryToolset(AbstractToolset[Any]):
     #: and ``search_tools``, and it left the array again when the context
     #: ladder summarized or idle-dropped the search that found it.
     found: Callable[[], Sequence[str]] | None = None
+    #: Held around one tool list: the approval policy is read once for it,
+    #: not once per tool (:meth:`ApprovalPolicy.hold`).
+    hold_policy: Callable[[], AbstractContextManager[Any]] | None = None
     _limiters: dict[Any, Any] = field(default_factory=dict, repr=False)
 
     @property
@@ -195,7 +199,11 @@ class RegistryToolset(AbstractToolset[Any]):
 
     async def get_tools(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
         started = time.monotonic()
-        tools = self._tools()
+        if self.hold_policy is not None:
+            with self.hold_policy():
+                tools = self._tools()
+        else:
+            tools = self._tools()
         tracer = get_tracer()
         if tracer.enabled:
             tracer.emit("tools_listed", tools=len(tools), ms=round((time.monotonic() - started) * 1000, 3))

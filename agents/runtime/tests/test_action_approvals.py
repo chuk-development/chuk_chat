@@ -623,3 +623,33 @@ def test_an_unsearched_browser_act_approved_for_the_site_runs_both_presses(tmp_p
     assert clicked == ["mcp__pw__browser_click", "mcp__pw__browser_click"]
     rows = [m.content for m in store.get_conversation(result.session_id) if m.role == "tool"]
     assert "not available yet" not in str(rows)
+
+
+def test_a_tool_list_reads_the_policy_once():
+    """2026-12-07: listing 177 tools read the agent's policy (a SQLite open)
+    once per tool, ~880 ms per model round on the live host. One tool list
+    reads it once; a decision between two lists still counts."""
+    import asyncio
+
+    from chuk_agents_runtime.pai.approvals import ApprovalPolicy, action_rules
+    from chuk_agents_runtime.pai.tools import RegistryToolset
+
+    manager, reg = _mcp_setup([])
+    reads: list[int] = []
+    policy = [ActionPolicy()]
+
+    def read() -> ActionPolicy:
+        reads.append(1)
+        return policy[0]
+
+    binding = ActionApprovals(policy=read, ask=None)
+    approval = ApprovalPolicy(rules=action_rules(reg, manager, binding))
+    toolset = RegistryToolset(reg, requires_approval=approval.requires_approval, hold_policy=approval.hold)
+
+    asyncio.run(toolset.get_tools(None))
+    assert len(reads) == 1
+    asyncio.run(toolset.get_tools(None))
+    assert len(reads) == 2
+    # Outside a tool list every ask is a live read, as before.
+    approval.requires_approval("mcp__pw__browser_click")
+    assert len(reads) == 3
