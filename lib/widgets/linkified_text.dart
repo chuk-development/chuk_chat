@@ -33,7 +33,7 @@ List<LinkSegment> splitLinks(String text) {
   final List<LinkSegment> out = <LinkSegment>[];
   int at = 0;
   for (final RegExpMatch m in _addressRe.allMatches(text)) {
-    String address = m.group(0)!;
+    String address = m[0] ?? '';
     while (address.isNotEmpty) {
       final String last = address[address.length - 1];
       if (_trailing.contains(last)) {
@@ -133,15 +133,13 @@ class _LinkifiedTextState extends State<LinkifiedText> {
         style: widget.style,
         children: <InlineSpan>[
           for (final LinkSegment p in parts)
-            if (p.isLink)
+            if (p.uri case final Uri uri)
               TextSpan(
                 text: p.text,
                 style: linkStyle,
                 mouseCursor: SystemMouseCursors.click,
-                recognizer:
-                    (TapGestureRecognizer()..onTap = () => _open(p.uri!)).also(
-                      _recognizers.add,
-                    ),
+                recognizer: (TapGestureRecognizer()..onTap = () => _open(uri))
+                    .also(_recognizers.add),
               )
             else
               TextSpan(text: p.text),
