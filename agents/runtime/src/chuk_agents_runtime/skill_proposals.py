@@ -732,7 +732,14 @@ PROPOSE_SKILL_SCHEMA = {
             "description": (
                 "The instructions in Markdown: a title, the goal, then the "
                 "numbered steps that worked, with the exact commands or code, "
-                "and the checks that prove the result."
+                "and the checks that prove the result. Write for the fastest "
+                "next run, not as a log of this one: the fewest calls (join "
+                "steps into one command where they can be joined); no step "
+                "that only checks that a tool is installed (run the real "
+                "command, install only when it fails); no `cd`, no temp "
+                "folders and no cleanup the job does not need (paths from the "
+                "workspace root); and say to answer as soon as the result is "
+                "there."
             ),
         },
         "update": {

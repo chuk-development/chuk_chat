@@ -2,7 +2,7 @@
 name: song-identify
 description: Identify the song playing in a video or an audio file, the way Shazam does, and report title and artist. Use whenever the user asks "which song is this", "what song is playing", "identify the song/track/music", "Shazam this", or sends an Instagram reel, TikTok, YouTube or other video link or an audio/video file and wants the music named.
 metadata:
-  version: "2.1"
+  version: "2.2"
 ---
 
 # Identify the song in a video or audio file
@@ -31,8 +31,10 @@ step, no `memory_add`, no second check. One command, then the answer.
 
 Each input prints one status line and a JSON object:
 
-- `OK`: title and artist (album, year, `shazam_url` when known). Answer with
-  "Title by Artist" and the link. Nothing else to do.
+- `OK`: title and artist, plus album, year and the links. Answer with
+  "Title by Artist", then the links: `spotify_url` (the exact track) or
+  else `spotify_search_url`, then `apple_music_url` and `shazam_url`.
+  Nothing else to do.
 - `TAGGED`: Instagram itself names the song of the reel. Answer with it.
 - `NO_MATCH`: Shazam knows no music in it. If the JSON says
   `"instagram": "original_audio"`, the reel uses its own sound (voice, its own

@@ -181,11 +181,73 @@ def windows(duration: float) -> list[float]:
         return [0.0]
     # Not second 0 (silence, logo, talk). Three spread windows cover a song
     # that starts late or only plays under the outro.
+    last = max(0.0, duration - SAMPLE_LEN - 0.5)
+    if duration < 3 * SAMPLE_LEN:
+        # A short reel: the three spread windows would all clamp to almost
+        # the same start (17 s gave 4.3 and 4.8). Take the middle, then the
+        # start and the end, which overlap least.
+        starts = (last / 2, 0.0, last)
+    else:
+        starts = tuple(min(duration * f, last) for f in (0.25, 0.55, 0.85))
     out: list[float] = []
-    for f in (0.25, 0.55, 0.85):
-        s = round(min(duration * f, max(0.0, duration - SAMPLE_LEN - 0.5)), 1)
-        if s not in out:
+    for s in (round(x, 1) for x in starts):
+        if all(abs(s - o) >= 2 for o in out):
             out.append(s)
+    return out
+
+
+def spotify_track(isrc: str) -> str | None:
+    """The exact Spotify track for an ISRC, when the agent has a Spotify app
+    (SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET, client credentials, free at
+    developer.spotify.com). None without it or on any error."""
+    cid, secret = os.environ.get("SPOTIFY_CLIENT_ID"), os.environ.get("SPOTIFY_CLIENT_SECRET")
+    if not (cid and secret and re.fullmatch(r"[A-Z0-9]{12}", isrc or "")):
+        return None
+    import base64
+    import urllib.request
+    try:
+        auth = base64.b64encode(f"{cid}:{secret}".encode()).decode()
+        req = urllib.request.Request(
+            "https://accounts.spotify.com/api/token", data=b"grant_type=client_credentials",
+            headers={"Authorization": f"Basic {auth}",
+                     "Content-Type": "application/x-www-form-urlencoded"})
+        token = json.load(urllib.request.urlopen(req, timeout=6))["access_token"]
+        req = urllib.request.Request(
+            f"https://api.spotify.com/v1/search?type=track&limit=1&q=isrc:{isrc}",
+            headers={"Authorization": f"Bearer {token}"})
+        items = json.load(urllib.request.urlopen(req, timeout=6))["tracks"]["items"]
+        return items[0]["external_urls"]["spotify"] if items else None
+    except Exception:
+        return None
+
+
+def links(track: dict) -> dict:
+    """Where to listen: Shazam, Apple Music (Shazam names the track id),
+    Spotify. The exact Spotify track needs a Spotify app (see spotify_track);
+    without one, a Spotify search link for title and artist, which opens the
+    song as its first hit. The public song.link API is closed (HTTP 401,
+    2026-12-08), so it is not used."""
+    from urllib.parse import quote
+    out: dict = {"shazam_url": track.get("url")}
+    album, song = track.get("albumadamid"), track.get("trackadamid")
+    if not song:  # not every answer carries the ids; the play action does
+        for action in (track.get("hub") or {}).get("actions") or []:
+            if action.get("type") == "applemusicplay" and str(action.get("id", "")).isdigit():
+                song = action["id"]
+                break
+    if album and song:
+        out["apple_music_url"] = f"https://music.apple.com/album/{album}?i={song}"
+    elif song:
+        out["apple_music_url"] = f"https://music.apple.com/song/{song}"
+    isrc = track.get("isrc")
+    exact = spotify_track(isrc) if isrc else None
+    if exact:
+        out["spotify_url"] = exact
+    else:
+        query = f"{track.get('title') or ''} {track.get('subtitle') or ''}".strip()
+        out["spotify_search_url"] = "https://open.spotify.com/search/" + quote(query)
+    if isrc:
+        out["isrc"] = isrc
     return out
 
 
@@ -217,6 +279,9 @@ def recognise(media: str, workdir: str) -> dict:
         return {"status": "SETUP_FAILED", "reason": (r.stderr or r.stdout)[-600:]}
     for (start, _), res in zip(wavs, results):
         track = res.get("track")
+        if track and os.environ.get("SONG_RAW"):  # debugging: the raw answer
+            with open(os.environ["SONG_RAW"], "w") as fh:
+                json.dump(track, fh, indent=1)
         if track:
             meta = {}
             for sec in track.get("sections", []) or []:
@@ -225,7 +290,7 @@ def recognise(media: str, workdir: str) -> dict:
             return {"status": "OK", "title": track.get("title"), "artist": track.get("subtitle"),
                     "album": meta.get("Album"), "released": meta.get("Released"),
                     "label": meta.get("Label"), "genre": (track.get("genres") or {}).get("primary"),
-                    "shazam_url": track.get("url"),
+                    **links(track),
                     "window": f"{start:.0f}-{start + SAMPLE_LEN:.0f}s of {duration:.0f}s"}
         if res.get("limited"):
             return {"status": "RATE_LIMITED", "reason": res.get("error")}
