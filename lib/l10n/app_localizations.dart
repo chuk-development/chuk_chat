@@ -240,6 +240,7 @@ class AppLocalizations {
   String get agentsPhaseSending => _get('agentsPhaseSending');
   String get agentsPhaseNoAnswer => _get('agentsPhaseNoAnswer');
   String get agentsPhaseOffline => _get('agentsPhaseOffline');
+  String get agentsPhaseHostOffline => _get('agentsPhaseHostOffline');
   String get agentsPhaseReceived => _get('agentsPhaseReceived');
   String get agentsPhaseQueued => _get('agentsPhaseQueued');
   String agentsPhaseRetryingIn(String seconds) =>

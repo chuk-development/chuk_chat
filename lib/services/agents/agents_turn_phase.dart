@@ -35,6 +35,10 @@ enum AgentsTurnPhase {
   /// The link to the computer is down while the turn waits.
   offline,
 
+  /// The relay says the computer is offline (CHAT-220). The app waits for it
+  /// and sends on its own when it is back.
+  hostOffline,
+
   /// The host holds the task (`task_ack`) and nothing else came yet.
   received,
 
@@ -110,6 +114,7 @@ class AgentsTurnStatus {
   bool get showsBesideDots => switch (phase) {
     AgentsTurnPhase.retrying ||
     AgentsTurnPhase.offline ||
+    AgentsTurnPhase.hostOffline ||
     AgentsTurnPhase.noAnswer ||
     AgentsTurnPhase.waitingForYou ||
     AgentsTurnPhase.notDelivered => true,
@@ -158,7 +163,13 @@ AgentsTurnStatus? agentsTurnStatusFor({
   required AgentsRun? run,
   required bool linkUp,
   StreamPhase? streamPhase,
+  bool hostOffline = false,
 }) {
+  // A link that is down says "Connecting…"; only a computer the relay says
+  // is offline says so (CHAT-220).
+  final AgentsTurnStatus down = AgentsTurnStatus(
+    hostOffline ? AgentsTurnPhase.hostOffline : AgentsTurnPhase.offline,
+  );
   if (run != null && !run.running) {
     // A run that is over speaks for itself, except the one end that left the
     // reader with nothing: the message never arrived.
@@ -169,7 +180,7 @@ AgentsTurnStatus? agentsTurnStatusFor({
   }
   if (run == null) {
     if (streamPhase == null) return null;
-    if (!linkUp) return const AgentsTurnStatus(AgentsTurnPhase.offline);
+    if (!linkUp) return down;
     return switch (streamPhase) {
       StreamPhase.connecting => const AgentsTurnStatus(AgentsTurnPhase.sending),
       StreamPhase.processing => const AgentsTurnStatus(
@@ -188,7 +199,7 @@ AgentsTurnStatus? agentsTurnStatusFor({
   if (run.waitingForUser) {
     return const AgentsTurnStatus(AgentsTurnPhase.waitingForYou);
   }
-  if (!linkUp) return const AgentsTurnStatus(AgentsTurnPhase.offline);
+  if (!linkUp) return down;
 
   // A tool that is open right now is the most precise true statement.
   final String? running = runningActivityLabel(run.toolCalls);
@@ -298,6 +309,8 @@ String agentsTurnPhaseLabel(
     AgentsTurnPhase.sending => l?.agentsPhaseSending ?? 'Sending',
     AgentsTurnPhase.noAnswer => l?.agentsPhaseNoAnswer ?? 'Connecting…',
     AgentsTurnPhase.offline => l?.agentsPhaseOffline ?? 'Connecting…',
+    AgentsTurnPhase.hostOffline =>
+      l?.agentsPhaseHostOffline ?? 'Sidekicks offline',
     AgentsTurnPhase.received => l?.agentsPhaseReceived ?? 'Got it',
     AgentsTurnPhase.queued => l?.agentsPhaseQueued ?? 'Queued',
     AgentsTurnPhase.preparing => l?.agentsPhasePreparing ?? 'Preparing',

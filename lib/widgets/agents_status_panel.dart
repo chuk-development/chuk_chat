@@ -63,7 +63,7 @@ class AgentsStatusPanel extends StatelessWidget {
     AgentsShellStatus.lookingForComputer => 'Looking for your computer…',
     AgentsShellStatus.connecting => 'Connecting to your computer…',
     AgentsShellStatus.healing => 'Renewing your computer’s sign-in…',
-    AgentsShellStatus.offline => 'Connecting to your Sidekicks…',
+    AgentsShellStatus.offline => 'Your Sidekicks are offline',
     AgentsShellStatus.noAgents => 'No agents yet',
     AgentsShellStatus.ready => 'Choose an agent',
   };
@@ -77,7 +77,8 @@ class AgentsStatusPanel extends StatelessWidget {
       'Checking your account for a computer you added before.',
     AgentsShellStatus.connecting => 'This usually takes a few seconds.',
     AgentsShellStatus.healing => 'This takes a few seconds.',
-    AgentsShellStatus.offline => 'The app keeps trying on its own.',
+    AgentsShellStatus.offline =>
+      'Turn on your computer. The app connects again on its own.',
     AgentsShellStatus.noAgents =>
       'Your computer is connected. Add an agent to start.',
     AgentsShellStatus.ready => 'Pick one from the list to open its chat.',

@@ -245,6 +245,21 @@ void main() {
       expect(supervisor.controllerFor('box'), same(built.last));
     });
 
+    test('a dead socket is dialled again on its own, with no slow tick '
+        '(CHAT-220)', () async {
+      links.setPrimaryHost('pc');
+      supervisor.start();
+      await settle();
+      // The interval is an hour: only the drop itself can start the dial.
+      built.single.set(const AgentsRelayState(phase: AgentsRelayPhase.closed));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await settle();
+
+      expect(built, hasLength(2));
+      expect(supervisor.controllerFor('box'), same(built.last));
+      expect(built.last.state.value.phase, AgentsRelayPhase.paired);
+    });
+
     test('a computer added later is picked up', () async {
       await store.removePairing('box');
       links.setPrimaryHost('pc');

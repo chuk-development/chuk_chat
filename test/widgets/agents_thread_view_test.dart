@@ -16,6 +16,7 @@ import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/chat_model_selection_service.dart';
 import 'package:chuk_chat/services/chat_reaction_service.dart';
 import 'package:chuk_chat/services/agents/agent_file_saver.dart';
+import 'package:chuk_chat/services/agents/agents_cloud_relay.dart';
 import 'package:chuk_chat/services/agents/agents_device_keys.dart';
 import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
 import 'package:chuk_chat/services/agents/agents_queued_marks.dart';
@@ -659,6 +660,92 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    // CHAT-220, requirement 1: the redial half of the 10 s bar. The socket
+    // half (how fast a drop becomes a close) is in
+    // test/services/agents/agents_relay_rejoin_test.dart.
+    testWidgets('a dropped link (own socket, relay redeploy) is dialled again '
+        'within half a second', (tester) async {
+      final (controllers, _) = await pumpPersistent(tester);
+      controllers.single.set(
+        const AgentsRelayState(phase: AgentsRelayPhase.closed),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(controllers, hasLength(2));
+      expect(controllers.last.reconnectCalls, 1);
+      expect(controllers.last.state.value.phase, AgentsRelayPhase.paired);
+    });
+
+    testWidgets('while the relay is down, dials come at most ~4 s apart, and '
+        'the link is back within 5 s of the relay', (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = await seededStore();
+      var relayDown = false;
+      final controllers = <FakeRelayController>[];
+      await tester.pumpWidget(
+        _app(
+          AgentsThreadView(
+            controllerBuilder: () async {
+              final c = FakeRelayController()..reconnectFails = relayDown;
+              controllers.add(c);
+              return c;
+            },
+            sessionSource: const _FakeSessionSource(),
+            pairingStore: store,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The relay goes away for a minute (a redeploy that takes long).
+      relayDown = true;
+      controllers.last.set(
+        const AgentsRelayState(phase: AgentsRelayPhase.closed),
+      );
+      final int before = controllers.length;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      final int dials = controllers.length - before;
+      // Capped backoff: at least one dial per ~4.25 s, and no spam either.
+      expect(dials, inInclusiveRange(60 ~/ 5, 60));
+
+      // The relay is back: the next dial lands within the cap.
+      relayDown = false;
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(controllers.last.state.value.phase, AgentsRelayPhase.paired);
+      // A dial that failed on the network never says "offline".
+      expect(find.textContaining('are offline'), findsNothing);
+    });
+
+    testWidgets('only the relay saying so makes the bar say "offline"', (
+      tester,
+    ) async {
+      addTearDown(() => AgentsCloudRelaySocket.debugSetOfflineHosts({}));
+      final (_, _) = await pumpPersistent(tester, hostAway: true);
+      await letTheReconnectsFail(tester);
+      expect(find.text('Connecting…'), findsWidgets);
+      expect(find.textContaining('are offline'), findsNothing);
+
+      AgentsCloudRelaySocket.debugSetOfflineHosts(<String>{'cowork-host'});
+      await tester.pump();
+      expect(
+        find.text(
+          'Your Sidekicks are offline. They connect again when your computer '
+          'is on.',
+        ),
+        findsOneWidget,
+      );
+      AgentsCloudRelaySocket.debugSetOfflineHosts(<String>{});
+      await tester.pump();
+      expect(find.textContaining('are offline'), findsNothing);
+    });
 
     testWidgets('a dropped connection does NOT end a run on the host', (
       tester,

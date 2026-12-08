@@ -195,7 +195,12 @@ void main() {
 
   /// Nothing on screen names the transport.
   void expectNoTransportWords() {
-    for (final String word in <String>['WebSocket', 'ws://', 'wss://', '8787']) {
+    for (final String word in <String>[
+      'WebSocket',
+      'ws://',
+      'wss://',
+      '8787',
+    ]) {
       expect(find.textContaining(word), findsNothing, reason: word);
     }
   }
@@ -206,9 +211,7 @@ void main() {
   ]) {
     group(layout, () {
       testWidgets('(a) no computer: "Add your computer" opens the install '
-          'page', (
-        tester,
-      ) async {
+          'page', (tester) async {
         await pumpShell(tester, size: size);
 
         expect(find.byType(AgentsStatusPanel), findsOneWidget);
@@ -278,25 +281,47 @@ void main() {
         expect(title('Connecting to your computer…'), findsOneWidget);
       });
 
-      testWidgets('(c) host away after retries: offline + Reconnect', (
+      testWidgets('(c) dials that fail stay "connecting", never "offline"', (
         tester,
       ) async {
-        final built = await pumpShell(
+        await pumpShell(
           tester,
           size: size,
           paired: true,
           controller: () => FakeRelayController()..reconnectFails = true,
         );
-        // Still trying: that is "connecting", not an alarm.
-        expect(title('Connecting to your Sidekicks…'), findsNothing);
         for (var i = 0; i < 6; i++) {
           await tester.pump(const Duration(seconds: 10));
         }
         await tester.pumpAndSettle();
-
-        expect(title('Connecting to your Sidekicks…'), findsOneWidget);
-        // No Reconnect button: the app redials on its own.
+        // CHAT-220: a failing dial says nothing about the computer. Only the
+        // relay can say it is offline.
+        expect(title('Your Sidekicks are offline'), findsNothing);
         expect(find.byKey(AgentsStatusPanel.reconnectKey), findsNothing);
+        expectNoTransportWords();
+      });
+
+      testWidgets('(c) the relay says the computer is offline: offline', (
+        tester,
+      ) async {
+        addTearDown(() => AgentsCloudRelaySocket.debugSetOfflineHosts({}));
+        await pumpShell(
+          tester,
+          size: size,
+          paired: true,
+          controller: _HangingController.new,
+        );
+        expect(title('Your Sidekicks are offline'), findsNothing);
+        AgentsCloudRelaySocket.debugSetOfflineHosts(<String>{
+          'host-device-uuid',
+        });
+        await tester.pumpAndSettle();
+        expect(title('Your Sidekicks are offline'), findsOneWidget);
+        // No Reconnect button: the app connects on its own when it is back.
+        expect(find.byKey(AgentsStatusPanel.reconnectKey), findsNothing);
+        AgentsCloudRelaySocket.debugSetOfflineHosts(<String>{});
+        await tester.pumpAndSettle();
+        expect(title('Your Sidekicks are offline'), findsNothing);
         expectNoTransportWords();
       });
 

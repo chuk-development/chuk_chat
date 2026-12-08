@@ -201,7 +201,7 @@ void main() {
       await socket.close();
     });
 
-    test('goes on as before when nothing is parked there', () async {
+    test('waits for the offline host when nothing is parked there', () async {
       final relay = _Relay(
         online: const <String>[],
         claimCode: 'pairing_channel_unknown',
@@ -211,9 +211,19 @@ void main() {
         deviceId: 'app-device',
         sessionSource: _Session(appSession),
         inner: (_) async => relay,
+        // CHAT-220: the socket waits for the host; a short limit ends the
+        // wait here.
+        liveness: const AgentsRelayLiveness(
+          holdMax: Duration(milliseconds: 100),
+        ),
       );
-      // No exception, no pairing screen: the ordinary offline path.
+      // No exception, no pairing screen: the ordinary offline path, and the
+      // UI knows the host is offline.
       expect(socket.targetDeviceId, _Relay.hostId);
+      expect(
+        AgentsCloudRelaySocket.offlineHosts.value,
+        contains(_Relay.hostId),
+      );
       expect(relay.closed, isFalse);
       await socket.close();
     });
@@ -227,6 +237,9 @@ void main() {
         deviceId: 'app-device',
         sessionSource: _Session(appSession),
         inner: (_) async => relay,
+        liveness: const AgentsRelayLiveness(
+          holdMax: Duration(milliseconds: 100),
+        ),
       );
       expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
       final done = Completer<void>();

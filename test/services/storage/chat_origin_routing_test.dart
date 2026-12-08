@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:chuk_chat/models/queued_message.dart';
+import 'package:chuk_chat/services/agents/agents_queued_marks.dart';
 import 'package:chuk_chat/services/agents/agents_task_outbox.dart';
 import 'package:chuk_chat/services/chat_storage_crud.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
@@ -199,6 +200,52 @@ void main() {
         ChatStorageService.getChatById(agentsThreadKey)!.messages.single.text,
         'b',
       );
+    });
+
+    test('flag on: a stale copy of the rows cannot put a cleared queue mark '
+        'back (CHAT-220)', () async {
+      ChatOrigin.agentsEnabled = true;
+      AgentsQueuedMarks.debugReset();
+      addTearDown(AgentsQueuedMarks.debugReset);
+      final List<Map<String, dynamic>> marked = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'sender': 'user',
+          'text': 'hallo',
+          'status': 'pending',
+          'queueId': 'q-1',
+        },
+      ];
+      await ChatStorageService.saveChat(marked, chatId: agentsThreadKey);
+      await AgentsChatStore.pending(agentsThreadKey);
+
+      // The host took the prompt: the mark comes off.
+      await AgentsQueuedMarks.clearMark(
+        sessionKey: agentsThreadKey,
+        queueId: 'q-1',
+      );
+      await AgentsChatStore.pending(agentsThreadKey);
+      expect(
+        ChatStorageService.getChatById(agentsThreadKey)!
+            .messages
+            .single
+            .queueId,
+        isNull,
+      );
+
+      // The screen writes back the copy it loaded while the mark was on.
+      await ChatStorageService.updateChat(
+        agentsThreadKey,
+        <Map<String, dynamic>>[
+          ...marked,
+          <String, dynamic>{'sender': 'ai', 'text': 'Antwort', 'reasoning': ''},
+        ],
+      );
+      await AgentsChatStore.pending(agentsThreadKey);
+      final ChatMessage row = ChatStorageService.getChatById(agentsThreadKey)!
+          .messages
+          .first;
+      expect(row.queueId, isNull);
+      expect(row.status, isNot(ChatMessageStatus.pending));
     });
 
     test('flag on: a new chat with no id is a chuk_chat chat', () async {

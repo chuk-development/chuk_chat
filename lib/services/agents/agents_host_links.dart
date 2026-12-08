@@ -38,12 +38,15 @@ class AgentsHostLinks {
     required AccountSessionSource sessionSource,
     AgentsRelayLinks? links,
     Duration interval = const Duration(seconds: 15),
+    // CHAT-220: capped low. An offline computer costs no redials (the cloud
+    // socket waits for it), so a failed dial is the network or the relay,
+    // and the link must be back within seconds when they return.
     List<Duration> backoff = const <Duration>[
+      Duration(milliseconds: 250),
+      Duration(milliseconds: 500),
+      Duration(seconds: 1),
       Duration(seconds: 2),
-      Duration(seconds: 5),
-      Duration(seconds: 15),
-      Duration(seconds: 30),
-      Duration(seconds: 60),
+      Duration(seconds: 4),
     ],
     DateTime Function()? now,
   }) : _store = store,
@@ -71,6 +74,14 @@ class AgentsHostLinks {
   final Map<String, int> _failures = <String, int>{};
   final Map<String, DateTime> _notBefore = <String, DateTime>{};
   final Set<String> _dialling = <String>{};
+
+  /// One wake-up per computer that waits out its backoff: the next pass
+  /// runs when the wait is over, not on the next slow [_interval] tick.
+  final Map<String, Timer> _retryTimers = <String, Timer>{};
+
+  /// The state listener of each held controller: a drop starts the next
+  /// pass at once.
+  final Map<String, VoidCallback> _watchers = <String, VoidCallback>{};
 
   Timer? _timer;
   bool _started = false;
@@ -100,6 +111,10 @@ class AgentsHostLinks {
     if (identical(_current, this)) _current = null;
     _timer?.cancel();
     _timer = null;
+    for (final Timer t in _retryTimers.values) {
+      t.cancel();
+    }
+    _retryTimers.clear();
     if (_started) {
       _store.changes.removeListener(_poke);
       _links.primary.hostId.removeListener(_poke);
@@ -136,12 +151,39 @@ class AgentsHostLinks {
       return;
     }
     _own[hostId] = controller;
+    _watch(hostId, controller);
     _links.linkFor(hostId).bind(controller);
+  }
+
+  /// Runs a pass as soon as [controller] goes down (CHAT-220).
+  void _watch(String hostId, AgentsRelayController controller) {
+    void onState() {
+      final AgentsRelayPhase phase = controller.state.value.phase;
+      if (phase == AgentsRelayPhase.closed || phase == AgentsRelayPhase.error) {
+        _poke();
+      }
+    }
+
+    _unwatch(hostId);
+    _watchers[hostId] = onState;
+    controller.state.addListener(onState);
+  }
+
+  void _unwatch(String hostId) {
+    final VoidCallback? listener = _watchers.remove(hostId);
+    final AgentsRelayController? controller = _own[hostId];
+    if (listener == null || controller == null) return;
+    try {
+      controller.state.removeListener(listener);
+    } catch (_) {
+      // The controller may have disposed its notifier already.
+    }
   }
 
   /// Stops managing [hostId] and disposes its controller. [forget] also drops
   /// its backoff (the computer is no longer wanted at all).
   void _release(String hostId, {bool forget = false}) {
+    _unwatch(hostId);
     final AgentsRelayController? controller = _own.remove(hostId);
     if (forget) {
       _failures.remove(hostId);
@@ -226,6 +268,13 @@ class AgentsHostLinks {
     final Duration delay =
         _backoff[(failures - 1).clamp(0, _backoff.length - 1)];
     _notBefore[hostId] = _now().add(delay);
+    _retryTimers.remove(hostId)?.cancel();
+    if (!_disposed) {
+      _retryTimers[hostId] = Timer(delay, () {
+        _retryTimers.remove(hostId);
+        _poke();
+      });
+    }
   }
 
   Future<void> _dial(AgentsStoredPairing pairing) async {
@@ -240,6 +289,7 @@ class AgentsHostLinks {
       }
       _own[id] = controller;
       _links.linkFor(id).bind(controller);
+      _watch(id, controller);
       await controller.reconnect(hostUrl: pairing.hostUrl, pairing: pairing);
       final AccountSession? session = _session.current();
       if (session != null) await controller.provisionAccount(session);

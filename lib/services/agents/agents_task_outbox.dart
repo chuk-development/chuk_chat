@@ -586,6 +586,50 @@ class AgentsTaskOutbox {
     return true;
   });
 
+  /// The host holds [taskId] (CHAT-220): it acknowledged the task, or an
+  /// answer of its run came. Every outbox entry that goes out under that id
+  /// is removed, in any thread, and the queue mark comes off its bubble. A
+  /// delivered prompt never keeps "Waiting for network". Never throws.
+  /// Returns how many entries it removed.
+  static Future<int> settle(String taskId, {String? sessionKey}) async {
+    if (taskId.isEmpty) return 0;
+    List<String> sessions;
+    try {
+      sessions = sessionKey != null && sessionKey.isNotEmpty
+          ? <String>[sessionKey]
+          : await _sessionKeys();
+    } catch (_) {
+      return 0;
+    }
+    var removed = 0;
+    for (final String key in sessions) {
+      try {
+        final List<OutboxTask> gone = await _edit(key, (
+          List<OutboxTask> tasks,
+        ) async {
+          final List<OutboxTask> match = <OutboxTask>[
+            for (final OutboxTask task in tasks)
+              if (task.taskId == taskId) task,
+          ];
+          tasks.removeWhere((OutboxTask task) => task.taskId == taskId);
+          return match;
+        });
+        for (final OutboxTask task in gone) {
+          await AgentsQueuedMarks.clearMark(
+            sessionKey: key,
+            queueId: task.localId,
+          );
+          removed++;
+        }
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('[agents-outbox] settle failed for $key: $error');
+        }
+      }
+    }
+    return removed;
+  }
+
   /// The session keys that have a queue row, from the store itself.
   static Future<List<String>> _sessionKeys() async {
     final List<String> rows = await _listKeys(kTaskOutboxPrefix);
@@ -715,10 +759,16 @@ class AgentsTaskOutbox {
   /// that window would both see the same prompt. The guard below stops that,
   /// and the entry's stored [OutboxTask.taskId] makes any copy that still
   /// slips through a `duplicate` to the host rather than a second run.
+  ///
+  /// With [ignoreBackoff] every entry that has not [OutboxTask.failed] goes
+  /// out, due or not. A link that just came back is a new chance: the wait an
+  /// entry got from a failure on the old link does not apply to it
+  /// (CHAT-220).
   static Future<int> flush(
     String sessionKey,
-    Future<void> Function(OutboxTask task) send,
-  ) async {
+    Future<void> Function(OutboxTask task) send, {
+    bool ignoreBackoff = false,
+  }) async {
     if (!_flushing.add(sessionKey)) return 0;
     try {
       final _OutboxRow row = await _locked(() => _loadRow(sessionKey));
@@ -726,8 +776,15 @@ class AgentsTaskOutbox {
       final DateTime at = now();
       int sent = 0;
       for (final OutboxTask task in row.tasks) {
-        if (task.failed) continue;
-        if (!task.isDue(at)) break;
+        // A task the host never confirmed was promised to go out again on
+        // its own ("Not sent yet. The app sends it again on its own."). A
+        // new link is that chance: the host dedupes the `task_id`, so a copy
+        // it already holds is only acknowledged as `duplicate` (CHAT-220).
+        final bool unconfirmed =
+            task.failed &&
+            task.lastError == AgentsPendingTasks.notConfirmedError;
+        if (task.failed && !(ignoreBackoff && unconfirmed)) continue;
+        if (!ignoreBackoff && !task.isDue(at)) break;
         try {
           await send(task);
         } on OutboxSendDeferred {
@@ -771,8 +828,9 @@ class AgentsTaskOutbox {
   /// [kTaskOutboxPrefix]), so a thread whose view was never mounted flushes
   /// too. One failed thread does not stop the others.
   static Future<int> flushAll(
-    Future<void> Function(OutboxTask task) send,
-  ) async {
+    Future<void> Function(OutboxTask task) send, {
+    bool ignoreBackoff = false,
+  }) async {
     List<String> sessions;
     try {
       sessions = await _sessionKeys();
@@ -785,7 +843,7 @@ class AgentsTaskOutbox {
     }
     int sent = 0;
     for (final String sessionKey in sessions) {
-      sent += await flush(sessionKey, send);
+      sent += await flush(sessionKey, send, ignoreBackoff: ignoreBackoff);
     }
     return sent;
   }

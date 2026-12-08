@@ -77,6 +77,10 @@ class FakeRelayController implements AgentsRelayController {
   /// When set, [requestStop] throws it — the "the stop never left" path.
   Object? stopError;
 
+  /// Runs inside [sendTask], before [taskError] is thrown: a test can drop
+  /// the link while the frame is on its way.
+  VoidCallback? onSendTask;
+
   /// When set, [sendTask] throws it.
   Object? taskError;
 
@@ -220,6 +224,7 @@ class FakeRelayController implements AgentsRelayController {
     taskBudgetOverrides.add(budgetOverride);
     taskIds.add(taskId);
     taskAttachments.add(attachments);
+    onSendTask?.call();
     final error = taskError;
     if (error != null) throw error;
   }

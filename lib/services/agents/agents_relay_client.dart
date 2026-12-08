@@ -2842,6 +2842,12 @@ class AgentsRelayClient
       _fail('Could not reach host: $e');
       rethrow;
     }
+    if (_disposed) {
+      // Disposed while the dial ran (a cloud dial can wait for an offline
+      // host): this socket has no owner, so it must not stay open.
+      unawaited(socket.close());
+      throw StateError('AgentsRelayClient is disposed');
+    }
     _socket = socket;
     // A fresh socket is a fresh transcript budget: let auto-replay fire again.
     _autoReplayed.clear();
@@ -2991,6 +2997,12 @@ class AgentsRelayClient
     } catch (e) {
       _fail('Could not reach host: $e');
       rethrow;
+    }
+    if (_disposed) {
+      // Disposed while the dial ran (a cloud dial can wait for an offline
+      // host): this socket has no owner, so it must not stay open.
+      unawaited(socket.close());
+      throw StateError('AgentsRelayClient is disposed');
     }
     AgentsResumeTrace.mark('relay client: transport ready, resuming session');
     _socket = socket;

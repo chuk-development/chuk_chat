@@ -71,6 +71,21 @@ void main() {
     expect(status.label(), 'Connecting…');
   });
 
+  test(
+    'only a host the relay says is offline is called offline (CHAT-220)',
+    () {
+      ledger.begin(key);
+      final status = agentsTurnStatusFor(
+        run: ledger.runFor(key),
+        linkUp: false,
+        hostOffline: true,
+      )!;
+      expect(status.phase, AgentsTurnPhase.hostOffline);
+      expect(status.label(), 'Sidekicks offline');
+      expect(status.showsBesideDots, isTrue);
+    },
+  );
+
   test('tokens say Writing; a tool after them says Working, not Writing', () {
     ledger.begin(key);
     ledger.touch(key);

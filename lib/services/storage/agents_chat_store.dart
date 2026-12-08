@@ -419,6 +419,15 @@ class AgentsChatStore {
     List<ChatMessage> stored,
     List<ChatMessage> incoming,
   ) {
+    // A mark that already came off must not come back with a stale copy of
+    // the rows (CHAT-220): the prompt went out, so the row is sent.
+    for (int i = 0; i < incoming.length; i++) {
+      final String? queueId = incoming[i].queueId;
+      if (queueId == null || !AgentsQueuedMarks.isCleared(queueId)) continue;
+      incoming[i] = ChatMessage.fromJson(
+        {...incoming[i].toJson(), 'status': 'sent'}..remove('queueId'),
+      );
+    }
     final marks = AgentsQueuedMarks.marksIn(stored);
     if (marks.isEmpty) return;
     for (int i = 0; i < incoming.length; i++) {
@@ -427,6 +436,11 @@ class AgentsChatStore {
       if (message.queueId != null && message.queueId!.isNotEmpty) continue;
       final mark = marks[message.text];
       if (mark == null) continue;
+      // [AgentsQueuedMarks.clearMark] writes through here too, with the mark
+      // left out on purpose: the stored mark it is removing must not be
+      // copied back (CHAT-220; before this, a mark could never come off).
+      final String? markId = mark['queueId'];
+      if (markId != null && AgentsQueuedMarks.isCleared(markId)) continue;
       incoming[i] = ChatMessage.fromJson({
         ...message.toJson(),
         'status': mark['status'],

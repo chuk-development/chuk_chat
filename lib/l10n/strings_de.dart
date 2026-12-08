@@ -231,6 +231,7 @@ const Map<String, String> stringsDe = {
   'agentsPhaseSending': 'Wird gesendet',
   'agentsPhaseNoAnswer': 'Verbinde…',
   'agentsPhaseOffline': 'Verbinde…',
+  'agentsPhaseHostOffline': 'Sidekicks offline',
   'agentsPhaseReceived': 'Angekommen',
   'agentsPhaseQueued': 'In der Warteschlange',
   'agentsPhaseRetryingIn':

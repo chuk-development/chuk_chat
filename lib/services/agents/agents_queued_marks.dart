@@ -57,6 +57,7 @@ class AgentsQueuedMarks {
       }
       rows[index]['status'] = 'pending';
       rows[index]['queueId'] = queueId;
+      _cleared.remove(queueId);
       return true;
     });
   }
@@ -69,6 +70,7 @@ class AgentsQueuedMarks {
     required String queueId,
   }) async {
     if (sessionKey.isEmpty || queueId.isEmpty) return false;
+    _cleared.add(queueId);
     return _mutate(sessionKey, (List<Map<String, dynamic>> rows) {
       bool changed = false;
       for (final Map<String, dynamic> row in rows) {
@@ -80,6 +82,23 @@ class AgentsQueuedMarks {
       return changed;
     });
   }
+
+  /// Queue ids whose mark came off in this run of the app (CHAT-220).
+  ///
+  /// The imported chat screen keeps its own copy of the rows and writes it
+  /// back now and then. A copy it loaded while the mark was on still carries
+  /// it, and without this set that write would put the mark back on a
+  /// prompt that is long delivered ("Waiting for network" under an answered
+  /// message). The store drops such a mark ([isCleared]).
+  static final Set<String> _cleared = <String>{};
+
+  /// Whether the mark of [queueId] came off already: a write that still
+  /// carries it is stale.
+  static bool isCleared(String queueId) => _cleared.contains(queueId);
+
+  /// Forgets [isCleared]. Tests only.
+  @visibleForTesting
+  static void debugReset() => _cleared.clear();
 
   /// The status/queueId pairs the stored transcript holds right now, keyed by
   /// the user row they sit on.

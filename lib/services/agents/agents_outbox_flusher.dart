@@ -85,13 +85,57 @@ class AgentsOutboxFlusher {
   /// has no view listening, and without this its record would stay, be sent
   /// again on every pairing and finally show as failed although it arrived.
   void _onInbound(AgentsRelayInbound event) {
-    if (event is! AgentsRelayTaskAck) return;
+    if (event is! AgentsRelayTaskAck) {
+      _settleFromRun(event);
+      return;
+    }
+    // The host holds the task: whatever still waits under its id in the
+    // outbox (a copy queued before a restart, a failed "not confirmed"
+    // entry) is done, and its bubble loses the queue mark (CHAT-220).
+    if (event.isHeld) {
+      unawaited(
+        AgentsTaskOutbox.settle(
+          event.taskId,
+          sessionKey: event.sessionKey,
+        ).catchError((Object _) => 0),
+      );
+    }
     final String? sessionKey = event.sessionKey;
     unawaited(
       (sessionKey == null || sessionKey.isEmpty
               ? AgentsPendingTasks.clearAnywhere(event.taskId)
               : AgentsPendingTasks.clear(sessionKey, event.taskId))
           .catchError((Object _) {}),
+    );
+  }
+
+  /// Task ids already settled from a run event, so a stream of heartbeats
+  /// settles once. Bounded: it is only a guard against repeats.
+  final Set<String> _settledFromRun = <String>{};
+
+  /// An answer (or any live sign of the run) came for a thread whose task
+  /// lost its `task_ack`: the host holds that task all the same. Settle it,
+  /// so a delivered prompt never keeps its queue mark (CHAT-220).
+  void _settleFromRun(AgentsRelayInbound event) {
+    final String? sessionKey = switch (event) {
+      AgentsRelayUserSaved(:final String? sessionKey) => sessionKey,
+      AgentsRelayHeartbeat(:final String? sessionKey) => sessionKey,
+      AgentsRelayDone(:final String? sessionKey, replay: false) => sessionKey,
+      _ => null,
+    };
+    if (sessionKey == null || sessionKey.isEmpty) return;
+    final String? taskId = AgentsRunLedger.instance.runFor(sessionKey)?.taskId;
+    if (taskId == null || taskId.isEmpty) return;
+    if (_settledFromRun.length > 512) _settledFromRun.clear();
+    if (!_settledFromRun.add(taskId)) return;
+    unawaited(
+      AgentsTaskOutbox.settle(
+        taskId,
+        sessionKey: sessionKey,
+      ).catchError((Object _) => 0),
+    );
+    unawaited(
+      AgentsPendingTasks.clear(sessionKey, taskId).catchError((Object _) {}),
     );
   }
 
@@ -124,7 +168,7 @@ class AgentsOutboxFlusher {
     if (controller == null) return;
     final bool paired = controller.state.value.isPaired;
     if (paired && !_wasPaired) {
-      unawaited(flushAllVia(controller));
+      unawaited(flushAllVia(controller, fresh: true));
       // No thread view holds this link (the background link opened it), so
       // nobody else sends the tasks the host never acknowledged.
       if (AgentsBackgroundLink.owns(controller)) {
@@ -153,10 +197,18 @@ class AgentsOutboxFlusher {
 
   /// Every thread's queued prompts through [controller], each into the thread
   /// it was typed in. Never throws. Returns how many went out.
-  static Future<int> flushAllVia(AgentsRelayController controller) async {
+  ///
+  /// [fresh] is for the moment the link came back: then every queued prompt
+  /// goes out at once, also one that still waits out a backoff from the old
+  /// link (CHAT-220).
+  static Future<int> flushAllVia(
+    AgentsRelayController controller, {
+    bool fresh = false,
+  }) async {
     try {
       final int sent = await AgentsTaskOutbox.flushAll(
         (OutboxTask task) => sendQueued(controller, task),
+        ignoreBackoff: fresh,
       );
       if (sent > 0 && kDebugMode) {
         debugPrint('[agents-outbox] sent $sent queued prompt(s)');
@@ -214,6 +266,27 @@ class AgentsOutboxFlusher {
     OutboxTask task,
   ) async {
     if (!controller.state.value.isPaired) throw const OutboxSendDeferred();
+    try {
+      await _sendQueuedOnLink(controller, task);
+    } on OutboxSendDeferred {
+      rethrow;
+    } on OutboxSendRefused {
+      rethrow;
+    } catch (_) {
+      // The link went down under the send: that is not the prompt's fault.
+      // It stays queued with no attempt counted, and the next pairing sends
+      // it (CHAT-220).
+      if (!controller.state.value.isPaired) {
+        throw const OutboxSendDeferred('the link went down during the send');
+      }
+      rethrow;
+    }
+  }
+
+  static Future<void> _sendQueuedOnLink(
+    AgentsRelayController controller,
+    OutboxTask task,
+  ) async {
     final String taskId = task.taskId;
     // The files go first, sealed on this device until now; the task names
     // them only once every one of them is complete on the host.

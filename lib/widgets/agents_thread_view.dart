@@ -511,9 +511,37 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// flight — so recovery never depends on a single fragile transition.
   Timer? _watchdogTimer;
 
-  /// Capped exponential backoff for auto-reconnect after an unexpected drop.
-  static const Duration _baseBackoff = Duration(seconds: 1);
-  static const Duration _maxBackoff = Duration(seconds: 30);
+  /// Capped exponential backoff for auto-reconnect after an unexpected drop
+  /// (CHAT-220): 250 ms, 500 ms, 1 s, 2 s, then 4 s at most. The cap is low
+  /// on purpose. A host that is offline costs no redials at all, because the
+  /// cloud socket stays open and waits for the host
+  /// (`AgentsCloudRelaySocket.offlineHosts`); so the dials that fail here
+  /// fail on the network or the relay, and the app must be back within
+  /// seconds when those return.
+  static const Duration _baseBackoff = Duration(milliseconds: 250);
+  static const Duration _maxBackoff = Duration(seconds: 4);
+
+  /// The cap after a refused sign-in. A retry cannot fix that soon, so it
+  /// waits longer and does not load the relay.
+  static const Duration _authBackoff = Duration(seconds: 30);
+
+  /// Whether the last dial failed on the sign-in (see [_authBackoff]).
+  bool _lastDialRefused = false;
+
+  /// Whether the relay says that the host of this view is offline. Only then
+  /// does the view say "offline"; a link that only reconnects says
+  /// "Connecting…" (CHAT-220).
+  bool get _isHostOffline {
+    final AgentsStoredPairing? pairing = _storedPairing;
+    if (pairing == null) return false;
+    final Set<String> offline = AgentsCloudRelaySocket.offlineHosts.value;
+    return offline.contains(pairing.hostId) ||
+        offline.contains(pairing.peerDeviceId);
+  }
+
+  void _onOfflineHostsChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -574,6 +602,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     AppThemeService.instance.addListener(_onThemeChanged);
     MobileChatPreferences.instance.addListener(_onThemeChanged);
     unawaited(MobileChatPreferences.instance.load());
+    AgentsCloudRelaySocket.offlineHosts.addListener(_onOfflineHostsChanged);
     // Safety net (see [_watchdogTimer]): re-arm reconnect on a slow cadence.
     _watchdogTimer = Timer.periodic(
       const Duration(seconds: 8),
@@ -653,6 +682,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     OfflineRetryManager.instance.registerReconnect(null);
     _autoReconnectTimer?.cancel();
     _watchdogTimer?.cancel();
+    AgentsCloudRelaySocket.offlineHosts.removeListener(_onOfflineHostsChanged);
     _cancelResumeHostWait();
     VerboseService.instance.removeListener(_onVerboseChanged);
     AppThemeService.instance.removeListener(_onThemeChanged);
@@ -1133,7 +1163,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       // what they see before removing it, so running both at the same moment
       // would hand the same prompt to the host twice — the claim a flush
       // holds on its thread is what makes that impossible.
-      unawaited(_flushAllThreads(controller));
+      unawaited(_flushAllThreads(controller, fresh: !wasPaired));
       // Only on the TRANSITION into `paired`: the notifier fires for other
       // reasons while the link stays up, and each of those would redo this
       // work.
@@ -1199,8 +1229,14 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// backed-off send coming due) dial in here. [AgentsOutboxFlusher] does the
   /// same app-wide; the per-session claim inside [AgentsTaskOutbox.flush] and
   /// the stored `task_id` of every entry make a double run harmless.
-  Future<void> _flushAllThreads(AgentsRelayController controller) async {
-    await AgentsOutboxFlusher.flushAllVia(controller);
+  ///
+  /// [fresh] marks the moment the link came back: then nothing waits out an
+  /// old backoff (CHAT-220).
+  Future<void> _flushAllThreads(
+    AgentsRelayController controller, {
+    bool fresh = false,
+  }) async {
+    await AgentsOutboxFlusher.flushAllVia(controller, fresh: fresh);
   }
 
   /// Sends every task of this thread the host has not acknowledged again.
@@ -1406,17 +1442,19 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         phase == AgentsRelayPhase.error;
     if (!down) return;
     // A fresh, prompt attempt (reset the backoff so recovery is not delayed by
-    // earlier failures); _scheduleAutoReconnect is the single dial path.
-    _reconnectAttempts = 0;
+    // earlier failures); _scheduleAutoReconnect is the single dial path. A
+    // refused sign-in keeps its long wait: a fast retry cannot fix it.
+    if (!_lastDialRefused) _reconnectAttempts = 0;
     _scheduleAutoReconnect();
   }
 
   void _scheduleAutoReconnect() {
     if (_autoReconnectTimer != null || widget.pairingStore == null) return;
-    final exponent = _reconnectAttempts.clamp(0, 5);
+    final exponent = _reconnectAttempts.clamp(0, 8);
+    final Duration cap = _lastDialRefused ? _authBackoff : _maxBackoff;
     final delayMs = (_baseBackoff.inMilliseconds * (1 << exponent)).clamp(
       0,
-      _maxBackoff.inMilliseconds,
+      cap.inMilliseconds,
     );
     _reconnectAttempts++;
     _failedReconnects++;
@@ -1465,6 +1503,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       _setPrimaryHost(latest.hostId);
       AgentsResumeTrace.mark('reconnect: pairing loaded');
       await controller.reconnect(hostUrl: latest.hostUrl, pairing: latest);
+      _lastDialRefused = false;
       AgentsResumeTrace.mark('reconnect: relay handshake done');
       final session = widget.sessionSource.current();
       if (session != null) {
@@ -1472,6 +1511,9 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         AgentsResumeTrace.mark('reconnect: account provisioned');
       }
     } catch (error) {
+      _lastDialRefused =
+          error is AgentsCloudRelayException &&
+          (error.code == 'auth_error' || error.code == 'no_session');
       if (mounted) setState(() => _localError = _connectionFailureText(error));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -2920,7 +2962,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     if (_controller != null && state.phase == AgentsRelayPhase.paired) {
       return const AgentsLinkReport(AgentsLinkState.connected);
     }
-    if (_manuallyDisconnected || _failedReconnects >= 3) {
+    // "Offline" only when it is true: the user disconnected, or the relay
+    // says the host is not there. A link that fails to dial is still
+    // "connecting" (CHAT-220).
+    if (_manuallyDisconnected || _isHostOffline) {
       final String? error = _localError;
       return AgentsLinkReport(
         AgentsLinkState.offline,
@@ -2950,7 +2995,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
 
   bool get _showConnectBar {
     if (_storedPairing == null) return true;
-    return _manuallyDisconnected || _failedReconnects >= 3;
+    return _manuallyDisconnected || _failedReconnects >= 3 || _isHostOffline;
   }
 
   // --- the standing secret request --------------------------------------------
@@ -3870,7 +3915,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     final reconnecting = _busy;
     // A paired device never shows why a dial failed (owner, 2026-11-12): the
     // app keeps redialling on its own, so the bar only says that, calmly.
-    const status = 'Connecting…';
+    final String status = _isHostOffline
+        ? 'Your Sidekicks are offline. They connect again when your computer '
+              'is on.'
+        : 'Connecting…';
     return SafeArea(
       top: false,
       child: Padding(

@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/models/stream_phase.dart';
 import 'package:chuk_chat/models/tool_call.dart';
+import 'package:chuk_chat/services/agents/agents_cloud_relay.dart';
 import 'package:chuk_chat/services/agents/agents_context_rows.dart';
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
 import 'package:chuk_chat/services/agents/agents_relay_link.dart';
@@ -39,7 +40,17 @@ bool agentsLinkUp([AgentsRelayLink? link]) {
       (link ?? AgentsRelayLink.instance).controller.value;
   if (controller == null) return false;
   final AgentsRelayPhase phase = controller.state.value.phase;
+  if (agentsHostOffline(link)) return false;
   return phase != AgentsRelayPhase.closed && phase != AgentsRelayPhase.error;
+}
+
+/// Whether the relay says the computer of [link] is offline (CHAT-220). A
+/// reconnect then waits for the computer, and the line says "offline"
+/// instead of "Connecting…".
+bool agentsHostOffline([AgentsRelayLink? link]) {
+  final String? host = (link ?? AgentsRelayLink.instance).hostId.value;
+  if (host == null) return false;
+  return AgentsCloudRelaySocket.offlineHosts.value.contains(host);
 }
 
 /// The live status of one Agents thread, for the bubble's header.
@@ -95,7 +106,10 @@ class AgentsLiveStatus {
 
   /// Fires whenever the run changes in a way the line can show. Stable: the
   /// ledger is one object for the whole process.
-  Listenable get listenable => _ledger;
+  Listenable get listenable => Listenable.merge(<Listenable>[
+    _ledger,
+    AgentsCloudRelaySocket.offlineHosts,
+  ]);
 
   /// This turn's run in the ledger, or null. A run the ledger still holds
   /// from an EARLIER turn is not this turn's.
@@ -163,6 +177,7 @@ class AgentsLiveStatus {
       run: run,
       linkUp: agentsLinkUp(_link),
       streamPhase: phase,
+      hostOffline: agentsHostOffline(_link),
     );
   }
 
@@ -253,6 +268,7 @@ class _AgentsLiveStatusLineState extends State<AgentsLiveStatusLine> {
   void initState() {
     super.initState();
     _ledger.addListener(_repaint);
+    AgentsCloudRelaySocket.offlineHosts.addListener(_repaint);
   }
 
   @override
@@ -267,6 +283,7 @@ class _AgentsLiveStatusLineState extends State<AgentsLiveStatusLine> {
   @override
   void dispose() {
     _ledger.removeListener(_repaint);
+    AgentsCloudRelaySocket.offlineHosts.removeListener(_repaint);
     super.dispose();
   }
 
@@ -277,6 +294,7 @@ class _AgentsLiveStatusLineState extends State<AgentsLiveStatusLine> {
   AgentsTurnStatus? _status() => agentsTurnStatusFor(
     run: _ledger.runFor(widget.sessionKey),
     linkUp: agentsLinkUp(widget.link),
+    hostOffline: agentsHostOffline(widget.link),
   );
 
   @override
