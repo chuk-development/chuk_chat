@@ -1463,8 +1463,9 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     );
   }
 
-  /// A user's text as chuk_chat draws it: plain [Text], so taps pass through
+  /// A user's text as chuk_chat draws it: plain text, so taps pass through
   /// to the gesture that opens the actions. Copy lives in those actions.
+  /// A bare web address is a link (`LinkifiedText`) and opens on a tap.
   ///
   /// A pasted credential (API key, token, JWT) is drawn masked with an eye
   /// toggle (`MaskedSecretText`); copy still copies [widget.message] as sent.
@@ -1481,7 +1482,7 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     if (secrets.isNotEmpty) {
       return MaskedSecretText(text: text, style: style, matches: secrets);
     }
-    return Text(text, style: style);
+    return LinkifiedText(text: text, style: style);
   }
 
   /// The quote a reply carries above its own text: a plain bar, the author

@@ -102,6 +102,7 @@ import 'package:flutter/foundation.dart';
 import 'package:chuk_chat/utils/json_helpers.dart';
 import 'package:chuk_chat/utils/secret_mask.dart';
 import 'package:chuk_chat/widgets/masked_secret_text.dart';
+import 'package:chuk_chat/widgets/linkified_text.dart';
 import 'package:chuk_chat/models/turn_usage.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 import 'package:chuk_chat/services/agents/agents_attachments.dart'
