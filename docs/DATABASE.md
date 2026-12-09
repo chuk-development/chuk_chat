@@ -309,6 +309,35 @@ Apply the SQL through the Management API instead:
   not exist" it falls back to the pre-CHAT-177 shape
   (`SupabaseAgentsPairingCloud.isSchemaLag`).
 
+### Finding database errors (logs, advisors)
+
+`scripts/supabase_inspect.py` asks production with the same keyring login:
+
+```bash
+# Postgres errors of the last 72 h, grouped
+scripts/supabase_inspect.py logs "select substring(event_message,1,300) m, count() n, max(timestamp) last from logs where source='postgres_logs' and severity_text='ERROR' group by m order by n desc limit 40" 72
+# Failed REST calls (4xx/5xx) through the gateway
+scripts/supabase_inspect.py logs "select substring(event_message,1,200) m, count() n from logs where source='edge_logs' and (event_message like '%| 4%' or event_message like '%| 5%') group by m order by n desc limit 40" 72
+# Lint lists
+scripts/supabase_inspect.py get /advisors/security
+scripts/supabase_inspect.py get /advisors/performance
+```
+
+Traps: the old `logs.all` endpoint and the per-source tables
+(`postgres_logs`, `edge_logs`) are gone. There is one ClickHouse table
+`logs`; filter with `source = '...'`, nested fields are
+`log_attributes['...']`. `select *` is refused. The endpoint throttles
+hard (429), the script waits and retries.
+
+Health pass 2026-12-09 (CHAT-222, `20261209000000_db_health.sql`): RPC
+grants closed for `anon`, `rate_limits` RLS on, RLS policies with
+`(SELECT auth.uid())`, duplicate policies dropped, missing FK indexes,
+`user_preferences.preferences` added. Expected advisor rest: two
+`authenticated_security_definer_function_executable` warnings
+(`get_credits_remaining`, `get_free_messages_remaining`: the app calls
+them, both check `p_user_id = auth.uid()`) and `rls_enabled_no_policy`
+infos (service-role-only tables, intended).
+
 ### Deploying an Edge Function
 
 Functions live in `supabase/functions/<name>/index.ts`. Deploy one with the

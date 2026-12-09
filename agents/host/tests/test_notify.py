@@ -47,6 +47,10 @@ class _Cloud:
             if self.reject_first_insert and request.headers.get("Authorization") == "Bearer stale":
                 return httpx.Response(401, json={"message": "JWT expired"})
             if self.duplicate_insert:
+                # Like PostgREST: ignore-duplicates only covers the unique
+                # key named in on_conflict; any other target is a 409.
+                if request.url.params.get("on_conflict") != "user_id,run_id":
+                    return httpx.Response(409, json={"code": "23505"})
                 return httpx.Response(201, json=[])
             return httpx.Response(201, json=[{"id": "n-1"}])
         if path.endswith("/functions/v1/notify-run"):
@@ -203,6 +207,22 @@ def test_a_duplicate_row_skips_the_function(tmp_path):
     notifier.notify_run_finished(_finished_run(tmp_path))
     assert cloud.bodies("/functions/v1/notify-run") == []
     assert notifier.dropped_duplicates == 1
+    assert notifier.outbox_size == 0
+
+
+def test_a_duplicate_409_is_a_duplicate_not_a_failure(tmp_path):
+    """An older PostgREST answer for the same duplicate: never park it."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/rest/v1/cowork_run_notifications") and request.method == "POST":
+            return httpx.Response(409, json={"code": "23505"})
+        return cloud.handler(request)
+
+    cloud = _Cloud()
+    cloud.existing_rows = [{"id": "n-1", "pushed_at": "2026-12-07T10:00:00Z"}]
+    notifier = _notifier(tmp_path, cloud, _session(cloud))
+    notifier._http = httpx.Client(transport=httpx.MockTransport(handler))
+    notifier.notify_run_finished(_finished_run(tmp_path))
+    assert notifier.dropped_duplicates == 1 and notifier.outbox_size == 0
 
 
 def test_no_session_parks_the_record(tmp_path):

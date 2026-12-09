@@ -604,17 +604,26 @@ class SupabaseNotifier:
             **self._headers(session),
             "Prefer": "return=representation,resolution=ignore-duplicates",
         }
-        resp = client.post(url, headers=headers, content=json.dumps([row]))
+        # The conflict target must be the run's unique key. Without it
+        # PostgREST takes the primary key (``id``), the duplicate hits
+        # ``cowork_run_notifications_run_once`` and comes back as 409 instead
+        # of an empty list, and the record went back into the outbox forever.
+        params = {"on_conflict": "user_id,run_id"}
+        resp = client.post(url, headers=headers, params=params, content=json.dumps([row]))
         if resp.status_code == 401:
             raise _Unauthorized()
+        if resp.status_code == 409:
+            return None
         if resp.status_code == 400 and "preview_sealed" in row and "preview_sealed" in resp.text:
             # The column is not there yet (the migration is not applied): the
             # push still goes, with the generic text only.
             self._log("notify: preview_sealed column missing, sent without it")
             row = {k: v for k, v in row.items() if k != "preview_sealed"}
-            resp = client.post(url, headers=headers, content=json.dumps([row]))
+            resp = client.post(url, headers=headers, params=params, content=json.dumps([row]))
             if resp.status_code == 401:
                 raise _Unauthorized()
+            if resp.status_code == 409:
+                return None
         resp.raise_for_status()
         data = resp.json()
         if isinstance(data, list) and data and isinstance(data[0], dict):
