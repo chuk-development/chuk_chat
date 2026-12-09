@@ -1623,6 +1623,7 @@ class Executor:
         on_call_frame: Callable[[dict], Any] | None = None,
         agent_mail=None,
         action_approvals=None,
+        approvals_unattended: bool = False,
         price_book=None,
         budget=None,
         dashboard=None,
@@ -1770,8 +1771,12 @@ class Executor:
         # approvals"): the host's store of each agent's approval policy.
         # ``policy_for(session_key)`` reads it, ``remember(session_key,
         # action_class, scope, site)`` stores a lasting decision. ``None``
-        # (a room member, the tests): only here.now in ``ask`` mode asks.
+        # (the tests): only here.now in ``ask`` mode asks.
         self._action_approvals = action_approvals
+        # ``True`` when nobody watches this executor's controller (a room
+        # member, GitHub #35): a class in ``ask`` is refused at once
+        # ("unattended") instead of waiting on a card no one can answer.
+        self._approvals_unattended = bool(approvals_unattended)
         # Cost per run and weekly budget (docs/WIRE_CONTRACT.md, "Cost per run
         # and weekly budget"): ``price_book`` prices the usage
         # (chuk_agents_runtime.cost.PriceBook, or a zero-argument callable that
@@ -5728,7 +5733,11 @@ class Executor:
 
         return ActionApprovals(
             policy=policy,
-            ask=self._make_approval_gate(request_id, kill, session_key),
+            ask=(
+                None
+                if self._approvals_unattended
+                else self._make_approval_gate(request_id, kill, session_key)
+            ),
             remember=remember,
             site=site,
             user_browser=user_browser,

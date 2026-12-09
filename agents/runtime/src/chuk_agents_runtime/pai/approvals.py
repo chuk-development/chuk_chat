@@ -605,17 +605,26 @@ def action_rules(
             )
     if manager is None:
         return rules
-    from ..mcp_client import browser_servers, tool_name
+    from ..mcp_client import open_call, tool_name
 
-    browsers = set(browser_servers(manager))
+    # Every server, whatever its connection state (GitHub #36): a server still
+    # in its handshake offers its cached tool list, and a tool the run offers
+    # needs its rule whether or not the handshake has ended. ``registry.has``
+    # below keeps this to the tools the run really has. Fail closed: never
+    # skip a server for being "not alive yet".
+    offered: dict[str, list] = {}
     for server, connection in getattr(manager, "connections", {}).items():
         try:
-            alive = connection.alive()
-        except Exception:  # noqa: BLE001
-            alive = False
-        if not alive:
+            offered[server] = list(getattr(connection, "tools", []))
+        except Exception:  # noqa: BLE001 — unreadable: its tools are not offered
             continue
-        for info in getattr(connection, "tools", []):
+    browsers = {
+        server
+        for server, infos in offered.items()
+        if open_call([info.name for info in infos]) is not None
+    }
+    for server, infos in offered.items():
+        for info in infos:
             full = tool_name(server, info.name)
             if not registry.has(full):
                 continue

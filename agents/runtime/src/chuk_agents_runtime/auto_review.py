@@ -302,9 +302,23 @@ def review_messages(
     except (TypeError, ValueError):
         shown = "{}"
     if len(shown) > MAX_ARGS_CHARS:
+        # Never judged in part (GitHub #37 class): a reviewer that saw only
+        # the start could allow a call whose harmful part is in the rest.
+        # :meth:`AutoReviewer.review` refuses to rate such a call first.
         shown = shown[:MAX_ARGS_CHARS] + "…(cut)"
     messages.append(item({"kind": "tool-call", "role": "pending", "name": tool, "arguments": shown}))
     return messages
+
+
+def _too_long_to_review(args: Mapping[str, Any]) -> bool:
+    """Whether the reviewer would see ``args`` cut (fail safe: unreadable
+    arguments count as too long)."""
+    plain, _claims = _split_untrusted(args)
+    try:
+        shown = json.dumps(plain, ensure_ascii=False, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return True
+    return len(shown) > MAX_ARGS_CHARS
 
 
 class AutoReviewer:
@@ -333,6 +347,9 @@ class AutoReviewer:
     def review(self, tool: str, args: Mapping[str, Any]) -> ReviewVerdict:
         if self._client is None:
             return ReviewVerdict(False, reason="no reviewer model")
+        if _too_long_to_review(args):
+            # The reviewer would see a cut call: the user decides instead.
+            return ReviewVerdict(False, reason="the call is too long to review automatically")
         try:
             rows = self.history_provider() if self.history_provider is not None else []
         except Exception:  # noqa: BLE001 — no history: review with none

@@ -668,6 +668,41 @@ class ActionApprovals:
 PREVIEW_CHARS = 300
 ARGS_CHARS = 600
 LABEL_CHARS = 160
+#: The most a card carries of one approved value (GitHub #37). What the
+#: user approves must be what the card shows, whole: the app folds a long
+#: value behind "Show all", it never receives a cut one. A call whose values
+#: do not fit is refused (``CardTooLarge``), never asked about in part.
+FULL_CHARS = 100_000
+
+
+class CardTooLarge(ValueError):
+    """A value the user would approve is too large to show whole. The
+    approval handler turns this into a refusal (a failed preflight)."""
+
+
+def _full(value: Any, what: str) -> str:
+    """``value`` whole, as text, for a card. Raises :class:`CardTooLarge`
+    when it does not fit, so nothing is ever approved half seen."""
+    text = value if isinstance(value, str) else ("" if value is None else str(value))
+    if len(text) > FULL_CHARS:
+        raise CardTooLarge(
+            f"the {what} is {len(text)} characters, more than the approval card can show "
+            f"({FULL_CHARS}); split it into smaller calls"
+        )
+    return text
+
+
+def _full_list(value: Any, what: str) -> list[str]:
+    """Every string item of ``value``, each whole; nothing dropped."""
+    if isinstance(value, str):
+        items = [value]
+    elif isinstance(value, list):
+        items = [v for v in value if isinstance(v, str)]
+    else:
+        items = []
+    out = [_full(v.strip(), what) for v in items if v.strip()]
+    _full("\n".join(out), what)
+    return out
 
 
 def _clip(value: Any, limit: int = LABEL_CHARS) -> str:
@@ -677,29 +712,37 @@ def _clip(value: Any, limit: int = LABEL_CHARS) -> str:
 
 
 def _addresses(value: Any) -> list[str]:
+    """Every recipient, whole (GitHub #37: a capped list hid the 11th)."""
     if isinstance(value, str):
         items = value.replace(";", ",").split(",")
     elif isinstance(value, list):
         items = [v for v in value if isinstance(v, str)]
     else:
         items = []
-    return [_clip(v, 120) for v in (i.strip() for i in items) if v][:10]
+    return _full_list([i.strip() for i in items if i.strip()], "recipient list")
 
 
 def describe_mail(tool: str, args: Mapping[str, Any]) -> ActionRequest:
     """``send_external``: who gets it, the subject and the start of the text."""
     text = args.get("text")
     preview = _clip(text, PREVIEW_CHARS) if isinstance(text, str) else ""
+    # The whole body next to the preview: the app folds it, never cuts it.
+    body = _full(text, "mail text") if isinstance(text, str) else ""
     if tool == "mail_reply":
-        details: dict[str, Any] = {"reply_to": _clip(args.get("id"), 80), "preview": preview}
+        details: dict[str, Any] = {
+            "reply_to": _clip(args.get("id"), 80),
+            "preview": preview,
+            "body": body,
+        }
         return ActionRequest(SEND_EXTERNAL, tool, "Reply to a mail", details)
     to = _addresses(args.get("to"))
     cc = _addresses(args.get("cc"))
     attachments = args.get("attachments")
     details = {
         "to": to,
-        "subject": _clip(args.get("subject")),
+        "subject": _full(args.get("subject"), "subject"),
         "preview": preview,
+        "body": body,
     }
     if cc:
         details["cc"] = cc
@@ -707,7 +750,7 @@ def describe_mail(tool: str, args: Mapping[str, Any]) -> ActionRequest:
     if isinstance(from_alias, str) and from_alias.strip():
         details["from_alias"] = _clip(from_alias.strip().lstrip("+"), 80)
     if isinstance(attachments, list) and attachments:
-        details["attachments"] = [_clip(a, 120) for a in attachments if isinstance(a, str)][:10]
+        details["attachments"] = _full_list(attachments, "attachment list")
     who = ", ".join(to[:3]) + (f" and {len(to) - 3} more" if len(to) > 3 else "")
     return ActionRequest(SEND_EXTERNAL, tool, f"Send a mail to {who}" if who else "Send a mail", details)
 
@@ -749,18 +792,24 @@ def describe_browser(
     if tool == "browser_press_key":
         details["key"] = _clip(args.get("key"), 40)
     if tool == "browser_fill_form" and isinstance(args.get("fields"), list):
-        details["fields"] = [
-            _clip(f.get("name"), 80) for f in args["fields"] if isinstance(f, Mapping) and f.get("name")
-        ][:20]
+        details["fields"] = _full_list(
+            [f.get("name") for f in args["fields"] if isinstance(f, Mapping) and f.get("name")],
+            "field list",
+        )
     if tool == "browser_handle_dialog":
         details["accept"] = args.get("accept") is True
     if tool == "browser_file_upload" and isinstance(args.get("paths"), list):
-        details["files"] = [_clip(p, 120) for p in args["paths"] if isinstance(p, str)][:10]
+        details["files"] = _full_list(args["paths"], "file list")
     if user_browser:
         # The app says "in your own browser": these act in the user's session.
         details["browser"] = "user_browser"
+    if tool in ("browser_evaluate", "browser_run_code", "browser_run_code_unsafe"):
+        # A script is not a typed secret: the user sees what runs on the page.
+        script = args.get("function") or args.get("code") or args.get("script")
+        if isinstance(script, str) and script.strip():
+            details["script"] = _full(script, "script")
     if tool == "browser_navigate":
-        details["url"] = _clip(args.get("url"), 200)
+        details["url"] = _full(args.get("url"), "address")
         summary = f"Open {site or details['url'] or 'a page'}"
         return ActionRequest(BROWSER_ACT, tool, summary, details, site=site)
     if tool == "browser_tabs":
@@ -775,13 +824,14 @@ def describe_browser(
 
 
 def describe_mcp(tool: str, server: str, remote_tool: str, args: Mapping[str, Any]) -> ActionRequest:
-    """``mcp_destructive``: the connector, its tool and the arguments, cut."""
+    """``mcp_destructive``: the connector, its tool and the arguments, whole
+    (GitHub #37: a cut card let a long harmless prefix hide the harmful
+    tail). Arguments too large to show are refused, not cut."""
     try:
         shown = json.dumps(dict(args), ensure_ascii=False, sort_keys=True, default=str)
-    except (TypeError, ValueError):
-        shown = ""
-    if len(shown) > ARGS_CHARS:
-        shown = shown[: ARGS_CHARS - 1] + "…"
+    except (TypeError, ValueError) as exc:
+        raise CardTooLarge(f"the arguments cannot be shown: {type(exc).__name__}") from exc
+    shown = _full(shown, "argument list")
     details = {"server": _clip(server, 80), "remote_tool": _clip(remote_tool, 80), "arguments": shown}
     return ActionRequest(
         MCP_DESTRUCTIVE, tool, f"{_clip(server, 80)}: {_clip(remote_tool, 80)}", details
@@ -789,31 +839,31 @@ def describe_mcp(tool: str, server: str, remote_tool: str, args: Mapping[str, An
 
 
 def describe_local(tool: str, args: Mapping[str, Any]) -> ActionRequest:
-    """``local_actions``: the command, the script or the file and a cut
-    preview of what changes."""
+    """``local_actions``: the command, the script or the file and what
+    changes, whole (GitHub #37)."""
     details: dict[str, Any] = {"local_tool": tool}
     if tool == "run_command":
         command = args.get("command")
-        details["command"] = command[:ARGS_CHARS] if isinstance(command, str) else ""
+        details["command"] = _full(command, "command") if isinstance(command, str) else ""
         summary = f"Run: {_clip(command, 120)}"
     elif tool in ("python", "run_tool_script"):
         code = args.get("code")
-        details["code"] = code[:ARGS_CHARS] if isinstance(code, str) else ""
+        details["code"] = _full(code, "script") if isinstance(code, str) else ""
         summary = f"Run a Python script: {_clip(args.get('description') or '', 120)}".rstrip(": ")
     elif tool == "apply_patch":
         patch = args.get("patch")
         text = patch if isinstance(patch, str) else ""
         details["files"] = [
-            _clip(line.split(":", 1)[1], 160)
+            line.split(":", 1)[1].strip()
             for line in text.splitlines()
             if line.startswith(("*** Add File:", "*** Update File:", "*** Delete File:", "*** Move to:"))
-        ][:20]
-        details["preview"] = text[:ARGS_CHARS]
+        ]
+        details["preview"] = _full(text, "patch")
         summary = f"Change {len(details['files'])} file(s)"
     else:
-        details["path"] = _clip(args.get("path"), 200)
+        details["path"] = _full(args.get("path"), "path")
         content = args.get("content") if tool == "write_file" else args.get("new_string")
-        details["preview"] = _clip(content, PREVIEW_CHARS) if isinstance(content, str) else ""
+        details["preview"] = _full(content, "file text") if isinstance(content, str) else ""
         summary = f"{'Write' if tool == 'write_file' else 'Edit'} {details['path']}"
     description = args.get("description")
     if isinstance(description, str) and description.strip():
@@ -858,6 +908,8 @@ __all__ = [
     "REVIEW_CLASSES",
     "REVIEW_MODES",
     "describe_local",
+    "CardTooLarge",
+    "FULL_CHARS",
     "CLASS_WORDS",
     "DEFAULT_MODES",
     "MAIL_SEND_TOOLS",

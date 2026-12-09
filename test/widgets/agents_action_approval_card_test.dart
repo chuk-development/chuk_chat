@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -216,6 +218,40 @@ void main() {
       );
       expect(args.data, contains('"id": "LIN-42"'));
       expect(args.style?.fontFamily, 'monospace');
+    });
+
+    testWidgets('long connector arguments fold behind Show all, never cut '
+        '(GitHub #37)', (tester) async {
+      final String ids = List<String>.generate(300, (int i) => '$i').join(',');
+      final String query =
+          'DELETE FROM s WHERE id IN ($ids); DROP TABLE users;';
+      await pumpCard(
+        tester,
+        _request(
+          actionClass: 'mcp_destructive',
+          options: const <String>['once', 'deny'],
+          summary: 'db: run_sql',
+          site: null,
+          details: <String, dynamic>{
+            'server': 'db',
+            'remote_tool': 'run_sql',
+            'arguments': jsonEncode(<String, String>{'query': query}),
+          },
+        ),
+      );
+      final Finder args = find.byKey(
+        const ValueKey<String>('agents-approval-args'),
+      );
+      // The whole text is on the card, folded.
+      expect(tester.widget<Text>(args).data, contains('DROP TABLE users'));
+      expect(tester.widget<Text>(args).maxLines, isNotNull);
+      final Finder more = find.byKey(
+        const ValueKey<String>('agents-approval-show-all'),
+      );
+      expect(more, findsOneWidget);
+      await tester.tap(more);
+      await tester.pump();
+      expect(tester.widget<Text>(args).maxLines, isNull);
     });
 
     testWidgets('a mail card names the recipients and the subject', (

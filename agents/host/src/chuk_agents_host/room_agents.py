@@ -180,8 +180,15 @@ class RoomAgentPool:
         agent_name_for: Callable[[str], str] | None = None,
         model_for: Callable[[str], "dict | None"] | None = None,
         peer_tools_for: Callable[[str, str], object] | None = None,
+        action_approvals_for: Callable[[str], object] | None = None,
     ) -> None:
         self._binding = binding
+        # The member's own approval policy (GitHub #35): ``agent_id`` -> the
+        # host's ``ActionApprovalsBridge`` for that agent. A room turn has no
+        # one to answer a card, so its executor refuses every ``ask`` at once;
+        # ``deny`` and the user's tightened classes hold as in the agent's
+        # own chat. ``None`` only in tests that build a bare pool.
+        self._action_approvals_for = action_approvals_for
         # Agents on the user's other computers (CHAT-177): the peer tools of
         # ``(agent_id, session_key)``, or ``None``.
         self._peer_tools_for = peer_tools_for
@@ -385,6 +392,12 @@ class RoomAgentPool:
                 else None
             ),
             room_handoff_for=lambda _key, _id=agent_id: self._handoff_for(_id),
+            action_approvals=(
+                self._action_approvals_for(agent_id)
+                if self._action_approvals_for is not None
+                else None
+            ),
+            approvals_unattended=True,
             peer_tools_for=(
                 (lambda key, _id=agent_id: self._peer_tools_for(_id, key))
                 if self._peer_tools_for is not None

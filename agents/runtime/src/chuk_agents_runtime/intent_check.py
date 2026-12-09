@@ -51,7 +51,7 @@ INTENT_CLASSES = frozenset({PUBLISH, SEND_EXTERNAL, MCP_DESTRUCTIVE, BROWSER_ACT
 #: The ``kind`` of the card an uncovered action becomes.
 CARD_KIND = "intent_check"
 
-MAX_DETAILS_CHARS = 2_000
+MAX_DETAILS_CHARS = 12_000
 MAX_REASON_CHARS = 300
 MAX_QUOTE_CHARS = 300
 
@@ -166,6 +166,17 @@ def intent_messages(request: ActionRequest, instructions: list[str]) -> list[dic
     return messages
 
 
+def _details_too_long(request: ActionRequest) -> bool:
+    details = {
+        k: v for k, v in (request.details or {}).items() if k not in ("kind", "review", "intent")
+    }
+    try:
+        shown = json.dumps(details, ensure_ascii=False, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return True
+    return len(shown) > MAX_DETAILS_CHARS
+
+
 class IntentGuard:
     """The intent check of one runtime. ``client.complete(messages)`` is the
     blocking aux model (:class:`~chuk_agents_runtime.model.ModelClient`);
@@ -209,6 +220,10 @@ class IntentGuard:
                 return IntentVerdict(True, reason="covered earlier in this run")
         if self._client is None:
             return IntentVerdict(False, valid=False, reason="no judge model")
+        if _details_too_long(request):
+            # The judge would see the action cut: never a silent allow on a
+            # part (GitHub #37 class). The user gets the card instead.
+            return IntentVerdict(False, valid=False, reason="the action is too long to judge")
         try:
             rows = self.history_provider() if self.history_provider is not None else []
         except Exception:  # noqa: BLE001 — no history: no user words

@@ -125,7 +125,11 @@ def can_escalate(env: Any, ask: Callable[[ActionRequest], Any] | None) -> bool:
 def describe(tool: str, names: tuple[str, ...], justification: str, command: str) -> ActionRequest:
     """The card: what is asked, the model's reason verbatim, the command."""
     words = ", ".join(_WORDS.get(n, n) for n in names)
-    preview = command if len(command) <= COMMAND_PREVIEW_CHARS else command[:COMMAND_PREVIEW_CHARS] + "…"
+    # The whole command (GitHub #37): a grant runs all of it. The app folds
+    # a long one behind "Show all"; one too large to show is refused.
+    from .action_policy import _full
+
+    preview = _full(command, "command")
     return ActionRequest(
         action_class=SANDBOX_ESCALATION,
         tool=tool,
@@ -185,8 +189,12 @@ def resolve_escalation(
                 "tell the user what you need instead",
             }
         )
+    from .action_policy import CardTooLarge
+
     try:
         answer = ask(describe(tool, wider, escalation.justification, command))
+    except CardTooLarge as exc:
+        return Resolution(refusal={"ok": False, "declined": True, "error": str(exc)})
     except Exception as exc:  # noqa: BLE001 — a gate failure is a denial
         return Resolution(
             refusal={"ok": False, "declined": True, "error": f"approval failed: {type(exc).__name__}"}

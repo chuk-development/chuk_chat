@@ -251,12 +251,13 @@ class AgentsActionApprovalCard extends StatelessWidget {
         }
         field(
           l?.approvalMailAttachments ?? 'Attachments',
-          _list(d['attachments'], basename: true),
+          _list(d['attachments']),
         );
-        final String? preview = _text(d['preview']);
-        if (preview != null) {
+        // The whole body (GitHub #37); `preview` only from an older host.
+        final String? body = _text(d['body']) ?? _text(d['preview']);
+        if (body != null) {
           rows.add(
-            _diffOrQuote(l, previousDraft?.body.trim(), preview, mono: false),
+            _diffOrQuote(l, previousDraft?.body.trim(), body, mono: false),
           );
         }
       case 'mcp_destructive':
@@ -285,10 +286,17 @@ class AgentsActionApprovalCard extends StatelessWidget {
         }
         field(l?.approvalBrowserKey ?? 'Key', _text(d['key']));
         field(l?.approvalBrowserFields ?? 'Fields', _list(d['fields']));
-        field(
-          l?.approvalBrowserFiles ?? 'Files',
-          _list(d['files'], basename: true),
-        );
+        // Whole paths: a base name hides which file leaves the machine.
+        field(l?.approvalBrowserFiles ?? 'Files', _list(d['files']));
+        final String? script = _text(d['script']);
+        if (script != null) {
+          rows.add(
+            CollapsibleCodeBlock(
+              key: const ValueKey<String>('agents-browser-script'),
+              text: script,
+            ),
+          );
+        }
       default:
         // A shell command the safety floor stopped: the command itself.
         final String? command = _text(d['command']);
@@ -948,15 +956,17 @@ class _Field extends StatelessWidget {
         key: previous == null
             ? null
             : const ValueKey<String>('agents-approval-subject-diff'),
-        maxLines: 4,
-        overflow: TextOverflow.ellipsis,
+        // No maxLines (GitHub #37): every recipient, path and address the
+        // user approves is on the card.
       ),
     );
   }
 }
 
-/// The mail preview, or the connector arguments in a monospace block.
-class _Quote extends StatelessWidget {
+/// The mail text, or the connector arguments in a monospace block. Long
+/// text is folded behind "Show all", never cut (GitHub #37: the user must
+/// be able to read every character of what an approval runs).
+class _Quote extends StatefulWidget {
   const _Quote({
     required this.text,
     this.mono = false,
@@ -974,10 +984,19 @@ class _Quote extends StatelessWidget {
   final String? changedLabel;
 
   @override
+  State<_Quote> createState() => _QuoteState();
+}
+
+class _QuoteState extends State<_Quote> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    final List<WordDiffSegment>? segments = diff;
+    final AppLocalizations? l = AppLocalizations.of(context);
+    final List<WordDiffSegment>? segments = widget.diff;
+    final bool mono = widget.mono;
     final TextStyle? style =
         (mono
                 ? theme.textTheme.bodySmall?.copyWith(
@@ -986,37 +1005,60 @@ class _Quote extends StatelessWidget {
                   )
                 : theme.textTheme.bodySmall)
             ?.copyWith(color: scheme.onSurfaceVariant);
-    if (segments != null) {
-      return Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(top: 4),
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
+    final int folded = segments != null ? (mono ? 14 : 10) : (mono ? 10 : 4);
+    final InlineSpan span = segments != null
+        ? TextSpan(children: draftDiffSpans(segments, scheme, style))
+        : TextSpan(text: widget.text, style: style);
+    final Key textKey = segments != null
+        ? ValueKey<String>(
+            mono ? 'agents-approval-args-diff' : 'agents-approval-diff',
+          )
+        : ValueKey<String>(
+            mono ? 'agents-approval-args' : 'agents-approval-preview',
+          );
+
+    final Widget body = LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final TextPainter painter = TextPainter(
+          text: span,
+          maxLines: folded,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final bool long = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Row(
-              key: const ValueKey<String>('agents-approval-draft-changed'),
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                HugeIcon(
-                  HugeIcons.edit02,
-                  size: 14,
-                  color: theme.accentForegroundOn(
-                    scheme.surfaceContainerHighest,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
+            if (segments != null)
+              Text.rich(
+                span,
+                key: textKey,
+                maxLines: long && !_expanded ? folded : null,
+                overflow: long && !_expanded ? TextOverflow.fade : null,
+                style: style,
+              )
+            else
+              Text(
+                widget.text,
+                key: textKey,
+                maxLines: long && !_expanded ? folded : null,
+                overflow: long && !_expanded ? TextOverflow.fade : null,
+                style: style,
+              ),
+            if (long)
+              GestureDetector(
+                key: const ValueKey<String>('agents-approval-show-all'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 2),
                   child: Text(
-                    changedLabel ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
+                    _expanded
+                        ? (l?.escShowLess ?? 'Show less')
+                        : (l?.escShowAll ?? 'Show all'),
+                    style: theme.textTheme.labelMedium?.copyWith(
                       color: theme.accentForegroundOn(
                         scheme.surfaceContainerHighest,
                       ),
@@ -1024,23 +1066,12 @@ class _Quote extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text.rich(
-              TextSpan(children: draftDiffSpans(segments, scheme, style)),
-              key: ValueKey<String>(
-                mono ? 'agents-approval-args-diff' : 'agents-approval-diff',
               ),
-              // The changes are the point: more room than a plain preview.
-              maxLines: mono ? 14 : 10,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            ),
           ],
-        ),
-      );
-    }
+        );
+      },
+    );
+
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 4),
@@ -1049,22 +1080,43 @@ class _Quote extends StatelessWidget {
         color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(
-        text,
-        key: ValueKey<String>(
-          mono ? 'agents-approval-args' : 'agents-approval-preview',
-        ),
-        maxLines: mono ? 10 : 4,
-        overflow: TextOverflow.ellipsis,
-        style:
-            (mono
-                    ? theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        fontFamilyFallback: const <String>['Courier'],
-                      )
-                    : theme.textTheme.bodySmall)
-                ?.copyWith(color: scheme.onSurfaceVariant),
-      ),
+      child: segments == null
+          ? body
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Row(
+                  key: const ValueKey<String>('agents-approval-draft-changed'),
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    HugeIcon(
+                      HugeIcons.edit02,
+                      size: 14,
+                      color: theme.accentForegroundOn(
+                        scheme.surfaceContainerHighest,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        widget.changedLabel ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.accentForegroundOn(
+                            scheme.surfaceContainerHighest,
+                          ),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                body,
+              ],
+            ),
     );
   }
 }

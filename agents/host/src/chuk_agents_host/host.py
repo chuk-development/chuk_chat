@@ -499,6 +499,13 @@ class LocalHost:
             model_for=self._stored_agent_model,
             # The peer tools (CHAT-177), read per run: none without peers.
             peer_tools_for=lambda agent_id, key: self._peer_tools_for(agent_id, key),
+            # GitHub #35: a member follows its agent's approval policy; the
+            # room's session keys (room ids) all map to that one agent.
+            action_approvals_for=lambda agent_id: ActionApprovalsBridge(
+                self._permissions,
+                lambda _key, _id=agent_id: self._agent_key(_id),
+                log=self._log,
+            ),
         )
 
         # Persistent trust: after the first §15 pairing this file holds the stable
