@@ -1070,6 +1070,36 @@ class _SbChatTileBody extends StatelessWidget {
   /// edge, the last message under it across the whole width. The row's
   /// actions (pin, "…") only show while the pointer is over the card; they
   /// then cover the time, on the card's own fill, so nothing reflows.
+  /// Width the hover actions cover at the right edge of a messenger row.
+  double get _actionsWidth =>
+      (hoverTrailing != null ? 28 : 0) + (trailing != null ? 28 : 0) + 6;
+
+  /// While hovered, [text] fades to transparent under the row's actions, so
+  /// the time and the preview do not show through the buttons. Nothing
+  /// reflows: the mask only changes what is painted.
+  Widget _fadeUnderActions(Widget text, bool hovered) {
+    if (!hovered || (hoverTrailing == null && trailing == null)) return text;
+    final double cover = _actionsWidth;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (Rect r) {
+        final double w = r.width <= 0 ? 1 : r.width;
+        final double end = ((w - cover) / w).clamp(0.0, 1.0);
+        final double start = ((w - cover - 16) / w).clamp(0.0, end);
+        return LinearGradient(
+          colors: const <Color>[
+            Color(0xFFFFFFFF),
+            Color(0xFFFFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          stops: <double>[0, start, end, 1],
+        ).createShader(r);
+      },
+      child: text,
+    );
+  }
+
   Widget _messengerBody(
     ThemeData theme,
     Color titleColor,
@@ -1116,7 +1146,7 @@ class _SbChatTileBody extends StatelessWidget {
               face,
               const SizedBox(width: 10),
             ],
-            Expanded(child: text),
+            Expanded(child: _fadeUnderActions(text, hovered)),
           ],
         ),
         if (pin != null || more != null)
@@ -1135,14 +1165,13 @@ class _SbChatTileBody extends StatelessWidget {
                   excluding: !hovered,
                   child: IgnorePointer(
                     ignoring: !hovered,
+                    // No fill of its own: a box in one fixed colour showed
+                    // as a square whenever the card's real fill differed
+                    // (pressed, pointer on the button). The text under the
+                    // actions fades out instead (_fadeUnderActions).
                     child: Container(
                       alignment: Alignment.center,
                       padding: const EdgeInsets.only(left: 6),
-                      // The hovered card's own fill, so the actions sit on
-                      // the card and not on the time under them.
-                      color: selected
-                          ? theme.m3.selection
-                          : theme.m3.surfaceContainerHigh,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [?pin, ?more],
