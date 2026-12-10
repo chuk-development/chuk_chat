@@ -17,8 +17,8 @@
 
   The app then runs its real code path: TrayIcon right-click callback ->
   OpenContextMenu -> Menu::Open -> TrackPopupMenu. The script finds that
-  popup (class "#32768", owned by the app), reads its items through UI
-  Automation and invokes them.
+  popup (class "#32768", owned by the app), reads its items from the
+  popup's HMENU (MN_GETHMENU) and clicks them with the mouse.
 
   Checks (same list as the Linux test):
     1. the right click opens the menu
@@ -41,8 +41,6 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-Add-Type -AssemblyName UIAutomationClient
-Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Drawing
 
 Add-Type -TypeDefinition @"
@@ -113,6 +111,35 @@ public static class TrayE2E {
     return found.ToArray();
   }
 
+  // Menu contents straight from the popup's HMENU (MN_GETHMENU). This does
+  // not depend on UI Automation, which may not expose a tracking popup of a
+  // window that is not in the foreground.
+  public const uint MN_GETHMENU = 0x01E1;
+  public const uint MF_BYPOSITION = 0x400, MF_GRAYED = 0x1, MF_DISABLED = 0x2, MF_SEPARATOR = 0x800;
+  [DllImport("user32.dll")]
+  public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+  [DllImport("user32.dll")]
+  public static extern int GetMenuItemCount(IntPtr hmenu);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  public static extern int GetMenuString(IntPtr hmenu, uint item, StringBuilder sb, int max, uint flags);
+  [DllImport("user32.dll")]
+  public static extern uint GetMenuState(IntPtr hmenu, uint item, uint flags);
+  [DllImport("user32.dll")]
+  public static extern bool GetMenuItemRect(IntPtr hwnd, IntPtr hmenu, uint item, out RECT rect);
+
+  public static IntPtr MenuOf(IntPtr popup) {
+    return SendMessage(popup, MN_GETHMENU, IntPtr.Zero, IntPtr.Zero);
+  }
+
+  public static string ItemText(IntPtr hmenu, uint i) {
+    var sb = new StringBuilder(512);
+    GetMenuString(hmenu, i, sb, sb.Capacity, MF_BYPOSITION);
+    var t = sb.ToString();
+    int tab = t.IndexOf('\t');
+    if (tab >= 0) t = t.Substring(0, tab);
+    return t.Replace("&&", "\u0001").Replace("&", "").Replace("\u0001", "&");
+  }
+
   public static void Click(int x, int y) {
     SetCursorPos(x, y);
     mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);  // LEFTDOWN
@@ -152,14 +179,20 @@ function Get-MainWindowVisible([uint32]$procId) {
 }
 
 function Get-MenuItems([IntPtr]$menuHwnd) {
-  $root = [System.Windows.Automation.AutomationElement]::FromHandle($menuHwnd)
-  $cond = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-    [System.Windows.Automation.ControlType]::MenuItem)
-  $items = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
   $out = @()
-  foreach ($it in $items) {
-    $out += [pscustomobject]@{ Name = $it.Current.Name; Enabled = $it.Current.IsEnabled; Element = $it }
+  $hmenu = [TrayE2E]::MenuOf($menuHwnd)
+  if ($hmenu -eq [IntPtr]::Zero) { Write-Host "     (MN_GETHMENU returned no menu)"; return $out }
+  $n = [TrayE2E]::GetMenuItemCount($hmenu)
+  for ($i = 0; $i -lt $n; $i++) {
+    $state = [TrayE2E]::GetMenuState($hmenu, [uint32]$i, [TrayE2E]::MF_BYPOSITION)
+    if ($state -band [TrayE2E]::MF_SEPARATOR) { continue }
+    $r = New-Object TrayE2E+RECT
+    [void][TrayE2E]::GetMenuItemRect([IntPtr]::Zero, $hmenu, [uint32]$i, [ref]$r)
+    $out += [pscustomobject]@{
+      Name    = [TrayE2E]::ItemText($hmenu, [uint32]$i)
+      Enabled = -not ($state -band ([TrayE2E]::MF_GRAYED -bor [TrayE2E]::MF_DISABLED))
+      Rect    = $r
+    }
   }
   return $out
 }
@@ -204,14 +237,9 @@ function Open-TrayMenu([uint32]$procId, [IntPtr]$hostHwnd, [double]$timeoutSec =
 }
 
 function Invoke-MenuItem($item) {
-  try {
-    $p = $item.Element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-    $p.Invoke()
-  } catch {
-    # Fallback: a real left click on the item.
-    $b = $item.Element.Current.BoundingRectangle
-    [TrayE2E]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
-  }
+  # A real left click on the item, as a user would do it.
+  $r = $item.Rect
+  [TrayE2E]::Click([int](($r.Left + $r.Right) / 2), [int](($r.Top + $r.Bottom) / 2))
 }
 
 function Use-Item([uint32]$procId, [IntPtr]$hostHwnd, [string]$label, [string]$shot) {

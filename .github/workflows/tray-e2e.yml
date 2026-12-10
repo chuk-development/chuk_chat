@@ -145,12 +145,19 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        # Swift packages (WebRTC) download from GitHub releases; a 502 there
+        # must not fail the test, so the build gets three tries.
         run: |
-          flutter build macos --release \
-            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
-            --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" \
-            --dart-define=PLATFORM_DESKTOP=true \
-            --dart-define=FEATURE_SYSTEM_TRAY=true
+          for try in 1 2 3; do
+            flutter build macos --release \
+              --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+              --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" \
+              --dart-define=PLATFORM_DESKTOP=true \
+              --dart-define=FEATURE_SYSTEM_TRAY=true && exit 0
+            echo "macOS build try $try failed, retrying in 30 s"
+            sleep 30
+          done
+          exit 1
 
       # GitHub's image already grants Accessibility to its runner processes.
       # This adds the tools the test calls, in case an image drops them. It
