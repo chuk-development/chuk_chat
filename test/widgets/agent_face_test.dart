@@ -67,7 +67,7 @@ void main() {
       expect(find.text('A'), findsNothing);
       await store.update(
         'alex',
-        photoPath: File('assets/icons/app_icon.png').absolute.path,
+        photoPath: File('web/icons/Icon-512.png').absolute.path,
       );
       await tester.pump();
       expect(surfaces(), hasLength(4));

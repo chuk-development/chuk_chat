@@ -47,10 +47,10 @@ const String kAgentsNotificationChannelName = 'Answer ready';
 const String kAgentsNotificationChannelDescription =
     'An agent finished a task or needs your input';
 
-/// The logo a Linux toast draws. The same image the Android launcher uses,
-/// copied into the Flutter assets because a Linux build ships no icon of its
+/// The logo a Linux toast draws: the app icon (scripts/generate_icons.py),
+/// bundled as a Flutter asset because a Linux build ships no icon of its
 /// own and the D-Bus call takes the picture, not an app id.
-const String kAgentsNotificationIconAsset = 'assets/icons/app_icon.png';
+const String kAgentsNotificationIconAsset = 'web/icons/Icon-512.png';
 
 /// What the service needs from the platform. The real one wraps
 /// `FlutterLocalNotificationsPlugin`; tests pass a fake.

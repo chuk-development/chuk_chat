@@ -252,8 +252,6 @@ class SystemTrayService with WindowListener {
     return <String>[
       '$executableDir${Platform.pathSeparator}data${Platform.pathSeparator}flutter_assets${Platform.pathSeparator}web${Platform.pathSeparator}icons${Platform.pathSeparator}Icon-512.png',
       '/opt/chuk-chat/data/flutter_assets/web/icons/Icon-512.png',
-      '$executableDir${Platform.pathSeparator}data${Platform.pathSeparator}flutter_assets${Platform.pathSeparator}assets${Platform.pathSeparator}icons${Platform.pathSeparator}chuk_chat_tray_brand.png',
-      '/opt/chuk-chat/data/flutter_assets/assets/icons/chuk_chat_tray_brand.png',
       '/usr/share/icons/hicolor/256x256/apps/chuk-chat.png',
       '/usr/share/icons/hicolor/512x512/apps/chuk-chat.png',
       '/usr/share/pixmaps/chuk-chat.png',

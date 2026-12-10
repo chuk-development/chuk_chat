@@ -242,7 +242,6 @@ flutter:
     - assets/novnc/vendor/pako/
     - assets/novnc/vendor/pako/lib/utils/
     - assets/novnc/vendor/pako/lib/zlib/
-    - assets/icons/chuk_chat_tray_brand.png
     # Pinned three.js / Chart.js / D3 for HTML artifacts, served to the
     # artifact page by lib/widgets/artifact_html/artifact_local_server.dart
     # (native) or from the web app's assets. Licenses in LICENSES.txt.

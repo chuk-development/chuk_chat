@@ -52,6 +52,15 @@ rev="$(git rev-parse --short HEAD)"
 # draws it right, so the dev build uses Mesa until the engine is fixed.
 RUN_ENV="GDK_BACKEND=x11 __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json"
 
+# The app icon (scripts/generate_icons.py). Without it the desktop entry's
+# Icon=chuk-chat fell back to whatever file had that name (once Flutter's).
+for px in 192 512; do
+  install -Dm644 "web/icons/Icon-$px.png" \
+    "$HOME/.local/share/icons/hicolor/${px}x${px}/apps/chuk-chat.png"
+done
+install -Dm644 web/icons/Icon-512.png "$HOME/.local/share/icons/chuk-chat.png"
+gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+
 dirty=""
 git diff --quiet HEAD || dirty=" + lokale Änderungen"
 mkdir -p "$(dirname "$ENTRY")"

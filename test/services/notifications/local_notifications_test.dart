@@ -328,11 +328,11 @@ void main() {
     // A D-Bus notification draws the app logo only when the sender hands the
     // picture over; a missing asset is a blank slot in the toast, which is
     // exactly the bug this guards.
-    expect(kAgentsNotificationIconAsset, 'assets/icons/app_icon.png');
+    expect(kAgentsNotificationIconAsset, 'web/icons/Icon-512.png');
     expect(File(kAgentsNotificationIconAsset).existsSync(), isTrue);
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('- assets/icons/'),
+      contains('- web/icons/Icon-512.png'),
     );
   });
 }
