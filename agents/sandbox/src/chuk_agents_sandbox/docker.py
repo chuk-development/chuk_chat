@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -70,6 +71,21 @@ from .policy import (
     widened_policy,
 )
 from .result import ProcessResult
+from .shell_channel import (
+    SERVER as _CHANNEL_SERVER,
+    ChannelError,
+    ChannelTimeout,
+    ShellChannel,
+    channel_enabled,
+    decode_text,
+)
+
+#: SIGTERM first, then SIGKILL after this many seconds: the same grace as the
+#: local backend (a stop of a command that runs over the shell channel).
+KILL_GRACE_S = 3.0
+#: After the shell channel failed to start, commands run one-shot (one
+#: ``docker exec`` each) for this many seconds before the next try.
+CHANNEL_RETRY_S = 60.0
 
 #: The image ``install.sh`` builds (``sandbox/docker/Dockerfile``).
 BASE_IMAGE = "agents-base:latest"
@@ -379,6 +395,19 @@ class DockerEnvironment(BaseEnvironment):
         self._escalations: dict[str, subprocess.Popen] = {}
         # Escalation boxes a Stop / cleanup already killed (names).
         self._cancelled: set[str] = set()
+        # CHAT-238: one persistent ``docker exec -i`` per environment (see
+        # :mod:`.shell_channel`). ``_channel_key`` is the container key the
+        # channel's box was validated for; a changed policy re-validates.
+        self._channel: ShellChannel | None = None
+        self._channel_key: str | None = None
+        self._channel_off = not channel_enabled()
+        #: After a failed channel start: one-shot until this monotonic time.
+        self._channel_retry_at = 0.0
+        #: The token of the one-shot exec in flight (see ``_run_bash``).
+        self._exec_token: str | None = None
+        self._channel_inflight: ShellChannel | None = None
+        self._channel_cancelled = False
+        self._channel_open_lock = threading.Lock()
 
         cwd = initial_cwd or CONTAINER_WORKSPACE
         # The snapshot lives in the container's /tmp, never in the mounted
@@ -741,6 +770,14 @@ class DockerEnvironment(BaseEnvironment):
         # container's limits are fixed at creation, so a widened call goes
         # through :meth:`run_escalated` (a separate, temporary box) instead.
         del policy
+        if (
+            stdin is None
+            and not self._channel_off
+            and time.monotonic() >= self._channel_retry_at
+        ):
+            fast = self._run_on_channel(cmd, login=login, timeout=timeout, env=env)
+            if fast is not None:
+                return fast
         container = self._ensure_container()
         argv = [self._cli.binary, "exec", "-i"]
         if self._user:
@@ -760,7 +797,13 @@ class DockerEnvironment(BaseEnvironment):
         argv += [container, "bash"]
         if login:
             argv.append("-l")
-        argv += ["-c", cmd]
+        # A token of THIS exec on its command line (CHAT-238): a stop or a
+        # timeout kills the processes that carry it, i.e. this command and
+        # the shells it forked, not every shell that ever sourced the
+        # snapshot (an adopted foreground job of an earlier command is a
+        # forked subshell of ITS envelope and carries that one's token).
+        token = f"__AGENTS_EXEC_{secrets.token_hex(8)}__"
+        argv += ["-c", f": {token}\n{cmd}"]
         try:
             proc = subprocess.Popen(
                 argv,
@@ -774,6 +817,7 @@ class DockerEnvironment(BaseEnvironment):
             raise DockerUnavailableError(str(exc)) from exc
         with self._proc_lock:
             self._proc = proc
+            self._exec_token = token
         try:
             out, err = proc.communicate(input=stdin, timeout=timeout)
             return ProcessResult(out, err, proc.returncode)
@@ -783,12 +827,129 @@ class DockerEnvironment(BaseEnvironment):
             # container we deliberately keep alive for reuse.
             proc.kill()
             out, err = proc.communicate()
-            self._kill_in_container()
+            self._kill_in_container(token)
             return ProcessResult(out, err, -9, timed_out=True)
         finally:
             with self._proc_lock:
                 if self._proc is proc:
                     self._proc = None
+                    self._exec_token = None
+
+    # ------------------------------------------------------------------ #
+    # Persistent exec channel (CHAT-238)
+    # ------------------------------------------------------------------ #
+    def _channel_argv(self, container: str) -> list[str]:
+        """The one-shot exec argv, minus the per-command environment, running
+        the channel loop instead of one command."""
+        argv = [self._cli.binary, "exec", "-i"]
+        if self._user:
+            argv += ["-u", self._user]
+        for name, value in FIXED.items():
+            argv += ["-e", f"{name}={value}"]
+        return [*argv, container, "bash", "-c", _CHANNEL_SERVER]
+
+    def _open_channel(self) -> ShellChannel | None:
+        """A live channel into a validated box, or ``None`` (then the one-shot
+        path runs). Validation is the full one-shot lookup: labels, image,
+        workspace, policy. It runs when there is no live channel or the
+        policy key changed, so a box replaced or removed by someone else is
+        never written to: its exec client ends with it and the next command
+        validates again."""
+        key = self.effective_policy.container_key()
+        channel = self._channel
+        if (
+            channel is not None
+            and channel.alive
+            and self._channel_key == key
+            and self._container is not None
+        ):
+            return channel
+        self._close_channel()
+        container = self._ensure_container()
+        channel = ShellChannel(self._channel_argv(container))
+        try:
+            channel.start()
+        except (ChannelError, ChannelTimeout, OSError):
+            channel.close()
+            # One-shot for a while (an image whose bash cannot run the loop,
+            # a daemon hiccup), then try again.
+            self._channel_retry_at = time.monotonic() + CHANNEL_RETRY_S
+            return None
+        self._channel = channel
+        self._channel_key = key
+        return channel
+
+    def _close_channel(self) -> None:
+        channel, self._channel = self._channel, None
+        self._channel_key = None
+        if channel is not None:
+            channel.close()
+
+    def _run_on_channel(
+        self,
+        cmd: str,
+        *,
+        login: bool,
+        timeout: int,
+        env: Mapping[str, str] | None,
+    ) -> ProcessResult | None:
+        """Run one command over the channel. ``None``: the caller takes the
+        one-shot path (no channel, or another thread is using it)."""
+        with self._channel_open_lock:
+            channel = self._open_channel()
+        if channel is None or not channel.try_acquire():
+            return None
+        with self._proc_lock:
+            self._channel_inflight = channel
+            self._channel_cancelled = False
+        try:
+            try:
+                rc, out, err = channel.run(cmd, login=login, timeout=timeout, env=env)
+            except ChannelTimeout:
+                # As the one-shot path: kill the tree inside the box. The loop
+                # then answers with what the command wrote so far.
+                self._kill_channel_child(channel.child_pid)
+                try:
+                    _, out, err = channel.run_reply(grace=10.0)
+                except (ChannelError, ChannelTimeout):
+                    self._drop_channel(channel)
+                    out, err = b"", b""
+                return ProcessResult(decode_text(out), decode_text(err), -9, timed_out=True)
+            except ChannelError as exc:
+                self._drop_channel(channel)
+                with self._proc_lock:
+                    cancelled = self._channel_cancelled
+                if cancelled:
+                    return ProcessResult("", "", -9)
+                return ProcessResult("", f"sandbox channel failed: {exc}", 255)
+            with self._proc_lock:
+                cancelled = self._channel_cancelled
+            # A Stop kills the command like the one-shot path's killed exec
+            # client did: exit code -9.
+            return ProcessResult(decode_text(out), decode_text(err), -9 if cancelled else rc)
+        finally:
+            with self._proc_lock:
+                self._channel_inflight = None
+            channel.release()
+
+    def _drop_channel(self, channel: ShellChannel) -> None:
+        channel.close()
+        if self._channel is channel:
+            self._channel = None
+            self._channel_key = None
+
+    def end_run(self) -> None:
+        """The run is over. When no run holds the box any more the channel is
+        closed: each task starts with a freshly validated box and a fresh
+        loop, and an idle agent holds no exec client."""
+        super().end_run()
+        if self.leases == 0:
+            channel = self._channel
+            if channel is not None and channel.try_acquire():
+                try:
+                    self._close_channel()
+                finally:
+                    channel.release()
 
     @property
     def kind(self) -> str:
@@ -935,10 +1096,25 @@ class DockerEnvironment(BaseEnvironment):
         self._kill_escalations()
         with self._proc_lock:
             proc = self._proc
+            inflight = self._channel_inflight
+            if inflight is not None:
+                self._channel_cancelled = True
+        if inflight is not None:
+            # The channel stays up: the tree inside the box dies, the loop
+            # reports it and the blocked run returns with exit code -9. Off
+            # the caller's thread: the TERM grace must not hold up Stop.
+            threading.Thread(
+                target=self._stop_channel_command,
+                args=(inflight,),
+                name="agents-docker-kill",
+                daemon=True,
+            ).start()
         if proc is None or proc.poll() is not None:
             return
+        with self._proc_lock:
+            token = self._exec_token
         proc.kill()
-        self._kill_in_container()
+        self._kill_in_container(token)
 
     def _kill_escalations(self) -> None:
         """``docker kill`` + ``docker rm -f`` every escalation box in flight."""
@@ -960,11 +1136,54 @@ class DockerEnvironment(BaseEnvironment):
         except Exception:  # noqa: BLE001 — teardown must not raise over the result
             pass
 
-    def _kill_in_container(self) -> None:
-        """Best-effort kill of the bash tree a timed-out exec left behind."""
+    def _stop_channel_command(self, channel: ShellChannel) -> None:
+        """A Stop of the command in flight on ``channel``: kill its process
+        group; if the run is still blocked after that (a process the box user
+        may not signal), end the exec client, as the one-shot path's Stop
+        did, so the run returns at once."""
+        self._kill_channel_child(channel.child_pid)
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            with self._proc_lock:
+                if self._channel_inflight is not channel:
+                    return
+            time.sleep(0.02)
+        channel.abort()
+
+    def _kill_channel_child(self, pid: int | None) -> None:
+        """Stop the command the channel runs now: TERM to its process group
+        (the shell's traps run, a foreground job is stopped with it), KILL
+        after :data:`KILL_GRACE_S`. ``kill`` is a bash builtin, so this works
+        in an image without ``pkill``. Without a pid it falls back to the
+        one-shot path's ``pkill``."""
         if self._container is None:
             return
-        snap = shlex.quote(self._snapshot_path)
+        if not pid or pid <= 1:
+            self._kill_in_container()
+            return
+        tries = max(1, int(KILL_GRACE_S * 10))
+        # As the channel's user: it owns the command's processes. Root in a
+        # box with sudo off has no CAP_KILL and may not signal them.
+        user = ["-u", self._user] if self._user else []
+        self._cli.run(
+            "exec",
+            *user,
+            self._container,
+            "bash",
+            "-c",
+            f"kill -TERM -- -{pid} 2>/dev/null; __i=0; "
+            f"while kill -0 -- -{pid} 2>/dev/null && [ $__i -lt {tries} ]; do sleep 0.1; __i=$((__i+1)); done; "
+            f"kill -KILL -- -{pid} 2>/dev/null; true",
+            timeout=30,
+        )
+
+    def _kill_in_container(self, token: str | None = None) -> None:
+        """Best-effort kill of the bash tree a timed-out exec left behind:
+        the processes with that exec's ``token`` on their command line, or
+        (no token) every shell of this session's snapshot."""
+        if self._container is None:
+            return
+        snap = shlex.quote(token or self._snapshot_path)
         self._cli.run(
             "exec",
             self._container,
@@ -984,6 +1203,7 @@ class DockerEnvironment(BaseEnvironment):
         label-keyed reuse. The orphan reaper collects it when no session owns it.
         """
         self._kill_escalations()
+        self._close_channel()
         if self._container is None:
             return
         if self.is_task_scoped:
@@ -993,6 +1213,7 @@ class DockerEnvironment(BaseEnvironment):
 
     def remove(self) -> bool:
         """Force-remove the container regardless of task id. Idempotent."""
+        self._close_channel()
         target = self._container
         if target is None:
             # Nothing started in this process, but a labelled box may still exist.

@@ -307,45 +307,76 @@ class JobManager:
             f'"$ID" {shlex.quote(session_json)} "$rc" "$to" "$(date +%s)" >> "$T"\n'
         )
 
-    def _foreground_wrapper(self, job_id: str) -> str:
-        """The wrapper of a foreground command (research item 38). It runs in
-        the directory the caller's shell was in (``$3``), keeps stdout in the
-        log and stderr in ``.err`` apart (the command file itself loads the
-        caller's shell state and writes the final one), and writes the wake-up trigger only once the
-        caller adopted it as a background job (the ``.notify`` file)."""
+    def _foreground_job(self, job_id: str, forget: str) -> str:
+        """The foreground job (research item 38), as shell text the caller
+        runs in a process substitution (CHAT-238).
+
+        It is a SUBSHELL of the caller, not a new ``bash``: it starts with the
+        caller's directory, variables, functions and aliases as they are,
+        with no snapshot file to write, load and delete, and no helper
+        processes (``setsid``, ``bash``, ``timeout``). ``set -m`` makes it the
+        leader of its own process group, which is what a stop and
+        :meth:`cancel` signal. The command itself runs in an inner subshell
+        that writes the final shell state from its EXIT trap; the outer one
+        records the exit code (also when the command replaces itself with ``exec``), wakes
+        the caller through fd 3 and, once the caller adopted the job (the
+        ``.notify`` file), appends the wake-up trigger. The 24 h cap of an
+        adopted job is armed by the caller at adoption (``.capped``)."""
         session_json = json.dumps(self.session_key) if self.session_key else "null"
-        return (
-            "#!/bin/bash\n"
-            f"D=$1; ID={job_id}; T=$2\n"
-            'echo $$ > "$D/$ID.pid"\n'
-            'cd "$3" 2>/dev/null\n'
-            # A stop or a cancel signals this wrapper's group. ``timeout`` makes
-            # its own group, so the signal is forwarded to it. The command's
-            # EXIT trap still writes the state (bash runs it on TERM); once the
-            # command ended the plaintext snapshot is removed.
-            "trap 'kill -TERM -- \"-$tp\" 2>/dev/null; wait \"$tp\" 2>/dev/null; "
-            'rm -f "$D/$ID.env" "$D/$ID.state"; exit 143\' TERM INT HUP\n'
-            'export __CW_ENV_FILE="$D/$ID.env" __CW_STATE_FILE="$D/$ID.state"\n'
-            f'timeout --signal=TERM -k 10 {self.timeout_s} bash "$D/$ID.cmd" > "$D/$ID.log" 2> "$D/$ID.err" &\n'
-            'tp=$!; wait "$tp"\n'
-            "rc=$?\n"
-            'if [ -e "$D/$ID.cancelled" ]; then rm -f "$D/$ID.env" "$D/$ID.state"; exit 0; fi\n'
-            'echo $rc > "$D/$ID.exit"\n'
+        dump = "{ declare -px; declare -f; alias; } 2>/dev/null"
+        trigger = (
+            "printf '{\"kind\":\"job\",\"job_id\":\"%s\",\"session_key\":%s,"
+            "\"exit_code\":%d,\"timed_out\":%s,\"ts\":%s}\\n' "
+            f'"$__cw_i" {shlex.quote(session_json)} "$__cw_jrc" "$__cw_to" "$(date +%s)" >> "$__cw_t"; '
+        )
+        # The end of the job: record, wake, then either wait for the caller
+        # to load the state (not adopted) or report the end (adopted).
+        post = (
+            'if [ -e "$__cw_d/$__cw_i.cancelled" ]; then rm -f "$__cw_d/$__cw_i.state"; exit 0; fi; '
+            'echo "$__cw_jrc" > "$__cw_d/$__cw_i.exit"; '
+            # Wake the caller now. A caller that already left (adopted) closed
+            # the pipe: ignore SIGPIPE/EPIPE.
+            "trap '' PIPE; { echo x >&3; } 2>/dev/null; exec 3>&-; "
             # Not adopted: the caller loads the state and removes every file of
             # the job. When the caller never comes (it was stopped, its shell
             # died), the snapshot of its exports must not stay on disk in plain
             # text: wait a bounded time for the caller, then remove it.
-            'if [ ! -e "$D/$ID.notify" ]; then\n'
-            '  i=0; while [ -e "$D/$ID.exit" ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done\n'
-            '  rm -f "$D/$ID.env" "$D/$ID.state"; exit 0\n'
-            'fi\n'
-            # Adopted: the caller never loads this state. The snapshot holds
-            # the caller's exports in plain text; it must not stay on disk.
-            'rm -f "$D/$ID.env" "$D/$ID.state"\n'
-            "to=false; [ $rc -eq 124 ] && to=true\n"
-            "printf '{\"kind\":\"job\",\"job_id\":\"%s\",\"session_key\":%s,"
-            "\"exit_code\":%d,\"timed_out\":%s,\"ts\":%s}\\n' "
-            f'"$ID" {shlex.quote(session_json)} "$rc" "$to" "$(date +%s)" >> "$T"\n'
+            'if [ ! -e "$__cw_d/$__cw_i.notify" ]; then '
+            '__cw_n=0; while [ -e "$__cw_d/$__cw_i.exit" ] && [ $__cw_n -lt 600 ]; do sleep 0.1; __cw_n=$((__cw_n+1)); done; '
+            'rm -f "$__cw_d/$__cw_i.state"; exit 0; fi; '
+            # Adopted: the caller never loads this state. It holds the
+            # caller's exports in plain text; it must not stay on disk.
+            'rm -f "$__cw_d/$__cw_i.state"; '
+            "__cw_to=false; [ $__cw_jrc -eq 124 ] && __cw_to=true; "
+            + trigger
+            + "exit 0"
+        )
+        inner = (
+            # The final state of the command's shell, without the secrets.
+            "trap '__cw_rc=$?; "
+            + forget.replace("'", "")
+            + dump
+            + ' > "$__cw_d/$__cw_i.state"; printf "cd %q\\n" "$PWD" >> "$__cw_d/$__cw_i.state"; '
+            + "exit $__cw_rc' EXIT; "
+            # The command never gets the wake-up pipe.
+            "exec 3>&-; "
+            'eval "$__cw_cmd"'
+        )
+        return (
+            # Inner first: it must not inherit the outer's trap or variables.
+            f"( {inner} ) & __cw_ip=$!; "
+            # A stop, a cancel or the cap signals the whole group. The inner
+            # shell's EXIT trap still writes the state (bash runs it on TERM);
+            # it is removed here unless the cap ended an adopted job, which
+            # then reports like any other end (exit code 124).
+            "trap 'wait \"$__cw_ip\" 2>/dev/null; "
+            "if [ -e \"$__cw_d/$__cw_i.capped\" ] && [ ! -e \"$__cw_d/$__cw_i.cancelled\" ]; then "
+            "__cw_jrc=124; "
+            + post.replace("'", "'\\''")
+            + "; fi; "
+            "rm -f \"$__cw_d/$__cw_i.state\"; exit 143' TERM INT HUP; "
+            'wait "$__cw_ip"; __cw_jrc=$?; '
+            + post
         )
 
     def run_foreground(
@@ -380,75 +411,95 @@ class JobManager:
             "session_key": self.session_key,
             "foreground": True,
         }
-        dump = '{ declare -px; declare -f; alias; } 2>/dev/null'
-        body = (
-            "shopt -s expand_aliases 2>/dev/null\n"
-            'source "$__CW_ENV_FILE" 2>/dev/null; rm -f "$__CW_ENV_FILE"\n'
-            "trap '__cw_rc=$?; __cw_sf=$__CW_STATE_FILE; unset -v __CW_ENV_FILE __CW_STATE_FILE; "
-            + forget.replace("'", "")
-            + dump
-            + " > \"$__cw_sf\"; printf \"cd %q\\n\" \"$PWD\" >> \"$__cw_sf\"; "
-            + "exit $__cw_rc' EXIT\n"
-            + command
-            + "\n"
-        )
         kw = {"env": dict(env)} if env else {}
         started = time.monotonic()
-        setup = (
-            self._prelude()
-            + f'printf %s {shlex.quote(_b64(body))} | base64 -d > "$__cw_d/{job_id}.cmd" || exit 98; '
-            + f'printf %s {shlex.quote(_b64(self._foreground_wrapper(job_id)))} | base64 -d > "$__cw_d/{job_id}.sh" || exit 98; '
-            # The caller's shell state, without the secrets (they reach the
-            # process through its environment, never through a file).
-            + f'( {forget}{dump} > "$__cw_d/{job_id}.env" ) || exit 98; '
-            + f'__cw_m="$(printf %s {shlex.quote(_b64(json.dumps(meta)))} | base64 -d)"; '
-            + "__cw_now=$(date +%s); "
-            + 'printf \'%s,"started_at":%s}\' "${__cw_m%\\}}" "$__cw_now" > "$__cw_d/'
-            + job_id
-            + '.json" || exit 98; '
-            + f'setsid bash "$__cw_d/{job_id}.sh" "$__cw_d" "$__cw_t" "$PWD" </dev/null >/dev/null 2>&1 & '
-            + 'echo "$!"'
-        )
-        launched = self.env.run_bash(setup, timeout=60, internal=True, **kw)
-        if not launched.ok:
-            return None
         marker = f"__CW_MOVED_{job_id}__"
+        nosetup = f"__CW_NOSETUP_{job_id}__"
         cap = SHELL_OUTPUT_CAP
+        wait_s = max(1, int(timeout))
+        # CHAT-238: ONE sandbox call per command (it was two: set up, then
+        # wait), the job is a forked subshell (it was setsid + bash + timeout
+        # + bash, with the caller's state written to a file and loaded back),
+        # and the wait wakes on a pipe the moment the job ends (it was a 50 ms
+        # sleep poll). ``started_at`` comes from this clock (the sandbox
+        # shares the host kernel's clock).
+        meta_head = json.dumps(meta)[:-1]
+        # The cap of an adopted job: what is left of ``timeout_s`` (the old
+        # ``timeout -k 10`` around the command): TERM, KILL ten seconds later.
+        # It checks the job's files first, so it never signals a group after
+        # the job is over.
+        cap_s = max(1, self.timeout_s - wait_s)
+        watchdog = (
+            f"( sleep {cap_s}; "
+            '[ -e "$__cw_d/$__cw_i.exit" ] || [ ! -e "$__cw_d/$__cw_i.pid" ] || { '
+            ': > "$__cw_d/$__cw_i.capped"; kill -TERM -- "-$__cw_jp" 2>/dev/null; sleep 10; '
+            '[ -e "$__cw_d/$__cw_i.exit" ] || kill -KILL -- "-$__cw_jp" 2>/dev/null; }; '
+            ") </dev/null >/dev/null 2>&1 & "
+        )
         # No ``exit`` anywhere: a persistent shell runs this inside its own
-        # envelope and must reach its state dump afterwards. ``$?`` of the last
-        # statement is the command's exit code.
-        wait = (
-            self._prelude()
-            + f"__cw_i={job_id}; "
+        # envelope and must reach its state dump afterwards. ``$?`` of the
+        # last statement is the command's exit code.
+        script = (
+            f"__cw_ws={self._root_expr()}; "
+            f'__cw_d="$__cw_ws/{JOBS_DIRNAME}"; '
+            f'__cw_t="$__cw_ws/{TRIGGERS_RELPATH}"; '
+            f"__cw_i={job_id}; __cw_cmd={shlex.quote(command)}; "
+            'if { { [ -d "$__cw_d" ] && [ -d "${__cw_t%/*}" ]; } || mkdir -p "$__cw_d" "${__cw_t%/*}"; } '
+            f"&& printf '%s,\"started_at\":%s}}' {shlex.quote(meta_head)} {int(time.time())} "
+            '> "$__cw_d/$__cw_i.json"; then '
+            '__cw_s0=$SECONDS; '
+            # The process substitution's stdout is the wake-up pipe (fd 7
+            # here, fd 3 in the job). The job's own output goes to its files.
+            # Its stderr is not this call's: a job notice must never land
+            # in the command's output.
+            "exec 7< <( exec 2>/dev/null; set -m; ( "
+            + self._foreground_job(job_id, forget)
+            + ' ) 3>&1 </dev/null >"$__cw_d/$__cw_i.log" 2>"$__cw_d/$__cw_i.err" & '
+            'echo $! > "$__cw_d/$__cw_i.pid" ); '
+            "unset -v __cw_cmd; "
             # A stop of the caller stops the command too, unless it was adopted.
-            + "__cw_stop() { [ -e \"$__cw_d/$__cw_i.notify\" ] || { __cw_p=$(cat \"$__cw_d/$__cw_i.pid\" 2>/dev/null); "
-            + '[ -n "$__cw_p" ] && kill -TERM -- "-$__cw_p" 2>/dev/null; '
+            "__cw_stop() { [ -e \"$__cw_d/$__cw_i.notify\" ] || { __cw_p=$(cat \"$__cw_d/$__cw_i.pid\" 2>/dev/null); "
+            '[ -n "$__cw_p" ] && kill -TERM -- "-$__cw_p" 2>/dev/null; '
             # The stopped command's EXIT trap may still write the state file:
             # remove the plaintext snapshot once the process group is gone.
-            + '( sleep 1; [ -n "$__cw_p" ] && kill -KILL -- "-$__cw_p" 2>/dev/null; '
-            + 'rm -f "$__cw_d/$__cw_i.env" "$__cw_d/$__cw_i.state" ) >/dev/null 2>&1 & }; exit 130; }; '
-            + "trap __cw_stop TERM INT HUP; "
-            + f"__cw_end=$(( $(date +%s) + {max(1, int(timeout))} )); __cw_n=0; "
-            + 'while [ ! -e "$__cw_d/$__cw_i.exit" ] && [ "$(date +%s)" -lt "$__cw_end" ]; do '
-            + 'if [ $__cw_n -lt 40 ]; then sleep 0.05; else sleep 0.2; fi; __cw_n=$((__cw_n+1)); done; '
+            '( sleep 1; [ -n "$__cw_p" ] && kill -KILL -- "-$__cw_p" 2>/dev/null; '
+            'rm -f "$__cw_d/$__cw_i.state" ) >/dev/null 2>&1 & }; exit 130; }; '
+            "trap __cw_stop TERM INT HUP; "
+            f"read -r -t {wait_s} -u 7 __cw_x 2>/dev/null; "
+            # The pipe closed without the line (the job died early): fall back
+            # to looking for the exit file until the deadline.
+            '__cw_n=0; while [ ! -e "$__cw_d/$__cw_i.exit" ] '
+            f'&& [ $((SECONDS - __cw_s0)) -lt {wait_s} ]; do '
+            'if [ $__cw_n -lt 40 ]; then sleep 0.05; else sleep 0.2; fi; __cw_n=$((__cw_n+1)); done; '
+            "exec 7<&-; unset -v __cw_x __cw_s0 __cw_n; "
             # Adopt first, then look again: a job that ended in between is
             # still reported as finished.
-            + '[ -e "$__cw_d/$__cw_i.exit" ] || touch "$__cw_d/$__cw_i.notify"; '
-            + "trap - TERM INT HUP; unset -f __cw_stop; "
-            + 'if [ -e "$__cw_d/$__cw_i.exit" ]; then '
-            + 'cat "$__cw_d/$__cw_i.log" 2>/dev/null; cat "$__cw_d/$__cw_i.err" >&2 2>/dev/null; '
-            + '__cw_rc=$(cat "$__cw_d/$__cw_i.exit"); '
-            + '[ -e "$__cw_d/$__cw_i.state" ] && source "$__cw_d/$__cw_i.state" >/dev/null 2>&1; '
-            + 'rm -f "$__cw_d/$__cw_i".*; '
-            + '( exit "$__cw_rc" ); '
-            + "else "
+            '[ -e "$__cw_d/$__cw_i.exit" ] || touch "$__cw_d/$__cw_i.notify"; '
+            "trap - TERM INT HUP; unset -f __cw_stop; "
+            'if [ -e "$__cw_d/$__cw_i.exit" ]; then '
+            # Builtins where they do: no helper process for empty streams.
+            '[ -s "$__cw_d/$__cw_i.log" ] && cat "$__cw_d/$__cw_i.log" 2>/dev/null; '
+            '[ -s "$__cw_d/$__cw_i.err" ] && cat "$__cw_d/$__cw_i.err" >&2 2>/dev/null; '
+            '__cw_rc=; read -r __cw_rc < "$__cw_d/$__cw_i.exit"; '
+            '[ -e "$__cw_d/$__cw_i.state" ] && source "$__cw_d/$__cw_i.state" >/dev/null 2>&1; '
+            'rm -f "$__cw_d/$__cw_i".*; '
+            '( exit "$__cw_rc" ); '
+            "else "
+            '__cw_jp=; read -r __cw_jp < "$__cw_d/$__cw_i.pid" 2>/dev/null; '
+            # ``if``, not ``&&``: ``a && b &`` would background the whole
+            # list in a subshell that keeps this call's output open.
+            'if [ -n "$__cw_jp" ]; then ' + watchdog + "fi; "
             + f"echo {marker}; "
-            + f'tail -c {cap} "$__cw_d/$__cw_i.log" 2>/dev/null; '
-            + f'tail -c {cap} "$__cw_d/$__cw_i.err" >&2 2>/dev/null; '
-            + "true; fi"
+            f'tail -c {cap} "$__cw_d/$__cw_i.log" 2>/dev/null; '
+            f'tail -c {cap} "$__cw_d/$__cw_i.err" >&2 2>/dev/null; '
+            "true; fi; "
+            f"else echo {nosetup}; fi"
         )
-        result = self.env.run_bash(wait, timeout=max(1, int(timeout)) + 30, **kw)
+        result = self.env.run_bash(script, timeout=wait_s + 30, **kw)
         stdout = result.stdout or ""
+        if not result.timed_out and stdout.startswith(nosetup):
+            # The job could not be set up: the command did not run at all.
+            return None
         if not result.timed_out and stdout.startswith(marker):
             return {
                 "moved": True,

@@ -20,6 +20,28 @@ fresh `bash`, re-dumps the session, and swaps the snapshot atomically.
 `BaseEnvironment.run_bash(cmd, *, timeout=120) -> ProcessResult` satisfies the
 `Environment` protocol the sibling `../agent` runtime consumes.
 
+## Docker: one exec channel per box (CHAT-238)
+
+`DockerEnvironment` keeps one `docker exec -i` open per environment and runs
+each command through it (`shell_channel.py`). Before CHAT-238 every command
+cost two `docker ps` lookups and one `docker exec` (about 110 ms). Now a
+command costs about 2 ms of transport. What runs is the same: a fresh
+`bash -c <command>` per command, same user, same fixed environment, stdin
+from `/dev/null`, state only through the snapshot.
+
+- The box is looked up and checked (labels, image, workspace, policy) when
+  the channel opens, and again when the policy key changes. A box that was
+  removed takes its exec client with it, so the next command checks again.
+- The channel closes when the last run on the box ends (`end_run`).
+- Stop and timeout signal the command's process group (TERM, KILL after
+  3 s) with the bash builtin `kill`. An image without `pkill` works too.
+- A second caller while the channel is busy runs one-shot, as before.
+- `AGENTS_SANDBOX_CHANNEL=0` turns the channel off (one-shot per command).
+- One command string is still limited to the kernel's 128 KiB per argument,
+  as with `docker exec ... bash -c`.
+
+Benchmark: `agents/executor/tests/bench_command_overhead.py`.
+
 ```bash
 uv run pytest        # docker tests self-skip when the daemon is absent
 ```

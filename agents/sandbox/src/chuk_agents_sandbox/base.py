@@ -26,7 +26,7 @@ as::
 
 So exported variables, aliases, functions and the working directory survive
 across calls even though each call is a fresh ``bash``. The snapshot is rewritten
-atomically (mktemp + mv) so a crash mid-write never corrupts it.
+atomically (a private temp file + mv) so a crash mid-write never corrupts it.
 """
 
 from __future__ import annotations
@@ -393,8 +393,11 @@ class BaseEnvironment(ABC):
             "}\n"
             "__cw_rc=$?\n"
             f"{forget}"
-            f'__cw_tmp="$(mktemp {snap}.XXXXXX)"\n'
-            f'{{ declare -px; declare -f; alias; }} > "$__cw_tmp" 2>/dev/null\n'
+            # A private temp name without a ``mktemp`` process (CHAT-238):
+            # the pid is unique while this shell lives, the subshell's umask
+            # keeps the file 0600 as mktemp did, ``mv`` stays the atomic swap.
+            f'__cw_tmp={snap}.$$\n'
+            f'( umask 077; {{ declare -px; declare -f; alias; }} > "$__cw_tmp" ) 2>/dev/null\n'
             f'mv -f "$__cw_tmp" {snap} 2>/dev/null\n'
             f"printf '\\n%s%s\\n' '{marker}' \"$PWD\"\n"
             "exit $__cw_rc\n"

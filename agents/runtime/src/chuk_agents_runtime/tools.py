@@ -39,7 +39,7 @@ from .environment import Environment
 from . import escalation as _esc
 from .file_edit import EditGuard, FileObservations
 from .file_edit import edit_file as _edit_file
-from .file_edit import read_window
+from .file_edit import read_window, version_snippet
 from .file_patch import apply_patch as _apply_patch
 from .safety_floor import FloorVerdict, SafetyFloor
 from .files_out import FileSink, register_send_file
@@ -431,10 +431,16 @@ def make_write_file_handler(
         # 34): only a new path is a free create. Append is exempt — it adds, it
         # does not overwrite. A guardless runtime (a test, an older build) keeps
         # the old free behaviour.
+        precheck = ""
         if guard is not None and not append:
-            refused = guard.check_write(path)
-            if refused:
-                return {"ok": False, "path": path, "error": refused}
+            shell_check = getattr(guard, "write_precheck", None)
+            if callable(shell_check):
+                # The same check, in the same sandbox call as the write.
+                precheck = shell_check(path)
+            else:
+                refused = guard.check_write(path)
+                if refused:
+                    return {"ok": False, "path": path, "error": refused}
         raw = content.encode("utf-8")
         payload = base64.b64encode(raw).decode("ascii")
         quoted = shlex.quote(workspace_path(env, path))
@@ -443,7 +449,15 @@ def make_write_file_handler(
             f"mkdir -p -- \"$(dirname -- {quoted})\" && "
             f"printf %s {shlex.quote(payload)} | base64 -d {redirect} {quoted}"
         )
+        if guard is not None:
+            # The new version in the same call (CHAT-238). The write's own
+            # exit code decides; the version line never fails it.
+            cmd = f"{precheck}{{ {cmd}; }} && {{ {version_snippet(env, path)}true; }}"
         result = env.run_bash(cmd, timeout=60)
+        if not result.ok and precheck:
+            refused = guard.refusal(path, result.stderr or "")
+            if refused:
+                return {"ok": False, "path": path, "error": refused}
         if not result.ok:
             return {
                 "ok": False,
@@ -451,7 +465,7 @@ def make_write_file_handler(
                 "error": (result.stderr or result.stdout or "write failed").strip(),
             }
         if guard is not None:
-            guard.observe(path)
+            guard.observe_from(path, result.stdout or "")
         return {
             "ok": True,
             "path": path,
