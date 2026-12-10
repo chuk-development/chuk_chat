@@ -134,9 +134,9 @@ jobs:
 
   macos:
     name: macOS tray menu
-    # macos-latest jobs sat 15 min unassigned and were cancelled twice on
-    # 2026-12-10; the pinned image is picked up at once.
-    runs-on: macos-15
+    # Not macos-15: its Xcode is too old for firebase-ios-sdk 13 (Swift
+    # tools 6.2). The queue cancels on macos-latest were GitHub's outage.
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
