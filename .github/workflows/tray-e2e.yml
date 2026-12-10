@@ -18,6 +18,9 @@ on:
     paths:
       - lib/services/system_tray_service_io.dart
       - lib/services/tray_menu_model.dart
+      - macos/Runner/AppDelegate.swift
+      - windows/runner/**
+      - linux/runner/**
       - scripts/tray_menu_e2e*.py
       - scripts/tray_menu_e2e*.ps1
       - pubspec.lock
