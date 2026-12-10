@@ -101,6 +101,10 @@ jobs:
 
       - name: Build Windows (tray on)
         env:
+          CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+          # MSVC 14.52 (VS 18) turned <experimental/coroutine> into a hard error;
+          # flutter_inappwebview_windows still includes it. CL is read by cl.exe.
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |

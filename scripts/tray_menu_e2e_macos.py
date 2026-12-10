@@ -28,6 +28,7 @@ touches a real login. Exit code 0 = all checks passed, 1 = a check failed,
 2 = environment problem (no app, no Accessibility).
 """
 import os
+import shutil
 import plistlib
 import subprocess
 import sys
@@ -195,8 +196,23 @@ def main():
     print(f"     app pid {pid}", flush=True)
 
     def open_menu(timeout=5):
+        # System Events can lose the process for a moment while a window is
+        # ordered out; retry, and say whether the app is still alive.
+        frame = None
+        for _ in range(8):
+            if app.poll() is not None:
+                print(f"     (app exited with code {app.returncode})", flush=True)
+                return None
+            try:
+                frame = status_item_frame(pid)
+                break
+            except (AXError, subprocess.TimeoutExpired) as e:
+                print(f"     (status item lookup failed, app alive: {e})", flush=True)
+                time.sleep(1)
+        if frame is None:
+            return None
+        x, y, w, h = frame
         try:
-            x, y, w, h = status_item_frame(pid)
             right_click(x + w / 2, y + h / 2)
         except (AXError, subprocess.TimeoutExpired) as e:
             print(f"     (right click failed: {e})", flush=True)
@@ -274,6 +290,13 @@ def main():
             app.kill()
             app.wait()
         log.close()
+        # A crash leaves an .ips report; keep it next to the screenshots.
+        reports = os.path.expanduser("~/Library/Logs/DiagnosticReports")
+        if os.path.isdir(reports):
+            for name in os.listdir(reports):
+                if "chuk" in name.lower():
+                    shutil.copy(os.path.join(reports, name), out_dir)
+                    print(f"     crash report: {name}", flush=True)
     return failures
 
 
