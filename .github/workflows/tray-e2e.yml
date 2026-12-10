@@ -139,7 +139,8 @@ jobs:
     # default Xcode is too old for firebase-ios-sdk 13 (Swift tools 6.2), so
     # the newest installed Xcode is selected below.
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    # The Intel build alone takes about 40 min.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
 
