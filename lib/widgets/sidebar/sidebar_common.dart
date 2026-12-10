@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
@@ -10,6 +11,7 @@ import 'package:chuk_chat/platform_config.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/profile_service.dart';
+import 'package:chuk_chat/services/streaming_manager.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/update_check_service.dart';
 import 'package:chuk_chat/widgets/app_notification.dart';
@@ -74,6 +76,29 @@ String deriveSidebarChatTitle(StoredChat chat) {
   return normalized.isEmpty ? 'New chat' : normalized;
 }
 
+/// What one row of a chat list shows, as a value that compares by content:
+/// the title, the pin, the lock, the working flag and the minute of the date
+/// line. A stream checkpoint changes none of them after its first save, so a
+/// list keyed on these rows does not rebuild for it (CHAT-247).
+Object sidebarRowKey(StoredChat chat) => (
+  chat.id,
+  chat.isLocked ? null : deriveSidebarChatTitle(chat),
+  chat.isStarred,
+  chat.isLocked,
+  (chat.updatedAt ?? chat.createdAt).millisecondsSinceEpoch ~/ 60000,
+  StreamingManager().isStreaming(chat.id),
+);
+
+/// [sidebarRowKey] of every chat in order, after the current day: the time
+/// groups ("Today", "This week") move at midnight without any chat changing.
+List<Object> sidebarListKey(List<StoredChat> chats) {
+  final DateTime now = DateTime.now();
+  return <Object>[
+    (now.year, now.month, now.day),
+    for (final StoredChat chat in chats) sidebarRowKey(chat),
+  ];
+}
+
 String sidebarDisplayName(ProfileRecord? profile) {
   if (profile == null) return 'Account';
   if (profile.displayName.trim().isNotEmpty) {
@@ -103,6 +128,7 @@ List<Widget> buildSidebarNavigationCards({
   required VoidCallback onMediaTapped,
   required VoidCallback onNewChatTapped,
   required Widget searchEntry,
+
   /// The phone keeps its one new-chat action in the head bar, so the list
   /// there starts at Media. The desktop keeps the row because its collapsed
   /// rail is built from these same rows.
@@ -161,6 +187,11 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
 
   StreamSubscription<String?>? _chatUpdatesSubscription;
   Timer? _deleteNotificationTimer;
+
+  /// [sidebarListKey] of the unfiltered list the sidebar shows now, or null
+  /// while a search is on (or before the first fill). A change event whose
+  /// key is the same changed only message text: no rebuild (CHAT-247).
+  List<Object>? _shownListKey;
   String? _lastDeletedChatTitle;
 
   Future<void> Function(String chatId)? get onChatDeletedCallback;
@@ -174,6 +205,15 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     unawaited(loadSidebarProfile());
     _chatUpdatesSubscription = ChatStorageService.changes.listen((_) {
       if (!mounted) return;
+      // A stream checkpoint saves the chat every 2 s with new text only.
+      // Without a search nothing the list shows changed: skip the copy, the
+      // sort and the rebuild. With a search the text can change the hits.
+      final List<Object>? shown = _shownListKey;
+      if (shown != null &&
+          searchQuery.isEmpty &&
+          listEquals(shown, sidebarListKey(ChatStorageService.savedChats))) {
+        return;
+      }
       // The filtered list holds immutable StoredChat snapshots. A rebuild
       // alone keeps rendering the old title after a single-chat rename.
       unawaited(applyChatFilter());
@@ -182,6 +222,12 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
       onSidebarNetworkStatusChanged,
     );
     unawaited(UpdateCheckService.checkForUpdate());
+  }
+
+  /// Called by the platform filter each time it fills [filteredRecentChats]:
+  /// [unfiltered] is the list it came from, or null for a search result.
+  void rememberShownList(List<StoredChat>? unfiltered) {
+    _shownListKey = unfiltered == null ? null : sidebarListKey(unfiltered);
   }
 
   void disposeSidebarCommon() {

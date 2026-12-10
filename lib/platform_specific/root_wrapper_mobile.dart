@@ -26,6 +26,7 @@ import 'package:chuk_chat/services/streaming_manager.dart';
 import 'package:chuk_chat/services/streaming_foreground_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/tour_key_registry.dart';
+import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/widgets/accent_icon_button.dart';
 import 'package:chuk_chat/widgets/artifact_panel.dart';
@@ -41,7 +42,7 @@ import 'package:chuk_chat/widgets/icons/huge_icon.dart';
 import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart'
     show sbChatDateLine;
 import 'package:chuk_chat/widgets/sidebar/sidebar_common.dart'
-    show deriveSidebarChatTitle;
+    show deriveSidebarChatTitle, sidebarListKey;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_debug_snapshot.dart';
@@ -310,7 +311,13 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
   void _startSwipeNavigation() {
     _swipeController ??= SwipeChatPagerController();
     _chatListSubscription ??= ChatStorageService.changes.listen((_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      // A stream checkpoint changes only message text, which neither the
+      // pager nor the title pill shows: no rebuild of the whole wrapper
+      // (CHAT-247).
+      final List<Object>? shown = _swipeListKey;
+      if (shown != null && listEquals(shown, _swipeKeyNow())) return;
+      setState(() {});
     });
   }
 
@@ -628,14 +635,19 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
   String? _currentChatTitle() {
     final String? id = _selectedChatId;
     if (id == null) return null;
-    for (final c in ChatStorageService.savedChats) {
-      if (c.id == id) {
-        final t = c.title?.trim();
-        return (t == null || t.isEmpty) ? null : t;
-      }
-    }
-    return null;
+    final StoredChat? c = ChatStorageService.getChatById(id);
+    // An Agents thread is not in the chuk_chat list, so it has no title here.
+    if (c == null || ChatOrigin.isAgentsThread(id)) return null;
+    final t = c.title?.trim();
+    return (t == null || t.isEmpty) ? null : t;
   }
+
+  /// What the pager and the title pill show, as [sidebarListKey] plus the
+  /// title of the chat in view. Compared on each chat change event.
+  List<Object> _swipeKeyNow() => <Object>[
+    ...sidebarListKey(ChatStorageService.savedChats),
+    (_selectedChatId, _currentChatTitle()),
+  ];
 
   /// The composer's top row, rebuilt as free-floating blocks: a round menu
   /// chip, a translucent title pill that carries the chat name, and round
@@ -850,6 +862,7 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
       _swipeEntryMemo.clear();
     }
     final List<StoredChat> chats = ChatStorageService.savedChats;
+    _swipeListKey = _swipeKeyNow();
     final List<SwipeChatEntry> entries = <SwipeChatEntry>[
       SwipeChatEntry(
         id: _kNewChatEntryId,
@@ -904,6 +917,9 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
   final Map<String, _SwipeEntryMemo> _swipeEntryMemo =
       <String, _SwipeEntryMemo>{};
   String? _swipeEntryScope;
+
+  /// [_swipeKeyNow] as of the last [_swipeEntries], i.e. what is on screen.
+  List<Object>? _swipeListKey;
 
   /// The pager committed a switch: open that chat, or a new one.
   void _onSwipeSelected(String id) {

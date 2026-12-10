@@ -12,7 +12,7 @@ import 'package:chuk_chat/services/chat_storage_mutations.dart';
 import 'package:chuk_chat/services/chat_storage_state.dart';
 import 'package:chuk_chat/services/chat_storage_sync.dart';
 import 'package:chuk_chat/services/encryption_service.dart';
-import 'package:chuk_chat/services/image_storage_service.dart';
+import 'package:chuk_chat/services/image_delete_queue.dart';
 import 'package:chuk_chat/services/local_chat_cache_service.dart';
 import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
 import 'package:chuk_chat/services/storage/agents_chat_store.dart';
@@ -1386,6 +1386,8 @@ class ChatStorageCrud {
     try {
       final user = SupabaseService.auth.currentUser;
       if (user == null) return;
+      // Images of chats deleted while offline (or whose removal failed).
+      unawaited(ImageDeleteQueue.drain(user.id));
       await ChatDirtyStore.flush(user.id, _pushLocalCopy);
     } catch (e) {
       if (kDebugMode) {
@@ -1806,29 +1808,40 @@ class ChatStorageCrud {
     );
   }
 
-  /// Delete a chat and its associated images from storage
+  /// The network side of [deleteChat]: Supabase by default. Test seam.
+  @visibleForTesting
+  static ChatDeleteBackend deleteBackend = const SupabaseChatDeleteBackend();
+
+  /// Delete a chat and its associated images from storage.
+  ///
+  /// The chat leaves the list before the first network call, so the sidebar
+  /// drops it in the frame of the tap (CHAT-247). The row is deleted next;
+  /// if that fails, the chat is put back and the error is thrown as before.
+  /// Its images are removed afterwards, in one batched call, by
+  /// [ImageDeleteQueue], which keeps them on disk and tries again until they
+  /// are gone.
   static Future<void> deleteChat(String chatId) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
       throw StateError('User must be signed in to delete chats.');
     }
+    await deleteChatFor(user.id, chatId);
+  }
 
-    // First, fetch the image_paths before deleting the row
-    List<String> imagePaths = [];
+  /// [deleteChat] for [userId]. Test seam: no auth lookup.
+  @visibleForTesting
+  static Future<void> deleteChatFor(String userId, String chatId) async {
+    // Off the list at once. The tombstone first, so a sync or a save that
+    // lands while the row delete runs does not bring the chat back.
+    final StoredChat? removed = ChatStorageState.chatsById[chatId];
+    ChatStorageState.markDeleted(chatId);
+    ChatStorageState.chatsById.remove(chatId);
+    ChatStorageState.notifyChangesImmediate(chatId);
+
+    // The row holds the image paths, so read them before it goes.
+    List<String> imagePaths = const <String>[];
     try {
-      final rows = await SupabaseService.client
-          .from('encrypted_chats')
-          .select('image_paths')
-          .eq('id', chatId)
-          .eq('user_id', user.id)
-          .timeout(const Duration(seconds: 10));
-
-      if (rows.isNotEmpty && rows.first['image_paths'] != null) {
-        final pathsData = rows.first['image_paths'];
-        if (pathsData is List) {
-          imagePaths = pathsData.cast<String>();
-        }
-      }
+      imagePaths = await deleteBackend.imagePaths(userId, chatId);
     } catch (e) {
       if (kDebugMode) {
         debugPrint('⚠️ [ChatStorage] Failed to fetch image_paths: $e');
@@ -1836,40 +1849,19 @@ class ChatStorageCrud {
       // Continue with deletion even if fetching paths fails
     }
 
-    // Delete associated images from storage (best effort, don't block on failures)
-    if (imagePaths.isNotEmpty) {
-      if (kDebugMode) {
-        debugPrint(
-          '🖼️ [ChatStorage] Deleting ${imagePaths.length} images for chat: $chatId',
-        );
+    try {
+      await deleteBackend.deleteRow(userId, chatId);
+    } catch (_) {
+      // The chat is still in the cloud: show it again, unless something
+      // newer took its place meanwhile.
+      ChatStorageState.unmarkDeleted(chatId);
+      if (removed != null && !ChatStorageState.chatsById.containsKey(chatId)) {
+        ChatStorageState.chatsById[chatId] = removed;
       }
-      for (final path in imagePaths) {
-        try {
-          await ImageStorageService.deleteEncryptedImage(path);
-          if (kDebugMode) {
-            debugPrint('   ✅ Deleted image: $path');
-          }
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint('   ⚠️ Failed to delete image $path: $e');
-          }
-          // Continue deleting other images even if one fails
-        }
-      }
+      ChatStorageState.notifyChangesImmediate(chatId);
+      rethrow;
     }
 
-    // Delete the chat row
-    await SupabaseService.client
-        .from('encrypted_chats')
-        .delete()
-        .eq('id', chatId)
-        .eq('user_id', user.id)
-        .timeout(const Duration(seconds: 10));
-
-    // Mark as recently deleted FIRST to prevent sync from resurrecting
-    ChatStorageState.markDeleted(chatId);
-
-    ChatStorageState.chatsById.remove(chatId);
     ChatStorageState.savingChats.remove(chatId);
     ChatStorageState.pendingSaves.remove(chatId);
 
@@ -1878,17 +1870,64 @@ class ChatStorageCrud {
       ChatStorageState.selectedChatId = null;
     }
 
-    ChatStorageState.notifyChanges(chatId);
-    unawaited(ChatDirtyStore.forget(user.id, chatId));
-    unawaited(LocalChatCacheService.delete(user.id, chatId));
+    unawaited(ChatDirtyStore.forget(userId, chatId));
+    unawaited(LocalChatCacheService.delete(userId, chatId));
 
     // Update title cache to remove the deleted chat
     unawaited(
-      saveTitlesToCache(user.id, ChatStorageState.chatsById.values.toList()),
+      saveTitlesToCache(userId, ChatStorageState.chatsById.values.toList()),
     );
+
+    if (imagePaths.isNotEmpty) {
+      if (kDebugMode) {
+        debugPrint(
+          '🖼️ [ChatStorage] Queued ${imagePaths.length} images of $chatId',
+        );
+      }
+      unawaited(ImageDeleteQueue.enqueue(userId, imagePaths));
+    }
 
     if (kDebugMode) {
       debugPrint('🗑️ [ChatStorage] Deleted chat: $chatId');
     }
+  }
+}
+
+/// The two Supabase calls of [ChatStorageCrud.deleteChat].
+abstract class ChatDeleteBackend {
+  const ChatDeleteBackend();
+
+  /// The `image_paths` of the chat row; empty when it has none.
+  Future<List<String>> imagePaths(String userId, String chatId);
+
+  /// Deletes the chat row. Throws when the call fails.
+  Future<void> deleteRow(String userId, String chatId);
+}
+
+class SupabaseChatDeleteBackend extends ChatDeleteBackend {
+  const SupabaseChatDeleteBackend();
+
+  @override
+  Future<List<String>> imagePaths(String userId, String chatId) async {
+    final rows = await SupabaseService.client
+        .from('encrypted_chats')
+        .select('image_paths')
+        .eq('id', chatId)
+        .eq('user_id', userId)
+        .timeout(const Duration(seconds: 10));
+    if (rows.isEmpty) return const <String>[];
+    final Object? pathsData = rows.first['image_paths'];
+    if (pathsData is! List) return const <String>[];
+    return pathsData.whereType<String>().toList();
+  }
+
+  @override
+  Future<void> deleteRow(String userId, String chatId) async {
+    await SupabaseService.client
+        .from('encrypted_chats')
+        .delete()
+        .eq('id', chatId)
+        .eq('user_id', userId)
+        .timeout(const Duration(seconds: 10));
   }
 }

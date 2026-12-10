@@ -25,6 +25,7 @@ import 'package:chuk_chat/widgets/app_mode_switch.dart';
 import 'package:chuk_chat/widgets/brand_wordmark.dart';
 import 'package:chuk_chat/widgets/credit_display.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
+import 'package:chuk_chat/widgets/sidebar/chat_search_index.dart';
 import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart';
 import 'package:chuk_chat/widgets/sidebar/sidebar_common.dart';
 import 'package:chuk_chat/widgets/update_banner.dart';
@@ -78,6 +79,22 @@ class _SidebarDesktopState extends State<SidebarDesktop>
   /// True while the Search row shows the field instead of the nav card.
   bool _searchActive = false;
 
+  /// Most one search per this window while typing: the first key of a
+  /// burst searches at once, the last one when the window ends (CHAT-247).
+  static const Duration _kSearchThrottle = Duration(milliseconds: 150);
+
+  /// Lower-cased titles and messages, built once per chat object, so a
+  /// keystroke does not lower-case every message again (CHAT-234/247).
+  final ChatSearchIndex _searchIndex = ChatSearchIndex(
+    titleOf: deriveSidebarChatTitle,
+  );
+  Timer? _searchThrottle;
+  bool _searchPending = false;
+
+  /// The field text the last search ran for. The controller also notifies
+  /// for caret moves, which change nothing.
+  String _searchedText = '';
+
   @override
   Future<void> Function(String chatId)? get onChatDeletedCallback =>
       widget.onChatDeleted;
@@ -100,6 +117,7 @@ class _SidebarDesktopState extends State<SidebarDesktop>
 
   @override
   void dispose() {
+    _searchThrottle?.cancel();
     searchFocus.removeListener(_onSearchFocusChanged);
     searchController.removeListener(_onDesktopSearchChanged);
     disposeSidebarCommon();
@@ -117,15 +135,56 @@ class _SidebarDesktopState extends State<SidebarDesktop>
   }
 
   void _onSearchFocusChanged() {
-    if (searchFocus.hasFocus) return;
+    if (searchFocus.hasFocus) {
+      // Build the index while the user starts typing, a slice per frame.
+      unawaited(
+        _searchIndex.warmUp(
+          ChatStorageService.savedChats,
+          isCancelled: () => !mounted || !searchFocus.hasFocus,
+        ),
+      );
+      return;
+    }
     if (searchController.text.isNotEmpty) return;
     if (!mounted) return;
+    // The index holds a lower-case copy of every loaded message; it is built
+    // again the next time the search opens.
+    _searchIndex.clear();
     setState(() => _searchActive = false);
   }
 
   void _onDesktopSearchChanged() {
+    final String text = searchController.text;
+    if (text == _searchedText) return;
+    if (text.isEmpty) {
+      // Clearing the field shows the full list at once.
+      _searchThrottle?.cancel();
+      _searchThrottle = null;
+      _searchPending = false;
+      _runDesktopSearch();
+      return;
+    }
+    if (_searchThrottle != null) {
+      _searchPending = true;
+      return;
+    }
+    _runDesktopSearch();
+    _searchThrottle = Timer(_kSearchThrottle, _onSearchThrottleEnd);
+  }
+
+  void _onSearchThrottleEnd() {
+    _searchThrottle = null;
+    if (!_searchPending || !mounted) return;
+    _searchPending = false;
+    if (searchController.text == _searchedText) return;
+    _runDesktopSearch();
+    _searchThrottle = Timer(_kSearchThrottle, _onSearchThrottleEnd);
+  }
+
+  void _runDesktopSearch() {
+    _searchedText = searchController.text;
     setState(() {
-      searchQuery = searchController.text;
+      searchQuery = _searchedText;
       displayLimit = kSidebarPageSize;
       _filterDesktopChats();
     });
@@ -149,23 +208,20 @@ class _SidebarDesktopState extends State<SidebarDesktop>
     }
   }
 
-  // Filters ChatStorageService.savedChats based on _searchQuery
+  // Filters ChatStorageService.savedChats based on _searchQuery: a chat
+  // matches when its title or one of its messages holds the query, any case.
   void _filterDesktopChats() {
+    final List<StoredChat> saved = ChatStorageService.savedChats;
     if (searchQuery.isEmpty) {
-      filteredRecentChats = List<StoredChat>.from(
-        ChatStorageService.savedChats,
-      ); // Use List.from to create a mutable copy
+      // A mutable copy: the cached list is shared and unmodifiable.
+      filteredRecentChats = List<StoredChat>.from(saved);
+      rememberShownList(saved);
     } else {
-      final lowerQuery = searchQuery.toLowerCase();
-      filteredRecentChats = ChatStorageService.savedChats.where((chat) {
-        final titleMatches = deriveSidebarChatTitle(chat)
-            .toLowerCase()
-            .contains(lowerQuery);
-        if (titleMatches) return true;
-        return (chat.messagesOrNull ?? const []).any(
-          (message) => message.text.toLowerCase().contains(lowerQuery),
-        );
-      }).toList();
+      filteredRecentChats = _searchIndex.filter(
+        saved,
+        searchQuery.toLowerCase(),
+      );
+      rememberShownList(null);
     }
   }
 

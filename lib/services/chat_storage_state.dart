@@ -1,12 +1,14 @@
 // lib/services/chat_storage_state.dart
 
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:chuk_chat/models/stored_chat.dart';
 import 'package:chuk_chat/services/chat_dirty_store.dart';
 import 'package:chuk_chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/services/chat_save_digest.dart';
 import 'package:chuk_chat/services/chat_titles_prefs_cleanup.dart';
+import 'package:chuk_chat/services/image_delete_queue.dart';
 import 'package:chuk_chat/services/mcp/mcp_store.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
@@ -62,7 +64,12 @@ String chatTitlesCacheKey(String userId) => 'chat_titles_v1_$userId';
 class ChatStorageState {
   // SINGLE SOURCE OF TRUTH - all chats stored here
   // Exposed for internal module access
-  static final Map<String, StoredChat> chatsById = <String, StoredChat>{};
+  //
+  // The map counts its writes, so [savedChats] can keep its sorted list until
+  // the chats change (CHAT-247). Every write goes through `[]=`, `remove` or
+  // `clear`, also the ones from tests and the Agents store, so no write path
+  // has to remember to drop the cache.
+  static final ChatMapWithVersion chatsById = ChatMapWithVersion();
 
   /// Stream controller that emits the changed chat ID, or null for bulk changes.
   /// This allows listeners to only rebuild affected items instead of everything.
@@ -170,6 +177,13 @@ class ChatStorageState {
   static final Map<String, Timer> _deletedChatTimers = <String, Timer>{};
   static const Duration _deletedChatTtl = Duration(minutes: 2);
 
+  /// Undo [markDeleted] for a delete that failed: the chat is back, so sync
+  /// and saves may touch it again.
+  static void unmarkDeleted(String chatId) {
+    recentlyDeletedChats.remove(chatId);
+    _deletedChatTimers.remove(chatId)?.cancel();
+  }
+
   /// Mark a chat as recently deleted (prevents sync from re-adding it).
   static void markDeleted(String chatId) {
     recentlyDeletedChats.add(chatId);
@@ -208,7 +222,21 @@ class ChatStorageState {
   // chuk_chat sidebar, the export, the password reset counts and the
   // password change snapshot only ever see chuk_chat chats. With the Agents
   // flag off [ChatOrigin.isAgentsThread] is always false: upstream's list.
+  //
+  // The sorted list is kept until [chatsById] or the Agents routing changes
+  // (CHAT-247): the sidebar, the phone root and the tray read it on every
+  // build, and sorting a few hundred chats each time was wasted work.
   static List<StoredChat> get savedChats {
+    final int version = chatsById.version;
+    final bool agents = ChatOrigin.agentsEnabled;
+    final int origin = ChatOrigin.generation;
+    final List<StoredChat>? cached = _savedChatsCache;
+    if (cached != null &&
+        _savedChatsVersion == version &&
+        _savedChatsAgents == agents &&
+        _savedChatsOrigin == origin) {
+      return cached;
+    }
     final list = chatsById.values
         .where((chat) => !ChatOrigin.isAgentsThread(chat.id))
         .toList();
@@ -217,8 +245,16 @@ class ChatStorageState {
       final bTime = b.updatedAt ?? b.createdAt;
       return bTime.compareTo(aTime);
     });
-    return List.unmodifiable(list);
+    _savedChatsVersion = version;
+    _savedChatsAgents = agents;
+    _savedChatsOrigin = origin;
+    return _savedChatsCache = List.unmodifiable(list);
   }
+
+  static List<StoredChat>? _savedChatsCache;
+  static int _savedChatsVersion = -1;
+  static bool _savedChatsAgents = false;
+  static int _savedChatsOrigin = -1;
 
   /// Get a chat by its ID (returns null if not found)
   static StoredChat? getChatById(String chatId) {
@@ -298,6 +334,7 @@ class ChatStorageState {
     localDigest.clear();
     ChatSaveDigest.clear();
     ChatDirtyStore.reset();
+    ImageDeleteQueue.reset();
     for (final timer in _deletedChatTimers.values) {
       timer.cancel();
     }
@@ -310,4 +347,59 @@ class ChatStorageState {
     _pendingNotifications.clear();
     notifyChangesImmediate();
   }
+}
+
+/// The chat map of [ChatStorageState.chatsById]: a plain map that adds one to
+/// [version] on every write. A reader that keeps a view of the chats (the
+/// sorted [ChatStorageState.savedChats]) compares the version to know when the
+/// view is stale.
+class ChatMapWithVersion extends MapBase<String, StoredChat> {
+  final Map<String, StoredChat> _chats = <String, StoredChat>{};
+
+  /// Goes up by one on every write. Never goes down.
+  int get version => _version;
+  int _version = 0;
+
+  @override
+  StoredChat? operator [](Object? key) => _chats[key];
+
+  @override
+  void operator []=(String key, StoredChat value) {
+    _chats[key] = value;
+    _version++;
+  }
+
+  @override
+  StoredChat? remove(Object? key) {
+    if (!_chats.containsKey(key)) return null;
+    _version++;
+    return _chats.remove(key);
+  }
+
+  @override
+  void clear() {
+    if (_chats.isEmpty) return;
+    _chats.clear();
+    _version++;
+  }
+
+  // MapBase builds these from `keys` and `[]`; the inner map does them in
+  // constant time.
+  @override
+  Iterable<String> get keys => _chats.keys;
+  @override
+  Iterable<StoredChat> get values => _chats.values;
+  @override
+  Iterable<MapEntry<String, StoredChat>> get entries => _chats.entries;
+  @override
+  int get length => _chats.length;
+  @override
+  bool get isEmpty => _chats.isEmpty;
+  @override
+  bool get isNotEmpty => _chats.isNotEmpty;
+  @override
+  bool containsKey(Object? key) => _chats.containsKey(key);
+  @override
+  void forEach(void Function(String key, StoredChat value) action) =>
+      _chats.forEach(action);
 }

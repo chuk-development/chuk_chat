@@ -51,6 +51,12 @@ class ChatOrigin {
 
   static final Set<String> _claimed = <String>{};
 
+  /// Goes up whenever the answer of [isAgentsThread] may change for an id
+  /// (a new claim, a reset). [ChatStorageState.savedChats] keys its cache on
+  /// it together with [agentsEnabled].
+  static int get generation => _generation;
+  static int _generation = 0;
+
   /// True when [chatId] names an Agents thread. Always false with the flag
   /// off, and for a null or empty id.
   static bool isAgentsThread(String? chatId) {
@@ -64,7 +70,7 @@ class ChatOrigin {
   /// paths before they store anything under the key.
   static void claimAgentsThread(String sessionKey) {
     if (!agentsEnabled || sessionKey.isEmpty) return;
-    _claimed.add(sessionKey);
+    if (_claimed.add(sessionKey)) _generation++;
   }
 
   @visibleForTesting
@@ -72,5 +78,6 @@ class ChatOrigin {
     // ignore: invalid_use_of_visible_for_testing_member
     debugAgentsChatCoreOverride = null;
     _claimed.clear();
+    _generation++;
   }
 }

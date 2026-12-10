@@ -406,6 +406,48 @@ class ImageStorageService {
     }
   }
 
+  /// Most paths per Storage `remove` call. The API takes a list; this keeps
+  /// one request small.
+  static const int _kRemoveBatch = 500;
+
+  /// Deletes many encrypted images with one Storage call per
+  /// [_kRemoveBatch] paths instead of one per image (CHAT-247). Local and
+  /// offline blobs are dropped on the device. Throws when a Storage call
+  /// fails; nothing of that batch is forgotten from the caches then, so the
+  /// caller can try the same list again (a second `remove` of a path that is
+  /// already gone is not an error).
+  static Future<void> deleteEncryptedImages(List<String> storagePaths) async {
+    final List<String> remote = <String>[];
+    for (final String path in storagePaths) {
+      if (_isLocalBlob(path) || isOfflinePath(path)) {
+        await deleteEncryptedImage(path);
+      } else {
+        remote.add(path);
+      }
+    }
+    for (int start = 0; start < remote.length; start += _kRemoveBatch) {
+      final List<String> batch = remote.sublist(
+        start,
+        start + _kRemoveBatch > remote.length
+            ? remote.length
+            : start + _kRemoveBatch,
+      );
+      try {
+        await SupabaseService.client.storage.from(bucketName).remove([
+          for (final String path in batch) ...[path, ?displayCopyPathOf(path)],
+        ]);
+      } catch (e) {
+        throw Exception('Failed to delete encrypted images: $e');
+      }
+      for (final String path in batch) {
+        _imageCache.remove(path);
+        ImageDisplayLoader.forget(path);
+        unawaited(ImageDiskCache.remove(path));
+        _deletedImagesController.add(path);
+      }
+    }
+  }
+
   /// Lists all images stored by the current user
   /// Returns a list of StoredImage objects with metadata
   static Future<List<StoredImage>> listUserImages() async {

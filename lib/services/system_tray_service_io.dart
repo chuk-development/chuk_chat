@@ -39,6 +39,9 @@ class SystemTrayService with WindowListener {
   /// starts. Null in the plain build.
   AppModeService? _appMode;
   StreamSubscription<String?>? _chatChanges;
+
+  /// [trayRecentChatsKey] of the chats the current native menu lists.
+  List<(String, String)>? _builtChatsKey;
   Timer? _menuRebuildDebounce;
   String? _menuLocale;
   static const Duration _kMenuRebuildDelay = Duration(milliseconds: 400);
@@ -277,9 +280,19 @@ class SystemTrayService with WindowListener {
   }
 
   void _startMenuSources() {
-    _chatChanges ??= ChatStorageService.changes.listen(
-      (_) => _scheduleMenuRebuild(),
-    );
+    _chatChanges ??= ChatStorageService.changes.listen((_) {
+      // Only the five newest titles are in the menu. A change that leaves
+      // them as they are (a stream checkpoint) needs no new native menu.
+      final List<(String, String)>? built = _builtChatsKey;
+      if (built != null &&
+          listEquals(
+            built,
+            trayRecentChatsKey(ChatStorageService.savedChats),
+          )) {
+        return;
+      }
+      _scheduleMenuRebuild();
+    });
     AppThemeService.instance.removeListener(_onThemeServiceChanged);
     AppThemeService.instance.addListener(_onThemeServiceChanged);
   }
@@ -320,9 +333,11 @@ class SystemTrayService with WindowListener {
 
     final String locale = AppThemeService.instance.uiLocale;
     final AppModeService? appMode = _appMode;
+    final List<StoredChat> chats = ChatStorageService.savedChats;
+    _builtChatsKey = trayRecentChatsKey(chats);
     final List<TrayMenuEntry> entries = buildTrayMenu(
       l: AppLocalizations(Locale(locale)),
-      chats: ChatStorageService.savedChats,
+      chats: chats,
       windowVisible: _isWindowVisible,
       agentsBuild: kFeatureAgents && appMode != null,
       agentsInFront: appMode?.value == AppMode.agents,

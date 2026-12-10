@@ -199,6 +199,7 @@ class _SidebarMobileState extends State<SidebarMobile>
       setState(() {
         searchQuery = '';
         filteredRecentChats = List<StoredChat>.from(savedChats);
+        rememberShownList(savedChats);
       });
       return;
     }
@@ -208,6 +209,7 @@ class _SidebarMobileState extends State<SidebarMobile>
       setState(() {
         searchQuery = query;
         filteredRecentChats = const <StoredChat>[];
+        rememberShownList(null);
       });
       return;
     }
@@ -223,6 +225,7 @@ class _SidebarMobileState extends State<SidebarMobile>
       setState(() {
         searchQuery = query;
         filteredRecentChats = filtered;
+        rememberShownList(null);
       });
       return;
     }
@@ -254,6 +257,7 @@ class _SidebarMobileState extends State<SidebarMobile>
       setState(() {
         searchQuery = query;
         filteredRecentChats = filtered;
+        rememberShownList(null);
       });
     } catch (error, stackTrace) {
       if (kDebugMode) {
@@ -270,6 +274,7 @@ class _SidebarMobileState extends State<SidebarMobile>
       setState(() {
         searchQuery = query;
         filteredRecentChats = fallback;
+        rememberShownList(null);
       });
     }
   }

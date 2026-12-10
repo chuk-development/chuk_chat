@@ -100,6 +100,21 @@ String? trayChatTitle(StoredChat chat) {
   return preview.isEmpty ? null : preview;
 }
 
+/// The chat part of the menu for [chats]: id and label of each listed chat,
+/// in order. The tray rebuilds its native menu only when this changes, so a
+/// stream checkpoint (new text, same title, same order) costs no rebuild
+/// (CHAT-247).
+List<(String, String)> trayRecentChatsKey(List<StoredChat> chats) {
+  final List<(String, String)> key = <(String, String)>[];
+  for (final StoredChat chat in chats) {
+    if (key.length >= kTrayRecentChatCount) break;
+    final String? title = trayChatTitle(chat);
+    if (title == null) continue;
+    key.add((chat.id, truncateTrayLabel(title)));
+  }
+  return key;
+}
+
 /// Builds the tray menu.
 ///
 /// [chats] must already be sorted with the most recent first (as
