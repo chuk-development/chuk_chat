@@ -68,7 +68,9 @@ above 3 is refused (`UnsupportedError`), never read as v1.
 `0x00 | codec | uint32 LE uncompressed length | data`. Codec 1 = raw deflate,
 2 = bzip2, both from `package:archive` (pure Dart, so the same code on
 Android, iOS, Linux, Windows, macOS and web). The reader also takes a gzip
-blob (`1f 8b`, the cache before v3) and plain UTF-8 JSON.
+blob (`1f 8b`, the cache before v3) and plain UTF-8 JSON. Where dart:io
+exists, deflate is read with the platform zlib (same bytes, about 3x faster,
+`payload_inflate_io.dart`); package:archive stays the fallback.
 
 - Cloud: the smaller of bzip2 and deflate-9. Every bzip2 frame is decoded
   again before it is used. On the web, above 128 KB only deflate (no isolate

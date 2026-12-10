@@ -217,6 +217,16 @@ crawl stops watching at 2.5 s.
 6. **Composer repaint.** The text field has its own `RepaintBoundary`, so a
    keystroke or a caret blink does not repaint the icons around it.
 
+7. **Open and first save of a long chat on the UI isolate (CHAT-229).** The
+   cache row now comes back undecoded; one background isolate inflates it
+   (native zlib), parses the UTF-8 bytes and builds every message. A second
+   one then builds the save seed (`ChatSaveDigest.buildSeed`: memo, digest
+   links, stored digest), so the first save after the open hashes nothing.
+   1000 messages, 3.3 MB: open 38 to 3 ms blocked, first save 1124 to 1 ms.
+   The rest of the open is the SQLite read, the isolate spawn and the GC
+   pauses that the background decode causes in the shared heap. Bench:
+   `test/bench/open_chat_bench.dart`.
+
 Not a fix, but tempting: a tap throttle for settings rows. It was removed again.
 The "double push" it was for did not exist.
 

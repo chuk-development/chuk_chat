@@ -30,6 +30,9 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import 'package:chuk_chat/services/payload_inflate_stub.dart'
+    if (dart.library.io) 'package:chuk_chat/services/payload_inflate_io.dart';
+
 /// Codec ids of the frame. Never reuse a number: stored data carries it.
 class PayloadCodec {
   const PayloadCodec._();
@@ -96,7 +99,8 @@ Uint8List decompressPayloadFrame(List<int> frame) {
   final Uint8List out;
   switch (codec) {
     case PayloadCodec.deflate:
-      out = Inflate(data).getBytes();
+      // Native zlib where there is one (the same bytes, ~3x faster).
+      out = inflateRawNative(data) ?? Inflate(data).getBytes();
     case PayloadCodec.bzip2:
       out = BZip2Decoder().decodeBytes(data, verify: true);
     default:
@@ -110,14 +114,17 @@ Uint8List decompressPayloadFrame(List<int> frame) {
 
 /// The text of a stored payload in any of its forms: a frame, a gzip blob
 /// or plain UTF-8.
-String decodeStoredPayload(List<int> bytes) {
-  if (isPayloadFrame(bytes)) {
-    return utf8.decode(decompressPayloadFrame(bytes));
-  }
+String decodeStoredPayload(List<int> bytes) =>
+    utf8.decode(decodeStoredPayloadUtf8(bytes));
+
+/// [decodeStoredPayload] before the UTF-8 decoding: the payload's UTF-8
+/// bytes, for a reader that parses them directly (CHAT-229).
+List<int> decodeStoredPayloadUtf8(List<int> bytes) {
+  if (isPayloadFrame(bytes)) return decompressPayloadFrame(bytes);
   if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
-    return utf8.decode(GZipDecoder().decodeBytes(bytes));
+    return GZipDecoder().decodeBytes(bytes);
   }
-  return utf8.decode(bytes);
+  return bytes;
 }
 
 Uint8List _deflate(List<int> raw, int level) =>

@@ -698,6 +698,32 @@ class LocalChatCacheService {
     return _fromDbRow(rows.first);
   }
 
+  /// [loadById] without decoding the payload: `payload` holds the stored
+  /// value as it is (frame or gzip bytes, or legacy text), for
+  /// `decodeStoredChatAsync` to read on a background isolate (CHAT-229).
+  static Future<Map<String, dynamic>?> loadStoredById(
+    String userId,
+    String chatId,
+  ) async {
+    await _runMigrations(userId);
+    final db = await _getDb();
+    final rows = await db.query(
+      'chat_cache',
+      where: 'user_id = ? AND id = ?',
+      whereArgs: [userId, chatId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final stored = row['payload'];
+    if (stored is! String && stored is! List<int>) {
+      throw StateError(
+        'Unsupported payload storage type: ${stored.runtimeType}',
+      );
+    }
+    return <String, dynamic>{..._fromDbMetaRow(row), 'payload': stored};
+  }
+
   /// Fast case-insensitive search over title + plaintext payload.
   /// Uses parameterized SQL to avoid injection.
   static Future<List<Map<String, dynamic>>> search(

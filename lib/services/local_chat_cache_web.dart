@@ -211,6 +211,13 @@ class LocalChatCacheService {
   }
 
   /// Load one cached chat row by chat ID.
+  /// [loadById]: the web cache keeps the payload as JSON text, which is
+  /// what the native `loadStoredById` gives for a text row (CHAT-229).
+  static Future<Map<String, dynamic>?> loadStoredById(
+    String userId,
+    String chatId,
+  ) => loadById(userId, chatId);
+
   static Future<Map<String, dynamic>?> loadById(
     String userId,
     String chatId,

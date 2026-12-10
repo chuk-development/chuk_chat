@@ -93,8 +93,16 @@ String encodeChatPayload(
 /// [UnsupportedError] for a version newer than this app knows. A payload of
 /// an unknown version is never read as a v1 payload: that would show the
 /// user an empty or broken chat, and the next save would write it back.
-DecodedChatPayload decodeChatPayload(String json) {
-  final decoded = jsonDecode(json);
+DecodedChatPayload decodeChatPayload(String json) =>
+    _decodeChatPayloadJson(jsonDecode(json));
+
+/// [decodeChatPayload] of the payload's UTF-8 bytes: parsed straight from
+/// the bytes, without the JSON text in between (about twice as fast on a
+/// long chat; CHAT-229). Malformed UTF-8 throws as `utf8.decode` does.
+DecodedChatPayload decodeChatPayloadUtf8(List<int> bytes) =>
+    _decodeChatPayloadJson(utf8.decoder.fuse(json.decoder).convert(bytes));
+
+DecodedChatPayload _decodeChatPayloadJson(Object? decoded) {
   if (decoded is! Map<String, dynamic>) {
     throw const FormatException('A chat payload must be a JSON object');
   }

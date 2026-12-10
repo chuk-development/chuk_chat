@@ -11,6 +11,7 @@ import 'package:chuk_chat/services/chat_storage_mutations.dart'
 import 'package:chuk_chat/services/chat_storage_state.dart';
 import 'package:chuk_chat/services/encryption_service.dart';
 import 'package:chuk_chat/services/local_chat_cache_service.dart';
+import 'package:chuk_chat/services/payload_compression.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
@@ -37,18 +38,35 @@ class ChatPayload {
   final String? customName;
 }
 
-/// Deserialize chat payload in background isolate to avoid UI blocking
-Future<ChatPayload> deserializePayloadAsync(String json) async {
-  final result = await compute(deserializePayloadIsolate, json);
-  const int yieldEvery = 120;
-  final messages = <ChatMessage>[];
-  for (int i = 0; i < result.messages.length; i++) {
-    messages.add(ChatMessage.fromJson(result.messages[i]));
-    if (i > 0 && i % yieldEvery == 0) {
-      await Future<void>.delayed(Duration.zero);
-    }
-  }
-  return ChatPayload(messages, customName: result.customName);
+/// Deserialize chat payload in background isolate to avoid UI blocking.
+/// The messages are built there too ([decodeStoredChatAsync]).
+Future<ChatPayload> deserializePayloadAsync(String json) =>
+    decodeStoredChatAsync(json);
+
+/// A chat payload as the cache stores it ([stored]: the frame or gzip bytes
+/// of the SQLite cache, or the JSON text of the web cache and the cloud),
+/// read into messages on a background isolate (CHAT-229).
+///
+/// Inflating, parsing and building every [ChatMessage] all happen there, and
+/// the result comes back by `Isolate.exit` without a copy: opening a long
+/// chat costs the UI isolate no work in proportion to its length. (Before,
+/// the frame was inflated and every message built here, ~30 ms for 1000
+/// messages, plus a copy of the JSON text into the isolate.)
+Future<ChatPayload> decodeStoredChatAsync(Object stored) =>
+    compute(decodeStoredChat, stored);
+
+/// [decodeStoredChatAsync] on the calling isolate. Top-level for [compute].
+ChatPayload decodeStoredChat(Object stored) {
+  final DecodedChatPayload decoded = switch (stored) {
+    String json => decodeChatPayload(json),
+    List<int> bytes => decodeChatPayloadUtf8(decodeStoredPayloadUtf8(bytes)),
+    _ => throw StateError(
+      'Unsupported payload storage type: ${stored.runtimeType}',
+    ),
+  };
+  return ChatPayload([
+    for (final m in decoded.messages) ChatMessage.fromJson(m),
+  ], customName: decoded.customName);
 }
 
 /// Top-level function for batch deserialization in a single isolate.

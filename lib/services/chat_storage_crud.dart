@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:chuk_chat/models/chat_message.dart';
 import 'package:chuk_chat/models/stored_chat.dart';
+import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
 import 'package:chuk_chat/services/chat_dirty_store.dart';
 import 'package:chuk_chat/services/chat_save_digest.dart';
 import 'package:chuk_chat/services/chat_storage_mutations.dart';
@@ -177,6 +178,7 @@ class ChatStorageCrud {
 
             ChatStorageState.chatsById[chatId] = chat;
             ChatStorageState.notifyChanges(chatId);
+            _seedSaveDigest(chat, decrypted);
 
             unawaited(
               _repairEncryptedTitleIfNeeded(
@@ -300,6 +302,7 @@ class ChatStorageCrud {
 
       ChatStorageState.chatsById[chatId] = remoteChat;
       ChatStorageState.notifyChanges(chatId);
+      _seedSaveDigest(remoteChat, decrypted);
 
       unawaited(
         _repairEncryptedTitleIfNeeded(
@@ -348,7 +351,10 @@ class ChatStorageCrud {
       // Indexed single-row lookup — avoid loading and parsing every cached
       // chat payload just to find one (that made each chat open scale with
       // total chat count, flashing the loading spinner on mobile).
-      final cachedRow = await LocalChatCacheService.loadById(userId, chatId);
+      final cachedRow = await LocalChatCacheService.loadStoredById(
+        userId,
+        chatId,
+      );
 
       if (cachedRow == null) {
         if (kDebugMode) {
@@ -357,8 +363,12 @@ class ChatStorageCrud {
         return null;
       }
 
-      final payload = cachedRow['payload'] as String?;
-      if (payload == null || payload.isEmpty) {
+      // The payload as stored (frame bytes or text): inflated, parsed and
+      // built into messages on a background isolate (CHAT-229).
+      final Object? stored = cachedRow['payload'];
+      if (stored == null ||
+          (stored is String && stored.isEmpty) ||
+          (stored is List<int> && stored.isEmpty)) {
         if (kDebugMode) {
           debugPrint(
             '⚠️ [ChatStorage] Chat has no payload in local cache: $chatId',
@@ -367,28 +377,11 @@ class ChatStorageCrud {
         return null;
       }
 
-      // Plaintext cache — deserialize directly, no decryption needed
-      final chatPayload = await deserializePayloadAsync(payload);
-      final resolvedTitle = _resolveStoredTitle(
-        messages: chatPayload.messages,
-        customName: chatPayload.customName,
-        fallbackTitle: existing?.title,
-      );
-
-      final chat = StoredChat.fromRow(
-        cachedRow,
-        chatPayload.messages,
-        customName: chatPayload.customName,
-        title: resolvedTitle,
-      );
-
-      ChatStorageState.chatsById[chatId] = chat;
-      ChatStorageState.notifyChanges(chatId);
-
+      final chat = await openCachedRow(cachedRow, existing: existing);
       stopwatch.stop();
       if (kDebugMode) {
         debugPrint(
-          '✅ [ChatStorage] Full chat loaded from LOCAL CACHE in ${stopwatch.elapsedMilliseconds}ms (${chatPayload.messages.length} messages)',
+          '✅ [ChatStorage] Full chat loaded from LOCAL CACHE in ${stopwatch.elapsedMilliseconds}ms (${chat.messages.length} messages)',
         );
       }
       return chat;
@@ -398,6 +391,100 @@ class ChatStorageCrud {
       }
       return null;
     }
+  }
+
+  /// Opens a cache row whose `payload` is the stored value
+  /// ([LocalChatCacheService.loadStoredById]): reads it on a background
+  /// isolate, puts the chat in memory and starts its save seed
+  /// ([_seedSaveDigest]). The seam the open benchmark times.
+  @visibleForTesting
+  static Future<StoredChat> openCachedRow(
+    Map<String, dynamic> cachedRow, {
+    StoredChat? existing,
+  }) async {
+    final Object stored = cachedRow['payload'] as Object;
+    final chatPayload = await decodeStoredChatAsync(stored);
+    final chat = StoredChat.fromRow(
+      cachedRow,
+      chatPayload.messages,
+      customName: chatPayload.customName,
+      title: _resolveStoredTitle(
+        messages: chatPayload.messages,
+        customName: chatPayload.customName,
+        fallbackTitle: existing?.title,
+      ),
+    );
+    ChatStorageState.chatsById[chat.id] = chat;
+    ChatStorageState.notifyChanges(chat.id);
+    _seedSaveDigest(chat, stored);
+    return chat;
+  }
+
+  /// Chat id -> the seed being built for it (see [_seedSaveDigest]).
+  static final Map<String, Future<void>> _pendingSeeds =
+      <String, Future<void>>{};
+
+  /// The seed build of [chatId] still running, if any. Tests and the
+  /// benchmark wait on it; the app never does.
+  @visibleForTesting
+  static Future<void>? pendingSeed(String chatId) => _pendingSeeds[chatId];
+
+  /// Builds, on a background isolate, what the first save of the opened
+  /// [chat] needs (CHAT-229): the mapping memo of the maps the chat screen
+  /// makes of its messages, their digest links and the stored digest
+  /// ([ChatSaveDigest.buildSeed]). Without it the first save after opening
+  /// mapped and hashed the whole chat twice on the UI isolate (~1 s for
+  /// 1000 messages). [stored] is the payload [chat] was read from.
+  ///
+  /// The seed counts only for this very [chat] object: a chat replaced in
+  /// memory before the seed is ready gets nothing, and its first save takes
+  /// the old path. Not on the web: there [compute] runs on the UI thread.
+  static void _seedSaveDigest(StoredChat chat, Object stored) {
+    if (kIsWeb) return;
+    final chatId = chat.id;
+    final bool agents = ChatOrigin.agentsEnabled;
+    late final Future<void> pending;
+    pending = () async {
+      try {
+        final seed = await compute(_buildSeedIsolate, (
+          stored: stored,
+          agents: agents,
+        ));
+        if (identical(ChatStorageState.chatsById[chatId], chat) &&
+            ChatOrigin.agentsEnabled == agents) {
+          ChatSaveDigest.installSeed(chatId, chat, seed);
+        }
+      } catch (e) {
+        // No seed: the first save computes the digests itself, as before.
+        if (kDebugMode) {
+          debugPrint('⚠️ [ChatStorage] Save seed failed for $chatId: $e');
+        }
+      } finally {
+        if (identical(_pendingSeeds[chatId], pending)) {
+          _pendingSeeds.remove(chatId);
+        }
+      }
+    }();
+    _pendingSeeds[chatId] = pending;
+  }
+
+  /// [_seedSaveDigest]'s work, on the background isolate.
+  static ChatSaveSeed _buildSeedIsolate(({Object stored, bool agents}) args) {
+    final payload = decodeStoredChat(args.stored);
+    final name = payload.customName?.trim();
+    // Both mappings of a message pass the strip the same text object.
+    final stripped = Map<String, String>.identity();
+    String strip(String text) =>
+        stripped[text] ??= stripToolCallBlocksForDisplay(text);
+    return ChatSaveDigest.buildSeed(
+      stored: payload.messages,
+      customName: name != null && name.isNotEmpty ? name : null,
+      uiMapOf: ChatUiHelpers.messageToRawMap,
+      keep: _keepOnSave,
+      mapOne: (m) => _mapToChatMessageWith(m, strip, args.agents),
+      external: _externalOf,
+      context: args.agents,
+    );
   }
 
   /// Load chats from local cache only (instant, no network).
@@ -881,13 +968,20 @@ class ChatStorageCrud {
   }) => ChatSaveDigest.mapMessages(
     chatId: chatId,
     maps: messagesMaps,
-    keep: (m) => m['text']?.toString() != 'Thinking...',
+    keep: _keepOnSave,
     mapOne: _mapToChatMessage,
-    // A user message's stored context comes from the ledger as well.
-    external: (m) =>
-        _roleOf(m) == 'user' ? PromptContextLedger.contextOf(m) : null,
+    external: _externalOf,
     context: ChatOrigin.agentsEnabled,
   );
+
+  /// A save skips the "Thinking..." placeholder.
+  static bool _keepOnSave(Map<String, dynamic> m) =>
+      m['text']?.toString() != 'Thinking...';
+
+  /// What [_mapToChatMessage] reads besides the map: a user message's stored
+  /// context comes from the ledger as well.
+  static Object? _externalOf(Map<String, dynamic> m) =>
+      _roleOf(m) == 'user' ? PromptContextLedger.contextOf(m) : null;
 
   /// UI uses 'sender' with 'user'/'ai'; stored messages use 'role'.
   static String _roleOf(Map<String, dynamic> m) {
@@ -896,13 +990,25 @@ class ChatStorageCrud {
     return m['role'] as String? ?? 'user';
   }
 
-  static ChatMessage _mapToChatMessage(Map<String, dynamic> m) {
+  static ChatMessage _mapToChatMessage(Map<String, dynamic> m) =>
+      _mapToChatMessageWith(
+        m,
+        stripToolCallBlocksForDisplay,
+        ChatOrigin.agentsEnabled,
+      );
+
+  /// [_mapToChatMessage] with the tool-call strip and the build flag given:
+  /// the save seed strips each text once for both of its mappings, and runs
+  /// on an isolate that does not see the caller's flag ([_buildSeedIsolate]).
+  static ChatMessage _mapToChatMessageWith(
+    Map<String, dynamic> m,
+    String Function(String) strip,
+    bool agents,
+  ) {
     final role = _roleOf(m);
 
     final rawText = m['text'] as String? ?? '';
-    final text = role == 'assistant'
-        ? stripToolCallBlocksForDisplay(rawText)
-        : rawText;
+    final text = role == 'assistant' ? strip(rawText) : rawText;
 
     // Preserve local-only delivery status (pending/failed/interrupted) so
     // it survives the round-trip through the chat cache. Without this the
@@ -951,13 +1057,9 @@ class ChatStorageCrud {
       // A user message keeps `sentAt` in every build: its `[Sent: …]`
       // line for the model is made from it, and the line must be the
       // same after a reload (prompt_context.dart).
-      sentAt: ChatOrigin.agentsEnabled || role == 'user'
-          ? m['sentAt']?.toString()
-          : null,
-      startedAt: ChatOrigin.agentsEnabled ? m['startedAt']?.toString() : null,
-      generationMs: ChatOrigin.agentsEnabled
-          ? m['generationMs']?.toString()
-          : null,
+      sentAt: agents || role == 'user' ? m['sentAt']?.toString() : null,
+      startedAt: agents ? m['startedAt']?.toString() : null,
+      generationMs: agents ? m['generationMs']?.toString() : null,
       // Answer-version pager: the variant archive and the active index must
       // survive persist + reload. The UI map stores `variants` as a JSON
       // string and `activeVariant` as a stringified int, so parse the latter
@@ -981,7 +1083,7 @@ class ChatStorageCrud {
       // The summary of everything before this message (compaction).
       compactSummary: role == 'user' ? m['compactSummary']?.toString() : null,
       // checkpoints: the host's row id of an Agents message (fork).
-      hostMid: ChatOrigin.agentsEnabled ? m['hostMid']?.toString() : null,
+      hostMid: agents ? m['hostMid']?.toString() : null,
     );
   }
 
@@ -1055,10 +1157,36 @@ class ChatStorageCrud {
   /// The digest of [chat] as it is stored, run through the same mapping a
   /// save takes ([_mapToChatMessages]), so a save of the unchanged messages
   /// compares equal to it.
-  static String _storedDigest(StoredChat chat) => _digest(
-    _mapToChatMessages(chat.messages.map((m) => m.toJson()).toList()),
-    _customNameOf(chat),
-  );
+  static String _storedDigest(String chatId, StoredChat chat) =>
+      _seededDigest(chatId, chat) ??
+      _digest(
+        _mapToChatMessages(chat.messages.map((m) => m.toJson()).toList()),
+        _customNameOf(chat),
+      );
+
+  /// The stored digest the open's seed computed ([_seedSaveDigest]), while
+  /// it still holds. The seed mapped the user messages with an empty prompt
+  /// context ledger (it ran on another isolate), so a ledger entry recorded
+  /// here since for one of them (a resend) voids it.
+  static String? _seededDigest(String chatId, StoredChat chat) {
+    final digest = ChatSaveDigest.seededDigest(
+      chatId,
+      chat,
+      ChatOrigin.agentsEnabled,
+    );
+    if (digest == null) return null;
+    for (final m in chat.messages) {
+      if (m.role != 'user') continue;
+      final stored = m.modelContext;
+      final expected = stored != null && stored.isNotEmpty ? stored : null;
+      final seen = PromptContextLedger.contextOf(<String, dynamic>{
+        'sentAt': m.sentAt,
+        'modelContext': m.modelContext,
+      });
+      if (seen != expected) return null;
+    }
+    return digest;
+  }
 
   /// The digest of [chatId]'s copy in memory when that copy is exactly what
   /// the cache and the cloud hold: fully loaded and not dirty. That is a chat
@@ -1071,7 +1199,7 @@ class ChatStorageCrud {
     final chat = ChatStorageState.chatsById[chatId];
     if (chat == null || !chat.isFullyLoaded) return null;
     if (ChatDirtyStore.isDirty(chatId)) return null;
-    return (digest: _storedDigest(chat), updatedAt: chat.updatedAt);
+    return (digest: _storedDigest(chatId, chat), updatedAt: chat.updatedAt);
   }
 
   /// What a local save of [chatId] compares with: the digest of the last

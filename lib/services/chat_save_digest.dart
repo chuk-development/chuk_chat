@@ -38,11 +38,20 @@ class ChatSaveDigest {
 
   static final Expando<_Link> _links = Expando<_Link>('ChatSaveDigestLink');
 
-  /// Drops the mapping memo of [chatId] (deleted chat).
-  static void forget(String chatId) => _memos.remove(chatId);
+  /// Chat id -> the stored digest of the chat object opened last (CHAT-229).
+  static final Map<String, _Seed> _seeds = <String, _Seed>{};
 
-  /// Drops every mapping memo (sign-out, reset).
-  static void clear() => _memos.clear();
+  /// Drops the mapping memo and the seed of [chatId] (deleted chat).
+  static void forget(String chatId) {
+    _memos.remove(chatId);
+    _seeds.remove(chatId);
+  }
+
+  /// Drops every mapping memo and seed (sign-out, reset).
+  static void clear() {
+    _memos.clear();
+    _seeds.clear();
+  }
 
   /// Maps [maps] with [mapOne], skipping a map for which [keep] is false.
   /// A map equal to the one at the same place in [chatId]'s last call (all
@@ -82,10 +91,16 @@ class ChatSaveDigest {
       final ext = external(m);
       final prev = i < old.length ? old[i] : null;
       _Entry entry;
-      if (prev != null &&
-          _sameValue(prev.external, ext) &&
-          _sameMap(m, prev.snapshot)) {
+      final same = prev != null && _sameValue(prev.external, ext)
+          ? _sameMap(m, prev.snapshot)
+          : _differs;
+      if (prev != null && same == _identicalValues) {
         entry = prev;
+      } else if (prev != null && same == _equalValues) {
+        // Equal strings that are other objects (a seed built on another
+        // isolate, see [buildSeed]): keep the message, take this map's
+        // strings, so the next compare is by identity.
+        entry = _Entry(_snapshot(m), ext, prev.message);
       } else {
         final kept = keep(m);
         entry = _Entry(_snapshot(m), ext, kept ? mapOne(m) : null);
@@ -126,11 +141,7 @@ class ChatSaveDigest {
     if (cached != null && last?.finalName == customName) {
       return cached;
     }
-    final hex = sha256.convert(<int>[
-      ...?prefix,
-      if (customName == null) 0 else 1,
-      if (customName != null) ...utf8.encode(customName),
-    ]).toString();
+    final hex = _finalHex(prefix, customName);
     if (last != null) {
       last
         ..finalName = customName
@@ -139,8 +150,169 @@ class ChatSaveDigest {
     return hex;
   }
 
-  static List<int> _ownDigest(ChatMessage m) =>
-      sha256.convert(utf8.encode(jsonEncode(m.toJson()))).bytes;
+  // --------------------------------------------------------------------------
+  // Seeds (CHAT-229): the first save after opening a chat.
+  //
+  // Opening a chat left both caches empty, so its first save mapped every
+  // message twice (once for the stored digest, once for the save) and hashed
+  // the whole chat twice, on the UI isolate. A seed does that work on another
+  // isolate right after the chat is shown: [buildSeed] maps and hashes the
+  // decoded payload there, [installSeed] puts the result in place here.
+  // --------------------------------------------------------------------------
+
+  /// Builds, on any isolate, what [installSeed] needs for a chat whose
+  /// messages are [stored] and whose name is [customName].
+  ///
+  /// The chat screen hands a save the maps [uiMapOf] makes of the stored
+  /// messages; [keep], [mapOne], [external] and [context] are the ones the
+  /// save passes to [mapMessages]. [storedDigest] is the digest of the
+  /// stored messages mapped from their JSON ([ChatMessage.toJson]), as the
+  /// save path computes it for a chat that was only opened.
+  static ChatSaveSeed buildSeed({
+    required List<ChatMessage> stored,
+    required String? customName,
+    required Map<String, dynamic> Function(ChatMessage) uiMapOf,
+    required bool Function(Map<String, dynamic>) keep,
+    required ChatMessage Function(Map<String, dynamic>) mapOne,
+    required Object? Function(Map<String, dynamic>) external,
+    required Object? context,
+  }) {
+    // What the save maps the UI maps to, with the memo entries for them,
+    // and next to it the stored digest's mapping of the same message from
+    // its JSON. Both maps carry the same text, so [keep] agrees on them.
+    final entries = List<_Entry>.filled(stored.length, _Entry.empty);
+    final mapped = <ChatMessage>[];
+    final mappedOwn = <List<int>>[];
+    final storedOwn = <List<int>>[];
+    for (var i = 0; i < stored.length; i++) {
+      final m = uiMapOf(stored[i]);
+      final message = keep(m) ? mapOne(m) : null;
+      entries[i] = _Entry(_snapshot(m), external(m), message);
+      final json = stored[i].toJson();
+      final fromJson = keep(json) ? mapOne(json) : null;
+      List<int>? own;
+      if (message != null) {
+        final messageJson = message.toJson();
+        own = _ownDigestOfJson(messageJson);
+        mapped.add(message);
+        mappedOwn.add(own);
+        // Most messages map to the same JSON both ways: one hash for both.
+        if (fromJson != null) {
+          final fromJsonJson = fromJson.toJson();
+          storedOwn.add(
+            _sameFlatJson(messageJson, fromJsonJson)
+                ? own
+                : _ownDigestOfJson(fromJsonJson),
+          );
+        }
+      } else if (fromJson != null) {
+        storedOwn.add(_ownDigestOfJson(fromJson.toJson()));
+      }
+    }
+    final links = _chain(mapped, mappedOwn);
+    if (links.isNotEmpty) {
+      links.last
+        ..finalName = customName
+        ..finalHex = _finalHex(links.last.prefix, customName);
+    }
+    final storedDigest = _finalHex(_chainPrefix(storedOwn), customName);
+    return ChatSaveSeed._(storedDigest, context, entries, mapped, links);
+  }
+
+  /// Puts [seed] in place for [chatId], whose opened copy is [chat].
+  ///
+  /// The mapping memo is set only when the chat has none: a memo there was
+  /// made by a save since the open and is newer. The digest links go on the
+  /// seed's own message objects, which nothing else holds. The stored digest
+  /// counts only while [chat] is the copy in memory ([seededDigest]).
+  static void installSeed(String chatId, Object chat, ChatSaveSeed seed) {
+    if (!_memos.containsKey(chatId)) {
+      _memos[chatId] = _ChatMemo(seed._context)..entries = seed._entries;
+      while (_memos.length > _maxMemos) {
+        _memos.remove(_memos.keys.first);
+      }
+    }
+    for (var i = 0; i < seed._linked.length; i++) {
+      _links[seed._linked[i]] = seed._links[i];
+    }
+    _seeds.remove(chatId);
+    _seeds[chatId] = _Seed(chat, seed.storedDigest, seed._context);
+    while (_seeds.length > _maxMemos) {
+      _seeds.remove(_seeds.keys.first);
+    }
+  }
+
+  /// The stored digest of [chatId] from its seed, when [chat] is the very
+  /// object the seed was built for and the mapping [context] is the same.
+  static String? seededDigest(String chatId, Object chat, Object? context) {
+    final seed = _seeds[chatId];
+    if (seed == null || !identical(seed.chat, chat)) return null;
+    if (seed.context != context) return null;
+    return seed.digest;
+  }
+
+  /// The links of [messages] as [digest] chains them, from their own
+  /// hashes [own] (one per message).
+  static List<_Link> _chain(List<ChatMessage> messages, List<List<int>> own) {
+    final out = <_Link>[];
+    List<int>? prefix;
+    ChatMessage? pred;
+    for (var i = 0; i < messages.length; i++) {
+      final link = _Link(
+        pred,
+        prefix,
+        own[i],
+        sha256.convert(<int>[...?prefix, ...own[i]]).bytes,
+      );
+      out.add(link);
+      prefix = link.prefix;
+      pred = messages[i];
+    }
+    return out;
+  }
+
+  /// The chain value after the messages whose own hashes are [own].
+  static List<int>? _chainPrefix(List<List<int>> own) {
+    List<int>? prefix;
+    for (final o in own) {
+      prefix = sha256.convert(<int>[...?prefix, ...o]).bytes;
+    }
+    return prefix;
+  }
+
+  /// Whether two [ChatMessage.toJson] maps are equal: same keys in the same
+  /// order (the JSON text follows it), equal scalar values. A nested value
+  /// counts as different; the caller then hashes both.
+  static bool _sameFlatJson(Map<String, dynamic> a, Map<String, dynamic> b) {
+    if (a.length != b.length) return false;
+    final ia = a.entries.iterator;
+    final ib = b.entries.iterator;
+    while (ia.moveNext() && ib.moveNext()) {
+      final x = ia.current;
+      final y = ib.current;
+      if (x.key != y.key) return false;
+      final v = x.value;
+      final w = y.value;
+      if (identical(v, w)) continue;
+      if (v is String && w is String && v == w) continue;
+      if (v is int && w is int && v == w) continue;
+      if (v is bool && w is bool && v == w) continue;
+      return false;
+    }
+    return true;
+  }
+
+  static String _finalHex(List<int>? prefix, String? customName) =>
+      sha256.convert(<int>[
+        ...?prefix,
+        if (customName == null) 0 else 1,
+        if (customName != null) ...utf8.encode(customName),
+      ]).toString();
+
+  static List<int> _ownDigest(ChatMessage m) => _ownDigestOfJson(m.toJson());
+
+  static List<int> _ownDigestOfJson(Map<String, dynamic> json) =>
+      sha256.convert(utf8.encode(jsonEncode(json))).bytes;
 
   /// Keys and values of [m] in iteration order: `[k0, v0, k1, v1, ...]`.
   static List<Object?> _snapshot(Map<String, dynamic> m) {
@@ -153,15 +325,28 @@ class ChatSaveDigest {
     return out;
   }
 
-  static bool _sameMap(Map<String, dynamic> m, List<Object?> snapshot) {
-    if (m.length * 2 != snapshot.length) return false;
+  static const int _differs = 0;
+  static const int _identicalValues = 1;
+  static const int _equalValues = 2;
+
+  /// [_differs], or [_identicalValues] when every key and value of [m] is
+  /// the object in [snapshot], or [_equalValues] when they are equal but at
+  /// least one is another object.
+  static int _sameMap(Map<String, dynamic> m, List<Object?> snapshot) {
+    if (m.length * 2 != snapshot.length) return _differs;
     var i = 0;
+    var allIdentical = true;
     for (final e in m.entries) {
-      if (!_sameValue(snapshot[i], e.key)) return false;
-      if (!_sameValue(snapshot[i + 1], e.value)) return false;
+      final k = snapshot[i];
+      final v = snapshot[i + 1];
+      if (!_sameValue(k, e.key)) return _differs;
+      if (!_sameValue(v, e.value)) return _differs;
+      if (allIdentical && !(identical(k, e.key) && identical(v, e.value))) {
+        allIdentical = false;
+      }
       i += 2;
     }
-    return true;
+    return allIdentical ? _identicalValues : _equalValues;
   }
 
   /// Equal immutable values. A mutable value (a list, a map) is never
@@ -173,6 +358,33 @@ class ChatSaveDigest {
     if (a is double) return b is double && a == b;
     return false;
   }
+}
+
+/// What [ChatSaveDigest.buildSeed] made: built on another isolate, handed
+/// over whole, installed with [ChatSaveDigest.installSeed].
+class ChatSaveSeed {
+  ChatSaveSeed._(
+    this.storedDigest,
+    this._context,
+    this._entries,
+    this._linked,
+    this._links,
+  );
+
+  /// The digest of the stored chat (the save path's "opened" digest).
+  final String storedDigest;
+  final Object? _context;
+  final List<_Entry> _entries;
+  final List<ChatMessage> _linked;
+  final List<_Link> _links;
+}
+
+class _Seed {
+  const _Seed(this.chat, this.digest, this.context);
+
+  final Object chat;
+  final String digest;
+  final Object? context;
 }
 
 class _ChatMemo {
