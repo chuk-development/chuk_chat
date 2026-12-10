@@ -58,6 +58,8 @@ for px in 192 512; do
   install -Dm644 "web/icons/Icon-$px.png" \
     "$HOME/.local/share/icons/hicolor/${px}x${px}/apps/chuk-chat.png"
 done
+install -Dm644 assets/app_icon/app_icon.svg \
+  "$HOME/.local/share/icons/hicolor/scalable/apps/chuk-chat.svg"
 install -Dm644 web/icons/Icon-512.png "$HOME/.local/share/icons/chuk-chat.png"
 gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 

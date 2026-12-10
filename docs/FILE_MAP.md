@@ -193,8 +193,11 @@ Complete map of all Dart files in the codebase.
 | `model_selection_events.dart` | Event bus for model selection |
 
 ## App icons
-One source, `assets/logo.svg`. `python3 scripts/generate_icons.py` writes every
-platform's icon from it (Linux and web `web/icons/`, Windows `.ico`, macOS,
-iOS, Android adaptive layers, Play Store, browser extension); `--check` lists
-stale files. The look: the logo in `#E4E6E7` on a `#18191A` plate. Do not edit
-the PNGs by hand. The tray and the Linux notifications use `web/icons/Icon-512.png`.
+One source, `assets/logo.svg`. `python3 scripts/generate_icons.py` writes the
+SVG masters in `assets/app_icon/` (desktop, macOS grid, full square) and every
+PNG from them (Linux and web `web/icons/`, `web/favicon.svg`, Windows `.ico`,
+macOS with Apple's 824/1024 grid and shadow, iOS, Play Store, extension), plus
+Android's adaptive layers as VectorDrawables (`drawable/ic_launcher_*.xml`, the
+monochrome one is the Material You themed icon). `--check` lists stale files.
+The look: the logo in `#E4E6E7` on a `#18191A` superellipse plate. Do not edit
+the generated files by hand. The tray and the Linux notifications use `web/icons/Icon-512.png`.

@@ -94,6 +94,7 @@ modules:
       # Install icons
       - install -Dm644 web/icons/Icon-192.png /app/share/icons/hicolor/192x192/apps/dev.chuk.chat.png
       - install -Dm644 web/icons/Icon-512.png /app/share/icons/hicolor/512x512/apps/dev.chuk.chat.png
+      - install -Dm644 assets/app_icon/app_icon.svg /app/share/icons/hicolor/scalable/apps/dev.chuk.chat.svg
 
     sources:
       - type: dir
