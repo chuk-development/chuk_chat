@@ -89,6 +89,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      # windows-latest no longer ships unzip; flutter-action's setup.sh needs it.
+      - name: Install unzip
+        shell: pwsh
+        run: if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip -y --no-progress }
+
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
 
