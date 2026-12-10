@@ -78,6 +78,7 @@ View and manage stored images in Supabase Storage.
 - `lib/pages/media_manager_page.dart` - Main UI
 - `lib/services/image_storage_service.dart` - `listUserImages()`, `findChatsUsingImage()`
 - `lib/widgets/encrypted_image_widget.dart` - Deletion listener
+- `lib/services/image_display_loader.dart` - Display copies (see below)
 
 **How it works:**
 1. Lists `.enc` files in `images/{user_id}/`
@@ -85,6 +86,19 @@ View and manage stored images in Supabase Storage.
 3. On delete: queries `encrypted_chats.image_paths` for references
 4. Shows warning with chat names if used
 5. After deletion: widgets show "Image deleted" placeholder
+
+**Display copies (CHAT-236):** every tile (chat, media grid,
+`EncryptedImageWidget`) loads through `ImageDisplayLoader`
+(`lib/services/image_display_loader.dart`) with the size it draws at in
+device pixels. It gets a copy whose short side is the next bucket of
+`ImageDiskCache.displaySides` at or above that need, never the full picture
+for a small tile. Lookup order: memory LRU (same `Uint8List` object, so
+Flutter's ImageCache hits and the picture is in the first frame), disk
+(`<hash>.s<side>`, `<hash>.dim`), the bucket's encrypted copy
+`<id>.thm` (short side 640, compact binary envelope, written at upload and
+once for older pictures), the full picture. Images are opened with the
+table-based AES-GCM in `lib/utils/aes_gcm_fast.dart` (one isolate hop).
+Benchmark: `flutter test test/bench/encrypted_image_bench.dart`.
 
 
 ## Voice Transcription

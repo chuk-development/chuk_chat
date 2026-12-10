@@ -12,6 +12,7 @@ import 'package:chuk_chat/platform_config.dart';
 import 'package:chuk_chat/services/chat_payload_codec.dart';
 import 'package:chuk_chat/services/payload_compression.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
+import 'package:chuk_chat/utils/aes_gcm_fast.dart';
 
 /// Envelope version of a plain ciphertext: the cleartext is UTF-8 text or
 /// raw bytes. Titles, prompts, images and every other value use it.
@@ -278,6 +279,95 @@ Future<Uint8List> _decryptBytesInBackground(_DecryptionParams params) async {
   final cleartextBytes = await cipher.decrypt(secretBox, secretKey: secretKey);
 
   return Uint8List.fromList(cleartextBytes);
+}
+
+/// Parameters for [_openEnvelopeBytesInBackground].
+class _RawDecryptionParams {
+  const _RawDecryptionParams(this.raw, this.keyBytes, this.payloadVersion);
+  final Uint8List raw;
+  final List<int> keyBytes;
+  final String payloadVersion;
+}
+
+/// First bytes of the compact binary envelope (CHAT-236):
+/// `CCE1 | key version u32 BE | nonce (12) | ciphertext | mac (16)`.
+/// AES-256-GCM like the JSON envelope, without base64 (a quarter fewer
+/// bytes). Used for the small display copies of pictures in the bucket;
+/// everything else keeps the JSON envelope.
+const List<int> kCompactEnvelopeMagic = <int>[0x43, 0x43, 0x45, 0x31];
+
+bool _isCompactEnvelope(Uint8List raw) =>
+    raw.length >= 4 + 4 + 12 + 16 &&
+    raw[0] == kCompactEnvelopeMagic[0] &&
+    raw[1] == kCompactEnvelopeMagic[1] &&
+    raw[2] == kCompactEnvelopeMagic[2] &&
+    raw[3] == kCompactEnvelopeMagic[3];
+
+/// Opens stored bytes in one isolate hop: a compact envelope, or the UTF-8
+/// bytes of an [EncryptionService.encryptBytes] envelope read without a
+/// UTF-8 string or a JSON tree. Table-based AES-GCM (aes_gcm_fast.dart) on
+/// native platforms, `cryptography` on the web. CHAT-236.
+Future<Uint8List> _openStoredBytesInBackground(
+  _RawDecryptionParams params,
+) async {
+  final Uint8List raw = params.raw;
+  if (!AesGcmFast.isSupported) {
+    if (_isCompactEnvelope(raw)) {
+      final SecretBox box = SecretBox(
+        Uint8List.sublistView(raw, 20, raw.length - 16),
+        nonce: Uint8List.sublistView(raw, 8, 20),
+        mac: Mac(Uint8List.sublistView(raw, raw.length - 16)),
+      );
+      final List<int> clear = await AesGcm.with256bits().decrypt(
+        box,
+        secretKey: SecretKey(params.keyBytes),
+      );
+      return Uint8List.fromList(clear);
+    }
+    return _decryptBytesInBackground(
+      _DecryptionParams(
+        encrypted: utf8.decode(raw),
+        keyBytes: params.keyBytes,
+        payloadVersion: params.payloadVersion,
+      ),
+    );
+  }
+  try {
+    if (_isCompactEnvelope(raw)) {
+      return AesGcmFast.decrypt(
+        key: params.keyBytes,
+        nonce: Uint8List.sublistView(raw, 8, 20),
+        cipherText: Uint8List.sublistView(raw, 20, raw.length - 16),
+        mac: Uint8List.sublistView(raw, raw.length - 16),
+      );
+    }
+    return AesGcmFast.openEnvelope(
+      raw,
+      params.keyBytes,
+      version: params.payloadVersion,
+    );
+  } on AesGcmAuthError {
+    // The error `cryptography` throws, so callers see no difference.
+    throw SecretBoxAuthenticationError();
+  }
+}
+
+/// Seals [params] into the compact envelope.
+Future<Uint8List> _encryptCompactInBackground(_EncryptionParams params) async {
+  final Random rng = Random.secure();
+  final List<int> nonce = List<int>.generate(12, (_) => rng.nextInt(256));
+  final SecretBox box = await AesGcm.with256bits().encrypt(
+    params.bytes,
+    secretKey: SecretKey(params.keyBytes),
+    nonce: nonce,
+  );
+  final Uint8List out = Uint8List(4 + 4 + 12 + box.cipherText.length + 16);
+  out.setRange(0, 4, kCompactEnvelopeMagic);
+  ByteData.sublistView(out).setUint32(4, params.keyVersion);
+  out.setRange(8, 20, box.nonce);
+  out.setRange(20, 20 + box.cipherText.length, box.cipherText);
+  out.setRange(out.length - 16, out.length, box.mac.bytes);
+  return out;
 }
 
 /// Top-level function for background string decryption (for chat text)
@@ -946,6 +1036,55 @@ class EncryptionService {
     return await compute(_decryptBytesInBackground, params);
   }
 
+  /// Decrypts stored bytes as they come from the storage bucket or a file:
+  /// the UTF-8 bytes of an [encryptBytes] envelope, or a compact envelope
+  /// of [encryptBytesCompact].
+  ///
+  /// One isolate hop (no UTF-8 decode step of its own) and the table-based
+  /// AES-GCM of aes_gcm_fast.dart instead of the bit-by-bit GHASH of
+  /// `cryptography`: a 1.7 MB photo opens about 4x faster. For the JSON
+  /// envelope the result and the errors are those of [decryptBytes].
+  static Future<Uint8List> decryptStoredBytes(Uint8List raw) async {
+    final secretKey = await _ensureKey();
+    final keyBytes = await secretKey.extractBytes();
+    return decryptStoredBytesWithKey(raw, keyBytes);
+  }
+
+  /// [decryptStoredBytes] with explicit key bytes. Public for tests and
+  /// the image benchmark, which have no signed-in user.
+  @visibleForTesting
+  static Future<Uint8List> decryptStoredBytesWithKey(
+    Uint8List raw,
+    List<int> keyBytes,
+  ) => compute(
+    _openStoredBytesInBackground,
+    _RawDecryptionParams(raw, keyBytes, _payloadVersion),
+  );
+
+  /// Encrypts [bytes] into the compact binary envelope (see
+  /// [kCompactEnvelopeMagic]). Read back with [decryptStoredBytes].
+  static Future<Uint8List> encryptBytesCompact(Uint8List bytes) async {
+    final secretKey = await _ensureKey();
+    final keyBytes = await secretKey.extractBytes();
+    return encryptBytesCompactWithKey(bytes, keyBytes, _currentKeyVersion);
+  }
+
+  /// [encryptBytesCompact] with explicit key bytes, for tests.
+  @visibleForTesting
+  static Future<Uint8List> encryptBytesCompactWithKey(
+    Uint8List bytes,
+    List<int> keyBytes,
+    int keyVersion,
+  ) => compute(
+    _encryptCompactInBackground,
+    _EncryptionParams(
+      bytes: bytes,
+      keyBytes: keyBytes,
+      payloadVersion: _payloadVersion,
+      keyVersion: keyVersion,
+    ),
+  );
+
   /// Decrypt string in background isolate (for chat payloads)
   /// Use this for chat text to avoid blocking the UI thread
   static Future<String> decryptInBackground(String encrypted) async {
@@ -1019,7 +1158,6 @@ class EncryptionService {
       return List.filled(encryptedList.length, null);
     }
   }
-
 
   /// Derive a key from a password and a base64-encoded salt.
   /// Public for use by KeyVersionService during recovery.

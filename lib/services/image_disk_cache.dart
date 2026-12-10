@@ -9,8 +9,10 @@
 // for the same reason - the key lives on the same device, so local encryption
 // would be theater (see CLAUDE.md, "Local Cache Architecture").
 //
-// Layout: `<support>/image_cache/<hash>.img` (full picture) and
-// `<hash>.thumb` (longest side [thumbMaxSide]). The hash is the SHA-256 of the
+// Layout: `<support>/image_cache/<hash>.img` (full picture),
+// `<hash>.thumb` (longest side [thumbMaxSide], the old media-manager tile),
+// `<hash>.s<side>` (display copies by short side, [displaySides]) and
+// `<hash>.dim` (the full picture's pixel size). The hash is the SHA-256 of the
 // bucket path, so names leak nothing about the path. Web has no file system:
 // every call is a no-op there.
 import 'dart:async';
@@ -103,6 +105,17 @@ class ImageDiskCache {
     }
   }
 
+  /// Whether the decrypted picture for [storagePath] is on disk, without
+  /// reading it.
+  static Future<bool> hasFull(String storagePath) async {
+    try {
+      final file = await _file(storagePath, 'img');
+      return file != null && await file.exists();
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// The decrypted picture for [storagePath], or null when not on disk.
   static Future<Uint8List?> read(String storagePath) =>
       _read(storagePath, 'img');
@@ -118,6 +131,55 @@ class ImageDiskCache {
   /// Stores a thumbnail for [storagePath].
   static Future<void> writeThumb(String storagePath, Uint8List bytes) =>
       _write(storagePath, 'thumb', bytes);
+
+  /// Short sides of the display copies kept on disk (CHAT-236). A widget
+  /// asks for the short side it needs at its size times the device pixel
+  /// ratio and gets the first bucket at or above it, so the copy is never
+  /// smaller than the screen pixels it fills.
+  static const List<int> displaySides = <int>[
+    160,
+    240,
+    320,
+    400,
+    480,
+    560,
+    640,
+    800,
+    960,
+    1120,
+    1280,
+    1600,
+    1920,
+  ];
+
+  /// The display copy of [storagePath] whose short side is [side] (one of
+  /// [displaySides]), or null.
+  static Future<Uint8List?> readSized(String storagePath, int side) =>
+      _read(storagePath, 's$side');
+
+  /// Stores a display copy with short side [side].
+  static Future<void> writeSized(String storagePath, int side, Uint8List b) =>
+      _write(storagePath, 's$side', b);
+
+  /// The pixel size of the full picture, as [writeDims] stored it, or null.
+  /// Eight bytes: lets a widget pick its display copy before any decode.
+  static Future<({int width, int height})?> readDims(String storagePath) async {
+    final Uint8List? bytes = await _read(storagePath, 'dim');
+    if (bytes == null || bytes.length != 8) return null;
+    final ByteData data = ByteData.sublistView(bytes);
+    final int width = data.getUint32(0);
+    final int height = data.getUint32(4);
+    if (width <= 0 || height <= 0) return null;
+    return (width: width, height: height);
+  }
+
+  /// Stores the pixel size of the full picture.
+  static Future<void> writeDims(String storagePath, int width, int height) {
+    final ByteData data = ByteData(8)
+      ..setUint32(0, width)
+      ..setUint32(4, height);
+    return _write(storagePath, 'dim', data.buffer.asUint8List());
+  }
 
   /// What is known about where [storagePath] came from (see
   /// MediaProvenanceService), or null when it was not worked out yet.
@@ -155,7 +217,14 @@ class ImageDiskCache {
 
   /// Removes the picture and its thumbnail, e.g. after the image was deleted.
   static Future<void> remove(String storagePath) async {
-    for (final ext in const ['img', 'thumb', 'pdf', 'meta']) {
+    for (final ext in <String>[
+      'img',
+      'thumb',
+      'pdf',
+      'meta',
+      'dim',
+      for (final int side in displaySides) 's$side',
+    ]) {
       try {
         final file = await _file(storagePath, ext);
         if (file != null && await file.exists()) await file.delete();

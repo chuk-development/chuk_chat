@@ -50,6 +50,7 @@ import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/services/diagnostics_log_service.dart';
 import 'package:chuk_chat/services/file_save_service.dart';
 import 'package:chuk_chat/services/image_storage_service.dart';
+import 'package:chuk_chat/services/image_display_loader.dart';
 import 'package:chuk_chat/utils/ask_user_args.dart';
 import 'package:chuk_chat/utils/lenient_json.dart';
 import 'package:chuk_chat/widgets/chart_widget.dart';

@@ -19,6 +19,7 @@ import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/encryption_service.dart';
 import 'package:chuk_chat/services/image_compression_service.dart';
 import 'package:chuk_chat/services/image_disk_cache.dart';
+import 'package:chuk_chat/services/image_display_loader.dart';
 import 'package:chuk_chat/services/offline_blob_handle.dart';
 import 'package:chuk_chat/utils/lru_byte_cache.dart';
 import 'package:chuk_chat/utils/io_helper.dart' show Directory, File;
@@ -52,9 +53,6 @@ class ChatUsingImage {
 
   const ChatUsingImage({required this.chatId, required this.chatName});
 }
-
-/// Top-level function for UTF-8 decoding in background isolate
-String _utf8DecodeInBackground(Uint8List bytes) => utf8.decode(bytes);
 
 /// Service for storing and retrieving encrypted images in Supabase Storage
 class ImageStorageService {
@@ -96,6 +94,7 @@ class ImageStorageService {
   /// Clear all cached images
   static void clearCache() {
     _imageCache.clear();
+    ImageDisplayLoader.clear();
   }
 
   /// Get cached image if available
@@ -181,6 +180,10 @@ class ImageStorageService {
       // cause of the multi-second lag between "image generated" and display.
       _imageCache.put(path, bytes);
       unawaited(ImageDiskCache.write(path, bytes));
+      // The small encrypted copy other devices load first (CHAT-236).
+      if (suffix == '.enc') {
+        unawaited(ImageDisplayLoader.publishRemoteCopy(path, bytes));
+      }
 
       // Return the storage path (not the public URL, since files are encrypted)
       return path;
@@ -261,33 +264,27 @@ class ImageStorageService {
       }
     }
 
-    // Ensure user is authenticated
-    final user = SupabaseService.auth.currentUser;
-    if (user == null) {
-      throw Exception('User must be authenticated to download images');
-    }
+    if (downloadOverride == null || decryptOverride == null) {
+      // Ensure user is authenticated
+      final user = SupabaseService.auth.currentUser;
+      if (user == null) {
+        throw Exception('User must be authenticated to download images');
+      }
 
-    // Ensure encryption key is available
-    if (!EncryptionService.hasKey) {
-      throw Exception('Encryption key not available');
+      // Ensure encryption key is available
+      if (!EncryptionService.hasKey) {
+        throw Exception('Encryption key not available');
+      }
     }
 
     try {
       // Download encrypted file
-      final encryptedBytes = await SupabaseService.client.storage
-          .from(bucketName)
-          .download(storagePath);
+      final encryptedBytes = await _downloadRaw(storagePath);
 
-      // UTF-8 decode in background isolate to avoid blocking UI on large images
-      final encryptedJson = await compute(
-        _utf8DecodeInBackground,
-        encryptedBytes,
-      );
-
-      // Decrypt the image (already runs in isolate via EncryptionService)
-      final decryptedBytes = await EncryptionService.decryptBytes(
-        encryptedJson,
-      );
+      // One isolate hop: envelope parse and table-based AES-GCM straight
+      // from the downloaded bytes (CHAT-236; was a UTF-8 hop plus a
+      // bit-by-bit GHASH, ~4x slower).
+      final decryptedBytes = await _decryptRaw(encryptedBytes);
 
       // Cache the result (LRU evicts oldest if over 50 MB)
       _imageCache.put(storagePath, decryptedBytes);
@@ -301,6 +298,83 @@ class ImageStorageService {
     }
   }
 
+  /// The encrypted bytes of [storagePath] in the bucket.
+  static Future<Uint8List> _downloadRaw(String storagePath) {
+    final override = downloadOverride;
+    if (override != null) return override(storagePath);
+    return SupabaseService.client.storage
+        .from(bucketName)
+        .download(storagePath);
+  }
+
+  static Future<Uint8List> _decryptRaw(Uint8List encryptedBytes) {
+    final override = decryptOverride;
+    if (override != null) return override(encryptedBytes);
+    return EncryptionService.decryptStoredBytes(encryptedBytes);
+  }
+
+  /// Name ending of the small display copy kept encrypted next to a picture
+  /// (CHAT-236): `<id>.enc` has its copy at `<id>.thm`. Not `.enc`, so the
+  /// media library of any app version never lists it as a picture.
+  static const String displayCopySuffix = '.thm';
+
+  /// The bucket path of the display copy of the picture at [path], or null
+  /// for paths that have none (local blobs, offline images, files).
+  static String? displayCopyPathOf(String path) {
+    if (_isLocalBlob(path) || isOfflinePath(path)) return null;
+    if (!path.endsWith('.enc') || path.endsWith(fileSuffix)) return null;
+    return '${path.substring(0, path.length - 4)}$displayCopySuffix';
+  }
+
+  /// The decrypted display copy of the picture at [path], or null when the
+  /// bucket has none (pictures uploaded before CHAT-236) or it cannot be
+  /// read. Never throws.
+  static Future<Uint8List?> downloadDisplayCopy(String path) async {
+    final String? copyPath = displayCopyPathOf(path);
+    if (copyPath == null) return null;
+    try {
+      if (downloadOverride == null &&
+          (_currentUserId() == null || !EncryptionService.hasKey)) {
+        return null;
+      }
+      return await _decryptRaw(await _downloadRaw(copyPath));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Encrypts [plaintext] and stores it as the display copy of [path]. A
+  /// copy that is there already (another device was first) is fine.
+  static Future<void> uploadDisplayCopy(
+    String path,
+    Uint8List plaintext,
+  ) async {
+    final String? copyPath = displayCopyPathOf(path);
+    if (copyPath == null) return;
+    if (uploadOverride == null &&
+        (_currentUserId() == null || !EncryptionService.hasKey)) {
+      return;
+    }
+    // The compact envelope: no base64, a quarter fewer bytes to download.
+    final Uint8List sealed = await EncryptionService.encryptBytesCompact(
+      plaintext,
+    );
+    try {
+      await _uploadRaw(copyPath, sealed);
+    } catch (e) {
+      if (!_isAlreadyExists(e)) rethrow;
+    }
+  }
+
+  /// Test seam: the bucket download (raw encrypted bytes). With this and
+  /// [decryptOverride] set, no signed-in user is needed.
+  @visibleForTesting
+  static Future<Uint8List> Function(String path)? downloadOverride;
+
+  /// Test seam: opening the downloaded envelope.
+  @visibleForTesting
+  static Future<Uint8List> Function(Uint8List encryptedBytes)? decryptOverride;
+
   /// Deletes an encrypted image from Supabase Storage
   /// Also clears cache and notifies listeners
   static Future<void> deleteEncryptedImage(String storagePath) async {
@@ -313,10 +387,12 @@ class ImageStorageService {
     try {
       await SupabaseService.client.storage.from(bucketName).remove([
         storagePath,
+        ?displayCopyPathOf(storagePath),
       ]);
 
       // Clear from cache
       _imageCache.remove(storagePath);
+      ImageDisplayLoader.forget(storagePath);
       unawaited(ImageDiskCache.remove(storagePath));
 
       // Notify listeners that this image was deleted
@@ -501,6 +577,8 @@ class ImageStorageService {
 
   static Future<void> _deleteLocalBlob(String storagePath) async {
     _imageCache.remove(storagePath);
+    ImageDisplayLoader.forget(storagePath);
+    unawaited(ImageDiskCache.remove(storagePath));
     final file = await _fileFor(storagePath);
     if (file != null && await file.exists()) {
       await file.delete();
@@ -750,8 +828,7 @@ class ImageStorageService {
         throw Exception('Encryption key not available');
       }
       final raw = await file.readBytes();
-      final encryptedJson = await compute(_utf8DecodeInBackground, raw);
-      final bytes = await EncryptionService.decryptBytes(encryptedJson);
+      final bytes = await _decryptRaw(raw);
       _imageCache.put(path, bytes);
       return bytes;
     }
@@ -840,6 +917,8 @@ class ImageStorageService {
   /// Never touches the bucket object a promotion made.
   static Future<void> deleteOfflineImage(String path) async {
     _imageCache.remove(path);
+    ImageDisplayLoader.forget(path);
+    unawaited(ImageDiskCache.remove(path));
     for (final file in [
       await _offlineFileFor(path),
       await _offlineMarkerFor(path),
@@ -909,6 +988,7 @@ class ImageStorageService {
   /// decrypted image cache.
   static Future<void> wipeOfflineImages(String userId) async {
     _imageCache.clear();
+    ImageDisplayLoader.clear();
     _promotions.clear();
     if (!_offlineSegment.hasMatch(userId)) return;
     if (_offlineWeb) {

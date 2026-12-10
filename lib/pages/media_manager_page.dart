@@ -15,6 +15,7 @@ import 'package:chuk_chat/models/artifact.dart';
 import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/services/file_save_service.dart';
 import 'package:chuk_chat/services/image_disk_cache.dart';
+import 'package:chuk_chat/services/image_display_loader.dart';
 import 'package:chuk_chat/services/image_storage_service.dart';
 import 'package:chuk_chat/services/media_provenance_service.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
@@ -158,9 +159,13 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
   ValueNotifier<_ThumbState> _thumb(String path) {
     final existing = _thumbs[path];
     if (existing != null) return existing;
-    final notifier = ValueNotifier<_ThumbState>(const _ThumbState.loading());
+    // In memory already (the page opened again): ready in the first frame.
+    final Uint8List? ready = ImageDisplayLoader.peek(path, _tileSize);
+    final notifier = ValueNotifier<_ThumbState>(
+      ready != null ? _ThumbState.ready(ready) : const _ThumbState.loading(),
+    );
     _thumbs[path] = notifier;
-    unawaited(_downloadThumbnail(path, notifier));
+    if (ready == null) unawaited(_downloadThumbnail(path, notifier));
     return notifier;
   }
 
@@ -176,7 +181,14 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
             if (!mounted || _thumbs[path] != notifier) {
               throw StateError('thumbnail cancelled');
             }
-            return _loadTileBytes(path);
+            return _loadTileBytes(
+              path,
+              onPreview: (Uint8List preview) {
+                if (_thumbs[path] != notifier) return;
+                if (!notifier.value.isLoading) return;
+                notifier.value = _ThumbState.ready(preview);
+              },
+            );
           })
           // Outside the gate on purpose: a slow download keeps its slot
           // until it really ends, so repeated timeouts cannot push the
@@ -192,6 +204,9 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
       return;
     } catch (error) {
       if (_thumbs[path] != notifier) return;
+      // A preview (the old thumbnail, the bucket's small copy) is on screen:
+      // keep it rather than turning a visible picture into an error.
+      if (notifier.value.bytes != null) return;
       // Say what went wrong. An image that silently turns into a broken-image
       // glyph looks like data loss; "the key is not available" or "not found"
       // tells the reader whether to worry and whether retrying can help.
@@ -199,36 +214,43 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
     }
   }
 
-  /// The tile's state for [path]: the small thumbnail kept on disk when there
-  /// is one (no network, no decrypt, no full-size decode), otherwise the full
-  /// picture, shrunk once and the thumbnail stored for every later open.
-  static Future<_ThumbState> _loadTileBytes(String path) async {
-    final Uint8List? cached = await ImageDiskCache.readThumb(path);
-    if (cached != null) return _ThumbState.ready(cached);
+  /// The size a tile draws at, in device pixels: the larger of the two cell
+  /// sizes (see [_buildPicture]), square, BoxFit.cover.
+  static const ImageDisplaySize _tileSize = ImageDisplaySize.cover(420, 420);
 
-    final Uint8List full = await ImageStorageService.downloadAndDecryptImage(
+  /// The tile's state for [path]: a display copy for the tile size (memory,
+  /// disk, the bucket's small copy, or made once from the full picture; see
+  /// ImageDisplayLoader, CHAT-236). The old small thumbnail of an earlier
+  /// version is shown through [onPreview] until the sharp copy is there.
+  static Future<_ThumbState> _loadTileBytes(
+    String path, {
+    ValueChanged<Uint8List>? onPreview,
+  }) async {
+    if (onPreview != null && ImageDisplayLoader.dimsOf(path) == null) {
+      unawaited(
+        ImageDiskCache.readThumb(path).then((Uint8List? old) {
+          if (old != null) onPreview(old);
+        }),
+      );
+    }
+    final Uint8List bytes = await ImageDisplayLoader.load(
       path,
+      _tileSize,
+      onPreview: onPreview,
     );
-    // Flutter's decoder handles PNG/JPEG/GIF/WebP/BMP and nothing else. A
-    // HEIC or AVIF file downloads and decrypts perfectly and then renders
-    // as a broken glyph, which reads as data loss. Name the format instead.
-    final String? unsupported = _unsupportedImageLabel(full);
+    if (ImageDisplayLoader.isDisplayCopy(bytes)) {
+      return _ThumbState.ready(bytes);
+    }
+    // The full picture: no copy could be made. Flutter's decoder handles
+    // PNG/JPEG/GIF/WebP/BMP and nothing else. A HEIC or AVIF file downloads
+    // and decrypts perfectly and then renders as a broken glyph, which reads
+    // as data loss. Name the format instead.
+    final String? unsupported = _unsupportedImageLabel(bytes);
     if (unsupported == _pdfLabel) {
       await ImageDiskCache.markPdf(path);
     }
     if (unsupported != null) return _ThumbState.failed(unsupported);
-
-    Uint8List? thumb;
-    try {
-      thumb = await ImageDiskCache.makeThumbnail(full);
-    } catch (_) {
-      thumb = null;
-    }
-    // The `image` package cannot read every file Flutter can (some WebP
-    // variants); then the tile shows the full picture and nothing is stored.
-    if (thumb == null) return _ThumbState.ready(full);
-    unawaited(ImageDiskCache.writeThumb(path, thumb));
-    return _ThumbState.ready(thumb);
+    return _ThumbState.ready(bytes);
   }
 
   static const String _pdfLabel = 'PDF - not a picture';
@@ -1375,8 +1397,12 @@ class _ImageTileState extends State<_ImageTile> {
       bytes,
       fit: BoxFit.cover,
       // Decode to the cell, not to the file: a 4K generation decoded at full
-      // size for a 200 px tile is what made a grid of them stutter.
-      cacheWidth: widget.compact ? 280 : 420,
+      // size for a 200 px tile is what made a grid of them stutter. A
+      // display copy is at the cell size already (short side >= 420 px,
+      // so BoxFit.cover never stretches it).
+      cacheWidth: ImageDisplayLoader.isDisplayCopy(bytes)
+          ? null
+          : (widget.compact ? 280 : 420),
       filterQuality: FilterQuality.medium,
       errorBuilder: (context, error, stackTrace) => _ThumbError(
         label: 'Broken file',

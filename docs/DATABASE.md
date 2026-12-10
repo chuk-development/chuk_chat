@@ -209,6 +209,10 @@ SELECT: User can read from their own folder
 UPDATE: User can update in their own folder
 DELETE: User can delete from their own folder
 ```
+Objects: `<user_id>/<uuid>.enc` (picture, JSON envelope),
+`<uuid>.file.enc` (other files), `<uuid>.thm` (small display copy of the
+picture, compact binary envelope, CHAT-236; deleted with the picture). Only
+`.enc` that is not `.file.enc` is listed as a picture.
 
 ### project-files bucket
 ```sql

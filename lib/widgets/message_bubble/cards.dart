@@ -136,13 +136,35 @@ class _CachedImageThumbnailState extends State<_CachedImageThumbnail>
   @override
   bool get wantKeepAlive => true;
 
+  /// Device pixel ratio the bytes were picked for (CHAT-236).
+  double _dpr = 2;
+  bool _started = false;
+
+  /// The size this tile draws at, in device pixels, for
+  /// [ImageDisplayLoader].
+  ImageDisplaySize get _displaySize => widget.naturalAspect
+      ? ImageDisplaySize.natural(
+          maxWidth: widget.width * _dpr,
+          maxHeight: (widget.maxNaturalHeight ?? widget.width * 4) * _dpr,
+          minAspect: kSingleImageMinAspect,
+          maxAspect: kSingleImageMaxAspect,
+        )
+      : (widget.fit == BoxFit.contain
+            ? ImageDisplaySize.contain(
+                widget.width * _dpr,
+                widget.height * _dpr,
+              )
+            : ImageDisplaySize.cover(
+                widget.width * _dpr,
+                widget.height * _dpr,
+              ));
+
   @override
   void initState() {
     super.initState();
     if (widget.naturalAspect) {
       _aspectRatio = _thumbnailAspects[widget.imageDataUrl];
     }
-    _loadImage();
     // Live-swap to the "Image deleted" state the moment this exact storage
     // object is removed anywhere (chat right-click, Media Manager) — no reload
     // needed. Data: URIs have no storage object, so skip the subscription.
@@ -157,6 +179,32 @@ class _CachedImageThumbnailState extends State<_CachedImageThumbnail>
         }
       });
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
+    // Already in memory (a row scrolled back, the chat opened again): the
+    // picture is in the first frame, no spinner (CHAT-236).
+    if (!widget.imageDataUrl.startsWith('data:image/')) {
+      final Uint8List? ready = ImageDisplayLoader.peek(
+        widget.imageDataUrl,
+        _displaySize,
+      );
+      if (ready != null) {
+        _cachedBytes = ready;
+        _isLoading = false;
+        if (widget.naturalAspect && _aspectRatio == null) {
+          final dims = ImageDisplayLoader.dimsOf(widget.imageDataUrl);
+          if (dims != null) _aspectRatio = dims.width / dims.height;
+        }
+        if (!widget.naturalAspect || _aspectRatio != null) return;
+      }
+    }
+    _loadImage();
   }
 
   @override
@@ -184,9 +232,18 @@ class _CachedImageThumbnailState extends State<_CachedImageThumbnail>
           }
         }
       } else {
-        // Storage path - download and decrypt
-        _cachedBytes = await ImageStorageService.downloadAndDecryptImage(
+        // Storage path: the copy for the drawn size (CHAT-236). A smaller
+        // copy may come first while the full picture downloads.
+        _cachedBytes = await ImageDisplayLoader.load(
           widget.imageDataUrl,
+          _displaySize,
+          onPreview: (Uint8List preview) {
+            if (!mounted || !_isLoading) return;
+            setState(() {
+              _cachedBytes = preview;
+              _isLoading = false;
+            });
+          },
         );
       }
     } catch (e) {
@@ -363,10 +420,12 @@ class _CachedImageThumbnailState extends State<_CachedImageThumbnail>
               width: renderWidth,
               height: renderHeight,
               fit: widget.fit,
-              // Only constrain cacheWidth to preserve aspect ratio during
-              // decode. Setting both cacheWidth AND cacheHeight distorts the
-              // image before BoxFit.cover can crop it properly.
-              cacheWidth: (widget.width * 2).toInt(),
+              // A display copy is already near the drawn size. A full
+              // picture decodes to the tile's device pixels; only the width
+              // is constrained, so the aspect ratio stays for BoxFit.cover.
+              cacheWidth: ImageDisplayLoader.isDisplayCopy(_cachedBytes!)
+                  ? null
+                  : (widget.width * _dpr).round(),
               gaplessPlayback: true,
               errorBuilder: (context, error, stackTrace) {
                 return Container(
