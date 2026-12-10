@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:chuk_chat/models/stored_chat.dart';
 import 'package:chuk_chat/services/chat_dirty_store.dart';
 import 'package:chuk_chat/services/chat_runtime_registry.dart';
+import 'package:chuk_chat/services/chat_save_digest.dart';
 import 'package:chuk_chat/services/chat_titles_prefs_cleanup.dart';
 import 'package:chuk_chat/services/mcp/mcp_store.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
@@ -174,6 +175,7 @@ class ChatStorageState {
     recentlyDeletedChats.add(chatId);
     lastWrite.remove(chatId);
     localDigest.remove(chatId);
+    ChatSaveDigest.forget(chatId);
     _deletedChatTimers[chatId]?.cancel();
     _deletedChatTimers[chatId] = Timer(_deletedChatTtl, () {
       recentlyDeletedChats.remove(chatId);
@@ -294,6 +296,7 @@ class ChatStorageState {
     latestUpdate.clear();
     lastWrite.clear();
     localDigest.clear();
+    ChatSaveDigest.clear();
     ChatDirtyStore.reset();
     for (final timer in _deletedChatTimers.values) {
       timer.cancel();

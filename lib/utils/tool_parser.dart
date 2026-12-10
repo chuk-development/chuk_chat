@@ -115,6 +115,12 @@ final RegExp _invokeParameterPattern = RegExp(
 // Opener of any of the above, plus provider-specific plain-text markers:
 // Mistral `[TOOL_CALLS]`, Llama `<|python_tag|>`, DeepSeek's full-width
 // `<｜tool▁calls▁begin｜>` (U+FF5C pipes, U+2581 separators).
+/// The one opener in [_foreignToolProtocolStartPattern] without a `<`.
+final RegExp _mistralToolCallsMarker = RegExp(
+  r'\[TOOL_CALLS\]',
+  caseSensitive: false,
+);
+
 final RegExp _foreignToolProtocolStartPattern = RegExp(
   '<\\s*$_notCanonicalToolCallTag$_foreignToolTagNamespace'
   '$_foreignToolTagNames\\b'
@@ -499,6 +505,13 @@ String stripToolCallBlocksForDisplay(
   String content, {
   bool stripIncomplete = true,
 }) {
+  // Every protocol stripped below starts with `<`, except Mistral's
+  // `[TOOL_CALLS]` marker. Text with neither (most prose) only gets the final
+  // trim. The regex passes cost about 1 ms per 5 KB, and a chat save runs
+  // this on the answer that changed (CHAT-226).
+  if (!content.contains('<') && !content.contains(_mistralToolCallsMarker)) {
+    return content.trim();
+  }
   var cleaned = content
       .replaceAll(_xmlToolCallBlockPattern, '')
       .replaceAll(_previousToolResultsBlockPattern, '');

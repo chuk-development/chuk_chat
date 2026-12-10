@@ -171,7 +171,7 @@ runs; the value is the median of the three. Times in ms on the AVD, tap-to-frame
 
 | Rank | Hop | worst frame | runs | settled | before | Why |
 |---:|---|---:|---|---:|---:|---|
-| 1 | long chat: Retry on the last answer | 308 | 305, 308, 311 | 1574 | 13 | Before, Retry died offline and did nothing, so 13 ms is no base. Now the whole send runs. Not repeated by a direct `resendMessageAt` (17 ms build): cause open. `saveLocal` hashes all messages on the UI isolate |
+| 1 | long chat: Retry on the last answer | 308 | 305, 308, 311 | 1574 | 13 | Before, Retry died offline and did nothing, so 13 ms is no base. Now the whole send runs. Not repeated by a direct `resendMessageAt` (17 ms build): cause open. `saveLocal` hashed all messages on the UI isolate; since CHAT-226 its change check reuses unchanged messages (`lib/services/chat_save_digest.dart`, bench `test/bench/save_digest_bench.dart`) |
 | 2 | assistant settings: switches | 242 | 172, 242, 429 | 695 | 253 | Each switch asks Android for a permission or role. Lag on return from a system screen |
 | 3 | attach menu: Files | 188 | 162, 188, 231 | 325 | 256 | The system file picker opens over the app |
 | 4 | assistant settings: Standort | 143 | 142, 143, 331 | 662 | 189 | As rank 2 |

@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:chuk_chat/models/chat_message.dart';
 import 'package:chuk_chat/models/stored_chat.dart';
 import 'package:chuk_chat/services/chat_dirty_store.dart';
+import 'package:chuk_chat/services/chat_save_digest.dart';
 import 'package:chuk_chat/services/chat_storage_mutations.dart';
 import 'package:chuk_chat/services/chat_storage_state.dart';
 import 'package:chuk_chat/services/chat_storage_sync.dart';
@@ -17,7 +18,6 @@ import 'package:chuk_chat/services/storage/agents_chat_store.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/utils/tool_parser.dart';
-import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
@@ -872,113 +872,117 @@ class ChatStorageCrud {
     return paths;
   }
 
+  /// The messages a save of [messagesMaps] stores. With [chatId], a map
+  /// unchanged since that chat's last save gives the message of that save
+  /// again instead of being mapped once more ([ChatSaveDigest.mapMessages]).
   static List<ChatMessage> _mapToChatMessages(
-    List<Map<String, dynamic>> messagesMaps,
-  ) {
-    return messagesMaps.where((m) => m['text']?.toString() != 'Thinking...').map((
-      m,
-    ) {
-      // UI uses 'sender' with 'user'/'ai', convert to 'role' with 'user'/'assistant'
-      String role;
-      final sender = m['sender'] as String?;
-      final rawRole = m['role'] as String?;
+    List<Map<String, dynamic>> messagesMaps, {
+    String? chatId,
+  }) => ChatSaveDigest.mapMessages(
+    chatId: chatId,
+    maps: messagesMaps,
+    keep: (m) => m['text']?.toString() != 'Thinking...',
+    mapOne: _mapToChatMessage,
+    // A user message's stored context comes from the ledger as well.
+    external: (m) =>
+        _roleOf(m) == 'user' ? PromptContextLedger.contextOf(m) : null,
+    context: ChatOrigin.agentsEnabled,
+  );
 
-      if (sender != null) {
-        // Convert sender format to role format
-        role = sender == 'ai' ? 'assistant' : sender;
-      } else if (rawRole != null) {
-        role = rawRole;
-      } else {
-        role = 'user';
+  /// UI uses 'sender' with 'user'/'ai'; stored messages use 'role'.
+  static String _roleOf(Map<String, dynamic> m) {
+    final sender = m['sender'] as String?;
+    if (sender != null) return sender == 'ai' ? 'assistant' : sender;
+    return m['role'] as String? ?? 'user';
+  }
+
+  static ChatMessage _mapToChatMessage(Map<String, dynamic> m) {
+    final role = _roleOf(m);
+
+    final rawText = m['text'] as String? ?? '';
+    final text = role == 'assistant'
+        ? stripToolCallBlocksForDisplay(rawText)
+        : rawText;
+
+    // Preserve local-only delivery status (pending/failed/interrupted) so
+    // it survives the round-trip through the chat cache. Without this the
+    // `interrupted` flag set during a backgrounded stream would be lost on
+    // the next chat reload, defeating the "Continue generation" affordance.
+    ChatMessageStatus? status;
+    final statusRaw = m['status'];
+    if (statusRaw is String && statusRaw.isNotEmpty) {
+      switch (statusRaw) {
+        case 'pending':
+          status = ChatMessageStatus.pending;
+          break;
+        case 'failed':
+          status = ChatMessageStatus.failed;
+          break;
+        case 'sent':
+          status = ChatMessageStatus.sent;
+          break;
+        case 'interrupted':
+          status = ChatMessageStatus.interrupted;
+          break;
       }
+    }
 
-      final rawText = m['text'] as String? ?? '';
-      final text = role == 'assistant'
-          ? stripToolCallBlocksForDisplay(rawText)
-          : rawText;
-
-      // Preserve local-only delivery status (pending/failed/interrupted) so
-      // it survives the round-trip through the chat cache. Without this the
-      // `interrupted` flag set during a backgrounded stream would be lost on
-      // the next chat reload, defeating the "Continue generation" affordance.
-      ChatMessageStatus? status;
-      final statusRaw = m['status'];
-      if (statusRaw is String && statusRaw.isNotEmpty) {
-        switch (statusRaw) {
-          case 'pending':
-            status = ChatMessageStatus.pending;
-            break;
-          case 'failed':
-            status = ChatMessageStatus.failed;
-            break;
-          case 'sent':
-            status = ChatMessageStatus.sent;
-            break;
-          case 'interrupted':
-            status = ChatMessageStatus.interrupted;
-            break;
-        }
-      }
-
-      return ChatMessage(
-        role: role,
-        text: text,
-        reasoning: m['reasoning'] as String?,
-        voicePlayback: m['voicePlayback'] as String?,
-        replyContext: m['replyContext'] as String?,
-        images: m['images'] as String?,
-        imageMetas: m['imageMetas'] as String?,
-        imageCostEur: m['imageCostEur'] as String?,
-        imageGeneratedAt: m['imageGeneratedAt'] as String?,
-        attachments: m['attachments'] as String?,
-        attachedFilesJson: m['attachedFilesJson'] as String?,
-        toolCalls: m['toolCalls'] as String?,
-        contentBlocks: m['contentBlocks'] as String?,
-        modelId: m['modelId'] as String?,
-        provider: m['provider'] as String?,
-        status: status,
-        queueId: m['queueId'] as String?,
-        messageId: m['messageId'] as String?,
-        // AGENTS: the Agents transcript carries these timings; upstream's
-        // save drops them, so they are kept only with FEATURE_AGENTS on.
-        // A user message keeps `sentAt` in every build: its `[Sent: …]`
-        // line for the model is made from it, and the line must be the
-        // same after a reload (prompt_context.dart).
-        sentAt: ChatOrigin.agentsEnabled || role == 'user'
-            ? m['sentAt']?.toString()
-            : null,
-        startedAt: ChatOrigin.agentsEnabled ? m['startedAt']?.toString() : null,
-        generationMs: ChatOrigin.agentsEnabled
-            ? m['generationMs']?.toString()
-            : null,
-        // Answer-version pager: the variant archive and the active index must
-        // survive persist + reload. The UI map stores `variants` as a JSON
-        // string and `activeVariant` as a stringified int, so parse the latter
-        // back to an int here.
-        variants: m['variants'] as String?,
-        activeVariant: parseFlexibleInt(m['activeVariant']),
-        // A dictated message keeps its voice bubble (no audio is stored).
-        inputMode: m['inputMode'] as String?,
-        voiceDurationMs: m['voiceDurationMs']?.toString(),
-        // The turn's prompt context: the one this app session just sent
-        // (in memory, keyed by `sentAt`) wins over the stored one, because a
-        // resend or edit of the message replaces it.
-        modelContext: role == 'user'
-            ? PromptContextLedger.storedContextOf(m)
-            : null,
-        // The reply's token usage: the meta line, the stats row and the
-        // context estimate read it after a reload.
-        usage: role == 'user' ? null : m['usage']?.toString(),
-        // The answer's signed reasoning (reasoning_replay.dart).
-        signedReasoning: role == 'user'
-            ? null
-            : m['signedReasoning']?.toString(),
-        // The summary of everything before this message (compaction).
-        compactSummary: role == 'user' ? m['compactSummary']?.toString() : null,
-        // checkpoints: the host's row id of an Agents message (fork).
-        hostMid: ChatOrigin.agentsEnabled ? m['hostMid']?.toString() : null,
-      );
-    }).toList();
+    return ChatMessage(
+      role: role,
+      text: text,
+      reasoning: m['reasoning'] as String?,
+      voicePlayback: m['voicePlayback'] as String?,
+      replyContext: m['replyContext'] as String?,
+      images: m['images'] as String?,
+      imageMetas: m['imageMetas'] as String?,
+      imageCostEur: m['imageCostEur'] as String?,
+      imageGeneratedAt: m['imageGeneratedAt'] as String?,
+      attachments: m['attachments'] as String?,
+      attachedFilesJson: m['attachedFilesJson'] as String?,
+      toolCalls: m['toolCalls'] as String?,
+      contentBlocks: m['contentBlocks'] as String?,
+      modelId: m['modelId'] as String?,
+      provider: m['provider'] as String?,
+      status: status,
+      queueId: m['queueId'] as String?,
+      messageId: m['messageId'] as String?,
+      // AGENTS: the Agents transcript carries these timings; upstream's
+      // save drops them, so they are kept only with FEATURE_AGENTS on.
+      // A user message keeps `sentAt` in every build: its `[Sent: …]`
+      // line for the model is made from it, and the line must be the
+      // same after a reload (prompt_context.dart).
+      sentAt: ChatOrigin.agentsEnabled || role == 'user'
+          ? m['sentAt']?.toString()
+          : null,
+      startedAt: ChatOrigin.agentsEnabled ? m['startedAt']?.toString() : null,
+      generationMs: ChatOrigin.agentsEnabled
+          ? m['generationMs']?.toString()
+          : null,
+      // Answer-version pager: the variant archive and the active index must
+      // survive persist + reload. The UI map stores `variants` as a JSON
+      // string and `activeVariant` as a stringified int, so parse the latter
+      // back to an int here.
+      variants: m['variants'] as String?,
+      activeVariant: parseFlexibleInt(m['activeVariant']),
+      // A dictated message keeps its voice bubble (no audio is stored).
+      inputMode: m['inputMode'] as String?,
+      voiceDurationMs: m['voiceDurationMs']?.toString(),
+      // The turn's prompt context: the one this app session just sent
+      // (in memory, keyed by `sentAt`) wins over the stored one, because a
+      // resend or edit of the message replaces it.
+      modelContext: role == 'user'
+          ? PromptContextLedger.storedContextOf(m)
+          : null,
+      // The reply's token usage: the meta line, the stats row and the
+      // context estimate read it after a reload.
+      usage: role == 'user' ? null : m['usage']?.toString(),
+      // The answer's signed reasoning (reasoning_replay.dart).
+      signedReasoning: role == 'user' ? null : m['signedReasoning']?.toString(),
+      // The summary of everything before this message (compaction).
+      compactSummary: role == 'user' ? m['compactSummary']?.toString() : null,
+      // checkpoints: the host's row id of an Agents message (fork).
+      hostMid: ChatOrigin.agentsEnabled ? m['hostMid']?.toString() : null,
+    );
   }
 
   // ==========================================================================
@@ -1046,16 +1050,7 @@ class ChatStorageCrud {
   /// they are in memory, not over the stored encoding, so it is computed
   /// before (and without) the payload.
   static String _digest(List<ChatMessage> messages, String? customName) =>
-      sha256
-          .convert(
-            utf8.encode(
-              jsonEncode({
-                'messages': messages.map((m) => m.toJson()).toList(),
-                'customName': ?customName,
-              }),
-            ),
-          )
-          .toString();
+      ChatSaveDigest.digest(messages, customName);
 
   /// The digest of [chat] as it is stored, run through the same mapping a
   /// save takes ([_mapToChatMessages]), so a save of the unchanged messages
@@ -1141,7 +1136,7 @@ class ChatStorageCrud {
     String chatId,
     List<Map<String, dynamic>> messagesMaps,
   ) => _digest(
-    _mapToChatMessages(messagesMaps),
+    _mapToChatMessages(messagesMaps, chatId: chatId),
     _customNameOf(ChatStorageState.chatsById[chatId]),
   );
 
@@ -1174,7 +1169,7 @@ class ChatStorageCrud {
     final id = chatId ?? ChatStorageState.uuid.v4();
     if (ChatStorageState.wasRecentlyDeleted(id)) return null;
 
-    final messages = _mapToChatMessages(messagesMaps);
+    final messages = _mapToChatMessages(messagesMaps, chatId: id);
     if (messages.isEmpty) return null;
 
     final existing = ChatStorageState.chatsById[id];
@@ -1371,7 +1366,7 @@ class ChatStorageCrud {
       }
     }
 
-    final messages = _mapToChatMessages(messagesMaps);
+    final messages = _mapToChatMessages(messagesMaps, chatId: effectiveChatId);
     if (messages.isEmpty) {
       if (kDebugMode) {
         debugPrint('⚠️ [ChatStorage] No messages to save');
@@ -1608,7 +1603,7 @@ class ChatStorageCrud {
       }
     }
 
-    final messages = _mapToChatMessages(messagesMaps);
+    final messages = _mapToChatMessages(messagesMaps, chatId: chatId);
     if (messages.isEmpty) {
       if (kDebugMode) {
         debugPrint('⚠️ [ChatStorage] No messages to update');
