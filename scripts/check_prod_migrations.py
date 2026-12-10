@@ -102,8 +102,12 @@ def objects(sql: str) -> list[tuple[str, str, str | None]]:
             r"add\s+column\s+(?:if\s+not\s+exists\s+)?\"?(\w+)\"?", body, re.I
         ):
             found.append(("column", table, c.group(1)))
+    # pg_temp functions are session helpers of the migration itself; they
+    # never exist in production after it ran.
     for m in re.finditer(
-        r"create\s+(?:or\s+replace\s+)?function\s+" + _IDENT, sql, re.I
+        r"create\s+(?:or\s+replace\s+)?function\s+(?!pg_temp\.)" + _IDENT,
+        sql,
+        re.I,
     ):
         found.append(("function", m.group(1), None))
     for m in re.finditer(
