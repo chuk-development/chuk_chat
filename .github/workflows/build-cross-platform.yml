@@ -981,9 +981,6 @@ jobs:
           CHUKDOO_SUPABASE_URL: ${{ secrets.CHUKDOO_SUPABASE_URL }}
           CHUKDOO_SUPABASE_ANON_KEY: ${{ secrets.CHUKDOO_SUPABASE_ANON_KEY }}
           CMAKE_POLICY_VERSION_MINIMUM: '3.5'
-          # MSVC 14.52 (VS 18) turned <experimental/coroutine> into a hard error;
-          # flutter_inappwebview_windows still includes it. CL is read by cl.exe.
-          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
           # VS 2026 / MSVC 14.51 makes <experimental/coroutine> a hard error
           # (STL1011). Several plugins (flutter_inappwebview_windows,
           # permission_handler_windows, flutter_local_notifications_windows)
