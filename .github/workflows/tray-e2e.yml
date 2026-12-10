@@ -134,12 +134,20 @@ jobs:
 
   macos:
     name: macOS tray menu
-    # Not macos-15: its Xcode is too old for firebase-ios-sdk 13 (Swift
-    # tools 6.2). The queue cancels on macos-latest were GitHub's outage.
-    runs-on: macos-latest
+    # macos-latest (arm64) jobs were "not acquired ... due to capacity
+    # constraints" three times on 2026-12-10; macos-15 gets a runner at
+    # once. Its default Xcode is too old for firebase-ios-sdk 13 (Swift
+    # tools 6.2), so the newest installed Xcode is selected below.
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
+
+      - name: Select the newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
 
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
