@@ -1,0 +1,178 @@
+# End-to-end test of the desktop tray icon's right-click menu on Linux,
+# Windows and macOS. Each job builds a release with the tray on, right-clicks
+# the icon the way the platform's shell does, reads the menu items and
+# clicks Hide window / Show window / Quit Chuk Chat.
+#
+#   Linux:   scripts/tray_menu_e2e.py          (dbusmenu on a private bus, Xvfb)
+#   Windows: scripts/tray_menu_e2e_windows.ps1 (WM_USER+1 / WM_RBUTTONUP, UI Automation)
+#   macOS:   scripts/tray_menu_e2e_macos.py    (CGEvent right click, Accessibility)
+#
+# The app starts signed out (sign-in screen); the tray starts anyway.
+# Screenshots, menu item lists and app logs are uploaded as artifacts.
+name: Tray menu E2E
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - lib/services/system_tray_service_io.dart
+      - lib/services/tray_menu_model.dart
+      - scripts/tray_menu_e2e*.py
+      - scripts/tray_menu_e2e*.ps1
+      - pubspec.lock
+      - .github/workflows/tray-e2e.yml
+
+concurrency:
+  group: tray-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.0'
+
+jobs:
+  linux:
+    name: Linux tray menu
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            xvfb dbus python3-gi gir1.2-gtk-3.0 gir1.2-dbusmenu-gtk3-0.4 \
+            xdotool x11-utils
+
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+
+      - run: flutter pub get
+
+      - name: Build Linux (tray on)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build linux --release \
+            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" \
+            --dart-define=PLATFORM_DESKTOP=true \
+            --dart-define=FEATURE_SYSTEM_TRAY=true
+
+      - name: Tray menu E2E
+        env:
+          TRAY_E2E_KEEP: '1'
+        run: /usr/bin/python3 scripts/tray_menu_e2e.py build/linux/x64/release/bundle
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tray-e2e-linux
+          path: _scratch/tray-e2e-*
+          if-no-files-found: ignore
+
+  windows:
+    name: Windows tray menu
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+
+      - run: flutter pub get
+
+      - name: Build Windows (tray on)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build windows --release `
+            --dart-define=SUPABASE_URL=$env:SUPABASE_URL `
+            --dart-define=SUPABASE_ANON_KEY=$env:SUPABASE_ANON_KEY `
+            --dart-define=PLATFORM_DESKTOP=true `
+            --dart-define=FEATURE_SYSTEM_TRAY=true
+
+      - name: Tray menu E2E
+        shell: pwsh
+        run: >
+          ./scripts/tray_menu_e2e_windows.ps1
+          -Exe build/windows/x64/runner/Release/chuk_chat.exe
+          -OutDir tray-e2e-windows
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tray-e2e-windows
+          path: tray-e2e-windows
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS tray menu
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+
+      - run: flutter pub get
+
+      - name: Build macOS (tray on)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build macos --release \
+            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" \
+            --dart-define=PLATFORM_DESKTOP=true \
+            --dart-define=FEATURE_SYSTEM_TRAY=true
+
+      # GitHub's image already grants Accessibility to its runner processes.
+      # This adds the tools the test calls, in case an image drops them. It
+      # only works where the TCC database is writable (SIP off, as on the
+      # hosted images); elsewhere it does nothing and the test's own
+      # AXIsProcessTrusted check fails with a clear TCC message.
+      - name: Grant Accessibility (best effort)
+        continue-on-error: true
+        run: |
+          now=$(date +%s)
+          for db in "/Library/Application Support/com.apple.TCC/TCC.db" \
+                    "$HOME/Library/Application Support/com.apple.TCC/TCC.db"; do
+            [ -f "$db" ] || continue
+            for client in /usr/bin/osascript /bin/bash /bin/zsh "$(command -v python3)"; do
+              sudo sqlite3 "$db" "INSERT OR REPLACE INTO access
+                (service, client, client_type, auth_value, auth_reason, auth_version, flags, last_modified)
+                VALUES ('kTCCServiceAccessibility', '$client', 1, 2, 4, 1, 0, $now);" || true
+              sudo sqlite3 "$db" "INSERT OR REPLACE INTO access
+                (service, client, client_type, auth_value, auth_reason, auth_version, flags, last_modified,
+                 indirect_object_identifier_type, indirect_object_identifier)
+                VALUES ('kTCCServiceAppleEvents', '$client', 1, 2, 3, 1, 0, $now, 0, 'com.apple.systemevents');" || true
+            done
+          done
+
+      - name: Tray menu E2E
+        run: python3 scripts/tray_menu_e2e_macos.py "build/macos/Build/Products/Release/Chuk Chat.app" tray-e2e-macos
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tray-e2e-macos
+          path: tray-e2e-macos
+          if-no-files-found: ignore

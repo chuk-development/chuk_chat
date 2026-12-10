@@ -88,19 +88,26 @@ class SystemTrayService with WindowListener {
       }
       _trayIcon = trayIcon;
 
+      // Trigger and menu go in before the first await. On Linux the item
+      // registers with the StatusNotifierWatcher as soon as the main loop
+      // runs, and simple hosts (dwl, other wlroots bars) read the Menu path
+      // only at that moment. Without a menu yet it is "/NO_DBUSMENU", and
+      // those hosts keep it: a right click then opens nothing. Plasma reads
+      // the later PropertiesChanged, the others do not.
+      //
+      // The trigger also decides whether the menu is exported at all:
+      // nativeapi exports the dbusmenu only for clicked or rightClicked.
+      // rightClicked keeps the primary click free for "show the window".
+      trayIcon.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
+      _rebuildMenu();
+      trayIcon.addListener(_onTrayIconEvent);
+
       final iconPath = await _setTrayIconWithFallback(trayIcon);
 
       if (_supportsTooltip) {
         trayIcon.setTooltip('Chuk Chat');
       }
 
-      // The trigger also decides whether the menu exists at all on Linux:
-      // nativeapi exports the dbusmenu to the StatusNotifierItem host only
-      // when the trigger is clicked or rightClicked. With the default (none)
-      // the item announces "/NO_DBUSMENU" and the panel shows an empty menu.
-      // rightClicked keeps the primary click free for "show the window".
-      trayIcon.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
-      trayIcon.addListener(_onTrayIconEvent);
       trayIcon.setVisible(true);
       _isInitialized = true;
       _linuxRetryAttempts = 0;
