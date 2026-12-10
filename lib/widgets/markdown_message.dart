@@ -25,6 +25,8 @@ import 'package:chuk_chat/utils/input_validator.dart';
 import 'package:chuk_chat/utils/lru_byte_cache.dart';
 import 'package:chuk_chat/utils/non_public_ip.dart';
 import 'package:chuk_chat/utils/phone_linkify.dart';
+import 'package:chuk_chat/utils/tool_parser.dart'
+    show clearToolProtocolScanCache;
 import 'package:chuk_chat/widgets/chuk_table.dart';
 import 'package:chuk_chat/widgets/chuk_table_classic.dart';
 import 'package:chuk_chat/services/link_preview_service.dart'
@@ -183,11 +185,20 @@ class AccentLinkNode extends LinkNode {
 /// One slice of a message: plain markdown, a GFM table block, or an answer
 /// block (`::: steps`, `::: timeline`, `::: scale`, a `> [!NOTE]` alert).
 class _MdSegment {
-  const _MdSegment(this.text, {required this.isTable, this.table, this.block});
+  const _MdSegment(
+    this.text, {
+    required this.isTable,
+    this.table,
+    this.block,
+    this.tableSource = '',
+  });
   final String text;
   final bool isTable;
   final ParsedTable? table;
   final AnswerBlockSegment? block;
+
+  /// The lines a table was parsed from, to tell two tables apart.
+  final String tableSource;
 }
 
 /// Splits raw markdown into alternating plain-markdown and table segments so
@@ -278,6 +289,8 @@ List<Widget> _buildMarkdownWidgets(
   String data,
   MarkdownConfig config, {
   required bool keepParse,
+  List<m.Node>? nodes,
+  _ReusePool? reuse,
 }) {
   final WidgetVisitor visitor = WidgetVisitor(
     config: config,
@@ -286,25 +299,99 @@ List<Widget> _buildMarkdownWidgets(
     richTextBuilder: generator.richTextBuilder,
     splitRegExp: WidgetVisitor.defaultSplitRegExp,
   );
-  final List<SpanNode> spans = visitor.visit(
-    _MdParseCache.nodesFor(data, keep: keepParse, generator: generator),
+  final List<m.Node> parsed =
+      nodes ??
+      _MdParseCache.nodesFor(data, keep: keepParse, generator: generator);
+  Widget line(SpanNode span) => Padding(
+    padding: generator.linesMargin,
+    child:
+        generator.richTextBuilder?.call(span.build()) ??
+        Text.rich(span.build()),
   );
-  return <Widget>[
-    for (final SpanNode span in spans)
-      Padding(
-        padding: generator.linesMargin,
-        child:
-            generator.richTextBuilder?.call(span.build()) ??
-            Text.rich(span.build()),
-      ),
-  ];
+  if (reuse != null) {
+    // One top-level node at a time (the visitor starts each node afresh),
+    // so an unchanged node keeps the widget it had.
+    return <Widget>[
+      for (final m.Node node in parsed)
+        reuse.take(node, () => line(visitor.visit(<m.Node>[node]).single)),
+    ];
+  }
+  final List<SpanNode> spans = visitor.visit(parsed);
+  return <Widget>[for (final SpanNode span in spans) line(span)];
+}
+
+/// The widgets of the last update, offered again to the next one in order
+/// (CHAT-228). The open tail of a streaming text is built on every update;
+/// a block that did not change (same node tree, same table, same answer
+/// block) takes its old widget, the same object, so Flutter skips it. Only
+/// the block being written gets a new widget.
+///
+/// Every widget made here is wrapped in a [RepaintBoundary]: the only
+/// difference of an incrementally rendered text from a whole render. It
+/// does not change layout or pixels; without it each flush repainted every
+/// paragraph of the answer (O(n) per flush).
+class _ReusePool {
+  _ReusePool(this._previous);
+
+  final List<(Object, Widget)> _previous;
+  final List<(Object, Widget)> built = <(Object, Widget)>[];
+  int _next = 0;
+
+  /// The widget for the item with [key]: the old one when the item at this
+  /// place had an equal key, else a new one from [build]. Matching stops at
+  /// the first item that changed.
+  Widget take(Object key, Widget Function() build) {
+    if (_next < _previous.length && _sameKey(_previous[_next].$1, key)) {
+      final Widget old = _previous[_next++].$2;
+      built.add((key, old));
+      return old;
+    }
+    _next = _previous.length;
+    // Each block paints into its own layer while the text grows: a new
+    // token repaints the block it lands in, not every block above it.
+    final Widget made = RepaintBoundary(child: build());
+    built.add((key, made));
+    return made;
+  }
+
+  /// A position to go back to when a build is thrown away.
+  (int, int) mark() => (_next, built.length);
+
+  void reset((int, int) at) {
+    _next = at.$1;
+    built.removeRange(at.$2, built.length);
+  }
+
+  static bool _sameKey(Object a, Object b) {
+    if (a is m.Node && b is m.Node) return _sameNode(a, b);
+    if (a is AnswerBlockSegment && b is AnswerBlockSegment) {
+      return a.kind == b.kind &&
+          a.arg == b.arg &&
+          a.closed == b.closed &&
+          listEquals(a.lines, b.lines);
+    }
+    if (a is _TableKey && b is _TableKey) return a.source == b.source;
+    return false;
+  }
+}
+
+/// A table by the lines it came from.
+class _TableKey {
+  const _TableKey(this.source);
+  final String source;
 }
 
 /// Answer blocks first, then the tables inside the Markdown between them.
 /// Both splits skip fenced code, so a `:::` or a `|` in code stays code.
-List<_MdSegment> _splitSegments(String text) {
+///
+/// [sawBlockBefore]: [text] is the end of a longer text whose earlier part
+/// had an answer block (see [splitAnswerBlocks]).
+List<_MdSegment> _splitSegments(String text, {bool sawBlockBefore = false}) {
   final List<_MdSegment> out = <_MdSegment>[];
-  for (final AnswerSegment seg in splitAnswerBlocks(text)) {
+  for (final AnswerSegment seg in splitAnswerBlocks(
+    text,
+    sawBlockBefore: sawBlockBefore,
+  )) {
     switch (seg) {
       case AnswerTextSegment(:final String text):
         out.addAll(_splitMarkdownTables(text));
@@ -358,7 +445,14 @@ List<_MdSegment> _splitMarkdownTables(String text) {
       final ParsedTable? parsed = parseTable(lines.sublist(i, j));
       if (parsed != null) {
         flushText();
-        segments.add(_MdSegment('', isTable: true, table: parsed));
+        segments.add(
+          _MdSegment(
+            '',
+            isTable: true,
+            table: parsed,
+            tableSource: lines.sublist(i, j).join('\n'),
+          ),
+        );
         i = j;
         continue;
       }
@@ -369,6 +463,192 @@ List<_MdSegment> _splitMarkdownTables(String text) {
   }
   flushText();
   return segments;
+}
+
+/// The markdown setup of one render: theme, styles and the generator.
+class _MdEnv {
+  const _MdEnv({
+    required this.theme,
+    required this.config,
+    required this.generator,
+    required this.fallbackStyle,
+    required this.accentColor,
+    required this.proseFontFamily,
+    required this.baseFontSize,
+  });
+
+  final ThemeData theme;
+  final MarkdownConfig config;
+  final MarkdownGenerator generator;
+  final TextStyle fallbackStyle;
+  final Color accentColor;
+  final String? proseFontFamily;
+  final double baseFontSize;
+}
+
+/// The state of the incremental render of a growing text (CHAT-228).
+///
+/// A streaming answer used to be parsed whole on every UI flush: O(n) per
+/// flush, O(n^2) per answer. This keeps the text before [committedEnd] as
+/// finished chunks with their widgets ([stable]) and reads each line once.
+///
+/// A chunk ends before a line L where every stage starts fresh, so
+/// render(chunk) followed by render(rest) equals render(whole):
+/// - L follows a blank line, is not indented and does not start with `<` or
+///   `:` ([canStartChunk]). While L is still being typed, only a letter or
+///   `#` start counts ([canStartChunkEarly]).
+/// - [splitAnswerBlocks] is at its top level there ([AnswerSplitTracker]),
+///   so its segments of the two parts are the segments of the whole; the
+///   table split shares its fence rule, and a table ends at a blank line.
+/// - The phone-link scan of the chunk's last markdown segment has no open
+///   region (`phoneLinkScanIsSettled`), and the Markdown parser starts a new
+///   block at L: the segment parsed with L appended gives the same nodes as
+///   the two parsed apart (`_commitChunk`). A list item that would join the
+///   list before, a line an open fence or HTML block would take, a quote
+///   that would go on: all fail this check.
+/// - Document-wide state: a link reference or footnote definition makes the
+///   parse of every chunk depend on the others, so a text that may hold one
+///   is rendered whole ([scanGlobals]). So is a text with `\r`, which the
+///   splitters and the parser break lines on differently.
+///
+/// The tests in `test/widgets/markdown_incremental_render_test.dart` compare
+/// the incremental render with a whole render at every step of many
+/// streams.
+class _MdIncremental {
+  /// `text[0, committedEnd)` is cut into finished chunks.
+  int committedEnd = 0;
+
+  /// A line start where a cut before the line was typed to its end failed.
+  int earlyFailedAt = -1;
+
+  /// Whether the finished chunks hold an answer block (see
+  /// [AnswerSplitTracker.sawBlock]).
+  bool committedSawBlock = false;
+
+  /// The widgets of the finished chunks, in order. The same objects on
+  /// every update.
+  final List<Widget> stable = <Widget>[];
+
+  /// `text[0, scanPos)` is read line by line; [tracker] and [prevBlank]
+  /// describe the state at [scanPos].
+  int scanPos = 0;
+  bool prevBlank = false;
+  final AnswerSplitTracker tracker = AnswerSplitTracker();
+
+  /// The text of the last update.
+  String lastText = '';
+
+  /// The open tail's items (key, widget) of the last update, offered to the
+  /// next one through a [_ReusePool].
+  List<(Object, Widget)> tailItems = const <(Object, Widget)>[];
+
+  int _crFrom = 0;
+  int _defFrom = 0;
+
+  /// Whether this state goes on with [text]: only when [text] is the last
+  /// text with more at its end. A cut may rest on the start of the line
+  /// being typed, so any other change starts over.
+  bool adopt(String text) =>
+      identical(text, lastText) || text.startsWith(lastText);
+
+  /// Checks the new part of [text] for what rules out cutting: a `\r`, or
+  /// a `]:` that may end a link reference or footnote definition (a line
+  /// starting with `[` before it in the same paragraph). False when found.
+  bool scanGlobals(String text) {
+    if (text.indexOf('\r', _crFrom) >= 0) return false;
+    _crFrom = text.length;
+    int i = _defFrom > 0 ? _defFrom - 1 : 0;
+    while (true) {
+      final int hit = text.indexOf(']:', i);
+      if (hit < 0) break;
+      if (_mayBeDefinition(text, hit)) return false;
+      i = hit + 1;
+    }
+    _defFrom = text.length;
+    return true;
+  }
+
+  static final RegExp _defStart = RegExp(r'^ {0,3}\[');
+
+  static bool _mayBeDefinition(String text, int hit) {
+    int lineEnd = hit;
+    for (int n = 0; n < 50; n++) {
+      final int lineStart = text.lastIndexOf('\n', lineEnd - 1) + 1;
+      final String line = text.substring(
+        lineStart,
+        n == 0
+            ? (text.indexOf('\n', hit) < 0
+                  ? text.length
+                  : text.indexOf('\n', hit))
+            : lineEnd,
+      );
+      if (_defStart.hasMatch(line)) return true;
+      if (n > 0 && isBlankLine(line)) return false;
+      if (lineStart == 0) return false;
+      lineEnd = lineStart - 1;
+    }
+    // A very long paragraph: assume the worst.
+    return true;
+  }
+
+  /// Whether [line] may begin a chunk (see the class comment).
+  static bool canStartChunk(String line) {
+    if (line.isEmpty) return false;
+    final int c = line.codeUnitAt(0);
+    // Not indented (whether a list item or code goes on is up to the
+    // indent), not HTML (the parser prefixes an HTML block that follows
+    // another block, so a cut before one never checks out) and not an
+    // answer-block marker (an unknown block is rewritten into the text
+    // around it). Everything else is up to `_commitChunk`'s parser check:
+    // a list item that would join the list before, a fence that would
+    // close one, a quote that would go on, all fail it.
+    if (c <= 0x20 || c == 0xA0 || c == 0x3000 || c == 0xFEFF) return false;
+    if (c == 0x3C || c == 0x3A) return false; // < :
+    return !(c >= 0x80 && line.trimLeft().length != line.length);
+  }
+
+  /// Whether a line still being typed that starts with [c] may begin a
+  /// chunk: an ASCII letter or `#` (a heading or a paragraph whatever
+  /// follows; never a list marker, fence, quote, table or answer block).
+  static bool canStartChunkEarly(int c) =>
+      (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c == 0x23;
+
+  /// A blank line for every stage: only spaces and tabs.
+  static bool isBlankLine(String line) {
+    for (int i = 0; i < line.length; i++) {
+      final int c = line.codeUnitAt(i);
+      if (c != 0x20 && c != 0x09) return false;
+    }
+    return true;
+  }
+}
+
+/// Whether two parses are the same tree.
+bool _sameNodes(List<m.Node> a, List<m.Node> b) {
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (!_sameNode(a[i], b[i])) return false;
+  }
+  return true;
+}
+
+bool _sameNode(m.Node a, m.Node b) {
+  if (a.runtimeType != b.runtimeType) return false;
+  if (a is m.Text) return a.text == (b as m.Text).text;
+  if (a is m.Element) {
+    final m.Element e = b as m.Element;
+    if (a.tag != e.tag ||
+        a.generatedId != e.generatedId ||
+        a.footnoteLabel != e.footnoteLabel ||
+        !mapEquals(a.attributes, e.attributes)) {
+      return false;
+    }
+    final List<m.Node>? ac = a.children;
+    final List<m.Node>? ec = e.children;
+    if (ac == null || ec == null) return ac == null && ec == null;
+    return _sameNodes(ac, ec);
+  }
+  return a.textContent == b.textContent;
 }
 
 class MarkdownMessage extends StatefulWidget {
@@ -391,7 +671,24 @@ class MarkdownMessage extends StatefulWidget {
   static void clearCaches() {
     _MdParseCache.clear();
     _AsyncCodeBlockState.clearParsed();
+    clearToolProtocolScanCache();
   }
+
+  /// Turns the incremental render of a growing text off, so every update
+  /// renders the whole text. For tests that compare the two.
+  @visibleForTesting
+  static bool debugDisableIncremental = false;
+
+  /// How many updates were rendered incrementally and how many whole, for
+  /// the benchmark.
+  @visibleForTesting
+  static int debugIncrementalUpdates = 0;
+  @visibleForTesting
+  static int debugFullRenders = 0;
+
+  /// Time spent in incremental updates, in microseconds (debug builds).
+  @visibleForTesting
+  static int debugIncrementalMicros = 0;
 
   /// How many markdown parses are kept, for tests.
   @visibleForTesting
@@ -427,6 +724,18 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
   List<Widget>? _cachedContent;
   Brightness? _lastBrightness;
 
+  /// The markdown setup of the last render; reused while only the text
+  /// grows.
+  _MdEnv? _env;
+
+  /// The incremental render of a growing text (CHAT-228), or null.
+  _MdIncremental? _inc;
+
+  /// The text holds something the incremental render cannot cut around (a
+  /// link reference definition, a carriage return). Every update renders
+  /// the whole text until the text is replaced.
+  bool _incDisabled = false;
+
   /// Links, inline code chips and the answer blocks paint in the accent, so
   /// a new accent without a brightness change must rebuild too.
   Color? _lastAccent;
@@ -456,11 +765,174 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
         // inert): comparing identity would rebuild every block on each
         // parent build for callers that pass a fresh closure.
         (widget.onFollowUp == null) != (oldWidget.onFollowUp == null)) {
+      final bool onlyText =
+          widget.textColor == oldWidget.textColor &&
+          widget.backgroundColor == oldWidget.backgroundColor &&
+          widget.paragraphFontSize == oldWidget.paragraphFontSize &&
+          widget.paragraphHeight == oldWidget.paragraphHeight &&
+          widget.paragraphFontWeight == oldWidget.paragraphFontWeight &&
+          widget.fontFamily == oldWidget.fontFamily &&
+          (widget.onFollowUp == null) == (oldWidget.onFollowUp == null);
+      // A growing text is a stream in progress: only its new part is parsed.
+      if (onlyText && _updateIncremental(oldWidget.text)) return;
       // A text that changes under a live bubble is a stream in progress: parse
       // it, but do not keep the partial in the shared parse cache.
       _rebuildCache(keepParse: widget.text == oldWidget.text);
     }
   }
+
+  /// Renders a text that grew from [oldText] by parsing only what is new
+  /// (CHAT-228). Returns false when the text did not grow or cannot be cut;
+  /// the caller then renders the whole text.
+  ///
+  /// The text is cut into chunks at lines where every stage of the render
+  /// starts fresh (see [_MdIncremental]). A finished chunk keeps its widgets,
+  /// the same objects on every later update, so Flutter skips them; only the
+  /// open tail after the last cut is parsed and built again. The widgets in
+  /// order are the ones the whole text gives.
+  bool _updateIncremental(String oldText) {
+    if (MarkdownMessage.debugDisableIncremental) return false;
+    final Stopwatch? clock = kDebugMode ? (Stopwatch()..start()) : null;
+    try {
+      return _updateIncrementalTimed(oldText);
+    } finally {
+      if (clock != null) {
+        MarkdownMessage.debugIncrementalMicros += clock.elapsedMicroseconds;
+      }
+    }
+  }
+
+  bool _updateIncrementalTimed(String oldText) {
+    final String text = widget.text;
+    final _MdEnv? env = _env;
+    if (env == null) return false;
+    if (_incDisabled) {
+      if (text.startsWith(oldText)) return false;
+      _incDisabled = false;
+    }
+    _MdIncremental? inc = _inc;
+    if (inc != null && !inc.adopt(text)) inc = null;
+    if (inc == null) {
+      if (!text.startsWith(oldText)) return false;
+      inc = _MdIncremental();
+    }
+    if (!inc.scanGlobals(text)) {
+      _incDisabled = true;
+      return false;
+    }
+    // The tail of the last update starts at the old cut, so its widgets
+    // line up with what is built now: first new chunks, then the new tail.
+    final _ReusePool reuse = _ReusePool(inc.tailItems);
+    while (true) {
+      final int nl = text.indexOf('\n', inc.scanPos);
+      if (nl < 0) break;
+      final String line = text.substring(inc.scanPos, nl);
+      if (inc.prevBlank &&
+          inc.tracker.atTopLevel &&
+          inc.scanPos > inc.committedEnd &&
+          _MdIncremental.canStartChunk(line)) {
+        _commitChunk(inc, env, text, inc.scanPos, nl + 1, reuse);
+      }
+      inc.tracker.addLine(line);
+      inc.prevBlank = _MdIncremental.isBlankLine(line);
+      inc.scanPos = nl + 1;
+    }
+    // The line being typed may start a chunk already: a paragraph is often
+    // one long line, and waiting for its end kept the block before it in
+    // the re-parsed tail. Its first character must rule out a fence, a
+    // list marker and every other container (a letter or `#`); then the
+    // parser check below decides from what is there, because a block that
+    // would take this line in takes it whatever the rest of the line is.
+    if (inc.prevBlank &&
+        inc.tracker.atTopLevel &&
+        inc.scanPos > inc.committedEnd &&
+        inc.scanPos < text.length &&
+        inc.scanPos != inc.earlyFailedAt &&
+        _MdIncremental.canStartChunkEarly(text.codeUnitAt(inc.scanPos))) {
+      if (!_commitChunk(inc, env, text, inc.scanPos, text.length, reuse)) {
+        // Not again for this line; its end decides.
+        inc.earlyFailedAt = inc.scanPos;
+      }
+    }
+    inc.lastText = text;
+
+    final int tailFrom = reuse.built.length;
+    final List<Widget>? tail = _buildSegmentWidgets(
+      env,
+      _splitSegments(
+        text.substring(inc.committedEnd),
+        sawBlockBefore: inc.committedSawBlock,
+      ),
+      keepParse: false,
+      strict: true,
+      reuse: reuse,
+    );
+    if (tail == null) return false;
+    inc.tailItems = reuse.built.sublist(tailFrom);
+    final List<Widget> all = <Widget>[...inc.stable, ...tail];
+    _cachedContent = all.isEmpty ? _emptyFallback(env) : all;
+    _inc = inc;
+    if (kDebugMode) MarkdownMessage.debugIncrementalUpdates++;
+    return true;
+  }
+
+  /// Makes `text[committedEnd, start)` a finished chunk when the render of
+  /// the text before [start] and of the text from [start] on together equal
+  /// the render of the whole. Returns whether it did.
+  ///
+  /// [start] begins a line after a blank line, at the top level of the
+  /// answer-block split; [lineEnd] is the end of that line (after its
+  /// newline), or the end of the text while the line is being typed.
+  ///
+  /// Two checks remain: the phone-link scan of the chunk's last markdown
+  /// segment must have no open region, and the Markdown parser must start a
+  /// new block at [start]: parsing the segment with the first line appended
+  /// gives the same nodes as parsing both apart. A line the parser would
+  /// take into an open block (an unclosed fence, an HTML block) fails that.
+  bool _commitChunk(
+    _MdIncremental inc,
+    _MdEnv env,
+    String text,
+    int start,
+    int lineEnd,
+    _ReusePool reuse,
+  ) {
+    final List<_MdSegment> segments = _splitSegments(
+      text.substring(inc.committedEnd, start),
+    );
+    final _MdSegment? last = segments.isEmpty ? null : segments.last;
+    final String lastText = last != null && last.block == null && !last.isTable
+        ? last.text
+        : '';
+    if (!phoneLinkScanIsSettled(lastText)) return false;
+    final String x = linkifyPhoneNumbers(lastText);
+    final String y = linkifyPhoneNumbers(text.substring(start, lineEnd));
+    final List<m.Node> nx = _parse(env, x);
+    if (!_sameNodes(_parse(env, x + y), <m.Node>[...nx, ..._parse(env, y)])) {
+      return false;
+    }
+    final (int, int) mark = reuse.mark();
+    final List<Widget>? widgets = _buildSegmentWidgets(
+      env,
+      segments,
+      keepParse: false,
+      strict: true,
+      nodes: <String, List<m.Node>>{x: nx},
+      reuse: reuse,
+    );
+    if (widgets == null) {
+      reuse.reset(mark);
+      return false;
+    }
+    inc.stable.addAll(widgets);
+    inc.committedEnd = start;
+    // The tracker has read exactly the lines before [start].
+    inc.committedSawBlock = inc.tracker.sawBlock;
+    return true;
+  }
+
+  static List<m.Node> _parse(_MdEnv env, String data) =>
+      _MdParseCache.nodesFor(data, keep: false, generator: env.generator);
 
   /// URL schemes the markdown renderer is allowed to open. Anything else
   /// (javascript:, file:, intent:, data:, etc.) is rejected regardless of
@@ -585,7 +1057,27 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
     return SelectionArea(child: body);
   }
 
+  /// Renders the whole text again (the path every settled message takes)
+  /// and forgets the incremental state.
   void _rebuildCache({bool keepParse = true}) {
+    if (kDebugMode) MarkdownMessage.debugFullRenders++;
+    _inc = null;
+    final _MdEnv env = _env = _makeEnv();
+    final List<Widget> builtWidgets =
+        _buildSegmentWidgets(
+          env,
+          _MdParseCache.segmentsFor(widget.text, keep: keepParse),
+          keepParse: keepParse,
+        ) ??
+        const <Widget>[];
+    _cachedContent = builtWidgets.isEmpty ? _emptyFallback(env) : builtWidgets;
+    _lastBrightness = env.theme.brightness;
+    _lastAccent = env.theme.colorScheme.primary;
+  }
+
+  /// The markdown setup for the current theme and widget: styles, the
+  /// generator and its syntaxes.
+  _MdEnv _makeEnv() {
     final ThemeData theme = Theme.of(context);
     final Color codeBackground = _codeBackground();
     final Map<String, TextStyle> syntaxTheme = _getSyntaxTheme(context);
@@ -872,31 +1364,57 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
         )) ??
         TextStyle(color: widget.textColor, height: 1.45, fontSize: 14);
 
+    return _MdEnv(
+      theme: theme,
+      config: config,
+      generator: generator,
+      fallbackStyle: fallbackStyle,
+      accentColor: accentColor,
+      proseFontFamily: proseFontFamily,
+      baseFontSize: baseFontSize,
+    );
+  }
+
+  /// The widgets of [segments], in order.
+  ///
+  /// A segment whose markdown fails to parse shows its plain text. With
+  /// [strict] the method returns null instead: the incremental render then
+  /// falls back to the whole text, whose segment texts the fallback must use.
+  /// [nodes] hands in a parse that is already there (by segment text after
+  /// the phone links).
+  List<Widget>? _buildSegmentWidgets(
+    _MdEnv env,
+    List<_MdSegment> segments, {
+    required bool keepParse,
+    bool strict = false,
+    Map<String, List<m.Node>>? nodes,
+    _ReusePool? reuse,
+  }) {
+    final ThemeData theme = env.theme;
+    final Color accentColor = env.accentColor;
+    final String? proseFontFamily = env.proseFontFamily;
+    final TextStyle fallbackStyle = env.fallbackStyle;
     final List<Widget> builtWidgets = <Widget>[];
-    for (final _MdSegment segment in _MdParseCache.segmentsFor(
-      widget.text,
-      keep: keepParse,
-    )) {
+    for (final _MdSegment segment in segments) {
       final AnswerBlockSegment? block = segment.block;
       if (block != null) {
         try {
-          builtWidgets.add(
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: _buildAnswerBlock(
-                block,
-                _AnswerBlockStyle(
-                  textColor: widget.textColor,
-                  backgroundColor: widget.backgroundColor,
-                  accent: accentColor,
-                  onAccent: theme.colorScheme.onPrimary,
-                  fontFamily: proseFontFamily,
-                  baseFontSize: baseFontSize,
-                ),
-                onFollowUp: _followUpForwarder,
+          Widget build() => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: _buildAnswerBlock(
+              block,
+              _AnswerBlockStyle(
+                textColor: widget.textColor,
+                backgroundColor: widget.backgroundColor,
+                accent: accentColor,
+                onAccent: theme.colorScheme.onPrimary,
+                fontFamily: proseFontFamily,
+                baseFontSize: env.baseFontSize,
               ),
+              onFollowUp: _followUpForwarder,
             ),
           );
+          builtWidgets.add(reuse == null ? build() : reuse.take(block, build));
         } catch (error) {
           if (kDebugMode) {
             debugPrint('Answer block error: ${error.runtimeType}');
@@ -906,25 +1424,31 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
         continue;
       }
       if (segment.isTable && segment.table != null) {
+        Widget build() => ChukTableClassic(
+          table: segment.table!,
+          textColor: widget.textColor,
+          accentColor: accentColor,
+          fontFamily: proseFontFamily,
+          onTapLink: _onTapLink,
+        );
         builtWidgets.add(
-          ChukTableClassic(
-            table: segment.table!,
-            textColor: widget.textColor,
-            accentColor: accentColor,
-            fontFamily: proseFontFamily,
-            onTapLink: _onTapLink,
-          ),
+          reuse == null
+              ? build()
+              : reuse.take(_TableKey(segment.tableSource), build),
         );
         continue;
       }
       if (segment.text.trim().isEmpty) continue;
       try {
+        final String data = linkifyPhoneNumbers(segment.text);
         builtWidgets.addAll(
           _buildMarkdownWidgets(
-            generator,
-            linkifyPhoneNumbers(segment.text),
-            config,
+            env.generator,
+            data,
+            env.config,
             keepParse: keepParse,
+            nodes: nodes?[data],
+            reuse: reuse,
           ),
         );
       } catch (error, stackTrace) {
@@ -932,32 +1456,26 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
           debugPrint('Markdown parsing error: $error');
           debugPrint('Stack trace: $stackTrace');
         }
+        if (strict) return null;
         builtWidgets.add(Text(segment.text, style: fallbackStyle));
       }
     }
-
-    _cachedContent = builtWidgets.isEmpty
-        ? <Widget>[
-            Text(
-              widget.text,
-              style:
-                  (theme.textTheme.bodyMedium?.copyWith(
-                    color: widget.textColor,
-                    height: 1.45,
-                    fontSize: 14,
-                  )) ??
-                  TextStyle(
-                    color: widget.textColor,
-                    height: 1.45,
-                    fontSize: 14,
-                  ),
-            ),
-          ]
-        : builtWidgets;
-
-    _lastBrightness = theme.brightness;
-    _lastAccent = theme.colorScheme.primary;
+    return builtWidgets;
   }
+
+  /// What a text with no widget at all shows: the raw text.
+  List<Widget> _emptyFallback(_MdEnv env) => <Widget>[
+    Text(
+      widget.text,
+      style:
+          (env.theme.textTheme.bodyMedium?.copyWith(
+            color: widget.textColor,
+            height: 1.45,
+            fontSize: 14,
+          )) ??
+          TextStyle(color: widget.textColor, height: 1.45, fontSize: 14),
+    ),
+  ];
 
   /// The follow-up callback as the cached blocks hold it: a forwarder that
   /// reads the CURRENT widget at tap time, so a rebuilt parent's new callback

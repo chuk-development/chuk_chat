@@ -143,8 +143,20 @@ bool _isFence(String line) {
 /// Splits [text] into Markdown and block segments.
 ///
 /// Never throws. A text with no block keeps its exact characters.
-List<AnswerSegment> splitAnswerBlocks(String text) {
-  if (!text.contains(':::') &&
+///
+/// [sawBlockBefore] says that [text] is the end of a longer text whose
+/// earlier part had a block: the text segments are then rebuilt line by
+/// line, as the split of the whole text rebuilds them (each line gets its
+/// newline back). The incremental Markdown render (CHAT-228) splits only
+/// the end of a growing answer and needs the same segment text, which
+/// matters for a code fence still open at the end: its trailing blank
+/// lines are code.
+List<AnswerSegment> splitAnswerBlocks(
+  String text, {
+  bool sawBlockBefore = false,
+}) {
+  if (!sawBlockBefore &&
+      !text.contains(':::') &&
       !text.contains('[!') &&
       !text.toLowerCase().contains('<details')) {
     return <AnswerSegment>[AnswerTextSegment(text)];
@@ -314,8 +326,82 @@ List<AnswerSegment> splitAnswerBlocks(String text) {
   }
   flush();
 
-  if (!sawBlock) return <AnswerSegment>[AnswerTextSegment(text)];
+  if (!sawBlock && !sawBlockBefore) {
+    return <AnswerSegment>[AnswerTextSegment(text)];
+  }
   return out;
+}
+
+/// Follows [splitAnswerBlocks] line by line and says whether a line starts
+/// at its top level: outside a fence, a `:::` block and an alert.
+///
+/// The incremental Markdown render (CHAT-228) cuts a growing answer only at
+/// such lines, so [splitAnswerBlocks] of the part before the cut and of the
+/// part after it give the same segments as the whole text. Feed complete
+/// lines only, in order. The state machine is the one of [splitAnswerBlocks];
+/// a `<details>` block is not followed: after one, no line counts as top
+/// level any more ([isLost]).
+class AnswerSplitTracker {
+  bool _inFence = false;
+  bool _inBlock = false;
+  bool _bodyFence = false;
+  bool _inAlert = false;
+  bool _lost = false;
+  bool _sawBlock = false;
+
+  /// Whether a line read so far opened a block, an alert or a `<details>`
+  /// (what makes [splitAnswerBlocks] rebuild its text segments line by
+  /// line).
+  bool get sawBlock => _sawBlock;
+
+  /// A `<details>` block was seen; the tracker no longer knows the state.
+  bool get isLost => _lost;
+
+  /// Whether the next line is read at the top level of [splitAnswerBlocks],
+  /// outside a fence (as `_isFence` counts them).
+  bool get atTopLevel => !_lost && !_inFence && !_inBlock && !_inAlert;
+
+  /// Advances over one complete line (without its newline).
+  void addLine(String line) {
+    if (_lost) return;
+    if (_inBlock) {
+      if (_isFence(line)) {
+        _bodyFence = !_bodyFence;
+        return;
+      }
+      if (_bodyFence || _closeRe.hasMatch(line)) {
+        if (!_bodyFence) _inBlock = false;
+        return;
+      }
+      if (!_openRe.hasMatch(line)) return;
+      // The next block closes this one; the line opens it below.
+      _inBlock = false;
+    }
+    if (_inAlert) {
+      if (line.trimLeft().startsWith('>')) return;
+      _inAlert = false;
+    }
+    if (_isFence(line)) {
+      _inFence = !_inFence;
+      return;
+    }
+    if (_inFence) return;
+    if (_openRe.hasMatch(line)) {
+      _inBlock = true;
+      _bodyFence = false;
+      _sawBlock = true;
+      return;
+    }
+    if (_detailsOpenRe.hasMatch(line)) {
+      _lost = true;
+      _sawBlock = true;
+      return;
+    }
+    if (_alertRe.hasMatch(line)) {
+      _inAlert = true;
+      _sawBlock = true;
+    }
+  }
 }
 
 /// Reads an HTML `<details>` block that opens on `lines[start]` and returns

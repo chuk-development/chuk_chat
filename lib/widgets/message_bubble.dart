@@ -61,6 +61,7 @@ import 'package:chuk_chat/utils/tool_detail_format.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
 import 'package:chuk_chat/widgets/openui_message_block.dart';
 import 'package:chuk_chat/utils/openui_fence.dart';
+import 'package:chuk_chat/utils/growing_text_scan.dart';
 import 'package:chuk_chat/models/chat_reply.dart';
 import 'package:chuk_chat/widgets/menu_tile_group.dart';
 import 'package:chuk_chat/widgets/messenger_context_menu.dart';
@@ -176,6 +177,15 @@ final RegExp _visualBlockStartRegex = RegExp(
   r'<\s*(chart|map|email|weather|news|image|diff)\b',
   caseSensitive: false,
 );
+
+/// The opening tag of a [_richBlockRegex] block.
+final RegExp _richBlockOpenerRegex = RegExp(
+  r'<\s*(chart|map|email|weather|news|image|diff)\s*>',
+  caseSensitive: false,
+);
+
+/// A program fence needs `openui` in its opening line.
+final RegExp _openUiWordRegex = RegExp('openui', caseSensitive: false);
 
 /// Matches `<diff>...</diff>` blocks embedded in tool results.
 final RegExp _diffBlockRegex = RegExp(
@@ -466,6 +476,20 @@ class _MessageBubbleState extends State<MessageBubble> {
   /// Counts the OpenUI programs while one build draws the answer. Reset at
   /// the start of each build, so each program keeps the same index.
   int _openUiProgramCount = 0;
+
+  /// The visual-block scans of this bubble's texts. A streaming answer comes
+  /// back longer on every flush; these read only its new part (CHAT-228).
+  final GrowingTagStartScan _visualStartScan = GrowingTagStartScan(
+    _visualBlockStartRegex,
+  );
+  final GrowingBlockScan _richBlockScan = GrowingBlockScan(
+    _richBlockRegex,
+    _richBlockOpenerRegex,
+  );
+  final GrowingWordScan _openUiWordScan = GrowingWordScan(
+    _openUiWordRegex,
+    'openui'.length,
+  );
 
   @override
   void initState() {

@@ -92,3 +92,46 @@ String? telUriForDisplay(String display) {
   if (digits.length < _minDigits || digits.length > _maxDigits) return null;
   return 'tel:+$digits';
 }
+
+/// Openers of the skip regions that can run over a line end.
+final RegExp _spanningOpener = RegExp(
+  r'```|~~~|<(?:map|chart|image|weather|news|email|diff)\b',
+);
+
+/// Whether the scan of [linkifyPhoneNumbers] over [markdown] ends with no
+/// region still open: every fence (```` ``` ````, `~~~`) and visual block
+/// tag the scan reaches is closed inside [markdown].
+///
+/// The incremental Markdown render (CHAT-228) renders a growing answer in
+/// chunks. Text that ends in a line break and passes this check links the
+/// same numbers alone as at the start of a longer text: only these regions
+/// can reach over a line end, and none is waiting for its end. Pure check,
+/// no rewrite; it reads the same scan as [linkifyPhoneNumbers].
+bool phoneLinkScanIsSettled(String markdown) {
+  int cursor = 0;
+  bool openerAt(int from, int to) {
+    // An opener the scan tried (not inside an earlier match) in [from, to].
+    for (final Match o in _spanningOpener.allMatches(markdown, from)) {
+      if (o.start > to) return false;
+      return true;
+    }
+    return false;
+  }
+
+  for (final RegExpMatch m in _scanPattern.allMatches(markdown)) {
+    // Positions the scan passed without a match: an opener there found no
+    // closer.
+    if (m.start > cursor && openerAt(cursor, m.start - 1)) return false;
+    final String hit = m[0] ?? '';
+    final bool spanning =
+        hit.length >= 6 && (hit.startsWith('```') || hit.startsWith('~~~'));
+    if (!spanning && m.group(1) == null) {
+      // A match that is not a closed region, starting on an opener: the
+      // region's own pattern failed there, for want of its end.
+      final Match? o = _spanningOpener.matchAsPrefix(markdown, m.start);
+      if (o != null) return false;
+    }
+    cursor = m.end;
+  }
+  return !(cursor < markdown.length && openerAt(cursor, markdown.length - 1));
+}

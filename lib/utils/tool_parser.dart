@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:chuk_chat/utils/artifact_tag_parser.dart';
 
 const String toolCallStart = '<tool_call>';
@@ -390,6 +392,7 @@ Map<String, dynamic> _coerceStringKeyedMap(dynamic rawArgs) {
 /// Returns true when a response has started emitting a tool-call marker,
 /// including incomplete blocks during token streaming.
 bool hasToolCallStartMarker(String content) {
+  if (_isProtocolFree(content)) return false;
   return _xmlToolCallStartPattern.hasMatch(content) ||
       _kimiToolCallStartPattern.hasMatch(content) ||
       _earliestDirectXmlToolStart(content) != -1 ||
@@ -508,10 +511,10 @@ String stripToolCallBlocksForDisplay(
   // Every protocol stripped below starts with `<`, except Mistral's
   // `[TOOL_CALLS]` marker. Text with neither (most prose) only gets the final
   // trim. The regex passes cost about 1 ms per 5 KB, and a chat save runs
-  // this on the answer that changed (CHAT-226).
-  if (!content.contains('<') && !content.contains(_mistralToolCallsMarker)) {
-    return content.trim();
-  }
+  // this on the answer that changed (CHAT-226). A streaming answer comes back
+  // on every flush: the incremental scan only reads its new characters
+  // (CHAT-228, see [_isProtocolFree]).
+  if (_isProtocolFree(content)) return content.trim();
   var cleaned = content
       .replaceAll(_xmlToolCallBlockPattern, '')
       .replaceAll(_previousToolResultsBlockPattern, '');
@@ -785,4 +788,258 @@ int _earliestDirectXmlToolStart(String content) {
     }
   }
   return -1;
+}
+
+// ---------------------------------------------------------------------------
+// Incremental "no protocol here" check (CHAT-228).
+//
+// A streaming answer reaches [stripToolCallBlocksForDisplay] and
+// [hasToolCallStartMarker] on every UI flush (about every 33 ms), each time
+// with the whole answer so far. With a `<` anywhere in the text (generics in
+// code, HTML, `a < b`) the strip runs its full chain of regexes, so a long
+// answer cost O(n) per flush and O(n^2) per answer.
+//
+// Every protocol both functions act on is anchored at a `<` (plus Mistral's
+// `[TOOL_CALLS]`). This scan classifies each `<` from the few characters after
+// it. When every `<` in a text is inert and there is no `[TOOL_CALLS]`, the
+// strip returns `text.trim()` and there is no start marker: no pattern can
+// match. The classification is a superset of every pattern above, so it can
+// only send too much text down the full path, never too little:
+//
+// - protocol: `<` (after more `<` and whitespace) followed by `|`/`｜`, or by
+//   a tag name that starts with a protocol name (tool_call, toolcall,
+//   function_call, invoke, previous_tool_results, artifact) or is a known
+//   direct tool name; with a `name :` namespace, the second name too. A line
+//   of only `<` (the dangling-opener line rule) is protocol as well.
+// - pending: the `<` run, its whitespace or its name reaches the end of the
+//   text, so the next characters decide. The full path runs this time.
+// - inert: anything else (`List<int>`, `<div>`, `</x>`, `a < b`).
+//
+// A text that extends a text scanned before is only scanned from where that
+// scan stopped, so a stream pays for its new characters, plus one prefix
+// compare per call.
+
+enum _ScanVerdict { inert, pending, protocol }
+
+class _ProtocolScanEntry {
+  _ProtocolScanEntry(this.text, this.verdict, this.resumeAt);
+  final String text;
+  final _ScanVerdict verdict;
+
+  /// Every `<` before this index is inert, and `[TOOL_CALLS]` cannot start
+  /// before `resumeAt - 11`.
+  final int resumeAt;
+}
+
+const List<String> _protocolNamePrefixes = <String>[
+  'tool_call',
+  'toolcall',
+  'function_call',
+  'invoke',
+  'previous_tool_results',
+  'artifact',
+];
+
+/// The scan results of the last few texts, newest first.
+final List<_ProtocolScanEntry> _protocolScans = <_ProtocolScanEntry>[];
+const int _protocolScanSlots = 6;
+const int _protocolScanMinMemo = 1024;
+
+/// Turns the scan off, so both functions always take their full path. For
+/// tests that compare the two paths.
+@visibleForTesting
+bool debugBypassProtocolScan = false;
+
+/// Drops the remembered scans (they hold message text). Sign-out calls it
+/// through `MarkdownMessage.clearCaches`.
+void clearToolProtocolScanCache() => _protocolScans.clear();
+
+/// Whether [text] holds no tool-call protocol at all: the strip would only
+/// trim it, and [hasToolCallStartMarker] is false.
+bool _isProtocolFree(String text) {
+  if (debugBypassProtocolScan) return false;
+  // Short texts are scanned whole; only long ones are worth remembering.
+  if (text.length < _protocolScanMinMemo) {
+    return _scanProtocol(text, 0).verdict == _ScanVerdict.inert;
+  }
+  _ProtocolScanEntry? base;
+  for (final _ProtocolScanEntry e in _protocolScans) {
+    if (identical(e.text, text)) {
+      base = e;
+      break;
+    }
+    final int len = e.text.length;
+    if (len > text.length || len == 0) continue;
+    // Cheap rejects before the full prefix compare.
+    if (e.text.codeUnitAt(len - 1) != text.codeUnitAt(len - 1) ||
+        e.text.codeUnitAt(len >> 1) != text.codeUnitAt(len >> 1)) {
+      continue;
+    }
+    if (text.startsWith(e.text)) {
+      base = e;
+      break;
+    }
+  }
+  if (base != null && base.verdict == _ScanVerdict.protocol) {
+    // A protocol `<` stays protocol when text is appended.
+    _rememberScan(_ProtocolScanEntry(text, base.verdict, base.resumeAt), base);
+    return false;
+  }
+  if (base != null &&
+      base.verdict == _ScanVerdict.inert &&
+      base.text.length == text.length) {
+    if (!identical(base.text, text)) _rememberScan(base, base);
+    return true;
+  }
+  final int from = base?.resumeAt ?? 0;
+  final _ProtocolScanEntry entry = _scanProtocol(text, from);
+  _rememberScan(entry, base);
+  return entry.verdict == _ScanVerdict.inert;
+}
+
+void _rememberScan(_ProtocolScanEntry entry, _ProtocolScanEntry? replaces) {
+  if (replaces != null) _protocolScans.remove(replaces);
+  _protocolScans.insert(0, entry);
+  if (_protocolScans.length > _protocolScanSlots) _protocolScans.removeLast();
+}
+
+_ProtocolScanEntry _scanProtocol(String text, int from) {
+  int i = from;
+  while (true) {
+    final int lt = text.indexOf('<', i);
+    if (lt < 0) break;
+    final _ScanVerdict v = _classifyLt(text, lt);
+    if (v != _ScanVerdict.inert) return _ProtocolScanEntry(text, v, lt);
+    i = lt + 1;
+  }
+  // `[TOOL_CALLS]` is 12 characters: one that ended in the new text can
+  // start up to 11 characters before it.
+  final int markerFrom = from > 11 ? from - 11 : 0;
+  if (_mistralToolCallsMarker.allMatches(text, markerFrom).isNotEmpty) {
+    return _ProtocolScanEntry(text, _ScanVerdict.protocol, markerFrom);
+  }
+  return _ProtocolScanEntry(text, _ScanVerdict.inert, text.length);
+}
+
+/// ECMAScript `\s`, which `\s` in a Dart [RegExp] means.
+bool _isJsSpace(int c) =>
+    c == 0x20 ||
+    (c >= 0x09 && c <= 0x0D) ||
+    c == 0xA0 ||
+    c == 0x1680 ||
+    (c >= 0x2000 && c <= 0x200A) ||
+    c == 0x2028 ||
+    c == 0x2029 ||
+    c == 0x202F ||
+    c == 0x205F ||
+    c == 0x3000 ||
+    c == 0xFEFF;
+
+/// A line end for a multi-line `^`/`$` in a Dart [RegExp].
+bool _isJsLineEnd(int c) =>
+    c == 0x0A || c == 0x0D || c == 0x2028 || c == 0x2029;
+
+bool _isNameChar(int c) =>
+    (c >= 0x61 && c <= 0x7A) || // a-z
+    (c >= 0x41 && c <= 0x5A) || // A-Z
+    (c >= 0x30 && c <= 0x39) || // 0-9
+    c == 0x5F || // _
+    c == 0x2E || // .
+    c == 0x2D; // -
+
+bool _isWordChar(int c) =>
+    (c >= 0x61 && c <= 0x7A) ||
+    (c >= 0x41 && c <= 0x5A) ||
+    (c >= 0x30 && c <= 0x39) ||
+    c == 0x5F;
+
+_ScanVerdict _classifyLt(String text, int lt) {
+  final int n = text.length;
+
+  // A line of only `<` (with spaces or tabs) is a dangling tag opener.
+  int b = lt - 1;
+  while (b >= 0) {
+    final int c = text.codeUnitAt(b);
+    if (c == 0x20 || c == 0x09 || c == 0x3C) {
+      b--;
+      continue;
+    }
+    break;
+  }
+  if (b < 0 || _isJsLineEnd(text.codeUnitAt(b))) {
+    int f = lt + 1;
+    while (f < n) {
+      final int c = text.codeUnitAt(f);
+      if (c == 0x20 || c == 0x09 || c == 0x3C) {
+        f++;
+        continue;
+      }
+      break;
+    }
+    if (f >= n) return _ScanVerdict.pending;
+    if (_isJsLineEnd(text.codeUnitAt(f))) return _ScanVerdict.protocol;
+  }
+
+  // Skip more `<` and whitespace (`<+\s*`, `<\s*`, `(?:<\s*)+$`).
+  int k = lt + 1;
+  while (k < n) {
+    final int c = text.codeUnitAt(k);
+    if (c == 0x3C || _isJsSpace(c)) {
+      k++;
+      continue;
+    }
+    break;
+  }
+  if (k >= n) return _ScanVerdict.pending;
+  final int first = text.codeUnitAt(k);
+  if (first == 0x7C || first == 0xFF5C) return _ScanVerdict.protocol; // | ｜
+  if (first == 0x2F) return _ScanVerdict.inert; // a closing tag alone
+
+  // The tag name, then an optional `: name` (a `minimax:` namespace).
+  int end = k;
+  while (end < n && _isNameChar(text.codeUnitAt(end))) {
+    end++;
+  }
+  if (end >= n) return _ScanVerdict.pending;
+  if (_isProtocolName(text, k, end)) return _ScanVerdict.protocol;
+  int s = end;
+  while (s < n && _isJsSpace(text.codeUnitAt(s))) {
+    s++;
+  }
+  if (s >= n) return _ScanVerdict.pending;
+  if (text.codeUnitAt(s) != 0x3A) return _ScanVerdict.inert; // :
+  s++;
+  while (s < n && _isJsSpace(text.codeUnitAt(s))) {
+    s++;
+  }
+  if (s >= n) return _ScanVerdict.pending;
+  int end2 = s;
+  while (end2 < n && _isNameChar(text.codeUnitAt(end2))) {
+    end2++;
+  }
+  if (end2 >= n) return _ScanVerdict.pending;
+  return _isProtocolName(text, s, end2)
+      ? _ScanVerdict.protocol
+      : _ScanVerdict.inert;
+}
+
+/// Whether `text[start, end)` names a protocol tag: it starts with one of
+/// [_protocolNamePrefixes] (ASCII, any case), or its leading word run is a
+/// known direct tool name.
+bool _isProtocolName(String text, int start, int end) {
+  if (end <= start) return false;
+  final StringBuffer lower = StringBuffer();
+  for (int i = start; i < end; i++) {
+    final int c = text.codeUnitAt(i);
+    lower.writeCharCode(c >= 0x41 && c <= 0x5A ? c + 0x20 : c);
+  }
+  final String name = lower.toString();
+  for (final String p in _protocolNamePrefixes) {
+    if (name.startsWith(p)) return true;
+  }
+  int w = 0;
+  while (w < name.length && _isWordChar(name.codeUnitAt(w))) {
+    w++;
+  }
+  return _isKnownDirectXmlToolName(name.substring(0, w));
 }

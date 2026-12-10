@@ -12,7 +12,7 @@ part of '../message_bubble.dart';
 
 extension _MessageBubbleRichBlocks on _MessageBubbleState {
   bool _hasVisualBlocks(String content) {
-    return _visualBlockStartRegex.hasMatch(content) ||
+    return _visualStartScan.hasMatch(content) ||
         _openUiPartsOf(content) != null;
   }
 
@@ -21,6 +21,13 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
   /// to hide while streaming).
   List<OpenUiTextPart>? _openUiPartsOf(String content) {
     if (!mayContainOpenUiFence(content)) return null;
+    // Without `openui` there is no program, and without a last line that
+    // may still become an opener nothing is dropped: the split would give
+    // the content back unchanged. Skips the line split of a long answer.
+    if (!_openUiWordScan.hasMatch(content) &&
+        !(widget.isStreamingMessage && _endsInHalfFenceLine(content))) {
+      return null;
+    }
     final parts = splitOpenUiFences(
       content,
       streaming: widget.isStreamingMessage,
@@ -30,6 +37,14 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
     // only when a half fence line was dropped at the end of the stream.
     final markdown = parts.isEmpty ? '' : parts.single.text;
     return markdown == content ? null : parts;
+  }
+
+  /// Whether the last line of [content] looks like a fence line still being
+  /// typed (three backticks and letters), which the OpenUI split may drop
+  /// while streaming. A superset of the split's own rule.
+  bool _endsInHalfFenceLine(String content) {
+    final String last = content.substring(content.lastIndexOf('\n') + 1);
+    return last.trimLeft().startsWith('```');
   }
 
   /// Renders an answer that holds ```openui-lang fences: each program as
@@ -68,7 +83,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
       }
       final text = part.text.trim();
       if (text.isEmpty) continue;
-      if (_visualBlockStartRegex.hasMatch(text)) {
+      if (_visualStartScan.hasMatch(text)) {
         widgets.add(
           _buildVisualContent(
             content: text,
@@ -141,7 +156,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
     final widgets = <Widget>[];
     var lastEnd = 0;
 
-    for (final match in _richBlockRegex.allMatches(content)) {
+    for (final match in _richBlockScan.allMatches(content)) {
       final textBefore = content.substring(lastEnd, match.start).trim();
       if (textBefore.isNotEmpty) {
         widgets.add(
@@ -530,6 +545,44 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
     final String trimmed = text.trim();
     if (trimmed.isEmpty) {
       return const <Widget>[];
+    }
+
+    // While the stream types a fence line at the end, the OpenUI split drops
+    // that line, so no half opener shows. With no program the rest is plain
+    // markdown: draw it the way every answer is drawn, not wrapped in the
+    // OpenUI column, so the bubble keeps its widget tree for that flush and
+    // the markdown keeps its incremental state (CHAT-228).
+    final List<OpenUiTextPart>? halfFence = _openUiPartsOf(trimmed);
+    if (halfFence != null &&
+        halfFence.length == 1 &&
+        !halfFence.single.isProgram) {
+      final String shown = halfFence.single.text.trim();
+      if (shown.isNotEmpty) {
+        if (_visualStartScan.hasMatch(shown)) {
+          return <Widget>[
+            _buildVisualContent(
+              content: shown,
+              textColor: textColor,
+              bgColor: bgColor,
+              openUi: false,
+            ),
+          ];
+        }
+        return <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: MarkdownMessage(
+              text: shown,
+              textColor: textColor,
+              backgroundColor: bgColor,
+              wrapWithSelectionArea: !widget.useSharedSelectionArea,
+              fontFamily: _chatFontFamily,
+              paragraphFontSize: _chatFontSize,
+              onFollowUp: widget.onOpenUiMessage,
+            ),
+          ),
+        ];
+      }
     }
 
     if (_hasVisualBlocks(trimmed)) {
