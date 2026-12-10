@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/utils/startup_trace.dart';
 import 'package:chuk_chat/widgets/app_notification.dart';
 
 import 'dart:math' as math;
@@ -132,6 +133,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   @override
   void initState() {
     super.initState();
+    StartupTrace.shellMounted();
     // Workspaces is a setting now: rebuild when it is switched.
     WorkspacesSetting.instance.addListener(_onWorkspacesSettingChanged);
     if (kFeatureSystemTray) {

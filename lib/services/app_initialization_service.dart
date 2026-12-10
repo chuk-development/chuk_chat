@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:chuk_chat/utils/startup_trace.dart';
 import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/services/chat_payload_migration_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
@@ -151,17 +152,20 @@ class AppInitializationService {
     // doesn't need the encryption key) so the TLS + auth handshake overlaps
     // with sidebar/key/sync work instead of blocking the first send.
     unawaited(MultiplexSession.prewarm());
+    StartupTrace.mark('session_init_start');
 
     try {
       // The one-time rewrite of the chats to payload v3 runs before any
       // chat is loaded; the maintenance screen shows while it runs. Returns
       // at once when there is nothing to do.
       await ChatMaintenanceController.instance.ensureReady(user.id);
+      StartupTrace.mark('maintenance_ready');
       if (SupabaseService.auth.currentUser?.id != user.id) return;
 
       // Load cached sidebar data first so startup UI is responsive even if
       // secure storage takes time on Linux.
       await _loadUserData(stopwatch, startSync: false);
+      StartupTrace.mark('user_data_loaded');
 
       if (_isLinuxDesktop) {
         final hasKey = EncryptionService.hasKey;

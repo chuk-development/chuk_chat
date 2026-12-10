@@ -98,6 +98,7 @@ import 'package:flutter/services.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:chuk_chat/utils/startup_trace.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/model_selector_page.dart';
 import 'package:chuk_chat/models/app_shell_config.dart';
@@ -441,6 +442,7 @@ class _MessengerShellState extends State<MessengerShell>
   @override
   void initState() {
     super.initState();
+    StartupTrace.shellMounted();
     _hostInit();
     _deskInit();
     // checkpoints: a fork opens its new thread.

@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 
+import 'package:chuk_chat/utils/startup_trace.dart';
 import 'package:chuk_chat/pages/forgot_password_page.dart';
 import 'package:chuk_chat/pages/otp_verification_page.dart';
 import 'package:chuk_chat/services/auth_service.dart';
@@ -53,6 +54,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void initState() {
     super.initState();
+    StartupTrace.loginMounted();
     // Listen to password changes for strength meter
     _passwordCtrl.addListener(() {
       setState(() {

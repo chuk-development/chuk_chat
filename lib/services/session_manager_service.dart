@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:chuk_chat/utils/startup_trace.dart';
 import 'package:chuk_chat/services/chat_payload_migration_service.dart';
 import 'package:chuk_chat/services/app_initialization_service.dart';
 import 'package:chuk_chat/services/app_theme_service.dart';
@@ -85,6 +86,7 @@ class SessionManagerService extends ChangeNotifier {
       !(event.event == AuthChangeEvent.initialSession && sessionStashed);
 
   Future<void> _handleSessionActive(User user) async {
+    StartupTrace.mark('auth_session_active');
     if (kDebugMode) {
       debugPrint('🔐 [SessionManager] Session active for user: ${user.id}');
     }

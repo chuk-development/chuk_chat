@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/utils/startup_trace.dart';
 import 'package:chuk_chat/widgets/app_notification.dart';
 import 'package:chuk_chat/models/app_shell_config.dart';
 import 'package:chuk_chat/platform_config.dart';
@@ -147,6 +148,7 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
   @override
   void initState() {
     super.initState();
+    StartupTrace.shellMounted();
     // Workspaces is a setting now: rebuild when it is switched.
     WorkspacesSetting.instance.addListener(_onWorkspacesSettingChanged);
     WidgetsBinding.instance.addObserver(this);

@@ -43,13 +43,17 @@ import 'package:chuk_chat/pages/messenger_shell.dart';
 import 'package:chuk_chat/services/app_mode_service.dart';
 import 'package:chuk_chat/platform_config.dart';
 import 'package:chuk_chat/platform_specific/root_wrapper.dart';
+import 'package:chuk_chat/utils/bounded_wait.dart';
+import 'package:chuk_chat/utils/startup_trace.dart';
+import 'package:chuk_chat/utils/startup_trace_exit.dart';
 import 'package:chuk_chat/utils/certificate_pinning_register.dart'
     as cert_register;
 import 'package:chuk_chat/services/api_config_service.dart';
 import 'package:chuk_chat/services/app_initialization_service.dart';
 import 'package:chuk_chat/services/app_lifecycle_service.dart';
 import 'package:chuk_chat/services/app_theme_service.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
+import 'package:chuk_chat/services/chat_payload_migration_service.dart';
+import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/diagnostics_log_service.dart';
 import 'package:chuk_chat/services/developer_options_service.dart';
 import 'package:chuk_chat/services/notification_service.dart';
@@ -140,7 +144,21 @@ Future<void> main([List<String> args = const <String>[]]) async {
     await unifiedPushBackgroundMain();
     return;
   }
+  StartupTrace.mark('main');
+  if (kStartupTrace && startupTraceFloorRun()) {
+    // Bench builds only (CHAT-227): the floor run, the same binary with every
+    // plugin linked but a trivial Dart side.
+    WidgetsFlutterBinding.ensureInitialized();
+    StartupTrace.watchStalls();
+    StartupTrace.mark('run_app');
+    runApp(const MaterialApp(home: Scaffold(body: Text('floor'))));
+    StartupTrace.watchFirstFrame();
+    StartupTrace.usableAfterNextFrame();
+    return;
+  }
   WidgetsFlutterBinding.ensureInitialized();
+  StartupTrace.mark('binding');
+  StartupTrace.watchStalls();
 
   // OpenUI Lang (Thesys Inc., MIT) for the licence page.
   registerOpenUiLicense();
@@ -194,8 +212,34 @@ Future<void> main([List<String> args = const <String>[]]) async {
     }
   }
 
+  StartupTrace.mark('supabase');
   // Keep chat storage cache deterministic to avoid early access races.
   await initChatStorageCache();
+  StartupTrace.mark('chat_storage_cache');
+
+  // Signed in: start the chat check and the sidebar read from the local
+  // cache now (CHAT-227), so the first frame can already be the chat screen.
+  // The Agents bootstrap just below makes the same two calls; they are
+  // idempotent, so whichever runs first does the work.
+  final String? startUserId = SupabaseService.isInitialized
+      ? SupabaseService.auth.currentUser?.id
+      : null;
+  final Future<void>? startChats = startUserId == null
+      ? null
+      : _prefetchSidebar(startUserId);
+
+  // The local theme before the first frame (CHAT-227). It used to load after
+  // the first frame, so every start built the whole app twice, the second
+  // time with the user's colours; a non-default theme also flashed. The
+  // prefs are in memory already (initChatStorageCache), so this costs no I/O.
+  // It still lands before the SessionManager subscribes (see _initializeApp).
+  try {
+    await AppThemeService.instance.loadFromPrefs();
+  } catch (error) {
+    if (kDebugMode) {
+      debugPrint('⚠️ [Main] Theme prefs load failed: $error');
+    }
+  }
 
   // Chat storage as in chuk_chat (bead cowork-sha): follow the auth session to
   // load the local chat cache and start the cloud sync. Agents only: with the
@@ -211,37 +255,15 @@ Future<void> main([List<String> args = const <String>[]]) async {
   await ToolDetailService.instance.load();
   // Workspaces on/off (a setting, default off), before the first frame.
   await WorkspacesSetting.instance.load();
+  StartupTrace.mark('settings_loaded');
 
-  // Persistent offline queue + retry manager. Await init before wiring
-  // retry/executor so the drain loop never observes an uninitialized queue.
+  // Persistent offline queue + retry manager. Opening its database starts
+  // the SQLite worker isolate (about 70 ms on a desktop), so it runs beside
+  // the first frame instead of before it (CHAT-227). The retry/executor wiring
+  // still waits for the init, so the drain loop never observes an
+  // uninitialized queue; a queue call made earlier waits for the open itself.
   // If queue init fails, skip retry/executor entirely.
-  var offlineQueueReady = false;
-  try {
-    await OfflineQueueService.instance.init();
-    offlineQueueReady = true;
-  } catch (error) {
-    if (kDebugMode) {
-      debugPrint('⚠️ [Main] Offline queue init failed: $error');
-    }
-  }
-  if (offlineQueueReady) {
-    // Steps that run before a queued send (docs/OFFLINE_SEND.md): voice
-    // transcription, then the upload of images kept on the device.
-    VoiceOutboxPreparer.register();
-    OfflineImagePreparer.register();
-    OfflineSendExecutor.register();
-    // A queued message goes out with the full tool loop, also with no chat
-    // screen (docs/OFFLINE_SEND.md).
-    HeadlessChatTurn.install();
-    // Follow-ups of a chat no screen holds go out through the outbox, and
-    // files a crash left behind are swept once a key is there.
-    OfflineRetryManager.instance.onKick = (String reason) {
-      if (reason == 'follow-up') return;
-      FollowUpDispatcher.instance.kick();
-      OfflineFileSweeper.instance.sweepOnce();
-    };
-    OfflineRetryManager.instance.init();
-  }
+  unawaited(_initOfflineQueue());
   // Agents: the queued prompts go out on every `paired` transition, app-wide,
   // not only while a thread view is mounted. A no-op with FEATURE_AGENTS off.
   AgentsOutboxFlusher.start();
@@ -292,10 +314,74 @@ Future<void> main([List<String> args = const <String>[]]) async {
   // background.
   unawaited(AppInitializationService.instance.initializeCoreServices());
 
-  // Use default theme immediately - load preferences async after first frame.
-  // ProviderScope hosts the Riverpod container for the chat runtime / streaming
-  // state introduced by the chat-UI performance re-architecture.
+  // Wait, briefly, for the chat check and the sidebar rows (CHAT-227). The
+  // engine is still setting up the window and the GPU surface for about as
+  // long as this takes (the SQLite worker starts in parallel), so the wait is
+  // mostly free, and the first frame is then the chat screen with its chats
+  // instead of a blank surface followed by two rebuilds. A slow disk or the
+  // one-time payload rewrite never holds the window longer than the cap: the
+  // app then starts as before and the gate shows its screen.
+  if (startChats != null) {
+    await waitAtMost(startChats, _kFirstFrameChatsWait);
+    StartupTrace.mark('chats_awaited');
+  }
+
+  // The theme is loaded (above). ProviderScope hosts the Riverpod container
+  // for the chat runtime / streaming state introduced by the chat-UI
+  // performance re-architecture.
+  StartupTrace.mark('run_app');
   runApp(const ProviderScope(child: AgentsApp()));
+  StartupTrace.watchFirstFrame();
+}
+
+/// The longest main() waits for the local chat list before the first frame.
+const Duration _kFirstFrameChatsWait = Duration(milliseconds: 250);
+
+/// Opens the offline queue, then wires the steps that drain it. Never throws.
+Future<void> _initOfflineQueue() async {
+  try {
+    await OfflineQueueService.instance.init();
+  } catch (error) {
+    if (kDebugMode) {
+      debugPrint('⚠️ [Main] Offline queue init failed: $error');
+    }
+    return;
+  }
+  StartupTrace.mark('offline_queue_ready');
+  // Steps that run before a queued send (docs/OFFLINE_SEND.md): voice
+  // transcription, then the upload of images kept on the device.
+  VoiceOutboxPreparer.register();
+  OfflineImagePreparer.register();
+  OfflineSendExecutor.register();
+  // A queued message goes out with the full tool loop, also with no chat
+  // screen (docs/OFFLINE_SEND.md).
+  HeadlessChatTurn.install();
+  // Follow-ups of a chat no screen holds go out through the outbox, and
+  // files a crash left behind are swept once a key is there.
+  OfflineRetryManager.instance.onKick = (String reason) {
+    if (reason == 'follow-up') return;
+    FollowUpDispatcher.instance.kick();
+    OfflineFileSweeper.instance.sweepOnce();
+  };
+  OfflineRetryManager.instance.init();
+}
+
+/// Signed in: the chat check and the sidebar read from the local cache start
+/// at once, instead of after the first frame and the auth event (CHAT-227).
+/// Both calls are the ones [AppInitializationService.initializeUserSession]
+/// makes, in the same order; they are idempotent, so its own calls join or
+/// skip these. Never throws.
+Future<void> _prefetchSidebar(String userId) async {
+  try {
+    await ChatMaintenanceController.instance.ensureReady(userId);
+    if (SupabaseService.auth.currentUser?.id != userId) return;
+    await ChatStorageService.loadSavedChatsForSidebar();
+    StartupTrace.mark('sidebar_prefetched');
+  } catch (error) {
+    if (kDebugMode) {
+      debugPrint('⚠️ [Main] Sidebar prefetch failed: $error');
+    }
+  }
 }
 
 class AgentsApp extends StatefulWidget {
@@ -355,6 +441,9 @@ class _AgentsAppState extends State<AgentsApp> {
     // binding itself — registering both would fire every callback twice.
     _lifecycleService.addOnResumeCallback(_syncSettingsInBackground);
 
+    // main() loaded the local theme before runApp: hand it to the Agents
+    // bridge now, so the first frame already shows it there too.
+    _pushServiceIntoController();
     // Listen to theme changes
     _themeService.addListener(_onThemeChanged);
     _theme.addListener(_onThemeControllerChanged);
@@ -571,11 +660,10 @@ class _AgentsAppState extends State<AgentsApp> {
     await _initService.waitForSupabase();
     if (!mounted) return;
 
-    // Load local theme FIRST so the UI has correct colors immediately.
-    // This must complete BEFORE SessionManager subscribes to auth events,
-    // because the initial auth event fires synchronously and triggers
+    // The local theme is loaded in main(), before runApp (CHAT-227). It must
+    // complete BEFORE SessionManager subscribes to auth events, because the
+    // initial auth event fires synchronously and triggers
     // loadFromSupabaseAsync() — which would race with loadFromPrefs().
-    await _themeService.loadFromPrefs();
     // Agents's one-shot `theme_mode_v1` migration rides here, in the same
     // window: after the prefs are in, before anything cross-device lands.
     await _migrateLegacyThemeMode();
@@ -711,10 +799,7 @@ class _AgentsAppState extends State<AgentsApp> {
               // Debug/profile only: a root boundary for full-app screenshots
               // in integration tests. Release keeps the tree unchanged.
               if (kReleaseMode) return scaled;
-              return RepaintBoundary(
-                key: appCaptureBoundaryKey,
-                child: scaled,
-              );
+              return RepaintBoundary(key: appCaptureBoundaryKey, child: scaled);
             },
             // The Android assist activity starts this engine on
             // [assistantOverlayRouteName] and the surface has to be the ONLY
