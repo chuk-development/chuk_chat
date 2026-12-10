@@ -86,12 +86,20 @@ def menu_items(pid):
 
 def click_menu_item(pid, label):
     # AXPress on the item. A slow reply is not a failure: the checks that
-    # follow look at the effect (window state, process exit) instead.
-    try:
-        osa(f'tell application "System Events" to click menu item "{label}" of menu 1 of {item_ref(pid)}',
-            timeout=15)
-    except (AXError, subprocess.TimeoutExpired) as e:
-        print(f"     (click '{label}': {e})", flush=True)
+    # follow look at the effect (window state, process exit) instead. On a
+    # slow runner System Events loses "menu bar 2" for a moment (-1719), so
+    # an index error is retried.
+    for attempt in range(3):
+        try:
+            osa(f'tell application "System Events" to click menu item "{label}" of menu 1 of {item_ref(pid)}',
+                timeout=15)
+            return
+        except subprocess.TimeoutExpired as e:
+            print(f"     (click '{label}': {e})", flush=True)
+            return
+        except AXError as e:
+            print(f"     (click '{label}', try {attempt + 1}: {e})", flush=True)
+            time.sleep(1)
 
 
 def close_menu(pid):
@@ -222,7 +230,18 @@ def main():
         return found[-1] if ok else None
 
     def use(label, shot=None):
-        names = open_menu()
+        # Up to three opens: the menu or its item list can be missing for a
+        # moment on a slow runner, which is the harness, not the app.
+        names = None
+        for _ in range(3):
+            if app.poll() is not None:
+                break
+            names = open_menu(timeout=8)
+            if names is not None and label in names:
+                break
+            if names is not None:
+                close_menu(pid)
+            time.sleep(1)
         if names is None:
             return None
         if shot:
