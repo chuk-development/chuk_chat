@@ -134,11 +134,11 @@ jobs:
 
   macos:
     name: macOS tray menu
-    # macos-latest (arm64) jobs were "not acquired ... due to capacity
-    # constraints" three times on 2026-12-10; macos-15 gets a runner at
-    # once. Its default Xcode is too old for firebase-ios-sdk 13 (Swift
-    # tools 6.2), so the newest installed Xcode is selected below.
-    runs-on: macos-15
+    # Intel: the arm64 images (macos-latest, macos-15) were "not acquired
+    # ... due to capacity constraints" four times on 2026-12-10. The image's
+    # default Xcode is too old for firebase-ios-sdk 13 (Swift tools 6.2), so
+    # the newest installed Xcode is selected below.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
