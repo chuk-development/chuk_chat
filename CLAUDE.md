@@ -73,8 +73,11 @@ the owner says CoWork, he means Agents. Code, flags and docs use "Agents".
 
 **Do NOT push if tests fail or CodeRabbit finds issues. Fix first.**
 
-**Keep CI green:** pre-push runs `scripts/ci_analyze.sh` (CI's analyze);
-after a push, check `gh run list -L 5`.
+**Keep CI green:** pre-push runs `scripts/ci_analyze.sh` (CI's analyze).
+After every push, wait for its runs (`gh run list -L 5 --commit <sha>` or
+`gh run watch`). If a run is red, fix the root cause at once, in the same
+session; do not skip it. Push the fix and check again. Never end a session
+with a red run on `master`.
 
 **Commit after every finished piece of work, at once.** Owner instruction
 (2026-10-20): when a task or a subagent's result is done and its tests are
@@ -610,13 +613,8 @@ in `~/git/marketing/studio` is an older dark-UI mock, not these films.
 - Fastlane compiles nothing; every lane shells out to `flutter build`. Lanes run
   on this machine, on a GitHub runner, or on a Mac for macOS/iOS.
   **No build server is needed.**
-- Install once: `sudo apt install ruby-dev build-essential`, then
-  `gem install --user-install bundler` (a plain `gem install` hits
-  `Gem::FilePermissionError` on `/var/lib/gems`), then
-  `export PATH="$(ruby -e 'print Gem.user_dir')/bin:$PATH"` — RubyGems does not
-  add that directory itself, so `bundle` is otherwise not found — and finally
-  `bundle install` at the repository root. Then
-  `cd android && bundle exec fastlane lanes`.
+- Install once as in `docs/FASTLANE.md` (user-level bundler, no sudo for
+  gems), then `cd android && bundle exec fastlane lanes`.
 - **One `Gemfile`, at the root, with a committed `Gemfile.lock`.** Bundler walks
   up from the working directory, so it serves `android/`, `linux/` and `macos/`.
   Do not re-add per-platform Gemfiles — that is how the repo ended up with three

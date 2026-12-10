@@ -59,17 +59,6 @@ Changes must update BOTH:
 ## Encryption
 All chat data is encrypted client-side. Never log or commit unencrypted sensitive data.
 
-## Build with Features
-For testing all features:
-```bash
-flutter build apk \
-  --dart-define=PLATFORM_MOBILE=true \
-  --dart-define=FEATURE_IMAGE_GEN=true \
-  --dart-define=FEATURE_PROJECTS=true \
-  --tree-shake-icons \
-  --target-platform android-arm64
-```
-
 ## Git Ignored Directories
 - `releases/`
 - `debian/`
@@ -300,21 +289,7 @@ own prefix byte for byte; never compact Agents threads.
 
 On-screen paths get jagged edges; draw offscreen. See `docs/AGENT_AVATAR.md`.
 
-## Approval cards: what is approved must be what is shown (CHAT-224)
+## Approval cards: what is approved is what is shown (CHAT-224)
 
-Three external reports (GitHub #35–#37) found ways around the Agents approval
-card. The rules that came out of them:
-
-- **Every executor gets the policy.** `Executor(action_approvals=None)` runs
-  every tool with no card. Room members used to be built that way. Where
-  nobody can answer a card, pass `approvals_unattended=True`: an `ask` is
-  then refused at once. `host/tests/test_executor_approvals_wiring.py`
-  fails on any `Executor(`/`TaskServer(` in the host without
-  `action_approvals=`.
-- **Rules come from what the run offers, not from connection state.**
-  `action_rules()` must not skip a server for "not alive yet": a pending
-  server offers its cached tool list (fail closed).
-- **No cut values on a card.** `describe_*` send every approved value whole
-  (`action_policy._full`); the app folds long text behind "Show all". Too
-  large to show = refused (`CardTooLarge`), never asked in part. The auto
-  reviewer and the intent check refuse to judge a cut call too.
+Every executor gets the policy; a card never cuts a value. See
+`docs/agents/SAFETY.md`, section 5.
