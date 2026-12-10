@@ -1021,6 +1021,85 @@ HOST_SHUTDOWN_REASON = "host_shutdown"
 #: ``0`` (``AGENTS_HEARTBEAT_SECONDS=0``) disables the emitter entirely.
 HEARTBEAT_SECONDS = float(os.environ.get("AGENTS_HEARTBEAT_SECONDS", "10") or 0)
 
+#: Live answer streaming (CHAT-249, audit item 10): the model's text and
+#: reasoning chunks of a run are sent at most once per this many milliseconds
+#: per run, as one ``delta`` / ``reasoning`` frame with the chunks joined.
+#: Before, every chunk was its own sealed frame (scrub, seal, base64, JSON,
+#: relay, decrypt on the phone): 50-200 frames a second per run. The first
+#: chunk after a quiet window goes out at once, so the first token is not
+#: delayed; any other frame of the run (tool, heartbeat, approval, terminal)
+#: sends the buffered text first, so the order on the wire stays the same.
+#: ``AGENTS_STREAM_COALESCE_MS=0`` sends every chunk alone, as before.
+STREAM_COALESCE_MS_ENV = "AGENTS_STREAM_COALESCE_MS"
+STREAM_COALESCE_MS = 100.0
+#: A buffer this long is sent at once, whatever the clock says.
+STREAM_COALESCE_MAX_CHARS = 4096
+
+
+def _stream_coalesce_seconds() -> float:
+    raw = os.environ.get(STREAM_COALESCE_MS_ENV)
+    try:
+        value = STREAM_COALESCE_MS if raw is None or raw.strip() == "" else float(raw)
+    except ValueError:
+        value = STREAM_COALESCE_MS
+    return max(0.0, value) / 1000.0
+
+
+#: A user wait (approval, question, secret, takeover) with an ESTOP sentinel
+#: configured looks at the file this often; the answer and the run's Stop wake
+#: it at once (CHAT-249). Was a 0.1 s poll: 600 wake-ups a minute per wait.
+USER_WAIT_SLICE_S = 1.0
+#: The serve and task threads wait this long for work before they look at
+#: the stop flag again. ``stop()`` wakes both at once (a sentinel in each
+#: queue), so this only bounds a stop whose wake-up went to another reader.
+IDLE_WAIT_S = 30.0
+
+
+class _WakeEvent(threading.Event):
+    """A ``threading.Event`` that also sets the events linked to it, so one
+    wait can wake on several things (the answer and the run's Stop)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._links: list[threading.Event] = []
+        self._links_lock = threading.Lock()
+
+    def link(self, other: threading.Event) -> None:
+        with self._links_lock:
+            self._links.append(other)
+        if self.is_set():
+            other.set()
+
+    def unlink(self, other: threading.Event) -> None:
+        with self._links_lock:
+            try:
+                self._links.remove(other)
+            except ValueError:
+                pass
+
+    def set(self) -> None:
+        super().set()
+        with self._links_lock:
+            links = list(self._links)
+        for other in links:
+            other.set()
+
+
+@dataclass
+class _StreamBuffer:
+    """The not-yet-sent text chunks of one run (one kind at a time)."""
+
+    #: ``delta`` or ``reasoning``; ``None`` while empty.
+    kind: str | None = None
+    parts: list[str] = field(default_factory=list)
+    chars: int = 0
+    #: When the last text frame of this run went out (monotonic).
+    last_sent: float = float("-inf")
+    #: When the flusher sends the buffer; ``None`` = nothing scheduled.
+    deadline: float | None = None
+    #: ``run_id`` / ``session_key`` the frame names (read when buffered).
+    owner: dict[str, Any] = field(default_factory=dict)
+
 
 #: How long a browser takeover (``request_takeover``) waits for the user
 #: before it gives up (docs/WIRE_CONTRACT.md, "Browser takeover"). Longer than
@@ -1053,7 +1132,7 @@ class _PendingSecretRequest:
     purpose: str
     #: The relay request id of the task whose stream carries the frame.
     stream_request_id: str
-    event: threading.Event = field(default_factory=threading.Event)
+    event: threading.Event = field(default_factory=_WakeEvent)
 
 
 def _run_error(run: "_Run", message: str, *, input_returned: bool = False) -> dict[str, Any]:
@@ -1150,7 +1229,7 @@ class _PendingApproval:
     thread writes ``approved`` and sets it. Default is deny, so a lost decision
     or a torn-down wait resolves to "do not publish"."""
 
-    event: threading.Event = field(default_factory=threading.Event)
+    event: threading.Event = field(default_factory=_WakeEvent)
     approved: bool = False
     #: The persisted ``approval_request`` row (docs/WIRE_CONTRACT.md,
     #: cowork-266), patched with the outcome once; None when nothing was stored.
@@ -1200,7 +1279,7 @@ class _PendingQuestion:
     questions: list
     timeout: int
     payload: dict
-    event: threading.Event = field(default_factory=threading.Event)
+    event: threading.Event = field(default_factory=_WakeEvent)
     answers: list | None = None
     #: The card is on screen (``ask_visible``): the wait does not count down,
     #: for at most ``MAX_VISIBLE_PAUSE_SECONDS`` from ``visible_since``.
@@ -1833,6 +1912,16 @@ class Executor:
         # Replay and a live run's stream are mutually exclusive (see
         # ``_handle_replay``). Re-entrant: a replay emits through ``_event``.
         self._emit_lock = threading.RLock()
+        # Live text coalescing (``STREAM_COALESCE_MS``): the buffers, by relay
+        # request id, guarded by ``_emit_lock`` (every send happens under it,
+        # so a flush can never overtake or fall behind another frame). The
+        # flusher thread starts with the first buffered chunk and sleeps on
+        # the condition until the next deadline: no wake-up while idle.
+        self._stream_coalesce = _stream_coalesce_seconds()
+        self._stream_buffers: dict[str, _StreamBuffer] = {}
+        self._stream_cond = threading.Condition(self._emit_lock)
+        self._stream_flusher: threading.Thread | None = None
+        self._stream_flusher_stop = False
         # MCP managers live per session (§9): one manager owns the transport
         # threads for a session's forwarded servers, is reused across that
         # session's tasks, and is closed on executor stop. Guarded because the
@@ -1911,7 +2000,8 @@ class Executor:
         # refused before it admitted them (an attachment it did not have). A
         # resend of such an id is NOT a duplicate; the host party asks here.
         self._refused_tasks: set[tuple[str, str]] = set()
-        self._queue: "queue.Queue[_Run]" = queue.Queue()
+        # ``None`` in the queue only wakes the worker (``stop``).
+        self._queue: "queue.Queue[_Run | None]" = queue.Queue()
         # CHAT-80: one worker per agent (session key), not one for the whole
         # executor. Runs of one agent stay in order; two agents run at once,
         # up to ``_max_parallel``. ``_lane_current`` is the run each lane
@@ -2033,6 +2123,15 @@ class Executor:
         self._browser_open = False
         for run in self._live_runs():
             run.kill.interrupt()
+        # The serve and task threads block until there is work (CHAT-249):
+        # wake both so the joins below return at once.
+        self._queue.put(None)
+        wake = getattr(self._endpoint, "wake", None)
+        if callable(wake):
+            try:
+                wake()
+            except Exception:  # noqa: BLE001 — the join timeout still bounds it
+                pass
         serve, worker = self._thread, self._worker
         self._thread = self._worker = None
         for thread in (serve, worker):
@@ -2046,6 +2145,16 @@ class Executor:
             run.dequeued_at for run in self._live_runs()
         ):
             time.sleep(0.02)
+        # A run that already sent its terminal still releases its sandbox
+        # lease on the lane (``_execute_run`` returns after the ``done``).
+        # The stop used to take at least one 0.1 s poll, which hid that
+        # tail; now that it returns at once, wait for it (CHAT-249).
+        while time.monotonic() < deadline:
+            with self._lanes_lock:
+                busy = bool(self._lane_current)
+            if not busy:
+                break
+            time.sleep(0.01)
         # Anything still registered never ran: say so instead of leaving the
         # controller waiting for a terminal that will never come.
         for run in self._live_runs():
@@ -2054,6 +2163,8 @@ class Executor:
                 run.request_id,
                 _run_error(run, "executor stopped before the task ran"),
             )
+        # Every terminal above sent its run's last text; the flusher can go.
+        self._stop_stream_flusher()
         # Per-session MCP managers own transport threads (and stdio subprocesses);
         # close them so nothing outlives the executor.
         self._close_mcp_managers()
@@ -2132,8 +2243,11 @@ class Executor:
                 )
 
     def _serve_once(self) -> None:
-        data = self._endpoint.recv(timeout=self._poll)
-        if data is None:
+        # Blocks until a frame comes (or ``stop`` wakes it): no idle polling
+        # on an endpoint that can be woken (CHAT-249).
+        wakeable = callable(getattr(self._endpoint, "wake", None))
+        data = self._endpoint.recv(timeout=IDLE_WAIT_S if wakeable else self._poll)
+        if not data:
             return
         self._rx += data
         try:
@@ -2173,8 +2287,10 @@ class Executor:
         """
         while not self._stop.is_set():
             try:
-                run = self._queue.get(timeout=self._poll)
+                run = self._queue.get(timeout=IDLE_WAIT_S)
             except queue.Empty:
+                continue
+            if run is None:  # ``stop`` woke us
                 continue
             with self._lanes_lock:
                 lane = self._lanes.get(run.session_key)
@@ -5503,7 +5619,9 @@ class Executor:
                                 request_id, pending, payload, reason=APPROVAL_STOPPED
                             ):
                                 return answer(False)
-                        if pending.event.wait(self._poll):
+                        if self._wait_user(
+                            pending.event, kill, deadline - time.monotonic()
+                        ):
                             return answer(pending.approved)
                         if time.monotonic() >= deadline:
                             if self._expire_approval(
@@ -6051,7 +6169,9 @@ class Executor:
                             request_id, pending, payload, reason=APPROVAL_STOPPED
                         ):
                             return {"status": TAKEOVER_STOPPED}
-                    if pending.event.wait(self._poll):
+                    if self._wait_user(
+                        pending.event, kill, min(deadline, next_poll) - time.monotonic()
+                    ):
                         return {
                             "status": TAKEOVER_DONE if pending.approved else TAKEOVER_SKIPPED
                         }
@@ -6280,7 +6400,7 @@ class Executor:
                             request_id, pending, payload, reason=APPROVAL_STOPPED
                         ):
                             return {"decision": DECISION_STOPPED}
-                    if pending.event.wait(self._poll):
+                    if self._wait_user(pending.event, kill, deadline - time.monotonic()):
                         if pending.approved:
                             return {"decision": DECISION_APPROVE}
                         return {"decision": DECISION_KEEP_PLANNING, "feedback": pending.feedback}
@@ -6343,7 +6463,9 @@ class Executor:
                 if kill.interrupted() or kill.estop_engaged():
                     if self._close_question(pending, QUESTION_STOPPED, request_id=request_id):
                         return {"stopped": True}
-                if pending.event.wait(self._poll):
+                # The countdown pauses while the card is on screen, which the
+                # serve thread flips: look again at least once a second.
+                if self._wait_user(pending.event, kill, USER_WAIT_SLICE_S):
                     return {"answers": list(pending.answers or [])}
                 now = time.monotonic()
                 if not self._question_paused(pending, now):
@@ -6652,7 +6774,7 @@ class Executor:
                 while True:
                     if kill.interrupted() or kill.estop_engaged():
                         break
-                    if req.event.wait(self._poll):
+                    if self._wait_user(req.event, kill, deadline - time.monotonic()):
                         break
                     if time.monotonic() >= deadline:
                         break
@@ -6856,9 +6978,9 @@ class Executor:
             browser_client = self._model_factory()
         model = StreamingModelClient(
             inner_model,
-            on_delta=lambda text: self._event(request_id, delta_payload(text)),
-            on_reasoning=lambda text: self._event(
-                request_id, reasoning_payload(text)
+            on_delta=lambda text: self._stream_text(request_id, "delta", text),
+            on_reasoning=lambda text: self._stream_text(
+                request_id, "reasoning", text
             ),
         )
 
@@ -7954,6 +8076,34 @@ class Executor:
         beat = self._beat_for(request_id)
         if beat is not None:
             beat.set_retry(info)
+
+    def _wait_user(self, event: threading.Event, kill: Any, timeout: float | None) -> bool:
+        """Wait for a user answer (``event``) for at most ``timeout`` seconds
+        (CHAT-249, audit item 31). Event-driven: the answer and the run's Stop
+        both wake the wait at once, so it does not poll. The ESTOP sentinel is
+        a file nobody signals, so with one configured the wait still looks
+        once per :data:`USER_WAIT_SLICE_S`. True when ``event`` is set."""
+        if event.is_set():
+            return True
+        wait = None if timeout is None else max(0.0, timeout)
+        on_interrupt = getattr(kill, "on_interrupt", None)
+        off_interrupt = getattr(kill, "off_interrupt", None)
+        linked = isinstance(event, _WakeEvent) and callable(on_interrupt) and callable(off_interrupt)
+        if not linked:
+            # Something this helper cannot wake: poll as before.
+            wait = self._poll if wait is None else min(wait, self._poll)
+            return event.wait(wait)
+        if getattr(kill, "estop_path", None) is not None:
+            wait = USER_WAIT_SLICE_S if wait is None else min(wait, USER_WAIT_SLICE_S)
+        wake = threading.Event()
+        event.link(wake)
+        on_interrupt(wake.set)
+        try:
+            wake.wait(wait)
+        finally:
+            event.unlink(wake)
+            off_interrupt(wake.set)
+        return event.is_set()
 
     @contextmanager
     def _waiting_user(self, request_id: str):
@@ -9151,21 +9301,148 @@ class Executor:
                     "run_id": payload.get("run_id") or owner.run_id,
                     "session_key": payload.get("session_key") or owner.session_key,
                 }
+        flushed: list[dict] = []
         with self._emit_lock:
+            # Text the run streamed before this frame goes out first.
+            self._flush_stream_locked(request_id, flushed)
             # A large payload goes out as several ``fragment`` frames. They are
             # sent here, under the lock, so nothing comes between them.
-            for frame in self._seal_b64_parts(payload):
-                envelope = make_request(
-                    METHOD_EVENT, {"requestId": request_id, "frame": frame}
-                )
-                self._endpoint.send(encode_frame(envelope))
+            self._send_event_locked(request_id, payload)
+        for text_payload in flushed:
+            self._notify_listeners(request_id, text_payload)
         self._notify_listeners(request_id, payload)
+
+    def _send_event_locked(self, request_id: str, payload: dict) -> None:
+        """Seal and send one event (caller holds ``_emit_lock``)."""
+        for frame in self._seal_b64_parts(payload):
+            envelope = make_request(
+                METHOD_EVENT, {"requestId": request_id, "frame": frame}
+            )
+            self._endpoint.send(encode_frame(envelope))
+
+    # -- live text coalescing (STREAM_COALESCE_MS) -------------------------
+    def _stream_text(self, request_id: str, kind: str, text: str) -> None:
+        """One live text (``delta``) or thinking (``reasoning``) chunk of a
+        run. Sent at once when the run sent no text frame in the last
+        :data:`STREAM_COALESCE_MS` (so the first token is never late),
+        otherwise joined with the next chunks into one frame."""
+        payload = delta_payload(text) if kind == "delta" else reasoning_payload(text)
+        interval = self._stream_coalesce
+        if interval <= 0 or not text:
+            self._event(request_id, payload)
+            return
+        with self._runs_lock:
+            owner_run = self._runs.get(request_id)
+        owner = (
+            {"run_id": owner_run.run_id, "session_key": owner_run.session_key}
+            if owner_run is not None
+            else {}
+        )
+        sent: list[dict] = []
+        with self._emit_lock:
+            buf = self._stream_buffers.get(request_id)
+            if buf is None:
+                buf = self._stream_buffers[request_id] = _StreamBuffer()
+            buf.owner = owner
+            if buf.kind is not None and buf.kind != kind:
+                # Thinking and answer never share a frame; the order stays.
+                self._send_stream_locked(request_id, buf, sent)
+            now = time.monotonic()
+            buf.kind = kind
+            buf.parts.append(text)
+            buf.chars += len(text)
+            if (
+                len(buf.parts) == 1 and now - buf.last_sent >= interval
+            ) or buf.chars >= STREAM_COALESCE_MAX_CHARS:
+                self._send_stream_locked(request_id, buf, sent)
+            elif buf.deadline is None:
+                buf.deadline = max(now, buf.last_sent + interval)
+                self._start_stream_flusher_locked()
+                self._stream_cond.notify()
+        for text_payload in sent:
+            self._notify_listeners(request_id, text_payload)
+
+    def _send_stream_locked(
+        self, request_id: str, buf: _StreamBuffer, sent: list[dict]
+    ) -> None:
+        """Send the buffer as one frame (caller holds ``_emit_lock``)."""
+        if buf.kind is None or not buf.parts:
+            return
+        text = "".join(buf.parts)
+        payload = delta_payload(text) if buf.kind == "delta" else reasoning_payload(text)
+        buf.kind, buf.parts, buf.chars, buf.deadline = None, [], 0, None
+        buf.last_sent = time.monotonic()
+        framed = {**payload, **buf.owner} if buf.owner else payload
+        self._send_event_locked(request_id, framed)
+        sent.append(framed)
+
+    def _flush_stream_locked(
+        self, request_id: str, sent: list[dict], *, drop: bool = False
+    ) -> None:
+        buf = self._stream_buffers.get(request_id)
+        if buf is None:
+            return
+        self._send_stream_locked(request_id, buf, sent)
+        if drop:
+            self._stream_buffers.pop(request_id, None)
+
+    def _start_stream_flusher_locked(self) -> None:
+        thread = self._stream_flusher
+        if thread is not None and thread.is_alive():
+            return
+        self._stream_flusher_stop = False
+        self._stream_flusher = threading.Thread(
+            target=self._stream_flush_loop,
+            name=f"executor-{self._name}-stream",
+            daemon=True,
+        )
+        self._stream_flusher.start()
+
+    def _stream_flush_loop(self) -> None:
+        """Send each buffer at its deadline. Sleeps until the next deadline,
+        or until a new chunk sets one; never wakes while nothing waits."""
+        while True:
+            batch: list[tuple[str, dict]] = []
+            with self._stream_cond:
+                while True:
+                    if self._stream_flusher_stop:
+                        return
+                    now = time.monotonic()
+                    for request_id, buf in list(self._stream_buffers.items()):
+                        if buf.deadline is not None and buf.deadline <= now:
+                            sent: list[dict] = []
+                            try:
+                                self._send_stream_locked(request_id, buf, sent)
+                            except Exception:  # noqa: BLE001 — a dead socket never kills the flusher
+                                logger.debug("stream flush failed", exc_info=True)
+                            batch.extend((request_id, p) for p in sent)
+                    if batch:
+                        break
+                    deadlines = [
+                        b.deadline for b in self._stream_buffers.values() if b.deadline is not None
+                    ]
+                    self._stream_cond.wait(
+                        None if not deadlines else max(0.0, min(deadlines) - now)
+                    )
+            for request_id, payload in batch:
+                self._notify_listeners(request_id, payload)
+
+    def _stop_stream_flusher(self) -> None:
+        with self._stream_cond:
+            self._stream_flusher_stop = True
+            self._stream_cond.notify_all()
+        thread = self._stream_flusher
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(2.0)
 
     def _terminal(self, request_id: str, payload: dict) -> None:
         """Close the stream with a relay response correlated to the task."""
         # The run's heartbeat ends first: no beat may follow the terminal.
         self._stop_beat(request_id)
+        flushed: list[dict] = []
         with self._emit_lock:
+            # The run's last streamed text goes out before its terminal.
+            self._flush_stream_locked(request_id, flushed, drop=True)
             frames = self._seal_b64_parts(payload)
             # A fragmented terminal: all parts but the last are events of the
             # same request; the last part is the response that closes it.
@@ -9179,4 +9456,6 @@ class Executor:
                 )
             envelope = make_response(request_id, {"frame": frames[-1]})
             self._endpoint.send(encode_frame(envelope))
+        for text_payload in flushed:
+            self._notify_listeners(request_id, text_payload)
         self._notify_listeners(request_id, payload)

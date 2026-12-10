@@ -33,6 +33,12 @@ class LoopbackEndpoint:
         """Deliver ``data`` to the peer's inbox."""
         self._outbox.put(data)
 
+    def wake(self) -> None:
+        """Wake a reader blocked in :meth:`recv` on THIS endpoint: it gets an
+        empty chunk (no bytes, no frame). Lets a serve loop block without a
+        timeout and still stop at once."""
+        self._inbox.put(b"")
+
     # -- receive side ----------------------------------------------------
     def recv(self, timeout: float | None = None) -> bytes | None:
         """Block for one inbound chunk, or return ``None`` on timeout."""

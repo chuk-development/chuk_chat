@@ -192,6 +192,15 @@ class KillSwitch:
         if already:
             _fire(listener)
 
+    def off_interrupt(self, listener: Callable[[], None]) -> None:
+        """Remove a listener added with :meth:`on_interrupt` (a wait that
+        ended on its own). Unknown listeners are ignored."""
+        with self._lock:
+            try:
+                self._listeners.remove(listener)
+            except ValueError:
+                pass
+
     def clear_interrupt(self) -> None:
         with self._lock:
             self._interrupt.clear()

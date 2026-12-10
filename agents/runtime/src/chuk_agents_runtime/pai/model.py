@@ -255,13 +255,21 @@ def chuk_chat_model(
 
     The HTTP client always carries :class:`SupabaseJwtAuth`; ``transport`` is
     only for tests (an ``httpx2.MockTransport``), so the auth path under test
-    is the production one. The model carries its :class:`RequestLog` as
+    is the production one. Without it the client sends through the shared
+    keep-alive pool (:mod:`.http_pool`): closing the client never closes the
+    pooled connections. The model carries its :class:`RequestLog` as
     ``model.request_log``. The client belongs to one event loop: build one
     model per run and close ``model.client`` when the run ends.
     """
     from openai import AsyncOpenAI
 
     log = RequestLog()
+    if transport is None:
+        # Production: the process-wide keep-alive pool (CHAT-249), so a model
+        # call reuses an open TLS connection instead of a new handshake.
+        from .http_pool import shared_transport
+
+        transport = shared_transport()
     client = httpx2.AsyncClient(
         auth=SupabaseJwtAuth(session),
         timeout=timeout,

@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -102,12 +103,19 @@ DEFAULT_MAX_WAIT_S = 900.0
 #: Heartbeat period while children are alive.
 DEFAULT_HEARTBEAT_S = 5.0
 
-#: Default per-child token spend cap (prompt + completion), or ``None`` for no
-#: cap. A subagent is the one place an unbounded run is most likely — a parent
-#: fans out work and stops waiting, so a wedged or looping child would otherwise
-#: burn credits with nobody watching. ``None`` keeps the historical behaviour
-#: (bounded only by iterations); an executor sets a real number to cap spend.
-DEFAULT_MAX_CHILD_TOKENS: int | None = None
+#: Default per-child token spend cap (prompt + completion). A subagent is the
+#: one place an unbounded run is most likely — a parent fans out work and stops
+#: waiting, so a wedged or looping child would otherwise burn credits with
+#: nobody watching (CHAT-249, audit item 11: no caller set one, so every child
+#: ran uncapped). ``AGENTS_SUBAGENT_MAX_TOKENS`` overrides it; ``0`` = no cap.
+DEFAULT_MAX_CHILD_TOKENS: int | None = 300_000
+MAX_CHILD_TOKENS_ENV = "AGENTS_SUBAGENT_MAX_TOKENS"
+
+#: Default per-child step (model round) cap; the parent's ``max_iterations``
+#: when that is lower. ``AGENTS_SUBAGENT_MAX_STEPS`` overrides it; ``0`` =
+#: the parent's ``max_iterations`` only.
+DEFAULT_MAX_CHILD_STEPS: int | None = 40
+MAX_CHILD_STEPS_ENV = "AGENTS_SUBAGENT_MAX_STEPS"
 
 #: How long a wait keeps running after the children were told to stop, so the
 #: caller sees the cancellation instead of a stale "running".
@@ -132,9 +140,24 @@ DEFAULT_STALL_IDLE_S: float | None = 450.0
 #: one long command does not see the interrupt until the command returns).
 DEFAULT_STALL_GRACE_S = 120.0
 
-#: Hard wall-clock cap for one child, or ``None``. Reaching it is a stall too:
-#: the child is interrupted and its partial result comes back.
-DEFAULT_CHILD_TIMEOUT_S: float | None = None
+#: Hard wall-clock cap for one child (CHAT-249: was ``None``). Reaching it is a
+#: stall too: the child is interrupted and its partial result comes back.
+#: ``AGENTS_SUBAGENT_TIMEOUT_S`` overrides it; ``0`` = no cap.
+DEFAULT_CHILD_TIMEOUT_S: float | None = 900.0
+CHILD_TIMEOUT_ENV = "AGENTS_SUBAGENT_TIMEOUT_S"
+
+
+def _env_cap(name: str, default: float | None, kind: type = int) -> Any:
+    """A cap from the environment, read when limits are built: unset or bad
+    = ``default``, ``0`` (or less) = no cap (``None``)."""
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = kind(float(raw))
+    except ValueError:
+        return default
+    return value if value > 0 else None
 
 #: Correction turns a child gets when its answer does not match the task's
 #: ``output_schema``. One, then the raw text comes back with ``schema_valid:
@@ -196,12 +219,21 @@ class SubagentLimits:
     max_wait_s: float = DEFAULT_MAX_WAIT_S
     heartbeat_s: float = DEFAULT_HEARTBEAT_S
     #: Per-child token spend cap (prompt + completion). ``None`` = uncapped.
-    max_child_tokens: int | None = DEFAULT_MAX_CHILD_TOKENS
+    max_child_tokens: int | None = field(
+        default_factory=lambda: _env_cap(MAX_CHILD_TOKENS_ENV, DEFAULT_MAX_CHILD_TOKENS)
+    )
     #: No event from a child for this long = stalled. ``None`` = off.
     stall_idle_s: float | None = DEFAULT_STALL_IDLE_S
     stall_grace_s: float = DEFAULT_STALL_GRACE_S
     #: Wall-clock cap per child. ``None`` = none.
-    child_timeout_s: float | None = DEFAULT_CHILD_TIMEOUT_S
+    child_timeout_s: float | None = field(
+        default_factory=lambda: _env_cap(CHILD_TIMEOUT_ENV, DEFAULT_CHILD_TIMEOUT_S, float)
+    )
+    #: Model rounds per child (the parent's ``max_iterations`` when lower).
+    #: ``None`` = the parent's ``max_iterations`` only.
+    max_child_steps: int | None = field(
+        default_factory=lambda: _env_cap(MAX_CHILD_STEPS_ENV, DEFAULT_MAX_CHILD_STEPS)
+    )
 
 
 # -- the serializable handle ------------------------------------------------
@@ -878,10 +910,7 @@ class SubagentSupervisor:
         state = _TERMINAL_STATE.get(result.reason, SubagentState.FAILED)
         error: str | None = None
         if state is SubagentState.FAILED:
-            error = (
-                f"the subagent stopped without finishing (reason="
-                f"{result.reason.value}, {result.iterations} rounds)"
-            )
+            error = self._cap_message(result)
         self._finish(
             live,
             state,
@@ -891,6 +920,30 @@ class SubagentSupervisor:
             iterations=result.iterations,
             tokens_spent=result.tokens_spent,
         )
+
+    def _cap_message(self, result: LoopResult) -> str:
+        """Why a child stopped without finishing, in words the parent model
+        can act on: which cap it hit and that its partial answer is in
+        ``result`` (CHAT-249)."""
+        limits = self._limits
+        rounds = (
+            f"reason={result.reason.value}, {result.iterations} rounds, "
+            f"{result.tokens_spent} tokens"
+        )
+        if result.reason is StopReason.TOKEN_BUDGET_EXHAUSTED:
+            return (
+                f"the subagent hit its token cap of {limits.max_child_tokens} tokens "
+                f"({rounds}; cap {MAX_CHILD_TOKENS_ENV}) and was stopped. Its partial "
+                "answer is in result. Do not start the same task again unchanged: "
+                "split it into smaller tasks or finish it yourself."
+            )
+        if result.reason is StopReason.MAX_ITERATIONS:
+            return (
+                f"the subagent hit its step cap ({rounds}; cap {MAX_CHILD_STEPS_ENV}) "
+                "and was stopped. Its partial answer is in result. Split the task "
+                "or finish it yourself."
+            )
+        return f"the subagent stopped without finishing ({rounds})"
 
     def _finish(
         self,
@@ -1169,7 +1222,10 @@ class SubagentSupervisor:
                     limits.child_timeout_s is not None
                     and clock - child.started > limits.child_timeout_s
                 ):
-                    note = f"over its time limit of {limits.child_timeout_s:.0f}s"
+                    note = (
+                        f"over its time limit of {limits.child_timeout_s:.0f}s "
+                        f"(cap {CHILD_TIMEOUT_ENV}); stopped, partial result kept"
+                    )
                 if note is not None:
                     child.stall_note = note
                     child.stalled_at = clock

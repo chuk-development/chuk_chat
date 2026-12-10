@@ -52,6 +52,10 @@ from chuk_agents_executor import (
 # Called with the base64 of one sealed result frame, to send it to the app.
 FrameSink = Callable[[str], None]
 
+#: How long the result pump blocks for a frame before it looks at its stop
+#: flag; ``stop`` wakes it at once, so this only bounds a lost wake-up.
+PUMP_IDLE_WAIT_S = 30.0
+
 
 class TaskServer:
     """Bridges local-relay frame envelopes to a supervised Executor."""
@@ -260,6 +264,8 @@ class TaskServer:
     def stop(self) -> None:
         self._stop.set()
         self._supervisor.stop(self._agent_id)
+        # The pump blocks until a frame comes (CHAT-249): wake it to stop.
+        self._controller_ep.wake()
         if self._pump is not None:
             self._pump.join(timeout=2.0)
             self._pump = None
@@ -272,8 +278,10 @@ class TaskServer:
 
     def _pump_loop(self) -> None:
         while not self._stop.is_set():
-            data = self._controller_ep.recv(timeout=0.2)
-            if data is None:
+            # Blocks until the executor sends (``stop`` wakes it); was a
+            # 0.2 s poll, 300 wake-ups a minute while idle (CHAT-249).
+            data = self._controller_ep.recv(timeout=PUMP_IDLE_WAIT_S)
+            if not data:
                 continue
             self._rx += data
             frames, self._rx = decode_frames(self._rx)

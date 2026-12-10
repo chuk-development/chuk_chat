@@ -134,7 +134,9 @@ jobs:
 
   macos:
     name: macOS tray menu
-    runs-on: macos-latest
+    # macos-latest jobs sat 15 min unassigned and were cancelled twice on
+    # 2026-12-10; the pinned image is picked up at once.
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1

@@ -417,7 +417,13 @@ class SystemTrayService with WindowListener {
   void _setWindowVisible(bool visible) {
     if (_isWindowVisible == visible) return;
     _isWindowVisible = visible;
-    _scheduleMenuRebuild();
+    // At once, not debounced: a right click right after Hide window must
+    // already offer Show window (the Windows tray E2E caught the stale
+    // label). Only chat and locale changes come in bursts.
+    if (!_isInitialized) return;
+    _menuRebuildDebounce?.cancel();
+    _menuRebuildDebounce = null;
+    _rebuildMenu();
   }
 
   /// Releases every native tray handle. Safe to call when none exist.

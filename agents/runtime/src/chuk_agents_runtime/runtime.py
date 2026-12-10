@@ -14,6 +14,7 @@ the current state, while a running session keeps the prompt it started with.
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import threading
 from collections.abc import Callable, Sequence
@@ -45,7 +46,7 @@ from .memory import (
     register_memory_tool,
 )
 from .model import ModelClient, ModelResponse
-from .personal_memory import observe_user_turn, owner_words_from_loop
+from .personal_memory import observe_user_turn, owner_words_from_loop, owner_words_from_rows
 from .oauth_bridge import (
     BackendOAuthClient,
     CredentialStash,
@@ -100,6 +101,8 @@ from .tools import _secret_env
 from .web_search import DEFAULT_BASE_URL, TokenSession
 from .workspace_git import JOURNAL_PATH, GitWorkspace, summarize_result, workspace_state_dir
 from .workspace_tools import JournalingRegistry, register_workspace_tools
+
+logger = logging.getLogger(__name__)
 
 MEMORY_DIRNAME = "memory"
 SKILLS_DIRNAME = "skills"
@@ -243,12 +246,17 @@ def make_child_runner(config: SubagentConfig) -> ChildRunner:
                 runtime_kwargs=config.runtime_kwargs,
                 acp_backends=config.acp_backends,
             )
+            # Per-child step cap (CHAT-249): the parent's max_iterations, or
+            # the limit's lower ``max_child_steps``.
+            child_steps = config.max_iterations
+            if config.limits.max_child_steps is not None:
+                child_steps = min(child_steps, config.limits.max_child_steps)
             loop = build_runtime(
                 _ChildStreamingModel(config.model_factory(), ctx.emit),
                 db_path=ctx.db_path,
                 environment=env,
                 workspace=ctx.workspace,
-                max_iterations=config.max_iterations,
+                max_iterations=child_steps,
                 # Per-child spend cap (§7.6): a child stops at its token budget
                 # so a wedged or looping subagent cannot burn credits unwatched.
                 token_budget=config.limits.max_child_tokens,
@@ -1261,19 +1269,88 @@ def build_runtime(
     return loop
 
 
+#: CHAT-249 (audit item 21): a turn whose prompt is shorter than this many
+#: tokens (``context.estimate_tokens``) and that ran no tool brought nothing
+#: new to remember ("ok", "thanks", "go on"): its answer comes from what the
+#: agent already had. Both background memory calls are skipped for it.
+MEMORY_TURN_MIN_TOKENS = 3
+#: The model stored this turn's facts itself with this tool: the automatic
+#: turn extraction of the same turn would only find them again.
+MEMORY_WRITE_TOOL = "memory_add"
+#: A resend (the user's prompt is the same as their previous one: a retry
+#: after an error, a regenerate) is about a fifth of the interactive turns
+#: (587 runs of the owner's host, 2026-12-10). The quoted-note extraction
+#: reads only that text, so it would find the same notes again; the turn
+#: extraction is skipped too when no tool ran (no new content at all).
+
+
+@dataclass(frozen=True)
+class TurnMemoryPlan:
+    """Which background memory calls a finished turn gets. Decided by the
+    turn's structure only (size of the new prompt, which tools ran), never
+    by what the text says."""
+
+    #: The backend's turn extraction (Hindsight retain / Mem0 add).
+    retain: bool
+    #: The quoted user-note extraction (it has its own gates on top).
+    notes: bool
+    reason: str
+
+
+def turn_memory_plan(
+    user_message: str | None, tool_names: Sequence[str] = (), *, resend: bool = False
+) -> TurnMemoryPlan:
+    from .context import estimate_tokens
+
+    tools = set(tool_names or ())
+    if estimate_tokens((user_message or "").strip()) < MEMORY_TURN_MIN_TOKENS and not tools:
+        return TurnMemoryPlan(retain=False, notes=False, reason="no_new_content")
+    if resend:
+        return TurnMemoryPlan(retain=bool(tools) and MEMORY_WRITE_TOOL not in tools, notes=False, reason="resend")
+    if MEMORY_WRITE_TOOL in tools:
+        return TurnMemoryPlan(retain=False, notes=True, reason="model_saved")
+    return TurnMemoryPlan(retain=True, notes=True, reason="turn")
+
+
+def _is_resend(rows: Sequence[Any], user_message: str | None) -> bool:
+    """The turn's prompt is the user's own and the same as their previous
+    one (whitespace and case aside)."""
+    words = owner_words_from_rows(rows)
+    if not words.current_is_owner or len(words.texts) < 2:
+        return False
+    norm = lambda t: " ".join(str(t).split()).casefold()  # noqa: E731
+    return norm(words.texts[-1]) == norm(words.texts[-2]) == norm(user_message or "")
+
+
 def _observe_memory_turn(memory: MemoryStore, loop: AgentLoop, record) -> None:
     """The turn hook: the backend's own extraction, then the quoted user
-    notes (CHAT-179) from the prompt, if the user typed it."""
-    memory.observe_turn(
-        record.user_message,
-        record.final_answer,
-        tool_names=record.tool_names,
-        session_key=record.session_key,
-    )
+    notes (CHAT-179) from the prompt, if the user typed it. A turn with
+    nothing new skips them (:func:`turn_memory_plan`)."""
+    plan = turn_memory_plan(record.user_message, record.tool_names)
+    rows: list[Any] = []
+    if plan.retain or plan.notes:
+        # The rows are read once, here on the caller's thread (one SQLite
+        # connection per thread), for the resend check and the note extraction.
+        try:
+            rows = list(loop.store.get_conversation(record.session_id))
+        except Exception:  # noqa: BLE001 — no rows: no resend proof, notes skip themselves
+            rows = []
+        if _is_resend(rows, record.user_message):
+            plan = turn_memory_plan(record.user_message, record.tool_names, resend=True)
+    if plan.retain:
+        memory.observe_turn(
+            record.user_message,
+            record.final_answer,
+            tool_names=record.tool_names,
+            session_key=record.session_key,
+        )
+    if not plan.notes:
+        logger.debug("turn memory skipped: %s", plan.reason)
+        return
     observe_user_turn(
         memory.personal,
         memory.personal.model,
-        lambda: loop.store.get_conversation(record.session_id),
+        lambda: rows,
         record.user_message,
         session=record.session_key,
     )
