@@ -15,6 +15,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:chuk_chat/constants.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
+import 'package:chuk_chat/widgets/display_size_image.dart';
 
 /// Right-side panel for workspace settings (Instructions + Files)
 class WorkspacePanel extends StatefulWidget {
@@ -73,7 +74,8 @@ class _WorkspacePanelState extends State<WorkspacePanel>
       if (mounted) setState(() => _isUploadingAvatar = false);
     } catch (e) {
       if (mounted) {
-        setState(() => _isUploadingAvatar = false);AppNotifications.show(context, 'Failed to upload image: $e');
+        setState(() => _isUploadingAvatar = false);
+        AppNotifications.show(context, 'Failed to upload image: $e');
       }
     }
   }
@@ -150,8 +152,15 @@ class _WorkspacePanelState extends State<WorkspacePanel>
                             future: _avatarImageFuture,
                             builder: (context, snap) {
                               if (snap.hasData) {
-                                return Image.memory(
-                                  snap.data!,
+                                return Image(
+                                  image: DisplaySizeImage.forBox(
+                                    MemoryImage(snap.data!),
+                                    logicalWidth: 32,
+                                    logicalHeight: 32,
+                                    devicePixelRatio:
+                                        MediaQuery.devicePixelRatioOf(context),
+                                    cover: true,
+                                  ),
                                   width: 32,
                                   height: 32,
                                   fit: BoxFit.cover,
@@ -692,7 +701,11 @@ class _WorkspacePanelState extends State<WorkspacePanel>
               ),
             ),
             IconButton(
-              icon: AppIcon(Icons.close, size: 16, color: iconFg.withAlpha(150)),
+              icon: AppIcon(
+                Icons.close,
+                size: 16,
+                color: iconFg.withAlpha(150),
+              ),
               onPressed: () => deleteWorkspaceFile(file),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 24, minHeight: 24),

@@ -899,8 +899,14 @@ class _NewsCard extends StatelessWidget {
               if (thumbnail.isNotEmpty) ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    thumbnail,
+                  child: Image(
+                    image: DisplaySizeImage.forBox(
+                      NetworkImage(thumbnail),
+                      logicalWidth: 96,
+                      logicalHeight: 96,
+                      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                      cover: true,
+                    ),
                     width: 96,
                     height: 96,
                     fit: BoxFit.cover,

@@ -18,6 +18,7 @@ import 'package:chuk_chat/services/agents/agents_attachment_store.dart';
 import 'package:chuk_chat/services/agents/agents_attachments.dart';
 import 'package:chuk_chat/services/image_storage_service.dart';
 import 'package:chuk_chat/widgets/icons/huge_icon.dart';
+import 'package:chuk_chat/widgets/display_size_image.dart';
 
 /// The localised sentence for a refused selection.
 String agentsAttachmentRefusalLabel(
@@ -235,8 +236,16 @@ class _AttachmentRowState extends State<_AttachmentRow> {
         if (data == null) return glyph();
         return ClipRRect(
           borderRadius: BorderRadius.circular(kRadiusMd),
-          child: Image.memory(
-            data,
+          // Decoded at the chip's device pixels (cover), not at the
+          // photo's full size (CHAT-246).
+          child: Image(
+            image: DisplaySizeImage.forBox(
+              MemoryImage(data),
+              logicalWidth: 40,
+              logicalHeight: 40,
+              devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+              cover: true,
+            ),
             width: 40,
             height: 40,
             fit: BoxFit.cover,

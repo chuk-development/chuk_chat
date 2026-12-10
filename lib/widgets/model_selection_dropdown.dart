@@ -1,19 +1,18 @@
 // lib/widgets/model_selection_dropdown.dart
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/widgets/app_notification.dart';
-import 'package:http/http.dart' as http;
 
 import 'package:chuk_chat/models/chat_model.dart';
 import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
 import 'package:chuk_chat/services/api_config_service.dart';
 import 'package:chuk_chat/services/model_cache_service.dart';
 import 'package:chuk_chat/services/model_capabilities_service.dart';
+import 'package:chuk_chat/services/model_prefetch_service.dart';
 import 'package:chuk_chat/services/user_preferences_service.dart';
 import 'package:chuk_chat/core/model_selection_events.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
@@ -136,7 +135,7 @@ class ModelSelectionDropdown extends StatefulWidget {
   static List<ModelItem> _cachedModels = [];
   static Map<String, String> _cachedProviders = {};
   static final Map<String, List<ModelProviderSummary>>
-      _cachedAvailableProviders = {};
+  _cachedAvailableProviders = {};
   static bool _hasEverLoaded = false;
 
   static ValueListenable<String> get selectedModelListenable =>
@@ -461,6 +460,10 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
         unawaited(
           Future<void>.delayed(delay, () async {
             if (!mounted) return;
+            // The startup prefetch keeps the catalogue fresh for 10 min;
+            // a fresh one is not asked for again (CHAT-246).
+            if (await ModelCacheService.isCacheValid()) return;
+            if (!mounted) return;
             await _fetchModels();
           }).catchError((e) {
             if (kDebugMode) {
@@ -776,9 +779,11 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
         _lastSavedPreferences =
             await UserPreferencesService.loadAllProviderPreferences();
       }
-      var response = await http.get(
-        Uri.parse('$_apiBaseUrl/v1/models_info'),
-        headers: {'Authorization': 'Bearer $accessToken'},
+      // The shared request (CHAT-246): one in flight for the whole app,
+      // conditional, decoded off the UI isolate, stored and the capability
+      // cache refreshed inside.
+      var response = await ModelPrefetchService.fetchCatalogue(
+        accessToken: accessToken,
       );
 
       // On 401, refresh the session once and retry.
@@ -788,23 +793,13 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
           throw const _AuthRequiredException();
         }
         accessToken = session.accessToken;
-        response = await http.get(
-          Uri.parse('$_apiBaseUrl/v1/models_info'),
-          headers: {'Authorization': 'Bearer $accessToken'},
+        response = await ModelPrefetchService.fetchCatalogue(
+          accessToken: accessToken,
         );
       }
 
-      if (response.statusCode == 200) {
+      if (response.models case final List<Map<String, dynamic>> payload) {
         stopApiAvailabilityPolling();
-        final dynamic decoded = response.body.isNotEmpty
-            ? json.decode(response.body)
-            : const <dynamic>[];
-        final List<Map<String, dynamic>> payload = decoded is List
-            ? decoded
-                  .whereType<Map<String, dynamic>>()
-                  .map((entry) => Map<String, dynamic>.from(entry))
-                  .toList(growable: false)
-            : const <Map<String, dynamic>>[];
 
         final _FilteredModelResult result = _filterModels(
           payload,
@@ -822,20 +817,7 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
         }
 
         if (payload.isNotEmpty) {
-          // Launch cache save operations in background without blocking
-          Future(() async {
-            try {
-              await ModelCacheService.saveAvailableModels(payload);
-              // Refresh in-memory vision support cache so image upload
-              // buttons reflect the latest model capabilities immediately.
-              await ModelCapabilitiesService.refresh();
-            } catch (error) {
-              if (kDebugMode) {
-                debugPrint('Failed to save available models to cache: $error');
-              }
-            }
-          });
-
+          // The catalogue itself was stored by fetchCatalogue.
           Future(() async {
             try {
               final userId = session?.user.id;
@@ -887,7 +869,12 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
         _errorMessage = 'Session expired. Please sign in again.';
         _selectedModelName = 'Sign In Required';
       });
-      if (!mounted) return;AppNotifications.show(context, 'Session expired. Please sign in again.', duration: Duration(seconds: 2));
+      if (!mounted) return;
+      AppNotifications.show(
+        context,
+        'Session expired. Please sign in again.',
+        duration: Duration(seconds: 2),
+      );
       unawaited(
         DiagnosticsLogService.warning(
           'model_menu',
@@ -1001,8 +988,10 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
 
     double longestTextWidth = measure(_stripLabPrefix(selectedLabel));
     for (final model in _allModels.where((m) => !m.isToggle)) {
-      longestTextWidth =
-          math.max(longestTextWidth, measure(_stripLabPrefix(model.name)));
+      longestTextWidth = math.max(
+        longestTextWidth,
+        measure(_stripLabPrefix(model.name)),
+      );
     }
 
     final selectedTextWidth = measure(_stripLabPrefix(selectedLabel));
@@ -1282,7 +1271,12 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
 
                 if (!context.mounted) return;
 
-                final messenger = ScaffoldMessenger.of(context);AppNotifications.showOn(messenger, 'Failed to save model selection. Please try again.', duration: Duration(seconds: 3));
+                final messenger = ScaffoldMessenger.of(context);
+                AppNotifications.showOn(
+                  messenger,
+                  'Failed to save model selection. Please try again.',
+                  duration: Duration(seconds: 3),
+                );
 
                 setState(() {
                   _selectedModelId = previousModelId;
@@ -1315,7 +1309,10 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
                               ),
                             ),
                             const SizedBox(width: 6),
-                            Text(AppLocalizations.of(context)!.best, style: TextStyle(color: iconFgColor)),
+                            Text(
+                              AppLocalizations.of(context)!.best,
+                              style: TextStyle(color: iconFgColor),
+                            ),
                           ],
                         )
                       else ...[

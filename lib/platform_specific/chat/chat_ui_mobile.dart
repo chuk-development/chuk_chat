@@ -445,6 +445,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   // Services and handlers
   late ChatApiService _chatApiService;
   late final AudioRecordingHandler _audioHandler;
+
+  /// Test hook: the recorder, so a benchmark can feed it levels
+  /// (`test/bench/mic_level_rebuild_bench.dart`).
+  @visibleForTesting
+  AudioRecordingHandler get debugAudioHandler => _audioHandler;
   late final FileAttachmentHandler _fileHandler;
   @override
   late final MessageActionsHandler messageActionsHandler;
@@ -924,12 +929,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
           ChatOrigin.isAgentsThread(_activeChatId ?? widget.selectedChatId))
       ..initialize(_chatApiService)
       ..onError = showSnackBar
+      // Also while the microphone is open: the screen used to rebuild on
+      // every level then and picked the change up that way (CHAT-246).
       ..onUpdate = () {
-        if (_audioHandler.isMicActive) {
-          // Defer rebuild while mic visualizer is active to avoid flicker.
-        } else {
-          setState(() {});
-        }
+        if (mounted) setState(() {});
       };
 
     messageActionsHandler = MessageActionsHandler()
@@ -2123,11 +2126,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   // --- AUDIO HANDLERS ---
 
   Future<void> _handleMicTap() async {
+    // The level meter listens to `_audioHandler.levelsListenable` and
+    // repaints alone; the screen rebuilds only on start and stop (CHAT-246).
     final change = await _audioHandler.toggleRecording(
       accessToken: SupabaseService.auth.currentSession?.accessToken,
-      handleLevelsChanged: () {
-        if (mounted && _audioHandler.isMicActive) setState(() {});
-      },
     );
     if (!mounted) return;
     setState(() {});
@@ -5245,6 +5247,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                       ComposerInputRow(
                         isRecording: isRecording,
                         audioLevels: _audioHandler.audioLevels,
+                        levelsListenable: _audioHandler.levelsListenable,
                         accentColor: Colors.red,
                         timeColor: theme.colorScheme.onSurface.withValues(
                           alpha: 0.7,

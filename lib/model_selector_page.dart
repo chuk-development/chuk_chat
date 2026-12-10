@@ -4,14 +4,13 @@
 // model page, `AgentModelPage`; unscoped it is the app default.
 // lib/model_selector_page.dart
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
+
 import 'package:chuk_chat/utils/io_helper.dart';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/settings_search_bar.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/foundation.dart';
 
@@ -22,6 +21,7 @@ import 'package:chuk_chat/widgets/expressive_settings.dart';
 import 'package:chuk_chat/services/user_preferences_service.dart';
 import 'package:chuk_chat/services/api_config_service.dart';
 import 'package:chuk_chat/services/model_cache_service.dart';
+import 'package:chuk_chat/services/model_prefetch_service.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/per_model_system_prompt_service.dart';
 import 'package:chuk_chat/services/chat_mode_service.dart';
@@ -177,10 +177,11 @@ ModelProviderInfo? autoProviderAmong(
 /// output; see [ProviderResolutionService.estimatedCost]), cheapest first.
 /// Chats send far more input than output, so output price alone misleads.
 List<ModelProviderInfo> providersByTurnCost(List<ModelProviderInfo> providers) {
-  final List<(ModelProviderInfo, double)> priced = <(ModelProviderInfo, double)>[
-    for (final p in providers)
-      (p, ProviderResolutionService.estimatedCost(_summaryOf(p))),
-  ];
+  final List<(ModelProviderInfo, double)> priced =
+      <(ModelProviderInfo, double)>[
+        for (final p in providers)
+          (p, ProviderResolutionService.estimatedCost(_summaryOf(p))),
+      ];
   priced.sort((a, b) => a.$2.compareTo(b.$2));
   return <ModelProviderInfo>[for (final e in priced) e.$1];
 }
@@ -247,7 +248,6 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
     with ApiAvailabilityPolling<ModelSelectorPage> {
   bool get _chatScoped => widget.chatId?.isNotEmpty == true;
 
-
   @override
   String get apiPollBaseUrl => _baseUrl;
 
@@ -300,8 +300,90 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
       // sees the new active-model list without pulling to refresh.
       unawaited(_fetchModels());
     });
+    // The catalogue and the provider picks already in memory: the list is
+    // drawn in the first frame, and the fetch below refreshes it behind
+    // (CHAT-246). Without them the stored copy is read first, then fetched.
+    final List<Map<String, dynamic>>? cached =
+        ModelCacheService.peekAvailableModels();
+    final Map<String, String>? prefs =
+        UserPreferencesService.peekProviderPreferences();
+    if (cached != null && prefs != null) _showCatalogue(cached, prefs);
     _initializeModelSelections();
     _loadModeConfigs();
+  }
+
+  /// The selection each model starts with: the saved provider, the
+  /// cheapest for "Auto (cheapest)", or none. [invalid] lists models whose
+  /// saved provider is gone from the catalogue.
+  ({
+    Map<String, ModelProviderInfo?> selections,
+    Map<String, ModelProviderInfo> auto,
+    List<String> invalid,
+  })
+  _selectionsFor(List<CustomModelInfo> models, Map<String, String> prefs) {
+    final Map<String, ModelProviderInfo?> selections = {};
+    final Map<String, ModelProviderInfo> auto = {};
+    final List<String> invalid = <String>[];
+    for (final model in models) {
+      final String? savedProviderSlug = prefs[model.id];
+      ModelProviderInfo? selectedProvider;
+      if (savedProviderSlug == kAutoCheapestProviderSlug) {
+        final cheapest = _cheapestProvider(model);
+        if (cheapest != null) {
+          selectedProvider = cheapest;
+          auto[model.id] = cheapest;
+        }
+      } else if (savedProviderSlug != null) {
+        for (final provider in model.providers) {
+          if (provider.slug == savedProviderSlug) {
+            selectedProvider = provider;
+            break;
+          }
+        }
+        if (selectedProvider == null) invalid.add(model.id);
+      }
+      selections[model.id] = selectedProvider;
+    }
+    return (selections: selections, auto: auto, invalid: invalid);
+  }
+
+  /// Shows [catalogue] with [prefs] as the picks, without touching the
+  /// server. Call inside `setState` (or from `initState`).
+  void _showCatalogue(
+    List<Map<String, dynamic>> catalogue,
+    Map<String, String> prefs,
+  ) {
+    if (catalogue.isEmpty) return;
+    final List<CustomModelInfo> models = catalogue
+        .map(CustomModelInfo.fromJson)
+        .toList();
+    final picks = _selectionsFor(models, prefs);
+    _models = models;
+    _selectedProviders = picks.selections;
+    _autoSelected
+      ..clear()
+      ..addAll(picks.auto);
+    _lastSavedPreferences = prefs;
+    _isLoading = false;
+    _error = null;
+  }
+
+  /// The stored catalogue and picks from disk, shown before the fetch when
+  /// nothing was in memory.
+  Future<void> _hydrateFromCache() async {
+    if (!SupabaseService.isInitialized) return;
+    final String? userId =
+        SupabaseService.auth.currentSession?.user.id ??
+        SupabaseService.auth.currentUser?.id;
+    if (userId == null) return;
+    final List<Map<String, dynamic>> cached =
+        await ModelCacheService.loadAvailableModels();
+    if (cached.isEmpty) return;
+    final Map<String, String> prefs =
+        UserPreferencesService.peekProviderPreferences() ??
+        await ModelCacheService.loadProviderPreferences(userId);
+    if (!mounted || _models.isNotEmpty) return;
+    setState(() => _showCatalogue(cached, prefs));
   }
 
   Future<void> _loadModeConfigs() async {
@@ -383,13 +465,15 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
   }
 
   Future<void> _initializeModelSelections() async {
+    // A list already on screen stays there while it refreshes: no spinner.
     setState(() {
-      _isLoading = true;
+      _isLoading = _models.isEmpty;
       _error = null;
-      _selectedProviders.clear();
+      if (_models.isEmpty) _selectedProviders.clear();
     });
 
     try {
+      if (_models.isEmpty) await _hydrateFromCache();
       await _fetchModels();
     } on TimeoutException catch (error, stackTrace) {
       if (kDebugMode) {
@@ -436,6 +520,13 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
   }
 
   Future<void> _fetchModels() async {
+    if (!SupabaseService.isInitialized) {
+      // Only before the client exists (a widget test; the app cannot open
+      // this page before sign-in). Like an unreachable API: a stored list
+      // stays on screen.
+      await _handleApiUnavailable('Supabase is not initialised');
+      return;
+    }
     try {
       final session =
           await SupabaseService.refreshSession() ??
@@ -447,61 +538,28 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
 
       _lastSavedPreferences =
           await UserPreferencesService.loadAllProviderPreferences();
-      final response = await http.get(
-        Uri.parse('$_baseUrl/v1/models_info'),
-        headers: {'Authorization': 'Bearer $accessToken'},
+      // The shared request (CHAT-246): one in flight for the whole app,
+      // conditional, timed out, decoded off the UI isolate. It also stores
+      // the catalogue, so the composer's model menu can name a model
+      // enabled here and the send can resolve its Auto provider.
+      final response = await ModelPrefetchService.fetchCatalogue(
+        accessToken: accessToken,
       );
 
-      if (response.statusCode == 200) {
+      if (response.models case final List<Map<String, dynamic>> catalogue) {
         stopApiAvailabilityPolling();
-        final List<dynamic> modelsJson = json.decode(response.body);
-        // This is the freshest catalogue in the app. Store it, so the
-        // composer's model menu can name a model enabled here and the send
-        // can resolve its Auto provider without fetching again.
-        try {
-          await ModelCacheService.saveAvailableModels(
-            modelsJson
-                .whereType<Map<String, dynamic>>()
-                .map((entry) => Map<String, dynamic>.from(entry))
-                .toList(growable: false),
-          );
-        } catch (error) {
-          if (kDebugMode) {
-            debugPrint('Model catalogue cache write failed: $error');
-          }
-        }
-        final List<CustomModelInfo> fetchedModels = modelsJson
-            .map((json) => CustomModelInfo.fromJson(json))
+        final List<CustomModelInfo> fetchedModels = catalogue
+            .map(CustomModelInfo.fromJson)
             .toList();
 
-        final Map<String, ModelProviderInfo?> initialSelections = {};
-        final Map<String, ModelProviderInfo> autoSelected = {};
-        final List<Future<void>> cleanupFutures = [];
-        for (final model in fetchedModels) {
-          final String? savedProviderSlug = _lastSavedPreferences[model.id];
-          ModelProviderInfo? selectedProvider;
-
-          if (savedProviderSlug == kAutoCheapestProviderSlug) {
-            final cheapest = _cheapestProvider(model);
-            if (cheapest != null) {
-              selectedProvider = cheapest;
-              autoSelected[model.id] = cheapest;
-            }
-          } else if (savedProviderSlug != null) {
-            try {
-              selectedProvider = model.providers.firstWhere(
-                (provider) => provider.slug == savedProviderSlug,
-              );
-            } on StateError {
-              selectedProvider = null;
-              cleanupFutures.add(
-                UserPreferencesService.clearSelectedProvider(model.id),
-              );
-            }
-          }
-
-          initialSelections[model.id] = selectedProvider;
-        }
+        final picks = _selectionsFor(fetchedModels, _lastSavedPreferences);
+        final Map<String, ModelProviderInfo?> initialSelections =
+            picks.selections;
+        final Map<String, ModelProviderInfo> autoSelected = picks.auto;
+        final List<Future<void>> cleanupFutures = <Future<void>>[
+          for (final String id in picks.invalid)
+            UserPreferencesService.clearSelectedProvider(id),
+        ];
 
         if (cleanupFutures.isNotEmpty) {
           await Future.wait(cleanupFutures);
@@ -576,7 +634,9 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
     );
     if (!mounted) return;
     setState(() {
-      _error = message;
+      // With the stored list on screen it stays usable; the snackbar says
+      // the refresh failed and the polling retries (CHAT-246).
+      if (_models.isEmpty) _error = message;
       _isLoading = false;
     });
     _showSnackBar(message);
@@ -671,7 +731,6 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
   /// The provider Auto uses for [model] now ([autoProviderAmong]).
   ModelProviderInfo? _cheapestProvider(CustomModelInfo model) =>
       autoProviderAmong(model.providers, model.id);
-
 
   String _formatContextLength(int? tokens) {
     if (tokens == null) return 'N/A';
@@ -786,15 +845,11 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
           : ScrollConfiguration(
               // Hide the desktop scrollbar; it read as noise over the
               // rounded model cards.
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(scrollbars: false),
               child: ListView.builder(
                 padding: const EdgeInsets.all(16).add(
-                  floatingHeaderInset(
-                    context,
-                    extra: kSettingsSearchBarHeight,
-                  ),
+                  floatingHeaderInset(context, extra: kSettingsSearchBarHeight),
                 ),
                 // Search stays in the app bar; only the mode picker and
                 // model catalogue scroll.
@@ -809,10 +864,12 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
                         icon: Icons.bolt,
                         title: 'Standard',
                         modelId: _standardConfig?.modelId ?? '',
-                        modelName: profile?.modelName ??
+                        modelName:
+                            profile?.modelName ??
                             switch (_standardConfig) {
-                              final ModeConfig config =>
-                                _modelNameFor(config.modelId),
+                              final ModeConfig config => _modelNameFor(
+                                config.modelId,
+                              ),
                               null => null,
                             },
                         modelIconUrl: profile?.modelIconUrl,
@@ -1369,8 +1426,11 @@ class _ProviderPill extends StatelessWidget {
             value: provider.slug,
             label: provider.name,
             subtitle: _formatInOutPrice(provider),
-            leading: buildIconWidget(provider.iconUrl, Icons.business,
-                size: 16),
+            leading: buildIconWidget(
+              provider.iconUrl,
+              Icons.business,
+              size: 16,
+            ),
             selected:
                 !isAutoSelected && selectedProvider?.slug == provider.slug,
           ),
@@ -1536,7 +1596,11 @@ class _ModePickerPanel extends StatelessWidget {
         },
         valueLeading: data.modelIconUrl == null
             ? null
-            : buildIconWidget(data.modelIconUrl, Icons.psychology_alt, size: 16),
+            : buildIconWidget(
+                data.modelIconUrl,
+                Icons.psychology_alt,
+                size: 16,
+              ),
         // The server's choice: shown, not a control.
         onTap: null,
       ),

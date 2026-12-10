@@ -224,9 +224,8 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
             margin: const EdgeInsets.symmetric(vertical: 4),
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Theme.of(
-                context,
-              ).colorScheme.errorContainer.withValues(alpha: 0.3),
+              color: Theme.of(context).colorScheme.errorContainer
+                  .withValues(alpha: 0.3),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
@@ -400,9 +399,8 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
         margin: const EdgeInsets.symmetric(vertical: 8),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Theme.of(
-            context,
-          ).colorScheme.errorContainer.withValues(alpha: 0.3),
+          color: Theme.of(context).colorScheme.errorContainer
+              .withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
@@ -441,8 +439,15 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
                   // widget.imageMetas — don't label it with that metadata.
                   resolveModels: false,
                 ),
-                child: Image.network(
-                  rawUrl,
+                // Decoded at most as wide as the screen at its density
+                // (fitWidth: the width sets the scale); the preview loads
+                // the full picture (CHAT-246).
+                child: Image(
+                  image: DisplaySizeImage.forBox(
+                    NetworkImage(rawUrl),
+                    logicalWidth: MediaQuery.sizeOf(context).width,
+                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                  ),
                   width: double.infinity,
                   fit: BoxFit.fitWidth,
                   frameBuilder: (context, child, frame, wasSync) {

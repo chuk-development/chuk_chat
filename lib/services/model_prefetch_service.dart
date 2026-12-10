@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -11,8 +10,191 @@ import 'package:chuk_chat/services/model_capabilities_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/user_preferences_service.dart';
 
+/// What one `/v1/models_info` request gave.
+class CatalogueFetchResult {
+  const CatalogueFetchResult({
+    required this.statusCode,
+    this.models,
+    this.body = '',
+  });
+
+  /// The HTTP status. 304 (unchanged) is answered from the cache and
+  /// reported here as 304 with [models] set.
+  final int statusCode;
+
+  /// The catalogue on 200 and 304; null otherwise. Every caller gets its
+  /// own list of its own maps.
+  final List<Map<String, dynamic>>? models;
+
+  /// The response body on an error status, for the caller's diagnostics.
+  final String body;
+
+  bool get ok => models != null;
+}
+
 class ModelPrefetchService {
   const ModelPrefetchService._();
+
+  /// The one `/v1/models_info` request in flight, keyed by the access token
+  /// it carries. The prefetch, the composer's model menu and the model page
+  /// all fetch through [fetchCatalogue], so a cold start sends one request,
+  /// not one per caller (CHAT-246).
+  static Future<CatalogueFetchResult>? _catalogueInFlight;
+  static String? _catalogueInFlightToken;
+
+  /// Requests sent by [fetchCatalogue] since start; for the benchmark.
+  @visibleForTesting
+  static int debugCatalogueRequests = 0;
+
+  /// The HTTP client [fetchCatalogue] uses. Tests swap in a mock.
+  @visibleForTesting
+  static http.Client Function() debugClientFactory = http.Client.new;
+
+  /// The longest a catalogue request may take. The callers already show the
+  /// cached catalogue, so this only bounds how long a dead network keeps
+  /// the request (and the "unavailable" message) pending.
+  static const Duration catalogueTimeout = Duration(seconds: 10);
+
+  /// Fetches `/v1/models_info` once for all callers.
+  ///
+  /// Sends the stored `ETag` / `Last-Modified` back; a 304 serves the cached
+  /// catalogue and marks it fresh. A 200 is decoded off the UI isolate
+  /// ([ModelCacheService.decodeCatalogue]), stored as received (no
+  /// re-encode) with its validators, and the capability cache is refreshed.
+  /// Throws on network errors, the timeout and bad JSON, like `http.get`.
+  static Future<CatalogueFetchResult> fetchCatalogue({
+    required String accessToken,
+  }) {
+    final Future<CatalogueFetchResult>? running = _catalogueInFlight;
+    if (running != null && _catalogueInFlightToken == accessToken) {
+      return running.then(_copyResult);
+    }
+    final Future<CatalogueFetchResult> next = _fetchCatalogue(accessToken);
+    _catalogueInFlight = next;
+    _catalogueInFlightToken = accessToken;
+    return next
+        .whenComplete(() {
+          if (identical(_catalogueInFlight, next)) {
+            _catalogueInFlight = null;
+            _catalogueInFlightToken = null;
+          }
+        })
+        .then(_copyResult);
+  }
+
+  static CatalogueFetchResult _copyResult(CatalogueFetchResult r) {
+    final List<Map<String, dynamic>>? models = r.models;
+    if (models == null) return r;
+    return CatalogueFetchResult(
+      statusCode: r.statusCode,
+      body: r.body,
+      models: models
+          .map((Map<String, dynamic> e) => Map<String, dynamic>.from(e))
+          .toList(growable: false),
+    );
+  }
+
+  static Future<CatalogueFetchResult> _fetchCatalogue(String token) async {
+    final validators = await ModelCacheService.loadValidators();
+    final Map<String, String> headers = <String, String>{
+      'Authorization': 'Bearer $token',
+      if (validators.etag case final String etag) 'If-None-Match': etag,
+      if (validators.lastModified case final String since)
+        'If-Modified-Since': since,
+    };
+    final http.Client client = debugClientFactory();
+    final http.Response response;
+    try {
+      debugCatalogueRequests++;
+      response = await client
+          .get(
+            Uri.parse('${ApiConfigService.apiBaseUrl}/v1/models_info'),
+            headers: headers,
+          )
+          .timeout(catalogueTimeout);
+    } finally {
+      client.close();
+    }
+
+    if (response.statusCode == 304) {
+      final List<Map<String, dynamic>> cached =
+          await ModelCacheService.loadAvailableModels();
+      if (cached.isNotEmpty) {
+        await ModelCacheService.markFresh();
+        return CatalogueFetchResult(statusCode: 304, models: cached);
+      }
+      // A 304 with nothing stored cannot be served: ask again in full.
+      return _fetchCatalogueUnconditional(token);
+    }
+    return _readCatalogue(response);
+  }
+
+  static Future<CatalogueFetchResult> _fetchCatalogueUnconditional(
+    String token,
+  ) async {
+    final http.Client client = debugClientFactory();
+    try {
+      debugCatalogueRequests++;
+      final http.Response response = await client
+          .get(
+            Uri.parse('${ApiConfigService.apiBaseUrl}/v1/models_info'),
+            headers: <String, String>{'Authorization': 'Bearer $token'},
+          )
+          .timeout(catalogueTimeout);
+      return await _readCatalogue(response);
+    } finally {
+      client.close();
+    }
+  }
+
+  static Future<CatalogueFetchResult> _readCatalogue(
+    http.Response response,
+  ) async {
+    if (response.statusCode != 200) {
+      return CatalogueFetchResult(
+        statusCode: response.statusCode,
+        body: response.body,
+      );
+    }
+    // JSON is UTF-8 unless the server names another charset; then the
+    // text decode and the parse both run off the UI isolate.
+    final String charset = (response.headers['content-type'] ?? '')
+        .toLowerCase();
+    final bool utf8Body =
+        !charset.contains('charset=') || charset.contains('charset=utf-8');
+    final String body;
+    final List<Map<String, dynamic>> models;
+    if (response.bodyBytes.isEmpty) {
+      body = '';
+      models = const <Map<String, dynamic>>[];
+    } else if (utf8Body) {
+      final decoded = await ModelCacheService.decodeCatalogueBytes(
+        response.bodyBytes,
+      );
+      body = decoded.raw;
+      models = decoded.models;
+    } else {
+      body = response.body;
+      models = await ModelCacheService.decodeCatalogue(body);
+    }
+    if (models.isNotEmpty) {
+      try {
+        await ModelCacheService.saveAvailableModels(
+          models,
+          raw: body,
+          etag: response.headers['etag'],
+          lastModified: response.headers['last-modified'],
+        );
+        // Vision / reasoning switches follow the fresh catalogue at once.
+        await ModelCapabilitiesService.refresh();
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('⚠️ [ModelPrefetch] Catalogue cache write failed: $error');
+        }
+      }
+    }
+    return CatalogueFetchResult(statusCode: 200, models: models);
+  }
 
   /// The fetch in flight. A second caller waits for it instead of returning
   /// at once with nothing fetched (the old `_isPrefetching` flag did that,
@@ -90,27 +272,17 @@ class ModelPrefetchService {
       if (kDebugMode) {
         debugPrint('🌐 [ModelPrefetch] Fetching models from network...');
       }
-      final response = await http
-          .get(
-            Uri.parse('${ApiConfigService.apiBaseUrl}/v1/models_info'),
-            headers: {'Authorization': 'Bearer $accessToken'},
-          )
-          .timeout(_httpTimeout);
-
-      if (response.statusCode == 200 && response.body.isNotEmpty) {
-        final dynamic decoded = jsonDecode(response.body);
-        if (decoded is List) {
-          final List<Map<String, dynamic>> payload = decoded
-              .whereType<Map<String, dynamic>>()
-              .map((entry) => Map<String, dynamic>.from(entry))
-              .toList(growable: false);
-          await ModelCacheService.saveAvailableModels(payload);
-          if (kDebugMode) {
-            debugPrint('✅ [ModelPrefetch] Cached ${payload.length} models');
-          }
-          // Initialize capabilities service with fresh data
-          await ModelCapabilitiesService.refresh();
-        }
+      // The shared request (stored, capabilities refreshed inside). The
+      // short wait is this caller's only: the request itself runs on and
+      // still fills the cache for the next read.
+      final CatalogueFetchResult result = await fetchCatalogue(
+        accessToken: accessToken,
+      ).timeout(_httpTimeout);
+      if (kDebugMode) {
+        debugPrint(
+          '✅ [ModelPrefetch] Catalogue ${result.statusCode}: '
+          '${result.models?.length ?? 0} models',
+        );
       }
     } on TimeoutException {
       // Short timeout is expected on slow networks - use cached data

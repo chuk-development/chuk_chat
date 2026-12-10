@@ -30,12 +30,19 @@ class ComposerInputRow extends StatelessWidget {
     required this.accentColor,
     required this.timeColor,
     required this.child,
+    this.levelsListenable,
   });
 
   final bool isRecording;
 
   /// The recorder's rolling level buffer (0..1, oldest first).
   final List<double> audioLevels;
+
+  /// Fires on each new level ([AudioRecordingHandler.levelsListenable]).
+  /// With it the bars repaint on their own and the screen around them never
+  /// rebuilds for a level; without it the bars follow [audioLevels] at the
+  /// parent's rebuilds.
+  final Listenable? levelsListenable;
 
   /// The colour of the bars.
   final Color accentColor;
@@ -63,6 +70,7 @@ class ComposerInputRow extends StatelessWidget {
           Positioned.fill(
             child: RecordingWaveformBar(
               audioLevels: audioLevels,
+              levelsListenable: levelsListenable,
               color: accentColor,
               timeColor: timeColor,
             ),
@@ -83,9 +91,11 @@ class RecordingWaveformBar extends StatefulWidget {
     required this.audioLevels,
     required this.color,
     required this.timeColor,
+    this.levelsListenable,
   });
 
   final List<double> audioLevels;
+  final Listenable? levelsListenable;
   final Color color;
   final Color timeColor;
 
@@ -133,6 +143,7 @@ class _RecordingWaveformBarState extends State<RecordingWaveformBar> {
                   : 26;
               return LiveWaveform(
                 levels: widget.audioLevels,
+                repaint: widget.levelsListenable,
                 color: widget.color,
                 height: math.min(26, math.max(12, room)),
               );
@@ -181,5 +192,4 @@ class ComposerSelectionControls extends MaterialTextSelectionControls {
     }
     return super.buildHandle(context, type, textHeight, onTap);
   }
-
 }

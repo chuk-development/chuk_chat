@@ -274,7 +274,10 @@ Widget _moduleHead(String tag, String title, _AnswerBlockStyle s) {
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: <Widget>[
-      if (tag.isNotEmpty) ...<Widget>[_TagChip(tag: tag, s: s), const SizedBox(height: 10)],
+      if (tag.isNotEmpty) ...<Widget>[
+        _TagChip(tag: tag, s: s),
+        const SizedBox(height: 10),
+      ],
       if (title.isNotEmpty)
         s.markdown(
           title,
@@ -338,11 +341,14 @@ Future<void> _openBlockUrl(BuildContext context, String url) async {
 /// filter is the cheap first gate.
 bool _isPublicImageUrl(String url) {
   final Uri? uri = Uri.tryParse(url);
-  if (uri == null || !uri.scheme.toLowerCase().startsWith('https')) return false;
+  if (uri == null || !uri.scheme.toLowerCase().startsWith('https'))
+    return false;
   final String host = uri.host.toLowerCase();
   // No dot: a half-typed streaming URL or a name on the local network.
   if (!host.contains('.')) return false;
-  if (host == 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
+  if (host == 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local')) {
     return false;
   }
   // An IPv6 literal (Uri.host keeps the colons, brackets gone) or anything
@@ -352,7 +358,8 @@ bool _isPublicImageUrl(String url) {
   final RegExp ipv4 = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$');
   final RegExpMatch? m = ipv4.firstMatch(host);
   if (m != null) {
-    final List<int> octets = m.groups(const <int>[1, 2, 3, 4])
+    final List<int> octets = m
+        .groups(const <int>[1, 2, 3, 4])
         .map((String? g) => int.parse(g!))
         .toList(growable: false);
     if (octets.any((int o) => o > 255)) return false;
@@ -402,7 +409,10 @@ class _BarsBlock extends StatelessWidget {
         if (i > 0) const SizedBox(height: 14),
         comparable ? _row(spec.rows[i], max) : _factRow(spec.rows[i]),
       ],
-      if (spec.note.isNotEmpty) ...<Widget>[const SizedBox(height: 12), _notePill()],
+      if (spec.note.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 12),
+        _notePill(),
+      ],
     ];
 
     return _ModuleCard(
@@ -449,9 +459,7 @@ class _BarsBlock extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
-            Expanded(
-              child: s.markdown(row.label, fontWeight: FontWeight.w600),
-            ),
+            Expanded(child: s.markdown(row.label, fontWeight: FontWeight.w600)),
             if (row.valueText.isNotEmpty) ...<Widget>[
               const SizedBox(width: 8),
               SelectionContainer.disabled(
@@ -673,9 +681,7 @@ class _ShareBlock extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 height: 1.0,
                 fontFamily: s.fontFamily,
-                fontFeatures: const <FontFeature>[
-                  FontFeature.tabularFigures(),
-                ],
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -702,8 +708,10 @@ class _KpiBlock extends StatelessWidget {
         const double gap = 10;
         // The LayoutBuilder wraps the module card, whose padding takes 28 of
         // the width — the tiles must fit inside it.
-        final double tileWidth =
-            ((c.maxWidth - 28 - gap) / 2).clamp(90.0, 260.0);
+        final double tileWidth = ((c.maxWidth - 28 - gap) / 2).clamp(
+          90.0,
+          260.0,
+        );
         final List<Widget> children = <Widget>[
           if (spec.tag.isNotEmpty || spec.title.isNotEmpty)
             Padding(
@@ -1023,8 +1031,11 @@ class _CardsBlockState extends State<_CardsBlock> {
         final double w = c.maxWidth;
         // Never wider than the column itself: below 233 px the 200 px floor
         // would make the card wider than its page and the content overflow.
-        final double cardWidth =
-            (w * 0.86).clamp(200.0, 340.0).toDouble().clamp(0.0, w).toDouble();
+        final double cardWidth = (w * 0.86)
+            .clamp(200.0, 340.0)
+            .toDouble()
+            .clamp(0.0, w)
+            .toDouble();
         if (_controller == null || (w - _controllerWidth).abs() > 24) {
           // The previous frame's PageView still holds this controller; the
           // detach happens after it is replaced, so dispose only then.
@@ -1055,26 +1066,25 @@ class _CardsBlockState extends State<_CardsBlock> {
               child: ScrollConfiguration(
                 // A mouse drags too: by default only touch does, and a
                 // carousel on the desktop then does not move at all.
-                behavior: ScrollConfiguration.of(context).copyWith(
-                  dragDevices: PointerDeviceKind.values.toSet(),
-                ),
+                behavior: ScrollConfiguration.of(context)
+                    .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
                 child: PageView.builder(
-                controller: _controller,
-                itemCount: cards.length,
-                // padEnds would shrink the pages under our feet; the 5 px
-                // page padding below is the only inset, so the card width
-                // and the height estimate stay the same numbers.
-                padEnds: false,
-                onPageChanged: (int page) => setState(() => _page = page),
-                itemBuilder: (BuildContext context, int index) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: _card(cards[index], innerWidth),
-                    ),
-                  );
-                },
+                  controller: _controller,
+                  itemCount: cards.length,
+                  // padEnds would shrink the pages under our feet; the 5 px
+                  // page padding below is the only inset, so the card width
+                  // and the height estimate stay the same numbers.
+                  padEnds: false,
+                  onPageChanged: (int page) => setState(() => _page = page),
+                  itemBuilder: (BuildContext context, int index) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: _card(cards[index], innerWidth),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -1131,8 +1141,11 @@ class _CardsBlockState extends State<_CardsBlock> {
         Expanded(
           child: Text(
             card.title,
-            style: _styleFor(s.baseFontSize * 1.05, FontWeight.w700, 1.3)
-                .copyWith(color: s.textColor),
+            style: _styleFor(
+              s.baseFontSize * 1.05,
+              FontWeight.w700,
+              1.3,
+            ).copyWith(color: s.textColor),
           ),
         ),
         if (card.url.isNotEmpty) ...<Widget>[
@@ -1173,8 +1186,11 @@ class _CardsBlockState extends State<_CardsBlock> {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 line,
-                style: _styleFor(s.baseFontSize * 0.9, FontWeight.w400, 1.35)
-                    .copyWith(color: s.muted),
+                style: _styleFor(
+                  s.baseFontSize * 0.9,
+                  FontWeight.w400,
+                  1.35,
+                ).copyWith(color: s.muted),
               ),
             ),
         if (card.body.isNotEmpty) ...<Widget>[
@@ -1225,7 +1241,11 @@ class _CardsBlockState extends State<_CardsBlock> {
 
   /// Every part of a card is ellipsised to a fixed line count, so the height
   /// is computable: no card overflows, no PageView needs a different height.
-  double _carouselHeight(List<AnswerCard> cards, double innerWidth, TextScaler scaler) {
+  double _carouselHeight(
+    List<AnswerCard> cards,
+    double innerWidth,
+    TextScaler scaler,
+  ) {
     final _AnswerBlockStyle s = widget.s;
     // Line height of a block part: font size scaled, times its height factor.
     double lh(double fontSize, double heightFactor) =>
@@ -1240,12 +1260,12 @@ class _CardsBlockState extends State<_CardsBlock> {
       final double titleSize = s.baseFontSize * 1.24;
       h +=
           _lineCount(
-            card.title,
-            _styleFor(titleSize, FontWeight.w700, 1.25),
-            innerWidth,
-            scaler,
-            cap: 2,
-          ) *
+                card.title,
+                _styleFor(titleSize, FontWeight.w700, 1.25),
+                innerWidth,
+                scaler,
+                cap: 2,
+              ) *
               lh(titleSize, 1.25) +
           6;
       if (!_hasImageSlot(card) && card.badge.isNotEmpty) {
@@ -1266,12 +1286,12 @@ class _CardsBlockState extends State<_CardsBlock> {
       if (card.body.isNotEmpty) {
         h +=
             _lineCount(
-              stripInlineEmphasis(card.body),
-              _styleFor(s.baseFontSize * 0.92, FontWeight.w400, 1.35),
-              innerWidth,
-              scaler,
-              cap: 3,
-            ) *
+                  stripInlineEmphasis(card.body),
+                  _styleFor(s.baseFontSize * 0.92, FontWeight.w400, 1.35),
+                  innerWidth,
+                  scaler,
+                  cap: 3,
+                ) *
                 lh(s.baseFontSize * 0.92, 1.35) +
             4;
       }
@@ -1289,12 +1309,12 @@ class _CardsBlockState extends State<_CardsBlock> {
         final double size = _priceSize(card.price);
         h +=
             _lineCount(
-              card.price,
-              _styleFor(size, FontWeight.w800, 1.2),
-              innerWidth,
-              scaler,
-              cap: 2,
-            ) *
+                  card.price,
+                  _styleFor(size, FontWeight.w800, 1.2),
+                  innerWidth,
+                  scaler,
+                  cap: 2,
+                ) *
                 lh(size, 1.2) +
             10;
       }
@@ -1313,7 +1333,8 @@ class _CardsBlockState extends State<_CardsBlock> {
   /// and chips that fit on screen and the carousel gets a tall empty band.
   String? _inheritedFamily;
 
-  TextStyle _styleFor(double size, FontWeight weight, double height) => TextStyle(
+  TextStyle _styleFor(double size, FontWeight weight, double height) =>
+      TextStyle(
         fontSize: size,
         fontWeight: weight,
         height: height,
@@ -1340,7 +1361,11 @@ class _CardsBlockState extends State<_CardsBlock> {
   }
 
   int _chipRowCount(List<String> chips, double innerWidth, TextScaler scaler) {
-    final TextStyle style = _styleFor(widget.s.baseFontSize * 0.86, FontWeight.w500, 1.2);
+    final TextStyle style = _styleFor(
+      widget.s.baseFontSize * 0.86,
+      FontWeight.w500,
+      1.2,
+    );
     double x = 0;
     int rows = 1;
     for (final String chip in chips) {
@@ -1383,9 +1408,11 @@ class _CardsBlockState extends State<_CardsBlock> {
           card.title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: _styleFor(s.baseFontSize * 1.24, FontWeight.w700, 1.25).copyWith(
-            color: s.textColor,
-          ),
+          style: _styleFor(
+            s.baseFontSize * 1.24,
+            FontWeight.w700,
+            1.25,
+          ).copyWith(color: s.textColor),
         ),
       ),
     ];
@@ -1398,7 +1425,13 @@ class _CardsBlockState extends State<_CardsBlock> {
     if (card.location.isNotEmpty) {
       children.addAll(<Widget>[
         const SizedBox(height: 4),
-        _line(card.location, HugeIcons.mapPin, s.baseFontSize * 0.92, 1.35, s.secondary),
+        _line(
+          card.location,
+          HugeIcons.mapPin,
+          s.baseFontSize * 0.92,
+          1.35,
+          s.secondary,
+        ),
       ]);
     }
     if (card.rating.isNotEmpty) {
@@ -1422,8 +1455,11 @@ class _CardsBlockState extends State<_CardsBlock> {
             stripInlineEmphasis(card.body),
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: _styleFor(s.baseFontSize * 0.92, FontWeight.w400, 1.35)
-                .copyWith(color: s.secondary),
+            style: _styleFor(
+              s.baseFontSize * 0.92,
+              FontWeight.w400,
+              1.35,
+            ).copyWith(color: s.secondary),
           ),
         ),
       ]);
@@ -1505,7 +1541,11 @@ class _CardsBlockState extends State<_CardsBlock> {
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: _styleFor(fontSize, FontWeight.w400, height).copyWith(color: color),
+      style: _styleFor(
+        fontSize,
+        FontWeight.w400,
+        height,
+      ).copyWith(color: color),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -1545,14 +1585,20 @@ class _CardsBlockState extends State<_CardsBlock> {
           children: <InlineSpan>[
             TextSpan(
               text: value,
-              style: _styleFor(size, FontWeight.w800, 1.2)
-                  .copyWith(color: s.textColor),
+              style: _styleFor(
+                size,
+                FontWeight.w800,
+                1.2,
+              ).copyWith(color: s.textColor),
             ),
             if (unit.isNotEmpty)
               TextSpan(
                 text: unit,
-                style: _styleFor(s.baseFontSize * 0.9, FontWeight.w400, 1.2)
-                    .copyWith(color: s.muted),
+                style: _styleFor(
+                  s.baseFontSize * 0.9,
+                  FontWeight.w400,
+                  1.2,
+                ).copyWith(color: s.muted),
               ),
           ],
         ),
@@ -1590,8 +1636,11 @@ class _CardsBlockState extends State<_CardsBlock> {
               spec.label,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: _styleFor(s.baseFontSize * 0.86, FontWeight.w500, 1.25)
-                  .copyWith(color: s.textColor),
+              style: _styleFor(
+                s.baseFontSize * 0.86,
+                FontWeight.w500,
+                1.25,
+              ).copyWith(color: s.textColor),
             ),
           ),
         ],
@@ -1619,24 +1668,32 @@ class _CardsBlockState extends State<_CardsBlock> {
             children: <Widget>[
               placeholder,
               _CardImage(
-                urls: <String>[card.image, card.thumb]
-                    .where(_isPublicImageUrl)
-                    .toList(growable: false),
+                urls: <String>[
+                  card.image,
+                  card.thumb,
+                ].where(_isPublicImageUrl).toList(growable: false),
                 pageUrl: _isPublicImageUrl(card.url) ? card.url : '',
                 // A product photo must show the whole product; a hotel photo
                 // is a scene and fills its frame.
-                fit: card.price.isNotEmpty && !RegExp(r'/\s*[^\d\s]').hasMatch(card.price)
+                fit:
+                    card.price.isNotEmpty &&
+                        !RegExp(r'/\s*[^\d\s]').hasMatch(card.price)
                     ? BoxFit.contain
                     : BoxFit.cover,
                 fillColor: s.tileFill,
                 iconColor: s.muted,
+                displayWidth: innerWidth,
+                displayHeight: innerWidth * 0.55,
               ),
               if (card.badge.isNotEmpty)
                 Positioned(
                   left: 10,
                   top: 10,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: s.backgroundColor,
                       borderRadius: BorderRadius.circular(999),
@@ -1646,8 +1703,11 @@ class _CardsBlockState extends State<_CardsBlock> {
                       card.badge,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: _styleFor(s.baseFontSize * 0.82, FontWeight.w600, 1.2)
-                          .copyWith(color: s.textColor),
+                      style: _styleFor(
+                        s.baseFontSize * 0.82,
+                        FontWeight.w600,
+                        1.2,
+                      ).copyWith(color: s.textColor),
                     ),
                   ),
                 ),
@@ -1671,8 +1731,11 @@ class _CardsBlockState extends State<_CardsBlock> {
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: _styleFor(s.baseFontSize * 0.86, FontWeight.w500, 1.2)
-            .copyWith(color: s.textColor),
+        style: _styleFor(
+          s.baseFontSize * 0.86,
+          FontWeight.w500,
+          1.2,
+        ).copyWith(color: s.textColor),
       ),
     );
   }
@@ -1726,8 +1789,11 @@ class _CardsBlockState extends State<_CardsBlock> {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _styleFor(s.baseFontSize * 0.95, FontWeight.w700, 1.2)
-                      .copyWith(color: fg),
+                  style: _styleFor(
+                    s.baseFontSize * 0.95,
+                    FontWeight.w700,
+                    1.2,
+                  ).copyWith(color: fg),
                 ),
               ),
             ),
@@ -1760,7 +1826,9 @@ class _CardsBlockState extends State<_CardsBlock> {
                         width: i == _page ? 18 : 6,
                         height: 6,
                         decoration: BoxDecoration(
-                          color: i == _page ? s.accent : s.accent.withValues(alpha: 0.25),
+                          color: i == _page
+                              ? s.accent
+                              : s.accent.withValues(alpha: 0.25),
                           borderRadius: BorderRadius.circular(3),
                         ),
                       ),
@@ -1817,24 +1885,24 @@ class _CardsBlockState extends State<_CardsBlock> {
           excludeSemantics: true,
           label: target < _page ? l.previousPageTooltip : l.nextPageTooltip,
           child: InkWell(
-          onTap: enabled
-              ? () => _controller?.animateToPage(
+            onTap: enabled
+                ? () => _controller?.animateToPage(
                     target,
                     duration: const Duration(milliseconds: 240),
                     curve: Curves.easeOutCubic,
                   )
-              : null,
-          child: SizedBox(
-            width: 32,
-            height: 32,
-            child: Center(
-              child: HugeIcon(
-                icon,
-                size: 16,
-                color: enabled ? s.textColor : s.muted.withValues(alpha: 0.4),
+                : null,
+            child: SizedBox(
+              width: 32,
+              height: 32,
+              child: Center(
+                child: HugeIcon(
+                  icon,
+                  size: 16,
+                  color: enabled ? s.textColor : s.muted.withValues(alpha: 0.4),
+                ),
               ),
             ),
-          ),
           ),
         ),
       ),
@@ -1863,7 +1931,14 @@ class _CardImage extends StatefulWidget {
     required this.fit,
     required this.fillColor,
     required this.iconColor,
+    this.displayWidth,
+    this.displayHeight,
   });
+
+  /// The frame the picture is drawn in (logical px); the picture is
+  /// decoded for it at the screen's density, not at full size (CHAT-246).
+  final double? displayWidth;
+  final double? displayHeight;
 
   /// Image URLs to try in order, already checked by [_isPublicImageUrl].
   final List<String> urls;
@@ -1994,10 +2069,7 @@ class _CardImageState extends State<_CardImage> {
       truncate: true,
     );
     if (body == null) return '';
-    return extractPageImage(
-      utf8.decode(body.$1, allowMalformed: true),
-      page,
-    );
+    return extractPageImage(utf8.decode(body.$1, allowMalformed: true), page);
   }
 
   /// Reads [url] with [cap] enforced WHILE streaming: an endless body never
@@ -2021,8 +2093,9 @@ class _CardImageState extends State<_CardImage> {
         return null;
       }
       final BytesBuilder buffer = BytesBuilder(copy: false);
-      await for (final List<int> chunk
-          in response.stream.timeout(const Duration(seconds: 15))) {
+      await for (final List<int> chunk in response.stream.timeout(
+        const Duration(seconds: 15),
+      )) {
         buffer.add(chunk);
         if (buffer.length > cap) {
           if (truncate) break;
@@ -2078,7 +2151,16 @@ class _CardImageState extends State<_CardImage> {
   @override
   Widget build(BuildContext context) {
     if (_bytes != null) {
-      return Image.memory(_bytes!, fit: widget.fit);
+      return Image(
+        image: DisplaySizeImage.forBox(
+          MemoryImage(_bytes!),
+          logicalWidth: widget.displayWidth,
+          logicalHeight: widget.displayHeight,
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+          cover: widget.fit == BoxFit.cover,
+        ),
+        fit: widget.fit,
+      );
     }
     if (kIsWeb && !_failed && widget.urls.isNotEmpty) {
       return Image.network(
@@ -2345,9 +2427,7 @@ class _StatusBlockState extends State<_StatusBlock> {
       builder: (BuildContext context, BoxConstraints c) {
         final bool wide = c.maxWidth >= _kStatusWideMin;
         final bool hasHead = spec.title.isNotEmpty || spec.summary.isNotEmpty;
-        final List<Widget> children = <Widget>[
-          if (hasHead) _header(),
-        ];
+        final List<Widget> children = <Widget>[if (hasHead) _header()];
         void addRow(StatusItem item) {
           if (children.isNotEmpty) children.add(_hairline());
           children.add(_row(context, item, wide));
@@ -2378,7 +2458,8 @@ class _StatusBlockState extends State<_StatusBlock> {
     );
   }
 
-  Widget _hairline() => Container(height: 1, color: s.textColor.withValues(alpha: 0.10));
+  Widget _hairline() =>
+      Container(height: 1, color: s.textColor.withValues(alpha: 0.10));
 
   Widget _iconTile(HugeIconData icon, Color fg, Color fill, double size) {
     return SelectionContainer.disabled(
@@ -2421,7 +2502,11 @@ class _StatusBlockState extends State<_StatusBlock> {
                     _plainInline(widget.spec.summary),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: _style(0.88, weight: FontWeight.w500, color: s.muted),
+                    style: _style(
+                      0.88,
+                      weight: FontWeight.w500,
+                      color: s.muted,
+                    ),
                   ),
               ],
             ),
@@ -2499,7 +2584,11 @@ class _StatusBlockState extends State<_StatusBlock> {
                         _plainInline(item.actionLabel),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _style(0.86, weight: FontWeight.w700, color: s.accent),
+                        style: _style(
+                          0.86,
+                          weight: FontWeight.w700,
+                          color: s.accent,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -2696,7 +2785,11 @@ class _StatusBlockState extends State<_StatusBlock> {
               child: AnimatedRotation(
                 turns: _expanded ? 0.5 : 0,
                 duration: const Duration(milliseconds: 180),
-                child: HugeIcon(HugeIcons.arrowDown01, size: 18, color: s.muted),
+                child: HugeIcon(
+                  HugeIcons.arrowDown01,
+                  size: 18,
+                  color: s.muted,
+                ),
               ),
             ),
           ],

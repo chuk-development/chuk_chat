@@ -36,18 +36,20 @@ class AudioRecordingHandler {
   static const int _channels = 1;
 
   final AudioRecorder _audioRecorder = AudioRecorder();
-  final List<double> _audioLevels = List<double>.filled(
-    32,
-    0.0,
-    growable: true,
-  );
+
+  /// The rolling level buffer and the one thing that listens for it.
+  ///
+  /// Only the level meter subscribes ([RecordingWaveformBar]); the chat
+  /// screen no longer rebuilds on a level change (CHAT-246).
+  final AudioLevelMeter _levelMeter = AudioLevelMeter();
 
   // Shared state.
   bool _isMicActive = false;
   bool _isTranscribingAudio = false;
   bool _isChangingRecordingState = false;
 
-  /// Called whenever audio levels update, so the UI can rebuild.
+  /// Called whenever audio levels update. Optional: the level meter listens
+  /// to [levelsListenable] itself, so a screen does not need to rebuild.
   VoidCallback? onLevelsChanged;
 
   // PCM capture.
@@ -64,7 +66,11 @@ class AudioRecordingHandler {
 
   bool get isMicActive => _isMicActive;
   bool get isTranscribingAudio => _isTranscribingAudio;
-  List<double> get audioLevels => _audioLevels;
+  List<double> get audioLevels => _levelMeter.levels;
+
+  /// Fires once per new level (per PCM chunk). Listen with a painter's
+  /// `repaint:` so a level update repaints the meter and rebuilds nothing.
+  Listenable get levelsListenable => _levelMeter;
 
   /// Whether a WebSocket streaming session is active.
   bool get isStreamingMode => _isStreamingMode;
@@ -126,7 +132,7 @@ class AudioRecordingHandler {
   /// desktop and mobile.
   Future<AudioRecordingChange> toggleRecording({
     required String? accessToken,
-    required VoidCallback handleLevelsChanged,
+    VoidCallback? handleLevelsChanged,
   }) async {
     if (_isChangingRecordingState) return AudioRecordingChange.busy;
     _isChangingRecordingState = true;
@@ -476,6 +482,7 @@ class AudioRecordingHandler {
     await _pcmStreamSub?.cancel();
     await _streamingService?.dispose();
     await _audioRecorder.dispose();
+    _levelMeter.dispose();
   }
 
   // =====================================================================
@@ -642,18 +649,23 @@ class AudioRecordingHandler {
     }
     final double normalized = (maxSample / 32768.0).clamp(0.0, 1.0);
 
-    if (_audioLevels.isNotEmpty) {
-      _audioLevels.removeAt(0);
-    }
-    _audioLevels.add(normalized);
+    _levelMeter.push(normalized);
     onLevelsChanged?.call();
   }
 
-  void _resetAudioLevels() {
-    for (int i = 0; i < _audioLevels.length; i++) {
-      _audioLevels[i] = 0.0;
-    }
+  void _resetAudioLevels() => _levelMeter.reset();
+
+  /// Test hook: marks the microphone open without the recorder plugin, so a
+  /// widget test can drive the level meter through [debugFeedPcm].
+  @visibleForTesting
+  void debugSimulateRecording() {
+    _resetAudioLevels();
+    _isMicActive = true;
   }
+
+  /// Test hook: one PCM-16 chunk, handled like a chunk from the recorder.
+  @visibleForTesting
+  void debugFeedPcm(Uint8List data) => _handlePcmChunk(data);
 
   Future<bool> _ensureMicPermission() async {
     if (kIsWeb) return true; // Browser handles permission via record package.
@@ -684,6 +696,40 @@ class AudioRecordingHandler {
       }
       return true;
     }
+  }
+}
+
+/// The recorder's rolling level buffer (0..1, oldest first, 32 entries).
+///
+/// [levels] is one list for the whole recording, changed in place; every
+/// [push] notifies. Several pushes before a frame still give one repaint,
+/// because a painter's `repaint:` only marks it dirty.
+class AudioLevelMeter extends ChangeNotifier {
+  AudioLevelMeter({int length = 32})
+    : levels = List<double>.filled(length, 0.0, growable: true);
+
+  final List<double> levels;
+  bool _disposed = false;
+
+  void push(double level) {
+    if (_disposed) return;
+    if (levels.isNotEmpty) levels.removeAt(0);
+    levels.add(level);
+    notifyListeners();
+  }
+
+  void reset() {
+    if (_disposed) return;
+    for (int i = 0; i < levels.length; i++) {
+      levels[i] = 0.0;
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }
 

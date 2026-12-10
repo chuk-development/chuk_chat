@@ -519,6 +519,24 @@ class UserPreferencesService {
   }
 
   /// Load all user's provider preferences
+  /// The provider preferences already in memory for the signed-in user,
+  /// also when older than the TTL; null when none are loaded. Lets a page
+  /// draw its first frame from memory, then refresh with
+  /// [loadAllProviderPreferences].
+  static Map<String, String>? peekProviderPreferences() {
+    _syncCacheToCurrentUser(CurrentUser.id);
+    final Map<String, String>? cached = _cachedProviderPreferences;
+    return cached == null ? null : Map<String, String>.from(cached);
+  }
+
+  /// Puts [prefs] in memory as the signed-in user's provider picks.
+  @visibleForTesting
+  static void debugSeedProviderPreferences(Map<String, String> prefs) {
+    _syncCacheToCurrentUser(CurrentUser.id);
+    _cachedProviderPreferences = Map<String, String>.from(prefs);
+    _providerPrefsFetchedAt = DateTime.now();
+  }
+
   static Future<Map<String, String>> loadAllProviderPreferences() async {
     _syncCacheToCurrentUser(CurrentUser.id);
     final DateTime now = DateTime.now();
@@ -560,7 +578,8 @@ class UserPreferencesService {
         await ModelCacheService.saveProviderPreferences(userId, preferences);
         // The user changed while the request was in flight — abort rather than
         // return the previous user's preferences.
-        if (!CurrentUser.stillOwns(userId, _cacheOwnerUserId)) return <String, String>{};
+        if (!CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+          return <String, String>{};
         _cachedProviderPreferences = preferences;
         _providerPrefsFetchedAt = DateTime.now();
         return Map<String, String>.from(preferences);
@@ -576,7 +595,8 @@ class UserPreferencesService {
                 'Loaded ${cached.length} cached provider preferences for offline use',
               );
             }
-            if (!CurrentUser.stillOwns(userId, _cacheOwnerUserId)) return <String, String>{};
+            if (!CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+              return <String, String>{};
             _cachedProviderPreferences = cached;
             _providerPrefsFetchedAt = DateTime.now();
             return Map<String, String>.from(cached);
@@ -621,7 +641,6 @@ class UserPreferencesService {
     _cachedSelectedModel = null;
     _selectedModelFetchedAt = null;
   }
-
 
   /// SharedPreferences key holding [userId]'s cached system-prompt ciphertext.
   ///
@@ -769,7 +788,8 @@ class UserPreferencesService {
         } catch (_) {
           // Non-critical — caching is best-effort.
         }
-        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId)) _systemPromptMemCache = systemPrompt;
+        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+          _systemPromptMemCache = systemPrompt;
         if (kDebugMode) {
           debugPrint('Successfully saved encrypted system prompt');
         }
@@ -861,7 +881,8 @@ class UserPreferencesService {
         // re-hit the network on every send for users without a custom prompt.
         // `''` (loaded, none set) is deliberately distinct from null (not
         // loaded); only write it while this user still owns the cache.
-        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId)) _systemPromptMemCache = '';
+        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+          _systemPromptMemCache = '';
         if (kDebugMode) {
           debugPrint('No system prompt found for user');
         }
@@ -903,7 +924,8 @@ class UserPreferencesService {
           await _dropLegacySystemPromptCache(prefs);
           await prefs.remove(_systemPromptCacheKey(userId));
         } catch (_) {}
-        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId)) _systemPromptMemCache = '';
+        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+          _systemPromptMemCache = '';
         if (kDebugMode) {
           debugPrint('Successfully cleared system prompt');
         }
@@ -930,7 +952,8 @@ class UserPreferencesService {
   // running on every access.
 
   @visibleForTesting
-  static bool debugStillOwns(String? userId) => CurrentUser.stillOwns(userId, _cacheOwnerUserId);
+  static bool debugStillOwns(String? userId) =>
+      CurrentUser.stillOwns(userId, _cacheOwnerUserId);
 
   @visibleForTesting
   static void debugPrimeCachesForUser(

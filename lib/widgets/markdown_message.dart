@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data' show BytesBuilder, Uint8List;
 import 'dart:ui' show PointerDeviceKind;
 
@@ -36,6 +37,7 @@ import 'package:chuk_chat/utils/favicon.dart';
 import 'package:chuk_chat/widgets/icons/huge_icon.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 import 'package:chuk_chat/constants.dart' show kRadiusSm, innerRadius;
+import 'package:chuk_chat/widgets/display_size_image.dart';
 
 part 'answer_blocks.dart';
 part 'visual_answer_blocks.dart';
@@ -2708,9 +2710,17 @@ class _MarkdownImage extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isNet = url.startsWith('http://') || url.startsWith('https://');
 
+    // Decoded no larger than the frame below (540 x 320 at most, never
+    // wider than the screen) at this screen's density; the fullscreen
+    // viewer loads the full picture (CHAT-246).
     final image = isNet
-        ? Image.network(
-            url,
+        ? Image(
+            image: DisplaySizeImage.forBox(
+              NetworkImage(url),
+              logicalWidth: math.min(540.0, MediaQuery.sizeOf(context).width),
+              logicalHeight: 320,
+              devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+            ),
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => _errorTile(colorScheme),
             loadingBuilder: (ctx, child, progress) {

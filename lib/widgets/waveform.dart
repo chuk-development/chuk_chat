@@ -76,9 +76,16 @@ class LiveWaveform extends StatelessWidget {
     this.height = 26,
     this.barWidth = 3.0,
     this.barSpacing = 6.0,
+    this.repaint,
   });
 
   final List<double> levels;
+
+  /// When set, [levels] is read at paint time and the meter repaints each
+  /// time this fires: a new level costs one paint and no widget rebuild.
+  /// The recorder changes [levels] in place, so the painter always sees the
+  /// newest buffer.
+  final Listenable? repaint;
   final Color color;
   final int? barCount;
   final double height;
@@ -90,7 +97,10 @@ class LiveWaveform extends StatelessWidget {
   /// The last [count] levels, right-aligned: the newest level is always the
   /// bar at the trailing edge, so the row scrolls even before the buffer is
   /// full. A left-aligned buffer left the last third of the row dead.
-  List<double> _bars(int count) {
+  List<double> _bars(int count) => liveBars(levels, count);
+
+  /// The bar heights for the last [count] of [levels]; see [_bars].
+  static List<double> liveBars(List<double> levels, int count) {
     final int offset = levels.length - count;
     return <double>[
       for (int i = 0; i < count; i++)
@@ -125,6 +135,23 @@ class LiveWaveform extends StatelessWidget {
                 math.max(levels.length, 12),
                 width <= 0 ? 24 : (width / barSpacing).floor().clamp(12, 64),
               );
+          final Listenable? live = repaint;
+          if (live != null) {
+            // Its own layer: a level repaints these bars only, not the
+            // composer or the thread behind it.
+            return RepaintBoundary(
+              child: CustomPaint(
+                size: Size(width, height),
+                painter: _LiveLevelsPainter(
+                  levels: levels,
+                  count: count,
+                  color: color,
+                  barWidth: barWidth,
+                  repaint: live,
+                ),
+              ),
+            );
+          }
           return CustomPaint(
             size: Size(width, height),
             painter: WaveformPainter(
@@ -139,4 +166,39 @@ class LiveWaveform extends StatelessWidget {
       ),
     );
   }
+}
+
+/// [LiveWaveform] with a `repaint:` listenable: reads the live buffer at
+/// paint time and draws exactly what [WaveformPainter] draws for it.
+class _LiveLevelsPainter extends CustomPainter {
+  _LiveLevelsPainter({
+    required this.levels,
+    required this.count,
+    required this.color,
+    required this.barWidth,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
+
+  final List<double> levels;
+  final int count;
+  final Color color;
+  final double barWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    WaveformPainter(
+      bars: LiveWaveform.liveBars(levels, count),
+      progress: 1,
+      playedColor: color,
+      restColor: color.withValues(alpha: 0.32),
+      barWidth: barWidth,
+    ).paint(canvas, size);
+  }
+
+  @override
+  bool shouldRepaint(_LiveLevelsPainter old) =>
+      !identical(old.levels, levels) ||
+      old.count != count ||
+      old.color != color ||
+      old.barWidth != barWidth;
 }

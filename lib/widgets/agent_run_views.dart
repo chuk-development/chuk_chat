@@ -15,6 +15,7 @@ import 'package:chuk_chat/ui/expressive/icon_map.dart';
 import 'package:chuk_chat/services/agents/agent_file_saver.dart';
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/widgets/display_size_image.dart';
 
 /// One tool call, as a single quiet line that opens on tap.
 ///
@@ -297,8 +298,15 @@ class _AgentFileCardState extends State<AgentFileCard> {
             else if (file.isImage)
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 320),
-                child: Image.memory(
-                  file.bytes!,
+                // Decoded to fit the screen width and the 320 px cap at
+                // this density (contain), not at full size (CHAT-246).
+                child: Image(
+                  image: DisplaySizeImage.forBox(
+                    MemoryImage(file.bytes!),
+                    logicalWidth: MediaQuery.sizeOf(context).width,
+                    logicalHeight: 320,
+                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                  ),
                   fit: BoxFit.contain,
                   // A body that claims image/* but is not one must not crash the
                   // thread either.

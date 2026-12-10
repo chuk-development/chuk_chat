@@ -12,6 +12,18 @@ class ModelCacheService {
 
   static const String _kModelsKey = 'cached_models_v2';
   static const String _kModelsTimestampKey = 'cached_models_timestamp_v2';
+
+  /// The server's validators for the stored catalogue (`ETag`,
+  /// `Last-Modified`), sent back as `If-None-Match` / `If-Modified-Since`
+  /// so an unchanged catalogue costs a 304 instead of ~220 KB.
+  static const String _kModelsEtagKey = 'cached_models_etag_v2';
+  static const String _kModelsLastModifiedKey =
+      'cached_models_last_modified_v2';
+
+  /// From this size up a catalogue is decoded in a background isolate. The
+  /// real one is ~220 KB (about 2-4 ms of `jsonDecode` on a desktop, far
+  /// more on a phone); small test fixtures stay on the calling isolate.
+  static const int isolateDecodeThreshold = 32 * 1024;
   static const String _kSelectedModelKeyPrefix = 'cached_selected_model_';
   static const String _kProviderPrefsKeyPrefix = 'cached_provider_prefs_';
 
@@ -84,11 +96,10 @@ class ModelCacheService {
     }
     if (_isFresh(savedAt, now) || _revalidating != null) return;
     _lastRevalidateStart = now;
-    final Future<void> run = Future<void>.sync(revalidate).catchError((
-      Object e,
-    ) {
-      if (kDebugMode) debugPrint('ModelCacheService: refresh failed: $e');
-    });
+    final Future<void> run = Future<void>.sync(revalidate)
+        .catchError((Object e) {
+          if (kDebugMode) debugPrint('ModelCacheService: refresh failed: $e');
+        });
     _revalidating = run;
     unawaited(
       run.whenComplete(() {
@@ -154,20 +165,99 @@ class ModelCacheService {
   @visibleForTesting
   static void debugClearMemo() => _decodedModels = null;
 
+  /// Puts [models] in memory as the catalogue, as a read or a fetch would.
+  @visibleForTesting
+  static void debugSeedMemo(List<Map<String, dynamic>> models) =>
+      _decodedModels = List<Map<String, dynamic>>.unmodifiable(models);
+
+  /// Stores [models] as the catalogue.
+  ///
+  /// [raw] is the JSON text [models] was decoded from (the response body):
+  /// stored as is, so the list is not encoded again on this isolate. With
+  /// [raw] the decoded list also becomes the memo, so the next read decodes
+  /// nothing. [etag] / [lastModified] are the response's validators; null
+  /// drops a stored one.
   static Future<void> saveAvailableModels(
-    List<Map<String, dynamic>> models,
-  ) async {
+    List<Map<String, dynamic>> models, {
+    String? raw,
+    String? etag,
+    String? lastModified,
+  }) async {
     _modelsGeneration++;
     _decodedModels = null;
-    await LocalChatCacheService.kvSet(_kModelsKey, jsonEncode(models));
+    await LocalChatCacheService.kvSet(_kModelsKey, raw ?? jsonEncode(models));
     // Again after the write: a read that began while it was in flight may
     // have seen the old value.
     _modelsGeneration++;
-    _decodedModels = null;
+    _decodedModels = raw == null
+        ? null
+        : List<Map<String, dynamic>>.unmodifiable(models);
     final int now = DateTime.now().millisecondsSinceEpoch;
     await LocalChatCacheService.kvSet(_kModelsTimestampKey, now.toString());
     _savedAtMs = now;
     _savedAtLoaded = true;
+    await _storeValidator(_kModelsEtagKey, etag);
+    await _storeValidator(_kModelsLastModifiedKey, lastModified);
+  }
+
+  static Future<void> _storeValidator(String key, String? value) async {
+    if (value == null || value.isEmpty) {
+      await LocalChatCacheService.kvDelete(key);
+    } else {
+      await LocalChatCacheService.kvSet(key, value);
+    }
+  }
+
+  /// The stored catalogue's validators, `(etag, lastModified)`; null when
+  /// the server sent none or nothing is stored.
+  static Future<({String? etag, String? lastModified})> loadValidators() async {
+    await _migrateFromPrefs();
+    final String? models = await LocalChatCacheService.kvGet(_kModelsKey);
+    if (models == null) return (etag: null, lastModified: null);
+    return (
+      etag: await LocalChatCacheService.kvGet(_kModelsEtagKey),
+      lastModified: await LocalChatCacheService.kvGet(_kModelsLastModifiedKey),
+    );
+  }
+
+  /// The server answered 304: the stored catalogue is current again.
+  static Future<void> markFresh() async {
+    final int now = DateTime.now().millisecondsSinceEpoch;
+    await LocalChatCacheService.kvSet(_kModelsTimestampKey, now.toString());
+    _savedAtMs = now;
+    _savedAtLoaded = true;
+  }
+
+  /// The catalogue already in memory, or null before the first read. Lets a
+  /// page draw the cached list in its first frame, with no spinner.
+  static List<Map<String, dynamic>>? peekAvailableModels() {
+    final memo = _decodedModels;
+    return memo == null ? null : _copyOf(memo);
+  }
+
+  /// Decodes catalogue JSON (a list of model maps). From
+  /// [isolateDecodeThreshold] up it runs in a background isolate, so the UI
+  /// isolate only receives the finished list. Throws [FormatException] on
+  /// bad JSON; a non-list gives an empty list.
+  static Future<List<Map<String, dynamic>>> decodeCatalogue(String raw) {
+    if (raw.length < isolateDecodeThreshold) {
+      return Future<List<Map<String, dynamic>>>.value(_decodeCatalogue(raw));
+    }
+    return compute(_decodeCatalogue, raw, debugLabel: 'decodeCatalogue');
+  }
+
+  /// [decodeCatalogue] for a UTF-8 response body: the text decode runs in
+  /// the isolate too. Returns the text (to store as is) and the list.
+  static Future<({String raw, List<Map<String, dynamic>> models})>
+  decodeCatalogueBytes(Uint8List bytes) {
+    if (bytes.length < isolateDecodeThreshold) {
+      return Future.value(_decodeCatalogueBytes(bytes));
+    }
+    return compute(
+      _decodeCatalogueBytes,
+      bytes,
+      debugLabel: 'decodeCatalogueBytes',
+    );
   }
 
   /// Whether the stored catalogue is fresh (younger than
@@ -194,11 +284,7 @@ class ModelCacheService {
     final raw = await LocalChatCacheService.kvGet(_kModelsKey);
     if (raw == null) return const <Map<String, dynamic>>[];
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return const <Map<String, dynamic>>[];
-      final models = decoded
-          .whereType<Map<String, dynamic>>()
-          .toList(growable: false);
+      final models = await decodeCatalogue(raw);
       if (generation == _modelsGeneration) _decodedModels = models;
       return _copyOf(models);
     } catch (_) {
@@ -319,4 +405,19 @@ class ModelCacheService {
 
   static String _providerPrefsKey(String userId) =>
       '$_kProviderPrefsKeyPrefix$userId';
+}
+
+/// [ModelCacheService.decodeCatalogue]'s body; top level so `compute` can
+/// run it in an isolate.
+List<Map<String, dynamic>> _decodeCatalogue(String raw) {
+  final dynamic decoded = jsonDecode(raw);
+  if (decoded is! List) return const <Map<String, dynamic>>[];
+  return decoded.whereType<Map<String, dynamic>>().toList(growable: false);
+}
+
+({String raw, List<Map<String, dynamic>> models}) _decodeCatalogueBytes(
+  Uint8List bytes,
+) {
+  final String raw = utf8.decode(bytes);
+  return (raw: raw, models: _decodeCatalogue(raw));
 }

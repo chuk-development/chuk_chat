@@ -111,6 +111,7 @@ import 'package:chuk_chat/services/agents/agents_attachments.dart'
     show AgentsAttachmentInfo;
 import 'package:chuk_chat/widgets/agents_attachment_chips.dart'
     show AgentsAttachmentChips;
+import 'package:chuk_chat/widgets/display_size_image.dart';
 
 part 'message_bubble/models.dart';
 part 'message_bubble/layout.dart';

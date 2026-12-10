@@ -348,6 +348,11 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   late final VoidCallback _modelSelectionListener;
 
   late final AudioRecordingHandler _audioHandler;
+
+  /// Test hook: the recorder, so a benchmark can feed it levels
+  /// (`test/bench/mic_level_rebuild_bench.dart`).
+  @visibleForTesting
+  AudioRecordingHandler get debugAudioHandler => _audioHandler;
   @override
   late final MessageActionsHandler messageActionsHandler;
   @override
@@ -620,7 +625,6 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   @override
   bool get transcriptStreaming => _isStreaming || _isSending;
   Timer? _autoSaveTimer;
-  Timer? _audioVisualizerTimer;
 
   late final DesktopFileHandler _fileHandler;
 
@@ -1107,7 +1111,6 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     // Don't cancel streams - they continue in background
     // _streamingManager handles all streams globally
     _autoSaveTimer?.cancel();
-    _audioVisualizerTimer?.cancel();
     _audioHandler.onLevelsChanged = null;
     scrollController.removeListener(onScrollChanged);
     TtsAudioService.activeText.removeListener(_onSpeechPlaybackChanged);
@@ -1843,31 +1846,20 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
 
   void _stopAudioRecordingForNavigation() {
     if (!_audioHandler.isMicActive) return;
-    _audioVisualizerTimer?.cancel();
-    _audioVisualizerTimer = null;
     unawaited(_audioHandler.stopRecording());
   }
 
   Future<void> _handleMicTap() async {
-    _audioVisualizerTimer?.cancel();
-    _audioVisualizerTimer = null;
+    // No level callback and no redraw timer: the level meter listens to
+    // `_audioHandler.levelsListenable` and repaints alone (CHAT-246). The
+    // screen rebuilds only when recording starts or stops.
     final change = await _audioHandler.toggleRecording(
       accessToken: SupabaseService.auth.currentSession?.accessToken,
-      handleLevelsChanged: () {
-        if (mounted && _audioHandler.isMicActive) setState(() {});
-      },
     );
     if (!mounted) return;
     setState(() {});
 
-    if (change == AudioRecordingChange.started && _isLinuxDesktop) {
-      // Some Linux audio backends do not emit amplitude changes reliably.
-      _audioVisualizerTimer = Timer.periodic(const Duration(milliseconds: 30), (
-        _,
-      ) {
-        if (mounted && _audioHandler.isMicActive) setState(() {});
-      });
-    } else if (change == AudioRecordingChange.failed) {
+    if (change == AudioRecordingChange.failed) {
       showSnackBar(AppLocalizations.of(context)!.micAccessFailed);
     }
     if (kDebugMode) {
@@ -1878,8 +1870,6 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   Future<void> _handleAudioSend() async {
     if (!_audioHandler.isMicActive || _audioHandler.isTranscribingAudio) return;
 
-    _audioVisualizerTimer?.cancel();
-    _audioVisualizerTimer = null;
     bool sessionLookupFailed = false;
     final result = await _audioHandler.stopAndTranscribe(
       apiService: _chatApiService,
@@ -3193,6 +3183,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                     child: ComposerInputRow(
                       isRecording: _audioHandler.isMicActive,
                       audioLevels: _audioHandler.audioLevels,
+                      levelsListenable: _audioHandler.levelsListenable,
                       accentColor: Colors.red,
                       timeColor: iconFg.withValues(alpha: 0.7),
                       child: ConstrainedBox(
