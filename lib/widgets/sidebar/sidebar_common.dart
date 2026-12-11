@@ -561,7 +561,8 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
       );
     }
 
-    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 12)));
+    // No spacer after the last group: the sidebar's SbFloatingList puts the
+    // end gap (kSbListEndGap) above its foot, the same in every sidebar.
     return slivers;
   }
 

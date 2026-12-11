@@ -21,7 +21,6 @@ import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/streaming_manager.dart';
 import 'package:chuk_chat/services/tour_key_registry.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
-import 'package:chuk_chat/widgets/app_mode_switch.dart';
 import 'package:chuk_chat/widgets/brand_wordmark.dart';
 import 'package:chuk_chat/widgets/credit_display.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
@@ -251,41 +250,35 @@ class _SidebarDesktopState extends State<SidebarDesktop>
     final double navBlockBottom =
         kSbNavBlockTop + navCards.length * kSbNavRowStep - kSbCardGap;
     const double topChromeHeight = kMenuButtonHeight;
-    final double bottomChromeHeight =
-        54.0 + (widget.footer == null ? 0 : AppModeSwitch.height + 6);
     const double topInset = kTopInitialSpacing;
     const double bottomInset = kSbFooterBottomInset;
 
     return Container(
       color: sidebarBg,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            // No scrollbar: the desktop default draws one over the cards,
-            // and the list already says where it stands through its group
-            // headers.
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context)
-                  .copyWith(scrollbars: false),
-              child: CustomScrollView(
-                controller: scrollController,
-                slivers: <Widget>[
-                  SliverToBoxAdapter(
-                    // Room for the head bar and the pinned navigation block,
-                    // both of which float over this list rather than scroll
-                    // with it. The chats start under them and run behind
-                    // them on the way up.
-                    child: SizedBox(height: navBlockBottom + 6),
-                  ),
-                  ..._buildDesktopSlivers(iconFg, accent),
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: bottomChromeHeight + bottomInset),
-                  ),
-                ],
+      // The list is cut off under the navigation block and leaves the foot
+      // its measured room (SbFloatingList).
+      child: SbFloatingList(
+        clipTop: navBlockBottom,
+        // No scrollbar: the desktop default draws one over the cards, and
+        // the list already says where it stands through its group headers.
+        list: (Widget endSpace) => ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: CustomScrollView(
+            controller: scrollController,
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                // Room for the head bar and the pinned navigation block,
+                // both of which float over this list rather than scroll
+                // with it. The chats start under them and go out of sight
+                // at the block's bottom edge on the way up.
+                child: SizedBox(height: navBlockBottom + 6),
               ),
-            ),
+              ..._buildDesktopSlivers(iconFg, accent),
+              endSpace,
+            ],
           ),
-
+        ),
+        chrome: <Widget>[
           // The navigation block is chrome, not a list item: the three
           // destinations stay where they are and the chats disappear under
           // them, the way the head bar above already works.
@@ -330,60 +323,52 @@ class _SidebarDesktopState extends State<SidebarDesktop>
               ),
             ),
           ),
-
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const UpdateBanner(),
-                if (widget.footer != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      kSbBlockInset,
-                      6,
-                      kSbBlockInset,
-                      0,
+        ],
+        footer: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const UpdateBanner(),
+            if (widget.footer != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  kSbBlockInset,
+                  6,
+                  kSbBlockInset,
+                  0,
+                ),
+                child: widget.footer,
+              ),
+            KeyedSubtree(
+              key: TourKeyRegistry.instance.anchorFor(TourSlots.settingsEntry),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  kSbBlockInset,
+                  6,
+                  kSbBlockInset,
+                  bottomInset,
+                ),
+                child: SbAccountLine(
+                  name: sidebarDisplayName(profile),
+                  onTap: widget.onSettingsTapped,
+                  onSettings: widget.onSettingsTapped,
+                  settingsSlot: !widget.showSettingsGear,
+                  balance: BalanceBadge(
+                    textStyle: TextStyle(
+                      color: accent,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
                     ),
-                    child: widget.footer,
-                  ),
-                KeyedSubtree(
-                  key: TourKeyRegistry.instance.anchorFor(
-                    TourSlots.settingsEntry,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      kSbBlockInset,
-                      6,
-                      kSbBlockInset,
-                      bottomInset,
+                    placeholderStyle: TextStyle(
+                      color: theme.m3.onSurfaceVariant,
+                      fontSize: 13,
                     ),
-                    child: SbAccountLine(
-                      name: sidebarDisplayName(profile),
-                      onTap: widget.onSettingsTapped,
-                      onSettings: widget.onSettingsTapped,
-                      settingsSlot: !widget.showSettingsGear,
-                      balance: BalanceBadge(
-                        textStyle: TextStyle(
-                          color: accent,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        placeholderStyle: TextStyle(
-                          color: theme.m3.onSurfaceVariant,
-                          fontSize: 13,
-                        ),
-                        padding: EdgeInsets.zero,
-                      ),
-                    ),
+                    padding: EdgeInsets.zero,
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

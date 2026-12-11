@@ -316,8 +316,8 @@ class _SidebarMobileState extends State<SidebarMobile>
     // in: the chats run past them on every side, and the panel keeps its
     // full height for content. The head is the one every phone sidebar
     // uses (SbPhoneHead), so it sits under the real status bar and matches
-    // the Sidekicks sidebar to the pixel.
-    const double bottomChromeHeight = kSbPhoneFootHeight;
+    // the Sidekicks sidebar to the pixel. SbFloatingList cuts the list off
+    // under the navigation block and leaves the foot its measured room.
     final double bottomInset = sbPhoneFootInset(context);
 
     // The navigation block is pinned under the head bar, as on the desktop:
@@ -329,21 +329,17 @@ class _SidebarMobileState extends State<SidebarMobile>
 
     return Container(
       color: sidebarBg,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: CustomScrollView(
-              controller: scrollController,
-              slivers: <Widget>[
-                SliverToBoxAdapter(child: SizedBox(height: navBlockBottom + 6)),
-                ..._buildMobileSlivers(accentColor),
-                SliverToBoxAdapter(
-                  child: SizedBox(height: bottomChromeHeight + bottomInset),
-                ),
-              ],
-            ),
-          ),
-
+      child: SbFloatingList(
+        clipTop: navBlockBottom,
+        list: (Widget endSpace) => CustomScrollView(
+          controller: scrollController,
+          slivers: <Widget>[
+            SliverToBoxAdapter(child: SizedBox(height: navBlockBottom + 6)),
+            ..._buildMobileSlivers(accentColor),
+            endSpace,
+          ],
+        ),
+        chrome: <Widget>[
           Positioned(
             top: navBlockTop,
             left: kSbPhoneEdge,
@@ -372,51 +368,43 @@ class _SidebarMobileState extends State<SidebarMobile>
               ],
             ),
           ),
-
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const UpdateBanner(),
-                KeyedSubtree(
-                  key: TourKeyRegistry.instance.anchorFor(
-                    TourSlots.settingsEntry,
-                  ),
-                  child: Padding(
-                    // The home indicator sits below the box, so it keeps its
-                    // own 6 px and adds what the device reserves.
-                    padding: EdgeInsets.fromLTRB(
-                      kSbBlockInset + kSbPhoneEdge,
-                      6,
-                      kSbBlockInset + kSbPhoneEdge,
-                      bottomInset,
+        ],
+        footer: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const UpdateBanner(),
+            KeyedSubtree(
+              key: TourKeyRegistry.instance.anchorFor(TourSlots.settingsEntry),
+              child: Padding(
+                // The home indicator sits below the box, so it keeps its
+                // own 6 px and adds what the device reserves.
+                padding: EdgeInsets.fromLTRB(
+                  kSbBlockInset + kSbPhoneEdge,
+                  6,
+                  kSbBlockInset + kSbPhoneEdge,
+                  bottomInset,
+                ),
+                child: SbAccountLine(
+                  name: sidebarDisplayName(profile),
+                  onTap: widget.onSettingsTapped,
+                  onSettings: widget.onSettingsTapped,
+                  balance: BalanceBadge(
+                    textStyle: TextStyle(
+                      color: accentColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
                     ),
-                    child: SbAccountLine(
-                      name: sidebarDisplayName(profile),
-                      onTap: widget.onSettingsTapped,
-                      onSettings: widget.onSettingsTapped,
-                      balance: BalanceBadge(
-                        textStyle: TextStyle(
-                          color: accentColor,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        placeholderStyle: TextStyle(
-                          color: theme.m3.onSurfaceVariant,
-                          fontSize: 13,
-                        ),
-                        padding: EdgeInsets.zero,
-                      ),
+                    placeholderStyle: TextStyle(
+                      color: theme.m3.onSurfaceVariant,
+                      fontSize: 13,
                     ),
+                    padding: EdgeInsets.zero,
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

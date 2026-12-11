@@ -13,6 +13,8 @@
 // language instead of English.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'package:chuk_chat/constants.dart';
 
@@ -1617,6 +1619,152 @@ class SbFloatingBar extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
+// The list under the floating chrome.
+//
+// Every sidebar (Chats and Sidekicks, phone and desktop) floats a head, the
+// navigation block joined under it, and a foot (account line, update banner,
+// mode switch) over one scrolling list. Two things keep that list in its
+// place: it is cut off at the bottom of the navigation block, so a row that
+// scrolls up does not show between the cards, beside the head or up in the
+// status bar; and its end leaves room for the foot as the foot really is
+// (measured, not guessed), plus [kSbListEndGap], so the last row is fully
+// visible at the end of the list.
+// ---------------------------------------------------------------------------
+
+/// A sidebar's list with its floating chrome: see the section comment above.
+///
+/// [list] builds the scroll view; it must put the sliver it is handed at
+/// the end of its slivers. That sliver is the room the foot needs.
+class SbFloatingList extends StatefulWidget {
+  const SbFloatingList({
+    super.key,
+    required this.clipTop,
+    required this.list,
+    this.chrome = const <Widget>[],
+    this.footer,
+    this.endSpaceWithoutFooter = 0,
+  });
+
+  /// Nothing of the list paints above this line: the bottom of the
+  /// navigation block.
+  final double clipTop;
+
+  /// Builds the scroll view, given the sliver to put at its end.
+  final Widget Function(Widget endSpace) list;
+
+  /// Positioned widgets that float over the list (head, navigation block).
+  final List<Widget> chrome;
+
+  /// The foot, pinned to the bottom edge. Null: no foot.
+  final Widget? footer;
+
+  /// Room at the end of the list when there is no [footer].
+  final double endSpaceWithoutFooter;
+
+  @override
+  State<SbFloatingList> createState() => _SbFloatingListState();
+}
+
+class _SbFloatingListState extends State<SbFloatingList> {
+  final ValueNotifier<double> _footHeight = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _footHeight.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? footer = widget.footer;
+    final Widget endSpace = SliverToBoxAdapter(
+      child: footer == null
+          ? SizedBox(height: widget.endSpaceWithoutFooter)
+          : ValueListenableBuilder<double>(
+              valueListenable: _footHeight,
+              builder: (BuildContext context, double height, _) =>
+                  SizedBox(height: height + kSbListEndGap),
+            ),
+    );
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: ClipRect(
+            clipper: _SbClipFromTop(widget.clipTop),
+            child: widget.list(endSpace),
+          ),
+        ),
+        ...widget.chrome,
+        if (footer != null)
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: _SbHeightReporter(
+              onHeight: (double height) {
+                if (mounted) _footHeight.value = height;
+              },
+              child: footer,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Clips everything above [top]; the rest of the box stays.
+class _SbClipFromTop extends CustomClipper<Rect> {
+  const _SbClipFromTop(this.top);
+
+  final double top;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, top.clamp(0.0, size.height), size.width, size.height);
+
+  @override
+  bool shouldReclip(_SbClipFromTop oldClipper) => oldClipper.top != top;
+}
+
+/// Reports its child's height after every layout that changes it. The
+/// report comes after the frame, so the listener may rebuild.
+class _SbHeightReporter extends SingleChildRenderObjectWidget {
+  const _SbHeightReporter({required this.onHeight, super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSbHeightReporter(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSbHeightReporter renderObject,
+  ) {
+    renderObject.onHeight = onHeight;
+  }
+}
+
+class _RenderSbHeightReporter extends RenderProxyBox {
+  _RenderSbHeightReporter(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final double height = size.height;
+    if (height == _reported) return;
+    _reported = height;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (attached && _reported == height) onHeight(height);
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
 // The phone sidebar's head.
 //
 // On a phone both halves of the app (Chats and Sidekicks) open the same kind
@@ -1634,6 +1782,11 @@ const double kSbPhoneHeadGap = 8.0;
 /// How far the head, the navigation block and the account line sit in from
 /// the block inset the chat groups use.
 const double kSbPhoneEdge = 4.0;
+
+/// Air between the last row of a sidebar list, scrolled to its end, and the
+/// floating foot under it. The same 10 px a group header keeps from the
+/// block above it.
+const double kSbListEndGap = 10.0;
 
 /// Air under the account line, before the home indicator.
 const double kSbPhoneFootGap = 10.0;

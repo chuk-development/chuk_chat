@@ -46,7 +46,6 @@ import 'package:chuk_chat/utils/roster_time_label.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:chuk_chat/widgets/agents_desktop/desktop_controls.dart';
 import 'package:chuk_chat/widgets/agents_host_tag.dart';
-import 'package:chuk_chat/widgets/app_mode_switch.dart';
 import 'package:chuk_chat/widgets/brand_wordmark.dart';
 import 'package:chuk_chat/widgets/agent_name_dialog.dart';
 import 'package:chuk_chat/widgets/agents_wait_label.dart';
@@ -788,39 +787,27 @@ class _AgentRosterViewState extends State<AgentRosterView> {
 
     return Material(
       color: sbPanelBackground(context),
-      child: Stack(
-        children: <Widget>[
-          Positioned.fill(
-            // No scrollbar: the desktop default draws one over the cards, and
-            // the list already says where it stands through its group lids.
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context)
-                  .copyWith(scrollbars: false),
-              child: CustomScrollView(
-                slivers: <Widget>[
-                  // Room for the head bar and the navigation block, both of
-                  // which float over this list. The rows start under them
-                  // and run behind them on the way up.
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: navBlockBottom + 6),
-                  ),
-                  ..._buildGroups(context, iconFg),
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height:
-                          (widget.onOpenSettings == null
-                              ? bottomInset
-                              : _kBottomChromeHeight + bottomInset) +
-                          (widget.footer == null
-                              ? 0
-                              : AppModeSwitch.height + 6),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      // The list is cut off under the navigation block and leaves the foot
+      // its measured room (SbFloatingList).
+      child: SbFloatingList(
+        clipTop: navBlockBottom,
+        endSpaceWithoutFooter: bottomInset,
+        // No scrollbar: the desktop default draws one over the cards, and
+        // the list already says where it stands through its group lids.
+        list: (Widget endSpace) => ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: CustomScrollView(
+            slivers: <Widget>[
+              // Room for the head bar and the navigation block, both of
+              // which float over this list. The rows start under them and
+              // go out of sight at the block's bottom edge on the way up.
+              SliverToBoxAdapter(child: SizedBox(height: navBlockBottom + 6)),
+              ..._buildGroups(context, iconFg),
+              endSpace,
+            ],
           ),
-
+        ),
+        chrome: <Widget>[
           // The navigation block is chrome, not a list item: the rows stay
           // where they are and the list disappears under them.
           Positioned(
@@ -873,13 +860,10 @@ class _AgentRosterViewState extends State<AgentRosterView> {
               ),
             ),
           if (hasMenuButton && !phone) _menuButton(context, folded: false),
-
-          if (widget.onOpenSettings != null || widget.footer != null)
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Column(
+        ],
+        footer: widget.onOpenSettings == null && widget.footer == null
+            ? null
+            : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (widget.onOpenSettings != null) const UpdateBanner(),
@@ -926,8 +910,6 @@ class _AgentRosterViewState extends State<AgentRosterView> {
                     ),
                 ],
               ),
-            ),
-        ],
       ),
     );
   }
