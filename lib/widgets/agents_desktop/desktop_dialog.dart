@@ -37,19 +37,34 @@ Future<T?> showAgentsSheetOrDialog<T>({
 /// `AlertDialog` — centred, capped at [kDeskDialogMaxWidth] and at 85 % of the
 /// window height.
 class AgentsDesktopDialog extends StatelessWidget {
-  const AgentsDesktopDialog({super.key, required this.child});
+  const AgentsDesktopDialog({
+    super.key,
+    required this.child,
+    this.maxWidth = kDeskDialogMaxWidth,
+    this.backgroundColor,
+  });
 
   final Widget child;
+
+  /// The widest the dialog gets. A form with many fields (the automation
+  /// editor) takes more than the 480 of a short dialog.
+  final double maxWidth;
+
+  /// The surface. Null keeps the app's dialog theme. A form that is a sheet
+  /// on the phone passes the sheet's surface, so its controls keep the
+  /// contrast they were drawn for.
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
     return Dialog(
+      backgroundColor: backgroundColor,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         key: const ValueKey<String>('agents-desktop-dialog-box'),
         constraints: BoxConstraints(
-          maxWidth: kDeskDialogMaxWidth,
+          maxWidth: maxWidth,
           maxHeight: MediaQuery.sizeOf(context).height * 0.85,
         ),
         child: Material(type: MaterialType.transparency, child: child),

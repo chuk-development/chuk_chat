@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:chuk_chat/constants.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/services/agents/agents_webhooks_service.dart';
 import 'package:chuk_chat/services/automations/agents_automation.dart';
@@ -21,13 +22,20 @@ import 'package:chuk_chat/services/automations/automations_source.dart';
 import 'package:chuk_chat/ui/expressive/connected_group.dart';
 import 'package:chuk_chat/ui/expressive/feedback.dart';
 import 'package:chuk_chat/ui/expressive/motion.dart';
+import 'package:chuk_chat/widgets/agents_desktop/desktop_dialog.dart';
 import 'package:chuk_chat/widgets/expressive_settings.dart';
+import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/schedule_picker.dart';
 
-/// Opens the sheet. [existing] edits that row; otherwise a new automation is
-/// created for [sessionKey], or for the agent the user picks from
-/// [agents] (session key → name) when [sessionKey] is null. Completes with
-/// the row the host saved, or null when the sheet was closed.
+/// The widest the editor gets as a desktop dialog: room for the schedule
+/// pills, the "Where runs go" choice and the switch titles in full.
+const double kAutomationEditorDialogMaxWidth = 680;
+
+/// Opens the editor: a centred dialog on a desktop window, a bottom sheet on
+/// the phone (docs/DESIGN.md §14.6). [existing] edits that row; otherwise a
+/// new automation is created for [sessionKey], or for the agent the user
+/// picks from [agents] (session key → name) when [sessionKey] is null.
+/// Completes with the row the host saved, or null when it was closed.
 Future<AgentsAutomation?> showAutomationEditor(
   BuildContext context, {
   AgentsAutomation? existing,
@@ -37,17 +45,90 @@ Future<AgentsAutomation?> showAutomationEditor(
   AgentsWebhooksService? webhooks,
 }) {
   final AppLocalizations l = _l10n(context);
-  return expressiveSheet<AgentsAutomation>(
-    context,
-    title: existing == null ? l.automationNew : l.automationEdit,
-    child: AutomationEditorForm(
-      existing: existing,
-      sessionKey: sessionKey,
-      agents: agents,
-      source: source,
-      webhooks: webhooks,
-    ),
+  final String title = existing == null ? l.automationNew : l.automationEdit;
+  final Widget form = AutomationEditorForm(
+    existing: existing,
+    sessionKey: sessionKey,
+    agents: agents,
+    source: source,
+    webhooks: webhooks,
   );
+  if (isAgentsDesktop(context)) {
+    // The root navigator: opened from the narrow details pane, the dialog
+    // still sits in the middle of the window, not inside the pane.
+    return showDialog<AgentsAutomation>(
+      context: context,
+      builder: (BuildContext dialogContext) => AgentsDesktopDialog(
+        maxWidth: kAutomationEditorDialogMaxWidth,
+        // The sheet's surface: the fields and pills keep their contrast.
+        backgroundColor: Theme.of(dialogContext)
+            .colorScheme
+            .surfaceContainerLow,
+        child: AutomationEditorDialogFrame(title: title, child: form),
+      ),
+    );
+  }
+  return expressiveSheet<AgentsAutomation>(context, title: title, child: form);
+}
+
+/// The desktop dialog around the form: the title with a close button, then
+/// the form, whose body scrolls and whose Save stays at the bottom.
+class AutomationEditorDialogFrame extends StatelessWidget {
+  const AutomationEditorDialogFrame({
+    super.key,
+    required this.title,
+    required this.child,
+  });
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Padding(
+      key: const ValueKey<String>('automation-editor-dialog'),
+      padding: const EdgeInsets.fromLTRB(28, 20, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.headlineSmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 12),
+              FloatingHeaderButton(
+                key: const ValueKey<String>('automation-editor-close'),
+                icon: Icons.close_rounded,
+                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // The form's own right edge lines up with the title, not with the
+          // close button's padding.
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[child],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 AppLocalizations _l10n(BuildContext context) =>
@@ -652,6 +733,42 @@ class _AutomationEditorFormState extends State<AutomationEditorForm> {
   }
   // ── end webhooks ──
 
+  /// The label over a field or a choice: the same words and the same place
+  /// for every input of the form.
+  Widget _label(String text) {
+    final ThemeData theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      child: Text(
+        text,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  /// The quiet line under a field: its help, or its error in red.
+  Widget _note(String text, {bool error = false, Key? key}) {
+    final ThemeData theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+      child: Text(
+        text,
+        key: key,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: error
+              ? theme.colorScheme.error
+              : theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  /// The fill of a field: two steps above the sheet's surface (the track of
+  /// the choice pills), so every input reads as a box at a glance.
+  Color get _fieldFill => Theme.of(context).colorScheme.surfaceContainerHigh;
+
   Widget _field({
     required String key,
     required TextEditingController controller,
@@ -660,29 +777,45 @@ class _AutomationEditorFormState extends State<AutomationEditorForm> {
     String? help,
     TextInputType? keyboard,
     int maxLines = 1,
+    int minLines = 1,
     bool obscure = false,
   }) {
     final ThemeData theme = Theme.of(context);
     final bool failed = _fieldKey == key;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          ExpressiveField(
+          _label(label),
+          // The app's text field (inputDecorationTheme: filled, a ring on
+          // focus), filled one step above the surface so it shows.
+          Semantics(
+            label: label,
             child: TextField(
               key: ValueKey<String>('automation-field-$key'),
               controller: controller,
               keyboardType: keyboard,
               maxLines: obscure ? 1 : maxLines,
-              minLines: 1,
+              minLines: obscure ? 1 : minLines,
               obscureText: obscure,
               enableSuggestions: !obscure,
               autocorrect: key == 'prompt',
+              style: theme.textTheme.bodyLarge,
               decoration: InputDecoration(
-                border: InputBorder.none,
-                labelText: label,
+                filled: true,
+                fillColor: _fieldFill,
                 hintText: hint,
+                enabledBorder: failed
+                    ? OutlineInputBorder(
+                        borderRadius: kBorderRadiusField,
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.error,
+                          width: 1.5,
+                        ),
+                      )
+                    : null,
               ),
               onChanged: (_) {
                 if (failed || _hostError != null) {
@@ -695,19 +828,39 @@ class _AutomationEditorFormState extends State<AutomationEditorForm> {
               },
             ),
           ),
-          if (failed || help != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Text(
-                failed ? _fieldError! : help!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: failed
-                      ? theme.colorScheme.error
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
+          if (failed)
+            _note(_fieldError!, error: true)
+          else if (help != null)
+            _note(help),
         ],
+      ),
+    );
+  }
+
+  /// A switch row whose title may take two lines, so a long title is read
+  /// in full instead of cut ("Runs may set up auto…").
+  Widget _switch({
+    required Key key,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    final bool enabled = !_saving;
+    return Opacity(
+      key: key,
+      opacity: enabled ? 1 : 0.5,
+      child: ExpressiveRow(
+        title: title,
+        titleMaxLines: 2,
+        subtitle: subtitle,
+        onTap: enabled ? () => onChanged(!value) : null,
+        trailing: IgnorePointer(
+          child: Switch.adaptive(
+            value: value,
+            onChanged: enabled ? onChanged : null,
+          ),
+        ),
       ),
     );
   }
@@ -793,8 +946,143 @@ class _AutomationEditorFormState extends State<AutomationEditorForm> {
       ],
     };
     final bool pickAgent = !_editing && widget.sessionKey == null;
+    final Widget body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (pickAgent) ...<Widget>[
+          _label(l.automationAgentLabel),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: _fieldFill,
+              borderRadius: kBorderRadiusField,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  key: const ValueKey<String>('automation-agent'),
+                  isExpanded: true,
+                  value: _agent,
+                  hint: Text(l.automationAgentLabel),
+                  items: <DropdownMenuItem<String>>[
+                    for (final MapEntry<String, String> e
+                        in widget.agents.entries)
+                      DropdownMenuItem<String>(
+                        value: e.key,
+                        child: Text(e.value, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (String? v) => setState(() {
+                    _agent = v;
+                    if (_fieldKey == 'agent') {
+                      _fieldKey = null;
+                      _fieldError = null;
+                    }
+                  }),
+                ),
+              ),
+            ),
+          ),
+          if (_fieldKey == 'agent') _note(_fieldError!, error: true),
+          const SizedBox(height: 16),
+        ],
+        // The kind is chosen once; an edit keeps it (the host keeps a
+        // row's kind, and a page watch is not a schedule with a URL).
+        if (!_editing) ...<Widget>[
+          _kindPicker(l, kinds),
+          const SizedBox(height: 16),
+        ],
+        ...specFields,
+        // Room between the trigger (and its "Next run" line) and the
+        // first field, so the two never run into each other.
+        const SizedBox(height: 6),
+        _field(
+          key: 'prompt',
+          controller: _prompt,
+          label: l.automationPromptLabel,
+          keyboard: TextInputType.multiline,
+          maxLines: 8,
+          minLines: 3,
+        ),
+        _field(key: 'name', controller: _name, label: l.automationNameLabel),
+        // A schedule can run in a chat of its own.
+        if (_kind == 'schedule') ...<Widget>[
+          _label(l.automationTargetLabel),
+          _targetPicker(l),
+          _note(l.automationTargetHelp),
+          const SizedBox(height: 16),
+        ],
+        _field(
+          key: 'catch_up',
+          controller: _catchUp,
+          label: l.automationCatchUpLabel,
+          help: l.automationCatchUpHelp,
+          hint: '30m',
+        ),
+        const SizedBox(height: 4),
+        _switch(
+          key: const ValueKey<String>('automation-chaining'),
+          title: l.automationChaining,
+          subtitle: l.automationChainingHelp,
+          value: _allowChaining,
+          onChanged: (bool v) => setState(() {
+            _allowChaining = v;
+            _hostError = null;
+          }),
+        ),
+        const SizedBox(height: 8),
+        _switch(
+          key: const ValueKey<String>('automation-notify'),
+          title: l.automationNotifyOnChange,
+          subtitle: l.automationNotifyOnChangeHelp,
+          value: _onChange,
+          onChanged: (bool v) => setState(() {
+            _onChange = v;
+            _hostError = null;
+          }),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+    // The body scrolls; Save, its progress and the host's refusal stay at
+    // the bottom, in reach without scrolling.
+    final Widget footer = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (_hostError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _hostError!,
+              key: const ValueKey<String>('automation-host-error'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Opacity(
+            opacity: _saving ? 0.6 : 1,
+            child: ExpressiveButton(
+              key: const ValueKey<String>('automation-save'),
+              label: _editing ? l.save : l.automationCreate,
+              icon: _editing ? Icons.check : Icons.add,
+              onTap: _save,
+            ),
+          ),
+        ),
+        if (_saving)
+          const Padding(
+            padding: EdgeInsets.only(top: 10),
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+      ],
+    );
     return Flexible(
-      child: SingleChildScrollView(
+      child: Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
@@ -802,162 +1090,67 @@ class _AutomationEditorFormState extends State<AutomationEditorForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            if (pickAgent) ...<Widget>[
-              ExpressiveField(
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    key: const ValueKey<String>('automation-agent'),
-                    isExpanded: true,
-                    value: _agent,
-                    hint: Text(l.automationAgentLabel),
-                    items: <DropdownMenuItem<String>>[
-                      for (final MapEntry<String, String> e
-                          in widget.agents.entries)
-                        DropdownMenuItem<String>(
-                          value: e.key,
-                          child: Text(e.value, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (String? v) => setState(() {
-                      _agent = v;
-                      if (_fieldKey == 'agent') {
-                        _fieldKey = null;
-                        _fieldError = null;
-                      }
-                    }),
-                  ),
-                ),
-              ),
-              if (_fieldKey == 'agent')
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                  child: Text(
-                    _fieldError!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 12),
-            ],
-            // The kind is chosen once; an edit keeps it (the host keeps a
-            // row's kind, and a page watch is not a schedule with a URL).
-            if (!_editing) ...<Widget>[
-              _kindPicker(l, kinds),
-              const SizedBox(height: 14),
-            ],
-            ...specFields,
-            _field(
-              key: 'prompt',
-              controller: _prompt,
-              label: l.automationPromptLabel,
-              keyboard: TextInputType.multiline,
-              maxLines: 5,
-            ),
-            _field(
-              key: 'name',
-              controller: _name,
-              label: l.automationNameLabel,
-            ),
-            // A schedule can run in a chat of its own.
-            if (_kind == 'schedule') ...<Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-                child: Text(
-                  l.automationTargetLabel,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              ConnectedGroup(
-                key: const ValueKey<String>('automation-target'),
-                margin: EdgeInsets.zero,
-                labels: <String>[
-                  l.automationTargetThis,
-                  l.automationTargetNewOnce,
-                  l.automationTargetNew,
-                ],
-                selected: kAutomationTargets
-                    .indexOf(_target)
-                    .clamp(0, kAutomationTargets.length - 1),
-                onSelected: (int i) => setState(() {
-                  _target = kAutomationTargets[i];
-                  _hostError = null;
-                }),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                child: Text(
-                  l.automationTargetHelp,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-            _field(
-              key: 'catch_up',
-              controller: _catchUp,
-              label: l.automationCatchUpLabel,
-              help: l.automationCatchUpHelp,
-            ),
-            ExpressiveSwitchRow(
-              key: const ValueKey<String>('automation-chaining'),
-              title: l.automationChaining,
-              subtitle: l.automationChainingHelp,
-              value: _allowChaining,
-              onChanged: _saving
-                  ? null
-                  : (bool v) => setState(() {
-                      _allowChaining = v;
-                      _hostError = null;
-                    }),
-            ),
-            ExpressiveSwitchRow(
-              key: const ValueKey<String>('automation-notify'),
-              title: l.automationNotifyOnChange,
-              subtitle: l.automationNotifyOnChangeHelp,
-              value: _onChange,
-              onChanged: _saving
-                  ? null
-                  : (bool v) => setState(() {
-                      _onChange = v;
-                      _hostError = null;
-                    }),
-            ),
-            const SizedBox(height: 18),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Opacity(
-                opacity: _saving ? 0.6 : 1,
-                child: ExpressiveButton(
-                  key: const ValueKey<String>('automation-save'),
-                  label: _editing ? l.save : l.automationCreate,
-                  icon: _editing ? Icons.check : Icons.add,
-                  onTap: _save,
-                ),
-              ),
-            ),
-            if (_saving)
-              const Padding(
-                padding: EdgeInsets.only(top: 10),
-                child: LinearProgressIndicator(minHeight: 2),
-              ),
-            if (_hostError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  _hostError!,
-                  key: const ValueKey<String>('automation-host-error'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-              ),
+            Flexible(child: SingleChildScrollView(child: body)),
+            const SizedBox(height: 12),
+            footer,
           ],
         ),
       ),
+    );
+  }
+
+  /// Where a schedule's runs go. Three labels side by side while each one
+  /// fits its segment; on a narrow sheet each choice gets a line of its own
+  /// instead of being cut ("One new…").
+  Widget _targetPicker(AppLocalizations l) {
+    final List<String> labels = <String>[
+      l.automationTargetThis,
+      l.automationTargetNewOnce,
+      l.automationTargetNew,
+    ];
+    final int selected = kAutomationTargets
+        .indexOf(_target)
+        .clamp(0, kAutomationTargets.length - 1);
+    void pick(int i) => setState(() {
+      _target = kAutomationTargets[i];
+      _hostError = null;
+    });
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        if (connectedGroupLabelsFit(context, labels, box.maxWidth)) {
+          return ConnectedGroup(
+            key: const ValueKey<String>('automation-target'),
+            margin: EdgeInsets.zero,
+            labels: labels,
+            selected: selected,
+            onSelected: pick,
+          );
+        }
+        return RadioGroup<int>(
+          groupValue: selected,
+          onChanged: (int? v) {
+            if (v != null) pick(v);
+          },
+          child: Column(
+            key: const ValueKey<String>('automation-target'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (int i = 0; i < labels.length; i++)
+                RadioListTile<int>(
+                  key: ValueKey<String>('automation-target-$i'),
+                  value: i,
+                  title: Text(
+                    labels[i],
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

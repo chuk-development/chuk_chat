@@ -19,7 +19,6 @@ import 'package:chuk_chat/services/automations/simple_schedule.dart';
 import 'package:chuk_chat/ui/expressive/connected_group.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:chuk_chat/ui/expressive/motion.dart';
-import 'package:chuk_chat/widgets/expressive_settings.dart';
 
 const List<SimpleScheduleMode> _modes = <SimpleScheduleMode>[
   SimpleScheduleMode.daily,
@@ -27,6 +26,37 @@ const List<SimpleScheduleMode> _modes = <SimpleScheduleMode>[
   SimpleScheduleMode.everyHours,
   SimpleScheduleMode.custom,
 ];
+
+/// Whether every label fits one segment of a [ConnectedGroup] that is
+/// [width] wide, at the segment's text style and the current text scale.
+/// A form uses it to split or stack a choice instead of cutting a label.
+bool connectedGroupLabelsFit(
+  BuildContext context,
+  List<String> labels,
+  double width,
+) {
+  if (labels.isEmpty) return true;
+  // The group's 4 px inset around and between the segments, each segment's
+  // 8 px padding on both sides, and a little slack.
+  final int n = labels.length;
+  final double segment = (width - 4.0 * (n + 1)) / n - 16 - 4;
+  final TextScaler scaler = MediaQuery.textScalerOf(context);
+  // The segment's own style, over the inherited font family.
+  final TextStyle style = DefaultTextStyle.of(context).style
+      .copyWith(fontSize: 14, fontWeight: FontWeight.w700);
+  for (final String label in labels) {
+    final TextPainter painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final double needed = painter.width;
+    painter.dispose();
+    if (needed > segment) return false;
+  }
+  return true;
+}
 
 class SchedulePicker extends StatefulWidget {
   const SchedulePicker({
@@ -153,35 +183,23 @@ class _SchedulePickerState extends State<SchedulePicker> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        ConnectedGroup(
-          key: const ValueKey<String>('schedule-mode'),
-          margin: EdgeInsets.zero,
-          labels: <String>[
-            l.scheduleModeDaily,
-            l.scheduleModeWeekdays,
-            l.scheduleModeHours,
-            l.scheduleModeCustom,
-          ],
-          selected: _modes.indexOf(_value.mode),
-          onSelected: _selectMode,
-        ),
+        _modePicker(l),
         const SizedBox(height: 12),
         ...body,
         if (widget.errorText != null &&
             _value.mode != SimpleScheduleMode.custom)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
               widget.errorText!,
               key: const ValueKey<String>('schedule-error'),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.error,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.error),
             ),
           )
         else if (next != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
               next,
               key: const ValueKey<String>('schedule-next-run'),
@@ -192,6 +210,47 @@ class _SchedulePickerState extends State<SchedulePicker> {
           ),
         const SizedBox(height: 10),
       ],
+    );
+  }
+
+  /// The four shapes. One pill while every label fits its segment; on a
+  /// narrow sheet two pills of two, so no label is cut ("Weekd…").
+  Widget _modePicker(AppLocalizations l) {
+    final List<String> labels = <String>[
+      l.scheduleModeDaily,
+      l.scheduleModeWeekdays,
+      l.scheduleModeHours,
+      l.scheduleModeCustom,
+    ];
+    final int selected = _modes.indexOf(_value.mode);
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        if (connectedGroupLabelsFit(context, labels, box.maxWidth)) {
+          return ConnectedGroup(
+            key: const ValueKey<String>('schedule-mode'),
+            margin: EdgeInsets.zero,
+            labels: labels,
+            selected: selected,
+            onSelected: _selectMode,
+          );
+        }
+        return Column(
+          key: const ValueKey<String>('schedule-mode'),
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (int r = 0; r < 2; r++) ...<Widget>[
+              if (r > 0) const SizedBox(height: 4),
+              ConnectedGroup(
+                key: ValueKey<String>('schedule-mode-row-$r'),
+                margin: EdgeInsets.zero,
+                labels: labels.sublist(r * 2, r * 2 + 2),
+                selected: selected - r * 2,
+                onSelected: (int i) => _selectMode(r * 2 + i),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -219,7 +278,8 @@ class _SchedulePickerState extends State<SchedulePicker> {
     return MorphTap(
       key: const ValueKey<String>('schedule-time'),
       onTap: _pickTime,
-      color: theme.colorScheme.surfaceContainerLow,
+      // The editor's field fill, so the row reads as a control.
+      color: theme.colorScheme.surfaceContainerHigh,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
@@ -288,8 +348,12 @@ class _SchedulePickerState extends State<SchedulePicker> {
   Widget _hoursRow(BuildContext context, AppLocalizations l) {
     final ThemeData theme = Theme.of(context);
     final int n = _value.everyHours;
-    return ExpressiveField(
+    return Container(
       padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
@@ -349,7 +413,7 @@ class _DayToggle extends StatelessWidget {
         onTap: onTap,
         color: selected
             ? Theme.of(context).m3.selectedFill
-            : scheme.surfaceContainerLow,
+            : scheme.surfaceContainerHigh,
         shape: const CircleBorder(),
         child: Center(
           child: Text(
