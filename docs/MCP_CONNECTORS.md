@@ -7,16 +7,24 @@ on a laptop. Local (stdio) MCP servers are deliberately not supported.
 ## What happens when the reader taps Connect
 
 1. `POST` an `initialize` request to the server URL (Streamable HTTP,
-   spec revision `2025-06-18`).
+   offers spec revision `2025-11-25`). A server that refuses it with a
+   2026-07-28 error is stateless: the app then calls `server/discover` and
+   sends `_meta` and the `Mcp-*` headers on each request. Full status:
+   `docs/MCP_SPEC_STATUS.md`.
 2. A `401` carries `WWW-Authenticate`. Its `resource_metadata` URL leads to
    the protected resource metadata (RFC 9728), which names the
    authorization server.
 3. The authorization server metadata is read from
    `/.well-known/oauth-authorization-server` or the OpenID equivalent
-   (RFC 8414).
-4. The app registers itself (RFC 7591, `POST /register`) and gets a
-   `client_id`. **Nothing is pre-registered per service** — this is what
-   makes "paste any MCP URL" work.
+   (RFC 8414). Its `issuer` must be the issuer the resource metadata named.
+4. The app gets a `client_id` with no setup per service. Where the server
+   supports Client ID Metadata Documents, the `client_id` is
+   `https://api.chuk.chat/oauth/client/<random>` (api_server
+   `routers/oauth_client.py`; one URL per sign-in), and the server reads the
+   name and the logo there. Otherwise the app registers itself (RFC 7591,
+   `POST /register`) with the same metadata, `logo_uri` included. That logo is
+   what the consent screen shows. **Nothing is pre-registered per service** —
+   this is what makes "paste any MCP URL" work.
 5. The browser opens the authorization URL with PKCE (S256) and the
    `resource` parameter (RFC 8707). A loopback listener on `127.0.0.1`
    catches the redirect (RFC 8252), so no custom URL scheme and no

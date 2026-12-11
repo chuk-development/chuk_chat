@@ -1,14 +1,29 @@
 // lib/services/mcp/mcp_client.dart
 //
-// A client for remote MCP servers over the Streamable HTTP transport
-// (spec revision 2025-06-18): every message is one HTTP POST to a single
-// endpoint, and the reply is either a JSON object or an SSE stream that
-// ends with the response. Nothing is installed and nothing is spawned —
-// a remote server is a URL and a token.
+// A client for remote MCP servers over the Streamable HTTP transport: every
+// message is one HTTP POST to a single endpoint, and the reply is either a
+// JSON object or an SSE stream that ends with the response. Nothing is
+// installed and nothing is spawned — a remote server is a URL and a token.
 //
-// Only what a chat client needs is implemented: initialize, tools/list and
-// tools/call. Server-initiated requests (sampling, elicitation, roots) are
-// not offered, so the GET stream is never opened.
+// Dual-era (MCP 2026-07-28, "Versioning and Compatibility"):
+//
+// - Legacy servers (2024-11-05 to 2025-11-25): the `initialize` handshake,
+//   a session id, `notifications/initialized`. This client offers 2025-11-25
+//   and takes whatever older revision the server answers with.
+// - Modern servers (2026-07-28): no handshake and no session. Every request
+//   carries the protocol version, client info and capabilities in `_meta`,
+//   and the `Mcp-Method` / `Mcp-Name` / `Mcp-Param-*` headers.
+//
+// The client starts legacy. A server that answers `initialize` with a
+// recognised modern error (HTTP 400/404 with code -32020, -32021, -32022 or
+// a `supported` list that names a modern revision) is modern: the client
+// then calls `server/discover` and speaks 2026-07-28 from there on.
+//
+// Only what a chat client needs is implemented: the handshake (or discover),
+// tools/list and tools/call. Server-initiated requests (sampling,
+// elicitation, roots) are not offered, so the legacy GET stream is never
+// opened, and a modern `input_required` result fails the call with a clear
+// message.
 
 import 'dart:async';
 import 'dart:convert';
@@ -16,10 +31,46 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:chuk_chat/services/mcp/mcp_oauth.dart' show McpOAuth;
 import 'package:chuk_chat/services/mcp/mcp_redact.dart';
 
-/// The revision this client speaks. Servers negotiate down if they must.
-const String kMcpProtocolVersion = '2025-06-18';
+/// The newest handshake (legacy) revision: what `initialize` offers.
+/// Servers negotiate down if they must.
+const String kMcpProtocolVersion = '2025-11-25';
+
+/// The newest stateless (modern) revision this client speaks.
+const String kMcpModernProtocolVersion = '2026-07-28';
+
+/// Every handshake revision this client accepts from a server.
+const List<String> kMcpHandshakeProtocolVersions = <String>[
+  '2024-11-05',
+  '2025-03-26',
+  '2025-06-18',
+  '2025-11-25',
+];
+
+/// Every modern (per-request `_meta`) revision this client speaks.
+const List<String> kMcpModernProtocolVersions = <String>['2026-07-28'];
+
+/// MCP 2026-07-28 error codes (the range -32020 to -32099 is the spec's).
+const int kMcpHeaderMismatch = -32020;
+const int kMcpMissingRequiredClientCapability = -32021;
+const int kMcpUnsupportedProtocolVersion = -32022;
+
+/// The identity this client sends: `clientInfo` in a handshake, and
+/// `io.modelcontextprotocol/clientInfo` on every modern request.
+const Map<String, String> kMcpClientInfo = <String, String>{
+  'name': 'Chuk Chat',
+  'version': '1.0',
+};
+
+/// The `_meta` keys of a modern request (MCP 2026-07-28, SEP-2575).
+const String kMcpMetaProtocolVersion =
+    'io.modelcontextprotocol/protocolVersion';
+const String kMcpMetaClientInfo = 'io.modelcontextprotocol/clientInfo';
+const String kMcpMetaClientCapabilities =
+    'io.modelcontextprotocol/clientCapabilities';
+const String kMcpMetaServerInfo = 'io.modelcontextprotocol/serverInfo';
 
 /// Thrown when the server wants a token. [wwwAuthenticate] carries the
 /// challenge, which is where the OAuth flow starts.
@@ -40,6 +91,24 @@ class McpException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// The server answered `initialize` like a modern (2026-07-28) server: it
+/// does not speak the handshake. [supported] lists the revisions it named.
+class McpModernServer extends McpException {
+  const McpModernServer(super.message, {this.supported = const <String>[]});
+
+  final List<String> supported;
+}
+
+/// HTTP 403 with `error="insufficient_scope"`: the token is valid but lacks
+/// a scope. [wwwAuthenticate] names the scopes the call needs; a step-up
+/// sign-in asks for them plus the earlier ones
+/// (`McpOAuth.stepUpScopes`).
+class McpInsufficientScope extends McpException {
+  const McpInsufficientScope(super.message, this.wwwAuthenticate);
+
+  final String? wwwAuthenticate;
 }
 
 /// The server no longer knows the session the request named: HTTP 404, or
@@ -162,17 +231,114 @@ String? wrapMcpInstructions({
       '</mcp_server_instructions>';
 }
 
+// ─── Modern request headers (MCP 2026-07-28, Streamable HTTP) ────────────
+
+/// A header value as the spec wants it: plain when it is visible ASCII with
+/// no leading or trailing space, else `=?base64?<UTF-8 base64>?=`. A plain
+/// value that looks like the sentinel is encoded too.
+String encodeMcpHeaderValue(String value) {
+  final plain =
+      value.isNotEmpty &&
+      value.trim() == value &&
+      value.codeUnits.every((c) => c == 0x09 || (c >= 0x20 && c <= 0x7E)) &&
+      !(value.startsWith('=?base64?') && value.endsWith('?='));
+  if (plain) return value;
+  return '=?base64?${base64.encode(utf8.encode(value))}?=';
+}
+
+final RegExp _mcpHeaderToken = RegExp(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$");
+
+/// The `x-mcp-header` annotations of an input schema, as (header name, path
+/// of `properties` keys). Throws [FormatException] when one breaks a rule of
+/// the spec: then the whole tool must be left out of the tool list.
+List<({String name, List<String> path})> mcpHeaderParams(
+  Map<String, dynamic> schema,
+) {
+  final found = <({String name, List<String> path})>[];
+  final seen = <String>{};
+
+  void walk(Object? node, List<String> path, bool reachable) {
+    if (node is! Map) return;
+    final header = node['x-mcp-header'];
+    if (header != null) {
+      if (!reachable || path.isEmpty) {
+        throw const FormatException('x-mcp-header outside plain properties');
+      }
+      if (header is! String || !_mcpHeaderToken.hasMatch(header)) {
+        throw const FormatException('x-mcp-header is not a header token');
+      }
+      final type = node['type'];
+      if (type != 'string' && type != 'integer' && type != 'boolean') {
+        throw const FormatException('x-mcp-header on a non-primitive value');
+      }
+      if (!seen.add(header.toLowerCase())) {
+        throw const FormatException('x-mcp-header used twice');
+      }
+      found.add((name: header, path: List<String>.unmodifiable(path)));
+    }
+    for (final entry in node.entries) {
+      final key = entry.key.toString();
+      final value = entry.value;
+      if (key == 'properties' && value is Map) {
+        for (final prop in value.entries) {
+          walk(prop.value, [...path, prop.key.toString()], reachable);
+        }
+      } else if (value is Map) {
+        walk(value, path, false);
+      } else if (value is List) {
+        for (final item in value) {
+          walk(item, path, false);
+        }
+      }
+    }
+  }
+
+  walk(schema, const <String>[], true);
+  return found;
+}
+
+/// The `Mcp-Param-<name>` headers of one `tools/call`, read from
+/// [arguments] at the paths [mcpHeaderParams] found. A missing or null
+/// value sends no header.
+Map<String, String> mcpParamHeaders(
+  Map<String, dynamic> schema,
+  Map<String, dynamic> arguments,
+) {
+  final headers = <String, String>{};
+  for (final param in mcpHeaderParams(schema)) {
+    Object? value = arguments;
+    for (final key in param.path) {
+      value = value is Map ? value[key] : null;
+    }
+    if (value == null) continue;
+    final String text = switch (value) {
+      bool b => b ? 'true' : 'false',
+      int i => '$i',
+      num n when n == n.truncate() => '${n.toInt()}',
+      _ => value.toString(),
+    };
+    headers['mcp-param-${param.name.toLowerCase()}'] = encodeMcpHeaderValue(
+      text,
+    );
+  }
+  return headers;
+}
+
 /// One tool a server offers.
 class McpTool {
   const McpTool({
     required this.name,
     required this.description,
     required this.inputSchema,
+    this.title,
   });
 
   final String name;
   final String description;
   final Map<String, dynamic> inputSchema;
+
+  /// The display name (2025-06-18 and later), if the server set one.
+  final String? title;
 
   Map<String, dynamic> toJson() => {
     'name': name,
@@ -186,6 +352,7 @@ class McpTool {
     inputSchema: json['inputSchema'] is Map
         ? Map<String, dynamic>.from(json['inputSchema'] as Map)
         : const <String, dynamic>{},
+    title: json['title']?.toString(),
   );
 }
 
@@ -220,6 +387,15 @@ class McpClient {
   String? _sessionId;
   String _protocolVersion = kMcpProtocolVersion;
 
+  /// True once the server turned out to be modern (2026-07-28): no session,
+  /// `_meta` and the `Mcp-*` headers on every request.
+  bool _modern = false;
+
+  /// Input schemas of the tools listed on this client, for the
+  /// `Mcp-Param-*` headers of a modern `tools/call`.
+  final Map<String, Map<String, dynamic>> _schemas =
+      <String, Map<String, dynamic>>{};
+
   /// The parameters of the last initialize, sent again on a reconnect.
   Map<String, dynamic>? _initializeParams;
 
@@ -239,22 +415,52 @@ class McpClient {
   /// Set once the server answered initialize. Sent back on every request.
   String? get sessionId => _sessionId;
 
+  /// The protocol revision in use: the one the server answered `initialize`
+  /// with, or the modern revision picked from `server/discover`.
+  String get protocolVersion => _protocolVersion;
+
+  /// Whether the server speaks the stateless 2026-07-28 protocol.
+  bool get isModern => _modern;
+
   /// Handshake. Returns what the server says about itself.
+  ///
+  /// A legacy server gets `initialize`. A server that refuses it the modern
+  /// way gets `server/discover` instead (see the file comment).
   Future<McpServerInfo> initialize({Future<void>? abortTrigger}) async {
+    if (_modern) return _discover(abortTrigger: abortTrigger);
     final params = <String, dynamic>{
       'protocolVersion': kMcpProtocolVersion,
       'capabilities': <String, dynamic>{},
-      'clientInfo': {'name': 'Chuk Chat', 'version': '1.0'},
+      'clientInfo': kMcpClientInfo,
     };
     _initializeParams = params;
-    final result = await _request(
-      'initialize',
-      params,
-      abortTrigger: abortTrigger,
-    );
+    final Map<String, dynamic> result;
+    try {
+      result = await _request('initialize', params, abortTrigger: abortTrigger);
+    } on McpModernServer catch (e) {
+      if (!e.supported.any(kMcpModernProtocolVersions.contains) &&
+          e.supported.isNotEmpty) {
+        throw McpException(
+          'The server speaks only MCP ${e.supported.join(', ')}, which this '
+          'app does not support.',
+        );
+      }
+      _modern = true;
+      _sessionId = null;
+      _protocolVersion = kMcpModernProtocolVersion;
+      return _discover(abortTrigger: abortTrigger);
+    }
 
     final negotiated = result['protocolVersion'];
     if (negotiated is String && negotiated.isNotEmpty) {
+      if (!kMcpHandshakeProtocolVersions.contains(negotiated)) {
+        // The lifecycle spec: a client that does not support the version
+        // the server answers with SHOULD disconnect.
+        throw McpException(
+          'The server answered with MCP $negotiated, which this app does '
+          'not support.',
+        );
+      }
       _protocolVersion = negotiated;
     }
 
@@ -263,6 +469,58 @@ class McpClient {
     unawaited(_notify('notifications/initialized'));
 
     final info = result['serverInfo'];
+    final map = info is Map
+        ? Map<String, dynamic>.from(info)
+        : <String, dynamic>{};
+    return McpServerInfo(
+      name: (map['name'] ?? endpoint.host).toString(),
+      title: map['title']?.toString(),
+      version: map['version']?.toString(),
+      iconUrl: _firstIcon(map['icons']),
+      websiteUrl: map['websiteUrl']?.toString(),
+      instructions: result['instructions']?.toString(),
+    );
+  }
+
+  /// `server/discover` (2026-07-28): picks the newest modern revision both
+  /// sides speak and reads the server's identity from the result.
+  Future<McpServerInfo> _discover({Future<void>? abortTrigger}) async {
+    Map<String, dynamic> result;
+    try {
+      result = await _request(
+        'server/discover',
+        <String, dynamic>{},
+        abortTrigger: abortTrigger,
+      );
+    } on McpModernServer catch (e) {
+      final mutual = kMcpModernProtocolVersions
+          .where(e.supported.contains)
+          .toList();
+      if (mutual.isEmpty || mutual.last == _protocolVersion) rethrow;
+      _protocolVersion = mutual.last;
+      result = await _request(
+        'server/discover',
+        <String, dynamic>{},
+        abortTrigger: abortTrigger,
+      );
+    }
+    final supported = (result['supportedVersions'] as List?)
+        ?.map((e) => '$e')
+        .toList();
+    if (supported != null) {
+      final mutual = kMcpModernProtocolVersions
+          .where(supported.contains)
+          .toList();
+      if (mutual.isEmpty) {
+        throw McpException(
+          'The server speaks only MCP ${supported.join(', ')}, which this '
+          'app does not support.',
+        );
+      }
+      _protocolVersion = mutual.last;
+    }
+    final meta = result['_meta'];
+    final info = meta is Map ? meta[kMcpMetaServerInfo] : null;
     final map = info is Map
         ? Map<String, dynamic>.from(info)
         : <String, dynamic>{};
@@ -287,7 +545,19 @@ class McpClient {
       if (list is List) {
         for (final entry in list) {
           if (entry is Map) {
-            tools.add(McpTool.fromJson(Map<String, dynamic>.from(entry)));
+            final tool = McpTool.fromJson(Map<String, dynamic>.from(entry));
+            try {
+              // Checked on every revision: an annotation that breaks the
+              // rules marks a broken tool definition (MCP 2026-07-28).
+              mcpHeaderParams(tool.inputSchema);
+            } on FormatException catch (e) {
+              if (kDebugMode) {
+                debugPrint('⚠️ [MCP] tool ${tool.name} left out: ${e.message}');
+              }
+              continue;
+            }
+            _schemas[tool.name] = tool.inputSchema;
+            tools.add(tool);
           }
         }
       }
@@ -303,15 +573,42 @@ class McpClient {
   /// When [abortTrigger] completes before the reply is in, the HTTP request
   /// is aborted (also while the reply body is still streaming) and the server
   /// gets `notifications/cancelled` for it, so it can stop the work.
+  ///
+  /// On a modern server the `Mcp-Param-*` headers come from the tool's
+  /// input schema: [inputSchema] when given, else the one [listTools] saw,
+  /// else one `tools/list` is made first.
   Future<McpCallResult> callTool(
     String name,
     Map<String, dynamic> arguments, {
     Future<void>? abortTrigger,
+    Map<String, dynamic>? inputSchema,
   }) async {
-    final result = await _request('tools/call', {
-      'name': name,
-      'arguments': arguments,
-    }, abortTrigger: abortTrigger);
+    var extraHeaders = const <String, String>{};
+    if (_modern) {
+      var schema = inputSchema ?? _schemas[name];
+      if (schema == null) {
+        await listTools();
+        schema = _schemas[name];
+      }
+      if (schema != null) {
+        try {
+          extraHeaders = mcpParamHeaders(schema, arguments);
+        } on FormatException {
+          return McpCallResult(
+            text:
+                'The server describes the tool $name in a way this app '
+                'cannot use.',
+            isError: true,
+          );
+        }
+      }
+    }
+    final result = await _request(
+      'tools/call',
+      {'name': name, 'arguments': arguments},
+      abortTrigger: abortTrigger,
+      extraHeaders: extraHeaders,
+    );
 
     final isError = result['isError'] == true;
     final structured = result['structuredContent'];
@@ -359,14 +656,47 @@ class McpClient {
 
   Map<String, String> _headers({required bool expectsReply}) => {
     'content-type': 'application/json',
-    'accept': expectsReply
+    // Modern servers want both types on every POST.
+    'accept': expectsReply || _modern
         ? 'application/json, text/event-stream'
         : 'application/json',
     'mcp-protocol-version': _protocolVersion,
-    'mcp-session-id': ?_sessionId,
+    if (!_modern) 'mcp-session-id': ?_sessionId,
     if (accessToken != null && accessToken!.isNotEmpty)
       'authorization': 'Bearer $accessToken',
   };
+
+  /// The request headers of a modern request: `Mcp-Method`, and `Mcp-Name`
+  /// for the methods that name a tool, prompt or resource.
+  static Map<String, String> modernRequestHeaders(
+    String method,
+    Map<String, dynamic> params,
+  ) {
+    final Object? name = switch (method) {
+      'tools/call' || 'prompts/get' => params['name'],
+      'resources/read' => params['uri'],
+      _ => null,
+    };
+    return <String, String>{
+      'mcp-method': method,
+      if (name != null) 'mcp-name': encodeMcpHeaderValue('$name'),
+    };
+  }
+
+  /// [params] with the modern `_meta` fields added (kept: any `_meta` the
+  /// caller set).
+  Map<String, dynamic> _withModernMeta(Map<String, dynamic> params) {
+    final meta = params['_meta'];
+    return <String, dynamic>{
+      ...params,
+      '_meta': <String, dynamic>{
+        if (meta is Map) ...Map<String, dynamic>.from(meta),
+        kMcpMetaProtocolVersion: _protocolVersion,
+        kMcpMetaClientInfo: kMcpClientInfo,
+        kMcpMetaClientCapabilities: <String, dynamic>{},
+      },
+    };
+  }
 
   Future<void> _notify(String method, [Map<String, dynamic>? params]) async {
     try {
@@ -395,13 +725,19 @@ class McpClient {
     String method,
     Map<String, dynamic> params, {
     Future<void>? abortTrigger,
+    Map<String, String> extraHeaders = const <String, String>{},
   }) async {
     // A reconnect on its way: wait for the new session first.
     final pending = _reconnecting;
     if (pending != null && method != 'initialize') await pending;
     final generation = _sessionGeneration;
     try {
-      return await _requestOnce(method, params, abortTrigger: abortTrigger);
+      return await _requestOnce(
+        method,
+        params,
+        abortTrigger: abortTrigger,
+        extraHeaders: extraHeaders,
+      );
     } on McpSessionExpired {
       if (method == 'initialize' || _initializeParams == null) rethrow;
       if (generation != _sessionGeneration) {
@@ -413,7 +749,12 @@ class McpClient {
       await (_reconnecting ??= _reconnect(abortTrigger).whenComplete(() {
         _reconnecting = null;
       }));
-      return _requestOnce(method, params, abortTrigger: abortTrigger);
+      return _requestOnce(
+        method,
+        params,
+        abortTrigger: abortTrigger,
+        extraHeaders: extraHeaders,
+      );
     }
   }
 
@@ -453,18 +794,30 @@ class McpClient {
     String method,
     Map<String, dynamic> params, {
     Future<void>? abortTrigger,
+    Map<String, String> extraHeaders = const <String, String>{},
   }) async {
     final id = _nextId++;
+    final modern = _modern;
+    final body = modern ? _withModernMeta(params) : params;
     final request =
         http.AbortableRequest('POST', endpoint, abortTrigger: abortTrigger)
           ..headers.addAll(_headers(expectsReply: true))
+          ..headers.addAll(
+            modern
+                ? <String, String>{
+                    ...modernRequestHeaders(method, params),
+                    ...extraHeaders,
+                  }
+                : const <String, String>{},
+          )
           ..body = jsonEncode({
             'jsonrpc': '2.0',
             'id': id,
             'method': method,
-            'params': params,
+            'params': body,
           });
-    if (abortTrigger == null) return _exchange(request, id);
+    final bool probing = method == 'initialize' || method == 'server/discover';
+    if (abortTrigger == null) return _exchange(request, id, probing: probing);
 
     // The abort ends the exchange at once, whether or not the transport
     // honours AbortableRequest. The server is told to stop the work too, so
@@ -476,16 +829,24 @@ class McpClient {
       abortTrigger.then((_) {
         if (settled) return;
         settled = true;
-        unawaited(
-          _notify('notifications/cancelled', {
-            'requestId': id,
-            'reason': 'The client stopped waiting for the reply.',
-          }),
-        );
+        // Modern servers take the closed response stream as the
+        // cancellation; the notification exists only for legacy sessions.
+        if (!modern) {
+          unawaited(
+            _notify('notifications/cancelled', {
+              'requestId': id,
+              'reason': 'The client stopped waiting for the reply.',
+            }),
+          );
+        }
         aborted.completeError(const McpException('The request was cancelled'));
       }),
     );
-    final Future<Map<String, dynamic>> exchange = _exchange(request, id);
+    final Future<Map<String, dynamic>> exchange = _exchange(
+      request,
+      id,
+      probing: probing,
+    );
     // The losing side's error is dropped, not left unhandled.
     unawaited(exchange.then<void>((_) {}, onError: (_) {}));
     try {
@@ -498,7 +859,11 @@ class McpClient {
     }
   }
 
-  Future<Map<String, dynamic>> _exchange(http.BaseRequest request, int id) async {
+  Future<Map<String, dynamic>> _exchange(
+    http.BaseRequest request,
+    int id, {
+    bool probing = false,
+  }) async {
     final http.StreamedResponse response = await _http
         .send(request)
         .timeout(timeout);
@@ -507,8 +872,27 @@ class McpClient {
       await response.stream.drain<void>();
       throw McpUnauthorized(response.headers['www-authenticate']);
     }
+    if (response.statusCode == 403) {
+      final challenge = response.headers['www-authenticate'];
+      if (McpOAuth.challengeError(challenge) == 'insufficient_scope') {
+        await response.stream.drain<void>();
+        throw McpInsufficientScope(
+          'The connector needs more permissions for this. Connect it again '
+          'to grant them.',
+          challenge,
+        );
+      }
+    }
     if (response.statusCode >= 400) {
       final body = await response.stream.bytesToString();
+      final modernError = modernErrorIn(response.statusCode, body);
+      if (modernError != null &&
+          (probing || modernError.code == kMcpUnsupportedProtocolVersion)) {
+        throw McpModernServer(
+          'The server speaks the stateless MCP protocol.',
+          supported: modernError.supported,
+        );
+      }
       if (request.headers.containsKey('mcp-session-id') &&
           isMcpSessionExpiredResponse(response.statusCode, body)) {
         throw McpSessionExpired(
@@ -530,12 +914,21 @@ class McpClient {
     if (session != null && session.isNotEmpty) _sessionId = session;
 
     final contentType = response.headers['content-type'] ?? '';
-    final Map<String, dynamic> message = contentType.contains('text/event-stream')
+    final Map<String, dynamic> message =
+        contentType.contains('text/event-stream')
         ? await _readSseReply(response, id)
         : jsonDecode(await response.stream.bytesToString())
               as Map<String, dynamic>;
 
     final error = message['error'];
+    if (error is Map &&
+        probing &&
+        error['code'] == kMcpUnsupportedProtocolVersion) {
+      throw McpModernServer(
+        'The server speaks the stateless MCP protocol.',
+        supported: _supportedIn(error),
+      );
+    }
     if (error is Map) {
       throw McpException(
         _redact(
@@ -544,9 +937,56 @@ class McpClient {
       );
     }
     final result = message['result'];
+    // MCP 2026-07-28: a missing `resultType` means "complete" (older
+    // servers). `input_required` asks for elicitation, sampling or roots,
+    // none of which this client offers.
+    if (result is Map && result['resultType'] == 'input_required') {
+      throw const McpException(
+        'The server asked for more input (a question, a sign-in or a model '
+        'call) that this app cannot give yet.',
+      );
+    }
     return result is Map
         ? Map<String, dynamic>.from(result)
         : <String, dynamic>{};
+  }
+
+  static List<String> _supportedIn(Map error) {
+    final data = error['data'];
+    final supported = data is Map ? data['supported'] : null;
+    return supported is List
+        ? supported.map((e) => '$e').toList()
+        : const <String>[];
+  }
+
+  /// A recognised modern JSON-RPC error in an HTTP error body (MCP
+  /// 2026-07-28, "Backward Compatibility"): code -32020, -32021 or -32022 on
+  /// a 400, -32601 on a 404, or any error whose `supported` list names a
+  /// modern revision. Null for anything else (a legacy server).
+  static ({int code, List<String> supported})? modernErrorIn(
+    int status,
+    String body,
+  ) {
+    if (status != 400 && status != 404 && status != 405) return null;
+    Object? decoded;
+    try {
+      decoded = jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+    if (decoded is! Map) return null;
+    final error = decoded['error'];
+    if (error is! Map) return null;
+    final code = error['code'];
+    if (code is! int) return null;
+    final supported = _supportedIn(error);
+    final modern =
+        (status == 400 &&
+            (code == kMcpHeaderMismatch ||
+                code == kMcpMissingRequiredClientCapability ||
+                code == kMcpUnsupportedProtocolVersion)) ||
+        supported.any(kMcpModernProtocolVersions.contains);
+    return modern ? (code: code, supported: supported) : null;
   }
 
   /// Read an SSE stream until the reply to [id] arrives. Anything else the

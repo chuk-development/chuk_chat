@@ -26,6 +26,8 @@ class McpAuthServer {
     required this.tokenEndpoint,
     this.registrationEndpoint,
     this.scopesSupported = const <String>[],
+    this.clientIdMetadataDocumentSupported = false,
+    this.issParameterSupported = false,
   });
 
   final String issuer;
@@ -33,6 +35,16 @@ class McpAuthServer {
   final Uri tokenEndpoint;
   final Uri? registrationEndpoint;
   final List<String> scopesSupported;
+
+  /// `client_id_metadata_document_supported` (MCP 2026-07-28, CIMD draft):
+  /// the server accepts an https URL as `client_id` and reads the client's
+  /// name, logo and redirect URIs from that URL. No registration call.
+  final bool clientIdMetadataDocumentSupported;
+
+  /// `authorization_response_iss_parameter_supported` (RFC 9207): the server
+  /// puts `iss` into every authorization response. Then a response without
+  /// `iss` is refused.
+  final bool issParameterSupported;
 }
 
 /// The client id (and secret, if the server insists on one) we registered.
@@ -166,6 +178,60 @@ class McpOAuth {
   /// The product site. `agents.chuk.chat` (the old value) does not resolve.
   static const String clientUri = 'https://chuk.chat';
 
+  /// The public origin of the client metadata documents and the logo
+  /// (api_server `routers/oauth_client.py`). Fixed for every build: the
+  /// authorization server fetches it, not the app.
+  static const String clientMetadataBase = 'https://api.chuk.chat';
+
+  /// The square logo (512 px PNG) a consent screen shows next to
+  /// [clientName]. Without it, providers draw a placeholder (Todoist: a grey
+  /// puzzle piece).
+  static const String logoUri = '$clientMetadataBase/oauth/logo.png';
+  static const String policyUri = 'https://chuk.chat/en/privacy/';
+  static const String tosUri = 'https://chuk.chat/en/terms/';
+
+  /// RFC 7591 `software_id`: the same for every install of the app.
+  static const String softwareId = 'chat.chuk.app';
+
+  /// The path of the loopback redirect URI (`mcp_redirect_io.dart`). The
+  /// client metadata document lists exactly this path on the loopback hosts.
+  static const String redirectPath = '/mcp/callback';
+
+  /// Whether [register] uses a Client ID Metadata Document where the
+  /// authorization server supports one. Off in tests that need the old DCR
+  /// path against a server that advertises both.
+  static bool preferClientIdMetadataDocument = true;
+
+  /// The client metadata (RFC 7591 section 2) of this app. The DCR request
+  /// body is this map; the client metadata document the api_server serves
+  /// has the same fields plus `client_id`.
+  static Map<String, dynamic> clientMetadata({
+    required List<String> redirectUris,
+    String? scope,
+  }) => <String, dynamic>{
+    'client_name': clientName,
+    'client_uri': clientUri,
+    'logo_uri': logoUri,
+    'policy_uri': policyUri,
+    'tos_uri': tosUri,
+    'software_id': softwareId,
+    'redirect_uris': redirectUris,
+    'grant_types': const <String>['authorization_code', 'refresh_token'],
+    'response_types': const <String>['code'],
+    'token_endpoint_auth_method': 'none',
+    // MCP 2026-07-28 (SEP-837): MUST be sent. An OpenID provider defaults a
+    // missing value to "web" and then refuses a loopback redirect URI.
+    'application_type': 'native',
+    if (scope != null && scope.isNotEmpty) 'scope': scope,
+  };
+
+  /// A new client id URL for one sign-in: `<base>/oauth/client/<random>`.
+  /// One URL per sign-in keeps "a new sign-in is a new client", which the
+  /// Agents host's grant store relies on (it keys a grant by token endpoint
+  /// and client id).
+  static Uri newClientIdMetadataDocumentUrl() =>
+      Uri.parse('$clientMetadataBase/oauth/client/${_randomString(32)}');
+
   // ─── Discovery ─────────────────────────────────────────────────────────
 
   /// [scopes] plus `offline_access` when the authorization server lists it
@@ -200,9 +266,8 @@ class McpOAuth {
   /// Pull `resource_metadata="…"` out of a `WWW-Authenticate` challenge.
   static Uri? resourceMetadataUrl(String? wwwAuthenticate) {
     if (wwwAuthenticate == null) return null;
-    final match = RegExp(
-      r'resource_metadata="?([^",\s]+)"?',
-    ).firstMatch(wwwAuthenticate);
+    final match = RegExp(r'resource_metadata="?([^",\s]+)"?')
+        .firstMatch(wwwAuthenticate);
     final raw = match?.group(1);
     return raw == null ? null : Uri.tryParse(raw);
   }
@@ -213,6 +278,26 @@ class McpOAuth {
     final match = RegExp(r'scope="([^"]+)"').firstMatch(wwwAuthenticate);
     return match?.group(1)?.split(' ').where((s) => s.isNotEmpty).toList() ??
         const [];
+  }
+
+  /// The `error` of a Bearer challenge (`insufficient_scope`,
+  /// `invalid_token`), or null.
+  static String? challengeError(String? wwwAuthenticate) {
+    if (wwwAuthenticate == null) return null;
+    return RegExp(r'(?:^|[\s,])error="?([^",\s]+)"?')
+        .firstMatch(wwwAuthenticate)
+        ?.group(1);
+  }
+
+  /// The scopes to ask for in a step-up sign-in (MCP 2026-07-28, "Step-Up
+  /// Authorization Flow"): the scopes asked for before plus the scopes the
+  /// `insufficient_scope` challenge names, so no earlier permission is lost.
+  static List<String> stepUpScopes(String? previousScope, String? challenge) {
+    final out = <String>{
+      ...?previousScope?.split(' ').where((s) => s.isNotEmpty),
+      ...challengeScopes(challenge),
+    };
+    return out.toList();
   }
 
   /// Well-known locations for protected resource metadata: the one the
@@ -234,16 +319,110 @@ class McpOAuth {
   }
 
   /// Well-known locations for authorization server metadata, in the order
-  /// the spec asks clients to try them.
+  /// the spec asks clients to try them (MCP 2026-07-28, "Authorization
+  /// Server Metadata Discovery"):
+  ///
+  /// - issuer with a path: OAuth path insertion, OpenID path insertion,
+  ///   OpenID path appending;
+  /// - issuer without a path: OAuth, then OpenID.
+  ///
+  /// The OAuth document at the root comes last for an issuer with a path.
+  /// The spec does not list it; older servers put it there. Its `issuer`
+  /// must still match (see [discover]).
   static List<Uri> authServerMetadataCandidates(Uri issuer) {
     final path = issuer.path.replaceAll(RegExp(r'/+$'), '');
+    // Built from the origin: `replace(path:)` keeps a query or fragment of
+    // the issuer, and a metadata URL must not carry one.
+    final origin = issuer.origin;
     return <Uri>[
-      issuer.replace(path: '/.well-known/oauth-authorization-server$path'),
-      if (path.isNotEmpty)
-        issuer.replace(path: '$path/.well-known/openid-configuration'),
-      issuer.replace(path: '/.well-known/openid-configuration$path'),
-      issuer.replace(path: '/.well-known/oauth-authorization-server'),
+      Uri.parse('$origin/.well-known/oauth-authorization-server$path'),
+      Uri.parse('$origin/.well-known/openid-configuration$path'),
+      if (path.isNotEmpty) ...[
+        Uri.parse('$origin$path/.well-known/openid-configuration'),
+        Uri.parse('$origin/.well-known/oauth-authorization-server'),
+      ],
     ];
+  }
+
+  /// Whether the `issuer` a metadata document declares is the issuer whose
+  /// well-known URL it was read from. RFC 8414 section 3.3 wants them
+  /// identical; one trailing `/` of difference is accepted, because some
+  /// protected resource documents list the issuer with it.
+  static bool sameIssuer(String declared, String expected) {
+    if (declared == expected) return true;
+    String strip(String s) =>
+        s.endsWith('/') ? s.substring(0, s.length - 1) : s;
+    return strip(declared) == strip(expected);
+  }
+
+  /// Two hosts of one site (the last two DNS labels agree):
+  /// `api.godaddy.com` and `oauth.api.godaddy.com`.
+  static bool _sameSite(Uri a, Uri b) {
+    List<String> tail(Uri u) {
+      final labels = u.host.toLowerCase().split('.');
+      return labels.length <= 2 ? labels : labels.sublist(labels.length - 2);
+    }
+
+    return a.scheme == b.scheme && tail(a).join('.') == tail(b).join('.');
+  }
+
+  /// The metadata of [issuer], validated: the document must declare the
+  /// issuer it was looked up for. A document that declares another issuer
+  /// is not used. When that other issuer belongs to the same site and
+  /// [follow] is set, its own well-known documents are tried once (GoDaddy:
+  /// `api.godaddy.com` serves metadata of `oauth.api.godaddy.com`).
+  Future<
+    ({String issuer, Map<String, dynamic> metadata, Uri authorize, Uri token})?
+  >
+  _validatedMetadata(
+    String issuer, {
+    bool follow = true,
+    bool strict = true,
+  }) async {
+    final issuerUri = Uri.tryParse(issuer);
+    if (issuerUri == null || !issuerUri.hasScheme || issuerUri.host.isEmpty) {
+      return null;
+    }
+    final other = <String>[];
+    for (final url in authServerMetadataCandidates(issuerUri)) {
+      final metadata = await _getJson(url);
+      if (metadata == null) continue;
+      final authorize = _uriOrNull(metadata['authorization_endpoint']);
+      final token = _uriOrNull(metadata['token_endpoint']);
+      if (authorize == null || token == null) continue;
+      final declared = metadata['issuer']?.toString();
+      if (declared == null || declared.isEmpty) {
+        // RFC 8414 makes `issuer` required. A document without one is
+        // taken for the issuer it was looked up for, as before.
+        return (
+          issuer: issuer,
+          metadata: metadata,
+          authorize: authorize,
+          token: token,
+        );
+      }
+      if (!strict || sameIssuer(declared, issuer)) {
+        return (
+          issuer: declared,
+          metadata: metadata,
+          authorize: authorize,
+          token: token,
+        );
+      }
+      final declaredUri = Uri.tryParse(declared);
+      if (follow &&
+          declaredUri != null &&
+          declaredUri.host.isNotEmpty &&
+          _sameSite(declaredUri, issuerUri) &&
+          !other.contains(declared)) {
+        other.add(declared);
+      }
+    }
+    for (final next in other) {
+      final found = await _validatedMetadata(next, follow: false);
+      if (found != null) return found;
+    }
+    return null;
   }
 
   /// Find the authorization server behind an MCP endpoint.
@@ -273,35 +452,48 @@ class McpOAuth {
       ),
     ];
 
-    for (final issuer in issuers) {
-      final issuerUri = Uri.tryParse(issuer);
-      if (issuerUri == null) continue;
-      for (final url in authServerMetadataCandidates(issuerUri)) {
-        final metadata = await _getJson(url);
-        if (metadata == null) continue;
-        final authorize = _uriOrNull(metadata['authorization_endpoint']);
-        final token = _uriOrNull(metadata['token_endpoint']);
-        if (authorize == null || token == null) continue;
-        return McpAuthServer(
-          issuer: (metadata['issuer'] ?? issuer).toString(),
-          authorizationEndpoint: authorize,
-          tokenEndpoint: token,
-          // Not `Uri.tryParse('')`: that returns an empty URI rather than
-          // null, and an empty registration endpoint reads as "this server
-          // registers clients" — which is how a server without dynamic
-          // registration looked connectable and then failed at the POST.
-          registrationEndpoint: _uriOrNull(metadata['registration_endpoint']),
-          scopesSupported: _withOfflineAccess(
-            scopes.isNotEmpty
-                ? scopes.toSet().toList()
-                : ((metadata['scopes_supported'] as List?)
-                          ?.map((e) => e.toString())
-                          .toList() ??
-                      const <String>[]),
-            metadata['scopes_supported'],
-          ),
-        );
-      }
+    final listed = <String>{
+      ...?(resourceMetadata?['authorization_servers'] as List?)?.map(
+        (e) => e.toString(),
+      ),
+    };
+    for (final issuer in issuers.toSet()) {
+      // An issuer the protected resource metadata names is held to its
+      // word: the document must declare that issuer. The origin fallback is
+      // the 2025-03-26 rule (no metadata, the server is its own
+      // authorization server); there the document's own issuer is taken, as
+      // before.
+      final found = await _validatedMetadata(
+        issuer,
+        strict: listed.contains(issuer),
+      );
+      if (found == null) continue;
+      final metadata = found.metadata;
+      final authorize = found.authorize;
+      final token = found.token;
+      return McpAuthServer(
+        issuer: found.issuer,
+        authorizationEndpoint: authorize,
+        tokenEndpoint: token,
+        clientIdMetadataDocumentSupported:
+            metadata['client_id_metadata_document_supported'] == true,
+        issParameterSupported:
+            metadata['authorization_response_iss_parameter_supported'] == true,
+        // Not `Uri.tryParse('')`: that returns an empty URI rather than
+        // null, and an empty registration endpoint reads as "this server
+        // registers clients" — which is how a server without dynamic
+        // registration looked connectable and then failed at the POST.
+        registrationEndpoint: _uriOrNull(metadata['registration_endpoint']),
+        scopesSupported: _withOfflineAccess(
+          scopes.isNotEmpty
+              ? scopes.toSet().toList()
+              : ((metadata['scopes_supported'] as List?)
+                        ?.map((e) => e.toString())
+                        .toList() ??
+                    const <String>[]),
+          metadata['scopes_supported'],
+        ),
+      );
     }
 
     throw const McpAuthException(
@@ -312,9 +504,57 @@ class McpOAuth {
 
   // ─── Registration ──────────────────────────────────────────────────────
 
-  /// Register this app with the authorization server (RFC 7591), so no
-  /// client id has to be configured per service.
+  /// Get a client id from the authorization server, so no client id has to
+  /// be configured per service. In the order MCP 2026-07-28 asks for:
+  ///
+  /// 1. A Client ID Metadata Document, when the server says it supports one
+  ///    and the document is live: the `client_id` is an https URL of ours,
+  ///    and the server reads name, logo and redirect URIs from it.
+  /// 2. Dynamic client registration (RFC 7591, deprecated in 2026-07-28 but
+  ///    what most servers still offer), with the same metadata.
   Future<McpClientCredentials> register(
+    McpAuthServer server,
+    Uri redirectUri, {
+    String? scope,
+  }) async {
+    if (preferClientIdMetadataDocument &&
+        server.clientIdMetadataDocumentSupported &&
+        _isLoopbackRedirect(redirectUri) &&
+        redirectUri.path == redirectPath) {
+      final viaDocument = await clientIdMetadataDocument();
+      if (viaDocument != null) return viaDocument;
+    }
+    return _registerDynamically(server, redirectUri, scope: scope);
+  }
+
+  /// A client id that is the URL of a client metadata document, or null when
+  /// the document is not served as expected (not deployed yet, switched off
+  /// with `OAUTH_CIMD_ENABLED=0` on the api_server, or no network). The
+  /// document is read once here: an authorization server that cannot read it
+  /// would send the user to an error page, from which the app cannot recover.
+  Future<McpClientCredentials?> clientIdMetadataDocument() async {
+    final url = newClientIdMetadataDocumentUrl();
+    final document = await _getJson(url);
+    if (document == null) return null;
+    if (document['client_id'] != url.toString()) return null;
+    final redirects = document['redirect_uris'];
+    if (redirects is! List ||
+        !redirects
+            .map((e) => '$e')
+            .any(
+              (r) => _loopbackCompatibleWith(
+                Uri.parse('http://localhost$redirectPath'),
+              )(r),
+            )) {
+      return null;
+    }
+    return McpClientCredentials(
+      clientId: url.toString(),
+      clientName: clientName,
+    );
+  }
+
+  Future<McpClientCredentials> _registerDynamically(
     McpAuthServer server,
     Uri redirectUri, {
     String? scope,
@@ -327,22 +567,38 @@ class McpOAuth {
       );
     }
 
-    final response = await _http.post(
+    Future<http.Response> post(Map<String, dynamic> body) => _http.post(
       endpoint,
       headers: const {
         'content-type': 'application/json',
         'accept': 'application/json',
       },
-      body: jsonEncode({
-        'client_name': clientName,
-        'client_uri': clientUri,
-        'redirect_uris': [redirectUri.toString()],
-        'grant_types': ['authorization_code', 'refresh_token'],
-        'response_types': ['code'],
-        'token_endpoint_auth_method': 'none',
-        if (scope != null && scope.isNotEmpty) 'scope': scope,
-      }),
+      body: jsonEncode(body),
     );
+
+    final metadata = clientMetadata(
+      redirectUris: [redirectUri.toString()],
+      scope: scope,
+    );
+    var response = await post(metadata);
+    // The spec lets a client retry a refused registration with adjusted
+    // metadata. A server that is strict about the fields it knows can refuse
+    // the newer ones (`application_type`, the logo and policy links); the
+    // body this app sent before CHAT-273 is the safe second try.
+    if (response.statusCode == 400) {
+      response = await post(<String, dynamic>{
+        for (final key in const <String>[
+          'client_name',
+          'client_uri',
+          'redirect_uris',
+          'grant_types',
+          'response_types',
+          'token_endpoint_auth_method',
+          'scope',
+        ])
+          if (metadata.containsKey(key)) key: metadata[key],
+      });
+    }
 
     if (response.statusCode >= 400) {
       throw McpAuthException(
@@ -385,7 +641,9 @@ class McpOAuth {
       );
     }
 
-    final issued = McpClientCredentials.fromJson(Map<String, dynamic>.from(json));
+    final issued = McpClientCredentials.fromJson(
+      Map<String, dynamic>.from(json),
+    );
     // Recorded as asked: a server that does not echo the name still showed
     // this one on its consent screen.
     return McpClientCredentials(
@@ -474,10 +732,19 @@ class McpOAuth {
   ) async {
     final params = callback.queryParameters;
 
+    // RFC 9207 as MCP 2026-07-28 applies it: a present `iss` must be the
+    // recorded issuer (simple string comparison, no normalisation), and a
+    // server that promised `iss` must send it. Checked before anything else
+    // of the answer is read, errors included.
     final issuer = params['iss'];
     if (issuer != null && issuer != request.server.issuer) {
       throw const McpAuthException(
         'The answer came from a different sign-in server than the one asked.',
+      );
+    }
+    if (issuer == null && request.server.issParameterSupported) {
+      throw const McpAuthException(
+        'The sign-in answer did not say which server sent it.',
       );
     }
     if (params['state'] != request.state) {

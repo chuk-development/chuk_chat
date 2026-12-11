@@ -1688,6 +1688,14 @@ class MCPConnection:
         #: (the transport thread ended, or a call found the session closed).
         #: The manager uses it to start the background reconnect.
         self.on_dropped: Callable[["MCPConnection"], None] | None = None
+        #: Called on the transport thread after the server sent
+        #: ``notifications/tools/list_changed`` and the tools were listed
+        #: again (:attr:`tools` is the new list then). CHAT-273: the event for
+        #: whoever keeps a registry current (CHAT-272 owns that part).
+        #: :attr:`on_listed` runs too, so the tool cache is current.
+        self.on_tools_changed: Callable[["MCPConnection"], None] | None = None
+        #: The task that lists the tools again after a ``list_changed``.
+        self._relist_task: asyncio.Task | None = None
         self._drop_reported = False
         #: The server's ``initialize`` instructions, raw (see
         #: :func:`frame_instructions`), or ``None``.
@@ -1924,6 +1932,7 @@ class MCPConnection:
             init_timeout=self.config.connect_timeout,
             read_timeout=self.config.call_timeout,
             tool_error_behavior="error",
+            message_handler=self._on_server_message,
         )
         async with AsyncExitStack() as stack:
             try:
@@ -1973,6 +1982,43 @@ class MCPConnection:
             # Park. The toolset stays entered until close() sets the stop
             # event, so every tool call reuses this handshake.
             await self._stop.wait()
+
+    async def _on_server_message(self, message: Any) -> None:
+        """Every message the server sends outside a reply (FastMCP's message
+        handler). ``notifications/tools/list_changed`` lists the tools again.
+
+        The listing runs as its own task: this handler runs inside the
+        session's receive loop, and a request awaited here would wait on the
+        loop that has to deliver its answer."""
+        if not is_tool_list_changed(message):
+            return
+        if self._relist_task is not None and not self._relist_task.done():
+            return  # one listing on its way covers this change too
+        self._relist_task = asyncio.get_running_loop().create_task(self._relist())
+
+    async def _relist(self) -> None:
+        session = self._session
+        if session is None:
+            return
+        try:
+            listed = await asyncio.wait_for(
+                session.list_tools(), timeout=self.config.connect_timeout
+            )
+        except Exception as exc:  # noqa: BLE001 — the old list stays usable
+            logger.info(
+                "mcp %s: tools/list after list_changed failed: %s",
+                self.config.name,
+                type(exc).__name__,
+            )
+            return
+        self._tools = _tool_infos(listed)
+        for hook in (self.on_listed, self.on_tools_changed):
+            if hook is None:
+                continue
+            try:
+                hook(self)
+            except Exception:  # noqa: BLE001 — a listener must not end the session
+                pass
 
     def _transport(self) -> Any:
         """The one place the three transports differ (FastMCP transports)."""
@@ -2191,6 +2237,17 @@ class MCPConnection:
                 "error": error,
             }
         return _normalize_result(self.config.name, tool, result)
+
+
+def is_tool_list_changed(message: Any) -> bool:
+    """Whether a server message is ``notifications/tools/list_changed``: an
+    SDK notification model (possibly wrapped in ``.root``) or a plain dict."""
+    notification = getattr(message, "root", message)
+    if isinstance(notification, dict):
+        return notification.get("method") == "notifications/tools/list_changed"
+    if getattr(notification, "method", None) == "notifications/tools/list_changed":
+        return True
+    return type(notification).__name__ == "ToolListChangedNotification"
 
 
 def _tool_infos(listed: Any) -> list[MCPToolInfo]:
