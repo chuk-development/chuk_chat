@@ -144,9 +144,13 @@ from chuk_agents_runtime.skill_proposals import (
     decide_skill_proposal,
 )
 from chuk_agents_runtime.background_review import (
-    MIN_ITERATIONS as REVIEW_MIN_ITERATIONS,
+    learning_due,
+    nudge_intervals,
+    review_enabled,
     run_background_review,
+    tools_in,
 )
+from chuk_agents_runtime.skill_manage import DirectSkillSink
 from chuk_agents_runtime.skill_selffix import (
     FAILURE_REASONS as SELFFIX_FAILURE_REASONS,
     run_skill_selffix,
@@ -351,11 +355,15 @@ def light_context_enabled() -> bool:
     return os.environ.get(LIGHT_CONTEXT_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
-#: The background review (Hermes H1): after a finished task of at least
-#: ``REVIEW_MIN_ITERATIONS`` rounds, a cheap clone of the model reads the task
-#: and may offer ONE skill (new, or an update of a skill the task loaded)
-#: through the ``skill_proposal`` card. Off unless the operator opts in.
+#: The background review (CHAT-279, Hermes model): every 10 user turns
+#: (memory) or 10 model rounds (skills) a cheap clone of the model reads the
+#: session and writes MEMORY.md / USER.md entries and a skill at once
+#: (:mod:`chuk_agents_runtime.background_review`). On by default;
+#: ``AGENTS_BACKGROUND_REVIEW=0`` turns it off. ``AGENTS_SKILL_PROPOSALS=1``
+#: sends the skill through the old ``skill_proposal`` card instead.
 BACKGROUND_REVIEW_ENV = "AGENTS_BACKGROUND_REVIEW"
+#: The nudge counters, per session, in the workspace's ``.agents`` folder.
+LEARNING_STATE = (".agents", "learning.json")
 
 #: The skill curator (Hermes H5): archive workspace skills unused for this
 #: many days (never deletes; seeds and ``pinned`` skills are kept). Unset or
@@ -365,7 +373,13 @@ CURATOR_INTERVAL_SECONDS = 86_400.0
 
 
 def background_review_enabled() -> bool:
-    return os.environ.get(BACKGROUND_REVIEW_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+    return review_enabled()
+
+
+def _skill_sink_is_card() -> bool:
+    from chuk_agents_runtime.runtime import skill_proposals_enabled
+
+    return skill_proposals_enabled()
 
 
 def skill_curator_days() -> float | None:
@@ -7554,9 +7568,9 @@ class Executor:
                 goal=goal_state,
             ),
         )
-        # After the ``done``: the optional background review and the skill
-        # curator (docs/WIRE_CONTRACT.md, "Skill proposals"). Both are opt-in
-        # and run on a daemon thread, so the user never waits for them.
+        # After the ``done``: the background review (CHAT-279, Hermes nudges,
+        # on by default) and the opt-in skill curator. They run on a daemon
+        # thread, so the user never waits for them.
         self._start_learning(run, request_id, session_key, reason, result.iterations)
 
     # -- background review + curator (Hermes H1, H5) ------------------------
@@ -7568,7 +7582,6 @@ class Executor:
             and reason == StopReason.FINISHED.value
             and run.profile is None
             and run.origin not in UNATTENDED_ORIGINS
-            and int(iterations or 0) >= REVIEW_MIN_ITERATIONS
         )
         curator_days = skill_curator_days()
         curate = curator_days is not None and (
@@ -7597,8 +7610,10 @@ class Executor:
             fixed = False
             if selffix:
                 fixed = self._run_skill_selffix(run, request_id, session_key, root, reason)
-            if review and not fixed:
-                self._run_background_review(run, request_id, session_key, root)
+            if review:
+                self._run_background_review(
+                    run, request_id, session_key, root, iterations, skip_skills=fixed
+                )
 
         threading.Thread(target=work, name="skill-learning", daemon=True).start()
 
@@ -7658,8 +7673,12 @@ class Executor:
                 rows,
                 reason,
                 skills_root=root,
-                sink=_SkillProposalSink(
-                    self, request_id, run, session_key, live=False, origin="review"
+                sink=(
+                    _SkillProposalSink(
+                        self, request_id, run, session_key, live=False, origin="review"
+                    )
+                    if _skill_sink_is_card()
+                    else DirectSkillSink()
                 ),
                 vault=(
                     self._secret_scrubber.scrub_obj
@@ -7686,10 +7705,46 @@ class Executor:
                     pass
 
     def _run_background_review(
-        self, run: _Run, request_id: str, session_key: str, root: str
+        self,
+        run: _Run,
+        request_id: str,
+        session_key: str,
+        root: str,
+        iterations: int = 0,
+        *,
+        skip_skills: bool = False,
     ) -> None:
+        """CHAT-279: count the turn (Hermes nudges) and, when a review is
+        due, let a cheap clone of the model save memory entries and a skill.
+        The rows are read first: no review due, no model client."""
         client = None
         try:
+            store = StateStore(self._db_path)
+            try:
+                sid = store.resolve_session(session_key)
+                rows = (
+                    [{"role_tag": m.role, "content": m.content} for m in store.get_conversation(sid)]
+                    if sid is not None
+                    else []
+                )
+            finally:
+                store.close()
+            from chuk_agents_runtime.background_review import last_task
+
+            memory_every, skills_every = nudge_intervals()
+            workspace = Path(root).parent
+            due = learning_due(
+                workspace.joinpath(*LEARNING_STATE),
+                session_key,
+                iterations=iterations,
+                tools_used=tools_in(last_task(rows)),
+                memory_every=memory_every,
+                skills_every=skills_every,
+            )
+            if skip_skills:
+                due = type(due)(memory=due.memory, skills=False)
+            if not due.any:
+                return
             client = self._model_factory()
             clone = getattr(client, "cheap_clone", None)
             model = clone() if callable(clone) else client
@@ -7702,23 +7757,19 @@ class Executor:
                 model = metered(model, self._usage_sink(run), kind=LINE_AUX)
             except Exception:  # noqa: BLE001 — unmetered is better than no review
                 pass
-            store = StateStore(self._db_path)
-            try:
-                sid = store.resolve_session(session_key)
-                rows = (
-                    [{"role_tag": m.role, "content": m.content} for m in store.get_conversation(sid)]
-                    if sid is not None
-                    else []
-                )
-            finally:
-                store.close()
             settings = SkillSettingsStore(self._db_path)
+            from chuk_agents_runtime.runtime import MEMORY_DIRNAME
+
             report = run_background_review(
                 model,
                 rows,
                 skills_root=root,
-                sink=_SkillProposalSink(
-                    self, request_id, run, session_key, live=False, origin="review"
+                sink=(
+                    _SkillProposalSink(
+                        self, request_id, run, session_key, live=False, origin="review"
+                    )
+                    if _skill_sink_is_card()
+                    else DirectSkillSink()
                 ),
                 catalog=load_skills(root, settings=settings).catalog(),
                 vault=(
@@ -7726,21 +7777,18 @@ class Executor:
                     if self._secret_scrubber is not None
                     else None
                 ),
+                memory_root=workspace / MEMORY_DIRNAME,
+                review_memory=due.memory,
+                review_skills=due.skills,
+                window_turns=max(1, memory_every if due.memory else 1),
             )
-            if report.memory_candidates:
-                # CHAT-179: the review saw tool output too, so its facts wait
-                # as candidates for the user's yes (`memory` approve/reject).
-                from chuk_agents_runtime.personal_memory import PersonalMemory
-                from chuk_agents_runtime.runtime import MEMORY_DIRNAME
-
-                PersonalMemory(Path(root).parent / MEMORY_DIRNAME).add_candidates(
-                    report.memory_candidates, session=session_key, run=request_id
-                )
             logger.info(
-                "background review: ran=%s proposal=%s memory_candidates=%d errors=%d",
+                "background review: ran=%s memory=%s skills=%s saved=%d proposal=%s errors=%d",
                 report.ran,
+                due.memory,
+                due.skills,
+                len(report.memory_saved),
                 bool(report.proposal),
-                len(report.memory_candidates),
                 len(report.errors),
             )
         except Exception as exc:  # noqa: BLE001 — the review is optional

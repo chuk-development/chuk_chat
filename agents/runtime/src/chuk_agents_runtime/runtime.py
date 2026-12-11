@@ -15,6 +15,7 @@ the current state, while a running session keeps the prompt it started with.
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -47,7 +48,7 @@ from .memory import (
     register_memory_tool,
 )
 from .model import ModelClient, ModelResponse
-from .personal_memory import observe_user_turn, owner_words_from_loop, owner_words_from_rows
+from .personal_memory import owner_words_from_loop, owner_words_from_rows
 from .oauth_bridge import (
     BackendOAuthClient,
     CredentialStash,
@@ -78,6 +79,7 @@ from .run_modes import apply_mode_to_approvals, apply_mode_to_registry, mode_con
 from .plan_mode import PlanMode, register_plan_tool
 from .todo import register_todo_tool
 from .tool_spill import ToolSpill, default_spill_root, register_read_tool_result
+from .skill_manage import register_skill_manage_tool
 from .skill_proposals import SkillProposalSink, register_propose_skill_tool
 from .project_rules import ProjectRules
 from .skills import SkillLibrary, SkillSettingsStore, load_skills, register_skill_tool
@@ -106,6 +108,15 @@ from .workspace_tools import JournalingRegistry, register_workspace_tools
 logger = logging.getLogger(__name__)
 
 MEMORY_DIRNAME = "memory"
+
+#: ``AGENTS_SKILL_PROPOSALS=1`` also offers the old ``propose_skill`` card
+#: (the user accepts each skill). Off by default since CHAT-279.
+SKILL_PROPOSALS_ENV = "AGENTS_SKILL_PROPOSALS"
+
+
+def skill_proposals_enabled(environ: dict | None = None) -> bool:
+    raw = (os.environ if environ is None else environ).get(SKILL_PROPOSALS_ENV, "")
+    return raw.strip().lower() in ("1", "true", "yes", "on")
 SKILLS_DIRNAME = "skills"
 SUBAGENT_DIRNAME = "subagents"
 
@@ -987,13 +998,20 @@ def build_runtime(
         # library must then send the body again on the next `skill` call.
         if ladder is not None:
             ladder.on_skill_dropped = library.forget
-        # ``propose_skill`` (docs/WIRE_CONTRACT.md, "Skill proposals"): the
-        # agent drafts a skill from the task it just finished; the executor's
-        # sink shows it to the user, and only the user's accept writes it to
-        # ``root``. ``None`` (no host, no app to ask) registers nothing.
-        register_propose_skill_tool(
-            registry, skill_proposals, skills_root=root, library=library
+        # CHAT-279 (Hermes model): the agent writes and fixes its own
+        # skills with ``skill_manage``, scanned and scrubbed. The old
+        # ``propose_skill`` card (docs/WIRE_CONTRACT.md, "Skill proposals")
+        # is only offered with ``AGENTS_SKILL_PROPOSALS=1``.
+        register_skill_manage_tool(
+            registry,
+            root,
+            library=library,
+            vault=registry.result_filter if secrets is not None else None,
         )
+        if skill_proposals_enabled():
+            register_propose_skill_tool(
+                registry, skill_proposals, skills_root=root, library=library
+            )
 
     # The agent's permissions (docs/WIRE_CONTRACT.md, "Agent permissions"):
     # with the network switched off, the host fetches nothing for the agent
@@ -1264,7 +1282,7 @@ def build_runtime(
     if memory is not None:
         # CHAT-179: the `memory` tool checks quotes and approvals against
         # what the user typed in the running session.
-        memory.personal.owner_words = lambda: owner_words_from_loop(loop)
+        memory.files.owner_words = lambda: owner_words_from_loop(loop).texts
     # Two handles the caller needs and the loop itself does not: the MCP manager,
     # whose transport threads and subprocesses must be closed when the run ends,
     # and the tool-search decision, which is what the executor logs.
@@ -1351,36 +1369,32 @@ def _is_resend(rows: Sequence[Any], user_message: str | None) -> bool:
 
 
 def _observe_memory_turn(memory: MemoryStore, loop: AgentLoop, record) -> None:
-    """The turn hook: the backend's own extraction, then the quoted user
-    notes (CHAT-179) from the prompt, if the user typed it. A turn with
-    nothing new skips them (:func:`turn_memory_plan`)."""
+    """The turn hook: the semantic backend's own extraction (Hindsight retain
+    / Mem0 add), like a Hermes external memory provider's ``sync_turn``. A
+    turn with nothing new skips it (:func:`turn_memory_plan`).
+
+    CHAT-279: the second call, the quoted user-note extraction of CHAT-179,
+    is gone. MEMORY.md and USER.md learn the Hermes way: the agent's own
+    ``memory`` calls and the background review every few turns
+    (:mod:`.background_review`). ``TurnMemoryPlan.notes`` is no longer read."""
     plan = turn_memory_plan(record.user_message, record.tool_names)
-    rows: list[Any] = []
-    if plan.retain or plan.notes:
-        # The rows are read once, here on the caller's thread (one SQLite
-        # connection per thread), for the resend check and the note extraction.
-        try:
-            rows = list(loop.store.get_conversation(record.session_id))
-        except Exception:  # noqa: BLE001 — no rows: no resend proof, notes skip themselves
-            rows = []
-        if _is_resend(rows, record.user_message):
-            plan = turn_memory_plan(record.user_message, record.tool_names, resend=True)
-    if plan.retain:
-        memory.observe_turn(
-            record.user_message,
-            record.final_answer,
-            tool_names=record.tool_names,
-            session_key=record.session_key,
-        )
-    if not plan.notes:
+    if not plan.retain:
         logger.debug("turn memory skipped: %s", plan.reason)
         return
-    observe_user_turn(
-        memory.personal,
-        memory.personal.model,
-        lambda: rows,
+    try:
+        rows = list(loop.store.get_conversation(record.session_id))
+    except Exception:  # noqa: BLE001 — no rows: no resend proof
+        rows = []
+    if _is_resend(rows, record.user_message):
+        plan = turn_memory_plan(record.user_message, record.tool_names, resend=True)
+        if not plan.retain:
+            logger.debug("turn memory skipped: %s", plan.reason)
+            return
+    memory.observe_turn(
         record.user_message,
-        session=record.session_key,
+        record.final_answer,
+        tool_names=record.tool_names,
+        session_key=record.session_key,
     )
 
 

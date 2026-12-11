@@ -2788,6 +2788,12 @@ IMPLEMENTED 2026-10-05 (`lib/widgets/agents_skill_proposal_card.dart`,
 `lib/services/skills/skill_proposals_source.dart`). Additive: an older app ignores the new frame type, and
 an older host answers the decision with `unknown payload type`.
 
+**CHAT-279 (2026-12-11): off by default.** The agent now writes its own
+skills with `skill_manage`, and the background review writes at once (Hermes
+model, `docs/agents/PERSONAL_MEMORY.md`). The `propose_skill` tool and the
+review's `skill_proposal` cards come back only with
+`AGENTS_SKILL_PROPOSALS=1` on the host. The frames below are unchanged.
+
 ### The idea
 
 After a long task of many steps that worked and that will likely come back, or
@@ -6208,6 +6214,6 @@ Code: `chuk_agents_host/memory_transfer.py`, the dispatch in
 `LocalHost._on_agent_frame` and `Executor._handle_memory_transfer`. App:
 `lib/services/assistant_transfer/sidekick_memory_transfer.dart`. Tests:
 `agents/host/tests/test_memory_transfer.py`,
-`agents/runtime/tests/test_personal_memory_import.py`,
+`agents/runtime/tests/test_hermes_memory.py`,
 `test/services/assistant_transfer/export_reader_test.dart`. Research and
 formats: `docs/agents/IMPORT_FROM_OTHER_ASSISTANTS.md`.

@@ -17,16 +17,20 @@ terminal ``memory_transfer``::
 
     {"type": "memory_export", "agent_id": "<id>", "transfer_id": "<hex>"}
 
-- ``profile`` and ``instructions`` are added to USER.md's profile and
-  standing orders (``PersonalMemory.import_reviewed``). Over a budget or on
-  an injection-scan hit nothing is saved and ``error`` says why.
-- ``notes`` become notes with source ``import`` (at most 150 per frame).
+- ``profile`` and ``instructions`` become USER.md entries (CHAT-279:
+  ``memory_migrate.import_reviewed``; an instruction gets the prefix
+  ``Standing order:``). Over the budget or on a scan hit nothing is saved
+  and ``error`` says why.
+- ``notes`` go into USER.md while they fit; the rest into
+  ``memory/imported_notes.md``, with a pointer in MEMORY.md (at most 150
+  per frame).
 - ``archive`` is the opt-in archive of the old chats: one Markdown file per
   chat under ``<workspace>/imported/<source>/``. The agent finds them with
   its file tools. A big archive comes in several frames (each under the
   relay's 1 MiB limit).
-- ``memory_export`` answers with the persona (``soul.md``), the three USER.md
-  sections and the active notes.
+- ``memory_export`` answers with the persona (``soul.md``), the USER.md
+  entries split into profile, instructions and writing style, and the
+  MEMORY.md entries as notes.
 
 Nothing here logs content: only counts and error kinds.
 """
@@ -130,7 +134,7 @@ class MemoryTransfer:
     # -- import --------------------------------------------------------------
 
     def _import(self, root: Path, payload: dict) -> dict[str, Any]:
-        from chuk_agents_runtime.personal_memory import PersonalMemory
+        from chuk_agents_runtime.memory_migrate import import_reviewed
         from chuk_agents_runtime.runtime import MEMORY_DIRNAME
 
         source = _source(payload)
@@ -142,8 +146,8 @@ class MemoryTransfer:
         profile = profile[:MAX_TEXT_CHARS] if isinstance(profile, str) else ""
         instructions = instructions[:MAX_TEXT_CHARS] if isinstance(instructions, str) else ""
         if profile.strip() or instructions.strip() or notes:
-            memory = PersonalMemory(root / MEMORY_DIRNAME)
-            saved = memory.import_reviewed(
+            saved = import_reviewed(
+                root / MEMORY_DIRNAME,
                 notes=notes,
                 profile=profile,
                 standing_orders=instructions,
@@ -188,31 +192,16 @@ class MemoryTransfer:
     # -- export --------------------------------------------------------------
 
     def _export(self, root: Path) -> dict[str, Any]:
-        from chuk_agents_runtime.personal_memory import PersonalMemory
+        from chuk_agents_runtime.memory_migrate import export_memory
         from chuk_agents_runtime.runtime import MEMORY_DIRNAME
 
-        memory_dir = root / MEMORY_DIRNAME
-        memory = PersonalMemory(memory_dir)
-        sections = memory.sections()
-        try:
-            persona = (memory_dir / "soul.md").read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            persona = ""
-        notes = [
-            {
-                "text": n.get("text", ""),
-                **({"date": n["date"]} if isinstance(n.get("date"), str) else {}),
-                **({"source": n["source"]} if isinstance(n.get("source"), str) else {}),
-            }
-            for n in memory.notes(limit=500)
-            if isinstance(n.get("text"), str) and n.get("text")
-        ]
+        data = export_memory(root / MEMORY_DIRNAME)
         return {
             "ok": True,
-            "persona": persona[:20_000],
-            "profile": sections.get("profile", ""),
-            "instructions": sections.get("standing_orders", ""),
-            "writing_style": sections.get("writing_style", ""),
-            "notes": notes,
+            "persona": data["persona"][:20_000],
+            "profile": data["profile"],
+            "instructions": data["instructions"],
+            "writing_style": data["writing_style"],
+            "notes": data["notes"],
             "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }

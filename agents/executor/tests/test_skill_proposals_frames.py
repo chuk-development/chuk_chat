@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 import sqlite3
 
+import pytest
+
 from chuk_agents_runtime import MockModelClient, tool_call_response
 from chuk_agents_runtime.skill_proposals import SkillProposalStore
 from chuk_agents_sandbox import LocalEnvironment
@@ -25,6 +27,13 @@ from chuk_agents_executor.protocol import (
 )
 
 from wiring import paired_channel
+
+@pytest.fixture(autouse=True)
+def _cards(monkeypatch):
+    """CHAT-279: the agent writes skills with ``skill_manage``; the card
+    tool ``propose_skill`` is only offered with ``AGENTS_SKILL_PROPOSALS=1``."""
+    monkeypatch.setenv("AGENTS_SKILL_PROPOSALS", "1")
+
 
 DESCRIPTION = "Export the monthly invoices as CSV. Load it when the user asks for the invoice export."
 BODY = "# Export the monthly invoices\n\n1. Download the CSV.\n2. Check the row count."

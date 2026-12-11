@@ -111,11 +111,12 @@ def test_skill_selffix_after_a_failed_skill_run(tmp_path):
         before = len(_Shared.script)
         assert executor._run_skill_selffix(run, "q1", KEY, str(ws / "skills"), "finished") is False
         assert len(_Shared.script) == before and _proposals(tmp_path) == 0
-        # The same run ending at its step limit proposes a pinned patch.
+        # The same run ending at its step limit fixes the skill at once
+        # (CHAT-279, Hermes model: no card, pinned to the text it read).
         assert executor._run_skill_selffix(
             run, "q1", KEY, str(ws / "skills"), "max_iterations"
         ) is True
-        assert _proposals(tmp_path) == 1
-        assert "2. check" not in (ws / "skills" / "deploy" / "SKILL.md").read_text()
+        assert _proposals(tmp_path) == 0
+        assert "2. check" in (ws / "skills" / "deploy" / "SKILL.md").read_text()
     finally:
         executor.stop()

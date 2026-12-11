@@ -1,6 +1,9 @@
-"""The background review and the skill curator after a finished task
-(Hermes H1, H5). Both are opt-in; the review's card goes through the normal
-``skill_proposal`` path and is persisted for the replay, never applied."""
+"""The background review after a finished task (CHAT-279, Hermes model).
+
+On by default, due by the nudge counters (10 user turns for memory, 10 model
+rounds for skills; the tests set both to 1). It writes MEMORY.md / USER.md
+entries and the skill at once. ``AGENTS_SKILL_PROPOSALS=1`` keeps the old
+``skill_proposal`` card; ``AGENTS_BACKGROUND_REVIEW=0`` turns it off."""
 
 from __future__ import annotations
 
@@ -18,7 +21,7 @@ from wiring import paired_channel
 
 REVIEW = json.dumps(
     {
-        "memory": ["The user wants CSV."],
+        "memory": [{"target": "memory", "content": "Invoices are exported as CSV."}],
         "skill": {
             "action": "create",
             "name": "invoice-export",
@@ -56,11 +59,14 @@ def _persisted(db: str) -> list[dict]:
     return [f for f in (json.loads(r[0]) for r in rows) if f.get("type") == "skill_proposal"]
 
 
-def _run(tmp_path, monkeypatch, *, enabled: bool):
-    if enabled:
-        monkeypatch.setenv("AGENTS_BACKGROUND_REVIEW", "1")
+def _run(tmp_path, monkeypatch, *, enabled: bool, cards: bool = True):
+    monkeypatch.setenv("AGENTS_BACKGROUND_REVIEW", "1" if enabled else "0")
+    monkeypatch.setenv("AGENTS_MEMORY_NUDGE_TURNS", "1")
+    monkeypatch.setenv("AGENTS_SKILL_NUDGE_ITERATIONS", "1")
+    if cards:
+        monkeypatch.setenv("AGENTS_SKILL_PROPOSALS", "1")
     else:
-        monkeypatch.delenv("AGENTS_BACKGROUND_REVIEW", raising=False)
+        monkeypatch.delenv("AGENTS_SKILL_PROPOSALS", raising=False)
     workspace = tmp_path / "ws"
     workspace.mkdir()
     channel = paired_channel()
@@ -88,7 +94,8 @@ def _run(tmp_path, monkeypatch, *, enabled: bool):
         found: list[dict] = []
         while time.time() < deadline:
             found = _persisted(db)
-            if found or not enabled:
+            written = (workspace / "skills" / "invoice-export").exists()
+            if found or written or not enabled:
                 break
             time.sleep(0.05)
         if not enabled:
@@ -99,7 +106,7 @@ def _run(tmp_path, monkeypatch, *, enabled: bool):
     return events, found, workspace, db, calls
 
 
-def test_review_offers_a_card_after_done_and_writes_nothing(tmp_path, monkeypatch):
+def test_review_with_cards_offers_a_card_after_done_and_writes_no_skill(tmp_path, monkeypatch):
     events, found, workspace, db, _ = _run(tmp_path, monkeypatch, enabled=True)
     assert events[-1]["type"] == "done"
     # Not on the live stream: it came after the terminal.
@@ -113,7 +120,21 @@ def test_review_offers_a_card_after_done_and_writes_nothing(tmp_path, monkeypatc
     assert row["status"] == "pending"
 
 
-def test_review_is_off_by_default(tmp_path, monkeypatch):
-    _, found, _, _, calls = _run(tmp_path, monkeypatch, enabled=False)
+def test_review_writes_skill_and_memory_at_once(tmp_path, monkeypatch):
+    events, found, workspace, _, _ = _run(tmp_path, monkeypatch, enabled=True, cards=False)
+    assert events[-1]["type"] == "done"
+    assert found == []  # no card: the Hermes way writes directly
+    deadline = time.time() + 5
+    memory_md = workspace / "memory" / "MEMORY.md"
+    while time.time() < deadline and not memory_md.exists():
+        time.sleep(0.05)
+    skill = (workspace / "skills" / "invoice-export" / "SKILL.md").read_text(encoding="utf-8")
+    assert "name: invoice-export" in skill and 'origin: "agent"' in skill
+    assert "Invoices are exported as CSV." in memory_md.read_text(encoding="utf-8")
+
+
+def test_review_can_be_switched_off(tmp_path, monkeypatch):
+    _, found, workspace, _, calls = _run(tmp_path, monkeypatch, enabled=False)
     assert found == []
     assert len(calls) == 2  # no third client was built
+    assert not (workspace / "skills" / "invoice-export").exists()

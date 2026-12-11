@@ -108,7 +108,14 @@ def seed_persona(workspace: str | Path, persona: str, *, template_id: str) -> bo
             return False
         default = _packaged_default()
         if current.strip() and (default is None or current.strip() != default.strip()):
-            return False
+            # CHAT-279: the layout-1 default (before the new soul.md) is a
+            # default too, not the user's text.
+            try:
+                from chuk_agents_runtime.memory_migrate import is_legacy_default
+            except Exception:  # noqa: BLE001 — an older runtime: only the current default counts
+                return False
+            if not is_legacy_default("soul", current):
+                return False
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(soul_text(persona, template_id=template_id), encoding="utf-8")
     return True

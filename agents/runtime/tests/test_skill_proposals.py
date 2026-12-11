@@ -169,7 +169,9 @@ def test_a_failing_sink_is_reported_to_the_model(tmp_path):
     assert result == {"ok": False, "error": "refused"}
 
 
-def test_build_runtime_offers_the_tool_deferred_only_with_a_sink(tmp_path):
+def test_build_runtime_offers_the_tool_deferred_only_with_a_sink(tmp_path, monkeypatch):
+    # CHAT-279: the card tool is opt-in; the default is `skill_manage`.
+    monkeypatch.setenv("AGENTS_SKILL_PROPOSALS", "1")
     kwargs = dict(
         db_path=str(tmp_path / "s.db"), workspace=str(tmp_path),
         version_workspace=False, enable_memory=False, enable_mcp=False,
@@ -182,6 +184,12 @@ def test_build_runtime_offers_the_tool_deferred_only_with_a_sink(tmp_path):
     assert with_sink.registry.is_deferred(PROPOSE_SKILL_TOOL)
     without = build_runtime(MockModelClient(["ok"]), **kwargs)
     assert not without.registry.has(PROPOSE_SKILL_TOOL)
+    monkeypatch.delenv("AGENTS_SKILL_PROPOSALS")
+    default = build_runtime(
+        MockModelClient(["ok"]), skill_proposals=RecordingProposalSink(), **kwargs
+    )
+    assert not default.registry.has(PROPOSE_SKILL_TOOL)
+    assert default.registry.has("skill_manage")
 
 
 def test_the_prompt_tells_the_model_when_to_offer_a_skill(tmp_path):
@@ -192,7 +200,8 @@ def test_the_prompt_tells_the_model_when_to_offer_a_skill(tmp_path):
     )
     loop.run("s", "hi")
     system = model.calls[0][0]["content"]
-    assert "`propose_skill`" in system and "remember how to do this" in system
+    # CHAT-279: the agent saves and fixes skills itself (Hermes model).
+    assert "`skill_manage`" in system and "non-trivial workflow" in system
 
 
 # -- the store and the decision -----------------------------------------------
@@ -400,7 +409,8 @@ class _StoreSink:
         return {"ok": True, "proposal_id": pid}
 
 
-def test_proposed_then_accepted_skill_is_in_the_next_tasks_catalogue(tmp_path):
+def test_proposed_then_accepted_skill_is_in_the_next_tasks_catalogue(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTS_SKILL_PROPOSALS", "1")  # CHAT-279: opt-in
     workspace = tmp_path / "ws"
     db = str(tmp_path / "s.db")
     store = SkillProposalStore(db)

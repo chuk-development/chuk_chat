@@ -81,7 +81,9 @@ def hook(monkeypatch):
         rows_provider()
         calls["notes"] += 1
 
-    monkeypatch.setattr(rt, "observe_user_turn", fake_notes)
+    # CHAT-279 removed the quoted-note call; the fake stays to prove it is
+    # never made again.
+    monkeypatch.setattr(rt, "observe_user_turn", fake_notes, raising=False)
 
     def run(prompt, tools=(), rows=()):
         store = FakeStore(list(rows))
@@ -107,7 +109,8 @@ def test_hook_skips_both_calls_and_the_row_read_for_ok(hook):
 
 def test_hook_runs_both_calls_for_a_new_prompt_and_reads_rows_once(hook):
     calls, reads = hook("I moved to Kiel last week", rows=[_row("I moved to Kiel last week")])
-    assert calls == {"retain": 1, "notes": 1} and reads == 1
+    # CHAT-279: only the backend retain; USER.md learns through the review.
+    assert calls == {"retain": 1, "notes": 0} and reads == 1
 
 
 def test_hook_skips_a_resend(hook):

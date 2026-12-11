@@ -21,8 +21,11 @@ import json
 import sqlite3
 from pathlib import Path
 
-from chuk_agents_runtime.personal_memory import EXTRACT_MIN_CHARS
 from chuk_agents_runtime.runtime import _is_resend, turn_memory_plan
+
+#: The CHAT-179 note-extraction gate. CHAT-279 removed that extraction; the
+#: bench keeps the number to compare old runs.
+EXTRACT_MIN_CHARS = 12
 
 
 def turns_from_db(path: str) -> list[tuple[int, int, tuple[str, ...], bool]]:

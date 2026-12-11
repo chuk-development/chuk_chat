@@ -79,7 +79,7 @@ CORE_TOOLS = frozenset(
         "list_dir",
         "read_document",
         "memory_search",
-        "memory_add",
+        "memory",  # CHAT-279: the curated MEMORY.md / USER.md tool (Hermes: core)
         "skill",
         "web_search",
         "web_fetch",

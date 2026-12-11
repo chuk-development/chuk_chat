@@ -1,112 +1,111 @@
-# Personal memory (CHAT-179)
+# Memory and learning of a Sidekick (CHAT-279)
 
-Code: `agents/runtime/src/chuk_agents_runtime/personal_memory.py`.
-Tests: `agents/runtime/tests/test_personal_memory.py`.
-Ideas 1, 4, 12 and 13 of `COMPETITOR_IDEAS_2026-11-24.md`.
+Since 2026-12-11 the Sidekicks keep memory and learn like Hermes Agent
+(Nous Research, MIT). The study with citations and the gap table is
+`docs/agents/HERMES_MEMORY_REFERENCE.md`. The licence notice is
+`agents/THIRD_PARTY_NOTICES.md`. This file replaces the CHAT-179 design
+(USER.md sections, quoted notes, candidates).
 
-Personal memory is independent of the semantic backend. It works the same
-with Mem0 and with Hindsight. All files are in the agent's memory folder
-(`<workspace>/memory/`), next to `soul.md` and `agents.md`.
+## Files (`<workspace>/memory/`)
 
-## USER.md
+| File | What | Budget | Who writes |
+|---|---|---|---|
+| `soul.md` | Who the Sidekick is | prompt cut at 2,500 chars | user, template |
+| `agents.md` | House rules, other Sidekicks | prompt cut at 2,500 chars | user |
+| `MEMORY.md` | The agent's notes: environment, conventions, lessons | 2,200 chars | `memory` tool, review |
+| `USER.md` | Who the user is, standing orders, style | 1,375 chars | `memory` tool, review, import |
 
-The user's profile. It has three sections. Each section has a hard limit:
+`MEMORY.md` and `USER.md` are lists of entries. A line with only `§`
+separates two entries. The budget counts the characters of the joined text.
 
-| Section | Key | Limit |
-|---|---|---|
-| Profile | `profile` | 1,500 characters |
-| Standing orders | `standing_orders` | 800 characters |
-| Writing style | `writing_style` | 600 characters |
+Other files: `.layout` (the layout version, `2`), `.backup/` (copies made by
+the migration), `legacy/user_notes.md` (the old notes), `imported_notes.md`
+(imported notes that did not fit USER.md).
 
-- A write replaces the section in place. A write over the limit fails. The
-  agent must merge or shorten the text. Nothing is dropped silently.
-- Each write goes through the injection scan of `memory.py`. A line that
-  fails the scan blocks the write.
-- A standing order needs `quote`: the user's exact words in this
-  conversation. Text from tools, web pages or mail does not count.
-- The prompt gets the file once per session, inside the memory snapshot
-  (`MemoryStore.snapshot`), with the fill level per section. Writes apply
-  from the next session. Thus the cached prompt prefix stays the same in a
-  session. When USER.md, the notes and the candidates are all empty, the block
-  is empty (zero tokens).
-- Standing orders are in every prompt. The agent follows them, unless a
-  safety rule or the request of the current task says otherwise.
+## The prompt
 
-## Notes about the user (`user_notes.json`)
-
-Each note has an id (`n` + hex), the fact, a short verbatim quote, the date,
-the session, the source (`user`, `turn`, `review`) and a status (`active`,
-`pending`).
-
-- **Only the user's own words.** A note is kept only when its quote is in a
-  message that the user typed. A typed message is a `user` row without
-  `source` (a schedule, a mail, a goal round or a skill has a `source`).
-- **Automatic extraction.** After each turn, `observe_user_turn` sends ONLY
-  the user's prompt to the cheap model. The model never sees the answer or a
-  tool result. The server keeps a fact only when its quote is in the prompt.
-  The extraction runs on a background thread. It does not run for scheduled
-  runs (`light_context`), for prompts with a `source`, or for prompts shorter
-  than 12 characters. `AGENTS_USER_NOTES=0` turns it off.
-- The newest notes (up to 1,200 characters) are in the prompt with their ids.
-- Limits: 200 active notes. The oldest automatic notes go first.
-
-The backend's own turn extraction also changed. Mem0 gets extraction rules
-(`TURN_EXTRACTION_RULES`): facts about the user only from the user's
-message. Each Mem0 turn memory has `quote`, `date` and `session` in its
-metadata. The Hindsight turn document has the same rule in its `context`.
-
-## Memory candidates
-
-The post-task review (`background_review.py`) can find memory facts. The
-review sees tool output, so these facts are not kept directly. The executor
-stores them as `pending` (`PersonalMemory.add_candidates`).
-
-- The prompt shows up to 3 candidates. The agent asks once: "I noticed X.
-  Keep it?"
-- `approve` works only in a turn that the user typed. The user's answer is
-  stored as the quote.
-- `reject` deletes the candidate. A candidate expires after 14 days. At most
-  20 wait at a time.
-
-## Writing style
-
-`PersonalMemory.learn_style(texts)` sends 2 to 20 mails that the user sent to
-the cheap model. The model writes a style note (language, tone, greeting,
-sign-off, sentence length, habits). The server removes addresses, links and
-digits. The note goes into the `writing_style` section. The prompt tells the
-agent to use it when it writes in the user's name.
-
-Where it plugs in: there is no fixed source of the user's sent mail on the
-host. Agent mail (`agent_mail.py`) holds the agent's own mail, not the
-user's. The user's mail comes through an MCP connector (for example
-Fastmail). Thus the hook is the `memory` action `learn_style`: a run reads
-the user's sent folder with the connector and passes the bodies. A weekly
-automation can do this, for example: "Read my last 20 sent mails and call
-`memory` with action `learn_style` and their texts."
+`MemoryStore.snapshot()` is read once per session: soul.md, agents.md, then
+the MEMORY block and the USER block with their fill level, for example
+`MEMORY (your personal notes) [42% — 924/2,200 chars]`. A write during the
+session goes to disk at once but shows from the next session on. Thus the
+cached prompt prefix stays the same.
 
 ## The `memory` tool
 
-The existing `memory` tool has new actions:
+`memory(target="memory"|"user", operations=[{action, content?, old_text?}])`.
 
-| Action | Arguments | Does |
-|---|---|---|
-| `profile` | | Shows USER.md with fill levels |
-| `profile_set` | `section`, `text`, (`quote`) | Replaces one section |
-| `remember` | `text`, `quote` | Keeps a fact about the user |
-| `notes` | `status`, `limit` | Lists notes (`active` or `pending`) |
-| `edit` | `id`, `text` | Changes a note |
-| `forget` | `id` | Deletes a note |
-| `approve` / `reject` | `id` | Answers a candidate |
-| `learn_style` | `texts` | Learns the writing style |
+- `add` adds an entry. An exact repeat is a no-op.
+- `patch` replaces the `old_text` span in the one entry that holds it.
+- `remove` deletes the entry that holds `old_text`.
+- All operations of a call apply together. The budget is checked on the
+  result, so one call can remove old entries and add a new one.
+- `old_text` matches a whole entry first, then a substring, then with plain
+  quotes, dashes and spaces. Two different entries = error with the matches.
+- After 3 failed calls in one turn the tool tells the model to stop.
+- Every entry passes the injection scan, the secret patterns and an
+  invisible-character check. A USER.md entry may only name a mail address, a
+  link, a domain or a long number that the user typed in this conversation
+  (CHAT-180).
+- The old shape (`action=add` with `text`, `search`, `list`, no `target`)
+  still reaches the semantic store.
 
-`add`, `search` and `list` are unchanged (semantic work notes).
+`memory_search` and `memory_add` (deferred) work on the semantic store
+(Mem0 or Hindsight). It still recalls at the start of a task and retains each
+turn.
+
+## Learning
+
+- **The agent itself.** The base prompt tells it to save to memory at once
+  when it learns a lasting fact, and to create or patch a skill with
+  `skill_manage`.
+- **The background review** (`background_review.py`, executor
+  `_run_background_review`). Two counters per session in
+  `<workspace>/.agents/learning.json`:
+  - memory: after 10 user turns without the agent's own `memory` call;
+  - skills: after 10 model rounds without a `skill_manage` call.
+  When one is due, a cheap model reads the last turns and answers with JSON.
+  Memory entries are written as `add` only. A skill is written at once by
+  `DirectSkillSink`, pinned to the text the review read.
+- **Self-fix** (CHAT-183): after a failed run with a skill, or a correction,
+  the fix is written at once too.
+
+Switches: `AGENTS_BACKGROUND_REVIEW=0` (off), `AGENTS_MEMORY_NUDGE_TURNS`,
+`AGENTS_SKILL_NUDGE_ITERATIONS` (0 = never), `AGENTS_SKILL_PROPOSALS=1` (skill
+changes as cards for the user again, and the `propose_skill` tool).
+
+## `skill_manage`
+
+Actions: `create`, `patch`, `edit` (needs a load of the skill first),
+`write_file` / `remove_file` (under `references/`, `templates/`, `scripts/`,
+`assets/`), `delete` (moves to `skills/.archive/`). Built-in seed skills are
+never changed. Text is scrubbed (secret values, credentials, mail addresses,
+phone numbers) and scanned.
+
+## Migration from the CHAT-179 layout
+
+`memory_migrate.migrate_memory_folder` runs when a `MemoryStore` is built.
+
+1. All old files are copied to `memory/.backup/layout1-<time>/`.
+2. `soul.md` / `agents.md` are replaced only when they are the old shipped
+   text.
+3. The USER.md sections become entries (`Standing order: ...`,
+   `Writing style: ...`). They stay whole, also over the budget: the agent
+   can only shrink an over-full file.
+4. Active notes fill USER.md up to its budget, newest and hand-kept first.
+   All notes and old candidates go to `legacy/user_notes.md`, with a pointer
+   entry in MEMORY.md. `user_notes.json` is removed (the backup keeps it).
+5. `.layout` is set to `2`; the next run does nothing.
+
+## App import and export (CHAT-267)
+
+The frames are unchanged. Import: profile lines and instructions become
+USER.md entries (over the budget = nothing saved, error to the user). Notes
+go into USER.md while they fit, the rest to `imported_notes.md`. Export:
+`profile`, `instructions` and `writing_style` from the USER.md entries,
+`notes` = the MEMORY.md entries.
 
 ## Open points
 
-- The app does not read memory today, so there is no host API. A host API can
-  use `PersonalMemory(<workspace>/memory)` directly.
-- The memory folder is in the workspace. The agent's shell can write to it.
-  The prompt block is neutralized like `soul.md`, but a direct file write
-  skips the quote check.
-- In a group room, a message from another agent can be a `user` row without
-  `source`. Then it counts as the user's words.
+- The app is not told when the review saved something. Hermes prints a short
+  line; a frame for the app would need a wire change.
+- The review is one JSON call, not a forked agent with tools.

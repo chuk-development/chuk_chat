@@ -65,7 +65,10 @@ DEFAULT_PERSONA = "You are an Agents agent running on the user's own machine."
 #: 4,050 -> 4,250 (CHAT-178, ~170): the untrusted-data rule (CHAT-180), the
 #: `USER.md` rule (CHAT-179) and the `run_tool_script` hint (CHAT-186). The
 #: prefix is cached; codemode saves whole rounds.
-SYSTEM_PROMPT_BUDGET = 4_250
+#: 4,250 -> 4,400 (CHAT-279, ~130): the Hermes memory model. New soul.md and
+#: agents.md seeds, the `memory` / `skill_manage` rules. The per-turn note
+#: extraction call is gone, which costs more than this.
+SYSTEM_PROMPT_BUDGET = 4_400
 DECLARED_TOOLS_BUDGET = 3_000
 DECLARED_TOOLS_MAX = 20
 
@@ -209,7 +212,8 @@ def test_only_core_tools_are_declared_for_a_default_coworker(coworker):
     # The MCP server and the rarely used built-ins are all behind search_tools.
     assert all(f"mcp__playwright__browser_action_{i}" in deferred for i in range(24))
     for name in (
-        "shell_start", "job_output", "workspace_undo", "chat_document", "run_ffmpeg", "memory",
+        "shell_start", "job_output", "workspace_undo", "chat_document", "run_ffmpeg",
+        "memory_add",  # CHAT-279: `memory` (MEMORY.md / USER.md) is core now, as in Hermes
     ):
         assert name in deferred, name
     for name in sorted(ALWAYS_DEFERRED):
@@ -235,7 +239,9 @@ def test_baseline_request_for_hi_stays_under_budget(coworker):
     total = estimate_tokens(_system_prompt(coworker)) + sum(_declared(coworker).values())
     assert total <= SYSTEM_PROMPT_BUDGET + DECLARED_TOOLS_BUDGET
     # The measured value was ~5.2k; the old baseline was ~12.7k.
-    assert total < 6_750
+    # CHAT-279: +~350 for the core `memory` tool (Hermes: MEMORY.md / USER.md
+    # writes are always at hand) and the new seeds.
+    assert total < 7_150
 
 
 def test_the_prompt_head_is_stable_across_seeds(coworker):
