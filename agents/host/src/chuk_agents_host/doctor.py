@@ -94,12 +94,13 @@ def check_docker(binary: str = "docker") -> Check:
 def check_local_isolation() -> Check:
     """Can local commands run inside bubblewrap (research item 37)? Only a
     failure when ``AGENTS_LOCAL_ISOLATION=bwrap`` asks for it and the probe
-    fails: then commands run with no fence at all."""
+    fails: then every local command is refused (CHAT-290)."""
     from chuk_agents_sandbox.bwrap import (
         ISOLATION_BWRAP,
         ISOLATION_ENV_VAR,
         ISOLATION_NONE,
         bwrap_usable,
+        probe_error,
         resolve_isolation,
     )
 
@@ -118,9 +119,11 @@ def check_local_isolation() -> Check:
         return Check(
             "local isolation",
             False,
-            "bwrap was asked for but is missing or cannot create namespaces",
-            "install bubblewrap, or allow unprivileged user namespaces "
-            "(kernel.apparmor_restrict_unprivileged_userns=0)",
+            "bwrap was asked for but is missing or cannot create namespaces; "
+            "commands are refused" + (f" (bwrap: {probe_error()})" if probe_error() else ""),
+            "install bubblewrap, or allow it user namespaces (AppArmor profile "
+            "for /usr/bin/bwrap). Note: doctor runs outside the service; a unit "
+            "with ProtectKernelTunables= breaks bwrap only inside the service",
         )
     return Check("local isolation", True, "auto: bwrap not usable here, commands run unfenced")
 

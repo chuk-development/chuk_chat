@@ -196,8 +196,15 @@ Now (`agents/sandbox/src/chuk_agents_sandbox/bwrap.py`, `bwrap_keeper.py`,
 5. The first command of each agent creates `~/.agent/venv` (one time, about
    a second). Running background jobs of the old host end at the restart.
 
-No change in `chuk-box-setup` is needed: the AppArmor profile `chuk-bwrap`
-already allows bwrap's user namespace.
+The AppArmor profile `chuk-bwrap` already allows bwrap's user namespace.
+But the host unit must not set `ProtectKernelTunables=` (nor `ProtectProc=`,
+`ProcSubset=`): it puts mounts over parts of `/proc`, and then the kernel
+refuses bwrap a fresh `/proc` inside the service only ("Can't mount proc on
+/newroot/proc: Operation not permitted"; a shell run works). The box had it
+until CHAT-290, so the old code ran every command with NO fence there.
+Removed from `scripts/chuk-agents-host.service` and api_server
+`box_files/chuk-agents-host.service`; tests guard both. The refusal and
+`agents-host doctor` now quote bwrap's own message.
 
 **Owner PC** (docker, `--sandbox docker`): unaffected. The host runs no
 local command there; only `hide_path` and `home_dir` are new arguments, and

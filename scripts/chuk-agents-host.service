@@ -29,8 +29,11 @@ Environment=LANG=C.UTF-8
 Environment=AGENTS_SANDBOX_KIND=local
 Environment=AGENTS_LOCAL_ISOLATION=@ISOLATION@
 EnvironmentFile=-@HOME@/.config/chuk-agents/host.env
+# No ProtectKernelTunables (CHAT-290): it puts read-only mounts over parts
+# of /proc, and then the kernel refuses bwrap a fresh /proc in its user
+# namespace ("Can't mount proc on /newroot/proc"). The agent's command fence
+# needs that mount; without it every command is refused.
 ProtectKernelModules=yes
-ProtectKernelTunables=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ExecStart=@HOME@/.local/bin/agents-host run --no-qr --sandbox local

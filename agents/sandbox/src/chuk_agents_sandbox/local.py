@@ -315,7 +315,9 @@ class LocalEnvironment(BaseEnvironment):
         policy: SandboxPolicy | None = None,
     ) -> ProcessResult:
         if self._fence_missing:
-            return ProcessResult("", FENCE_MISSING, 126)
+            reason = _bwrap.probe_error()
+            detail = f"\nbwrap said: {reason}" if reason else ""
+            return ProcessResult("", FENCE_MISSING + detail, 126)
         # The environment's own policy runs in the long-lived bwrap; an
         # escalated call (``policy`` given) gets a one-shot bwrap with the
         # widened limits, which end with it.

@@ -304,3 +304,56 @@ def test_parallel_commands_share_one_namespace(host):
         assert len(results) == 3 and len(set(results)) == 1
     finally:
         env.cleanup()
+
+
+# -- the probe says why (CHAT-290 follow-up) -------------------------------- #
+
+PROC_ERR = b"bwrap: Can't mount proc on /newroot/proc: Operation not permitted\n"
+
+
+def test_refused_command_carries_bwraps_own_message(monkeypatch, tmp_path):
+    """On the cloud box the probe failed only inside the service (systemd's
+    ProtectKernelTunables). The refusal must name the real reason."""
+    import subprocess
+
+    bw.reset_probe()
+    monkeypatch.setattr(bw, "_warned", False)
+    monkeypatch.setattr(bw, "bwrap_binary", lambda: "/usr/bin/bwrap")
+    monkeypatch.setattr(
+        bw.subprocess, "run",
+        lambda argv, **kw: subprocess.CompletedProcess(argv, 1, b"", PROC_ERR),
+    )
+    try:
+        assert bw.bwrap_usable() is False
+        assert "Can't mount proc on /newroot/proc" in bw.probe_error()
+        assert "ProtectKernelTunables" in bw.probe_error()
+        env = LocalEnvironment(workdir=str(tmp_path / "ws"), isolation="bwrap")
+        try:
+            result = env.run("echo ok")
+            assert result.exit_code == 126
+            assert "bwrap said: bwrap: Can't mount proc" in result.stderr
+        finally:
+            env.cleanup()
+    finally:
+        bw.reset_probe()
+
+
+def test_probe_error_names_a_missing_binary_and_a_timeout(monkeypatch):
+    import subprocess
+
+    bw.reset_probe()
+    monkeypatch.setattr(bw, "bwrap_binary", lambda: None)
+    try:
+        assert bw.bwrap_usable() is False
+        assert "not installed" in bw.probe_error()
+        bw.reset_probe()
+        monkeypatch.setattr(bw, "bwrap_binary", lambda: "/usr/bin/bwrap")
+
+        def slow(argv, **kw):
+            raise subprocess.TimeoutExpired(argv, kw["timeout"])
+
+        monkeypatch.setattr(bw.subprocess, "run", slow)
+        assert bw.bwrap_usable() is False
+        assert "did not finish" in bw.probe_error()
+    finally:
+        bw.reset_probe()

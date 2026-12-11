@@ -213,6 +213,17 @@ true
 
 _probe_lock = threading.Lock()
 _probe_result: bool | None = None
+#: Why the last probe failed (bwrap's own stderr), ``""`` when it passed.
+_probe_error = ""
+
+#: A probe failure with this text comes from the service manager, not from
+#: the kernel: systemd's ``ProtectKernelTunables=`` (and similar) put
+#: read-only mounts over parts of ``/proc``; then a user namespace may not
+#: mount a fresh ``/proc`` (CHAT-290, the cloud box).
+_PROC_MOUNT_HINT = (
+    " (a fresh /proc is refused when the service hides parts of /proc: remove "
+    "ProtectKernelTunables=/ProtectProc=/ProcSubset= from the host's systemd unit)"
+)
 
 
 def resolve_isolation(mode: str | None = None) -> str:
@@ -235,6 +246,7 @@ def probe_argv(binary: str) -> list[str]:
         "--proc", "/proc",
         "--tmpfs", "/tmp",
         "--unshare-pid",
+        "--unshare-ipc",
         "--die-with-parent",
         "--",
         "true",
@@ -244,13 +256,14 @@ def probe_argv(binary: str) -> list[str]:
 def bwrap_usable(*, refresh: bool = False) -> bool:
     """True when ``bwrap`` is installed and can create its namespaces here.
     Probed once per process (5 s timeout) and cached."""
-    global _probe_result
+    global _probe_result, _probe_error
     with _probe_lock:
         if _probe_result is not None and not refresh:
             return _probe_result
         binary = bwrap_binary()
         ok = False
         cache = True
+        error = "bwrap is not installed (no bwrap on PATH)"
         if binary:
             try:
                 done = subprocess.run(
@@ -260,24 +273,44 @@ def bwrap_usable(*, refresh: bool = False) -> bool:
                     check=False,
                 )
                 ok = done.returncode == 0
+                error = "" if ok else _stderr_text(done.stderr, done.returncode)
             except subprocess.TimeoutExpired:
+                error = f"the probe did not finish in {PROBE_TIMEOUT_S:g} s"
                 # A slow machine (the host starts under load), not a missing
                 # feature: ask again next time instead of turning the fence
                 # off for the life of the process.
                 ok = False
                 cache = False
-            except OSError:
+            except OSError as exc:
                 ok = False
+                error = f"bwrap could not start: {exc}"
+        _probe_error = error
         if cache:
             _probe_result = ok
         return ok
 
 
+def _stderr_text(raw: bytes | str | None, rc: int) -> str:
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else (raw or "")
+    text = " ".join(text.split())[:500] or f"exit code {rc}, no message"
+    if "mount proc" in text:
+        text += _PROC_MOUNT_HINT
+    return text
+
+
+def probe_error() -> str:
+    """Why bwrap cannot run here: bwrap's own message from the last probe
+    (with a hint when it is the systemd /proc case). ``""`` after a pass."""
+    with _probe_lock:
+        return _probe_error
+
+
 def reset_probe() -> None:
     """Forget the cached probe (tests)."""
-    global _probe_result
+    global _probe_result, _probe_error
     with _probe_lock:
         _probe_result = None
+        _probe_error = ""
 
 
 def wants_bwrap(mode: str | None = None) -> bool:
@@ -303,8 +336,10 @@ def _warn_once() -> None:
     _warned = True
     logger.warning(
         "%s=bwrap but bwrap is missing or cannot create namespaces here; "
-        "local commands are REFUSED (set auto to run them WITHOUT isolation)",
+        "local commands are REFUSED (set auto to run them WITHOUT isolation). "
+        "bwrap said: %s",
         ISOLATION_ENV_VAR,
+        probe_error() or "nothing",
     )
 
 
