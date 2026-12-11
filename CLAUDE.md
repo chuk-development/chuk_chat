@@ -191,7 +191,7 @@ The directory must not survive the task. `git worktree list` shows leftovers.
 
 ## Dependency Ceilings
 
-CI runs **Flutter 3.50.0 (Dart 3.14)** on every platform (pinned in
+CI runs **Flutter 3.50.1 (Dart 3.14)** on every platform (pinned in
 `.github/workflows/*` and `codemagic.yaml`). Android needs AGP 9.3.1 and Gradle
 9.5.0, plus three plugin workarounds: `docs/ANDROID_BUILD.md`.
 
@@ -230,10 +230,10 @@ flutter analyze            # Static analysis
 **Desktop testing = full reinstall, not hot reload** (owner instruction,
 2026-10-25, standing). After every change the owner should see, rebuild and
 reinstall the app on his PC: `scripts/install_dev.sh`. It builds a Linux
-release with run.sh's defines, stops the running "Chuk Chat (Dev)", copies
-the bundle to `~/.local/opt/chuk-chat-dev`, refreshes the desktop entry and
-starts the new build (via `user-app`, X11). He opens it from the menu as
-"Chuk Chat (Dev)". Do not leave him on a `flutter-hot` session instead.
+release with run.sh's defines, stops "Chuk Chat (Dev)", copies the bundle
+to `~/.local/opt/chuk-chat-dev`, refreshes the desktop entry and starts it
+(`user-app`). It renders on the GPU: never force an EGL vendor or
+`GDK_BACKEND` (`docs/LINUX_BUILDS.md`, "GPU rendering"). Do not leave him on a `flutter-hot` session instead.
 **The dev install is the FULL app** (owner, 2026-11-11): "install the
 current version" = `scripts/install_dev.sh` (adds Agents and Voice call).
 Build from the newest `origin/master`; if the main checkout is behind with

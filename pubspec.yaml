@@ -9,8 +9,8 @@ environment:
 
 # Dependency ceilings — what is held back and why
 # ------------------------------------------------
-# CI pins Flutter 3.50.0 (Dart 3.14) on every platform (subosito/flutter-action,
-# plus two git-clone jobs at tag 3.50.0). The old re_editor 0.8.0 ceiling that
+# CI pins Flutter 3.50.1 (Dart 3.14) on every platform (subosito/flutter-action,
+# plus two git-clone jobs at tag 3.50.1). The old re_editor 0.8.0 ceiling that
 # forced Flutter 3.41.4 is GONE: vendor/markdraw was moved to re_editor ^0.10.0
 # (one removed `sperator` param, now `leadingDivider`), so the whole Dart-3.12
 # batch — pdf, printing, sqflite, sqflite_common_ffi, pdfrx, record 7,

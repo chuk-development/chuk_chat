@@ -313,7 +313,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.0'
+          flutter-version: '3.50.1'
           cache: true
 
       - name: Gradle cache
@@ -423,8 +423,10 @@ jobs:
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             dpkg-dev rpm file wget fuse libfuse2
 
+      # Linux builds need >= 3.50.1: 3.50.0 draws the frame off-centre on NVIDIA
+      # (no glBlitFramebuffer there, flutter/flutter#195885). docs/LINUX_BUILDS.md
       - uses: subosito/flutter-action@v2
-        with: { flutter-version: '3.50.0', cache: true }
+        with: { flutter-version: '3.50.1', cache: true }
 
       - run: flutter pub get
 
@@ -549,7 +551,7 @@ jobs:
 
       - name: Install Flutter (manual ARM64)
         run: |
-          git clone https://github.com/flutter/flutter.git -b 3.50.0 --depth 1 "$HOME/flutter"
+          git clone https://github.com/flutter/flutter.git -b 3.50.1 --depth 1 "$HOME/flutter"
           echo "$HOME/flutter/bin" >> $GITHUB_PATH
 
       - name: Flutter setup
@@ -705,7 +707,7 @@ jobs:
             dpkg-dev rpm file wget fuse libfuse2
 
       - uses: subosito/flutter-action@v2
-        with: { flutter-version: '3.50.0', cache: true }
+        with: { flutter-version: '3.50.1', cache: true }
 
       - name: Apply full-Linux swap (webview_cef)
         run: bash ci/linux_full/apply.sh
@@ -832,7 +834,7 @@ jobs:
 
       - name: Install Flutter (manual ARM64)
         run: |
-          git clone https://github.com/flutter/flutter.git -b 3.50.0 --depth 1 "$HOME/flutter"
+          git clone https://github.com/flutter/flutter.git -b 3.50.1 --depth 1 "$HOME/flutter"
           echo "$HOME/flutter/bin" >> $GITHUB_PATH
 
       - name: Flutter setup
@@ -967,7 +969,7 @@ jobs:
         run: if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip -y --no-progress }
 
       - uses: subosito/flutter-action@v2
-        with: { flutter-version: '3.50.0', cache: true }
+        with: { flutter-version: '3.50.1', cache: true }
 
       - run: flutter pub get
 
@@ -1142,7 +1144,7 @@ jobs:
         with: { ref: master }
 
       - uses: subosito/flutter-action@v2
-        with: { flutter-version: '3.50.0', cache: true }
+        with: { flutter-version: '3.50.1', cache: true }
 
       - run: flutter pub get
 
@@ -1224,7 +1226,7 @@ jobs:
         with: { ref: master }
 
       - uses: subosito/flutter-action@v2
-        with: { flutter-version: '3.50.0', cache: true }
+        with: { flutter-version: '3.50.1', cache: true }
 
       - run: flutter pub get
 

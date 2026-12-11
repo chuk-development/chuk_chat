@@ -50,6 +50,60 @@ same package for the apt/dnf repository, and a sandboxed web process
 unless their inputs are set; `apply.sh` pins `webview_cef` 0.2.2 and would
 need rework for 0.6.x. Do not build or release them.
 
+### GPU rendering (since 2026-12-11)
+
+The app must render on the GPU on every Linux system, with no user action.
+Flutter 3.50 on Linux renders with OpenGL ES through EGL only (Impeller on
+by default, no Vulkan backend; `FLUTTER_LINUX_RENDERER=software` is the only
+CPU path). On Wayland it presents through its own `wl_egl_window` on a
+synchronized subsurface; on X11 through the GDK GL area.
+
+Rules for every launch path (dev install, desktop entries, AppImage
+`AppRun`, Flatpak, deb/rpm):
+
+- **No launch environment.** No `GDK_BACKEND`, no
+  `__EGL_VENDOR_LIBRARY_FILENAMES`, no `LIBGL_ALWAYS_SOFTWARE`, no
+  `FLUTTER_LINUX_RENDERER`. GTK 3 picks Wayland when `WAYLAND_DISPLAY` is
+  set, else X11; glvnd picks the GPU's own EGL driver.
+- **Why:** until 2026-12-11 `scripts/install_dev.sh` forced
+  `GDK_BACKEND=x11` and Mesa's EGL vendor file (`50_mesa.json`). On the
+  owner's NVIDIA PC Mesa has no hardware driver, so it fell back to
+  llvmpipe: about 600 % CPU, laggy scrolling and dropdowns.
+- **The old reason is gone.** The override was for "the frame is drawn in
+  the lower left quarter on NVIDIA". The engine does not use
+  `glBlitFramebuffer` on NVIDIA and composited the first layer at the wrong
+  offset in that path. Flutter 3.50.1 fixes it (flutter/flutter#195885,
+  cherry-pick #196418), on X11 and Wayland. The Linux release jobs in
+  `build-cross-platform.yml` and the Flatpak manifest therefore pin
+  3.50.1. Never build a Linux release with 3.50.0.
+- **NVIDIA + Wayland freeze.** On dwl (wlroots) with driver 610.57.04 the
+  app froze after a few minutes: the raster thread waited forever in
+  `drm_syncobj_array_wait_timeout`. NVIDIA's explicit sync waits for a
+  buffer release that the compositor does not send while the window is not
+  shown (the synchronized subsurface does not commit). `linux/runner/main.cc`
+  sets `__NV_DISABLE_EXPLICIT_SYNC=1` before GTK starts, only when
+  `/proc/driver/nvidia/version` exists and only if the user did not set it.
+  Only NVIDIA's EGL code reads it; Mesa (AMD, Intel) and X11 are not
+  affected. Rendering stays on the GPU (implicit sync).
+- **Nothing in the app needs X11.** `window_manager`/`tray_manager`
+  (nativeapi) have Wayland paths for everything the app calls; no global
+  shortcuts or window positioning are used. Only test tools force X11
+  under their own Xvfb: `scripts/capture_app_window.sh` (xdotool),
+  `scripts/bench_startup.sh` (also `LIBGL_ALWAYS_SOFTWARE`, headless),
+  `scripts/tray_menu_e2e.py`, `scripts/remote-dev/flutter-hotd`. Nothing
+  user-facing starts through them.
+
+**Check a running app:** `linux/runner/renderer_info.cc` answers the method
+channel `dev.chuk.chat/renderer`, method `rendererInfo` (Dart:
+`LinuxRendererInfo.get()` in `lib/services/linux_renderer_info.dart`) with
+`backend`, `eglVendor`, `glVendor`, `glRenderer`, `glVersion`, `software`,
+`nvidiaExplicitSyncDisabled` and, on failure, `error`. `software` is true for
+llvmpipe, softpipe, swrast, SwiftShader or the Flutter software renderer.
+Debug builds print the renderer once after the first frame. From a shell:
+an NVIDIA process has `libnvidia-eglcore` in `/proc/<pid>/maps`. Do not
+treat `libgallium` alone as software rendering: glvnd may map every vendor,
+and AMD/Intel drivers live in `libgallium` too.
+
 ## Prerequisites
 
 ### System Requirements

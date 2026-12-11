@@ -47,10 +47,13 @@ mkdir -p "$DEST"
 rsync -a --delete "$BUNDLE/" "$DEST/"
 
 rev="$(git rev-parse --short HEAD)"
-# Flutter 3.50's OpenGL compositor draws the frame shifted into the lower
-# left quarter on the NVIDIA EGL driver (X11 and Wayland alike). Mesa's EGL
-# draws it right, so the dev build uses Mesa until the engine is fixed.
-RUN_ENV="GDK_BACKEND=x11 __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+# No launch environment on purpose: GTK picks Wayland or X11 by itself and
+# glvnd picks the GPU's own EGL driver. Never force an EGL vendor here: the
+# old Mesa override (for the NVIDIA "frame in the lower left quarter" bug,
+# fixed in Flutter 3.50.1, flutter/flutter#195885) made Mesa fall back to
+# llvmpipe on NVIDIA, so every frame was drawn on the CPU (~600 % CPU). The
+# runner sets __NV_DISABLE_EXPLICIT_SYNC=1 itself on NVIDIA (linux/runner/
+# main.cc). See docs/LINUX_BUILDS.md, "GPU rendering".
 
 # The app icon (scripts/generate_icons.py). Without it the desktop entry's
 # Icon=chuk-chat fell back to whatever file had that name (once Flutter's).
@@ -71,7 +74,7 @@ cat > "$ENTRY" <<DESKTOP
 Type=Application
 Name=Chuk Chat (Dev)
 Comment=Build aus dem aktuellen Code ($rev$dirty)
-Exec=env $RUN_ENV $DEST/chuk_chat
+Exec=$DEST/chuk_chat
 Icon=chuk-chat
 Terminal=false
 Categories=Network;Chat;
@@ -82,9 +85,9 @@ echo "installed $rev$dirty to $DEST"
 if [[ $start == 1 ]]; then
   # A window that must outlive this shell: start it outside claude.slice.
   if command -v user-app >/dev/null; then
-    user-app env $RUN_ENV "$DEST/chuk_chat"
+    user-app "$DEST/chuk_chat"
   else
-    (env $RUN_ENV setsid "$DEST/chuk_chat" >/dev/null 2>&1 </dev/null &)
+    (setsid "$DEST/chuk_chat" >/dev/null 2>&1 </dev/null &)
   fi
   echo "started"
 fi
