@@ -2,7 +2,7 @@ name: chuk_chat
 description: "Chuk Chat — AI chat client for all platforms."
 publish_to: 'none'
 
-version: 1.0.114
+version: 1.0.115
 
 environment:
   sdk: ^3.14.0  # tray_manager 0.9 / window_manager 0.7 need Dart 3.14 (Flutter 3.50)
