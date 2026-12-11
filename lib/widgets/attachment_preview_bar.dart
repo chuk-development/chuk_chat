@@ -8,6 +8,7 @@ import 'package:chuk_chat/utils/io_helper.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import 'package:pdfx/pdfx.dart';
 
@@ -15,7 +16,10 @@ import 'package:chuk_chat/constants/file_constants.dart';
 import 'package:chuk_chat/models/chat_model.dart';
 import 'package:chuk_chat/widgets/encrypted_image_widget.dart';
 import 'package:chuk_chat/widgets/image_viewer.dart';
+import 'package:chuk_chat/ui/expressive/huge_icon.dart';
+import 'package:chuk_chat/widgets/app_notification.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
+import 'package:chuk_chat/widgets/file_viewer/file_viewer_shell.dart';
 import 'package:chuk_chat/widgets/floating_chrome_surface.dart';
 import 'package:chuk_chat/widgets/spreadsheet/spreadsheet_viewer.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
@@ -540,11 +544,14 @@ void _showDocumentPreview(
     );
     return;
   }
-  showDialog<void>(
-    context: context,
-    barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.7),
-    builder: (context) =>
-        _DocumentPreviewDialog(file: file, onContentChanged: onContentChanged),
+  unawaited(
+    showFileViewer<void>(
+      context,
+      builder: (context) => _DocumentPreviewDialog(
+        file: file,
+        onContentChanged: onContentChanged,
+      ),
+    ),
   );
 }
 
@@ -565,9 +572,8 @@ Future<void> _openSpreadsheet(
   if (!context.mounted) return;
   if (bytes == null) {
     // The file is gone from disk: the old dialog still shows its text.
-    showDialog<void>(
-      context: context,
-      barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.7),
+    await showFileViewer<void>(
+      context,
       builder: (context) => _DocumentPreviewDialog(
         file: file,
         onContentChanged: onContentChanged,
@@ -716,6 +722,17 @@ class _DocumentPreviewDialogState extends State<_DocumentPreviewDialog> {
     });
   }
 
+  void _copyContent() {
+    final String? text = _content;
+    if (text == null) return;
+    Clipboard.setData(ClipboardData(text: text));
+    AppNotifications.show(
+      context,
+      'Content copied to clipboard',
+      duration: const Duration(seconds: 2),
+    );
+  }
+
   void _cancelEditing() {
     setState(() => _isEditing = false);
   }
@@ -725,113 +742,56 @@ class _DocumentPreviewDialogState extends State<_DocumentPreviewDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final Color bg = theme.scaffoldBackgroundColor;
     final Color accent = theme.colorScheme.primary;
     final Color textColor =
         theme.iconTheme.color ?? theme.colorScheme.onSurface;
-    final String extLabel = _extensionLabel(widget.file.fileName);
+    final int? size = widget.file.fileSizeBytes;
+    final String? content = _content;
+    final String? subtitle = size != null
+        ? formatBytes(size)
+        : (content != null && content.isNotEmpty
+              ? fileTextSizeLabel(content)
+              : null);
+    final bool showsText =
+        _isPlainText && !_isLoading && content != null && content.isNotEmpty;
+    final AppLocalizations? l10n = AppLocalizations.of(context);
 
-    return Dialog(
-      backgroundColor: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: textColor.withValues(alpha: 0.3), width: 2),
-      ),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 680),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
-              child: Row(
-                children: [
-                  // Extension badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: accent.withValues(alpha: 0.3)),
-                    ),
-                    child: Text(
-                      extLabel.isNotEmpty ? extLabel : 'FILE',
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  // Filename + size
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.file.fileName,
-                          style: TextStyle(
-                            color: textColor,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (widget.file.fileSizeBytes != null)
-                          Text(
-                            formatBytes(widget.file.fileSizeBytes!),
-                            style: TextStyle(
-                              color: textColor.withValues(alpha: 0.5),
-                              fontSize: 11,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  // Edit / Save / Cancel buttons (plain text only)
-                  if (_isPlainText && !_isLoading) ...[
-                    if (_isEditing) ...[
-                      FloatingHeaderButton(
-                        icon: Icons.check_rounded,
-                        accent: true,
-                        tooltip: AppLocalizations.of(context)!.save,
-                        onPressed: _saveEdits,
-                      ),
-                      FloatingHeaderButton(
-                        icon: Icons.close_rounded,
-                        tooltip: AppLocalizations.of(context)!.cancel,
-                        onPressed: _cancelEditing,
-                      ),
-                    ] else
-                      FloatingHeaderButton(
-                        icon: Icons.edit_rounded,
-                        tooltip: AppLocalizations.of(context)!.edit,
-                        onPressed: _startEditing,
-                      ),
-                  ],
-                  // Close button: the app's opaque round chip.
-                  FloatingHeaderButton(
-                    icon: Icons.close,
-                    tooltip: AppLocalizations.of(context)!.close,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
+    return FileViewerShell(
+      fileName: widget.file.fileName,
+      subtitle: subtitle,
+      // A short text gets a short dialog; the editor, the PDF and the
+      // loading / empty states take the full box.
+      fillHeight: !showsText || _isEditing,
+      actions: <Widget>[
+        if (_isPlainText && !_isLoading) ...[
+          if (_isEditing) ...[
+            FloatingHeaderButton(
+              icon: Icons.check_rounded,
+              accent: true,
+              tooltip: l10n?.save ?? 'Save',
+              onPressed: _saveEdits,
             ),
-            Divider(height: 1, color: textColor.withValues(alpha: 0.15)),
-            // Content area
-            Expanded(child: _buildContent(textColor, accent)),
+            FloatingHeaderButton(
+              icon: Icons.close_rounded,
+              tooltip: l10n?.cancel ?? 'Cancel',
+              onPressed: _cancelEditing,
+            ),
+          ] else ...[
+            if (showsText)
+              FloatingHeaderButton(
+                hugeIcon: HugeIcons.copy01,
+                tooltip: 'Copy to clipboard',
+                onPressed: _copyContent,
+              ),
+            FloatingHeaderButton(
+              icon: Icons.edit_rounded,
+              tooltip: l10n?.edit ?? 'Edit',
+              onPressed: _startEditing,
+            ),
           ],
-        ),
-      ),
+        ],
+      ],
+      body: _buildContent(textColor, accent),
     );
   }
 
@@ -963,22 +923,9 @@ class _DocumentPreviewDialogState extends State<_DocumentPreviewDialog> {
   // -- Text viewer / editor ----------------------------------------------
 
   Widget _buildTextViewer(Color textColor) {
-    return Scrollbar(
-      controller: _scrollController,
-      thumbVisibility: true,
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        padding: const EdgeInsets.all(20),
-        child: SelectableText(
-          _content!,
-          style: TextStyle(
-            color: textColor.withValues(alpha: 0.9),
-            fontFamily: 'monospace',
-            fontSize: 13,
-            height: 1.5,
-          ),
-        ),
-      ),
+    return FileTextBody(
+      text: _content!,
+      kind: fileTextKindOf(widget.file.fileName),
     );
   }
 
@@ -990,11 +937,11 @@ class _DocumentPreviewDialogState extends State<_DocumentPreviewDialog> {
         maxLines: null,
         expands: true,
         textAlignVertical: TextAlignVertical.top,
-        style: TextStyle(
-          color: textColor.withValues(alpha: 0.9),
-          fontFamily: 'monospace',
-          fontSize: 13,
-          height: 1.5,
+        style: fileTextStyle(
+          context,
+          fileTextKindOf(widget.file.fileName) == FileTextKind.code
+              ? FileTextKind.code
+              : FileTextKind.prose,
         ),
         decoration: InputDecoration(
           filled: true,
@@ -1051,7 +998,9 @@ Future<String?> _loadPlainTextContent(AttachedFile file) async {
   }
   final String? markdown = file.markdownContent;
   if (markdown != null && markdown.isNotEmpty) {
-    return markdown;
+    // A plain-text file travels wrapped as `**File: …**` plus a fenced
+    // block; the viewer shows the file itself.
+    return unwrapPlainTextFileMarkdown(markdown) ?? markdown;
   }
   return null;
 }

@@ -1,13 +1,19 @@
 // lib/widgets/document_viewer.dart
 import 'package:flutter/material.dart';
-
-import 'package:chuk_chat/widgets/app_notification.dart';
-import 'package:chuk_chat/ui/expressive/huge_icon.dart';
-import 'package:chuk_chat/ui/components/components.dart';
 import 'package:flutter/services.dart';
+
+import 'package:chuk_chat/ui/expressive/huge_icon.dart';
+import 'package:chuk_chat/widgets/app_notification.dart';
+import 'package:chuk_chat/widgets/file_viewer/file_viewer_shell.dart';
+import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
 
-/// Document viewer for markdown-converted files
+/// The viewer for a sent file attachment: a centred dialog on a desktop
+/// window, a tall sheet on the phone (see [showFileViewer]).
+///
+/// A plain-text file (pasted text, `.txt`, code) shows the file itself, not
+/// the `**File: …**` wrapper it travels in. A converted document (PDF,
+/// Office) is real Markdown and renders as a message does.
 class DocumentViewer extends StatefulWidget {
   const DocumentViewer({
     super.key,
@@ -18,20 +24,40 @@ class DocumentViewer extends StatefulWidget {
   final String fileName;
   final String markdownContent;
 
+  /// Opens the viewer for [fileName] over the current route.
+  static Future<void> open(
+    BuildContext context, {
+    required String fileName,
+    required String markdownContent,
+  }) {
+    return showFileViewer<void>(
+      context,
+      builder: (BuildContext context) =>
+          DocumentViewer(fileName: fileName, markdownContent: markdownContent),
+    );
+  }
+
   @override
   State<DocumentViewer> createState() => _DocumentViewerState();
 }
 
 class _DocumentViewerState extends State<DocumentViewer> {
   bool _isEditing = false;
-  late TextEditingController _controller;
-  late ScrollController _scrollController;
+  late final String? _plainText;
+  late final String _content;
+  late final FileTextKind _kind;
+  late final TextEditingController _controller;
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.markdownContent);
-    _scrollController = ScrollController();
+    _plainText = unwrapPlainTextFileMarkdown(widget.markdownContent);
+    _content = _plainText ?? widget.markdownContent;
+    _kind = _plainText != null
+        ? fileTextKindOf(widget.fileName)
+        : FileTextKind.markdown;
+    _controller = TextEditingController(text: _content);
   }
 
   @override
@@ -42,7 +68,7 @@ class _DocumentViewerState extends State<DocumentViewer> {
   }
 
   void _copyToClipboard() {
-    Clipboard.setData(ClipboardData(text: widget.markdownContent));
+    Clipboard.setData(ClipboardData(text: _content));
     AppNotifications.show(
       context,
       'Content copied to clipboard',
@@ -52,11 +78,10 @@ class _DocumentViewerState extends State<DocumentViewer> {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = Theme.of(context).scaffoldBackgroundColor;
-
-    return ExpressiveScreen(
-      backgroundColor: bgColor,
-      title: widget.fileName,
+    return FileViewerShell(
+      fileName: widget.fileName,
+      subtitle: fileTextSizeLabel(_content),
+      fillHeight: _isEditing,
       actions: <Widget>[
         if (!_isEditing)
           FloatingHeaderButton(
@@ -66,52 +91,54 @@ class _DocumentViewerState extends State<DocumentViewer> {
           ),
         FloatingHeaderButton(
           hugeIcon: _isEditing ? HugeIcons.view : HugeIcons.edit02,
-          onPressed: () {
-            setState(() {
-              _isEditing = !_isEditing;
-            });
-          },
+          onPressed: () => setState(() => _isEditing = !_isEditing),
           tooltip: _isEditing ? 'View mode' : 'Edit mode',
         ),
       ],
-      builder: (BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          MediaQuery.paddingOf(context).top + 16,
-          16,
-          MediaQuery.paddingOf(context).bottom + 16,
-        ),
-        child: _isEditing ? _buildEditView() : _buildMarkdownView(),
-      ),
+      body: _isEditing ? _buildEditView() : _buildView(),
     );
   }
 
-  Widget _buildMarkdownView() {
-    return SingleChildScrollView(
+  Widget _buildView() {
+    if (_kind != FileTextKind.markdown) {
+      return FileTextBody(text: _content, kind: _kind);
+    }
+    final ThemeData theme = Theme.of(context);
+    return Scrollbar(
       controller: _scrollController,
-      child: MarkdownMessage(
-        text: widget.markdownContent,
-        textColor: Theme.of(context).colorScheme.onSurface,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
+        child: MarkdownMessage(
+          text: _content,
+          textColor: theme.colorScheme.onSurface,
+          backgroundColor:
+              theme.dialogTheme.backgroundColor ??
+              theme.colorScheme.surfaceContainerHigh,
+        ),
       ),
     );
   }
 
   Widget _buildEditView() {
-    return TextField(
-      controller: _controller,
-      maxLines: null,
-      expands: true,
-      style: TextStyle(
-        color: Theme.of(context).colorScheme.onSurface,
-        fontFamily: 'monospace',
-        fontSize: 14,
-      ),
-      decoration: InputDecoration(
-        border: InputBorder.none,
-        filled: true,
-        fillColor: Theme.of(context).colorScheme.surface.withValues(alpha: 0.3),
-        contentPadding: const EdgeInsets.all(16),
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: TextField(
+        controller: _controller,
+        maxLines: null,
+        expands: true,
+        textAlignVertical: TextAlignVertical.top,
+        style: fileTextStyle(
+          context,
+          _kind == FileTextKind.code ? FileTextKind.code : FileTextKind.prose,
+        ),
+        decoration: InputDecoration(
+          border: InputBorder.none,
+          filled: true,
+          fillColor: Theme.of(context).colorScheme.onSurface
+              .withValues(alpha: 0.04),
+          contentPadding: const EdgeInsets.all(16),
+        ),
       ),
     );
   }

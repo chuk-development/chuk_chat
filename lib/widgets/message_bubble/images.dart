@@ -605,15 +605,12 @@ extension _MessageBubbleImages on _MessageBubbleState {
               );
               return;
             }
-            // Open document viewer
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (context) => DocumentViewer(
-                  fileName: attachment.fileName,
-                  markdownContent: attachment.markdownContent,
-                ),
-                fullscreenDialog: true,
-              ),
+            // Open the file viewer: a dialog on desktop, a sheet on the
+            // phone, never a full-screen page.
+            DocumentViewer.open(
+              context,
+              fileName: attachment.fileName,
+              markdownContent: attachment.markdownContent,
             );
           },
           child: MouseRegion(
