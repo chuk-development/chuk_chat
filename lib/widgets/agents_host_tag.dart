@@ -18,6 +18,8 @@ class AgentsHostLabels extends ChangeNotifier {
   static final AgentsHostLabels instance = AgentsHostLabels._();
 
   Map<String, String> _labels = const <String, String>{};
+  Map<String, AgentsHostKind> _kinds = const <String, AgentsHostKind>{};
+  Map<String, bool> _online = const <String, bool>{};
   String? _primary;
 
   /// How many computers are paired.
@@ -25,15 +27,52 @@ class AgentsHostLabels extends ChangeNotifier {
 
   /// Takes the paired computers and the computer on screen (the one an
   /// agent from before CHAT-177, with no computer of its own, lives on).
-  void update(List<AgentsStoredPairing> hosts, String? primaryHostId) {
+  /// [online] says which computers have a live link (CHAT-277); a computer
+  /// missing from it counts as unknown, not as offline.
+  void update(
+    List<AgentsStoredPairing> hosts,
+    String? primaryHostId, {
+    Map<String, bool> online = const <String, bool>{},
+  }) {
     final Map<String, String> next = <String, String>{
       for (final AgentsStoredPairing h in hosts) h.hostId: h.label,
     };
-    if (_primary == primaryHostId && mapEquals(next, _labels)) return;
+    final Map<String, AgentsHostKind> kinds = <String, AgentsHostKind>{
+      for (final AgentsStoredPairing h in hosts) h.hostId: h.effectiveKind,
+    };
+    if (_primary == primaryHostId &&
+        mapEquals(next, _labels) &&
+        mapEquals(kinds, _kinds) &&
+        mapEquals(online, _online)) {
+      return;
+    }
     _labels = next;
+    _kinds = kinds;
+    _online = Map<String, bool>.unmodifiable(online);
     _primary = primaryHostId;
     notifyListeners();
   }
+
+  /// The kind of [hostId]'s computer, or null for an unknown one. A null
+  /// [hostId] is the computer on screen.
+  AgentsHostKind? kindOf(String? hostId) => _kinds[hostId ?? _primary];
+
+  /// True only when [hostId]'s computer is paired and known to be down,
+  /// and more than one computer is paired (with one, the shell's own
+  /// status line says it). A null [hostId] is the computer on screen.
+  bool isOffline(String? hostId) {
+    if (_labels.length < 2) return false;
+    return _online[hostId ?? _primary] == false;
+  }
+
+  /// Where [hostId]'s computer sorts among the user's computers in the
+  /// "Your assistant" group (CHAT-277): the PC first, then the cloud
+  /// computer, then one the app does not know.
+  int rankOf(String? hostId) => switch (kindOf(hostId)) {
+    AgentsHostKind.pc => 0,
+    AgentsHostKind.cloud => 1,
+    null => 2,
+  };
 
   /// The label for [hostId], or null while fewer than two computers are
   /// paired. A null [hostId] is the computer on screen.
@@ -45,6 +84,8 @@ class AgentsHostLabels extends ChangeNotifier {
   @visibleForTesting
   void reset() {
     _labels = const <String, String>{};
+    _kinds = const <String, AgentsHostKind>{};
+    _online = const <String, bool>{};
     _primary = null;
     notifyListeners();
   }

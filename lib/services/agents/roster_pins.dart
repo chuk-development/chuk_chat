@@ -133,15 +133,12 @@ class RosterPins extends ChangeNotifier {
           .eq('user_id', user.id)
           .like('item_id', '$mainRowPrefix%');
       if (pushed != null) {
-        await client.from('agents_chat_pins').upsert(
-          <Map<String, dynamic>>[
-            <String, dynamic>{
-              'user_id': user.id,
-              'item_id': '$mainRowPrefix$pushed',
-            },
-          ],
-          onConflict: 'user_id,item_id',
-        );
+        await client.from('agents_chat_pins').upsert(<Map<String, dynamic>>[
+          <String, dynamic>{
+            'user_id': user.id,
+            'item_id': '$mainRowPrefix$pushed',
+          },
+        ], onConflict: 'user_id,item_id');
       }
       // A choice made while this ran is still owed to the remote.
       if (_mainId == pushed) _mainDirty = false;
@@ -239,7 +236,10 @@ class RosterPins extends ChangeNotifier {
   Future<void> _save() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_keyFor(_loadedForUserId), jsonEncode(_ids.toList()));
+      await prefs.setString(
+        _keyFor(_loadedForUserId),
+        jsonEncode(_ids.toList()),
+      );
     } catch (_) {
       // A pin that is not written is lost on the next launch, nothing more.
     }
@@ -280,7 +280,9 @@ class RosterPins extends ChangeNotifier {
       }
       bool mainChanged = false;
       if (!_mainDirty && remoteMain != _mainId) {
-        _mainId = (remoteMain == null || remoteMain.isEmpty) ? null : remoteMain;
+        _mainId = (remoteMain == null || remoteMain.isEmpty)
+            ? null
+            : remoteMain;
         mainChanged = true;
         unawaited(_saveMain());
       }
@@ -292,7 +294,8 @@ class RosterPins extends ChangeNotifier {
         for (final String id in _ids)
           if (_dirty.contains(id)) id,
       };
-      final bool changed = !next.containsAll(_ids) || next.length != _ids.length;
+      final bool changed =
+          !next.containsAll(_ids) || next.length != _ids.length;
       _ids
         ..clear()
         ..addAll(next);
@@ -332,13 +335,10 @@ class RosterPins extends ChangeNotifier {
           if (!_ids.contains(id)) id,
       ];
       if (pinnedDirty.isNotEmpty) {
-        await client.from('agents_chat_pins').upsert(
-          <Map<String, dynamic>>[
-            for (final String id in pinnedDirty)
-              <String, dynamic>{'user_id': user.id, 'item_id': id},
-          ],
-          onConflict: 'user_id,item_id',
-        );
+        await client.from('agents_chat_pins').upsert(<Map<String, dynamic>>[
+          for (final String id in pinnedDirty)
+            <String, dynamic>{'user_id': user.id, 'item_id': id},
+        ], onConflict: 'user_id,item_id');
       }
       if (unpinnedDirty.isNotEmpty) {
         await client
@@ -383,10 +383,7 @@ class RosterPins extends ChangeNotifier {
 /// agent that has never been active keeps its roster position among the
 /// undated ones. Ctrl+1 … Ctrl+9 on the desktop count this list, so the
 /// roster and the shortcut can never disagree.
-List<AgentsAgent> rosterPinOrder(
-  List<AgentsAgent> agents,
-  Set<String> pinned,
-) {
+List<AgentsAgent> rosterPinOrder(List<AgentsAgent> agents, Set<String> pinned) {
   final List<AgentsAgent> rest = <AgentsAgent>[
     for (final AgentsAgent a in agents)
       if (!pinned.contains(a.id)) a,
@@ -422,21 +419,72 @@ AgentsAgent? resolveMainAgent(List<AgentsAgent> agents, String? chosenId) {
   return agents.first;
 }
 
-/// The roster order with the main agent on top: the main agent
-/// ([resolveMainAgent]) first, then [rosterPinOrder] of the rest. Every
-/// roster draws this order, and Ctrl+1 opens the main agent.
+/// Where a computer's own agent sorts in [rosterAssistantGroup] when the
+/// caller knows nothing about the computers: the first computer (the one
+/// from before CHAT-177, id without `@<hostId>`) first, then the others.
+int _defaultHostRank(AgentsAgent agent) => agent.id.contains('@') ? 1 : 0;
+
+/// The "Your assistant" group (CHAT-277): the main agent, and, while the
+/// user has two or more computers, every computer's own agent
+/// ([AgentsAgent.onHost]), so the PC and the cloud computer both sit on
+/// top. With one computer the group is the main agent alone, as before.
+///
+/// Order: the main agent the user CHOSE comes first. The computers follow
+/// by [hostRank] (lower first; the caller passes "PC before cloud"), ties
+/// in roster order. Without a choice the computers lead, and a main agent
+/// that is no computer (the roster's first agent) comes after them.
+List<AgentsAgent> rosterAssistantGroup(
+  List<AgentsAgent> agents,
+  String? mainId, {
+  int Function(AgentsAgent agent)? hostRank,
+}) {
+  final AgentsAgent? main = resolveMainAgent(agents, mainId);
+  if (main == null) return const <AgentsAgent>[];
+  final List<AgentsAgent> hosts = <AgentsAgent>[
+    for (final AgentsAgent a in agents)
+      if (a.onHost) a,
+  ];
+  if (hosts.length < 2) return <AgentsAgent>[main];
+  final int Function(AgentsAgent) rank = hostRank ?? _defaultHostRank;
+  final Map<String, int> position = <String, int>{
+    for (var i = 0; i < hosts.length; i++) hosts[i].id: i,
+  };
+  hosts.sort((AgentsAgent a, AgentsAgent b) {
+    final int byRank = rank(a).compareTo(rank(b));
+    if (byRank != 0) return byRank;
+    return position[a.id]!.compareTo(position[b.id]!);
+  });
+  final bool chosen = main.id == mainId;
+  return <AgentsAgent>[
+    if (chosen) main,
+    for (final AgentsAgent h in hosts)
+      if (h.id != main.id || !chosen) h,
+    if (!chosen && !main.onHost) main,
+  ];
+}
+
+/// The roster order with the main agent on top: the "Your assistant" group
+/// ([rosterAssistantGroup]: the main agent, and with two or more computers
+/// every computer's own agent) first, then [rosterPinOrder] of the rest.
+/// Every roster draws this order, and Ctrl+1 opens the group's first row.
 List<AgentsAgent> rosterMainOrder(
   List<AgentsAgent> agents,
   Set<String> pinned,
-  String? mainId,
-) {
-  final AgentsAgent? main = resolveMainAgent(agents, mainId);
-  if (main == null) return const <AgentsAgent>[];
+  String? mainId, {
+  int Function(AgentsAgent agent)? hostRank,
+}) {
+  final List<AgentsAgent> group = rosterAssistantGroup(
+    agents,
+    mainId,
+    hostRank: hostRank,
+  );
+  if (group.isEmpty) return const <AgentsAgent>[];
+  final Set<String> inGroup = <String>{for (final AgentsAgent a in group) a.id};
   return <AgentsAgent>[
-    main,
+    ...group,
     ...rosterPinOrder(<AgentsAgent>[
       for (final AgentsAgent a in agents)
-        if (a.id != main.id) a,
+        if (!inGroup.contains(a.id)) a,
     ], pinned),
   ];
 }

@@ -622,8 +622,27 @@ class _AgentRosterViewState extends State<AgentRosterView> {
           widget.source.visibleAgents,
           _pins.ids,
           _pins.mainAgentId,
+          hostRank: _hostRank,
         )
       : rosterPinOrder(widget.source.visibleAgents, _pins.ids);
+
+  /// The user's computers in "Your assistant": the PC first, then the cloud
+  /// computer (CHAT-277).
+  static int _hostRank(AgentsAgent agent) =>
+      AgentsHostLabels.instance.rankOf(agent.hostId);
+
+  /// The ids in the "Your assistant" group: the main agent and, with two or
+  /// more computers, every computer's own agent ([rosterAssistantGroup]).
+  Set<String> get _assistantIds => widget.mainAgentSection
+      ? <String>{
+          for (final AgentsAgent a in rosterAssistantGroup(
+            widget.source.visibleAgents,
+            _pins.mainAgentId,
+            hostRank: _hostRank,
+          ))
+            a.id,
+        }
+      : const <String>{};
 
   /// The main agent, when this roster draws one.
   AgentsAgent? get _mainAgent => widget.mainAgentSection
@@ -986,19 +1005,20 @@ class _AgentRosterViewState extends State<AgentRosterView> {
       for (final AgentsAgent a in _orderedAgents)
         if (matches(a.name)) a,
     ];
-    // The main agent has its own group on top, and is in no other.
-    final String? mainId = _mainAgent?.id;
+    // The main agent, and with two or more computers every computer's own
+    // agent (CHAT-277), have their own group on top, and are in no other.
+    final Set<String> mainIds = _assistantIds;
     final List<AgentsAgent> main = <AgentsAgent>[
       for (final AgentsAgent a in agents)
-        if (a.id == mainId) a,
+        if (mainIds.contains(a.id)) a,
     ];
     final List<AgentsAgent> pinned = <AgentsAgent>[
       for (final AgentsAgent a in agents)
-        if (a.id != mainId && pinnedIds.contains(a.id)) a,
+        if (!mainIds.contains(a.id) && pinnedIds.contains(a.id)) a,
     ];
     final List<AgentsAgent> rest = <AgentsAgent>[
       for (final AgentsAgent a in agents)
-        if (a.id != mainId && !pinnedIds.contains(a.id)) a,
+        if (!mainIds.contains(a.id) && !pinnedIds.contains(a.id)) a,
     ];
     final List<AgentsRoom> rooms = <AgentsRoom>[
       for (final AgentsRoom r in _rooms)
@@ -1162,101 +1182,123 @@ class _AgentRosterViewState extends State<AgentRosterView> {
     final AgentsWaitKind? waitKind = agentsWaitKindFor(agent);
     final bool unread = _marks.isUnread(agent);
     final bool pinned = _pins.isPinned(agent.id);
+    // A computer that is down stays in its place, greyed, and says so
+    // (CHAT-277). Its sidekicks keep their rows as they are.
+    final bool offline =
+        agent.onHost && AgentsHostLabels.instance.isOffline(agent.hostId);
+    final bool hostTag =
+        AgentsHostLabels.instance.labelFor(agent.hostId) != null;
     return Builder(
       builder: (BuildContext rowContext) => _withMenuKeys(
-        SbChatTile(
-          key: ValueKey<String>('agent-tile-${agent.id}'),
-          title: agent.name,
-          // A messenger row: the last message under the name and its time
-          // beside it (DESIGN.md §10). Nothing said yet: an empty line and
-          // no time, never the brief.
-          preview: ThreadPreviewStore.rosterLine(
-            ThreadPreviewStore.instance.lastMessageOf(agent),
-          ),
-          timeLabel: rosterTimeLabel(
-            ThreadPreviewStore.instance.lastMessageAt(agent),
-            now: _now(),
-            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-          ),
-          selected: _isSelected(agent),
-          unread: unread,
-          // No "working" mark in the row: the face's own work animation
-          // says it, and the time stays where it always is (CHAT-74).
-          leading: rosterFaceSlot(
-            AgentFace(
-              agent: agent,
-              size: kRosterTileFaceDrawn,
-              store: _profiles,
+        _dimmedIf(
+          offline,
+          SbChatTile(
+            key: ValueKey<String>('agent-tile-${agent.id}'),
+            title: agent.name,
+            // A messenger row: the last message under the name and its time
+            // beside it (DESIGN.md §10). Nothing said yet: an empty line and
+            // no time, never the brief.
+            preview: ThreadPreviewStore.rosterLine(
+              ThreadPreviewStore.instance.lastMessageOf(agent),
             ),
-          ),
-          onTap: () => _pick(agent),
-          onSecondaryTap: (Offset at) =>
-              unawaited(_showMenu(rowContext, _agentMenu(agent), at: at)),
-          // The pin stays a one-click toggle on hover, as on chuk's tile.
-          hoverTrailing: SizedBox(
-            width: 28,
-            height: 28,
-            child: IconButton(
-              icon: AppIcon(
-                pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                size: 16,
-                color: pinned
-                    ? theme.accentForegroundOn(theme.m3.surfaceContainerHigh)
-                    : iconFg.withValues(alpha: 0.75),
+            timeLabel: rosterTimeLabel(
+              ThreadPreviewStore.instance.lastMessageAt(agent),
+              now: _now(),
+              alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                context,
               ),
-              padding: EdgeInsets.zero,
-              splashRadius: 16,
-              visualDensity: VisualDensity.compact,
-              tooltip: pinned ? 'Unpin' : 'Pin',
-              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-              onPressed: () => _pins.toggle(agent.id),
             ),
-          ),
-          // What waits on the user and the unread dot end the message line,
-          // so the time above stays at the far right edge of every row.
-          // The agent's computer (CHAT-177) leads them, only while more
-          // than one computer is paired.
-          previewTrailing:
-              waitKind == null &&
-                  !unread &&
-                  AgentsHostLabels.instance.labelFor(agent.hostId) == null
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    AgentsHostTag(hostId: agent.hostId),
-                    if (AgentsHostLabels.instance.labelFor(agent.hostId) !=
-                            null &&
-                        (waitKind != null || unread))
-                      const SizedBox(width: 6),
-                    if (waitKind != null) AgentsWaitPill(kind: waitKind),
-                    if (waitKind != null && unread) const SizedBox(width: 6),
-                    if (unread)
-                      Container(
-                        key: const ValueKey<String>('roster-unread-dot'),
-                        width: 8,
-                        height: 8,
-                        // A flat dot. No halo: the design has no glow
-                        // anywhere.
-                        decoration: BoxDecoration(
-                          color: accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
+            selected: _isSelected(agent),
+            unread: unread,
+            // No "working" mark in the row: the face's own work animation
+            // says it, and the time stays where it always is (CHAT-74).
+            leading: rosterFaceSlot(
+              AgentFace(
+                agent: agent,
+                size: kRosterTileFaceDrawn,
+                store: _profiles,
+              ),
+            ),
+            onTap: () => _pick(agent),
+            onSecondaryTap: (Offset at) =>
+                unawaited(_showMenu(rowContext, _agentMenu(agent), at: at)),
+            // The pin stays a one-click toggle on hover, as on chuk's tile.
+            hoverTrailing: SizedBox(
+              width: 28,
+              height: 28,
+              child: IconButton(
+                icon: AppIcon(
+                  pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                  size: 16,
+                  color: pinned
+                      ? theme.accentForegroundOn(theme.m3.surfaceContainerHigh)
+                      : iconFg.withValues(alpha: 0.75),
                 ),
-          // In the messenger row the "…" shows on hover, over the time
-          // (right click and the Menu key open the same menu).
-          trailing: _moreButton(
-            iconFg,
-            (BuildContext anchor) =>
-                unawaited(_showMenu(anchor, _agentMenu(agent))),
+                padding: EdgeInsets.zero,
+                splashRadius: 16,
+                visualDensity: VisualDensity.compact,
+                tooltip: pinned ? 'Unpin' : 'Pin',
+                constraints: const BoxConstraints.tightFor(
+                  width: 28,
+                  height: 28,
+                ),
+                onPressed: () => _pins.toggle(agent.id),
+              ),
+            ),
+            // What waits on the user and the unread dot end the message line,
+            // so the time above stays at the far right edge of every row.
+            // The agent's computer (CHAT-177) leads them, only while more
+            // than one computer is paired.
+            previewTrailing: waitKind == null && !unread && !hostTag && !offline
+                ? null
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      AgentsHostTag(hostId: agent.hostId),
+                      if (offline) ...<Widget>[
+                        if (hostTag) const SizedBox(width: 6),
+                        _OfflinePill(
+                          key: ValueKey<String>(
+                            'roster-host-offline-${agent.id}',
+                          ),
+                        ),
+                      ],
+                      if ((hostTag || offline) && (waitKind != null || unread))
+                        const SizedBox(width: 6),
+                      if (waitKind != null) AgentsWaitPill(kind: waitKind),
+                      if (waitKind != null && unread) const SizedBox(width: 6),
+                      if (unread)
+                        Container(
+                          key: const ValueKey<String>('roster-unread-dot'),
+                          width: 8,
+                          height: 8,
+                          // A flat dot. No halo: the design has no glow
+                          // anywhere.
+                          decoration: BoxDecoration(
+                            color: accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                    ],
+                  ),
+            // In the messenger row the "…" shows on hover, over the time
+            // (right click and the Menu key open the same menu).
+            trailing: _moreButton(
+              iconFg,
+              (BuildContext anchor) =>
+                  unawaited(_showMenu(anchor, _agentMenu(agent))),
+            ),
           ),
         ),
         () => unawaited(_showMenu(rowContext, _agentMenu(agent))),
       ),
     );
   }
+
+  /// The row of a computer that is down: the same row, greyed. It stays
+  /// tappable; what is sent waits for the computer (docs/OFFLINE_SEND.md).
+  static Widget _dimmedIf(bool dim, Widget tile) =>
+      dim ? Opacity(opacity: 0.55, child: tile) : tile;
 
   Widget _roomTile(BuildContext context, AgentsRoom room) {
     final ThemeData theme = Theme.of(context);
@@ -1484,4 +1526,31 @@ String lastActivityLabel(DateTime? when, {required DateTime now}) {
   if (delta.inMinutes < 60) return '${delta.inMinutes}m ago';
   if (delta.inHours < 24) return '${delta.inHours}h ago';
   return '${delta.inDays}d ago';
+}
+
+/// "Offline" beside a computer's row in "Your assistant" (CHAT-277): a quiet
+/// tonal pill like the computer tag ([AgentsHostTag]). Flat, no glow.
+class _OfflinePill extends StatelessWidget {
+  const _OfflinePill({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(kRadiusSm),
+      ),
+      child: Text(
+        'Offline',
+        maxLines: 1,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
 }

@@ -234,6 +234,20 @@ mixin AgentsShellHost on State<MessengerShell> {
     if (!mounted) return;
     _pairedHosts.value = hosts;
     _publishHostLabels();
+    // CHAT-277: with two or more computers every computer's own agent is
+    // listed, also one that is down right now (it shows greyed in "Your
+    // assistant" instead of missing until its link comes up).
+    if (hosts.length > 1) {
+      for (final AgentsStoredPairing h in hosts) {
+        _roster.ensureHostAgent(
+          h.peerDeviceId,
+          label: _hostAgentLabel(h.hostId),
+          replaceableLabels: _hostAgentDefaultLabels,
+          hostId: h.hostId,
+          agentId: h.hostAgentId(),
+        );
+      }
+    }
     // The agents from before CHAT-177 have no computer: while exactly one
     // is paired, they all live on it.
     if (hosts.length == 1) _roster.assignHost(hosts.single.hostId);
@@ -297,11 +311,71 @@ mixin AgentsShellHost on State<MessengerShell> {
     );
   }
 
-  /// The computer labels the rows draw ([AgentsHostTag]).
-  void _publishHostLabels() => AgentsHostLabels.instance.update(
-    _pairedHosts.value,
-    AgentsRelayLinks.instance.primaryHostId,
-  );
+  /// The computer labels the rows draw ([AgentsHostTag]), with which
+  /// computers are up (CHAT-277: a computer that is down shows greyed in
+  /// "Your assistant").
+  void _publishHostLabels() {
+    final AgentsRelayLinks links = AgentsRelayLinks.instance;
+    AgentsHostLabels.instance.update(
+      _pairedHosts.value,
+      links.primaryHostId,
+      online: <String, bool>{
+        for (final AgentsStoredPairing h in _pairedHosts.value)
+          h.hostId: links.isOnline(h.hostId),
+      },
+    );
+  }
+
+  /// The connection states the labels follow: every link's controller.
+  final List<ValueListenable<AgentsRelayState>> _watchedLinkStates =
+      <ValueListenable<AgentsRelayState>>[];
+
+  /// Re-binds to the controllers of all links (one came, went or changed
+  /// computer) and publishes the labels again.
+  void _watchHostLinks() {
+    for (final ValueListenable<AgentsRelayState> s in _watchedLinkStates) {
+      s.removeListener(_publishHostLabels);
+    }
+    _watchedLinkStates.clear();
+    final AgentsRelayLinks links = AgentsRelayLinks.instance;
+    for (final AgentsRelayLink link in <AgentsRelayLink>[
+      links.primary,
+      for (final String id in links.secondaryHostIds)
+        if (links.secondaryFor(id) case final AgentsRelayLink l) l,
+    ]) {
+      final ValueListenable<AgentsRelayState>? state =
+          link.controller.value?.state;
+      if (state == null) continue;
+      state.addListener(_publishHostLabels);
+      _watchedLinkStates.add(state);
+    }
+    _publishHostLabels();
+  }
+
+  void _unwatchHostLinks() {
+    for (final ValueListenable<AgentsRelayState> s in _watchedLinkStates) {
+      s.removeListener(_publishHostLabels);
+    }
+    _watchedLinkStates.clear();
+  }
+
+  /// What a computer's own agent is called until the computer names it:
+  /// "Cloud computer" for the cloud box, "Your computer" for a PC
+  /// (CHAT-277: the two must read apart in "Your assistant").
+  String _hostAgentLabel(String? hostId) =>
+      _pairingFor(hostId)?.effectiveKind == AgentsHostKind.cloud
+      ? _l10n.cloudBoxTitle
+      : _l10n.agentsHostYourComputer;
+
+  /// The default names of a computer's own agent in every language, so a
+  /// row that still carries one follows the computer's kind.
+  Set<String> get _hostAgentDefaultLabels => <String>{
+    'Cloud computer',
+    for (final Locale locale in AppLocalizations.supportedLocales) ...<String>[
+      AppLocalizations(locale).agentsHostYourComputer,
+      AppLocalizations(locale).cloudBoxTitle,
+    ],
+  };
   // ── end computers ──
 
   /// The last local read of the pairing store, and whether one has finished.
@@ -540,6 +614,8 @@ mixin AgentsShellHost on State<MessengerShell> {
     );
     _pairingStore.changes.addListener(_onPairedHostsChanged);
     AgentsRelayLinks.instance.primary.hostId.addListener(_publishHostLabels);
+    AgentsRelayLinks.instance.addListener(_watchHostLinks);
+    AgentsRelayLinks.instance.primary.controller.addListener(_watchHostLinks);
     unawaited(_readPairedHosts());
     if (widget.multiHostLinks) {
       _hostLinks = AgentsHostLinks(
@@ -623,9 +699,8 @@ mixin AgentsShellHost on State<MessengerShell> {
       // [_onPaired].
       _roster.ensureHostAgent(
         peer,
-        label: _pairingFor(hostId)?.effectiveKind == AgentsHostKind.cloud
-            ? 'Cloud computer'
-            : _l10n.agentsHostYourComputer,
+        label: _hostAgentLabel(hostId),
+        replaceableLabels: _hostAgentDefaultLabels,
         hostId: hostId,
         agentId: _hostAgentIdFor(hostId, peer),
       );
@@ -996,6 +1071,11 @@ mixin AgentsShellHost on State<MessengerShell> {
     _secondaryInboundSub?.cancel();
     _pairingStore.changes.removeListener(_onPairedHostsChanged);
     AgentsRelayLinks.instance.primary.hostId.removeListener(_publishHostLabels);
+    AgentsRelayLinks.instance.removeListener(_watchHostLinks);
+    AgentsRelayLinks.instance.primary.controller.removeListener(
+      _watchHostLinks,
+    );
+    _unwatchHostLinks();
     unawaited(_hostLinks?.dispose() ?? Future<void>.value());
     _hostPeering?.dispose();
     AgentsRelayLinks.instance.removeListener(_flushPendingHostDeletes);
@@ -1431,11 +1511,8 @@ mixin AgentsShellHost on State<MessengerShell> {
     // in the other languages may be replaced, so a language change follows.
     final AgentsAgent agent = _roster.ensureHostAgent(
       peerDeviceId,
-      label: _l10n.agentsHostYourComputer,
-      replaceableLabels: <String>{
-        for (final Locale locale in AppLocalizations.supportedLocales)
-          AppLocalizations(locale).agentsHostYourComputer,
-      },
+      label: _hostAgentLabel(hostId),
+      replaceableLabels: _hostAgentDefaultLabels,
       hostId: hostId,
       agentId: _hostAgentIdFor(hostId, peerDeviceId),
     );
