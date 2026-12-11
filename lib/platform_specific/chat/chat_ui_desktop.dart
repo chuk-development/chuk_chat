@@ -2486,8 +2486,12 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   double _rowExtentOf(int i) {
     if (i < 0 || i >= _messages.length) return 48;
     final Map<String, String> row = _messages[i];
-    return _rowExtents[row[ChatUiHelpers.kUiKeyField]] ??
-        estimateChatRowExtent(row);
+    // Never laid out: the estimate, scaled by how far it was off for the
+    // rows that were (CHAT-260).
+    return _rowExtents.extentOr(
+      row[ChatUiHelpers.kUiKeyField],
+      estimateChatRowExtent(row),
+    );
   }
 
   // ── unread pill (bead chuk_chat-f5wd) ──
@@ -2608,6 +2612,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
       final Widget measured = RowExtentReporter(
         cache: _rowExtents,
         rowKey: ChatUiHelpers.stableUiKey(_messages[i], _uuid),
+        estimate: estimateChatRowExtent(_messages[i]),
         child: item,
       );
       // A user row carries the turn rail's key, so a tick can find it.

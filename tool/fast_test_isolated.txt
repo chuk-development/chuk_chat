@@ -10,3 +10,7 @@ test/layout/every_screen_layout_test.dart
 test/widgets/messenger_shell_test.dart
 test/platform_specific/chat/mode_provider_resolution_test.dart
 test/services/chat_payload_migration_test.dart
+
+# Wheels a 330-row chat to the top and back twice in one test: 30 to 90 s
+# without a test event, so a bundle takes it for a hang (CHAT-260).
+test/perf/chat_scroll_extent_stability_test.dart

@@ -242,6 +242,15 @@ class _CachedImageThumbnailState extends State<_CachedImageThumbnail>
             setState(() {
               _cachedBytes = preview;
               _isLoading = false;
+              // The preview draws at the picture's real size when its
+              // dimensions are known, not at the placeholder height first:
+              // a row that changes height pushes the chat (CHAT-260).
+              if (widget.naturalAspect && _aspectRatio == null) {
+                final dims = ImageDisplayLoader.dimsOf(widget.imageDataUrl);
+                if (dims != null && dims.height > 0) {
+                  _aspectRatio = dims.width / dims.height;
+                }
+              }
             });
           },
         );

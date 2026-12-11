@@ -331,6 +331,60 @@ Scrolling itself (wheel, fling) was not slow on the UI thread on this host:
 build p99 about 5 ms before and after. What the owner saw on scroll was the
 stepping of the wheel, and on jumps the walk.
 
+## Chat list length: the scrollbar thumb (CHAT-260, 2026-12-11)
+
+Owner: the scrollbar thumb changes its length while scrolling, and scrolling
+is not smooth again. Two separate causes.
+
+**Not smooth = software rendering.** The installed dev app ran on Mesa
+llvmpipe (`install_dev.sh` forced Mesa EGL, about 600 % CPU). On native
+Wayland with the NVIDIA GPU it is smooth. That is the launch path
+(CHAT-232), not the chat list. The build side did not regress either:
+`chat_desktop_scroll_perf_test.dart` on a quiet host gives wheel mean 4.5 to
+5.5 ms and screen rebuild median 15 to 16 ms at `25c33900b`, against 6.5 and
+14 to 18 ms at `d5e719446`. On a loaded host (other agents' builds) the same
+test shows 80 to 90 ms rebuilds at both commits: compare only runs made
+back to back.
+
+**Thumb length = the estimate of rows never laid out.** The list's length is
+the measured height of every row laid out so far plus an estimate for the
+rest (`row_extent_cache.dart`, CHAT-24). The estimate
+(`estimateChatRowExtent`, about 0.3 px per character) was half the real
+height on the desktop and ignored pictures. So every row measured for the
+first time made the chat longer: the 330-row perf chat grew from 66 000 to
+136 000 px on the first trip to the top, and the thumb shrank the whole way.
+Every chat open starts again from the estimate (the cache is cleared). This
+was already so at `d5e719446` (CHAT-149, same 66 000 -> 136 000), so no
+commit of 2026-12-10/11 broke it; a scrolled-through chat (all rows measured)
+keeps a constant length then and now.
+
+Fix: `RowExtentCache.estimateScale`. Every row reports its estimate with its
+height; rows never laid out count as `estimate * (measured sum / estimate
+sum)` (clamped 0.5..4). The first screen calibrates it for this font, column
+width and bubble chrome. A picture adds 280 px to the estimate. And a
+thumbnail whose display copy comes as a preview takes its real ratio from
+`ImageDisplayLoader.dimsOf` at once, instead of drawing at placeholder
+height first and resizing (`cards.dart`).
+
+Numbers, debug, 1440x900, wheel to the top and back
+(`test/perf/chat_scroll_extent_stability_test.dart`):
+
+| | before | after |
+|---|---:|---:|
+| length at open -> after first trip | 66 243 -> 136 108 | 143 595 -> 136 108 |
+| length spread, first trip | 69 865 px (51 %) | 14 739 px (11 %) |
+| length changes, second trip (loaded) | 0 | 0 |
+| rows that change height after first layout | 0 | 0 |
+
+The guard test fails when a loaded chat changes its length, when a row
+changes height after its first layout, or when the first trip moves the
+length by more than 20 %. Widget tests draw text in the square test font, so
+the absolute heights differ from the app; the scale makes that irrelevant.
+
+Not done: the measured heights are dropped on every chat open. Rows without
+a `messageId` (user rows) get a new key each open, so a cache across opens
+would need a stable key first.
+
 ## Open
 
 See the beads filed with `chuk_chat-l4t6`.
