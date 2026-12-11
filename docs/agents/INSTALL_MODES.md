@@ -119,10 +119,10 @@ Sources: `agents/sandbox/docker/Dockerfile`, `Dockerfile.browser`,
 | Live view (watch the browser) | Xvfb + x11vnc, bridged over `docker exec` | **no** | gap `live-view` |
 | Login takeover | uses the live view | **no** | gap `live-view` |
 | `sudo` / apt in the box | yes, with the `sudo` permission | **no** (bwrap sets `no_new_privs`) | gap `no-root-native` |
-| Install more software | `sudo apt install`, pip anywhere | only in the workspace (bwrap: `/` read-only) | gap `native-readonly-home` |
-| Background jobs, `terminal` (tmux) | live as long as the container | end with the call under bwrap | gap `native-background-jobs` |
+| Install more software | `sudo apt install`, pip anywhere | only in the workspace (bwrap: `/` read-only) | native: `uv pip install`, `uv tool install`, `npm -g` into the agent's own home (CHAT-290); `apt-user-install`: gap `native-readonly-home` |
+| Background jobs, `terminal` (tmux) | live as long as the container | end with the call under bwrap | both: live as long as the environment (native: one long-lived bwrap, CHAT-290). Native jobs end when the host restarts. |
 | Permissions enforced | all | bwrap: `network`, `workspace_mount`, `secrets_env` | gap `isolation-mechanism` |
-| Host state directory | not visible to commands | readable by commands (`/` is bound read-only) | gap `native-state-visible` |
+| Host state directory | not visible to commands | readable by commands (`/` is bound read-only) | both: hidden (CHAT-290) |
 | Skills, memory, MCP connectors, notifications | host side | host side | same |
 | User browser (extension) | host side | host side | same |
 | Signed updates (CHAT-263) | host side, `releases/current` | same | same; the release tree carries `agents/toolset.toml` |
@@ -137,9 +137,72 @@ Sources: `agents/sandbox/docker/Dockerfile`, `Dockerfile.browser`,
 | `live-view` | Native has no live view and no login takeover. The browser is headless. | The executor reaches x11vnc and socat with `docker exec` (`_vnc_up`, `_vnc_open_bridge`, `_browser_windows`). Native needs a headed browser on a private Xvfb, x11vnc with a password file that the agent's commands cannot read (bwrap must hide it), and a local socat bridge. Cost: Xvfb + x11vnc + socat are small (~15 MB), so it is cheap in disk. The work is in the executor. Follow-up item. |
 | `no-root-native` | Native agent has no `sudo`. | Security: on a VPS the agent must not be root. The toolset is installed before, so the agent needs root less often. |
 | `isolation-mechanism` | Native uses bubblewrap, docker uses the container. | Not a tool gap. `bwrap` enforces `network` and `workspace_mount`; it cannot enforce `sudo` (always off). |
-| `native-readonly-home` | Under bwrap the agent cannot install into `~/venv`, `~/.local` or apt-user-install. | bwrap binds `/` read-only. Making the tool directories writable is a sandbox escape: the host runs `npx` and `playwright-mcp` from them outside the fence. The agent installs extra software into its workspace (`uv venv`, `pip --target`). |
-| `native-background-jobs` | Under bwrap a background job or a tmux session ends with the call. | `--unshare-pid --die-with-parent` (bwrap.py). Follow-up: one long-lived bwrap per environment that keeps its PID namespace. |
-| `native-state-visible` | Under bwrap the agent's commands can read the host state directory (device key, account token). | `/` is bound read-only, not hidden. Follow-up: `--tmpfs` over the state directory, then bind the workspace again. Docker shows only the workspace. |
+| `native-readonly-home` | Under bwrap `apt-user-install` cannot write `~/.local/apt`. | The shared tool folders stay read-only: the host runs programs from them outside the fence (`agents-host` in `~/.local/bin`, `npx`, the libraries in `~/.local/apt` on its `LD_LIBRARY_PATH`), so a writable tool folder is an escape. Python, uv tools and npm installs go to the agent's own home (CHAT-290). Follow-up: an `APT_USER_ROOT` in api_server's `apt-user-install` that points into `~/.agent/apt`. |
+
+## The native fence (CHAT-290)
+
+Before CHAT-290 a command under bwrap saw the whole file system read-only.
+So a prompt injection could make the agent read the host state
+(`host_device.key`, `account.json` with the account token, `secrets.enc`,
+`paired.json`, the databases) and send it out. Background jobs and the
+tmux terminal ended with each call, and the home was read-only.
+
+Now (`agents/sandbox/src/chuk_agents_sandbox/bwrap.py`, `bwrap_keeper.py`,
+`local.py`):
+
+* **Deny by default.** A tmpfs covers `$HOME`, `$XDG_RUNTIME_DIR`, the state
+  home wherever it is (`AGENTS_HOME`, `--workspace`: the host calls
+  `hide_path`), `$XDG_CONFIG_HOME/chuk-agents`, `$XDG_STATE_HOME/chuk-agents`
+  and `AGENTS_SANDBOX_HIDE` (extra paths, `:` separated). Bound back on top:
+  the agent's own home, the tool folders read-only (`HOME_TOOL_DIRS`), the
+  session directory, the workspace. `/etc/chuk-box/secret` is root-only (0600)
+  and stays so.
+* **Own home.** `<state home>/homes/<digest of the agent id>` is mounted
+  writable at `$HOME`. It survives calls and host restarts. `~/.agent/venv`
+  is a venv over the shared `~/venv` (its libraries come in by a `.pth`
+  file); `PATH`, `VIRTUAL_ENV`, `UV_TOOL_DIR`, `UV_TOOL_BIN_DIR` and
+  `NPM_CONFIG_PREFIX` point there. `TMPDIR` is the private `/tmp`.
+* **One namespace per environment.** A keeper bwrap lives as long as the
+  environment. Commands run in shell-channel loops inside it (the CHAT-238
+  loop, over two FIFOs). Background jobs, adopted jobs and tmux live on;
+  `kill -0` of a later call sees them. A stop or a timeout asks the keeper to
+  signal the group. An escalated call (CHAT-224 approval) still gets a
+  one-shot bwrap with the widened policy, which ends with it. A changed
+  policy starts a new keeper between runs (as docker rebuilds its box).
+  `AGENTS_SANDBOX_CHANNEL=0` turns the keeper off (one bwrap per call).
+* **Fail closed.** `AGENTS_LOCAL_ISOLATION=bwrap` and bwrap cannot run: every
+  command is refused (exit 126), never run bare. `auto` keeps the old
+  fallback. `none` (no bwrap) has no fence at all: every command runs as the
+  host user and CAN read the account token. Use `none` only on a machine
+  where that is accepted; the installer sets `bwrap`.
+* **Environment.** Unchanged allowlist (`child_env.py`): no `*TOKEN*`,
+  `*KEY*`, `*SECRET*`, `AGENTS_*`, `CHUK_*`, `COWORK_*` reaches a command.
+  The PID namespace hides the host process, so `/proc/<pid>/environ` and
+  `/proc/<pid>/root` of the host are out of reach.
+* **Tests:** `agents/sandbox/tests/test_bwrap_fence.py` (real bwrap).
+
+### Rollout of CHAT-290
+
+**Cloud box** (native, `--sandbox local`, `AGENTS_LOCAL_ISOLATION=bwrap`):
+
+1. Push the commit to `master`; note `<sha>`.
+2. `fleet_patch --command host --host-ref <sha> --unsigned-migration`
+   (updates the host code on the box).
+3. On the box: `sudo systemctl restart chuk-agents-host`.
+4. Check: `journalctl -u chuk-agents-host -n 50` shows no "bwrap keeper did
+   not start" and no "REFUSED". In a chat: `ls ~/.local/share/chuk-agents`
+   shows only `agents`; `cat ~/.config/chuk-agents/host.env` fails;
+   `sleep 300 &` then `jobs`/`ps` in the next message still shows it.
+5. The first command of each agent creates `~/.agent/venv` (one time, about
+   a second). Running background jobs of the old host end at the restart.
+
+No change in `chuk-box-setup` is needed: the AppArmor profile `chuk-bwrap`
+already allows bwrap's user namespace.
+
+**Owner PC** (docker, `--sandbox docker`): unaffected. The host runs no
+local command there; only `hide_path` and `home_dir` are new arguments, and
+the docker path does not use them. A host update is enough; nothing to
+restart by hand beyond the normal update.
 
 ## Rollout
 

@@ -183,7 +183,9 @@ def test_isolation_is_off_unless_asked(monkeypatch):
     assert bw.resolve_isolation() == "auto"
 
 
-def test_probe_falls_back_when_bwrap_is_missing(monkeypatch, tmp_path, caplog):
+def test_bwrap_asked_for_and_missing_refuses_commands(monkeypatch, tmp_path, caplog):
+    """CHAT-290: ``bwrap`` by name and not usable fails closed. A command
+    that ran bare could read the host's account token."""
     bw.reset_probe()
     monkeypatch.setattr(bw, "_warned", False)
     monkeypatch.setattr(bw, "bwrap_binary", lambda: None)
@@ -191,10 +193,27 @@ def test_probe_falls_back_when_bwrap_is_missing(monkeypatch, tmp_path, caplog):
         env = LocalEnvironment(workdir=str(tmp_path / "ws"), isolation="bwrap")
         try:
             assert not env.isolated and env.kind == "local"
+            result = env.run(f"touch {tmp_path / 'ran'}; echo ok")
+            assert result.exit_code == 126
+            assert "cannot fence commands" in result.stderr
+            assert not (tmp_path / "ran").exists()
+        finally:
+            env.cleanup()
+        assert "REFUSED" in caplog.text
+    finally:
+        bw.reset_probe()
+
+
+def test_auto_falls_back_when_bwrap_is_missing(monkeypatch, tmp_path):
+    bw.reset_probe()
+    monkeypatch.setattr(bw, "bwrap_binary", lambda: None)
+    try:
+        env = LocalEnvironment(workdir=str(tmp_path / "ws"), isolation="auto")
+        try:
+            assert not env.isolated and env.kind == "local"
             assert env.run("echo ok").stdout.strip() == "ok"
         finally:
             env.cleanup()
-        assert "WITHOUT isolation" in caplog.text
     finally:
         bw.reset_probe()
 

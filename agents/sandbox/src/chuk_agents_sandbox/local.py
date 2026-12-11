@@ -2,23 +2,41 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import signal
 import subprocess
 import tempfile
 import threading
+import time
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from . import bwrap as _bwrap
 from .base import DEFAULT_MAX_OUTPUT_CHARS, BaseEnvironment, PolicyProvider
+from .bwrap_keeper import BwrapKeeper, FifoChannel
 from .child_env import child_env
 from .policy import SandboxPolicy
 from .result import ProcessResult
+from .shell_channel import ChannelError, ChannelTimeout, channel_enabled, decode_text
+
+logger = logging.getLogger("agents.sandbox.local")
 
 #: SIGTERM first, then SIGKILL after this many seconds (research item 36).
 KILL_GRACE_S = 3.0
+
+#: After the bwrap keeper failed to start: one-shot commands for this long.
+KEEPER_RETRY_S = 60.0
+
+#: The answer when ``bwrap`` was asked for and cannot run (CHAT-290): the
+#: command is refused, never run without the fence.
+FENCE_MISSING = (
+    "this computer cannot fence commands: AGENTS_LOCAL_ISOLATION=bwrap is set, "
+    "but bubblewrap is missing or cannot create namespaces here. The command "
+    "did not run. Install bubblewrap (and allow it user namespaces), or set "
+    "AGENTS_LOCAL_ISOLATION=auto to run commands without the fence."
+)
 
 
 class LocalEnvironment(BaseEnvironment):
@@ -37,6 +55,15 @@ class LocalEnvironment(BaseEnvironment):
     gets the allowlist of :func:`.child_env.child_env`, plus the secrets the
     user granted for it. ``sandbox_fallback`` marks an environment the host
     picked because ``--sandbox auto`` found no docker (bead B10).
+
+    Under bwrap (CHAT-290) a command never sees the host's state: the home
+    directory, the state home and the config are hidden (see :mod:`.bwrap`).
+    ``home_dir`` is the agent's own persistent home, mounted writable at
+    ``$HOME`` (default: a directory in this environment's temp root, gone
+    with it). All commands run in ONE long-lived bwrap
+    (:mod:`.bwrap_keeper`), so background jobs and the tmux terminal outlive
+    the call that started them. ``bwrap`` asked for and not usable: every
+    command is refused (:data:`FENCE_MISSING`), never run bare.
     """
 
     def __init__(
@@ -48,14 +75,25 @@ class LocalEnvironment(BaseEnvironment):
         policy_provider: PolicyProvider | None = None,
         isolation: str | None = None,
         sandbox_fallback: bool = False,
+        home_dir: str | None = None,
+        hidden_paths: Sequence[str] | None = None,
     ) -> None:
         self._root = tempfile.mkdtemp(prefix="agents-local-")
         self._sandbox_fallback = bool(sandbox_fallback)
         self._isolation = _bwrap.resolve_isolation(isolation)
         self._bwrap = _bwrap.bwrap_binary() if _bwrap.wants_bwrap(self._isolation) else None
+        # ``bwrap`` asked for by name and not usable: refuse, never run bare
+        # (CHAT-290). ``auto`` keeps the old fallback.
+        self._fence_missing = self._bwrap is None and self._isolation == _bwrap.ISOLATION_BWRAP
         self._private_tmp = os.path.join(self._root, "tmp")
+        self._home = os.path.abspath(os.environ.get("HOME") or os.path.expanduser("~"))
+        self._agent_home: str | None = None
+        self._hidden = list(hidden_paths) if hidden_paths is not None else None
         if self._bwrap:
             os.makedirs(self._private_tmp, mode=0o700, exist_ok=True)
+            agent_home = home_dir or os.path.join(self._root, "home")
+            os.makedirs(agent_home, mode=0o700, exist_ok=True)
+            self._agent_home = os.path.abspath(agent_home)
         self._owns_workdir = workdir is None
         work = workdir if workdir is not None else os.path.join(self._root, "workspace")
         os.makedirs(work, exist_ok=True)
@@ -64,7 +102,15 @@ class LocalEnvironment(BaseEnvironment):
         # ``terminal`` session would join the USER's tmux server and inherit
         # its environment (every token the user exported in that shell).
         # Keyed on the workspace, so a host restart finds its sessions again.
-        self._tmux_dir = _tmux_dir_for(work)
+        # Under bwrap it is the private /tmp: the host's temp directory is
+        # not visible there (the cloud box keeps it under the hidden home).
+        self._tmux_dir = "/tmp" if self._bwrap else _tmux_dir_for(work)
+        # The long-lived bwrap (CHAT-290) and the channels in flight.
+        self._keeper: BwrapKeeper | None = None
+        self._keeper_lock = threading.Lock()
+        self._keeper_retry_at = 0.0
+        self._keeper_off = not channel_enabled()
+        self._inflight: dict[FifoChannel, bool] = {}
         snapshot = os.path.join(self._root, "session.snap")
         # The process this environment is blocked on, so ``cancel`` (§7.1) can
         # kill it from the thread that pressed Stop.
@@ -105,8 +151,36 @@ class LocalEnvironment(BaseEnvironment):
         :func:`~.policy.enforced_permissions`."""
         return "local-bwrap" if self._bwrap else "local"
 
+    @property
+    def agent_home(self) -> str | None:
+        """The host directory mounted as the agent's ``$HOME`` under bwrap."""
+        return self._agent_home
+
     def _child_env(self, extra: Mapping[str, str] | None) -> dict[str, str]:
-        return child_env(extra, extra={"TMUX_TMPDIR": self._tmux_dir})
+        fixed = {"TMUX_TMPDIR": self._tmux_dir}
+        if self._bwrap:
+            # The host's TMPDIR may be hidden (the cloud box: ~/.tmp); the
+            # private /tmp is the agent's. Installs go to the agent's home.
+            fixed["TMPDIR"] = "/tmp"
+            fixed["HOME"] = self._home
+            base = child_env(None)
+            fixed.update(_bwrap.agent_home_env(self._home, base.get("PATH")))
+        return child_env(extra, extra=fixed)
+
+    def _bwrap_argv(self, argv: list[str], policy: SandboxPolicy) -> list[str]:
+        assert self._bwrap is not None
+        return _bwrap.wrap_argv(
+            argv,
+            binary=self._bwrap,
+            workspace=self._workspace,
+            session_dir=self._root,
+            private_tmp=self._private_tmp,
+            read_only_workspace=policy.read_only_workspace,
+            network=policy.network,
+            hidden=self._hidden,
+            home=self._home,
+            agent_home=self._agent_home,
+        )
 
     def _argv(
         self, cmd: str, *, login: bool, policy: SandboxPolicy | None = None
@@ -120,16 +194,99 @@ class LocalEnvironment(BaseEnvironment):
         # ``policy`` is the widened policy of one escalated call, passed down
         # for that call only (security review C1); everyone else gets the
         # environment's own policy.
-        policy = policy or self.effective_policy
-        return _bwrap.wrap_argv(
-            argv,
-            binary=self._bwrap,
-            workspace=self._workspace,
-            session_dir=self._root,
-            private_tmp=self._private_tmp,
-            read_only_workspace=policy.read_only_workspace,
-            network=policy.network,
-        )
+        return self._bwrap_argv(argv, policy or self.effective_policy)
+
+    # ------------------------------------------------------------------ #
+    # The long-lived bwrap (CHAT-290)
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def _keeper_key(policy: SandboxPolicy) -> tuple[bool, bool]:
+        return (bool(policy.network), bool(policy.read_only_workspace))
+
+    def _ensure_keeper(self) -> BwrapKeeper | None:
+        """The keeper for the environment's own policy, started when there is
+        none. ``None``: run one-shot (no bwrap, channel off, start failed)."""
+        if self._bwrap is None or self._keeper_off or not self._root:
+            return None
+        policy = self.effective_policy
+        key = self._keeper_key(policy)
+        with self._keeper_lock:
+            keeper = self._keeper
+            if keeper is not None and keeper.alive and keeper.key == key:
+                return keeper
+            if keeper is not None:
+                if keeper.alive and keeper.busy:
+                    # A command of the old policy still runs in it.
+                    return None
+                # Another policy (or a dead keeper): a new namespace. The
+                # base class changes a policy only between runs.
+                keeper.close()
+                self._keeper = None
+            if time.monotonic() < self._keeper_retry_at:
+                return None
+            prefix = self._bwrap_argv([], policy)  # ends with "--"
+            keeper = BwrapKeeper(
+                prefix,
+                env=self._child_env(None),
+                fifo_dir=os.path.join(self._root, "ch"),
+                setup=_bwrap.AGENT_HOME_SETUP,
+                key=key,
+            )
+            try:
+                keeper.start()
+            except ChannelError as exc:
+                logger.warning(
+                    "bwrap keeper did not start (%s); commands run one bwrap each, "
+                    "background jobs end with their call", exc,
+                )
+                self._keeper_retry_at = time.monotonic() + KEEPER_RETRY_S
+                return None
+            self._keeper = keeper
+            return keeper
+
+    def _run_in_keeper(
+        self,
+        cmd: str,
+        *,
+        login: bool,
+        timeout: int,
+        env: Mapping[str, str] | None,
+    ) -> ProcessResult | None:
+        """Run one command in the keeper's namespace. ``None``: the caller
+        runs it one-shot (no keeper, or every channel busy)."""
+        keeper = self._ensure_keeper()
+        if keeper is None:
+            return None
+        channel = keeper.acquire()
+        if channel is None:
+            return None
+        with self._proc_lock:
+            self._inflight[channel] = False
+        try:
+            try:
+                rc, out, err = channel.run(cmd, login=login, timeout=timeout, env=env)
+            except ChannelTimeout:
+                keeper.kill_group(channel.child_pid)
+                try:
+                    _, out, err = channel.run_reply(grace=KILL_GRACE_S + 10.0)
+                except (ChannelError, ChannelTimeout):
+                    keeper.drop(channel)
+                    out, err = b"", b""
+                return ProcessResult(decode_text(out), decode_text(err), -9, timed_out=True)
+            except ChannelError as exc:
+                keeper.drop(channel)
+                with self._proc_lock:
+                    cancelled = self._inflight.get(channel, False)
+                if cancelled:
+                    return ProcessResult("", "", -9)
+                return ProcessResult("", f"sandbox channel failed: {exc}", 255)
+            with self._proc_lock:
+                cancelled = self._inflight.get(channel, False)
+            return ProcessResult(decode_text(out), decode_text(err), -9 if cancelled else rc)
+        finally:
+            with self._proc_lock:
+                self._inflight.pop(channel, None)
+            channel.release()
 
     def init_session(self) -> None:
         """Seed the snapshot from a login shell, minus every credential the
@@ -157,6 +314,15 @@ class LocalEnvironment(BaseEnvironment):
         env: Mapping[str, str] | None = None,
         policy: SandboxPolicy | None = None,
     ) -> ProcessResult:
+        if self._fence_missing:
+            return ProcessResult("", FENCE_MISSING, 126)
+        # The environment's own policy runs in the long-lived bwrap; an
+        # escalated call (``policy`` given) gets a one-shot bwrap with the
+        # widened limits, which end with it.
+        if policy is None and stdin is None:
+            fast = self._run_in_keeper(cmd, login=login, timeout=timeout, env=env)
+            if fast is not None:
+                return fast
         argv = self._argv(cmd, login=login, policy=policy)
         # start_new_session puts the child in its own process group so a timeout
         # can kill the whole tree, not just the top bash.
@@ -195,6 +361,14 @@ class LocalEnvironment(BaseEnvironment):
         """
         with self._proc_lock:
             proc = self._proc
+            channels = list(self._inflight)
+            for channel in channels:
+                self._inflight[channel] = True
+        keeper = self._keeper
+        for channel in channels:
+            # A pid of the keeper's namespace: the keeper signals its group.
+            if keeper is not None:
+                keeper.kill_group(channel.child_pid)
         if proc is not None and proc.poll() is None:
             # Off the caller's thread: the grace period must not hold up Stop.
             threading.Thread(
@@ -228,6 +402,11 @@ class LocalEnvironment(BaseEnvironment):
             proc.kill()
 
     def cleanup(self) -> None:
+        with self._keeper_lock:
+            keeper, self._keeper = self._keeper, None
+        if keeper is not None:
+            # Ends the namespace and every job in it, like removing the box.
+            keeper.close()
         if self._root and os.path.isdir(self._root):
             shutil.rmtree(self._root, ignore_errors=True)
         self._root = ""

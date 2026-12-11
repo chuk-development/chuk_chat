@@ -355,6 +355,12 @@ class LocalHost:
         # before anything reads the device seed, the account token or the
         # secret vault. An explicit path is used as given.
         self._workspace = resolve_state_home(workspace_dir, logger=self._log)
+        # CHAT-290: no local command ever sees the state home (device key,
+        # account token, vault, pairing, databases), wherever it lives. The
+        # agents' workspaces inside it are bound back one by one.
+        from chuk_agents_sandbox.bwrap import hide_path
+
+        hide_path(self._workspace)
         # Private git dirs and rewind ledgers of the agents' workspaces live
         # here, outside every workspace (security review H3).
         from chuk_agents_runtime.workspace_git import GIT_STATE_DIRNAME, set_git_state_home
@@ -1778,6 +1784,17 @@ class LocalHost:
                 )
         return str(workspace)
 
+    def _agent_home_for(self, agent_key: str) -> str:
+        """``<state home>/homes/<digest>``: the directory a local agent sees
+        as ``$HOME`` under bwrap. One per agent, mode 0700, inside the
+        hidden state home, so no other agent's command can reach it."""
+        import hashlib
+
+        digest = hashlib.sha256(agent_key.encode("utf-8")).hexdigest()[:24]
+        home = self._workspace / "homes" / digest
+        home.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return str(home)
+
     def _environment_for(self, session_key: str) -> BaseEnvironment:
         """That agent's sandbox: its own container, its own workspace.
 
@@ -1801,6 +1818,10 @@ class LocalHost:
                 workdir=workdir,
                 policy_provider=self._permissions.provider_for(key),
                 sandbox_fallback=self._sandbox_fallback,
+                # The agent's own persistent home under bwrap (CHAT-290):
+                # what it installs and configures survives the call and a
+                # host restart, as in its docker box.
+                home_dir=self._agent_home_for(key),
             )
         self._environments[key] = environment
         return environment
