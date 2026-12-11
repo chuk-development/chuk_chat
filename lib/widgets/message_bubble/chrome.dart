@@ -23,7 +23,11 @@ extension _MessageBubbleChrome on _MessageBubbleState {
     bool hasActions, {
     double topGap = 0,
   }) {
-    final sources = _allSources(_collectAllToolCalls());
+    // An Agents thread draws no "N sources" pill: the sources stay in the
+    // turn's work, where each step found them (CHAT-256).
+    final sources = _agentsBubbles
+        ? const <AgentActivitySource>[]
+        : _allSources(_collectAllToolCalls());
     final bool hasSources = sources.isNotEmpty;
     final bool hasPager = widget.variantCount > 1;
     if (!hasActions && !hasSources && !hasPager) {

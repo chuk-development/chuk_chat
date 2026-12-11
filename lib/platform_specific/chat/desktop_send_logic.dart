@@ -1478,6 +1478,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
       return;
     }
     final int sendOperationId = _beginSendOperation();
+    DebugTrace.sendPressed(); // CHAT-258 debug panel: turn start
     final bool isContinuation = continuationIndex != null;
     final String modelIdForSend = modelIdOverride ?? selectedModelId;
 

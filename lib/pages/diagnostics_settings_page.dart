@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/services/agents/agents_chat_core.dart';
 import 'package:chuk_chat/services/api_config_service.dart';
+import 'package:chuk_chat/services/debug/debug_trace_service.dart';
 import 'package:chuk_chat/services/developer_options_service.dart';
 import 'package:chuk_chat/services/diagnostics_log_service.dart';
 import 'package:chuk_chat/services/settings/verbose_service.dart';
@@ -60,6 +61,7 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
     if (!value && _enabled) {
       await DiagnosticsLogService.setEnabled(false);
     }
+    if (!value && DebugTrace.on) await DebugTrace.instance.setEnabled(false);
     await _load();
     if (!mounted) return;
     setState(() => _busy = false);
@@ -197,9 +199,7 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
     final l = AppLocalizations.of(context)!;
 
     return FloatingPageScaffold(
-      appBar: FloatingAppBar(
-        title: Text(l.developerOptions),
-      ),
+      appBar: FloatingAppBar(title: Text(l.developerOptions)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : SettingsListView(
@@ -228,6 +228,22 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
                       onChanged: _busy || !_developerOptionsEnabled
                           ? null
                           : _setEnabled,
+                    ),
+                    // CHAT-258: the live panel beside the chat. Per device,
+                    // off by default; collects nothing while off.
+                    ValueListenableBuilder<bool>(
+                      valueListenable: DebugTrace.instance.enabled,
+                      builder: (context, on, _) => ExpressiveSwitchRow(
+                        icon: Icons.bug_report_outlined,
+                        title: 'Debug panel',
+                        subtitle:
+                            'Live requests, timings, tool calls and errors '
+                            'beside the chat (this device only)',
+                        value: on,
+                        onChanged: _busy || !_developerOptionsEnabled
+                            ? null
+                            : DebugTrace.instance.setEnabled,
+                      ),
                     ),
                   ],
                 ),
@@ -375,4 +391,3 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
     );
   }
 }
-

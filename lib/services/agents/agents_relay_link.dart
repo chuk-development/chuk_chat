@@ -174,6 +174,37 @@ class AgentsRelayLinks extends ChangeNotifier {
     });
   }
 
+  /// Every frame from the computer [hostId], on whichever link carries it
+  /// right now: the primary while [hostId] is the computer on screen, its
+  /// secondary link once the reader opened a thread of another computer
+  /// (CHAT-256). A run's stream listens here, so a switch of computers does
+  /// not cut it off from its own run. Null or empty [hostId] (one computer,
+  /// or none known yet) is the primary link alone.
+  Stream<AgentsRelayInbound> inboundFor(String? hostId) {
+    if (hostId == null || hostId.isEmpty) return primary.inbound;
+    late final StreamController<AgentsRelayInbound> out;
+    StreamSubscription<AgentsRelayInbound>? fromPrimary;
+    StreamSubscription<AgentsHostInbound>? fromSecondary;
+    out = StreamController<AgentsRelayInbound>.broadcast(
+      sync: true,
+      onListen: () {
+        fromPrimary = primary.inbound.listen((AgentsRelayInbound event) {
+          if (primary.hostId.value == hostId) out.add(event);
+        }, onError: out.addError);
+        fromSecondary = _secondaryInbound.stream.listen((AgentsHostInbound e) {
+          if (e.hostId == hostId) out.add(e.event);
+        });
+      },
+      onCancel: () {
+        unawaited(fromPrimary?.cancel());
+        unawaited(fromSecondary?.cancel());
+        fromPrimary = null;
+        fromSecondary = null;
+      },
+    );
+    return out.stream;
+  }
+
   /// The secondary link of [hostId] when one exists. Never makes one.
   AgentsRelayLink? secondaryFor(String hostId) => _secondary[hostId];
 

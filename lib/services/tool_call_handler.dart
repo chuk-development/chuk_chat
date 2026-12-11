@@ -26,6 +26,7 @@ import 'package:chuk_chat/services/tool_prompt_builder.dart';
 import 'package:chuk_chat/services/chukdoo/chukdoo_connector.dart';
 import 'package:chuk_chat/services/chukdoo/chukdoo_tool_bridge.dart';
 import 'package:chuk_chat/services/computer/computer_tools.dart';
+import 'package:chuk_chat/services/debug/debug_trace_service.dart';
 import 'package:chuk_chat/services/mcp/mcp_availability.dart';
 import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
 import 'package:chuk_chat/services/mcp/mcp_on_demand.dart';
@@ -1825,6 +1826,7 @@ class ToolCallHandler {
       );
       session.toolCalls.add(uiCall);
       uiCallsById[call.callId] = uiCall;
+      DebugTrace.toolStarted(call.callId, call.name, call.arguments);
     }
     onToolCallsUpdated?.call(_cloneToolCalls(session.toolCalls));
 
@@ -1956,6 +1958,7 @@ class ToolCallHandler {
       uiCall.result = rawResult;
       uiCall.completedAt = DateTime.now();
       uiCall.status = isError ? ToolCallStatus.error : ToolCallStatus.completed;
+      DebugTrace.toolFinished(call.callId, isError: isError, result: rawResult);
       onToolCallsUpdated?.call(_cloneToolCalls(session.toolCalls));
 
       // The repeat note goes after the cap, so it is never pruned away,

@@ -566,6 +566,11 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     // ── end skill proposals ──
     _running = _ledger.isRunning(widget.threadKey);
     _ledger.addListener(_onLedgerChanged);
+    // Runs already in flight (a remount): the shell hears of them after the
+    // first frame, not during this build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _reportRunStates();
+    });
     // A run that goes quiet is asked about rather than animated for ever.
     _ledger.onRunSilent = _onRunSilent;
     // A task the host has not acknowledged at all is SENT AGAIN rather than
@@ -2442,12 +2447,37 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// client started it or adopted it from a `run_state` header.
   bool _running = false;
 
+  /// The threads [AgentsThreadView.onRunStateChanged] last heard as running.
+  final Set<String> _reportedRunning = <String>{};
+
+  /// Tells the shell about every thread whose run started or ended, not only
+  /// the one on screen (CHAT-256). Before, only the open thread's change was
+  /// reported, and a switch reset [_running] without a report: a run that
+  /// ended while another thread was open kept its agent "working" in the
+  /// sidebar for good, and one that started there never showed.
+  void _reportRunStates() {
+    final Set<String> now = _ledger.runningSessions.toSet();
+    final List<String> ended = _reportedRunning.difference(now).toList();
+    final List<String> started = now.difference(_reportedRunning).toList();
+    _reportedRunning
+      ..removeAll(ended)
+      ..addAll(started);
+    final void Function(String, bool)? report = widget.onRunStateChanged;
+    if (report == null) return;
+    for (final String key in ended) {
+      report(key, false);
+    }
+    for (final String key in started) {
+      report(key, true);
+    }
+  }
+
   void _onLedgerChanged() {
     if (!mounted) return;
+    _reportRunStates();
     final running = _ledger.isRunning(widget.threadKey);
     if (running != _running) {
       setState(() => _running = running);
-      widget.onRunStateChanged?.call(widget.threadKey, running);
       if (!running) {
         _onRunClosed();
         _clearTakeover();
@@ -2843,8 +2873,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           isSidebarExpanded: false,
           isCompactMode: false,
           showReasoningTokens: _verbose,
-          showModelInfo: config?.showModelInfo ?? _verbose,
-          showTps: _verbose,
+          // An Agents answer names no model and no provider (CHAT-256); the
+          // bubble drops them in an Agents thread whatever this says.
+          showModelInfo: false,
+          showTps: false,
           showToolCalls: _verbose,
           toolCallingEnabled: false,
           toolDiscoveryMode: false,
@@ -2857,6 +2889,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           agentsTitle: widget.title,
           topInset: desktopTopInset,
           transcriptFooter: takeover,
+          hostRunActive: _ledger.isRunning(widget.threadKey),
           composerAbove: _composerAbove(dense: true),
           composerSeat: _composerSeat(context, dense: true),
           unreadSince: widget.unreadSince,

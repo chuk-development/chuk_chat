@@ -399,11 +399,21 @@ group. The thread does the same. The bubble itself is chuk_chat's
 - **Corners.** In chuk_chat the user bubble is 16 on every corner; the last
   bubble of a run gets a 5 tail corner at the bottom on the sender's side
   (`message_bubble/layout.dart`), and the AI answer is plain text with no
-  bubble. **An Agents thread joins a run like a messenger (CHAT-152):**
-  `bubbleRadius` in `ui/expressive/bubble_shape.dart`, 22 outside and 7 on
-  the sender's side where two blocks of one run touch. An answer and the
-  files under it are one stack of the run; a work line above an answer
-  starts a new stack.
+  bubble. **An Agents thread (CHAT-256, owner 2026-12-11):** every answer
+  bubble has the same shape, 22 on all four corners, and the same gap above
+  it (`_kAgentsAnswerGap`, 6), whatever stands before it. The run grouping
+  (CHAT-152) counted rows that draw nothing, so two answers in a row came
+  out with different corners and gaps. Only the blocks of ONE message (an
+  answer and the files under it) still join, 7 where they touch. Group
+  rooms keep the run grouping.
+- **A turn that is still working (CHAT-256).** Its typing dots are the next
+  message coming: their own pill under the last answer, never inside a
+  finished answer bubble. The answer row of a live stream draws them under
+  its text; when no answer is being written on this screen (a thread or
+  computer switch, a remount, a replay) the transcript ends in them as long
+  as the run ledger says the thread runs (`hostRunActive`, phone and
+  desktop). No model id, no provider and no "N sources" pill under an
+  Agents answer; the time it took stays.
 - **Agents thread = messenger (owner, 2026-11-12, CHAT-52).** Every message is
   its own bubble. The user's bubble is right, in the agent's colour
   (`AgentThreadAccent` above the chat screen, `agentAccent`), text

@@ -128,6 +128,10 @@ extension _MessageBubbleLayout on _MessageBubbleState {
   }
 
   bool get _hasModelInfo {
+    // An Agents thread never names the model or the provider under an
+    // answer: the agent answers, not a model id (CHAT-256). Only the time
+    // the turn took stays. A plain chat follows "Show model info".
+    if (_agentsBubbles) return false;
     // Prioritize widget prop, then loaded preference, then cached, then default
     final show =
         widget.showModelInfo ??
@@ -138,6 +142,7 @@ extension _MessageBubbleLayout on _MessageBubbleState {
   }
 
   bool get _shouldShowTps {
+    if (_agentsBubbles) return false;
     final show = widget.showTps ?? kDefaultShowTps;
     return show && widget.tps != null && widget.tps! > 0;
   }
@@ -175,6 +180,17 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     }
     return _strippedMessageCache!;
   }
+
+  /// An Agents thread (not a group room): every answer bubble has one shape
+  /// and one gap above it (CHAT-256). The run grouping counted rows that
+  /// draw nothing (a quiet run, a hidden automation row), so two answers in
+  /// a row came out with different corners and different gaps.
+  bool get _agentsThreadChat => ChatOrigin.isAgentsThread(widget.chatId);
+
+  /// The gap above an answer block: [_kAgentsAnswerGap] in an Agents
+  /// thread, the run rhythm ([_runGapAbove]) everywhere else.
+  double get _answerGapAbove =>
+      _agentsThreadChat ? _kAgentsAnswerGap : _runGapAbove;
 
   /// The top margin of a bubble: the run gap when it opens a run, the tight
   /// in-run gap otherwise. The system lines use it too, so they keep the
@@ -606,12 +622,14 @@ extension _MessageBubbleLayout on _MessageBubbleState {
       return Align(
         alignment: Alignment.centerLeft,
         child: Padding(
-          padding: EdgeInsets.only(top: _runGapAbove),
+          padding: EdgeInsets.only(top: _answerGapAbove),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const MessengerTypingIndicator(),
+              _agentsLive != null
+                  ? _buildAgentsLivePanel()
+                  : const MessengerTypingIndicator(),
               // A regenerate's earlier versions remain reachable while waiting.
               _buildBottomBar(iconFgColor, false),
             ],
@@ -682,14 +700,19 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     // above the bubble starts the stack anew.
     final int stackLength =
         (bubbleCarriesContent ? 1 : 0) + _artifactPayloads.length;
-    final bool stackStarts = widget.startsNewGroup || workKids.isNotEmpty;
+    // In an Agents thread every message's stack stands alone: an answer
+    // alone is round on all four corners, like the answer before it and the
+    // one after it (CHAT-256).
+    final bool stackStarts =
+        _agentsThreadChat || widget.startsNewGroup || workKids.isNotEmpty;
+    final bool stackEnds = _agentsThreadChat || widget.endsGroup;
     BorderRadius stackRadius(int index) => bubbleRadius(
       false,
       bubblePositionInStack(
         index: index,
         length: stackLength,
         startsNewGroup: stackStarts,
-        endsGroup: widget.endsGroup,
+        endsGroup: stackEnds,
       ),
     );
     final Widget bubbleContent = Container(
@@ -700,7 +723,7 @@ extension _MessageBubbleLayout on _MessageBubbleState {
             ? 0
             : workKids.isNotEmpty
             ? 4
-            : _runGapAbove,
+            : _answerGapAbove,
         bottom: 2,
       ),
       padding: answerBubble
@@ -766,7 +789,7 @@ extension _MessageBubbleLayout on _MessageBubbleState {
             if (workKids.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(
-                  top: widget.senderLabel != null ? 0 : _runGapAbove,
+                  top: widget.senderLabel != null ? 0 : _answerGapAbove,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -806,6 +829,16 @@ extension _MessageBubbleLayout on _MessageBubbleState {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: _buildImagesGrid(widget.images ?? const <String>[]),
+              ),
+            // A turn that is still working after the answer so far: its
+            // typing dots are the next message coming, so they stand below
+            // the finished text as their own pending bubble, never inside it
+            // (CHAT-256). A tap on them opens what the run is doing.
+            if (_agentsLive != null)
+              Padding(
+                key: const ValueKey<String>('agents-live-below'),
+                padding: const EdgeInsets.only(top: _kAgentsAnswerGap),
+                child: _buildAgentsLivePanel(),
               ),
             // The meta line draws 2 px of air above itself.
             if (_metaBelowFiles case final Widget meta?)
@@ -944,10 +977,8 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     );
 
     return [
-      if (!isUserMessage && _agentsLive != null) ...[
-        _buildAgentsLivePanel(),
-        const SizedBox(height: _kInfoBarGap),
-      ],
+      // A running Agents turn draws its typing dots under the answer, as the
+      // next message coming (`_buildAiBubble`), never inside this body.
       if (hasInfoStatusBar) ...[
         SizedBox(
           width: double.infinity,
@@ -1402,8 +1433,15 @@ extension _MessageBubbleLayout on _MessageBubbleState {
             widget.isStreamingMessage)) {
       final status = _buildTurnStatusOnly();
       if (widget.isStreamingMessage) {
-        children.insert(0, status);
-        children.insert(1, const SizedBox(height: _kInfoBarGap));
+        // A running Agents turn draws its dots under the answer instead
+        // (`_buildAiBubble`): the answer so far is finished text.
+        if (!agentsLive) {
+          children.insert(0, status);
+          children.insert(1, const SizedBox(height: _kInfoBarGap));
+          if (_agentsAnswerStart case final int start) {
+            _agentsAnswerStart = start + 2;
+          }
+        }
       } else if (_artifactPayloads.isNotEmpty) {
         // The files follow the text; the settled line goes under them.
         if (_metaFooterParts().isNotEmpty) _metaBelowFiles = status;

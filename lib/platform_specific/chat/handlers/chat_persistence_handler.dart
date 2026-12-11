@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/chat_storage_state.dart';
+import 'package:chuk_chat/services/debug/debug_trace_service.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/utils/tool_parser.dart';
@@ -238,6 +239,7 @@ class ChatPersistenceHandler {
       return null;
     }
     if (local == null) return null;
+    DebugTrace.saved(local.id, cloud: false);
 
     // Notify about chat ID assignment (unless silent mode). The id exists
     // from the local save on, whether or not the cloud write below lands.
@@ -247,6 +249,7 @@ class ChatPersistenceHandler {
       // ran with; the stats row reads the chat's real id from now on.
       if (chatIdAtStart != null) {
         ChatTurnStats.instance.rename(chatIdAtStart, local.id);
+        DebugTrace.renameChat(chatIdAtStart, local.id);
       }
       onChatIdAssigned?.call(local.id);
     }
@@ -254,8 +257,14 @@ class ChatPersistenceHandler {
     if (!commit) return local;
 
     try {
-      return await ChatStorageService.syncChat(local.id, messagesCopy) ?? local;
+      final StoredChat? synced = await ChatStorageService.syncChat(
+        local.id,
+        messagesCopy,
+      );
+      DebugTrace.saved(local.id, cloud: true);
+      return synced ?? local;
     } catch (error) {
+      DebugTrace.error(local.id, 'cloud save failed', '$error');
       // The chat is saved on this device and stays dirty: the next flush
       // (app start, background, network back) writes it.
       _reportSaveError(error, isOffline: isOffline);

@@ -7,6 +7,7 @@ import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
 import 'package:chuk_chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/services/chat_compaction.dart';
 import 'package:chuk_chat/services/chat_compaction_runner.dart';
+import 'package:chuk_chat/services/debug/debug_trace_service.dart';
 import 'package:chuk_chat/services/chat_turn_stats.dart';
 import 'package:chuk_chat/services/chat_history_builder.dart';
 import 'package:chuk_chat/services/client_request_ids.dart';
@@ -234,6 +235,7 @@ class StreamingMessageHandler {
     bool modelSelectionCaptured = false,
   }) async {
     if (_isDisposed) return;
+    DebugTrace.sendPressed(); // CHAT-258 debug panel: turn start
 
     // Check if THIS specific chat is currently streaming (not some other chat)
     final bool thisChatIsStreaming =

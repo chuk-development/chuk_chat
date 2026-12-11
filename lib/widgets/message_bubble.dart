@@ -163,6 +163,11 @@ const double _kInfoBarGap = 2;
 /// line or the action row). One value, so the card sits evenly between them.
 const double _kFileGap = 12;
 
+/// The air above every answer block of an Agents thread, and above the
+/// typing dots of a turn that is still working: one value for all of them,
+/// whatever came before, so consecutive answers sit evenly (CHAT-256).
+const double _kAgentsAnswerGap = 6;
+
 /// AI action / user long-press action bars share this fixed height on mobile
 /// so the two button strips look the same size.
 const double _kMobileBottomBarHeight = 36.0;

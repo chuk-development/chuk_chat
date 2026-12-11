@@ -24,6 +24,7 @@ import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
 import 'package:chuk_chat/services/agents/agents_run_cost.dart'; // F1: cost
 import 'package:chuk_chat/services/agents/agents_queued_marks.dart';
 import 'package:chuk_chat/services/agents/agents_task_outbox.dart';
+import 'package:chuk_chat/services/debug/debug_trace_service.dart';
 import 'package:chuk_chat/services/settings/verbose_service.dart';
 import 'package:chuk_chat/services/chat_model_selection_service.dart';
 import 'package:chuk_chat/services/agents/agent_model.dart';
@@ -159,6 +160,11 @@ class AgentsChatTransport {
     bool modelSelectionCaptured = false,
   }) {
     final link = AgentsRelayLink.instance;
+    // CHAT-256: the computer this send goes to. Its frames are read from
+    // that computer's link for the whole run, also after the reader opened
+    // a thread of another computer (which moves the primary link there).
+    final Stream<AgentsRelayInbound> runInbound = AgentsRelayLinks.instance
+        .inboundFor(link.hostId.value);
     final ledger = AgentsRunLedger.instance;
     final sessionKey = (chatId != null && chatId.isNotEmpty)
         ? chatId
@@ -446,6 +452,11 @@ class AgentsChatTransport {
         attachments: blobIds,
       );
       if (overBudget) AgentsBudgetOverride.disarm(sessionKey);
+      DebugTrace.mark(
+        sessionKey,
+        'relay write',
+        detail: '${blobIds.length} files',
+      );
     }
 
     /// CHAT-122: the host's idle header for this thread, and the replay rows
@@ -563,6 +574,7 @@ class AgentsChatTransport {
         ledger.taskAcknowledged(ledgerKey, taskId: wireTaskId, runId: frameRun);
       }
 
+      DebugTrace.agentsFrame(sessionKey, event); // CHAT-258 debug panel
       // A pass is over when anything but its own tokens arrives.
       if (event is! AgentsRelayDelta &&
           event is! AgentsRelayHeartbeat &&
@@ -1001,7 +1013,7 @@ class AgentsChatTransport {
 
       ledgerWatch = onLedger;
       ledger.addListener(onLedger);
-      sub = link.inbound.listen(
+      sub = runInbound.listen(
         (event) {
           if (event is AgentsRelayDone && !_isReplay(event)) {
             chain = chain.then((_) async {

@@ -58,6 +58,7 @@ import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/tts_audio_service.dart';
 import 'package:chuk_chat/widgets/message_bubble/read_aloud_action.dart';
 import 'package:chuk_chat/voice/voice_transcript_migration.dart';
+import 'package:chuk_chat/services/debug/debug_trace_service.dart';
 import 'package:chuk_chat/services/dictation_tracker.dart';
 import 'package:chuk_chat/services/user_preferences_service.dart';
 import 'package:chuk_chat/services/diagnostics_log_service.dart';
@@ -70,6 +71,9 @@ import 'package:chuk_chat/widgets/composer_caret_follower.dart';
 import 'package:chuk_chat/widgets/composer_recording.dart';
 import 'package:chuk_chat/widgets/message_bubble.dart' show MessageBubbleAction;
 import 'package:chuk_chat/widgets/measure_size.dart';
+import 'package:chuk_chat/widgets/agent_activity/agents_live_status.dart'
+    show AgentsLiveStatusLine;
+import 'package:chuk_chat/widgets/messenger_typing_indicator.dart';
 import 'package:chuk_chat/widgets/selection_copy_area.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_scroll_mixin.dart';
 import 'package:chuk_chat/utils/unread_rows.dart';
@@ -204,6 +208,13 @@ class ChukChatUIDesktop extends StatefulWidget {
   /// thread sets it ([agentsThread]).
   final Widget? transcriptFooter;
 
+  /// AGENTS: the thread's run is in flight on its computer, read from the run
+  /// ledger (agents_thread_view). The run outlives this screen's own stream
+  /// (a thread switch, a computer switch, a remount, a replay), so when no
+  /// local answer is being written the transcript ends in the typing dots
+  /// for as long as this is true (CHAT-256). Same rule as the phone screen.
+  final bool hostRunActive;
+
   /// AGENTS: drawn right above the composer, inside its column (the goal
   /// strip, the todo card, the plan-mode chip, the sandbox banner).
   final Widget? composerAbove;
@@ -253,6 +264,7 @@ class ChukChatUIDesktop extends StatefulWidget {
     this.railColumnTop = 0,
     this.railColumnBottom = 0,
     this.transcriptFooter,
+    this.hostRunActive = false,
     this.composerAbove,
     this.composerSeat,
     this.unreadSince,
@@ -2519,6 +2531,19 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   /// The message list: the bottom-anchored transcript
   /// ([ChatScrollMixin.buildAnchoredTranscript]), which opens a chat at its
   /// bottom without laying out the rows above.
+  /// AGENTS: whether the transcript ends in the run's typing dots: the
+  /// thread's run is in flight ([ChukChatUIDesktop.hostRunActive]) and no
+  /// answer row of this screen is being written right now (that row draws
+  /// its own dots under its text).
+  bool get _showsHostTyping {
+    if (!widget.agentsThread || !widget.hostRunActive) return false;
+    final bool localTyping =
+        _messages.isNotEmpty &&
+        _messages.last['sender'] != 'user' &&
+        (_isStreaming || _isSending);
+    return !localTyping;
+  }
+
   Widget _buildMessageList({
     required double expandedInputWidth,
     required double horizontalPadding,
@@ -2535,15 +2560,33 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
       _isLinuxDesktop ? 360.0 : 600.0,
     );
     final Widget? footer = widget.transcriptFooter;
-    final int itemCount = _messages.length + (footer != null ? 1 : 0);
+    final bool showHostTyping = _showsHostTyping;
+    final int footerIndex = _messages.length + (showHostTyping ? 1 : 0);
+    final int itemCount = footerIndex + (footer != null ? 1 : 0);
     final int firstUnreadIndex = _firstUnreadIndex;
     _rowMemo.trimTo(_messages.length);
     Widget rowBuilder(BuildContext _, int i) {
-      if (footer != null && i == _messages.length) {
+      if (footer != null && i == footerIndex) {
         return Padding(
           key: const ValueKey<String>('transcript-footer'),
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: footer,
+        );
+      }
+      if (i == _messages.length) {
+        // AGENTS: the run goes on with no answer being written here (the
+        // last answer is finished, or this screen's stream went with a
+        // switch): the dots stand for the next message (CHAT-256).
+        final String? hostKey = _activeChatId ?? widget.selectedChatId;
+        return Padding(
+          key: const ValueKey<String>('host-run-typing'),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: hostKey != null && hostKey.isNotEmpty
+                ? AgentsLiveStatusLine(sessionKey: hostKey)
+                : const MessengerTypingIndicator(),
+          ),
         );
       }
       // Everything the row reads besides its own message map. Equal inputs

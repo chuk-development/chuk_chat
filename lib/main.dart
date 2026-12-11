@@ -83,6 +83,7 @@ import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/system_tray_service.dart';
 import 'package:chuk_chat/services/window_close_service.dart';
 import 'package:chuk_chat/services/window_title_service.dart';
+import 'package:chuk_chat/widgets/debug/debug_panel_host.dart';
 import 'package:chuk_chat/widgets/chat_maintenance_gate.dart';
 import 'package:chuk_chat/widgets/app_lifecycle_observer.dart';
 import 'package:chuk_chat/widgets/auth_gate.dart';
@@ -736,16 +737,19 @@ class _AgentsAppState extends State<AgentsApp> {
     // The chat maintenance gate holds the shell back while the one-time
     // rewrite of the chats to payload v3 runs (docs/CHAT_PAYLOAD_FORMAT.md).
     buildShell: (_) => ChatMaintenanceGate(
-      child: kFeatureAgents
-          ? MessengerShell(
-              themeController: _theme,
-              shellConfig: shellConfig,
-              appMode: _appMode,
-            )
-          : _OnboardingFirstLaunchGate(
-              shellConfig: shellConfig,
-              child: RootWrapper(config: shellConfig),
-            ),
+      // CHAT-258: the owner's debug panel; off = the shell unchanged.
+      child: DebugPanelHost(
+        child: kFeatureAgents
+            ? MessengerShell(
+                themeController: _theme,
+                shellConfig: shellConfig,
+                appMode: _appMode,
+              )
+            : _OnboardingFirstLaunchGate(
+                shellConfig: shellConfig,
+                child: RootWrapper(config: shellConfig),
+              ),
+      ),
     ),
   );
 

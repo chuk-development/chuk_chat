@@ -170,3 +170,36 @@ Headless check on Linux: own Xvfb, own session bus (`dbus-run-session`), a
 fake `org.kde.StatusNotifierWatcher`, then `com.canonical.dbusmenu.GetLayout`
 on `/StatusNotifierItem/Menu`. Run the app with `CHUK_MULTI_INSTANCE=1` and a
 separate `HOME`, never with the owner's session.
+
+## Debug panel (CHAT-258)
+
+A live view of the chat on screen, for the owner's own device. Turn it on in
+Settings > Developer options > Debug panel (Developer options must be on).
+The switch is stored per device (`dev_debug_panel`) and is off by default.
+While it is off, nothing is collected and the shell is not wrapped in
+anything but a keyed subtree.
+
+- Window at least 1400 px wide: the chat moves left and the panel is docked
+  on the right (420 px). The close button hides it; the tab at the right edge
+  brings it back. A narrower window or a phone: the tab opens the panel over
+  the chat.
+- Sections: renderer (red when the app draws in software: llvmpipe, softpipe,
+  swrast), Now (state, elapsed, model and provider the server used, tokens,
+  tok/s), Waterfall (per turn: send pressed, request, payload built, socket or
+  relay write, first frame, first reasoning, first content, tool calls with
+  their length, done, saved on the device, saved to the cloud; the slowest
+  hop is yellow; server `timing` frames and the host's run time are shown as
+  grey italic rows), Tools, Errors, Connection (multiplex socket, Agents
+  relay, reconnects), Log. Tap a row to copy it; the copy icon copies the
+  whole waterfall.
+- Code: `lib/services/debug/debug_trace_service.dart` (the bus, bounded
+  rings, privacy scrub), `lib/widgets/debug/` (panel and host),
+  `lib/services/debug/renderer_info.dart` (the runner's GL renderer via
+  `LinuxRendererInfo`, with a
+  `/proc/self/maps` fallback on Linux). Hooks are one line each and start
+  with `if (!on) return;`: `WebSocketChatService.sendStreamingChat`,
+  `MultiplexConnection` (connect, write, timing, loss), the Agents transport
+  (frames, relay write), the tool loop, the idle timer, the save handler and
+  the two send entries.
+- Never stored: tokens, keys, passwords (masked by key name and by pattern).
+  Message text only as a short preview.

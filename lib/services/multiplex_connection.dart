@@ -16,6 +16,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:chuk_chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/services/prompt_cache/reasoning_replay.dart';
 import 'package:chuk_chat/services/tool_result_cache_registry.dart';
+import 'package:chuk_chat/services/debug/debug_trace_service.dart';
 import 'package:chuk_chat/services/websocket_connector.dart' as ws_connector;
 import 'package:chuk_chat/utils/stream_error_notice.dart';
 
@@ -154,6 +155,7 @@ class MultiplexConnection {
 
   Timer? _authRefreshReplyTimer;
   Timer? _authRefreshRetryTimer;
+
   /// The one [freshTokenProvider] call that is currently running, or null
   /// when none is.
   ///
@@ -218,11 +220,13 @@ class MultiplexConnection {
     final existing = _ready;
     if (existing != null) return existing;
 
+    DebugTrace.connection('multiplex', 'connecting');
     final future = _openAndAuthenticate();
     _ready = future;
     // On failure clear the cached future so callers can retry.
-    future.catchError((Object _) {
+    future.catchError((Object e) {
       if (identical(_ready, future)) _ready = null;
+      DebugTrace.connection('multiplex', 'failed', detail: '$e', error: true);
     });
     return future;
   }
@@ -275,8 +279,7 @@ class MultiplexConnection {
                 }
                 if (type == 'auth_error') {
                   authTimer?.cancel();
-                  final detail =
-                      decoded['detail']?.toString() ?? 'auth_error';
+                  final detail = decoded['detail']?.toString() ?? 'auth_error';
                   authCompleter.completeError(
                     MultiplexException(detail, code: 'auth_error'),
                   );
@@ -303,8 +306,10 @@ class MultiplexConnection {
         if (!authCompleter.isCompleted) {
           authTimer?.cancel();
           authCompleter.completeError(
-            MultiplexException('socket error during auth: $error',
-                code: 'ws_error'),
+            MultiplexException(
+              'socket error during auth: $error',
+              code: 'ws_error',
+            ),
           );
         }
         _handleTransportFailure('socket error: $error');
@@ -313,8 +318,7 @@ class MultiplexConnection {
         if (!authCompleter.isCompleted) {
           authTimer?.cancel();
           authCompleter.completeError(
-            MultiplexException('socket closed during auth',
-                code: 'ws_closed'),
+            MultiplexException('socket closed during auth', code: 'ws_closed'),
           );
         }
         _handleTransportFailure('socket closed');
@@ -363,6 +367,7 @@ class MultiplexConnection {
     if (kDebugMode) {
       debugPrint('🔌 [Multiplex] /v2/ws ready');
     }
+    DebugTrace.connection('multiplex', 'ready');
     // The server is reachable and knows us: a good moment to flush the
     // offline outbox (docs/OFFLINE_SEND.md).
     try {
@@ -596,10 +601,11 @@ class MultiplexConnection {
     // it surfaces as an unhandled async error — a provider that throws is
     // an ordinary, expected case here.
     unawaited(
-      fetch.then<void>((_) {}, onError: (Object error, StackTrace stack) {}).
-          whenComplete(() {
-        if (identical(_authTokenFetch, fetch)) _authTokenFetch = null;
-      }),
+      fetch
+          .then<void>((_) {}, onError: (Object error, StackTrace stack) {})
+          .whenComplete(() {
+            if (identical(_authTokenFetch, fetch)) _authTokenFetch = null;
+          }),
     );
     return fetch;
   }
@@ -827,6 +833,7 @@ class MultiplexConnection {
         );
         break;
       case 'timing':
+        DebugTrace.serverTiming(reqId, data['data']);
         // Older servers carry `finish_reason` only on the `timing` frame of
         // phase `complete`. Lift it into a meta event so the tool loop's
         // truncation and tool-use signals work on those servers too.
@@ -886,7 +893,8 @@ class MultiplexConnection {
       events.add(ChatStreamEvent.usage(Map<String, dynamic>.from(usage)));
     }
     final meta = <String, dynamic>{
-      if (data['meta'] is Map) ...Map<String, dynamic>.from(data['meta'] as Map),
+      if (data['meta'] is Map)
+        ...Map<String, dynamic>.from(data['meta'] as Map),
     };
     final finishReason = _nonEmptyString(data['finish_reason']);
     if (finishReason != null) meta['finish_reason'] ??= finishReason;
@@ -945,9 +953,7 @@ class MultiplexConnection {
         if (!completer.isCompleted) {
           final detail = data['detail']?.toString() ?? 'tool error';
           final code = data['code']?.toString();
-          completer.completeError(
-            MultiplexException(detail, code: code),
-          );
+          completer.completeError(MultiplexException(detail, code: code));
         }
         break;
       case 'done':
@@ -977,14 +983,17 @@ class MultiplexConnection {
       },
     );
     _chatControllers[reqId] = controller;
+    DebugTrace.transportBound(reqId, payload['client_request_id']);
 
     // Fire off the request. ensureReady is awaited inside so the caller
     // can subscribe synchronously.
-    unawaited(_send({
-      'req_id': reqId,
-      'type': 'chat',
-      'payload': payload,
-    }, controller: controller));
+    unawaited(
+      _send({
+        'req_id': reqId,
+        'type': 'chat',
+        'payload': payload,
+      }, controller: controller),
+    );
 
     return controller.stream;
   }
@@ -1007,12 +1016,14 @@ class MultiplexConnection {
     final completer = Completer<Map<String, dynamic>>();
     _toolCompleters[reqId] = completer;
 
-    unawaited(_send({
-      'req_id': reqId,
-      'type': 'tool',
-      'tool': tool,
-      'payload': payload,
-    }, toolCompleter: completer));
+    unawaited(
+      _send({
+        'req_id': reqId,
+        'type': 'tool',
+        'tool': tool,
+        'payload': payload,
+      }, toolCompleter: completer),
+    );
 
     final timer = Timer(timeout, () {
       if (completer.isCompleted) return;
@@ -1151,6 +1162,7 @@ class MultiplexConnection {
 
     try {
       ch.sink.add(jsonEncode(frame));
+      if (controller != null) DebugTrace.transportWrite(pendingId);
     } catch (e) {
       final reqId = frame['req_id'] as String;
       _chatControllers.remove(reqId);
@@ -1190,11 +1202,13 @@ class MultiplexConnection {
   }
 
   void _handleTransportFailure(String reason) {
-    if (_channel == null && _chatControllers.isEmpty &&
+    if (_channel == null &&
+        _chatControllers.isEmpty &&
         _toolCompleters.isEmpty) {
       return;
     }
     final detail = 'connection lost: $reason';
+    DebugTrace.connection('multiplex', 'lost', detail: reason, error: true);
     final controllers = _chatControllers.values.toList(growable: false);
     final completers = _toolCompleters.values.toList(growable: false);
     _chatControllers.clear();
@@ -1203,10 +1217,7 @@ class MultiplexConnection {
     for (final ctrl in controllers) {
       try {
         ctrl.add(
-          ChatStreamEvent.error(
-            detail,
-            code: StreamErrorCodes.connectionLost,
-          ),
+          ChatStreamEvent.error(detail, code: StreamErrorCodes.connectionLost),
         );
         ctrl.add(const ChatStreamEvent.done());
       } catch (_) {}

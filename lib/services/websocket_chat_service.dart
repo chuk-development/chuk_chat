@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/services/agents/agents_chat_transport.dart';
+import 'package:chuk_chat/services/debug/debug_trace_service.dart';
 import 'package:chuk_chat/services/chat_history_builder.dart';
 import 'package:chuk_chat/services/client_request_ids.dart';
 import 'package:chuk_chat/services/model_capabilities_service.dart';
@@ -159,13 +160,41 @@ class WebSocketChatService {
     String? retryKind,
   }) {
     if (usesAgentsTransport(chatId)) {
-      return AgentsChatTransport.sendStreamingChat(
-        accessToken: accessToken,
+      return DebugTrace.traceRequest(
+        AgentsChatTransport.sendStreamingChat(
+          accessToken: accessToken,
+          message: message,
+          modelId: modelId,
+          providerSlug: providerSlug,
+          // Signed reasoning is a hosted-route feature: the host gets none.
+          history: history == null ? null : withoutStoredReasoning(history),
+          systemPrompt: systemPrompt,
+          maxTokens: maxTokens,
+          temperature: temperature,
+          images: images,
+          reasoningEffort: reasoningEffort,
+          chatId: chatId,
+          tools: tools,
+          regenerate: regenerate,
+          modelSelectionCaptured: modelSelectionCaptured,
+        ),
+        chatId: chatId,
+        route: 'agents',
+        modelId: modelId,
+        providerSlug: providerSlug,
+        purpose: requestPurpose,
+        pass: requestPass,
+      );
+    }
+    final hostedSeam = debugHostedSend;
+    if (hostedSeam != null) return hostedSeam(chatId);
+    // CHAT-258: the debug panel's view of this request (off: unchanged).
+    return DebugTrace.traceRequest(
+      _sendHosted(
         message: message,
         modelId: modelId,
         providerSlug: providerSlug,
-        // Signed reasoning is a hosted-route feature: the host gets none.
-        history: history == null ? null : withoutStoredReasoning(history),
+        history: history,
         systemPrompt: systemPrompt,
         maxTokens: maxTokens,
         temperature: temperature,
@@ -173,30 +202,20 @@ class WebSocketChatService {
         reasoningEffort: reasoningEffort,
         chatId: chatId,
         tools: tools,
-        regenerate: regenerate,
-        modelSelectionCaptured: modelSelectionCaptured,
-      );
-    }
-    final hostedSeam = debugHostedSend;
-    if (hostedSeam != null) return hostedSeam(chatId);
-    return _sendHosted(
-      message: message,
+        toolChoice: toolChoice,
+        requestPurpose: requestPurpose,
+        requestPass: requestPass,
+        turnHistoryIndex: turnHistoryIndex,
+        clientRequestId: clientRequestId,
+        retryKind: retryKind,
+      ),
+      chatId: chatId,
+      route: 'hosted',
       modelId: modelId,
       providerSlug: providerSlug,
-      history: history,
-      systemPrompt: systemPrompt,
-      maxTokens: maxTokens,
-      temperature: temperature,
-      images: images,
-      reasoningEffort: reasoningEffort,
-      chatId: chatId,
-      tools: tools,
-      toolChoice: toolChoice,
-      requestPurpose: requestPurpose,
-      requestPass: requestPass,
-      turnHistoryIndex: turnHistoryIndex,
+      purpose: requestPurpose,
+      pass: requestPass,
       clientRequestId: clientRequestId,
-      retryKind: retryKind,
     );
   }
 
@@ -255,9 +274,7 @@ class WebSocketChatService {
     final connection = await MultiplexSession.ensureCurrent();
     if (connection == null) {
       if (kDebugMode) {
-        debugPrint(
-          '❌ [WebSocketChatService] multiplex connection unavailable',
-        );
+        debugPrint('❌ [WebSocketChatService] multiplex connection unavailable');
       }
       yield const ChatStreamEvent.error(kConnectionErrorNotice);
       yield const ChatStreamEvent.done();
@@ -485,6 +502,7 @@ class WebSocketChatService {
         ? given
         : ClientRequestIds.fresh();
     payload['client_request_id'] = requestId;
+    DebugTrace.mark(chatId, 'payload built');
     // The chat's own passes only: a title request of the same chat must not
     // become the target of the user's Stop.
     final bool trackForStop =
@@ -799,7 +817,9 @@ class WebSocketChatService {
         // Text after an image: the server would put the images after it.
         if (refs.isNotEmpty) return null;
         final text = part['text'];
-        if (part['type'] == 'text' && text is String && text.trim().isNotEmpty) {
+        if (part['type'] == 'text' &&
+            text is String &&
+            text.trim().isNotEmpty) {
           hasText = true;
         }
         kept.add(Map<String, dynamic>.from(part));

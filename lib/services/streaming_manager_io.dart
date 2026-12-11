@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:chuk_chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/services/diagnostics_log_service.dart';
+import 'package:chuk_chat/services/debug/debug_trace_service.dart';
 import 'package:chuk_chat/services/streaming_manager_base.dart';
 import 'package:chuk_chat/services/streaming_foreground_service.dart';
 import 'package:chuk_chat/services/notification_service.dart';
@@ -118,6 +119,7 @@ class StreamingManager extends StreamingManagerBase {
         );
       }
       final content = stream.contentBuffer.toString();
+      DebugTrace.error(chatId, 'idle timeout', '${_idleTimeout.inSeconds}s');
       recordInterruptedPartial(chatId, content);
       // Close the connection as completeStream does. cleanupStream only drops
       // the map entry, so a late event of this dead stream would otherwise
@@ -166,6 +168,12 @@ class StreamingManager extends StreamingManagerBase {
     final phase = waiting ? 'waiting for the first event' : 'mid-stream';
     final buffered = stream.contentBuffer.length;
     final beats = stream.heartbeatCount;
+    DebugTrace.error(
+      stream.chatId,
+      'stream quiet',
+      '$phase, ${gap.inSeconds}s',
+      warn: true,
+    );
     if (kDebugMode) {
       debugPrint(
         '[StreamingManager] chat ${stream.chatId} quiet for ${gap.inSeconds}s '
