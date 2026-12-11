@@ -158,6 +158,10 @@ from .updates.service import UPDATE_CAPABILITY, UPDATE_FRAME, build_update_servi
 # Bead cowork-sq3: how long a run that ended with an app attached may go
 # without the app's ``run_ack`` before it is announced as finished while away.
 RUN_ACK_TIMEOUT_SECONDS = float(os.environ.get("AGENTS_RUN_ACK_TIMEOUT_SECONDS", "15") or 15)
+#: CHAT-265: how often one run's ack clock may start again because the relay
+#: pipe (or the app's session) went down or came back while it ran. A clock
+#: that only ran out because the pipe was away must not push.
+MAX_RUN_ACK_EXTENSIONS = 3
 
 #: The kinds of "push unless the user sees it" clocks (F1, F2, F9 of
 #: docs/research/AGENT_UX_2026-12-02.md). ``run``: a finished run waits for a
@@ -383,6 +387,10 @@ class LocalHost:
         # ack arrives on the same thread, the timer fires on its own.
         self._ack_pending: dict[str, threading.Timer] = {}
         self._ack_lock = threading.Lock()
+        # CHAT-265: when each clock was (re)armed (monotonic) and how often a
+        # run clock was started again because the pipe changed meanwhile.
+        self._ack_armed_at: dict[str, float] = {}
+        self._ack_extended: dict[str, int] = {}
         # The user's own browser (docs/WIRE_CONTRACT.md, "The user's own
         # browser"): the last ``user_browser_status`` pushed, so an unchanged
         # status is not sent twice, and the runs a message from the add-on's
@@ -1050,6 +1058,8 @@ class LocalHost:
             logger=self._log,
             controller_token=controller_token,
             reconnect=reconnect_pipe,
+            # CHAT-265: spread the redials of many hosts after a relay restart.
+            jitter=0.2 if reconnect_pipe else 0.0,
             reconnect_factory=self._reconnect_factory,
             on_pair_established=self._persist_pairing,
             on_reprovision=self._on_reprovision,
@@ -2532,6 +2542,13 @@ class LocalHost:
         # ``automation``, ``job``, ``mail`` and ``goal`` runs are unattended
         # by definition.
         automation = origin in ("automation", "job", ORIGIN_MAIL, "goal")
+        if not attached and not automation and self._pipe_briefly_away():
+            # CHAT-265: the relay pipe dropped a moment ago with an app on
+            # it; it is usually back within seconds and the app replays the
+            # run. Give it the ack window (extended once the pipe is back)
+            # instead of pushing at once.
+            self._arm_ack_timer(summary)
+            return
         if attached and not automation:
             # The user is (supposedly) watching. Hold the announcement until the
             # app confirms it rendered the ``done`` (``run_ack``); if that never
@@ -2574,6 +2591,7 @@ class LocalHost:
         with self._ack_lock:
             old = self._ack_pending.pop(key, None)
             self._ack_pending[key] = timer
+            self._ack_armed_at[key] = time.monotonic()
         if old is not None:
             old.cancel()
         store = self._wait_store()
@@ -2587,6 +2605,8 @@ class LocalHost:
     def _disarm_wait(self, key: str) -> bool:
         with self._ack_lock:
             timer = self._ack_pending.pop(key, None)
+            self._ack_armed_at.pop(key, None)
+            self._ack_extended.pop(key, None)
         if timer is not None:
             timer.cancel()
         store = self._wait_store()
@@ -2645,7 +2665,11 @@ class LocalHost:
         half-open, a lost frame). Push like a detached event. A run is pushed
         once (``notified_at``); ``seen_at`` stays unset, so the next replay
         says ``while_away`` too."""
+        if kind == WAIT_RUN and self._extend_run_wait(key, kind, data):
+            return
         with self._ack_lock:
+            self._ack_armed_at.pop(key, None)
+            self._ack_extended.pop(key, None)
             if self._ack_pending.pop(key, None) is None:
                 return  # acked or cancelled in the meantime
         store = self._wait_store()
@@ -2670,6 +2694,53 @@ class LocalHost:
                 notifier.notify_run_finished(data)
         except Exception:  # noqa: BLE001 — a notifier must never take the host down
             pass
+
+    def _pipe_briefly_away(self) -> bool:
+        """The relay pipe is down, went down less than a minute ago, and an
+        app was attached when it went (CHAT-265)."""
+        party = getattr(self, "_party", None)
+        if party is None or bool(getattr(party, "link_up", True)):
+            return False
+        if not getattr(party, "present_at_drop", False):
+            return False
+        changed = float(getattr(party, "link_changed_at", 0.0) or 0.0)
+        return changed > 0 and time.monotonic() - changed < 60.0
+
+    def _extend_run_wait(self, key: str, kind: str, data: dict) -> bool:
+        """Start a run's ack clock again instead of pushing, when the clock
+        ran while the relay pipe was away (CHAT-265). True when re-armed.
+
+        The app can only ack what it received. When the pipe went down or
+        came back, or the app's session started again, after the clock was
+        armed, the app gets a full :data:`RUN_ACK_TIMEOUT_SECONDS` from that
+        moment; with the pipe still down, one more window to come back. At
+        most :data:`MAX_RUN_ACK_EXTENSIONS` times per run, so a pipe that
+        flaps for ever still ends in a push."""
+        party = getattr(self, "_party", None)
+        if party is None:
+            return False
+        changed = float(getattr(party, "link_changed_at", 0.0) or 0.0)
+        with self._ack_lock:
+            if key not in self._ack_pending:
+                return False  # acked or cancelled in the meantime
+            armed = self._ack_armed_at.get(key)
+            used = self._ack_extended.get(key, 0)
+        if armed is None or changed <= armed or used >= MAX_RUN_ACK_EXTENSIONS:
+            return False
+        if bool(getattr(party, "link_up", True)):
+            delay = changed + RUN_ACK_TIMEOUT_SECONDS - time.monotonic()
+        else:
+            delay = RUN_ACK_TIMEOUT_SECONDS
+        if delay <= 0.05:
+            return False
+        self._log(
+            f"run {key}: relay pipe changed while waiting for run_ack; "
+            f"waiting {delay:.0f}s more"
+        )
+        self._arm_wait(key, kind, data, delay)
+        with self._ack_lock:
+            self._ack_extended[key] = used + 1
+        return True
 
     def _cancel_ack_timers(self) -> None:
         with self._ack_lock:

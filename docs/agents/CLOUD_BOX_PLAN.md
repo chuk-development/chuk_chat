@@ -99,6 +99,25 @@ container on dps, see api_server `ops/cloud_box/README.md`) said:
 - The box's relay socket drops 2-5 times per hour (`keepalive ping
   timeout`), and a reconnect takes 5-10 s. A message sent in that window
   waits for it. The owner's PC sees this about once a day.
+  **Cause (CHAT-265, 2026-12-11):** the Contabo box loses ALL IPv6 for
+  30-60 s about every 10 min (ping -6 to Cloudflare and to Google dark at
+  22:45:46-22:46:20 and 22:54:54-22:55:47, ping -4 lost nothing); the relay
+  socket ran over IPv6. 99 drops + 19 failed redials in 24 h. Fix: the host
+  dials the relay IPv4 first (`AGENTS_RELAY_IP=auto|ipv4|ipv6|system`,
+  `cloud_relay.open_relay_socket`), close wait 2 s, first redial 0.5 s with
+  ±20 % jitter; new boxes get `/etc/gai.conf` with IPv4 precedence
+  (api_server `box_files/gai-chuk.conf`). A run's `run_ack` clock restarts
+  when the pipe changed while it ran (`host._extend_run_wait`). Measure:
+  `journalctl -u chuk-agents-host | grep -c "pipe down"`; family in the log
+  line `cloud relay socket over ipv4`.
+- `mcp 4379` (CHAT-265, after CHAT-278): the host-side `@playwright/mcp` is a
+  stdio server, and a never-seen stdio server is waited for in full (~4 s of
+  node start). The entry now carries the pinned package's tool list
+  (`agents/host/src/chuk_agents_host/data/playwright_mcp_tools.json`, from
+  the box's own cache); the executor seeds the tool cache with it, so the
+  tools are offered at once and the process starts in the background.
+  Regenerate the file when `PLAYWRIGHT_MCP_VERSION` changes (a list of
+  another version is ignored).
 
 ## Research (2026-11-03)
 

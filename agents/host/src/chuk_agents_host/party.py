@@ -29,7 +29,9 @@ from __future__ import annotations
 
 import base64
 import json
+import random
 import threading
+import time
 from typing import Any, Callable
 
 from chuk_agents_crypto import (
@@ -125,7 +127,12 @@ class HostParty:
         # A pipe that can vanish (the cloud one) redials with capped backoff; the
         # loopback relay lives in this process, so it does not.
         reconnect: bool = False,
-        backoff_seconds: tuple[float, ...] = (1.0, 2.0, 5.0, 10.0, 20.0, 30.0),
+        # CHAT-265: the first redial after a drop is quick (most drops are a
+        # path that is fine again at once), the rest back off to 30 s.
+        backoff_seconds: tuple[float, ...] = (0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0),
+        # A random share (0.2 = ±20 %) added to each wait, so the hosts of a
+        # restarted API replica do not all redial in the same instant.
+        jitter: float = 0.0,
         reconnect_factory: ReconnectFactory | None = None,
         on_pair_established: PairEstablished | None = None,
         on_reprovision: Callable[[dict], None] | None = None,
@@ -137,6 +144,7 @@ class HostParty:
         self._transport = transport
         self._reconnect_pipe = reconnect
         self._backoff = backoff_seconds or (5.0,)
+        self._jitter = max(0.0, min(0.9, float(jitter or 0.0)))
         # docs/WIRE_CONTRACT.md: called with the token of a later account frame
         # so the host refreshes its session in place (the task server outlives
         # the socket, so it is never rebuilt for a new token).
@@ -164,6 +172,11 @@ class HostParty:
 
         self._link: PartyLink | None = None
         self._link_lock = threading.Lock()
+        # CHAT-265: when the pipe last went down or came up (monotonic), so
+        # the host can tell "the app did not ack" from "the pipe was away
+        # while the app should have acked". 0.0: never changed.
+        self.link_changed_at = 0.0
+        self.present_at_drop = False
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
@@ -358,6 +371,8 @@ class HostParty:
                 continue
             attempt = 0 if connected else attempt + 1
             delay = self._backoff[min(attempt, len(self._backoff) - 1)]
+            if self._jitter:
+                delay = round(delay * (1.0 + random.uniform(-self._jitter, self._jitter)), 2)
             self._log(f"pipe down; redialling in {delay:g}s")
             if self._stop.wait(delay):
                 return
@@ -386,6 +401,7 @@ class HostParty:
         try:
             with self._link_lock:
                 self._link = link
+                self.link_changed_at = time.monotonic()
             connected = True
             self._on_ws_ready()
             self._log("waiting for the app to pair...")
@@ -397,13 +413,22 @@ class HostParty:
             self._log(f"party stopped: {type(exc).__name__}: {exc}")
         finally:
             with self._session_lock:
+                # CHAT-265: whether an app was attached when the pipe went.
+                self.present_at_drop = bool(self._controller_present)
                 self._ws_ready = False
                 self._started_token = None
                 self._controller_present = False
             with self._link_lock:
                 self._link = None
+                self.link_changed_at = time.monotonic()
             link.close()
         return connected
+
+    @property
+    def link_up(self) -> bool:
+        """Whether the pipe to the relay is open right now."""
+        with self._link_lock:
+            return self._link is not None
 
     def _on_ws_ready(self) -> None:
         """The executor link is up. If a controller is already waiting on the

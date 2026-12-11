@@ -73,11 +73,14 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import secrets
 import socket
 import threading
+import time
 import uuid
 from typing import Any, Callable, Iterator
+from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect as ws_connect
@@ -169,6 +172,31 @@ EXPIRY_WARNING_LEAD_SECONDS = 60.0
 #: its own, about 15 minutes on Linux (Plane CHAT-33). The same budget as the
 #: keepalive, so neither one is cut short.
 TCP_USER_TIMEOUT_SECONDS = 40.0
+
+#: Which IP family the relay socket uses (CHAT-265). The Cloud Computer box
+#: (Contabo) lost its IPv6 path to Cloudflare for ~30 s about every 10 min
+#: while IPv4 to the same edge lost nothing: ping -6 to 2a06:98c1:3121::2
+#: dropped 29 packets in one 34 s window on 2026-12-11 22:45, ping -4 none,
+#: and the relay socket (over IPv6, the system's preferred family) died in
+#: that window with "keepalive ping timeout". 118 such drops in 24 h. A long
+#: lived socket gains nothing from IPv6, so the relay is dialled over IPv4
+#: first and IPv6 only when IPv4 does not connect.
+#:
+#: ``auto`` (default): IPv4 first, then IPv6. ``ipv4`` / ``ipv6``: that family
+#: only. ``system``: the order ``getaddrinfo`` gives (the old behaviour).
+RELAY_IP_ENV = "AGENTS_RELAY_IP"
+RELAY_IP_AUTO = "auto"
+RELAY_IP_V4 = "ipv4"
+RELAY_IP_V6 = "ipv6"
+RELAY_IP_SYSTEM = "system"
+#: The longest one address may take to accept the TCP connect before the next
+#: address is tried. A black-holed family must not eat the whole open budget.
+RELAY_CONNECT_ATTEMPT_SECONDS = 5.0
+#: How long a close may wait for the relay's close frame. The library default
+#: (10 s) is added to every keepalive timeout on a dead path ("timed out while
+#: closing connection"), so the redial started 10 s late.
+RELAY_CLOSE_TIMEOUT_SECONDS = 2.0
+_PROXY_ENVS = ("https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY", "wss_proxy", "WSS_PROXY")
 
 #: Bytes of CSPRNG entropy behind a pairing channel id. 32 bytes = 256 bits,
 #: url-safe base64 (43 chars, no padding). It is a bearer capability: whoever
@@ -301,6 +329,82 @@ def _bound_unacked_sends(ws: Any, seconds: float) -> None:
         pass
 
 
+def relay_ip_mode(environ: dict[str, str] | None = None) -> str:
+    """The :data:`RELAY_IP_ENV` setting; an unknown value means ``auto``."""
+    env = os.environ if environ is None else environ
+    raw = (env.get(RELAY_IP_ENV) or "").strip().lower()
+    aliases = {"4": RELAY_IP_V4, "v4": RELAY_IP_V4, "6": RELAY_IP_V6, "v6": RELAY_IP_V6}
+    raw = aliases.get(raw, raw)
+    if raw in (RELAY_IP_V4, RELAY_IP_V6, RELAY_IP_SYSTEM):
+        return raw
+    return RELAY_IP_AUTO
+
+
+def order_addresses(infos: list, mode: str) -> list:
+    """``getaddrinfo`` results in dial order for ``mode`` (see
+    :data:`RELAY_IP_ENV`). The order inside one family is kept."""
+    v4 = [i for i in infos if i[0] == socket.AF_INET]
+    v6 = [i for i in infos if i[0] == socket.AF_INET6]
+    if mode == RELAY_IP_V4:
+        return v4
+    if mode == RELAY_IP_V6:
+        return v6
+    if mode == RELAY_IP_SYSTEM:
+        return list(infos)
+    rest = [i for i in infos if i[0] not in (socket.AF_INET, socket.AF_INET6)]
+    return v4 + v6 + rest
+
+
+def open_relay_socket(
+    url: str,
+    *,
+    timeout: float,
+    mode: str | None = None,
+    getaddrinfo: Callable[..., list] = socket.getaddrinfo,
+    make_socket: Callable[..., Any] = socket.socket,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[Any, str] | None:
+    """A connected TCP socket to the relay in the family order of ``mode``,
+    with the family it used (``"ipv4"`` / ``"ipv6"``), or ``None`` to let the
+    websocket library dial by itself (``system`` mode, or a proxy is set).
+
+    Every address gets at most :data:`RELAY_CONNECT_ATTEMPT_SECONDS`; all of
+    them together at most ``timeout``. Raises ``OSError`` (the last one) when
+    no address connects, like ``socket.create_connection``.
+    """
+    mode = mode or relay_ip_mode()
+    if mode == RELAY_IP_SYSTEM or any(os.environ.get(k) for k in _PROXY_ENVS):
+        return None
+    parts = urlsplit(url)
+    host = parts.hostname
+    if not host:
+        return None
+    port = parts.port or (443 if parts.scheme == "wss" else 80)
+    infos = order_addresses(getaddrinfo(host, port, type=socket.SOCK_STREAM), mode)
+    if not infos:
+        raise OSError(f"no {mode} address for {host}")
+    deadline = clock() + max(0.1, timeout)
+    last: OSError | None = None
+    for index, (family, kind, proto, _name, address) in enumerate(infos):
+        left = deadline - clock()
+        if left <= 0:
+            break
+        budget = left if index == len(infos) - 1 else min(left, RELAY_CONNECT_ATTEMPT_SECONDS)
+        sock = make_socket(family, kind, proto)
+        try:
+            sock.settimeout(budget)
+            sock.connect(address)
+            sock.settimeout(None)
+            return sock, ("ipv6" if family == socket.AF_INET6 else "ipv4")
+        except OSError as exc:
+            last = exc
+            try:
+                sock.close()
+            except OSError:
+                pass
+    raise last or TimeoutError(f"could not connect to {host} within {timeout:g}s")
+
+
 class CloudRelayTransport:
     """Opens an authenticated executor link to the cloud relay."""
 
@@ -355,6 +459,43 @@ class CloudRelayTransport:
         # The link of the last connect, for frames the host sends on its own
         # (``peer``). Replaced on every redial.
         self._link: CloudRelayLink | None = None
+        # The IP family of the last socket, logged when it changes.
+        self._last_family: str | None = None
+
+    def _dial(self, url: str) -> Any:
+        """Open the websocket. With the real client the TCP socket is opened
+        here, IPv4 first (:data:`RELAY_IP_ENV`, CHAT-265), and a dead path
+        is given up after a short close wait. An injected ``connect`` (tests,
+        a self-built client) is called as before."""
+        if self._connect is not ws_connect:
+            return self._connect(url, open_timeout=self._open_timeout)
+        started = time.monotonic()
+        try:
+            opened = open_relay_socket(url, timeout=self._open_timeout)
+        except OSError as exc:
+            raise CloudRelayError(f"could not reach the relay: {type(exc).__name__}: {exc}") from exc
+        if opened is None:
+            return ws_connect(
+                url,
+                open_timeout=self._open_timeout,
+                close_timeout=RELAY_CLOSE_TIMEOUT_SECONDS,
+            )
+        sock, family = opened
+        left = max(1.0, self._open_timeout - (time.monotonic() - started))
+        try:
+            ws = ws_connect(
+                url,
+                sock=sock,
+                open_timeout=left,
+                close_timeout=RELAY_CLOSE_TIMEOUT_SECONDS,
+            )
+        except BaseException:
+            _close_quietly(sock)
+            raise
+        if family != self._last_family:
+            self._log(f"cloud relay socket over {family}")
+            self._last_family = family
+        return ws
 
     def send_peer_frame(self, frame: dict[str, Any]) -> bool:
         """Send one ``peer`` relay frame on the current link. ``False`` when
@@ -408,7 +549,7 @@ class CloudRelayTransport:
             "heal_channel": "heal channel",
         }[kind]
         self._log(f"dialling the cloud relay at {url} as executor ({label})")
-        ws = self._connect(url, open_timeout=self._open_timeout)
+        ws = self._dial(url)
         _bound_unacked_sends(ws, self._tcp_user_timeout)
         try:
             ws.send(json.dumps(frame, separators=(",", ":")))

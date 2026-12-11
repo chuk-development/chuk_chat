@@ -16,13 +16,26 @@ already know (``mcp__playwright__browser_*``).
 
 ``AGENTS_LOCAL_BROWSER`` = ``auto`` (default) | ``off``. ``auto`` offers the
 server only when a Chromium and a way to start the server are both here.
+
+**No wait before a run (CHAT-265).** Node plus ``playwright-mcp`` take ~4 s to
+answer ``initialize``. A stdio server the tool cache has never seen is waited
+for in full, so the first run of every box (and of every new agent: the
+``--output-dir`` is part of the cache key) spent ~4.4 s in "mcp" before the
+first model call. The entry therefore carries ``seed_tools``: the tool list of
+the pinned package, shipped in ``data/playwright_mcp_tools.json``. The
+executor puts it into the tool cache when the cache has nothing for this
+server, so the tools are offered at once and the process starts in the
+background; the first ``browser_*`` call waits for the handshake if it is
+still running. The real list replaces the seed after the first handshake.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from collections.abc import Callable, Mapping
+from pathlib import Path
 
 #: Same pin as ``agents/sandbox/docker/Dockerfile.browser``.
 PLAYWRIGHT_MCP_VERSION = "0.0.85"
@@ -33,6 +46,33 @@ LOCAL_BROWSER_ENV = "AGENTS_LOCAL_BROWSER"
 SERVER_NAME = "playwright"
 
 _OFF = {"0", "off", "false", "no", "never"}
+
+#: The tool list of :data:`PLAYWRIGHT_MCP_PACKAGE` (see the module docs).
+TOOLS_MANIFEST = Path(__file__).parent / "data" / "playwright_mcp_tools.json"
+#: The key of the entry that carries the manifest to the executor. The
+#: executor takes it out before the entry becomes a server config.
+SEED_TOOLS_KEY = "seed_tools"
+
+
+def local_browser_tools(path: Path | None = None) -> list[dict]:
+    """The bundled tool list of the pinned ``@playwright/mcp``, or ``[]``.
+
+    ``[]`` when the file is missing, broken, or written for another version
+    than :data:`PLAYWRIGHT_MCP_PACKAGE`: a wrong list is worse than a waited
+    handshake, because the model would see tools the server does not have.
+    Never raises."""
+    try:
+        doc = json.loads((path or TOOLS_MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(doc, dict) or doc.get("package") != PLAYWRIGHT_MCP_PACKAGE:
+        return []
+    tools = doc.get("tools")
+    if not isinstance(tools, list):
+        return []
+    return [
+        t for t in tools if isinstance(t, dict) and isinstance(t.get("name"), str) and t["name"]
+    ]
 
 
 def _default_find_chromium() -> str | None:
@@ -81,7 +121,7 @@ def local_browser_mcp_entry(
         return None
     if not chromium or not command:
         return None
-    return {
+    entry: dict = {
         "name": SERVER_NAME,
         "command": command[0],
         "args": [
@@ -98,10 +138,16 @@ def local_browser_mcp_entry(
             "--no-webmcp",
         ],
     }
+    seed = local_browser_tools()
+    if seed:
+        entry[SEED_TOOLS_KEY] = seed
+    return entry
 
 
 __all__ = [
     "LOCAL_BROWSER_ENV",
+    "SEED_TOOLS_KEY",
+    "local_browser_tools",
     "PLAYWRIGHT_MCP_PACKAGE",
     "PLAYWRIGHT_MCP_VERSION",
     "local_browser_mcp_entry",

@@ -80,3 +80,34 @@ def test_a_broken_lookup_is_no_browser_not_a_crash():
         raise RuntimeError("x")
 
     assert local_browser_mcp_entry(environ={}, which=_which({"npx": "n"}), find_chromium=boom) is None
+
+
+def test_the_entry_carries_the_tool_list_of_the_pinned_package():
+    """CHAT-265: the executor seeds its tool cache with this list, so a run
+    never waits for node to start."""
+    from chuk_agents_host.local_browser import SEED_TOOLS_KEY, local_browser_tools
+
+    tools = local_browser_tools()
+    names = {t["name"] for t in tools}
+    assert {"browser_navigate", "browser_snapshot", "browser_click"} <= names
+    assert all(t["name"].startswith("browser_") for t in tools)
+    entry = local_browser_mcp_entry(
+        environ={},
+        which=_which({"playwright-mcp": "/usr/local/bin/playwright-mcp"}),
+        find_chromium=lambda: CHROME,
+    )
+    assert entry is not None and entry[SEED_TOOLS_KEY] == tools
+
+
+def test_a_manifest_of_another_version_is_not_used(tmp_path):
+    from chuk_agents_host.local_browser import local_browser_tools
+
+    path = tmp_path / "tools.json"
+    path.write_text(
+        '{"package": "@playwright/mcp@0.0.1", "tools": [{"name": "browser_x"}]}',
+        encoding="utf-8",
+    )
+    assert local_browser_tools(path) == []
+    path.write_text("not json", encoding="utf-8")
+    assert local_browser_tools(path) == []
+    assert local_browser_tools(tmp_path / "missing.json") == []

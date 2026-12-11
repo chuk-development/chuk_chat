@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import json
 import threading
+import time
 from collections import OrderedDict
 
 from chuk_agents_crypto.frame import AgentsFrame
@@ -142,6 +143,9 @@ class CloudHostParty(HostParty):
             elif kind == "controller_proof":
                 ready = sessions.confirm(message)
                 self._controller_present = True
+                # CHAT-265: an app session (re)started; the run_ack clock
+                # gives it a full window from here (host._on_wait_due).
+                self.link_changed_at = time.monotonic()
                 self._paired.set()
                 self._frames.acted(kind, DECISION_HANDSHAKE)
                 self._send(ready)

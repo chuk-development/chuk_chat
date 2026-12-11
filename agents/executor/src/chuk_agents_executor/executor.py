@@ -76,6 +76,7 @@ from chuk_agents_runtime import (
     StopReason,
     MCPManager,
     MCPToolCache,
+    MCPToolInfo,
     browser_servers,
     ModelClient,
     ModelResponse,
@@ -1824,6 +1825,13 @@ class Executor:
         # (CHAT-278, ``chuk_agents_host.local_browser``). Used only when the
         # sandbox browser above is off; same server name, same tool names.
         self._local_browser_mcp = dict(local_browser_mcp) if local_browser_mcp else None
+        # Its known tool list (CHAT-265): offered from the tool cache before
+        # the server has answered, so a run never waits ~4 s for node to
+        # start. Taken out of the entry: it is not part of the server config.
+        seed = self._local_browser_mcp.pop("seed_tools", None) if self._local_browser_mcp else None
+        self._local_browser_seed: list[dict] = [
+            t for t in (seed or []) if isinstance(t, dict) and isinstance(t.get("name"), str)
+        ]
         # Run-ownership hooks (docs/WIRE_CONTRACT.md). A run belongs to this
         # process, not to a socket. The host uses these to notify the user when
         # a run ends with no app attached, to react to a pending approval, to
@@ -4970,6 +4978,51 @@ class Executor:
             entry["args"] += ["--output-dir", os.path.join(str(workspace), "browser-output")]
         return entry
 
+    def _seed_local_browser_tools(self, manager: MCPManager | None) -> None:
+        """Put the local browser's known tool list into the tool cache, when
+        the cache has nothing for it yet (CHAT-265).
+
+        ``MCPManager.start`` waits for a never-seen stdio server in full, and
+        ``playwright-mcp`` needs ~4 s to answer: that was the "mcp 4379" of
+        the first run on every box. With a cached list the tools are offered
+        at once, the process starts in the background (warm for the first
+        ``browser_*`` call, which waits for the handshake if it still runs),
+        and the server's real list replaces the seed when it answers. A server
+        the cache marks as failed is left alone: it keeps dialing in the
+        background and joins when it answers. Never raises."""
+        base = self._local_browser_mcp
+        cache = self._mcp_tool_cache
+        if manager is None or not base or not self._local_browser_seed or cache is None:
+            return
+        try:
+            for config in manager.configs:
+                if config.name != base.get("name", "playwright"):
+                    continue
+                if config.command != base.get("command"):
+                    continue  # the docker browser or a user's own server
+                if config.name in manager.connections:
+                    continue  # already started: the cache was read then
+                if cache.get(config) or cache.failed(config):
+                    continue
+                cache.put(
+                    config,
+                    [
+                        MCPToolInfo(
+                            name=t["name"],
+                            description=str(t.get("description") or ""),
+                            schema=t["schema"]
+                            if isinstance(t.get("schema"), dict)
+                            else {"type": "object", "properties": {}},
+                            annotations=t["annotations"]
+                            if isinstance(t.get("annotations"), dict)
+                            else {},
+                        )
+                        for t in self._local_browser_seed
+                    ],
+                )
+        except Exception:  # noqa: BLE001 — a cold cache costs one wait, nothing else
+            pass
+
     def _browser_box(
         self, session_key: str | None = None
     ) -> tuple[list[str], str] | None:
@@ -7161,6 +7214,7 @@ class Executor:
                         str(session_key), by_user=run.origin not in UNATTENDED_ORIGINS
                     )
         mcp_manager = self._session_mcp_manager(session_key, servers or None)
+        self._seed_local_browser_tools(mcp_manager)
         if mcp_manager is None and run.origin in CONNECTORLESS_ORIGINS and online:
             # A fired automation carries no forwarded connectors (no frame,
             # no app), and neither does a message from the browser panel. It
