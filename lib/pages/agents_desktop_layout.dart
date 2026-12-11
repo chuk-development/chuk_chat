@@ -58,7 +58,17 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
 
   // --- state -------------------------------------------------------------------
 
-  bool _deskRosterCollapsed = false;
+  /// The roster open or folded: ONE value with chuk's Chats sidebar, which
+  /// gets it handed in ([RootWrapperDesktop.sidebarState]). Open in one
+  /// half, open in the other (CHAT-262). Stored by the state itself.
+  final DesktopSidebarState _deskSidebar = DesktopSidebarState();
+
+  bool get _deskRosterCollapsed => !_deskSidebar.value;
+
+  void _onDeskSidebarChanged() {
+    if (mounted) setState(() {});
+  }
+
   double _deskDetailsWidth = kDeskDetailsDefault;
 
   /// 'details' | 'rooms' | null — what the right pane shows.
@@ -87,6 +97,8 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
   Timer? _deskSaveTimer;
 
   void _deskInit() {
+    _deskSidebar.addListener(_onDeskSidebarChanged);
+    unawaited(_deskSidebar.load());
     unawaited(_deskLoad());
     unawaited(RosterPins.instance.load());
   }
@@ -97,6 +109,8 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
       unawaited(_deskSave());
     }
     _deskFocus.dispose();
+    _deskSidebar.removeListener(_onDeskSidebarChanged);
+    _deskSidebar.dispose();
   }
 
   /// Pane widths and which panes were open, as the user left them.
@@ -115,7 +129,6 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
             kDeskDetailsMax,
           );
         }
-        _deskRosterCollapsed = data['collapsed'] == true;
         if (data['detailsOpen'] == true && _deskRightPane == null) {
           _deskRightPane = 'details';
         }
@@ -132,7 +145,6 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
         _kDeskPanesKey,
         jsonEncode(<String, Object>{
           'details': _deskDetailsWidth,
-          'collapsed': _deskRosterCollapsed,
           'detailsOpen': _deskRightPane == 'details',
         }),
       );
@@ -152,10 +164,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
 
   // --- actions -----------------------------------------------------------------
 
-  void _deskToggleRoster() {
-    setState(() => _deskRosterCollapsed = !_deskRosterCollapsed);
-    _deskScheduleSave();
-  }
+  void _deskToggleRoster() => _deskSidebar.toggle();
 
   /// Opens [pane] on the right, or closes it when it is already there.
   void _deskToggleRightPane(String pane) {

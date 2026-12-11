@@ -124,6 +124,7 @@ import 'package:chuk_chat/platform_specific/root_wrapper_desktop.dart';
 import 'package:chuk_chat/platform_specific/root_wrapper_mobile.dart';
 import 'package:chuk_chat/services/app_mode_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
+import 'package:chuk_chat/services/desktop_sidebar_state.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/ui/components/sidebar_frame.dart';
 import 'package:chuk_chat/ui/expressive/agent_face.dart';
@@ -665,6 +666,8 @@ class _MessengerShellState extends State<MessengerShell>
       sidebarFooter: _buildModeSwitch(fill: true),
       selectedChatIdReader: _readChatModeChatId,
       onAddComputer: addComputer,
+      // One open/closed state with the Agents roster (CHAT-262).
+      sidebarState: _deskSidebar,
     );
   }
 

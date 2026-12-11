@@ -17,6 +17,7 @@ import 'package:chuk_chat/platform_specific/mobile/mobile_chat_chrome.dart'
     show ChromeChip;
 import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
+import 'package:chuk_chat/services/desktop_sidebar_state.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_ui_desktop.dart';
 import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
 import 'package:chuk_chat/platform_specific/sidebar_desktop.dart';
@@ -67,6 +68,11 @@ class RootWrapperDesktop extends StatefulWidget {
   /// sidebar is open, [headerCenter] then stays hidden.
   final Widget? sidebarFooter;
 
+  /// The sidebar's open/closed state, shared with the Agents roster in the
+  /// Agents build: open in one half is open in the other (CHAT-262). Null,
+  /// as in chuk_chat, keeps the state in this wrapper (folded at start).
+  final DesktopSidebarState? sidebarState;
+
   const RootWrapperDesktop({
     super.key,
     required this.config,
@@ -74,6 +80,7 @@ class RootWrapperDesktop extends StatefulWidget {
     this.selectedChatIdReader,
     this.onAddComputer,
     this.sidebarFooter,
+    this.sidebarState,
   });
 
   @override
@@ -106,7 +113,16 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   /// Open or folded. The open and the close themselves (the panel's fade,
   /// the chat's glide, the gear's flight) are [SidebarFrame]'s, the one
   /// mechanism the Agents roster uses too.
-  bool _isSidebarExpanded = false;
+  /// Read from [RootWrapperDesktop.sidebarState] when there is one.
+  bool get _isSidebarExpanded =>
+      widget.sidebarState?.value ?? _ownSidebarExpanded;
+
+  /// The state when no [RootWrapperDesktop.sidebarState] is handed in.
+  bool _ownSidebarExpanded = false;
+
+  void _onSharedSidebarChanged() {
+    if (mounted) setState(() {});
+  }
 
   String? _activeProjectId;
 
@@ -134,6 +150,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   void initState() {
     super.initState();
     StartupTrace.shellMounted();
+    widget.sidebarState?.addListener(_onSharedSidebarChanged);
     // Workspaces is a setting now: rebuild when it is switched.
     WorkspacesSetting.instance.addListener(_onWorkspacesSettingChanged);
     if (kFeatureSystemTray) {
@@ -194,7 +211,17 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   }
 
   @override
+  void didUpdateWidget(RootWrapperDesktop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sidebarState != widget.sidebarState) {
+      oldWidget.sidebarState?.removeListener(_onSharedSidebarChanged);
+      widget.sidebarState?.addListener(_onSharedSidebarChanged);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.sidebarState?.removeListener(_onSharedSidebarChanged);
     WorkspacesSetting.instance.removeListener(_onWorkspacesSettingChanged);
     if (kFeatureSystemTray) {
       TrayActionBus.instance.newChatRequested.removeListener(_onTrayNewChat);
@@ -393,7 +420,13 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
 
   void _toggleSidebar() {
     // Allow opening sidebar even while streaming - streams continue in background
-    setState(() => _isSidebarExpanded = !_isSidebarExpanded);
+    final DesktopSidebarState? shared = widget.sidebarState;
+    if (shared != null) {
+      // The listener rebuilds this wrapper and the Agents half.
+      shared.toggle();
+      return;
+    }
+    setState(() => _ownSidebarExpanded = !_ownSidebarExpanded);
   }
 
   void _copyDebugChat() {

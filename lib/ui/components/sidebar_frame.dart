@@ -27,7 +27,10 @@ typedef SidebarLayersBuilder = List<Widget> Function(
 /// whatever moves with the sidebar moves in step with it.
 ///
 /// The owner keeps the open/closed state and passes it as [expanded]; a
-/// change animates. A new copy of this animation elsewhere is a bug: use
+/// change animates. A frame whose tickers are off (the half of the app that
+/// is not in front) takes a change at once, with no glide: the Chats and
+/// Agents halves share one open/closed state, and the half switched to is
+/// already in its place when it shows (CHAT-262). A new copy of this animation elsewhere is a bug: use
 /// this widget.
 class SidebarFrame extends StatefulWidget {
   const SidebarFrame({
@@ -113,15 +116,35 @@ class _SidebarFrameState extends State<SidebarFrame>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Sent off stage mid-glide: finish it now, so the frame is in place
+    // when it comes back.
+    if (!TickerMode.valuesOf(context).enabled) _snapToExpanded();
+  }
+
+  @override
   void didUpdateWidget(SidebarFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.expanded == oldWidget.expanded) return;
+    if (!TickerMode.valuesOf(context).enabled) {
+      _snapToExpanded();
+      return;
+    }
     if (widget.expanded) {
       _panelMounted = true;
       _controller.forward();
     } else {
       _controller.reverse();
     }
+  }
+
+  /// Jumps to [SidebarFrame.expanded] without the glide.
+  void _snapToExpanded() {
+    final double target = widget.expanded ? 1 : 0;
+    if (widget.expanded) _panelMounted = true;
+    if (_controller.value == target && !_controller.isAnimating) return;
+    _controller.value = target;
   }
 
   @override
