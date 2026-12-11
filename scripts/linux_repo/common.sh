@@ -28,7 +28,7 @@ write_apt_sources() {
 $APT_SOURCES_MARKER
 # The package adds this file when it is installed and removes it when it
 # is removed. To stop the package from adding it again, put the line
-# "repo=no" into /etc/default/chuk-chat. For pre-releases, set
+# "repo=no" into /etc/default/chuk-chat. For nightly builds, set
 # "Suites: beta".
 Types: deb
 URIs: $REPO_BASE_URL/deb
@@ -53,7 +53,7 @@ gpgkey=$REPO_BASE_URL/chuk-chat.asc
 metadata_expire=6h
 
 [chuk-chat-beta]
-name=Chuk Chat (pre-releases)
+name=Chuk Chat (nightly)
 baseurl=$REPO_BASE_URL/rpm/beta/\$basearch
 enabled=0
 gpgcheck=1
@@ -63,12 +63,14 @@ metadata_expire=6h
 EOF
 }
 
-# pkg_version_from_tag v1.0.113-pre.3 -> 1.0.113~pre.3 ; v1.0.114 -> 1.0.114
+# pkg_version_from_tag v1.0.116-nightly.3 -> 1.0.116~nightly.3 ;
+# v1.0.113-pre.3 -> 1.0.113~pre.3 (old tags) ; v1.0.114 -> 1.0.114
 # The tilde sorts before the final release in dpkg and rpm, so
-# 1.0.113~pre.3 < 1.0.113 and the final release upgrades a pre-release.
+# 1.0.116~nightly.3 < 1.0.116 and the stable release upgrades a nightly.
 pkg_version_from_tag() {
   local tag="${1#v}"
   case "$tag" in
+    *-nightly.*) printf '%s~nightly.%s\n' "${tag%%-nightly.*}" "${tag##*-nightly.}" ;;
     *-pre.*) printf '%s~pre.%s\n' "${tag%%-pre.*}" "${tag##*-pre.}" ;;
     *) printf '%s\n' "$tag" ;;
   esac

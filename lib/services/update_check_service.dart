@@ -8,19 +8,24 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:chuk_chat/services/release_channel.dart';
 import 'package:chuk_chat/utils/arch_helper.dart';
 import 'package:chuk_chat/utils/io_helper.dart';
 
 /// Checks for app updates via the GitHub Releases API.
-/// Compares the installed version against the latest release tag
-/// and provides a platform-specific direct download URL.
+/// Compares the installed version against the releases of this build's
+/// channel ([kReleaseChannel], docs/RELEASES.md) and provides a
+/// platform-specific direct download URL.
 class UpdateCheckService {
   const UpdateCheckService._();
 
   static const String _owner = 'chuk-development';
   static const String _repo = 'chuk_chat';
+
+  /// The newest releases, stable and nightly. Seven nightlies are kept, so
+  /// the newest stable is always in the first page.
   static const String _apiUrl =
-      'https://api.github.com/repos/$_owner/$_repo/releases/latest';
+      'https://api.github.com/repos/$_owner/$_repo/releases?per_page=30';
   static const Duration _httpTimeout = Duration(seconds: 5);
 
   /// Minimum interval between automatic checks (4 hours).
@@ -101,45 +106,48 @@ class UpdateCheckService {
         return;
       }
 
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final tagName = data['tag_name'] as String?;
-      if (tagName == null || tagName.isEmpty) return;
-
-      // Parse remote version (strip leading 'v')
-      final remoteVersion = tagName.startsWith('v')
-          ? tagName.substring(1)
-          : tagName;
+      final releases = jsonDecode(response.body);
+      if (releases is! List<dynamic>) return;
 
       // Get installed version
       final packageInfo = await PackageInfo.fromPlatform();
       final localVersion = packageInfo.version;
+      final installed = installedReleaseVersion(localVersion);
+      if (installed == null) return;
 
-      if (_isNewerVersion(remoteVersion, localVersion)) {
+      final candidate = pickUpdate(
+        releases,
+        channel: kReleaseChannel,
+        installed: installed,
+      );
+
+      if (candidate != null) {
         // Find the direct download URL for this platform/arch
-        final assets = data['assets'] as List<dynamic>? ?? [];
         final downloadUrl = linuxUpdatesViaPackageManager
             ? linuxRepoPageUrl
-            : _findDownloadUrl(assets);
+            : _findDownloadUrl(candidate.assets);
         final releasePage =
-            'https://github.com/$_owner/$_repo/releases/tag/$tagName';
+            'https://github.com/$_owner/$_repo/releases/tag/${candidate.tag}';
 
         updateAvailable.value = UpdateInfo(
-          currentVersion: localVersion,
-          latestVersion: remoteVersion,
+          currentVersion: installed.toString(),
+          latestVersion: candidate.version.toString(),
           downloadUrl: downloadUrl,
           releasePageUrl: releasePage,
+          channel: candidate.version.channel ?? ReleaseChannel.stable,
         );
 
         if (kDebugMode) {
           debugPrint(
-            '[UpdateCheck] Update available: $localVersion -> $remoteVersion',
+            '[UpdateCheck] Update available: $installed -> '
+            '${candidate.version} (${kReleaseChannel.name} build)',
           );
         }
       } else {
         // Clear any previous update notification
         updateAvailable.value = null;
         if (kDebugMode) {
-          debugPrint('[UpdateCheck] Up to date ($localVersion)');
+          debugPrint('[UpdateCheck] Up to date ($installed)');
         }
       }
 
@@ -157,21 +165,6 @@ class UpdateCheckService {
     } finally {
       _isChecking = false;
     }
-  }
-
-  /// Compare two semver strings. Returns true if [remote] is newer than [local].
-  static bool _isNewerVersion(String remote, String local) {
-    final remoteParts = remote.split('.').map(int.tryParse).toList();
-    final localParts = local.split('.').map(int.tryParse).toList();
-
-    for (int i = 0; i < remoteParts.length && i < localParts.length; i++) {
-      final r = remoteParts[i] ?? 0;
-      final l = localParts[i] ?? 0;
-      if (r > l) return true;
-      if (r < l) return false;
-    }
-    // If remote has more parts (e.g. 1.0.29.1 vs 1.0.29), treat as newer
-    return remoteParts.length > localParts.length;
   }
 
   /// Find the best matching download URL for the current platform and architecture.
@@ -321,10 +314,15 @@ class UpdateInfo {
   /// URL to the GitHub releases page (always available).
   final String releasePageUrl;
 
+  /// Channel of the offered release. A nightly build can be offered a
+  /// stable release when that one is newer.
+  final ReleaseChannel channel;
+
   const UpdateInfo({
     required this.currentVersion,
     required this.latestVersion,
     required this.downloadUrl,
     required this.releasePageUrl,
+    this.channel = ReleaseChannel.stable,
   });
 }

@@ -4,8 +4,8 @@
 #   make_deb.sh --bundle DIR --arch amd64|arm64 --version PKGVER --out FILE
 #               [--variant slim|full] [--icon PNG] [--depends "a, b"]
 #
-# PKGVER is the package version (1.0.114, or 1.0.115~pre.2 for a
-# pre-release, see pkg_version_from_tag in common.sh).
+# PKGVER is the package version (1.0.114, or 1.0.116~nightly.2 for a
+# nightly, see pkg_version_from_tag in common.sh).
 #
 # The slim package is the one in the apt repository. It ships the repo
 # keyring and, on install, adds the apt source (like Chrome and VS Code).
@@ -34,7 +34,7 @@ done
   exit 2
 }
 case "$ARCH" in amd64|arm64) ;; *) echo "bad --arch $ARCH" >&2; exit 2 ;; esac
-printf '%s' "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(~pre\.[0-9]+)?$' \
+printf '%s' "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(~(pre|nightly)\.[0-9]+)?$' \
   || { echo "bad --version $VERSION" >&2; exit 2; }
 
 BASE_DEPS="libgtk-3-0, libwebkit2gtk-4.1-0, libblkid1, liblzma5, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good"

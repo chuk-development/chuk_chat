@@ -544,10 +544,11 @@ repository too. Then the update commands above work.
   and replaces `chuk-chat`. It is not in the repository (the files are over
   the 100 MB Pages limit) and does not add it. Thus apt never "upgrades" a
   full install to slim.
-- **Versions:** `v1.0.115` gives `1.0.115`. `v1.0.115-pre.2` gives
-  `1.0.115~pre.2` (output `pkg_version` of the version-bump job). The tilde
-  sorts before the final release in dpkg and rpm, so the final release
-  upgrades a pre-release.
+- **Versions:** `v1.0.115` gives `1.0.115`. The nightly
+  `v1.0.116-nightly.2` gives `1.0.116~nightly.2` (output `pkg_version` of the
+  version-bump job). The tilde sorts before the stable release in dpkg and
+  rpm, so the stable release upgrades a nightly. Old `v1.0.115-pre.2` tags
+  gave `1.0.115~pre.2`. Channels: `docs/RELEASES.md`.
 - **App:** `UpdateCheckService.linuxUpdatesViaPackageManager` is true when
   `/opt/chuk-chat/chuk_chat` and the repository file exist. Then the update
   notice opens the repository page, not a package download.
@@ -561,10 +562,11 @@ deb/pool/main/c/chuk-chat/*.deb
 rpm/{stable,beta}/{x86_64,aarch64}/*.rpm + repodata/repomd.xml(.asc)
 ```
 
-`stable` has the last 3 stable releases (`KEEP_STABLE`). `beta` has the
-newest stable release and the newest pre-release that is newer
-(`KEEP_PRE`). Users of `beta` set `Suites: beta` (apt) or enable
-`[chuk-chat-beta]` (dnf). The GitHub releases are the source of truth: each
+`stable` has the last 3 stable releases (`KEEP_STABLE`). The suite
+`beta` is the Nightly channel. It has the newest stable release and the
+newest nightly that is newer (`KEEP_PRE`). The suite keeps the name `beta`,
+so that installs that already use it do not break. Users of the Nightly
+channel set `Suites: beta` (apt) or enable `[chuk-chat-beta]` (dnf). The GitHub releases are the source of truth: each
 run builds the full site again from them. A release without a `.deb` or
 `.rpm` asset is not in the repository.
 
@@ -634,9 +636,9 @@ It downloads only the container images.
 - `rpm -qi` on RPM 6 shows an empty `Signature` line. Use `rpm -Kv`.
 - Debian 13 apt checks signatures with `sqv` (Sequoia), not `gpgv`. It
   refuses SHA1. We sign with SHA512.
-- A pre-release tagged before this change has the version of the final
-  release (no `~pre.N`). `build_repo.sh` skips such files in the `beta`
-  channel.
+- A nightly (or old pre-release) package without a `~` in its version
+  clashes with the stable release. `build_repo.sh` skips such files in the
+  `beta` suite.
 - A shell with `CDPATH` set prints the folder on `cd`. The scripts use
   `CDPATH= cd`.
 

@@ -6,9 +6,13 @@ import 'package:chuk_chat/services/update_check_service.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 
 /// A compact banner shown in the sidebar when a new app version is available.
+/// It names the release channel (Stable or Nightly) of the offered version.
 /// Tapping it downloads the platform-specific installer directly.
 class UpdateBanner extends StatelessWidget {
   const UpdateBanner({super.key});
+
+  static const Key bannerKey = ValueKey('update-banner');
+  static const Key versionKey = ValueKey('update-banner-version');
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +38,7 @@ class UpdateBanner extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          key: bannerKey,
           borderRadius: BorderRadius.circular(10),
           onTap: UpdateCheckService.launchDownload,
           child: Container(
@@ -61,7 +66,10 @@ class UpdateBanner extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'v${info.latestVersion}',
+                        'v${info.latestVersion} \u00b7 ${info.channel.label}',
+                        key: versionKey,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurface.withValues(
                             alpha: 0.6,

@@ -4,6 +4,8 @@
 
 Der `build-cross-platform.yml` Workflow baut die App für alle unterstützten Plattformen **UND** erstellt automatisch eine neue Version mit GitHub Release.
 
+Zwei Kanäle: Stable (manuell, `vX.Y.Z`) und Nightly (jede Nacht 02:00 UTC, `vX.Y.Z-nightly.N`, nur wenn `master` sich geändert hat). Details: `docs/RELEASES.md`.
+
 ### 🚀 Platforms & Formats
 
 | Platform | Formats | Beschreibung |

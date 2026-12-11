@@ -5,7 +5,7 @@
 #   fetch_release_packages.sh OUTDIR
 #
 # OUTDIR/stable/  the newest KEEP_STABLE stable releases (default 3)
-# OUTDIR/pre/     pre-releases newer than the newest stable (max KEEP_PRE, default 1)
+# OUTDIR/pre/     nightlies (and old -pre.N) newer than the newest stable (max KEEP_PRE, default 1)
 #
 # The GitHub releases are the only source of truth: the site is rebuilt
 # from them on every run, so nothing is lost when a Pages deploy replaces
@@ -20,14 +20,15 @@ mkdir -p "$OUT/stable" "$OUT/pre"
 # Published (not draft) releases with a plain version tag.
 TAGS="$(gh release list --repo "$REPO" --limit 100 --exclude-drafts \
   --json tagName --jq '.[].tagName' \
-  | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?$' || true)"
+  | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-(pre|nightly)\.[0-9]+)?$' || true)"
 
-STABLE="$(printf '%s\n' "$TAGS" | grep -vE -- '-pre\.' | sort -V | tail -n "$KEEP_STABLE" || true)"
+STABLE="$(printf '%s\n' "$TAGS" | grep -vE -- '-(pre|nightly)\.' | sort -V | tail -n "$KEEP_STABLE" || true)"
 NEWEST_STABLE="$(printf '%s\n' "$STABLE" | tail -n 1)"
-# A pre-release counts only when its base version is above the newest stable.
+# A nightly counts only when its base version is above the newest stable.
+# Nightlies sort above old -pre.N tags of the same base (n > p).
 PRE=""
-for t in $(printf '%s\n' "$TAGS" | grep -E -- '-pre\.' | sort -V); do
-  base="${t%%-pre.*}"
+for t in $(printf '%s\n' "$TAGS" | grep -E -- '-(pre|nightly)\.' | sort -V); do
+  base="${t%%-*}"
   if [ -z "$NEWEST_STABLE" ] || { [ "$base" != "$NEWEST_STABLE" ] &&
      [ "$(printf '%s\n%s\n' "$base" "$NEWEST_STABLE" | sort -V | tail -1)" = "$base" ]; }; then
     PRE="$PRE $t"

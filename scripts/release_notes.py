@@ -9,6 +9,7 @@ install instructions — the GitHub asset list already shows the files.
 
 Usage:
     scripts/release_notes.py v1.0.110              # previous tag detected
+    scripts/release_notes.py v1.0.116-nightly.3    # since the previous nightly
     scripts/release_notes.py v1.0.110 --from v1.0.109
     scripts/release_notes.py v1.0.110 --repo chuk-development/chuk_chat
 """
@@ -53,38 +54,48 @@ def tag_exists(tag: str) -> bool:
 
 
 def version_key(tag: str) -> tuple[int, int, int, int, int, str]:
-    """Sort key for `v1.2.3` and `v1.2.3-pre.4` tags.
+    """Sort key for `v1.2.3`, `v1.2.3-nightly.4` and old `v1.2.3-pre.4` tags.
 
-    The pre-release number is compared as an integer, so `-pre.10` sorts after
-    `-pre.9` instead of before it.
+    The suffix number is compared as an integer, so `-nightly.10` sorts after
+    `-nightly.9` instead of before it. For one base version an old `-pre.N`
+    sorts below `-nightly.N`, and both sort below the stable release.
     """
-    # Only the two shapes the release workflow can produce count as version
+    # Only the shapes the release workflow can produce count as version
     # tags. Anything else — an old experiment, someone's `-rc.1` — must not be
     # picked as a predecessor, or the changelog starts at the wrong commit.
-    match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:-pre\.(\d+))?", tag)
+    match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:-(pre|nightly)\.(\d+))?", tag)
     if not match:
         # -1 major marks "not a version tag", so a real v0.x.y tag still sorts
         # as a version and finds its predecessor.
         return (-1, 0, 0, 0, 0, "")
-    major, minor, patch, pre_number = match.groups()
-    # A release sorts after all of its own pre-releases.
-    if pre_number is None:
-        return (int(major), int(minor), int(patch), 1, 0, "")
-    return (int(major), int(minor), int(patch), 0, int(pre_number), "")
+    major, minor, patch, kind, number = match.groups()
+    # A release sorts after all of its own nightlies and pre-releases.
+    if kind is None:
+        return (int(major), int(minor), int(patch), 2, 0, "")
+    rank = 1 if kind == "nightly" else 0
+    return (int(major), int(minor), int(patch), rank, int(number), "")
+
+
+def is_nightly(tag: str) -> bool:
+    return "-nightly." in tag
 
 
 def previous_tag(tag: str) -> str | None:
     """The release tag the changelog starts from.
 
     A stable release compares against the previous stable release, so the notes
-    cover every commit of the version. A pre-release compares against whatever
-    tag came directly before it, so consecutive `-pre.N` notes do not repeat.
+    cover every commit of the version. A nightly compares against the previous
+    nightly, so a nightly user sees everything since the build they run. The
+    first nightly (or an old `-pre.N`) compares against the tag directly
+    before it.
     """
     tags = [t for t in run("git", "tag", "-l", "v*").splitlines()
             if version_key(t)[0] >= 0]
     earlier = [t for t in tags if version_key(t) < version_key(tag)]
     if "-" not in tag:
         earlier = [t for t in earlier if "-" not in t]
+    elif is_nightly(tag) and any(is_nightly(t) for t in earlier):
+        earlier = [t for t in earlier if is_nightly(t)]
     if not earlier:
         return None
     return max(earlier, key=version_key)

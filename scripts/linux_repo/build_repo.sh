@@ -81,8 +81,8 @@ add_deb() { # file channel
   arch="$(dpkg-deb -f "$f" Architecture)"
   [ "$pkg" = chuk-chat ] || { echo "skip $f: package $pkg is not chuk-chat" >&2; return 0; }
   case " $DEB_ARCHES " in *" $arch "*) ;; *) echo "skip $f: arch $arch" >&2; return 0 ;; esac
-  if [ "$channel" = pre ] && [ "${ver#*~pre.}" = "$ver" ]; then
-    echo "skip $f: pre-release with version $ver (no ~pre.N, would clash with the final release)" >&2
+  if [ "$channel" = pre ] && [ "${ver#*~}" = "$ver" ]; then
+    echo "skip $f: nightly with version $ver (no ~nightly.N, would clash with the final release)" >&2
     return 0
   fi
   if [ "$channel" = stable ] && [ "${ver#*~}" != "$ver" ]; then
@@ -189,8 +189,8 @@ add_rpm() { # file channel
   arch="$(rpm -qp --qf '%{ARCH}' "$f" 2>/dev/null)"
   [ "$name" = chuk-chat ] || { echo "skip $f: package $name is not chuk-chat" >&2; return 0; }
   case " $RPM_ARCHES " in *" $arch "*) ;; *) echo "skip $f: arch $arch" >&2; return 0 ;; esac
-  if [ "$channel" = pre ] && [ "${ver#*~pre.}" = "$ver" ]; then
-    echo "skip $f: pre-release with version $ver" >&2; return 0
+  if [ "$channel" = pre ] && [ "${ver#*~}" = "$ver" ]; then
+    echo "skip $f: nightly with version $ver" >&2; return 0
   fi
   if [ "$channel" = stable ] && [ "${ver#*~}" != "$ver" ]; then
     echo "skip $f: stable channel with version $ver" >&2; return 0

@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+  # Nightly channel (docs/RELEASES.md): every night at 02:00 UTC, only when
+  # master changed since the last nightly.
+  schedule:
+    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       build_android:
@@ -61,8 +65,8 @@ on:
         required: false
         default: false
         type: boolean
-      prerelease:
-        description: 'Cut a pre-release: tag v<ver>-pre.N, marked pre-release, up to 20 per version (bump pubspec for the 21st)'
+      nightly:
+        description: 'Cut a nightly now: tag v<next>-nightly.N, marked pre-release, never latest (docs/RELEASES.md)'
         required: false
         default: false
         type: boolean
@@ -79,10 +83,52 @@ env:
 
 jobs:
   # ──────────────────────────────────────────────
+  # Nightly gate: no empty nightlies
+  # ──────────────────────────────────────────────
+  # The scheduled run stops here when master did not change since the newest
+  # nightly or stable tag. Every later job then skips. A manual run always
+  # builds.
+  nightly-gate:
+    name: Nightly Gate
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.gate.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { fetch-depth: 1 }
+
+      - name: Compare master with the newest tags
+        id: gate
+        run: |
+          SKIP=false
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            HEAD_SHA=$(git rev-parse HEAD)
+            REFS=$(git ls-remote --tags origin 'refs/tags/v*')
+            # Commit of a tag: the peeled ^{} line of an annotated tag, else
+            # the tag line itself.
+            commit_of() {
+              printf '%s\n' "$REFS" | awk -v t="refs/tags/$1" \
+                '$2 == t"^{}" {p=$1} $2 == t {l=$1} END {print (p != "" ? p : l)}'
+            }
+            NAMES=$(printf '%s\n' "$REFS" | awk '{print $2}' | sed 's#^refs/tags/##; s#\^{}$##' | sort -u)
+            LAST_NIGHTLY=$(printf '%s\n' "$NAMES" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]+$' | sort -V | tail -1 || true)
+            LAST_STABLE=$(printf '%s\n' "$NAMES" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+            for T in $LAST_NIGHTLY $LAST_STABLE; do
+              if [ "$(commit_of "$T")" = "$HEAD_SHA" ]; then
+                echo "master ($HEAD_SHA) is already released as $T. No nightly tonight."
+                SKIP=true
+              fi
+            done
+          fi
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
+  # ──────────────────────────────────────────────
   # Cleanup old artifacts to free storage quota
   # ──────────────────────────────────────────────
   cleanup-artifacts:
     name: Cleanup Old Artifacts
+    needs: nightly-gate
+    if: needs.nightly-gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Delete all existing artifacts
@@ -114,6 +160,8 @@ jobs:
       version_short: ${{ steps.bump.outputs.version_short }}
       tag: ${{ steps.bump.outputs.tag }}
       prerelease: ${{ steps.bump.outputs.prerelease }}
+      channel: ${{ steps.bump.outputs.channel }}
+      build_ref: ${{ steps.bump.outputs.build_ref }}
       pkg_version: ${{ steps.bump.outputs.pkg_version }}
       build_timestamp: ${{ steps.bump.outputs.build_timestamp }}
 
@@ -131,7 +179,13 @@ jobs:
           CURRENT=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d '[:space:]')
           VER=$(echo "$CURRENT" | cut -d'+' -f1)
           BUILD_TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          PRERELEASE="${{ github.event.inputs.prerelease }}"
+          # Channel (docs/RELEASES.md): stable, or nightly for the schedule
+          # and for a manual run with nightly=true.
+          CHANNEL=stable
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] \
+             || [ "${{ github.event.inputs.nightly }}" = "true" ]; then
+            CHANNEL=nightly
+          fi
           # $GITHUB_REF and $GITHUB_EVENT_NAME are read at runtime, never
           # interpolated into the script: a tag name is attacker-controllable
           # text and must not reach the shell parser.
@@ -139,62 +193,83 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "push" ] \
              && [ "${PUSHED_REF#refs/tags/}" != "$PUSHED_REF" ]; then
             # A tag push carries the tag itself. Deriving it from pubspec.yaml
-            # would turn a pushed v<ver>-pre.N into the stable v<ver>, and the
-            # changelog would then cover the wrong range.
+            # would turn a pushed v<ver>-nightly.N into the stable v<ver>, and
+            # the changelog would then cover the wrong range.
             TAG="${PUSHED_REF#refs/tags/}"
             VER="${TAG#v}"
             VER="${VER%%-*}"
             case "$TAG" in
-              *-pre.*) PRERELEASE="true" ;;
-              *)       PRERELEASE="false" ;;
+              *-nightly.*) CHANNEL=nightly ;;
+              *-pre.*)     CHANNEL=pre ;;   # old tags only, history
+              *)           CHANNEL=stable ;;
             esac
-            # Every build job takes its version from pubspec.yaml. A tag that
-            # disagrees would produce binaries whose version does not match the
-            # release they are attached to, so refuse that combination instead
-            # of shipping it.
+            # A stable or old pre tag must match pubspec.yaml: the binaries
+            # would otherwise carry a version that differs from the release.
+            # A nightly carries the next version on purpose.
             PUBSPEC_VER=$(echo "$CURRENT" | cut -d'+' -f1)
-            if [ "$VER" != "$PUBSPEC_VER" ]; then
+            if [ "$CHANNEL" != nightly ] && [ "$VER" != "$PUBSPEC_VER" ]; then
               echo "::error::Tag $TAG does not match pubspec.yaml ($PUBSPEC_VER). Bump pubspec.yaml first, or dispatch the workflow instead."
               exit 1
             fi
-            echo "Tag push: using $TAG (prerelease=$PRERELEASE)"
-          elif [ "$PRERELEASE" = "true" ]; then
-            # Next pre-release number for this base version. Pre-releases share
-            # one base version and only the -pre.N suffix advances, so we can
-            # cut many without bumping — capped at 20; the 21st must bump
-            # pubspec.yaml to the next version.
-            MAXN=$(git ls-remote --tags origin "refs/tags/v$VER-pre.*" 2>/dev/null \
-              | sed -E 's#.*/v'"$VER"'-pre\.([0-9]+)$#\1#' \
-              | grep -E '^[0-9]+$' | sort -n | tail -1)
-            N=$(( ${MAXN:-0} + 1 ))
-            if [ "$N" -gt 20 ]; then
-              echo "::error::Reached 20 pre-releases for v$VER. Bump the version in pubspec.yaml before cutting another."
+            echo "Tag push: using $TAG (channel=$CHANNEL)"
+          elif [ "$CHANNEL" = nightly ]; then
+            # A nightly carries the NEXT stable version: pubspec.yaml when it
+            # is above the newest stable tag, else that tag plus one patch.
+            # Its Android versionCode is the code of that next stable, so it
+            # installs over the last stable, over an older nightly (equal
+            # code), and the next stable installs over it (equal code).
+            LAST_STABLE=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+            LAST_STABLE="${LAST_STABLE#v}"
+            if [ -z "$LAST_STABLE" ]; then
+              BASE="$VER"
+            elif [ "$VER" != "$LAST_STABLE" ] \
+                 && [ "$(printf '%s\n%s\n' "$VER" "$LAST_STABLE" | sort -V | tail -1)" = "$VER" ]; then
+              BASE="$VER"
+            else
+              BASE=$(echo "$LAST_STABLE" | awk -F. '{printf "%d.%d.%d", $1, $2, $3 + 1}')
+            fi
+            if [ "${BASE##*.}" -gt 999 ]; then
+              echo "::error::Next patch of $LAST_STABLE is above 999. Bump the minor version in pubspec.yaml."
               exit 1
             fi
-            TAG="v$VER-pre.$N"
+            VER="$BASE"
+            MAXN=$(git ls-remote --tags origin "refs/tags/v$VER-nightly.*" 2>/dev/null \
+              | sed -E 's#.*/v'"$VER"'-nightly\.([0-9]+)(\^\{\})?$#\1#' \
+              | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+            N=$(( ${MAXN:-0} + 1 ))
+            TAG="v$VER-nightly.$N"
           else
-            PRERELEASE="false"
             TAG="v$VER"
           fi
+          PRERELEASE=false
+          [ "$CHANNEL" = stable ] || PRERELEASE=true
           # Every later step interpolates the tag into a shell command, so it
           # must be a plain version tag and nothing else.
-          if ! printf '%s' "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?$'; then
+          if ! printf '%s' "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-(pre|nightly)\.[0-9]+)?$'; then
             echo "::error::Refusing to build tag '$TAG': not a version tag."
             exit 1
           fi
 
-          # .deb/.rpm version: v1.0.115-pre.2 -> 1.0.115~pre.2. The tilde sorts
-          # before the final 1.0.115 in dpkg and rpm, so apt/dnf upgrade a
-          # pre-release to the final release (scripts/linux_repo/common.sh).
+          # .deb/.rpm version: v1.0.116-nightly.2 -> 1.0.116~nightly.2. The
+          # tilde sorts before the final 1.0.116 in dpkg and rpm, so apt/dnf
+          # upgrade a nightly to the stable release (scripts/linux_repo/common.sh).
           PKG_VER="$VER"
-          case "$TAG" in *-pre.*) PKG_VER="${VER}~pre.${TAG##*-pre.}" ;; esac
+          case "$TAG" in
+            *-nightly.*) PKG_VER="${VER}~nightly.${TAG##*-nightly.}" ;;
+            *-pre.*)     PKG_VER="${VER}~pre.${TAG##*-pre.}" ;;
+          esac
+          [ "$CHANNEL" = pre ] && CHANNEL=nightly
           echo "version=$VER" >> $GITHUB_OUTPUT
           echo "pkg_version=$PKG_VER" >> $GITHUB_OUTPUT
           echo "version_short=$VER" >> $GITHUB_OUTPUT
           echo "tag=$TAG" >> $GITHUB_OUTPUT
           echo "prerelease=$PRERELEASE" >> $GITHUB_OUTPUT
+          echo "channel=$CHANNEL" >> $GITHUB_OUTPUT
+          # Build jobs check out this commit, the one the tag points at, so a
+          # push to master during the run does not leak into the release.
+          echo "build_ref=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
           echo "build_timestamp=$BUILD_TS" >> $GITHUB_OUTPUT
-          echo "Using tag: $TAG (prerelease=$PRERELEASE)"
+          echo "Using tag: $TAG (channel=$CHANNEL)"
           echo "Using build timestamp: $BUILD_TS"
 
       - name: Create and push git tag
@@ -301,12 +376,12 @@ jobs:
     name: Android APKs
     runs-on: ubuntu-latest
     needs: version-bump
-    if: inputs.build_android || (github.event_name == 'push')
+    if: inputs.build_android || github.event_name == 'push' || github.event_name == 'schedule'
     timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { ref: master }
+        with: { ref: "${{ needs.version-bump.outputs.build_ref }}" }
 
       - uses: actions/setup-java@v5
         with: { distribution: zulu, java-version: '21' }
@@ -328,7 +403,7 @@ jobs:
       - run: flutter pub get
 
       - name: Create key.properties
-        if: inputs.enable_signing || (github.event_name == 'push')
+        if: inputs.enable_signing || github.event_name == 'push' || github.event_name == 'schedule'
         run: |
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=%s\n' \
             '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}' \
@@ -340,7 +415,7 @@ jobs:
           cat android/key.properties | sed 's/Password=.*/Password=***/'
 
       - name: Decode keystore
-        if: inputs.enable_signing || (github.event_name == 'push')
+        if: inputs.enable_signing || github.event_name == 'push' || github.event_name == 'schedule'
         run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/app/upload-keystore.jks
 
       - name: Build Split APKs
@@ -353,7 +428,9 @@ jobs:
           # one path cannot upgrade an APK from the other. --split-per-abi
           # multiplies this by 1000, and Android caps versionCode at
           # 2100000000, so it stays under 2100000.
-          BUILD_NUM=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d '[:space:]' | cut -d'+' -f1 | awk -F. '{print ($1*100000)+($2*1000)+$3}')
+          # The version comes from the version-bump job: pubspec.yaml for a
+          # stable, the next stable version for a nightly (docs/RELEASES.md).
+          BUILD_NUM=$(echo "${{ needs.version-bump.outputs.version }}" | awk -F. '{print ($1*100000)+($2*1000)+$3}')
           [ -z "$BUILD_NUM" ] && BUILD_NUM=1
           flutter build apk --release --split-per-abi \
             --build-number=$BUILD_NUM \
@@ -362,10 +439,13 @@ jobs:
             --dart-define="CHUKDOO_SUPABASE_URL=$CHUKDOO_SUPABASE_URL" \
             --dart-define="CHUKDOO_SUPABASE_ANON_KEY=$CHUKDOO_SUPABASE_ANON_KEY" \
             --dart-define=BUILD_TIMESTAMP=${{ needs.version-bump.outputs.build_timestamp }} \
+            --build-name=${{ needs.version-bump.outputs.version }} \
+            --dart-define=RELEASE_CHANNEL=${{ needs.version-bump.outputs.channel }} \
+            --dart-define=RELEASE_TAG=${{ needs.version-bump.outputs.tag }} \
             --dart-define=PLATFORM_MOBILE=true \
             --dart-define=FEATURE_PROJECTS=false \
             --dart-define=FEATURE_IMAGE_GEN=false \
-            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice) && 'true' || 'false' }} \
+            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice || github.event_name == 'schedule') && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_CALL=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_MODE=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=VOICE_TOKEN_URL=${{ inputs.enable_voice && 'https://api.chuk.chat/v1/voice/token' || '' }} \
@@ -405,12 +485,12 @@ jobs:
     name: Linux x86_64
     runs-on: ubuntu-latest
     needs: version-bump
-    if: inputs.build_linux_x64 || (github.event_name == 'push')
+    if: inputs.build_linux_x64 || github.event_name == 'push' || github.event_name == 'schedule'
     timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { ref: master }
+        with: { ref: "${{ needs.version-bump.outputs.build_ref }}" }
 
       - name: Install Linux dependencies
         run: |
@@ -441,10 +521,13 @@ jobs:
             --dart-define="CHUKDOO_SUPABASE_URL=$CHUKDOO_SUPABASE_URL" \
             --dart-define="CHUKDOO_SUPABASE_ANON_KEY=$CHUKDOO_SUPABASE_ANON_KEY" \
             --dart-define=BUILD_TIMESTAMP=${{ needs.version-bump.outputs.build_timestamp }} \
+            --build-name=${{ needs.version-bump.outputs.version }} \
+            --dart-define=RELEASE_CHANNEL=${{ needs.version-bump.outputs.channel }} \
+            --dart-define=RELEASE_TAG=${{ needs.version-bump.outputs.tag }} \
             --dart-define=PLATFORM_DESKTOP=true \
             --dart-define=FEATURE_PROJECTS=false \
             --dart-define=FEATURE_IMAGE_GEN=false \
-            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice) && 'true' || 'false' }} \
+            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice || github.event_name == 'schedule') && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_CALL=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_MODE=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=VOICE_TOKEN_URL=${{ inputs.enable_voice && 'https://api.chuk.chat/v1/voice/token' || '' }} \
@@ -531,12 +614,12 @@ jobs:
     name: Linux ARM64
     runs-on: ubuntu-24.04-arm
     needs: version-bump
-    if: inputs.build_linux_arm64 || (github.event_name == 'push')
+    if: inputs.build_linux_arm64 || github.event_name == 'push' || github.event_name == 'schedule'
     timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { ref: master }
+        with: { ref: "${{ needs.version-bump.outputs.build_ref }}" }
 
       - name: Install Linux dependencies
         run: |
@@ -576,10 +659,13 @@ jobs:
             --dart-define="CHUKDOO_SUPABASE_URL=$CHUKDOO_SUPABASE_URL" \
             --dart-define="CHUKDOO_SUPABASE_ANON_KEY=$CHUKDOO_SUPABASE_ANON_KEY" \
             --dart-define=BUILD_TIMESTAMP=${{ needs.version-bump.outputs.build_timestamp }} \
+            --build-name=${{ needs.version-bump.outputs.version }} \
+            --dart-define=RELEASE_CHANNEL=${{ needs.version-bump.outputs.channel }} \
+            --dart-define=RELEASE_TAG=${{ needs.version-bump.outputs.tag }} \
             --dart-define=PLATFORM_DESKTOP=true \
             --dart-define=FEATURE_PROJECTS=false \
             --dart-define=FEATURE_IMAGE_GEN=false \
-            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice) && 'true' || 'false' }} \
+            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice || github.event_name == 'schedule') && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_CALL=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_MODE=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=VOICE_TOKEN_URL=${{ inputs.enable_voice && 'https://api.chuk.chat/v1/voice/token' || '' }} \
@@ -691,7 +777,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { ref: master }
+        with: { ref: "${{ needs.version-bump.outputs.build_ref }}" }
 
       - name: Install Linux dependencies
         run: |
@@ -725,11 +811,14 @@ jobs:
             --dart-define="CHUKDOO_SUPABASE_URL=$CHUKDOO_SUPABASE_URL" \
             --dart-define="CHUKDOO_SUPABASE_ANON_KEY=$CHUKDOO_SUPABASE_ANON_KEY" \
             --dart-define=BUILD_TIMESTAMP=${{ needs.version-bump.outputs.build_timestamp }} \
+            --build-name=${{ needs.version-bump.outputs.version }} \
+            --dart-define=RELEASE_CHANNEL=${{ needs.version-bump.outputs.channel }} \
+            --dart-define=RELEASE_TAG=${{ needs.version-bump.outputs.tag }} \
             --dart-define=PLATFORM_DESKTOP=true \
             --dart-define=LINUX_VARIANT=full \
             --dart-define=FEATURE_PROJECTS=false \
             --dart-define=FEATURE_IMAGE_GEN=false \
-            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice) && 'true' || 'false' }} \
+            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice || github.event_name == 'schedule') && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_CALL=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_MODE=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=VOICE_TOKEN_URL=${{ inputs.enable_voice && 'https://api.chuk.chat/v1/voice/token' || '' }} \
@@ -817,7 +906,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { ref: master }
+        with: { ref: "${{ needs.version-bump.outputs.build_ref }}" }
 
       - name: Install Linux dependencies
         run: |
@@ -862,11 +951,14 @@ jobs:
             --dart-define="CHUKDOO_SUPABASE_URL=$CHUKDOO_SUPABASE_URL" \
             --dart-define="CHUKDOO_SUPABASE_ANON_KEY=$CHUKDOO_SUPABASE_ANON_KEY" \
             --dart-define=BUILD_TIMESTAMP=${{ needs.version-bump.outputs.build_timestamp }} \
+            --build-name=${{ needs.version-bump.outputs.version }} \
+            --dart-define=RELEASE_CHANNEL=${{ needs.version-bump.outputs.channel }} \
+            --dart-define=RELEASE_TAG=${{ needs.version-bump.outputs.tag }} \
             --dart-define=PLATFORM_DESKTOP=true \
             --dart-define=LINUX_VARIANT=full \
             --dart-define=FEATURE_PROJECTS=false \
             --dart-define=FEATURE_IMAGE_GEN=false \
-            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice) && 'true' || 'false' }} \
+            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice || github.event_name == 'schedule') && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_CALL=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_MODE=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=VOICE_TOKEN_URL=${{ inputs.enable_voice && 'https://api.chuk.chat/v1/voice/token' || '' }} \
@@ -956,12 +1048,12 @@ jobs:
     name: Windows
     runs-on: windows-latest
     needs: version-bump
-    if: inputs.build_windows || (github.event_name == 'push')
+    if: inputs.build_windows || github.event_name == 'push' || github.event_name == 'schedule'
     timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { ref: master }
+        with: { ref: "${{ needs.version-bump.outputs.build_ref }}" }
 
       # windows-latest no longer ships unzip; flutter-action's setup.sh needs it.
       - name: Install unzip
@@ -997,9 +1089,12 @@ jobs:
             --dart-define=CHUKDOO_SUPABASE_URL=$env:CHUKDOO_SUPABASE_URL `
             --dart-define=CHUKDOO_SUPABASE_ANON_KEY=$env:CHUKDOO_SUPABASE_ANON_KEY `
             --dart-define=BUILD_TIMESTAMP=${{ needs.version-bump.outputs.build_timestamp }} `
+            --build-name=${{ needs.version-bump.outputs.version }} `
+            --dart-define=RELEASE_CHANNEL=${{ needs.version-bump.outputs.channel }} `
+            --dart-define=RELEASE_TAG=${{ needs.version-bump.outputs.tag }} `
             --dart-define=FEATURE_PROJECTS=false `
             --dart-define=FEATURE_IMAGE_GEN=false `
-            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice) && 'true' || 'false' }} `
+            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice || github.event_name == 'schedule') && 'true' || 'false' }} `
             --dart-define=FEATURE_VOICE_CALL=${{ inputs.enable_voice && 'true' || 'false' }} `
             --dart-define=FEATURE_VOICE_MODE=${{ inputs.enable_voice && 'true' || 'false' }} `
             --dart-define=VOICE_TOKEN_URL=${{ inputs.enable_voice && 'https://api.chuk.chat/v1/voice/token' || '' }} `
@@ -1141,7 +1236,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { ref: master }
+        with: { ref: "${{ needs.version-bump.outputs.build_ref }}" }
 
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '3.50.1', cache: true }
@@ -1159,9 +1254,12 @@ jobs:
             --dart-define="CHUKDOO_SUPABASE_URL=$CHUKDOO_SUPABASE_URL" \
             --dart-define="CHUKDOO_SUPABASE_ANON_KEY=$CHUKDOO_SUPABASE_ANON_KEY" \
             --dart-define=BUILD_TIMESTAMP=${{ needs.version-bump.outputs.build_timestamp }} \
+            --build-name=${{ needs.version-bump.outputs.version }} \
+            --dart-define=RELEASE_CHANNEL=${{ needs.version-bump.outputs.channel }} \
+            --dart-define=RELEASE_TAG=${{ needs.version-bump.outputs.tag }} \
             --dart-define=FEATURE_PROJECTS=false \
             --dart-define=FEATURE_IMAGE_GEN=false \
-            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice) && 'true' || 'false' }} \
+            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice || github.event_name == 'schedule') && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_CALL=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_MODE=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=VOICE_TOKEN_URL=${{ inputs.enable_voice && 'https://api.chuk.chat/v1/voice/token' || '' }} \
@@ -1223,7 +1321,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { ref: master }
+        with: { ref: "${{ needs.version-bump.outputs.build_ref }}" }
 
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '3.50.1', cache: true }
@@ -1241,10 +1339,13 @@ jobs:
             --dart-define="CHUKDOO_SUPABASE_URL=$CHUKDOO_SUPABASE_URL" \
             --dart-define="CHUKDOO_SUPABASE_ANON_KEY=$CHUKDOO_SUPABASE_ANON_KEY" \
             --dart-define=BUILD_TIMESTAMP=${{ needs.version-bump.outputs.build_timestamp }} \
+            --build-name=${{ needs.version-bump.outputs.version }} \
+            --dart-define=RELEASE_CHANNEL=${{ needs.version-bump.outputs.channel }} \
+            --dart-define=RELEASE_TAG=${{ needs.version-bump.outputs.tag }} \
             --dart-define=PLATFORM_MOBILE=true \
             --dart-define=FEATURE_PROJECTS=false \
             --dart-define=FEATURE_IMAGE_GEN=false \
-            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice) && 'true' || 'false' }} \
+            --dart-define=FEATURE_AGENTS=${{ (inputs.enable_agents || inputs.enable_voice || github.event_name == 'schedule') && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_CALL=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=FEATURE_VOICE_MODE=${{ inputs.enable_voice && 'true' || 'false' }} \
             --dart-define=VOICE_TOKEN_URL=${{ inputs.enable_voice && 'https://api.chuk.chat/v1/voice/token' || '' }} \
@@ -1287,7 +1388,7 @@ jobs:
           TAG=${{ needs.version-bump.outputs.tag }}
           PRE_ARGS="--draft=false"
           if [ "${{ needs.version-bump.outputs.prerelease }}" = "true" ]; then
-            # Keep pre-releases out of the "Latest" slot so the newest stable
+            # Keep nightlies out of the "Latest" slot so the newest stable
             # stays the default download.
             PRE_ARGS="--draft=false --prerelease --latest=false"
           fi
@@ -1296,6 +1397,9 @@ jobs:
           gh release view "$TAG" --repo ${{ github.repository }}
 
       - name: Download assets from private release
+        # Stable-named copies feed releases/latest/download/..., which only
+        # a stable release can be.
+        if: needs.version-bump.outputs.channel == 'stable'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -1340,11 +1444,29 @@ jobs:
       # chuk.chat/downloads links to releases/latest/download/<stable name>.
       # Those names only exist if they are uploaded to the release itself.
       - name: Upload stable-named assets
+        if: needs.version-bump.outputs.channel == 'stable'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG=${{ needs.version-bump.outputs.tag }}
           gh release upload "$TAG" release-assets/* --clobber --repo ${{ github.repository }}
+
+      # Keep the newest 7 nightlies. Older nightly releases go, with their
+      # tags. Old -pre.N tags stay as history.
+      - name: Prune old nightlies
+        if: needs.version-bump.outputs.channel == 'nightly'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_NIGHTLIES: '7'
+        run: |
+          OLD=$(gh release list --repo ${{ github.repository }} --limit 200 \
+              --json tagName --jq '.[].tagName' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]+$' \
+            | sort -V | head -n -"$KEEP_NIGHTLIES" || true)
+          for T in $OLD; do
+            gh release delete "$T" --repo ${{ github.repository }} --cleanup-tag --yes \
+              && echo "Deleted nightly $T" || echo "::warning::Could not delete $T"
+          done
 
       # Mirror to chuk_chat_releases removed — CLAUDE.md states the repo is
       # public, single-release. The mirror step's RELEASES_PAT scope no longer

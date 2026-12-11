@@ -386,6 +386,10 @@ Stale cache? Purge Cloudflare: Dashboard > chuk.chat > Caching > Purge Everythin
 
 ## Creating a Release
 
+Two channels: **Stable** (`vX.Y.Z`, the steps below) and **Nightly**
+(`vX.Y.Z-nightly.N`, automatic every night). Tags, versionCode, update
+check: `docs/RELEASES.md`.
+
 **Default policy:**
 
 - Do **not** run GitHub release workflows for normal coding tasks.
@@ -433,8 +437,8 @@ Stale cache? Purge Cloudflare: Dashboard > chuk.chat > Caching > Purge Everythin
   gh release edit v1.0.110 --notes-file _scratch/notes.md
   gh release view v1.0.110 --json body --jq .body
   ```
-  A stable tag compares against the previous stable tag; a `-pre.N` tag compares
-  against the tag right before it.
+  A stable tag compares against the previous stable tag, a nightly against the
+  previous nightly.
 - **A release without a changelog is a broken release.** CI writes the changelog
   itself (`Generate release notes` step in `build-cross-platform.yml`, which
   calls the same script), so never replace a release body with download or
@@ -442,10 +446,9 @@ Stale cache? Purge Cloudflare: Dashboard > chuk.chat > Caching > Purge Everythin
   boilerplate, regenerate it with the script and push it back with
   `gh release edit`.
 
-**Note:** Cut a release with `workflow_dispatch` on `build-cross-platform.yml`
-— that is the path that tags and builds in one go. The workflow does
-also react to a pushed `v*` tag, and then takes the tag from the push instead
-of from `pubspec.yaml`, but pushing a tag by hand is not the normal way in.
+**Note:** Cut a release with `workflow_dispatch` on `build-cross-platform.yml`;
+it tags and builds in one go. A pushed `v*` tag also works, but is not the
+normal way in.
 
 ## Local Cache Architecture
 
