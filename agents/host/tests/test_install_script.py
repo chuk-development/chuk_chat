@@ -138,12 +138,13 @@ def test_launcher_points_at_the_checkouts_venv(home):
 
 
 def test_unit_file_is_fully_substituted(home):
-    run_install(home, *SAFE_FLAGS)
+    # CHAT-282: native is the default now; this test is about docker mode.
+    run_install(home, "--docker", *SAFE_FLAGS)
     unit = unit_path(home).read_text(encoding="utf-8")
     assert "@" not in unit.split("[Service]")[1], "a placeholder was left unsubstituted"
     assert f"ExecStart={launcher(home)} run " in unit
     assert "--sandbox docker" in unit
-    assert "AGENTS_SANDBOX_IMAGE=agents-base:latest" in unit
+    assert "AGENTS_SANDBOX_IMAGE=agents-browser:latest" in unit
 
 
 def test_unit_survives_a_reboot_and_any_exit(home):

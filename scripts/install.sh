@@ -1,15 +1,34 @@
 #!/usr/bin/env bash
 # Agents host installer (§5: "install = one shell script + connect").
 #
-# What it does, in this order:
+# ONE install for every machine, with the same features in both modes
+# (CHAT-282, docs/agents/INSTALL_MODES.md):
+#
+#   (no flag)  native: the agent runs on this machine, under bubblewrap.
+#              Right for the agent's own VPS and the Cloud Computer box: no
+#              second layer of virtualisation, best performance. Run as root
+#              on a VPS, it makes an unprivileged user for the agent
+#              (--agent-user, default chuk-agent) and installs a system unit
+#              that runs the host as that user. The agent never gets root.
+#   --docker   the same features in a container per agent. Right for a
+#              personal PC or a shared VPS, where the agent must not reach
+#              the user's other files.
+#
+# A second run without a flag keeps the mode of the installed unit, so an
+# update never moves a docker install to native.
+#
+# Steps, in this order:
 #   1. preflight  — check everything it will need, and report ALL problems at
 #                   once. Nothing is changed until every check passes, so a
 #                   missing prerequisite can never leave a half-install behind.
-#   2. image      — build the agent base image (agents/sandbox/docker/Dockerfile).
+#   2. image      — docker: build agents-base, then agents-browser (the
+#                   Dockerfiles in agents/sandbox/docker/). native: skipped.
 #   3. dirs       — create the state directory (0700). The host fills it.
 #   4. env        — sync the Python environment with uv and install the
 #                   launchers ``agents-host`` and ``cowork-host`` (an alias).
-#   5. service    — write the systemd **user** unit, enable and start it.
+#   5. tools      — native: the toolset of agents/toolset.toml, the same list
+#                   the docker image has (scripts/agents-toolset-install.sh).
+#   6. service    — write the systemd **user** unit, enable and start it.
 #                   ``Restart=always`` + ``WantedBy=default.target``: it starts
 #                   with the user manager. Add ``--enable-linger`` (or run
 #                   ``loginctl enable-linger``) so that happens at boot, not only
@@ -37,6 +56,9 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)"
 UNIT_TEMPLATE="${SCRIPT_DIR}/agents-manager.service"
 UNIT_NAME="agents-manager.service"
+SYSTEM_UNIT_TEMPLATE="${SCRIPT_DIR}/chuk-agents-host.service"
+SYSTEM_UNIT_NAME="chuk-agents-host.service"
+TOOLSET_INSTALL="${SCRIPT_DIR}/agents-toolset-install.sh"
 
 # ---------------------------------------------------------------------------
 # Defaults (override with flags or the environment)
@@ -45,10 +67,25 @@ DEFAULT_STATE_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/chuk-agents"
 case "${XDG_DATA_HOME:-}" in /*|'') ;; *) DEFAULT_STATE_DIR="${HOME}/.local/share/chuk-agents" ;; esac
 AGENTS_HOME="${AGENTS_HOME:-${COWORK_HOME:-${DEFAULT_STATE_DIR}}}"
 BIN_DIR="${HOME}/.local/bin"
-IMAGE_TAG="${AGENTS_SANDBOX_IMAGE:-agents-base:latest}"
+BASE_TAG="agents-base:latest"
+BROWSER_TAG="agents-browser:latest"
+IMAGE_TAG="${AGENTS_SANDBOX_IMAGE:-}"
 PULL_IMAGE=""
 RUNTIME="${AGENTS_RUNTIME:-}"
-SANDBOX_KIND="${AGENTS_SANDBOX_KIND:-docker}"
+# The mode: a flag > AGENTS_SANDBOX_KIND > the installed unit > native.
+MODE=""
+case "${AGENTS_SANDBOX_KIND:-}" in
+    docker) MODE=docker ;;
+    local|native) MODE=native ;;
+esac
+DOCKER_HINT=0
+ISOLATION="${AGENTS_LOCAL_ISOLATION:-bwrap}"
+AGENT_USER="chuk-agent"
+DO_TOOLS=1
+DO_BROWSER_IMAGE=1
+SYSTEM_DEPS=0
+MODE_FLAG=0
+STATE_DIR_GIVEN=0
 DRY_RUN=0
 DO_RUNTIME=1
 DO_IMAGE=1
@@ -61,35 +98,59 @@ ENABLE_LINGER=0
 
 usage() {
     cat <<'EOF'
-Usage: install.sh [options]
+Usage: install.sh [--docker] [options]
 
+Mode (the same features in both; docs/agents/INSTALL_MODES.md):
+  (no flag)           native: the agent runs on this machine, under
+                      bubblewrap. For the agent's own VPS or Cloud Computer.
+                      As root it makes the user --agent-user and a system unit;
+                      the agent never runs as root.
+  --docker            the agent runs in a container. For a personal PC or a
+                      shared VPS: the agent cannot reach your other files.
+  --native            native, said out loud (to change a docker install)
+  --sandbox KIND      old name: docker = --docker, local = --native
+
+  A second run without a mode flag keeps the mode of the installed unit.
+
+Common:
   --prefix DIR        the host state directory (default $AGENTS_HOME, else
                       ~/.local/share/chuk-agents); --state-dir is the same
   --bin-dir DIR       where the agents-host / cowork-host launchers go
                       (default ~/.local/bin)
-  --tag REF           image tag to build (default agents-base:latest)
-  --image REF         pull this prebuilt image and tag it, instead of building
-  --runtime BIN       container runtime to use (default: docker, else podman)
-  --sandbox KIND      sandbox backend the service uses (docker|local, default docker)
-  --install-runtime   install the container runtime if missing (needs sudo)
-  --force-rebuild     rebuild the base image even if it already exists
-  --no-runtime        skip the container-runtime check (implies --no-image)
-  --no-image          skip building/pulling the base image
-  --no-env            skip creating the Python environment
+  --no-env            skip the Python environment and the native toolset
   --no-service        do not touch systemd (the unit file is still written)
   --no-start          install and enable the service but do not start it
-  --enable-linger     run 'loginctl enable-linger' so the service starts at
-                      boot, before anybody logs in
+  --enable-linger     run 'loginctl enable-linger' so the user service starts
+                      at boot, before anybody logs in
   --dry-run           print every action, change nothing
   -h, --help          this text
+
+Native only:
+  --agent-user NAME   the user the agent runs as when install.sh runs as root
+                      (default chuk-agent; made when missing, never gets sudo)
+  --isolation MODE    bwrap (default) | auto | none: how agent commands are
+                      fenced (AGENTS_LOCAL_ISOLATION)
+  --no-tools          skip the toolset (agents/toolset.toml)
+  --system-deps       install the toolset's apt packages with sudo
+                      (as root this always happens)
+
+Docker only:
+  --tag REF           the image the service uses (default agents-browser:latest)
+  --image REF         pull this prebuilt image and tag it, instead of building
+  --runtime BIN       container runtime to use (default: docker, else podman)
+  --install-runtime   install the container runtime if missing (needs sudo)
+  --force-rebuild     rebuild the images even if they already exist
+  --no-browser-image  build only agents-base (no browser, no live view)
+  --no-runtime        skip the container-runtime check (implies --no-image)
+  --no-image          skip building/pulling the images
 
 After a successful install, pair the phone once:
 
     agents-host connect
 
 (cowork-host is the same command under its old name.) From then on the
-systemd user service runs the host automatically, and restarts it when it
-stops. To start it at boot without a login, once:
+systemd service runs the host automatically, and restarts it when it
+stops. To start the user service at boot without a login, once:
 
     loginctl enable-linger "$USER"
 EOF
@@ -97,21 +158,37 @@ EOF
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --prefix|--state-dir) AGENTS_HOME="${2:?$1 needs a directory}"; shift 2 ;;
-        --prefix=*|--state-dir=*) AGENTS_HOME="${1#*=}"; shift ;;
+        --prefix|--state-dir) AGENTS_HOME="${2:?$1 needs a directory}"; STATE_DIR_GIVEN=1; shift 2 ;;
+        --prefix=*|--state-dir=*) AGENTS_HOME="${1#*=}"; STATE_DIR_GIVEN=1; shift ;;
         --bin-dir) BIN_DIR="${2:?--bin-dir needs a directory}"; shift 2 ;;
         --bin-dir=*) BIN_DIR="${1#*=}"; shift ;;
         --enable-linger) ENABLE_LINGER=1; shift ;;
+        --docker) MODE=docker; MODE_FLAG=1; shift ;;
+        --native) MODE=native; MODE_FLAG=1; shift ;;
         --tag) IMAGE_TAG="${2:?--tag needs a reference}"; shift 2 ;;
         --tag=*) IMAGE_TAG="${1#*=}"; shift ;;
-        --image) PULL_IMAGE="${2:?--image needs a reference}"; shift 2 ;;
-        --image=*) PULL_IMAGE="${1#*=}"; shift ;;
-        --runtime) RUNTIME="${2:?--runtime needs a binary}"; shift 2 ;;
-        --runtime=*) RUNTIME="${1#*=}"; shift ;;
-        --sandbox) SANDBOX_KIND="${2:?--sandbox needs a kind}"; shift 2 ;;
-        --sandbox=*) SANDBOX_KIND="${1#*=}"; shift ;;
-        --install-runtime) INSTALL_RUNTIME=1; shift ;;
-        --force-rebuild) FORCE_REBUILD=1; shift ;;
+        # The options below exist only for docker: they choose it, unless a
+        # mode flag says otherwise.
+        --image) PULL_IMAGE="${2:?--image needs a reference}"; DOCKER_HINT=1; shift 2 ;;
+        --image=*) PULL_IMAGE="${1#*=}"; DOCKER_HINT=1; shift ;;
+        --runtime) RUNTIME="${2:?--runtime needs a binary}"; DOCKER_HINT=1; shift 2 ;;
+        --runtime=*) RUNTIME="${1#*=}"; DOCKER_HINT=1; shift ;;
+        --sandbox|--sandbox=*)
+            if [ "$1" = --sandbox ]; then kind="${2:?--sandbox needs a kind}"; shift 2; else kind="${1#*=}"; shift; fi
+            case "${kind}" in
+                docker) MODE=docker; MODE_FLAG=1 ;;
+                local|native) MODE=native; MODE_FLAG=1 ;;
+                *) printf 'install.sh: --sandbox must be docker or local, got %s\n' "${kind}" >&2; exit 2 ;;
+            esac ;;
+        --agent-user) AGENT_USER="${2:?--agent-user needs a name}"; shift 2 ;;
+        --agent-user=*) AGENT_USER="${1#*=}"; shift ;;
+        --isolation) ISOLATION="${2:?--isolation needs a mode}"; shift 2 ;;
+        --isolation=*) ISOLATION="${1#*=}"; shift ;;
+        --no-tools) DO_TOOLS=0; shift ;;
+        --system-deps) SYSTEM_DEPS=1; shift ;;
+        --no-browser-image) DO_BROWSER_IMAGE=0; shift ;;
+        --install-runtime) INSTALL_RUNTIME=1; DOCKER_HINT=1; shift ;;
+        --force-rebuild) FORCE_REBUILD=1; DOCKER_HINT=1; shift ;;
         --no-runtime) DO_RUNTIME=0; DO_IMAGE=0; shift ;;
         --no-image) DO_IMAGE=0; shift ;;
         --no-env) DO_ENV=0; shift ;;
@@ -123,10 +200,14 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-case "${SANDBOX_KIND}" in
-    docker|local) ;;
-    *) printf 'install.sh: --sandbox must be docker or local, got %s\n' "${SANDBOX_KIND}" >&2; exit 2 ;;
+case "${ISOLATION}" in
+    bwrap|auto|none) ;;
+    *) printf 'install.sh: --isolation must be bwrap, auto or none, got %s\n' "${ISOLATION}" >&2; exit 2 ;;
 esac
+if ! [[ "${AGENT_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+    printf 'install.sh: --agent-user must be a plain user name, got %s\n' "${AGENT_USER}" >&2
+    exit 2
+fi
 
 LAUNCHER="${BIN_DIR}/agents-host"
 ALIAS_LAUNCHER="${BIN_DIR}/cowork-host"
@@ -149,6 +230,171 @@ run() {
         return 0
     fi
     "$@"
+}
+
+# Write a file only when its content differs (idempotence), honour --dry-run.
+write_file() {
+    local path="$1" mode="$2" content="$3"
+    if [ -f "${path}" ] && [ "$(cat -- "${path}" 2>/dev/null)" = "${content}" ]; then
+        say "unchanged: ${path}"
+        return 0
+    fi
+    if [ "${DRY_RUN}" -eq 1 ]; then
+        printf '  would write: %s\n' "${path}"
+        return 0
+    fi
+    mkdir -p -- "$(dirname -- "${path}")"
+    printf '%s\n' "${content}" > "${path}"
+    chmod "${mode}" "${path}"
+    say "wrote: ${path}"
+}
+
+# ---------------------------------------------------------------------------
+# Mode: native (default) or docker
+# ---------------------------------------------------------------------------
+# A flag or AGENTS_SANDBOX_KIND wins. Else a docker-only option (--runtime,
+# --image, ...) means docker. Else the installed unit keeps its mode, so a
+# re-run (an update, the bootstrap) never moves a docker install to native.
+# Else native.
+installed_mode() {
+    [ -f "${UNIT_PATH}" ] || return 1
+    if grep -Eq -- '--sandbox docker( |$)' "${UNIT_PATH}"; then
+        printf 'docker'
+    else
+        printf 'native'
+    fi
+}
+MODE_WHY="flag"
+if [ -z "${MODE}" ]; then
+    if [ "${DOCKER_HINT}" -eq 1 ]; then
+        MODE=docker
+        MODE_WHY="a docker-only option was given"
+    elif MODE="$(installed_mode)"; then
+        MODE_WHY="kept from ${UNIT_PATH}"
+    else
+        MODE=native
+        MODE_WHY="default"
+    fi
+elif [ "${MODE_FLAG}" -eq 0 ]; then
+    MODE_WHY="AGENTS_SANDBOX_KIND"
+fi
+if [ "${MODE}" = docker ]; then
+    SANDBOX_KIND=docker
+    if [ -z "${IMAGE_TAG}" ]; then
+        if [ "${DO_BROWSER_IMAGE}" -eq 1 ]; then IMAGE_TAG="${BROWSER_TAG}"; else IMAGE_TAG="${BASE_TAG}"; fi
+    fi
+else
+    SANDBOX_KIND=local
+    # Native needs no container runtime and no image.
+    DO_RUNTIME=0
+    DO_IMAGE=0
+    [ -n "${IMAGE_TAG}" ] || IMAGE_TAG="${BASE_TAG}"
+fi
+
+# ---------------------------------------------------------------------------
+# Native as root: the agent gets its own unprivileged user (never root)
+# ---------------------------------------------------------------------------
+# Root makes the user, installs the system half of the toolset, copies the
+# host source into that user's state directory, runs THIS script again as
+# that user (native, no user service), and installs a system unit with
+# User=<agent user>. The same shape as the Cloud Computer box.
+root_native_install() {
+    local user="${AGENT_USER}" home src state groups
+    say "native install as root: the agent runs as user ${user}, never as root"
+    [ "${STATE_DIR_GIVEN:-0}" -eq 0 ] || die "--prefix is for a user install; as root the state goes to ~${user}/.local/share/chuk-agents"
+    command -v runuser >/dev/null 2>&1 || die "runuser is needed (util-linux)"
+    if ! getent passwd "${user}" >/dev/null 2>&1; then
+        say "create user ${user} (no sudo, no password, no docker group)"
+        run useradd --create-home --shell /bin/bash --user-group "${user}"
+    else
+        say "user ${user} exists"
+    fi
+    if getent passwd "${user}" >/dev/null 2>&1; then
+        groups="$(id -nG "${user}" | tr ' ' '\n')"
+        if printf '%s\n' "${groups}" | grep -xEq 'sudo|admin|wheel|adm|docker|lxd|root'; then
+            die "user ${user} is in a privileged group ($(printf '%s' "${groups}" | tr '\n' ' ')); the agent must not have root"
+        fi
+        [ "$(id -u "${user}")" -ne 0 ] || die "user ${user} is root"
+        home="$(getent passwd "${user}" | cut -d: -f6)"
+    else
+        home="/home/${user}"
+    fi
+    state="${home}/.local/share/chuk-agents"
+    src="${state}/src"
+
+    if [ "${DO_TOOLS}" -eq 1 ] && [ "${DO_ENV}" -eq 1 ]; then
+        say "toolset, system half (apt + pinned typst/pandoc)"
+        if [ "${DRY_RUN}" -eq 1 ]; then
+            bash "${TOOLSET_INSTALL}" --system --dry-run
+        else
+            bash "${TOOLSET_INSTALL}" --system
+        fi
+    fi
+
+    if [ "$(CDPATH= cd -- "${src}" 2>/dev/null && pwd -P || true)" != "$(cd -- "${REPO_ROOT}" && pwd -P)" ]; then
+        say "copy the host source to ${src}"
+        if [ "${DRY_RUN}" -eq 0 ]; then
+            install -d -m 0700 -o "${user}" -g "${user}" "${home}/.local" "${home}/.local/share" "${state}"
+            rm -rf -- "${src}.new"
+            install -d -m 0755 -o "${user}" -g "${user}" "${src}.new"
+            local paths=() p
+            for p in agents scripts tools/agents-extension-mcp; do
+                [ -e "${REPO_ROOT}/${p}" ] && paths+=("${p}")
+            done
+            tar -C "${REPO_ROOT}" --exclude=.venv --exclude=__pycache__ --exclude=.pytest_cache \
+                --exclude='*.pyc' --exclude=node_modules -cf - "${paths[@]}" \
+                | tar -C "${src}.new" -xf -
+            chown -R "${user}:${user}" "${src}.new"
+            if [ -d "${src}/agents/host/.venv" ] && [ ! -L "${src}" ]; then
+                mv -- "${src}/agents/host/.venv" "${src}.new/agents/host/.venv"
+            fi
+            if [ -L "${src}" ]; then rm -f -- "${src}"; else rm -rf -- "${src}"; fi
+            mv -- "${src}.new" "${src}"
+        fi
+    fi
+
+    local as_user=(runuser -u "${user}" -- /usr/bin/env -i
+        HOME="${home}" USER="${user}" LOGNAME="${user}" SHELL=/bin/bash LANG=C.UTF-8
+        PATH="${home}/.local/bin:/usr/local/bin:/usr/bin:/bin")
+    if [ "${DO_TOOLS}" -eq 1 ] && [ "${DO_ENV}" -eq 1 ]; then
+        say "toolset, user half (as ${user})"
+        if [ "${DRY_RUN}" -eq 1 ]; then
+            say "would run as ${user}: ${src}/scripts/agents-toolset-install.sh --user"
+        else
+            "${as_user[@]}" bash "${src}/scripts/agents-toolset-install.sh" --user \
+                || warn "some toolset steps failed (see above); the host still works"
+        fi
+    fi
+    local inner=(--native --no-service --no-tools --isolation "${ISOLATION}")
+    [ "${DO_ENV}" -eq 1 ] || inner+=(--no-env)
+    say "install the host as ${user}"
+    if [ "${DRY_RUN}" -eq 1 ]; then
+        say "would run as ${user}: ${src}/scripts/install.sh ${inner[*]}"
+    else
+        "${as_user[@]}" bash "${src}/scripts/install.sh" "${inner[@]}"
+    fi
+
+    # The system unit: the host as ${user}, never as root.
+    local unit="/etc/systemd/system/${SYSTEM_UNIT_NAME}" body
+    body="$(sed \
+        -e "s|@USER@|${user}|g" \
+        -e "s|@HOME@|${home}|g" \
+        -e "s|@ISOLATION@|${ISOLATION}|g" \
+        -- "${SYSTEM_UNIT_TEMPLATE}")"
+    write_file "${unit}" 0644 "${body}"
+    if [ "${DO_SERVICE}" -eq 1 ]; then
+        run systemctl daemon-reload
+        run systemctl enable "${SYSTEM_UNIT_NAME}"
+        if [ "${DO_START}" -eq 1 ]; then
+            run systemctl restart "${SYSTEM_UNIT_NAME}"
+        fi
+    else
+        say "systemd not touched (--no-service); the unit file is in place"
+    fi
+    printf '\nAgents is installed (native, user %s).\n\n' "${user}"
+    printf 'Pair it once (the token comes from the Chuk app):\n\n'
+    printf '    sudo -u %s %s/.local/bin/agents-host connect --no-service\n' "${user}" "${home}"
+    printf '    sudo systemctl restart %s\n\n' "${SYSTEM_UNIT_NAME}"
 }
 
 # ---------------------------------------------------------------------------
@@ -192,7 +438,13 @@ install_runtime() {
     warn "group membership applies to NEW logins: log out and back in, or run 'newgrp docker', then re-run install.sh"
 }
 
-step 1/5 "preflight"
+if [ "${MODE}" = native ] && [ "$(id -u)" -eq 0 ]; then
+    root_native_install
+    exit 0
+fi
+
+step 1/6 "preflight"
+say "mode: ${MODE} (${MODE_WHY})"
 
 RUNTIME_BIN=""
 if [ "${DO_RUNTIME}" -eq 1 ]; then
@@ -211,8 +463,20 @@ if [ "${DO_RUNTIME}" -eq 1 ]; then
       Start it (sudo systemctl enable --now docker) and make sure '${USER:-$(id -un)}'
       is in the 'docker' group (sudo usermod -aG docker ${USER:-$(id -un)}, then re-login)."
     fi
+elif [ "${MODE}" = native ]; then
+    say "container runtime: not needed (native)"
 else
     say "container runtime: check skipped (--no-runtime)"
+fi
+
+if [ "${MODE}" = native ]; then
+    if [ "${ISOLATION}" = bwrap ] && ! command -v bwrap >/dev/null 2>&1; then
+        warn "bubblewrap (bwrap) is missing: agent commands would run WITHOUT a fence.
+      Install it (sudo apt-get install bubblewrap), or re-run with --system-deps."
+    fi
+    if [ "${DO_TOOLS}" -eq 1 ] && [ "${DO_ENV}" -eq 1 ] && ! command -v python3 >/dev/null 2>&1; then
+        problem "python3 is needed to read agents/toolset.toml. Install it, or re-run with --no-tools."
+    fi
 fi
 
 if [ "${DO_IMAGE}" -eq 1 ] && [ -z "${PULL_IMAGE}" ] && [ ! -f "${REPO_ROOT}/agents/sandbox/docker/Dockerfile" ]; then
@@ -272,25 +536,56 @@ fi
 # ---------------------------------------------------------------------------
 # 2. Base image
 # ---------------------------------------------------------------------------
-step 2/5 "agent base image"
-if [ "${DO_IMAGE}" -eq 0 ]; then
+step 2/6 "agent images"
+# The docker images carry the toolset version (agents/toolset.toml) as a
+# label. An image with an older label is built again, so the container never
+# lags behind the native list.
+TOOLSET_VERSION="$(python3 "${SCRIPT_DIR}/agents-toolset.py" version 2>/dev/null || echo unknown)"
+TOOLSET_LABEL="dev.chuk.agents.toolset-version"
+image_current() {
+    local tag="$1" have
+    [ "${FORCE_REBUILD}" -eq 0 ] && [ "${DRY_RUN}" -eq 0 ] || return 1
+    have="$("${RUNTIME_BIN}" image inspect -f "{{ index .Config.Labels \"${TOOLSET_LABEL}\" }}" "${tag}" 2>/dev/null)" || return 1
+    [ "${have}" = "${TOOLSET_VERSION}" ]
+}
+build_image() {
+    local tag="$1" file="$2"
+    shift 2
+    if image_current "${tag}"; then
+        say "${tag} is current (toolset ${TOOLSET_VERSION}) — keeping it (--force-rebuild to rebuild)"
+        return 0
+    fi
+    say "building ${tag} from agents/sandbox/docker/${file}"
+    run "${RUNTIME_BIN}" build -t "${tag}" -f "${REPO_ROOT}/agents/sandbox/docker/${file}" \
+        --label "${TOOLSET_LABEL}=${TOOLSET_VERSION}" "$@" "${REPO_ROOT}/agents/sandbox/docker"
+}
+if [ "${MODE}" = native ]; then
+    say "not needed (native: the toolset is installed on this machine, step 5)"
+elif [ "${DO_IMAGE}" -eq 0 ]; then
     say "skipped (--no-image)"
 elif [ -n "${PULL_IMAGE}" ]; then
     say "pulling ${PULL_IMAGE} and tagging it ${IMAGE_TAG}"
     run "${RUNTIME_BIN}" pull "${PULL_IMAGE}"
     run "${RUNTIME_BIN}" tag "${PULL_IMAGE}" "${IMAGE_TAG}"
-elif [ "${FORCE_REBUILD}" -eq 0 ] && [ "${DRY_RUN}" -eq 0 ] \
-     && "${RUNTIME_BIN}" image inspect "${IMAGE_TAG}" >/dev/null 2>&1; then
-    say "${IMAGE_TAG} already exists — keeping it (--force-rebuild to rebuild)"
 else
-    say "building ${IMAGE_TAG} from agents/sandbox/docker/Dockerfile"
-    run "${RUNTIME_BIN}" build -t "${IMAGE_TAG}" "${REPO_ROOT}/agents/sandbox/docker"
+    build_image "${BASE_TAG}" Dockerfile
+    if [ "${DO_BROWSER_IMAGE}" -eq 1 ]; then
+        build_image "${BROWSER_TAG}" Dockerfile.browser --build-arg "BASE_IMAGE=${BASE_TAG}"
+        final="${BROWSER_TAG}"
+    else
+        say "no browser image (--no-browser-image): no browser and no live view"
+        final="${BASE_TAG}"
+    fi
+    if [ "${IMAGE_TAG}" != "${final}" ]; then
+        say "tagging ${final} as ${IMAGE_TAG}"
+        run "${RUNTIME_BIN}" tag "${final}" "${IMAGE_TAG}"
+    fi
 fi
 
 # ---------------------------------------------------------------------------
 # 3. Directories
 # ---------------------------------------------------------------------------
-step 3/5 "directories"
+step 3/6 "directories"
 # Only the state directory itself: the host creates what it needs inside, and
 # moves a legacy state into it on its first start.
 for dir in "${AGENTS_HOME}" "${BIN_DIR}"; do
@@ -309,7 +604,7 @@ fi
 # ---------------------------------------------------------------------------
 # 4. Python environment + launcher
 # ---------------------------------------------------------------------------
-step 4/5 "python environment"
+step 4/6 "python environment"
 if [ "${DO_ENV}" -eq 0 ]; then
     say "skipped (--no-env)"
 else
@@ -327,22 +622,7 @@ fi
 
 # The launcher is what systemd and the user's shell call. It is a wrapper, not a
 # copy, so an updated checkout is picked up without reinstalling.
-write_file() {
-    local path="$1" mode="$2" content="$3"
-    if [ -f "${path}" ] && [ "$(cat -- "${path}" 2>/dev/null)" = "${content}" ]; then
-        say "unchanged: ${path}"
-        return 0
-    fi
-    if [ "${DRY_RUN}" -eq 1 ]; then
-        printf '  would write: %s\n' "${path}"
-        return 0
-    fi
-    mkdir -p -- "$(dirname -- "${path}")"
-    printf '%s\n' "${content}" > "${path}"
-    chmod "${mode}" "${path}"
-    say "wrote: ${path}"
-}
-
+#
 # The launcher also carries the start guard of signed updates (CHAT-263,
 # docs/agents/HOST_UPDATES.md): a new release that fails to start three times
 # goes back to the previous one. Same text as render_launcher() in
@@ -384,9 +664,40 @@ case ":${PATH}:" in
 esac
 
 # ---------------------------------------------------------------------------
-# 5. systemd user service
+# 5. Toolset (native): the same list the docker image has
 # ---------------------------------------------------------------------------
-step 5/5 "systemd user service"
+step 5/6 "toolset (agents/toolset.toml)"
+if [ "${MODE}" = docker ]; then
+    say "in the image (step 2)"
+elif [ "${DO_ENV}" -eq 0 ]; then
+    say "skipped (--no-env)"
+elif [ "${DO_TOOLS}" -eq 0 ]; then
+    say "skipped (--no-tools)"
+else
+    TOOLSET_ARGS=()
+    [ "${DRY_RUN}" -eq 0 ] || TOOLSET_ARGS+=(--dry-run)
+    if [ "${SYSTEM_DEPS}" -eq 1 ]; then
+        say "system half with sudo (--system-deps)"
+        run sudo bash "${TOOLSET_INSTALL}" --system \
+            || warn "the system half of the toolset failed; see above"
+    fi
+    if [ "${DRY_RUN}" -eq 1 ]; then
+        say "would run: ${TOOLSET_INSTALL} --user"
+    else
+        bash "${TOOLSET_INSTALL}" --user \
+            || warn "some toolset steps failed (see above); the host still works without them"
+        if ! bash "${TOOLSET_INSTALL}" --check >/dev/null 2>&1; then
+            warn "some tools of the list are still missing (${TOOLSET_INSTALL} --check lists them).
+      The system packages need root once:  sudo bash ${TOOLSET_INSTALL} --system
+      (or re-run install.sh with --system-deps)."
+        fi
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# 6. systemd user service
+# ---------------------------------------------------------------------------
+step 6/6 "systemd user service"
 # The default state directory is not written into the unit: the host resolves
 # it itself, and only then moves a legacy ~/.cowork or ~/.agents state into it
 # (an explicit path is used as given and never migrated into).
@@ -414,7 +725,16 @@ else
     WORKSPACE_ARG="--workspace $(systemd_quote "${AGENTS_HOME}") "
 fi
 WORKSPACE_ARG_SED="$(sed_replacement_escape "${WORKSPACE_ARG}")"
+# Native: the fence for agent commands, and the toolset on PATH (~/venv first,
+# so a plain python3 sees the libraries; ~/.local/bin for uv tools, npx and
+# playwright-mcp). One line: systemd takes several assignments per line.
+if [ "${MODE}" = native ]; then
+    NATIVE_ENV='Environment=AGENTS_LOCAL_ISOLATION='"${ISOLATION}"' "PATH=%h/venv/bin:%h/.local/bin:%h/.local/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"'
+else
+    NATIVE_ENV='# docker mode: agent commands run in the image, which carries the toolset'
+fi
 UNIT_BODY="$(sed \
+    -e "s|@NATIVE_ENV@|${NATIVE_ENV}|g" \
     -e "s|@EXEC@|${LAUNCHER}|g" \
     -e "s|@WORKSPACE_ARG@|${WORKSPACE_ARG_SED}|g" \
     -e "s|@IMAGE@|${IMAGE_TAG}|g" \
@@ -456,7 +776,10 @@ fi
 printf '\nAgents is installed.\n\n'
 printf '  state:    %s\n' "${AGENTS_HOME}"
 printf '  launcher: %s\n' "${LAUNCHER}"
-printf '  image:    %s\n' "${IMAGE_TAG}"
+printf '  mode:     %s\n' "${MODE}"
+if [ "${MODE}" = docker ]; then
+    printf '  image:    %s\n' "${IMAGE_TAG}"
+fi
 printf '  service:  %s\n\n' "${UNIT_PATH}"
 # A reinstall on a paired machine must not tell the user to pair again: the
 # pairing survives (it is migrated, never replaced). `status` only reads.

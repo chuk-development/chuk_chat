@@ -53,6 +53,8 @@ defaults() {
     STAGE_DIR=""
     ARGS_KEPT=()
     TOKEN_IN_ARGV=0
+    AGENT_USER="chuk-agent"
+    DOCKER_MODE=0
 }
 
 say()  { printf '%s\n' "$*"; }
@@ -70,8 +72,15 @@ Usage: agents-bootstrap.sh --token=TOKEN [options] [install.sh options]
   --no-connect    install only, do not pair
   -h, --help      this text
 
-All other options go to scripts/install.sh, for example --no-runtime,
---no-service, --dry-run, --bin-dir DIR, --prefix DIR.
+All other options go to scripts/install.sh. The mode (docs/agents/INSTALL_MODES.md):
+
+  (no flag)       native: the agent runs on this machine (own VPS, Cloud
+                  Computer). As root: user --agent-user (default chuk-agent)
+                  and a system unit; the agent never runs as root.
+  --docker        the agent runs in a container (personal PC, shared VPS).
+
+Others, for example --no-runtime, --no-service, --dry-run, --bin-dir DIR,
+--prefix DIR.
 EOF
 }
 
@@ -109,8 +118,16 @@ parse_args() {
             --prefix|--state-dir) [ $# -ge 2 ] || die "$1 needs a directory"; STATE_DIR_GIVEN="$2"; PASSTHROUGH+=("$1" "$2"); ARGS_KEPT+=("$2"); shift 2 ;;
             --prefix=*|--state-dir=*) STATE_DIR_GIVEN="${1#*=}"; PASSTHROUGH+=("$1"); shift ;;
             # install.sh options that take a value.
-            --tag|--image|--runtime|--sandbox)
-                [ $# -ge 2 ] || die "$1 needs a value"; PASSTHROUGH+=("$1" "$2"); ARGS_KEPT+=("$2"); shift 2 ;;
+            --agent-user) [ $# -ge 2 ] || die "--agent-user needs a name"; AGENT_USER="$2"; PASSTHROUGH+=("$1" "$2"); ARGS_KEPT+=("$2"); shift 2 ;;
+            --agent-user=*) AGENT_USER="${1#*=}"; PASSTHROUGH+=("$1"); shift ;;
+            --docker) DOCKER_MODE=1; PASSTHROUGH+=("$1"); shift ;;
+            --sandbox=docker) DOCKER_MODE=1; PASSTHROUGH+=("$1"); shift ;;
+            --sandbox) [ $# -ge 2 ] || die "--sandbox needs a value"; [ "$2" != docker ] || DOCKER_MODE=1
+                PASSTHROUGH+=("$1" "$2"); ARGS_KEPT+=("$2"); shift 2 ;;
+            --tag|--image|--runtime|--isolation)
+                [ $# -ge 2 ] || die "$1 needs a value"
+                case "$1" in --image|--runtime) DOCKER_MODE=1 ;; esac
+                PASSTHROUGH+=("$1" "$2"); ARGS_KEPT+=("$2"); shift 2 ;;
             *) PASSTHROUGH+=("$1"); shift ;;
         esac
     done
@@ -355,7 +372,34 @@ main \"\$@\""
     exec "${BASH:-bash}" -c "${body}" agents-bootstrap "${ARGS_KEPT[@]}"
 }
 
+# Root and native: install.sh made the user AGENT_USER and a system unit.
+# Pair as that user (the token in the environment, never on a command line;
+# runuser keeps the environment), then start the unit.
+connect_as_agent_user() {
+    local home launcher
+    home="$(getent passwd "${AGENT_USER}" | cut -d: -f6)"
+    [ -n "${home}" ] || die "the user ${AGENT_USER} is missing. The install did not finish."
+    launcher="${home}/.local/bin/agents-host"
+    [ -x "${launcher}" ] || die "the launcher ${launcher} is missing. The install did not finish."
+    say ""
+    say "Pairing this computer with your Chuk account (as ${AGENT_USER})."
+    export AGENTS_INSTALL_TOKEN="${TOKEN}"
+    (cd / && runuser -u "${AGENT_USER}" -- "${launcher}" connect --no-service </dev/null)
+    unset AGENTS_INSTALL_TOKEN
+    if [ "${NO_SERVICE}" -eq 0 ]; then
+        systemctl restart chuk-agents-host.service
+    fi
+}
+
 connect_host() {
+    if [ "$(id -u)" -eq 0 ] && [ "${DOCKER_MODE}" -eq 0 ]; then
+        if [ "${DRY_RUN}" -eq 1 ]; then
+            say "would run as ${AGENT_USER}: AGENTS_INSTALL_TOKEN=<hidden> agents-host connect --no-service"
+            return 0
+        fi
+        connect_as_agent_user
+        return 0
+    fi
     local launcher="${BIN_DIR:-${HOME}/.local/bin}/agents-host"
     local args=(connect)
     if [ "${NO_SERVICE}" -eq 1 ]; then

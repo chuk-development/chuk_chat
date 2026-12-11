@@ -1,0 +1,200 @@
+# The toolset of an agent machine (CHAT-282). ONE list for both install modes.
+#
+#   native  The agent runs on the machine itself (scripts/install.sh without
+#           a flag; the Cloud Computer box). scripts/agents-toolset-install.sh
+#           installs this list: --system as root, --user as the agent user.
+#   docker  The agent runs in a container (scripts/install.sh --docker). The
+#           images agents-base and agents-browser (agents/sandbox/docker/)
+#           must contain this list. CHAT-283 owns how the image is built.
+#
+# Read it with scripts/agents-toolset.py (stdlib only, Python >= 3.11):
+#
+#     python3 scripts/agents-toolset.py apt --mode docker --resolve
+#     python3 scripts/agents-toolset.py pip
+#     python3 scripts/agents-toolset.py pin playwright_mcp
+#
+# Rules (agents/host/tests/test_toolset_parity.py checks them):
+#
+# * An entry is in BOTH modes. An entry in one mode only must name a `gap`.
+#   Every gap id must have a row in docs/agents/INSTALL_MODES.md.
+# * Bump `version` when you change the list. The docker image carries it as
+#   the label dev.chuk.agents.toolset-version, a native install writes it to
+#   ~/.config/chuk-agents/toolset-version. A different value means: install
+#   again (native) or build again (docker).
+# * An apt name "a|b" means: the first name that has an install candidate.
+#   Ubuntu 24.04 renamed some libraries (t64); Debian bookworm did not.
+
+schema = 1
+version = "2026.12.11.1"
+
+[pins]
+uv = "0.9.28"
+python = "3.12"
+# Playwright downloads the Chromium build; its revision follows this version.
+playwright = "1.65.2"
+playwright_mcp = "0.0.85"
+node_major = "26"
+typst = "0.13.1"
+typst_sha256_x86_64 = "7d214bfeffc2e585dc422d1a09d2b144969421281e8c7f5d784b65fc69b5673f"
+pandoc = "3.9.0.2"
+pandoc_sha256_amd64 = "a69abfababda8a56969a254b09f9553a7be89ddec00d4e0fe9fd585d71a67508"
+
+# --------------------------------------------------------------------- apt
+# System packages. `modes` is ["native", "docker"] when it is not given.
+
+[[apt]]
+group = "shell"
+packages = [
+    "bash", "ca-certificates", "curl", "wget", "git", "git-lfs", "tmux",
+    "procps", "psmisc", "less", "nano", "file", "jq", "bc", "tree",
+    "parallel", "htop", "ripgrep", "fd-find", "rsync", "openssh-client",
+    "gnupg", "locales", "tzdata", "sqlite3", "make", "build-essential",
+    "python3", "python3-venv", "python3-pip", "pipx",
+]
+
+# What a CPython build and its wheels link against.
+[[apt]]
+group = "runtime-libs"
+packages = [
+    "libexpat1", "zlib1g", "libsqlite3-0", "libssl3t64|libssl3", "libffi8",
+    "libbz2-1.0", "liblzma5", "libncursesw6", "libreadline8t64|libreadline8", "libuuid1",
+]
+
+[[apt]]
+group = "archives"
+packages = ["zip", "unzip", "p7zip-full", "unar", "xz-utils", "zstd", "bzip2", "gzip", "tar"]
+
+[[apt]]
+group = "network"
+packages = ["dnsutils", "iputils-ping", "whois"]
+
+[[apt]]
+group = "media"
+packages = [
+    "ffmpeg", "mediainfo", "sox", "libsox-fmt-all", "gifsicle", "optipng",
+    "jpegoptim", "webp", "espeak-ng", "imagemagick", "libimage-exiftool-perl",
+]
+
+[[apt]]
+group = "documents"
+packages = [
+    "qpdf", "poppler-utils", "ghostscript", "pdftk-java", "graphviz",
+    "libreoffice-writer", "libreoffice-calc", "libreoffice-impress",
+    "tesseract-ocr", "tesseract-ocr-eng", "tesseract-ocr-deu", "tesseract-ocr-osd",
+]
+
+# WeasyPrint's system side. Without a font on disk every PDF is blank.
+[[apt]]
+group = "weasyprint-libs"
+packages = [
+    "libpango-1.0-0", "libpangoft2-1.0-0", "libpangocairo-1.0-0", "libcairo2",
+    "libgdk-pixbuf-2.0-0", "libharfbuzz0b", "libjpeg62-turbo|libjpeg-turbo8",
+    "libfontconfig1", "fontconfig",
+]
+
+[[apt]]
+group = "fonts"
+packages = [
+    "fonts-dejavu-core", "fonts-liberation", "fonts-liberation2", "fonts-noto-core",
+    "fonts-noto-mono", "fonts-noto-color-emoji", "fonts-noto-cjk",
+    "fonts-crosextra-carlito", "fonts-crosextra-caladea", "fonts-roboto",
+    "fonts-freefont-ttf",
+]
+
+# The libraries a Playwright Chromium links against. The docker image gets
+# them from `playwright install --with-deps` (root); a native agent has no
+# root, so the --system step installs them by name.
+[[apt]]
+group = "browser-libs"
+packages = [
+    "libnss3", "libatk-bridge2.0-0t64|libatk-bridge2.0-0", "libasound2t64|libasound2",
+    "libgbm1", "libxkbcommon0", "libxcomposite1", "libxdamage1", "libxrandr2",
+    "libxfixes3", "libxshmfence1", "libcups2t64|libcups2", "libdrm2",
+    "libgtk-3-0t64|libgtk-3-0", "libgl1", "libatomic1",
+]
+
+# The live view (watch the browser, take over a login). Docker only today:
+# the executor reaches x11vnc over `docker exec` (see INSTALL_MODES.md).
+[[apt]]
+group = "live-view"
+modes = ["docker"]
+gap = "live-view"
+packages = ["xvfb", "x11vnc", "x11-utils", "xauth", "xdotool", "socat", "dmz-cursor-theme"]
+
+# Root inside the box. A native agent never gets root.
+[[apt]]
+group = "root-in-box"
+modes = ["docker"]
+gap = "no-root-native"
+packages = ["sudo"]
+
+# The isolation of a native agent. Docker isolates with the container.
+[[apt]]
+group = "native-isolation"
+modes = ["native"]
+gap = "isolation-mechanism"
+packages = ["bubblewrap"]
+
+# ---------------------------------------------------------- pinned binaries
+# root-owned in /usr/local/bin, SHA-256 checked (x86_64 only).
+# `provides`: apt names that an image or the box may use for the same tool.
+
+[[binary]]
+name = "typst"
+check = "typst --version"
+
+[[binary]]
+name = "pandoc"
+check = "pandoc --version"
+# The box also has the apt package (older); /usr/local/bin comes first.
+provides = ["pandoc"]
+
+# ------------------------------------------------------------ language runtimes
+
+[[runtime]]
+name = "python"
+check = "python3 --version"
+note = "uv-managed CPython [pins].python; native: ~/venv, docker: /usr/local/bin/python3"
+
+[[runtime]]
+name = "uv"
+check = "uv --version"
+
+[[runtime]]
+name = "node"
+check = "node --version"
+# The docker image installs it as the NodeSource apt package.
+provides = ["nodejs"]
+note = "Node.js [pins].node_major; native: ~/.local/node, docker: NodeSource"
+
+# --------------------------------------------------------- Python libraries
+# native: ~/venv (first on PATH of the host unit); docker: the system python3.
+
+[[pip]]
+group = "documents"
+packages = [
+    "openpyxl==3.1.5", "python-docx==1.2.0", "python-pptx==1.0.2", "pypdf==6.18.1",
+    "reportlab==5.0.1", "weasyprint==70.0", "Pillow==12.3.0", "markdown==3.10.3",
+    "pandas==3.0.5", "xlsxwriter", "pdfplumber", "pypdfium2",
+]
+
+[[pip]]
+group = "data"
+packages = ["numpy", "matplotlib", "seaborn", "sympy"]
+
+[[pip]]
+group = "web"
+packages = ["beautifulsoup4", "lxml", "requests", "httpx", "trafilatura"]
+
+# --------------------------------------------------------------- uv tools
+[[uv_tool]]
+packages = ["yt-dlp", "gallery-dl", "markitdown[all]", "playwright==1.65.2"]
+
+# ------------------------------------------------------------- npm global
+[[npm]]
+packages = ["@playwright/mcp@0.0.85"]
+
+# ---------------------------------------------------------------- browser
+[[browser]]
+name = "chromium"
+note = "playwright install chromium (pinned by [pins].playwright); docker amd64 uses Chrome stable"

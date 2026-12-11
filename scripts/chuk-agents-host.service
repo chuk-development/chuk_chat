@@ -1,0 +1,44 @@
+# Agents host as a SYSTEM unit, native mode, for a VPS (CHAT-282).
+#
+# scripts/install.sh writes it to /etc/systemd/system/ when it runs as root
+# without --docker. The host runs as the unprivileged user @USER@, never as
+# root; the user has no sudo and no docker group (install.sh checks it).
+# Agent commands run under bubblewrap (AGENTS_LOCAL_ISOLATION).
+# The Cloud Computer box has its own unit of the same shape
+# (api_server services/cloud_box/box_files/chuk-agents-host.service).
+#
+# Placeholders: @USER@ @HOME@ @ISOLATION@
+
+[Unit]
+Description=Chuk Agents host (native, user @USER@)
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=@HOME@
+ConditionPathExists=@HOME@/.local/bin/agents-host
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+WorkingDirectory=@HOME@
+Environment=HOME=@HOME@
+# ~/venv first, so a plain python3 sees the toolset libraries.
+Environment=PATH=@HOME@/venv/bin:@HOME@/.local/bin:@HOME@/.local/node/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+Environment=AGENTS_SANDBOX_KIND=local
+Environment=AGENTS_LOCAL_ISOLATION=@ISOLATION@
+EnvironmentFile=-@HOME@/.config/chuk-agents/host.env
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ExecStart=@HOME@/.local/bin/agents-host run --no-qr --sandbox local
+Restart=always
+RestartSec=5
+TimeoutStopSec=45
+KillMode=mixed
+SyslogIdentifier=chuk-agents-host
+
+[Install]
+WantedBy=multi-user.target

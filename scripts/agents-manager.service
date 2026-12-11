@@ -20,7 +20,10 @@
 # host resolves the default ($XDG_DATA_HOME/chuk-agents) itself and moves a
 # legacy ~/.cowork (or host files at the top of ~/.agents) into it once.
 #
-# Placeholders: @EXEC@ @WORKSPACE_ARG@ @IMAGE@ @SANDBOX_KIND@
+# Placeholders: @EXEC@ @WORKSPACE_ARG@ @IMAGE@ @SANDBOX_KIND@ @NATIVE_ENV@
+#
+# @NATIVE_ENV@ is one line. Native mode (CHAT-282): the bubblewrap fence and a
+# PATH with the toolset (~/venv/bin, ~/.local/bin). Docker mode: a comment.
 
 [Unit]
 Description=Agents Manager (agent roster, per-agent sandboxes, local relay)
@@ -38,6 +41,7 @@ WorkingDirectory=%h
 EnvironmentFile=-%h/.config/chuk-agents/host.env
 Environment=AGENTS_SANDBOX_KIND=@SANDBOX_KIND@
 Environment=AGENTS_SANDBOX_IMAGE=@IMAGE@
+@NATIVE_ENV@
 # The host must always be up for the phone to reach it: restart it after a
 # crash AND after a clean exit (for example a host that stopped itself).
 Restart=always
