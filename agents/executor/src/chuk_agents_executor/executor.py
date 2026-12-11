@@ -1698,6 +1698,7 @@ class Executor:
         account_token_provider: Callable[[], str | None] | None = None,
         account_session_provider: Callable[[], Any] | None = None,
         browser_mcp: bool = False,
+        local_browser_mcp: dict | None = None,
         on_run_finished: Callable[[dict], None] | None = None,
         on_approval_pending: Callable[[dict], None] | None = None,
         on_account_frame: Callable[[dict], None] | None = None,
@@ -1804,6 +1805,11 @@ class Executor:
         # does not exist. The server runs INSIDE the container (the runtime is
         # host-side), reached over `docker exec` stdio — see `_browser_mcp_entry`.
         self._browser_mcp = browser_mcp
+        # A host with no container (the local sandbox, every Cloud Computer
+        # box) runs the Playwright MCP on its own machine instead, headless
+        # (CHAT-278, ``chuk_agents_host.local_browser``). Used only when the
+        # sandbox browser above is off; same server name, same tool names.
+        self._local_browser_mcp = dict(local_browser_mcp) if local_browser_mcp else None
         # Run-ownership hooks (docs/WIRE_CONTRACT.md). A run belongs to this
         # process, not to a socket. The host uses these to notify the user when
         # a run ends with no app attached, to react to a pending approval, to
@@ -4914,7 +4920,7 @@ class Executor:
                 self._user_browser_listening = broker
             return extension_mcp_entry(session_key)
         if not self._browser_mcp:
-            return None
+            return self._local_browser_entry(session_key)
         # No docker here: this runs before the first model call of every task,
         # and a "hi" needs no box (bead chuk_chat-5o8j). The entry names the
         # box by its fixed name; the box browser brings the container up and
@@ -4931,6 +4937,24 @@ class Executor:
             "command": prefix[0],
             "args": [*prefix[1:], box, self.BROWSER_MCP_LAUNCHER],
         }
+
+    def _local_browser_entry(self, session_key: str | None = None) -> dict | None:
+        """The host-side Playwright MCP entry (CHAT-278), or ``None``.
+
+        Its files (screenshots, snapshots) go to the agent's own workspace,
+        so the agent can send them on like any other file.
+        """
+        base = self._local_browser_mcp
+        if not base:
+            return None
+        entry = {**base, "args": list(base.get("args") or [])}
+        try:
+            workspace = self._workspace_for(session_key)
+        except Exception:  # noqa: BLE001 — no workspace: the server's own temp dir
+            workspace = None
+        if workspace and "--output-dir" not in entry["args"]:
+            entry["args"] += ["--output-dir", os.path.join(str(workspace), "browser-output")]
+        return entry
 
     def _browser_box(
         self, session_key: str | None = None

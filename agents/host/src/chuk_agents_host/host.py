@@ -270,6 +270,9 @@ class LocalHost:
         sandbox_kind: str = "local",
         # ``--sandbox auto`` found no docker and fell back to local (bead B10).
         sandbox_fallback: bool = False,
+        # The host-side Playwright MCP entry for a host without a container
+        # (CHAT-278). Ignored on docker, where the image has the browser.
+        local_browser_mcp: dict | None = None,
         host_addr: str = "127.0.0.1",
         agent_name: str | None = None,
         supabase_url: str | None = None,
@@ -331,6 +334,13 @@ class LocalHost:
         # launcher (bead cowork-3i5c).
         self._browser_mcp = self._sandbox_image is not None and image_has_browser(
             self._sandbox_image
+        )
+        # No container, no image browser: the Playwright MCP runs on this
+        # machine instead, when it can (CHAT-278; every Cloud Computer box).
+        # The CLI builds it (``local_browser.local_browser_mcp_entry``); a test
+        # host gets none, so no test starts a real browser server.
+        self._local_browser_mcp = (
+            dict(local_browser_mcp) if local_browser_mcp and sandbox_kind != "docker" else None
         )
         self._supabase_url = supabase_url
         self._anon_key = anon_key
@@ -731,6 +741,8 @@ class LocalHost:
                     f"{self._sandbox_kind} — FALLBACK: --sandbox auto found no docker "
                     "(no container, so no isolation and no watchable browser)"
                 )
+            if self._local_browser_mcp:
+                return f"{self._sandbox_kind} (no container; headless browser on this machine)"
             return f"{self._sandbox_kind} (no container, so no watchable browser)"
         if self._browser_mcp:
             return f"docker {self._sandbox_image} (browser ready)"
@@ -1948,6 +1960,7 @@ class LocalHost:
             ),
             account_session_provider=lambda: self._session,
             browser_mcp=self._browser_mcp,
+            local_browser_mcp=self._local_browser_mcp,
             # Run ownership (docs/WIRE_CONTRACT.md): the run outlives the socket;
             # the host is told when it ends, when it waits on an approval, and
             # when a later account frame carries fresh tokens.

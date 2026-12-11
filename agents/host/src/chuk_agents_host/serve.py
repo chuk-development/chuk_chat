@@ -82,6 +82,7 @@ class TaskServer:
         account_token_provider: Callable[[], str | None] | None = None,
         account_session_provider: Callable[[], Any] | None = None,
         browser_mcp: bool = False,
+        local_browser_mcp: dict | None = None,
         on_run_finished: Callable[[dict], None] | None = None,
         on_approval_pending: Callable[[dict], None] | None = None,
         on_account_frame: Callable[[dict], None] | None = None,
@@ -141,6 +142,8 @@ class TaskServer:
                 # Give the agent the Playwright MCP + watchable browser when the
                 # sandbox is the browser image (§9.1).
                 browser_mcp=browser_mcp,
+                # No container: the host-side Playwright MCP instead (CHAT-278).
+                local_browser_mcp=local_browser_mcp,
                 # Run-ownership hooks (docs/WIRE_CONTRACT.md): the host notifies
                 # on a run that ends with no app attached, reacts to a pending
                 # approval, and re-provisions tokens from a second account frame.

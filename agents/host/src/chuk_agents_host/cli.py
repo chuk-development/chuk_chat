@@ -581,6 +581,24 @@ def _start_tracing(args: argparse.Namespace) -> None:
     )
 
 
+def _local_browser_for(sandbox_kind: str) -> dict | None:
+    """The host-side browser server of a host with no container (CHAT-278).
+
+    Every Cloud Computer box runs ``--sandbox local``; without this its agent
+    has no ``browser_*`` tools at all."""
+    if sandbox_kind == "docker":
+        return None
+    from .local_browser import local_browser_mcp_entry
+
+    entry = local_browser_mcp_entry()
+    if entry is None:
+        _log(
+            "no browser for the agent: --sandbox local needs a Chromium "
+            "(playwright install chromium) and playwright-mcp or npx on PATH"
+        )
+    return entry
+
+
 def _build_host(args: argparse.Namespace) -> LocalHost:
     sandbox_kind, sandbox_fallback = resolve_sandbox(args.sandbox, log=_log)
     host = LocalHost(
@@ -591,6 +609,7 @@ def _build_host(args: argparse.Namespace) -> LocalHost:
         reasoning_effort=getattr(args, "reasoning_effort", None),
         sandbox_kind=sandbox_kind,
         sandbox_fallback=sandbox_fallback,
+        local_browser_mcp=_local_browser_for(sandbox_kind),
         agent_name=args.agent_name,
         supabase_url=args.supabase_url,
         anon_key=args.anon_key,
