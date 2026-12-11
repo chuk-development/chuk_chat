@@ -640,6 +640,10 @@ class ChatUiHelpers {
     }
     final String? hostMid = message.hostMid; // checkpoints
     if (hostMid != null && hostMid.isNotEmpty) map['hostMid'] = hostMid;
+    final String? agentReaction = message.agentReaction; // CHAT-288
+    if (agentReaction != null && agentReaction.isNotEmpty) {
+      map['agentReaction'] = agentReaction;
+    }
     return map;
   }
 

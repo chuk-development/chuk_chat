@@ -31,7 +31,9 @@
 /// Settings is where chuk keeps it: the gear in the roster's account line
 /// opens chuk's settings modal on a desktop window; on a phone it is a row of
 /// the menu sheet. Pages this shell pushes (Control Rooms and "Host &
-/// activity" on a phone, a room, the model list) wear chuk's [FloatingAppBar].
+/// activity" on a phone, a group's details, the model list) wear chuk's
+/// [FloatingAppBar]. A group itself is no page: it opens where a Sidekick
+/// thread opens (CHAT-286).
 ///
 /// ## Two halves: Chats and Agents
 ///
@@ -203,6 +205,7 @@ import 'package:chuk_chat/widgets/agents_thread_header.dart';
 import 'package:chuk_chat/widgets/agents_host_picker.dart';
 import 'package:chuk_chat/widgets/agents_host_tag.dart';
 import 'package:chuk_chat/widgets/agents_thread_view.dart';
+import 'package:chuk_chat/widgets/room_chrome_pill.dart';
 import 'package:chuk_chat/widgets/room_create_sheet.dart';
 import 'package:chuk_chat/widgets/room_details_panel.dart';
 import 'package:chuk_chat/widgets/room_list_view.dart';
@@ -385,10 +388,17 @@ class _MessengerShellState extends State<MessengerShell>
   /// on the menu chip of both halves.
   final ValueNotifier<bool> _phoneUnread = ValueNotifier<bool>(false);
 
-  /// The room a phone shows as a route on top of the thread, while that
-  /// route is open: the strip names it. Null again when the route closes,
-  /// so the strip names the thread that is still open underneath.
+  /// The group the phone shows in its body, where a Sidekick thread shows
+  /// (CHAT-286): the strip names it. Null while a Sidekick is in view; the
+  /// thread view stays mounted under the group, off stage.
   String? _phoneRoomId;
+
+  /// The group in the phone's body, or null. A group deleted while open is
+  /// gone from here too.
+  AgentsRoom? get _phoneRoom {
+    final String? id = _phoneRoomId;
+    return id == null ? null : _rooms.byId(id);
+  }
 
   /// Whether Home has been shown on the phone yet. It is built on first
   /// show and kept from then on, so it keeps its scroll and its state.
@@ -921,18 +931,20 @@ class _MessengerShellState extends State<MessengerShell>
     setState(() {
       _selectedAgentId = agentId;
       _selectedThreadKey = threadKey;
+      // A Sidekick picked on a phone takes the group's place in the body.
+      _phoneRoomId = null;
     });
     _schedulePhoneRead();
   }
 
   /// The conversation the reader is actually shown. Chats and Home cover
-  /// it everywhere; on a phone a room's route does too. Read by the read
+  /// it everywhere; on a phone an open group does too. Read by the read
   /// marks in [AgentsShellHost].
   @override
   bool get _threadIsOnScreen {
     if (_shownMode != AppMode.agents || _agentsHomeShown.value) return false;
     if (!_isPhone) return true;
-    return _phoneRoomId == null && _selectedAgent != null;
+    return _phoneRoom == null && _selectedAgent != null;
   }
 
   /// The open phone conversation is being read. A thread that is only
@@ -1249,9 +1261,10 @@ class _MessengerShellState extends State<MessengerShell>
     );
   }
 
-  /// A room: in the centre pane on a desktop window, a route on a phone.
-  /// While the phone route is open the strip names the room; when it closes
-  /// the strip names the thread that stayed open underneath it again.
+  /// A group, where a Sidekick thread opens (CHAT-286): in the centre pane
+  /// on a desktop window, in the body under the strip on a phone. No route:
+  /// the same place and the same way back (Android back to Home, a swipe or
+  /// the strip to the next place) as a Sidekick.
   @override
   Future<void> _openRoom(String roomId) async {
     if (!_isPhone) {
@@ -1259,15 +1272,18 @@ class _MessengerShellState extends State<MessengerShell>
       return;
     }
     if (_rooms.byId(roomId) == null) return;
-    setState(() => _phoneRoomId = roomId);
-    try {
-      await super._openRoom(roomId);
-    } finally {
-      if (mounted && _phoneRoomId == roomId) {
-        setState(() => _phoneRoomId = null);
-        _schedulePhoneRead();
-      }
+    if (_chatModeAvailable && _shownMode != AppMode.agents) {
+      _appMode.show(AppMode.agents);
     }
+    _leaveAgentsHome();
+    // Picked from a page on top (Control Rooms): back to the shell, where
+    // the group opens.
+    final ModalRoute<Object?>? shell = ModalRoute.of(context);
+    if (shell != null && !shell.isCurrent) {
+      Navigator.of(context).popUntil((Route<Object?> r) => r == shell);
+    }
+    setState(() => _phoneRoomId = roomId);
+    _schedulePhoneRead();
   }
 
   // --- phone -----------------------------------------------------------------
@@ -1334,8 +1350,8 @@ class _MessengerShellState extends State<MessengerShell>
 
   /// The entry the strip names and the pager stands on.
   String _phoneSelectedId(bool status) {
-    final String? room = _phoneRoomId;
-    if (room != null) return room;
+    final AgentsRoom? room = _phoneRoom;
+    if (room != null) return room.id;
     if (status) return _kPhoneStatusId;
     return _selectedAgentId ?? _kPhoneStatusId;
   }
@@ -1455,6 +1471,24 @@ class _MessengerShellState extends State<MessengerShell>
     );
   }
 
+  /// A group on the phone, in the thread's place: the list starts under the
+  /// top bar and the strip ([top]) and scrolls up behind them, the composer
+  /// sits at the bottom. Keyed by the group, so another group starts fresh.
+  Widget _buildPhoneRoom(BuildContext context, AgentsRoom room, double top) {
+    return Builder(
+      builder: (BuildContext context) {
+        final MediaQueryData media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(padding: media.padding.copyWith(top: top)),
+          child: KeyedSubtree(
+            key: ValueKey<String>('phone-room-${room.id}'),
+            child: _buildRoomBody(room),
+          ),
+        );
+      },
+    );
+  }
+
   /// The phone's Agents half (owner's design, 2026-11-05): the top bar with
   /// the menu, the Chats | Agents switch and "new agent", and under it the
   /// strip that names the place in view. Below, one body that a horizontal
@@ -1464,8 +1498,8 @@ class _MessengerShellState extends State<MessengerShell>
   ///
   /// The thread view keeps one place in the tree whatever is in front: it
   /// owns the socket. Home lies over it, off stage while a thread is in
-  /// front. A room opens as a route on top. The scaffold body shrinks for
-  /// the keyboard, so both composers ride it.
+  /// front. A group takes the thread's place (CHAT-286). The scaffold body
+  /// shrinks for the keyboard, so both composers ride it.
   Widget _buildPhoneBody(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
@@ -1480,8 +1514,9 @@ class _MessengerShellState extends State<MessengerShell>
         final AppLocalizations? l = AppLocalizations.of(context);
         final bool home = _agentsHomeShown.value;
         if (home) _phoneHomeBuilt = true;
-        final bool status = _phoneShowsStatus;
-        final bool thread = !home && !status;
+        final AgentsRoom? room = home ? null : _phoneRoom;
+        final bool status = _phoneShowsStatus && room == null;
+        final bool thread = !home && !status && room == null;
         final List<SwipeChatEntry> entries = _phoneEntries(context, status);
         final String selectedId = _phoneSelectedId(status);
         final double top =
@@ -1526,6 +1561,16 @@ class _MessengerShellState extends State<MessengerShell>
               Positioned.fill(
                 key: const ValueKey<String>('phone-status'),
                 child: _buildStatusPanel(topInset: top),
+              ),
+            // A group in the thread's place: its first message under the
+            // strip, its composer at the bottom, as a Sidekick's.
+            if (room != null)
+              Positioned.fill(
+                key: const ValueKey<String>('phone-room'),
+                child: ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: _buildPhoneRoom(context, room, top),
+                ),
               ),
             if (_phoneHomeBuilt)
               Positioned.fill(
@@ -1601,7 +1646,8 @@ class _MessengerShellState extends State<MessengerShell>
                             selectedId: selectedId,
                             controller: _phonePager,
                             // One way to an agent's settings: a tap on
-                            // its name (owner, 2026-11-13).
+                            // its name (owner, 2026-11-13). A group's name
+                            // opens the group's details the same way.
                             onTap: _openShownAgentSettings,
                             semanticsHint:
                                 l?.agentsStripHint ?? 'Swipe to switch agents',
@@ -1659,10 +1705,15 @@ class _MessengerShellState extends State<MessengerShell>
     AppNotifications.show(context, text, duration: const Duration(seconds: 4));
   }
 
-  /// Opens the settings of the agent whose thread is in view. A room or
-  /// the status page has no settings of its own.
+  /// Opens the settings of the agent whose thread is in view, or the
+  /// details of the group in view. The status page has no settings.
   void _openShownAgentSettings() {
-    if (_phoneRoomId != null || _phoneShowsStatus) return;
+    final AgentsRoom? room = _agentsHomeShown.value ? null : _phoneRoom;
+    if (room != null) {
+      unawaited(_openRoomDetailsPage(room.id));
+      return;
+    }
+    if (_phoneShowsStatus) return;
     final AgentsAgent? agent = _selectedAgent;
     if (agent != null) _openAgentProfile(agent);
   }

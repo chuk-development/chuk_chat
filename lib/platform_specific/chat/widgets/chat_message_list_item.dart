@@ -20,6 +20,7 @@ import 'package:chuk_chat/services/offline_retry_manager.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/widgets/agents_context_chip.dart';
 import 'package:chuk_chat/widgets/agents_quiet_run_fold.dart';
+import 'package:chuk_chat/widgets/agent_activity/agents_live_status.dart';
 import 'package:chuk_chat/widgets/compaction_divider.dart';
 import 'package:chuk_chat/widgets/message_bubble.dart';
 import 'package:chuk_chat/widgets/message_fly_in.dart';
@@ -56,6 +57,7 @@ class ChatMessageListItem extends StatelessWidget {
     this.messengerMode = false,
     this.reaction,
     this.onReaction,
+    this.agentReaction,
     this.onReply,
     this.onEditRequested,
   });
@@ -93,6 +95,9 @@ class ChatMessageListItem extends StatelessWidget {
 
   /// Toggle a reaction. Null hides the reaction picker.
   final ValueChanged<String>? onReaction;
+
+  /// The agent's emoji on this message (docs/REACTIONS.md, CHAT-288).
+  final String? agentReaction;
 
   /// Quote this message in the composer. Null hides "Reply".
   final VoidCallback? onReply;
@@ -258,9 +263,62 @@ class ChatMessageListItem extends StatelessWidget {
       messengerMode: messengerMode,
       reaction: reaction,
       onReaction: onReaction,
+      agentReaction: agentReaction,
       onReply: onReply,
       onEditRequested: onEditRequested,
     );
+
+    // A message of this turn the run already finished while it keeps
+    // working (CHAT-287): a plain answer bubble, no work, no dots, no meta
+    // line. The run's work and its dots stay on the last one.
+    MessageBubble buildEarlier(String text, int i) => MessageBubble(
+      key: ValueKey<String>('${uiKey}_said$i'),
+      message: text,
+      isUser: false,
+      startsNewGroup: i == 0 ? startsNewGroup : false,
+      endsGroup: false,
+      maxWidth: maxWidth,
+      chatId: activeChatId,
+      actions: actions,
+      showToolCalls: showToolCalls,
+      showReasoningTokens: showReasoningTokens,
+      showModelInfo: showModelInfo,
+      showTps: showTps,
+      useSharedSelectionArea: true,
+      messengerMode: messengerMode,
+    );
+
+    // An Agents turn that is still working, or just ended, can have shown
+    // several messages: a note ("I am checking the prices"), then another.
+    // The stream holds them as one text; the run's ledger knows where each
+    // one ends, so each is its own bubble and the dots stand under the last
+    // (CHAT-287). The same on the phone and the desktop: both lists draw
+    // this item.
+    Widget buildAnswer(String text, String? reasoning) {
+      final List<String>? parts =
+          _agentsThread &&
+              isLastAiMessage &&
+              (data.contentBlocks?.isEmpty ?? true)
+          ? agentsSplitLiveText(
+              text,
+              AgentsLiveStatus.forChat(
+                    activeChatId,
+                    turnStartedAt: data.turnStartedAt,
+                  )?.liveMessages() ??
+                  const <String>[],
+            )
+          : null;
+      if (parts == null) return buildBubble(text, reasoning);
+      return Column(
+        key: ValueKey<String>('${uiKey}_said'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (int i = 0; i < parts.length - 1; i++) buildEarlier(parts[i], i),
+          buildBubble(parts.last, reasoning),
+        ],
+      );
+    }
 
     final ChatRuntime? runtime = liveRuntime;
     final bool wrapForStream =
@@ -282,7 +340,7 @@ class ChatMessageListItem extends StatelessWidget {
             final String? reasoning = rawReasoning.trim().isEmpty
                 ? null
                 : rawReasoning;
-            return buildBubble(text, reasoning);
+            return buildAnswer(text, reasoning);
           },
         ),
       );
@@ -291,7 +349,7 @@ class ChatMessageListItem extends StatelessWidget {
     final String? reasoning = data.reasoning.trim().isEmpty
         ? null
         : data.reasoning;
-    final Widget plainAnswer = buildBubble(data.displayText, reasoning);
+    final Widget plainAnswer = buildAnswer(data.displayText, reasoning);
     final Widget answer = (contextSplit?.context.isEmpty ?? true)
         ? plainAnswer
         : Column(
@@ -299,7 +357,7 @@ class ChatMessageListItem extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               for (final c in contextSplit!.context)
-                if (agentsShowsContextRow(c.source, verbose: showToolCalls))
+                if (agentsShowsContextRow(c.source))
                   AgentsContextChip(source: c.source, text: c.text),
               plainAnswer,
             ],
@@ -353,7 +411,7 @@ class ChatMessageListItem extends StatelessWidget {
       _agentsThread &&
       (source == 'schedule' ||
           source == 'job' ||
-          !agentsShowsContextRow(source, verbose: showToolCalls));
+          !agentsShowsContextRow(source));
 
   /// A fired automation that reached the thread as a user turn. The Agents
   /// thread shows its result, not the wake (CHAT-68).

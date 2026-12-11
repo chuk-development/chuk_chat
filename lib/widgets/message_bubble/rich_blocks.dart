@@ -105,6 +105,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
             fontFamily: _chatFontFamily,
             paragraphFontSize: _chatFontSize,
             onFollowUp: widget.onOpenUiMessage,
+            mentions: widget.mentionHandles,
           ),
         ),
       );
@@ -170,6 +171,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
               fontFamily: _chatFontFamily,
               paragraphFontSize: _chatFontSize,
               onFollowUp: widget.onOpenUiMessage,
+              mentions: widget.mentionHandles,
             ),
           ),
         );
@@ -255,6 +257,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
             fontFamily: _chatFontFamily,
             paragraphFontSize: _chatFontSize,
             onFollowUp: widget.onOpenUiMessage,
+            mentions: widget.mentionHandles,
           ),
         ),
       );
@@ -272,6 +275,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
             fontFamily: _chatFontFamily,
             paragraphFontSize: _chatFontSize,
             onFollowUp: widget.onOpenUiMessage,
+            mentions: widget.mentionHandles,
           ),
         ),
       );
@@ -538,6 +542,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
         fontFamily: _chatFontFamily,
         paragraphFontSize: _chatFontSize,
         onFollowUp: widget.onOpenUiMessage,
+        mentions: widget.mentionHandles,
       ),
     );
   }
@@ -584,6 +589,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
               fontFamily: _chatFontFamily,
               paragraphFontSize: _chatFontSize,
               onFollowUp: widget.onOpenUiMessage,
+              mentions: widget.mentionHandles,
             ),
           ),
         ];

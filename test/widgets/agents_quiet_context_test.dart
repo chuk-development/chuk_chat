@@ -1,7 +1,8 @@
 // 2026-12-07: a "hi" to an Agents agent showed a "Skill" chip above the
 // answer. The quiet chat shows only the answer; the agent's own machinery
-// (skill, plan rules, subagent, review, clock) shows only with "show
-// activity" on, and always in the debug UI.
+// (skill, plan rules, subagent, review, clock) shows only in the debug
+// view (VerboseService), on the phone as on the desktop; the phone's "Show
+// activity" switch no longer brings it back (CHAT-287).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +12,7 @@ import 'package:chuk_chat/models/tool_call.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
 import 'package:chuk_chat/platform_specific/chat/widgets/chat_message_list_item.dart';
 import 'package:chuk_chat/services/agents/agents_context_rows.dart';
+import 'package:chuk_chat/services/settings/verbose_service.dart';
 import 'package:chuk_chat/widgets/agents_context_chip.dart';
 import 'package:chuk_chat/widgets/message_bubble.dart';
 
@@ -56,6 +58,7 @@ ToolCall _context(String source, String text) {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  tearDown(() => VerboseService.instance.setEnabled(false));
 
   test('only the agent machinery is quiet', () {
     for (final String source in kAgentsInternalSources) {
@@ -75,6 +78,7 @@ void main() {
     testWidgets('a skill row on the answer: chip only when verbose=$verbose', (
       tester,
     ) async {
+      await VerboseService.instance.setEnabled(verbose);
       await tester.pumpWidget(
         _item(
           row: <String, String>{'sender': 'ai', 'text': 'Hallo!'},
@@ -104,6 +108,7 @@ void main() {
     testWidgets('a skill user row: drawn only when verbose=$verbose', (
       tester,
     ) async {
+      await VerboseService.instance.setEnabled(verbose);
       await tester.pumpWidget(
         _item(
           row: <String, String>{
@@ -128,4 +133,25 @@ void main() {
       );
     });
   }
+
+  testWidgets('"Show activity" alone does not show the skill row (CHAT-287)', (
+    tester,
+  ) async {
+    await VerboseService.instance.setEnabled(false);
+    await tester.pumpWidget(
+      _item(
+        row: <String, String>{'sender': 'ai', 'text': 'Hallo!'},
+        data: MessageRenderData(
+          sender: 'ai',
+          displayText: 'Hallo!',
+          reasoning: '',
+          isReasoningStreaming: false,
+          toolCalls: <ToolCall>[_context('skill', '# Skills')],
+        ),
+        verbose: true,
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(AgentsContextChip), findsNothing);
+  });
 }

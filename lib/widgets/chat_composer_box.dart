@@ -32,7 +32,8 @@ class ChatComposerBox extends StatelessWidget {
   final Widget field;
 
   /// Row two: the action targets, laid out left to right. A [Spacer] before
-  /// the send target is the caller's job — the same as in the chat.
+  /// the send target is the caller's job — the same as in the chat. Empty:
+  /// no second row.
   final List<Widget> actions;
 
   /// Anything that has to sit above the field: a reply preview, an edit
@@ -71,8 +72,13 @@ class ChatComposerBox extends StatelessWidget {
         children: <Widget>[
           ...notices,
           field,
-          const SizedBox(height: 4),
-          Row(crossAxisAlignment: CrossAxisAlignment.center, children: actions),
+          if (actions.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: actions,
+            ),
+          ],
         ],
       ),
     );

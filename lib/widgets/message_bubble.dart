@@ -66,6 +66,9 @@ import 'package:chuk_chat/utils/growing_text_scan.dart';
 import 'package:chuk_chat/models/chat_reply.dart';
 import 'package:chuk_chat/widgets/menu_tile_group.dart';
 import 'package:chuk_chat/widgets/messenger_context_menu.dart';
+import 'package:chuk_chat/widgets/message_reaction_badge.dart';
+import 'package:chuk_chat/widgets/agent_activity/turn_status.dart'
+    show isMeasuredTurnLength;
 import 'package:chuk_chat/widgets/reaction_popover.dart';
 import 'package:chuk_chat/services/settings/mobile_chat_preferences.dart';
 import 'package:chuk_chat/widgets/messenger_typing_indicator.dart';
@@ -272,7 +275,10 @@ class MessageBubble extends StatefulWidget {
     this.onEditRequested,
     this.reaction,
     this.onReaction,
+    this.agentReaction,
     this.senderLabel,
+    this.mentionHandles = const <String>{},
+    this.uniformAnswerBubbles = false,
     this.messageId,
     this.onOpenUiMessage,
   });
@@ -294,6 +300,11 @@ class MessageBubble extends StatefulWidget {
   final String? reaction;
   final ValueChanged<String>? onReaction;
 
+  /// The agent's emoji on this message (docs/REACTIONS.md, CHAT-288): 👀
+  /// while it works on the user's message, or what it chose with `react`.
+  /// Drawn in the same badge as [reaction], never marked as the reader's.
+  final String? agentReaction;
+
   /// Who is talking, drawn above the first bubble of the run.
   ///
   /// A one-to-one thread leaves this null — there is exactly one other sender,
@@ -302,6 +313,16 @@ class MessageBubble extends StatefulWidget {
   /// run gap (the bubble gives its own top margin up to it), so a named run
   /// and an unnamed one keep the same rhythm.
   final Widget? senderLabel;
+
+  /// A group's handles, lower case (`mention_text.dart`): an `@handle` of a
+  /// member (or `@all`) is marked in the text, in the user's line and in an
+  /// answer. Empty (every one-to-one chat): nothing is marked.
+  final Set<String> mentionHandles;
+
+  /// Every answer bubble takes one shape and one gap above it, as in an
+  /// Agents thread (CHAT-256). A Sidekick thread gets it from its chat id;
+  /// a group, which has no chat id, asks for it here (CHAT-286).
+  final bool uniformAnswerBubbles;
 
   /// The messenger thread's behaviour: the long-press menu instead of the
   /// action bars, the reply quote, the reaction chip, live tool calls and the
@@ -445,6 +466,11 @@ class MessageBubble extends StatefulWidget {
 }
 
 class _MessageBubbleState extends State<MessageBubble> {
+  /// True while the long-press menu shows this message (CHAT-288). The
+  /// bubble in the thread is then not painted: the menu draws its own copy
+  /// on top, and the blurred original around it read as a coloured glow.
+  bool _messengerMenuOpen = false;
+
   /// Files this answer produced. They are pulled out of the bubble while the
   /// body is built and drawn under it as messages of their own, so a document
   /// arrives the way a messenger delivers one. Payloads, not widgets: the
@@ -552,40 +578,27 @@ class _MessageBubbleState extends State<MessageBubble> {
     final Widget body = isUserMessage
         ? _buildUserBubble(context)
         : _buildAiBubble(context);
-    // The messenger thread's reaction hangs under the bubble as a chip in the
-    // app's chip look: the raised fill, a hairline and the pill shape.
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    final Widget result = widget.messengerMode && widget.reaction != null
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              body,
-              Align(
-                alignment: widget.isUser
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: TextButton(
-                    onPressed: widget.onReaction == null
-                        ? null
-                        : () => widget.onReaction!(widget.reaction!),
-                    style: TextButton.styleFrom(
-                      backgroundColor: scheme.surfaceContainerHigh,
-                      side: BorderSide(color: scheme.outlineVariant),
-                      minimumSize: const Size(48, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    child: Text(
-                      widget.reaction!,
-                      style: const TextStyle(fontSize: 20),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+    // The messenger thread's reactions sit in one small badge that overlaps
+    // the bottom corner of the bubble, as in a messenger (CHAT-288).
+    final List<MessageReactionEntry> reactions = widget.messengerMode
+        ? messageReactionEntries(
+            own: widget.reaction,
+            agent: widget.agentReaction,
           )
-        : body;
+        : const <MessageReactionEntry>[];
+    Widget result = reactions.isEmpty
+        ? body
+        : MessageReactionAnchor(
+            alignEnd: widget.isUser,
+            badge: MessageReactionBadge(
+              reactions: reactions,
+              onTap: widget.onReaction,
+            ),
+            child: body,
+          );
+    if (_messengerMenuOpen) {
+      result = Opacity(opacity: 0, child: result);
+    }
 
     stopwatch?.stop();
     final imageCount = widget.images?.length ?? 0;

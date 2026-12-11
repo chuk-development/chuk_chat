@@ -1731,9 +1731,9 @@ mixin AgentsShellHost on State<MessengerShell> {
   }
 
   /// The rooms list, for the desktop panel and the phone route alike. A room
-  /// open still pushes `RoomThreadPage` as its own route, so the agent thread
-  /// and its live socket stay mounted underneath — a room never disturbs the
-  /// one-to-one connection.
+  /// opens where a Sidekick thread opens ([_openRoom]); the agent thread and
+  /// its live socket stay mounted underneath, off stage — a room never
+  /// disturbs the one-to-one connection.
   Widget _buildRoomList({bool showHeader = true}) => RoomListView(
     source: _rooms,
     showHeader: showHeader,
@@ -1780,31 +1780,12 @@ mixin AgentsShellHost on State<MessengerShell> {
     );
   }
 
-  /// Opens a room. The phone pushes it as its own route, so the agent thread
-  /// and its live socket stay mounted underneath — a room never disturbs the
-  /// one-to-one connection. The desktop layout overrides this and shows the
-  /// room in its centre pane instead.
-  Future<void> _openRoom(String roomId) async {
-    final room = _rooms.byId(roomId);
-    if (room == null) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => FloatingPageScaffold(
-          appBar: FloatingAppBar(
-            title: Text(room.name),
-            actions: <Widget>[
-              FloatingHeaderButton(
-                icon: Icons.info_outline_rounded,
-                tooltip: _l10n.agentsGroupDetails,
-                onPressed: () => unawaited(_openRoomDetailsPage(room.id)),
-              ),
-            ],
-          ),
-          body: _buildRoomBody(room),
-        ),
-      ),
-    );
-  }
+  /// Opens a group where a Sidekick thread opens (CHAT-286): in the centre
+  /// pane on a desktop window, in the phone's body under the strip. No route
+  /// of its own: the same place, the same navigation as a Sidekick. The
+  /// agent thread and its live socket stay mounted underneath, off stage.
+  /// Implemented by the layout.
+  Future<void> _openRoom(String roomId);
 
   /// The phone's group details: the same panel as the desktop's right pane,
   /// as its own page.

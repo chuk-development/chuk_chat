@@ -26,6 +26,9 @@ SOURCE_REVIEW = "review"
 SOURCE_PLAN = "plan"
 #: The block of a run mode (run_modes.py, CHAT-183).
 SOURCE_MODE = "mode"
+#: The user's reactions since the last reply (reactions.py, CHAT-288). The
+#: app already shows them as badges, so the row is never replayed as a chip.
+SOURCE_REACTION = "reaction"
 
 SOURCES = frozenset(
     {
@@ -39,6 +42,7 @@ SOURCES = frozenset(
         SOURCE_REVIEW,
         SOURCE_PLAN,
         SOURCE_MODE,
+        SOURCE_REACTION,
     }
 )
 
@@ -63,8 +67,9 @@ ORIGIN_SOURCES = {
 }
 
 #: Context rows a replay carries as ``context`` events. ``time`` stays out:
-#: one ``[clock]`` row per task is noise in a thread.
-REPLAYED_CONTEXT_SOURCES = SOURCES - {SOURCE_TIME}
+#: one ``[clock]`` row per task is noise in a thread. ``reaction`` stays out:
+#: the reaction is already a badge on its message.
+REPLAYED_CONTEXT_SOURCES = SOURCES - {SOURCE_TIME, SOURCE_REACTION}
 
 
 def valid_source(value: Any) -> str | None:

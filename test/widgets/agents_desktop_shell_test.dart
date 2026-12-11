@@ -764,7 +764,12 @@ void main() {
       await tester.tap(find.byKey(ValueKey<String>('room-tile-${room.id}')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byTooltip('Close room (Esc)'), findsOneWidget);
+      // A Sidekick's header (CHAT-286): the group's pill, no close chip.
+      expect(
+        find.byKey(const ValueKey<String>('room-header-pill')),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Close room (Esc)'), findsNothing);
       expect(
         find.byType(AgentsThreadView, skipOffstage: false),
         findsOneWidget,
@@ -783,7 +788,10 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byTooltip('Close room (Esc)'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('room-header-pill')),
+        findsNothing,
+      );
       expect(find.byType(AgentsThreadView), findsOneWidget);
     });
   });

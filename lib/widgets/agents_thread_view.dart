@@ -113,6 +113,20 @@ const double kAgentsThreadHeaderInset = AgentsThreadHeader.height;
 /// normal build) keeps them out of the app.
 const String kAgentsDevHostUrl = String.fromEnvironment('AGENTS_DEV_HOST');
 
+/// What an Agents transcript shows, the same on the phone and the desktop
+/// (CHAT-287): the work rows with the debug view ([verbose]) or the
+/// reader's "Show activity" switch, the thinking with the debug view or
+/// "Show thinking". The agent's own machinery (a skill list, a loaded
+/// skill) is not in here: it shows only in the debug view
+/// (`agentsShowsContextRow`).
+({bool showToolCalls, bool showThinking}) agentsTranscriptFlags({
+  required bool verbose,
+  required MobileChatPreferences preferences,
+}) => (
+  showToolCalls: verbose || preferences.showActivity,
+  showThinking: verbose || preferences.showThinking,
+);
+
 class AgentsThreadView extends StatefulWidget {
   const AgentsThreadView({
     super.key,
@@ -2105,6 +2119,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       case AgentsRelaySkillProposal(): // skill proposals: SkillProposalsSource
       case AgentsRelayAgentList():
       case AgentsRelayThreadReadState(): // #117: the shell feeds the read marks
+      case AgentsRelayReaction(): // CHAT-288: the transport and replay own it
       case AgentsRelayUserSaved(): // CHAT-200: the send's own stream
         // Transcript events belong to the adapter and the replay loader; room
         // and browser frames to the shell's own pages; automation frames to
@@ -2863,6 +2878,13 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     // The user's bubbles take the agent's colour (CHAT-52).
     Widget withAccent(Widget chat) =>
         AgentThreadAccent(agentId: widget.agent?.id, child: chat);
+    // One rule for both layouts (CHAT-287): the phone and the desktop draw
+    // the same transcript, only sized for the screen.
+    final ({bool showToolCalls, bool showThinking}) show =
+        agentsTranscriptFlags(
+          verbose: _verbose,
+          preferences: MobileChatPreferences.instance,
+        );
     if (desktop) {
       return withAccent(
         ChukChatUIDesktop(
@@ -2872,12 +2894,12 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           onChatIdChanged: _onChatIdChanged,
           isSidebarExpanded: false,
           isCompactMode: false,
-          showReasoningTokens: _verbose,
+          showReasoningTokens: show.showThinking,
           // An Agents answer names no model and no provider (CHAT-256); the
           // bubble drops them in an Agents thread whatever this says.
           showModelInfo: false,
           showTps: false,
-          showToolCalls: _verbose,
+          showToolCalls: show.showToolCalls,
           toolCallingEnabled: false,
           toolDiscoveryMode: false,
           autoSendVoiceTranscription:
@@ -2916,10 +2938,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         selectedChatId: widget.threadKey,
         onChatIdChanged: _onChatIdChanged,
         isSidebarExpanded: false,
-        showReasoningTokens: MobileChatPreferences.instance.showThinking,
+        showReasoningTokens: show.showThinking,
         showModelInfo: false,
         showTps: false,
-        showToolCalls: MobileChatPreferences.instance.showActivity,
+        showToolCalls: show.showToolCalls,
         toolCallingEnabled: false,
         toolDiscoveryMode: false,
         autoSendVoiceTranscription: config?.autoSendVoiceTranscription ?? false,

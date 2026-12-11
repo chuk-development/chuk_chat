@@ -34,6 +34,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, AuthState;
 
 import 'package:chuk_chat/services/account_session.dart';
+import 'package:chuk_chat/services/chat_reaction_service.dart';
 import 'package:chuk_chat/services/automations/agents_automation.dart';
 import 'package:chuk_chat/services/skills/agents_skill.dart';
 import 'package:chuk_chat/services/skills/skill_proposal.dart'; // skill proposals
@@ -282,6 +283,41 @@ class AgentsRelayMessage extends AgentsRelayInbound {
   final DateTime? sentAt;
   final String? sessionKey;
   final String? runId;
+}
+
+/// The agent reacted to the user's message of run [runId] with [emoji]
+/// (wire `reaction`, docs/REACTIONS.md, CHAT-288). Stored as an event row
+/// on the host, so a replay brings it back ([replay] true).
+class AgentsRelayReaction extends AgentsRelayInbound {
+  const AgentsRelayReaction(
+    this.emoji, {
+    this.replay = false,
+    this.mid,
+    this.sessionKey,
+    this.runId,
+  });
+
+  final String emoji;
+  final bool replay;
+  final int? mid;
+  final String? sessionKey;
+  final String? runId;
+
+  /// The frame `{"type": "reaction", "emoji", "target": "user", "session_key",
+  /// "run_id", "sent_at", "mid"?, "replay"?}`, or null without an emoji.
+  static AgentsRelayReaction? fromPayload(Map<String, dynamic> payload) {
+    final Object? emoji = payload['emoji'];
+    if (emoji is! String || emoji.trim().isEmpty) return null;
+    final Object? key = payload['session_key'];
+    final Object? run = payload['run_id'];
+    return AgentsRelayReaction(
+      emoji.trim(),
+      replay: payload['replay'] == true,
+      mid: AgentsRelayTool._asInt(payload['mid']),
+      sessionKey: key is String && key.isNotEmpty ? key : null,
+      runId: run is String && run.isNotEmpty ? run : null,
+    );
+  }
 }
 
 /// The host says the run for [sessionKey] is still running (wire `heartbeat`).
@@ -3422,6 +3458,13 @@ class AgentsRelayClient
     required bool budgetOverride,
     List<String> attachments = const <String>[],
   }) async {
+    // CHAT-288 (docs/REACTIONS.md): the user's reactions on this thread's
+    // agent messages since the last task. The agent reads them once, on this
+    // turn. None leaves the key off, so an old host sees the old frame.
+    final List<Map<String, String>> reactions = ChatReactionService.instance
+        .takeFeedback(sessionKey);
+    // A new turn: the agent's live reaction belonged to the last one.
+    ChatReactionService.instance.setLiveAgentReaction(sessionKey, null);
     await _sendFramePayload(<String, dynamic>{
       'type': 'task',
       'plan': ?plan,
@@ -3455,6 +3498,7 @@ class AgentsRelayClient
           for (final String blobId in attachments)
             <String, String>{'blob_id': blobId},
         ],
+      if (reactions.isNotEmpty) 'reactions': reactions,
     });
   }
 
@@ -4426,6 +4470,18 @@ class AgentsRelayClient
           payload,
         );
         if (context != null) _addRouted(context);
+      case 'reaction':
+        // CHAT-288: the agent's emoji on the user's message of this run.
+        final AgentsRelayReaction? reaction = AgentsRelayReaction.fromPayload(
+          <String, dynamic>{
+            ...payload,
+            'replay': replay,
+            'mid': mid,
+            'session_key': routeKey,
+            'run_id': routeRun,
+          },
+        );
+        if (reaction != null) _addRouted(reaction);
       case 'message':
         // CHAT-79: a chat message the agent sent while it keeps working
         // (`send_message`): its own bubble, never part of the answer.

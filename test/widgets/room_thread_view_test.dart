@@ -17,13 +17,14 @@ void main() {
     List<AgentsRoomMember> members = const <AgentsRoomMember>[],
     AgentsRoomStop? stop,
     bool running = false,
+    String? userMessage = 'what is the plan?',
   }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: RoomThreadView(
             roomName: 'launch',
-            userMessage: 'what is the plan?',
+            userMessage: userMessage,
             turns: turns,
             members: members,
             stop: stop,
@@ -43,16 +44,15 @@ void main() {
   List<MessageBubble> bubbles(WidgetTester tester) =>
       tester.widgetList<MessageBubble>(find.byType(MessageBubble)).toList();
 
-  /// The faces beside the bubbles — not the ones in the member strip, which is
-  /// a header and draws its own.
+  /// The faces in the sender rows over the answers (CHAT-286) — not the ones
+  /// in the empty group's intro, which draws its own.
   Finder gutterFaces() => find.byWidgetPredicate(
-    (Widget w) => w is ExpressiveFace && w.size == 28,
-    description: 'a face in the bubble gutter',
+    (Widget w) => w is ExpressiveFace && w.size == 18,
+    description: 'a face in a sender row',
   );
 
-  testWidgets('shows the room name, the user message and each speaker', (
-    tester,
-  ) async {
+  testWidgets('shows the user message and each speaker; the name is the '
+      "header's job", (tester) async {
     await pump(
       tester,
       turns: const <AgentsRoomTurn>[
@@ -72,7 +72,9 @@ void main() {
       stop: AgentsRoomStop.noMoreMentions,
     );
 
-    expect(find.text('launch'), findsOneWidget);
+    // A Sidekick thread does not repeat its name above the messages
+    // (CHAT-286): the header and the strip name the group.
+    expect(find.text('launch'), findsNothing);
     expect(find.text('what is the plan?'), findsOneWidget);
     expect(find.text('@amber'), findsOneWidget);
     expect(said('ship it'), findsOneWidget);
@@ -202,10 +204,10 @@ void main() {
       ],
     );
 
-    // The face opens the run at the same height as the handle over it.
+    // The face stands beside the name, centred on it.
     expect(
-      tester.getRect(gutterFaces().first).top,
-      tester.getRect(find.text('@amber')).top,
+      tester.getCenter(gutterFaces().first).dy,
+      moreOrLessEquals(tester.getCenter(find.text('@amber')).dy, epsilon: 1),
     );
 
     // A continuation adds only the in-run gap; a new run adds the between-run
@@ -316,15 +318,19 @@ void main() {
     expect(AgentsRoomStop.messagesExhausted.label, 'Reached the message limit');
   });
 
-  testWidgets('the member strip shows each members handle', (tester) async {
+  testWidgets('an empty group introduces its name and each members handle', (
+    tester,
+  ) async {
     await pump(
       tester,
+      userMessage: null,
       turns: const <AgentsRoomTurn>[],
       members: const <AgentsRoomMember>[
         AgentsRoomMember(agentId: 'a', handle: 'amber'),
         AgentsRoomMember(agentId: 'b', handle: 'cobalt'),
       ],
     );
+    expect(find.text('launch'), findsOneWidget);
     expect(find.text('@amber'), findsOneWidget);
     expect(find.text('@cobalt'), findsOneWidget);
   });

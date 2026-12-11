@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/constants.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
+import 'package:chuk_chat/services/settings/verbose_service.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 
 /// The words of one source, localised.
@@ -54,10 +55,15 @@ const Set<String> kAgentsInternalSources = <String>{
   'time',
 };
 
-/// Whether the chat draws a context row of [source]. [verbose] is the
-/// transcript's "show activity" switch (`showToolCalls`).
-bool agentsShowsContextRow(String source, {required bool verbose}) =>
-    verbose || !kAgentsInternalSources.contains(source);
+/// Whether the chat draws a context row of [source]. [verbose] defaults to
+/// the debug "verbose view" ([VerboseService]), the switch the desktop
+/// thread already used for this. The phone's "Show activity" switch does
+/// NOT reveal the machinery: a skill list or a loaded skill is never part of
+/// the chat a user reads, on any screen size (CHAT-287; before, the phone
+/// passed its activity switch here and showed "Skill · # Skills").
+bool agentsShowsContextRow(String source, {bool? verbose}) =>
+    (verbose ?? VerboseService.instance.enabled) ||
+    !kAgentsInternalSources.contains(source);
 
 class AgentsContextChip extends StatefulWidget {
   const AgentsContextChip({

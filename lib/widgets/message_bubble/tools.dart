@@ -157,12 +157,9 @@ extension _MessageBubbleTools on _MessageBubbleState {
           builder: (BuildContext context, _) {
             final rows = live
                 .contextRows()
-                .where(
-                  (row) => agentsShowsContextRow(
-                    row.source,
-                    verbose: widget.showToolCalls,
-                  ),
-                )
+                // The machinery (a skill list, a loaded skill) only in the
+                // debug view, as on every other row (CHAT-287).
+                .where((row) => agentsShowsContextRow(row.source))
                 .toList();
             if (rows.isEmpty) return const SizedBox.shrink();
             return Column(
@@ -293,7 +290,11 @@ extension _MessageBubbleTools on _MessageBubbleState {
   /// What the quiet meta line says: the time the turn took, and the model,
   /// provider and speed when the reader asked for them. Empty means no line.
   List<String> _metaFooterParts() {
-    final Duration? worked = widget.workedFor;
+    final Duration? known = widget.workedFor;
+    // A zero length is not a measurement (CHAT-288, "Worked for 0.0s").
+    final Duration? worked = known != null && isMeasuredTurnLength(known)
+        ? known
+        : null;
     // How long the answer took is always printed when it is known, including
     // a turn that took under a second: the reader asked for the time, not for
     // the time when it happens to be round.

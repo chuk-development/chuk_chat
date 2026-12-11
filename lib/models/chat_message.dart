@@ -83,6 +83,7 @@ class ChatMessage {
     this.signedReasoning,
     this.compactSummary,
     this.hostMid, // checkpoints
+    this.agentReaction, // CHAT-288
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
@@ -117,6 +118,7 @@ class ChatMessage {
       signedReasoning: json['signedReasoning'] as String?,
       compactSummary: json['compactSummary'] as String?,
       hostMid: json['hostMid']?.toString(), // checkpoints
+      agentReaction: json['agentReaction']?.toString(), // CHAT-288
     );
   }
 
@@ -242,6 +244,10 @@ class ChatMessage {
   /// "Checkpoints, rewind and fork"). Null for every other chat.
   final String? hostMid;
 
+  /// Agents threads: the agent's emoji on this user message, from its
+  /// `react` tool (docs/REACTIONS.md, CHAT-288). Null for every other row.
+  final String? agentReaction;
+
   /// [generationMs] as a duration, or null when it was never recorded or
   /// cannot be read.
   Duration? get workedFor {
@@ -292,6 +298,7 @@ class ChatMessage {
     String? signedReasoning,
     String? compactSummary,
     String? hostMid,
+    String? agentReaction,
   }) {
     return ChatMessage(
       role: role ?? this.role,
@@ -324,6 +331,7 @@ class ChatMessage {
       signedReasoning: signedReasoning ?? this.signedReasoning,
       compactSummary: compactSummary ?? this.compactSummary,
       hostMid: hostMid ?? this.hostMid,
+      agentReaction: agentReaction ?? this.agentReaction,
     );
   }
 
@@ -370,5 +378,6 @@ class ChatMessage {
     if (compactSummary case final String c when c.isNotEmpty)
       'compactSummary': c,
     if (hostMid case final String m when m.isNotEmpty) 'hostMid': m,
+    if (agentReaction case final String r when r.isNotEmpty) 'agentReaction': r,
   };
 }

@@ -821,10 +821,12 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
   /// line; its two actions float at the top right on the thread header's
   /// band, as the same chips.
   Widget _buildDeskRoom(BuildContext context, AgentsRoom room) {
+    final bool detailsOpen = _deskRightPane == 'details';
+    void toggleDetails() => _deskToggleRightPane('details');
     return Stack(
       children: <Widget>[
-        // The room's list starts under the band's row (its intro line would
-        // sit behind the row otherwise) and scrolls up into the fade.
+        // The room's list starts under the band's row and scrolls up into
+        // the fade, as a Sidekick thread's does.
         Positioned.fill(
           top: AgentsThreadHeader.rowBottom,
           child: KeyedSubtree(
@@ -832,23 +834,29 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
             child: _buildRoomBody(room),
           ),
         ),
+        // A Sidekick's header (CHAT-286): the pill on the left (faces, name,
+        // members), the details chip on the right. No close chip: a group is
+        // a place of the roster like a Sidekick, not a page on top (Esc still
+        // leaves it).
         Positioned(
           top: 0,
           left: 0,
           right: 0,
           child: AgentsHeaderBand(
+            leading: RoomChromePill(
+              key: const ValueKey<String>('room-header-pill'),
+              room: room,
+              onTap: toggleDetails,
+              profiles: _agentProfiles,
+            ),
             trailing: <Widget>[
               ChromeChip(
-                icon: Icons.info_outline_rounded,
-                tooltip: _l10n.agentsGroupDetails,
+                key: const ValueKey<String>('room-header-details'),
+                icon: Icons.view_sidebar_outlined,
+                accent: detailsOpen,
+                tooltip: detailsOpen ? 'Hide details' : 'Show details',
                 semanticsId: 'desk_room_details',
-                onTap: () => _deskToggleRightPane('details'),
-              ),
-              ChromeChip(
-                icon: Icons.close_rounded,
-                tooltip: 'Close room (Esc)',
-                semanticsId: 'desk_room_close',
-                onTap: _deskCloseRoom,
+                onTap: toggleDetails,
               ),
             ],
           ),

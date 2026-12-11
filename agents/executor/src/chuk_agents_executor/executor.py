@@ -165,6 +165,7 @@ from chuk_agents_runtime.run_modes import (
     resolve_run_mode,
     run_mode_payload,
 )
+from chuk_agents_runtime.reactions import normalize_reactions
 from chuk_agents_runtime.skill_curator import curate_skills
 from chuk_agents_runtime.skills import load_skills
 from chuk_agents_runtime.model_routes import ModelRoutes, clean_routes, resolve_routes
@@ -723,6 +724,9 @@ class _Run:
     # to clear, ``None`` no change) and the mode this run resolved.
     mode: str | None = None
     run_mode: Any = None
+    # CHAT-288 (docs/REACTIONS.md): the user's reactions since the last reply,
+    # from the task's ``reactions`` field. One context row for this run.
+    reactions: list = field(default_factory=list)
     # docs/WIRE_CONTRACT.md, "Goal mode": the round number of a goal round.
     goal_round: int | None = None
     # Typed fields of the prompt row (``answer_to_pending_question``).
@@ -1648,6 +1652,33 @@ class _AgentMessage:
         payload = {
             "type": "message",
             "text": self._executor._scrub_text(text),
+            "session_key": self._session_key,
+            "run_id": self._run_id,
+            "sent_at": time.time(),
+        }
+        try:
+            self._executor._emit_persisted(self._request_id, self._session_key, payload)
+        except Exception as exc:  # noqa: BLE001 — the run goes on either way
+            return {"ok": False, "error": f"could not send: {type(exc).__name__}"}
+        return {"ok": True}
+
+
+class _AgentReaction:
+    """The ``react`` backend of one run (CHAT-288, docs/REACTIONS.md): a
+    ``reaction`` frame on the run's own stream, stored as an event row so a
+    replay puts the emoji on the user's message again."""
+
+    def __init__(self, executor: "Executor", request_id: str, session_key: str, run_id: str) -> None:
+        self._executor = executor
+        self._request_id = request_id
+        self._session_key = session_key
+        self._run_id = run_id
+
+    def react(self, emoji: str) -> dict:
+        payload = {
+            "type": "reaction",
+            "emoji": emoji,
+            "target": "user",
             "session_key": self._session_key,
             "run_id": self._run_id,
             "sent_at": time.time(),
@@ -2863,6 +2894,8 @@ class Executor:
             run.row_extra = {**(run.row_extra or {}), "attachments": row_attachments(attached)}
         # docs/WIRE_CONTRACT.md, "Plan mode": the ``plan`` flag, or a
         # ``/plan`` prefix (``/plan off`` leaves). Applied when the run starts.
+        # CHAT-288: reactions since the last reply ride on the next task.
+        run.reactions = normalize_reactions(payload.get("reactions"))
         raw_plan = payload.get("plan")
         if isinstance(raw_plan, bool):
             run.plan = raw_plan
@@ -7420,6 +7453,16 @@ class Executor:
             goal=goal,
             plan_mode=plan_mode,
             run_mode=run.run_mode,
+            # CHAT-288 (docs/REACTIONS.md): the user's reactions as one context
+            # row, and ``react`` on the user's message in an agent's own thread.
+            reaction_feedback=run.reactions or None,
+            agent_reaction=(
+                _AgentReaction(self, request_id, session_key, run.run_id)
+                if is_agent_session_key(session_key)
+                and run.profile != PROFILE_MAIL_UNTRUSTED
+                and run.origin == "app"
+                else None
+            ),
             todo_sink=todo_sink,
             questions=questions,
             # Typed context rows as live ``context`` frames (docs/WIRE_CONTRACT.md,

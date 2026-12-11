@@ -65,6 +65,7 @@ from .secrets import SecretsAccess
 from .agent_mail import MailBinding, register_agent_mail_tools
 from .agent_message import PROMPT_SECTION as PROGRESS_PROMPT_SECTION
 from .agent_message import AgentMessageBackend, make_interim_writer, register_message_tools
+from .reactions import AgentReactionBackend, reaction_context_rows, register_reaction_tools
 from .agent_naming import AgentNamingBackend, naming_prompt_section, register_naming_tools
 from .room_handoff import HandoffBackend, register_handoff_tools
 from .peer_tools import PeerToolsBackend, register_peer_tools
@@ -541,6 +542,8 @@ def build_runtime(
     user_row_observer: Callable[[int], None] | None = None,
     checkpoint_sink: Callable[[str, Any], None] | None = None,
     run_mode: Any = None,
+    reaction_feedback: Sequence[dict] | None = None,
+    agent_reaction: AgentReactionBackend | None = None,
 ) -> AgentLoop:
     """Assemble the loop. ``system_prompt`` is the operator *persona*: the
     behaviour contract is prepended from :mod:`chuk_agents_runtime.prompt` and the live
@@ -779,6 +782,10 @@ def build_runtime(
     # docs/WIRE_CONTRACT.md, "send_message"). ``None`` (no thread to send
     # to: a room, a child run, a mail run) registers nothing.
     register_message_tools(registry, agent_message)
+
+    # Reactions (CHAT-288, docs/REACTIONS.md): ``react`` puts one emoji on
+    # the user's message of this run. Same binding rule as ``send_message``.
+    register_reaction_tools(registry, agent_reaction)
 
     # A group lead's hand-off (§16.1, lead mode): ``hand_off_tasks``, bound by
     # the executor to the running group exchange. ``None`` (every other run)
@@ -1219,6 +1226,12 @@ def build_runtime(
             ([plan_mode.state.task_context] if plan_mode is not None else [])
             # CHAT-183: the run mode's prompt block, once per task.
             + ([lambda: mode_context_rows(run_mode)] if run_mode is not None else [])
+            # CHAT-288: the user's reactions since the last reply, once.
+            + (
+                [lambda: reaction_context_rows(list(reaction_feedback or []))]
+                if reaction_feedback
+                else []
+            )
         ) or None,
         # Typed context rows (``source``) as live ``context`` frames.
         context_observer=context_observer,

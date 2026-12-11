@@ -75,7 +75,9 @@ class TurnStatus {
       // not been registered yet. Nothing has arrived, so the honest word is
       // the first phase, not a claim that the model is thinking.
       if (hasToolCalls) return StreamPhase.working.label;
-      return hasSteps ? StreamPhase.thinking.label : StreamPhase.connecting.label;
+      return hasSteps
+          ? StreamPhase.thinking.label
+          : StreamPhase.connecting.label;
     }
     return hasToolCalls ? 'Worked' : 'Thought';
   }
@@ -86,10 +88,15 @@ class TurnStatus {
   /// second included — it shows as a tenth of a second, because the header's
   /// job is to say how long the reader waited. A running turn waits for its
   /// first whole second: "Connecting for 0s" says nothing the verb does not.
+  ///
+  /// A settled length under [kMinMeasuredTurn] is not a measurement: no
+  /// model answers that fast. It comes from two equal clocks (a steered
+  /// message, a run header with no real start) and printed "Worked for
+  /// 0.0s" (CHAT-288). Such a turn shows the verb alone.
   bool get showsDuration {
     final value = elapsed;
     if (value == null) return false;
-    return isRunning ? value.inSeconds >= 1 : true;
+    return isRunning ? value.inSeconds >= 1 : isMeasuredTurnLength(value);
   }
 
   /// The whole header line, e.g. `Prompt processing for 3s`.
@@ -103,6 +110,13 @@ class TurnStatus {
     return '$verb for $text';
   }
 }
+
+/// The shortest turn length that is a real measurement (see
+/// [TurnStatus.showsDuration]). Anything shorter reads as "0.0s".
+const Duration kMinMeasuredTurn = Duration(milliseconds: 50);
+
+/// Whether [value] is a turn length worth printing.
+bool isMeasuredTurnLength(Duration value) => value >= kMinMeasuredTurn;
 
 /// True while any call in [calls] is still pending or running.
 bool hasRunningToolCall(List<ToolCall> calls) => calls.any(

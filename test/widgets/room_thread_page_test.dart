@@ -28,8 +28,9 @@ void main() {
   /// live in a RichText.
   Finder said(String text) => find.textContaining(text, findRichText: true);
 
-  /// The composer's send target — the chat's, so it is the north arrow.
-  Finder sendButton() => findIcon(Icons.north_rounded);
+  /// The composer's send target — the Sidekick's (CHAT-286), so it is the
+  /// Sidekick's arrow.
+  Finder sendButton() => findIcon(Icons.arrow_upward_rounded);
 
   Future<StreamController<AgentsRelayInbound>> pump(
     WidgetTester tester, {
@@ -1000,7 +1001,17 @@ void main() {
       await land(tester);
       final Finder row = find.byKey(const ValueKey<String>('room-working'));
       expect(row, findsOneWidget);
-      expect(find.text('@cobalt is working…'), findsOneWidget);
+      // The Sidekick's dots under the member's name (CHAT-286); the words
+      // are for a screen reader.
+      expect(
+        tester.widget<Semantics>(row).properties.label,
+        '@cobalt is working…',
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('@cobalt')),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: row, matching: talking()), findsOneWidget);
       // Not a turn: no bubble for it.
       expect(find.byType(MessageBubble), findsNothing);
 
@@ -1027,6 +1038,8 @@ void main() {
       await tester.enterText(find.byType(TextField), 'go');
       await tester.tap(sendButton());
       await land(tester);
+      // The Sidekick's target cross-fades its face (CHAT-286).
+      await tester.pump(const Duration(milliseconds: 200));
       expect(sendButton(), findsNothing);
       await tester.tap(findIcon(Icons.stop_rounded));
       await land(tester);
@@ -1034,6 +1047,7 @@ void main() {
 
       ctrl.add(const AgentsRelayRoomDone(roomId: 'r1', reason: 'stopped'));
       await land(tester);
+      await tester.pump(const Duration(milliseconds: 200));
       expect(findIcon(Icons.stop_rounded), findsNothing);
       expect(sendButton(), findsOneWidget);
       expect(find.text('Stopped'), findsOneWidget);

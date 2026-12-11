@@ -267,6 +267,7 @@ const List<String> _canonicalStringKeys = <String>[
   'signedReasoning',
   'compactSummary',
   'hostMid', // checkpoints
+  'agentReaction', // CHAT-288
 ];
 
 // ─── v3 message encoding ────────────────────────────────────────────────

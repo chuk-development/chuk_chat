@@ -38,6 +38,7 @@ import 'package:chuk_chat/widgets/icons/huge_icon.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 import 'package:chuk_chat/constants.dart' show kRadiusSm, innerRadius;
 import 'package:chuk_chat/widgets/display_size_image.dart';
+import 'package:chuk_chat/widgets/mention_text.dart';
 
 part 'answer_blocks.dart';
 part 'visual_answer_blocks.dart';
@@ -267,7 +268,10 @@ class _MdParseCache {
     required MarkdownGenerator generator,
   }) {
     _syncOwner();
-    final List<m.Node>? hit = _nodes[data];
+    // A group's mention syntax parses the same text differently, so its
+    // parse is kept under its own key.
+    final String key = _syntaxSalt(generator) + data;
+    final List<m.Node>? hit = _nodes[key];
     if (hit != null) return hit;
     final m.Document document = m.Document(
       extensionSet: generator.extensionSet ?? m.ExtensionSet.gitHubFlavored,
@@ -278,8 +282,15 @@ class _MdParseCache {
     final List<m.Node> parsed = List<m.Node>.unmodifiable(
       document.parseLines(data.split(WidgetVisitor.defaultSplitRegExp)),
     );
-    if (keep) _put(_nodes, data, parsed);
+    if (keep) _put(_nodes, key, parsed);
     return parsed;
+  }
+
+  static String _syntaxSalt(MarkdownGenerator generator) {
+    for (final m.InlineSyntax s in generator.inlineSyntaxList) {
+      if (s is MentionSyntax) return s.cacheSalt;
+    }
+    return '';
   }
 }
 
@@ -665,6 +676,7 @@ class MarkdownMessage extends StatefulWidget {
     this.paragraphFontWeight,
     this.fontFamily,
     this.onFollowUp,
+    this.mentions = const <String>{},
   });
 
   /// Empties the shared parse and highlight caches. They hold one account's
@@ -718,6 +730,11 @@ class MarkdownMessage extends StatefulWidget {
   /// `null` leaves the chips visible but inert (documents, agents).
   final ValueChanged<String>? onFollowUp;
 
+  /// A group's handles, lower case (`mention_text.dart`): an `@handle` of
+  /// one of them is marked in the text. Empty (every one-to-one chat): no
+  /// mention syntax at all.
+  final Set<String> mentions;
+
   @override
   State<MarkdownMessage> createState() => _MarkdownMessageState();
 }
@@ -763,6 +780,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
         widget.paragraphHeight != oldWidget.paragraphHeight ||
         widget.paragraphFontWeight != oldWidget.paragraphFontWeight ||
         widget.fontFamily != oldWidget.fontFamily ||
+        !setEquals(widget.mentions, oldWidget.mentions) ||
         // Only the null state matters (null keeps the follow-up chips
         // inert): comparing identity would rebuild every block on each
         // parent build for callers that pass a fresh closure.
@@ -774,6 +792,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
           widget.paragraphHeight == oldWidget.paragraphHeight &&
           widget.paragraphFontWeight == oldWidget.paragraphFontWeight &&
           widget.fontFamily == oldWidget.fontFamily &&
+          setEquals(widget.mentions, oldWidget.mentions) &&
           (widget.onFollowUp == null) == (oldWidget.onFollowUp == null);
       // A growing text is a stream in progress: only its new part is parsed.
       if (onlyText && _updateIncremental(oldWidget.text)) return;
@@ -1320,7 +1339,10 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
 
     final MarkdownGenerator generator = MarkdownGenerator(
       linesMargin: const EdgeInsets.symmetric(vertical: 4),
-      inlineSyntaxList: [LatexSyntax()],
+      inlineSyntaxList: [
+        LatexSyntax(),
+        if (widget.mentions.isNotEmpty) MentionSyntax(widget.mentions),
+      ],
       generators: [
         SpanNodeGeneratorWithTag(
           tag: MarkdownTag.pre.name,
@@ -1343,6 +1365,10 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
           tag: MarkdownTag.code.name,
           generator: (e, config, visitor) =>
               InlineCodeNode(e.textContent, inlineCodeStyle),
+        ),
+        SpanNodeGeneratorWithTag(
+          tag: _mentionTag,
+          generator: (e, config, visitor) => MentionNode(e.textContent),
         ),
         SpanNodeGeneratorWithTag(
           tag: _latexTag,
@@ -2417,6 +2443,51 @@ List<TextSpan> _collectSpans(
 
 /// Tag used to identify LaTeX elements
 const String _latexTag = 'latex';
+
+const String _mentionTag = 'chuk-mention';
+
+/// A group's `@handle` (CHAT-286): only the handles it is given, and only
+/// where a mention may stand (`mention_text.dart`, [mentionAt]). The node
+/// keeps the `@` in its text.
+class MentionSyntax extends m.InlineSyntax {
+  MentionSyntax(this.handles)
+    : cacheSalt = '\u0000mention:${(handles.toList()..sort()).join(',')}\u0000',
+      super(r'@[A-Za-z0-9][A-Za-z0-9-]*', startCharacter: 0x40);
+
+  final Set<String> handles;
+
+  /// Keys the shared parse cache apart from a parse without mentions.
+  final String cacheSalt;
+
+  @override
+  bool tryMatch(m.InlineParser parser, [int? startMatchPos]) {
+    final int at = startMatchPos ?? parser.pos;
+    final (int, int)? hit = mentionAt(parser.source, at, handles);
+    if (hit == null) return false;
+    parser.writeText();
+    parser.addNode(
+      m.Element.text(_mentionTag, parser.source.substring(hit.$1, hit.$2)),
+    );
+    parser.consume(hit.$2 - hit.$1);
+    return true;
+  }
+
+  @override
+  bool onMatch(m.InlineParser parser, Match match) => false;
+}
+
+/// A mention in an answer: the text around it, marked ([mentionStyle]).
+class MentionNode extends SpanNode {
+  MentionNode(this.text);
+
+  final String text;
+
+  @override
+  InlineSpan build() => TextSpan(
+    text: text,
+    style: mentionStyle(parentStyle ?? const TextStyle()),
+  );
+}
 
 /// LaTeX inline syntax parser - matches $$...$$ and \(...\) and \[...\].
 ///

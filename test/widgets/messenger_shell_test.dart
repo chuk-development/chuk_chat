@@ -1740,9 +1740,8 @@ void main() {
       expect(controllerBuilds, 1);
     });
 
-    testWidgets('a room opens as a route; closing it names the thread again', (
-      tester,
-    ) async {
+    testWidgets('a group opens in place of the thread, like a Sidekick; '
+        'back goes to Home', (tester) async {
       tester.view.physicalSize = const Size(420, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -1785,16 +1784,30 @@ void main() {
         const Offset(-200, 0),
         const Duration(milliseconds: 500),
       );
-      // The chat slides out, the room is picked, then its route comes in.
       for (int i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(RoomThreadView), findsOneWidget);
       expect(strip(tester).selectedId, room.id);
+      // No route of its own (CHAT-286): the group sits in the shell's body,
+      // under the same top bar and strip as a Sidekick.
+      expect(
+        ModalRoute.of(tester.element(find.byType(RoomThreadView)))!.isFirst,
+        isTrue,
+      );
+      expect(find.byType(MobileTopBar), findsOneWidget);
+      expect(conversation, findsNothing, reason: 'the thread is off stage');
 
-      Navigator.of(tester.element(find.byType(RoomThreadView))).pop();
-      await tester.pump();
+      // Back from the strip: the agent again, in the same thread view.
+      await tester.timedDrag(
+        find.byType(ChatTitleStrip),
+        const Offset(200, 0),
+        const Duration(milliseconds: 500),
+      );
+      for (int i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(RoomThreadView), findsNothing);
       expect(strip(tester).selectedId, agentId);
@@ -2102,17 +2115,20 @@ void main() {
     expect(controller.stoppedRooms, [room.id]);
     controller.emit(AgentsRelayRoomDone(roomId: room.id, reason: 'stopped'));
     await tester.pump();
+    // The target cross-fades from stop back to send.
+    await tester.pump(const Duration(milliseconds: 200));
 
     // The composer routes to sendRoomTask with the room id.
     await tester.enterText(find.byType(TextField).last, 'kick off');
-    // The room composer is the chat's composer now, so its send glyph is the
-    // chat's own (fefe530), not the old Icons.send.
-    await tester.tap(findIcon(Icons.north_rounded));
+    // The room composer is the Sidekick's composer, so its send glyph is the
+    // Sidekick's own (CHAT-286).
+    await tester.tap(findIcon(Icons.arrow_upward_rounded));
     await tester.pump();
     expect(controller.roomTasks, [(room.id, 'kick off')]);
 
-    // The group's details chip puts its details in the right pane.
-    await tester.tap(find.byTooltip('Group details'));
+    // The group's details chip (a Sidekick's, CHAT-286) puts its details in
+    // the right pane.
+    await tester.tap(find.byTooltip('Show details'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(RoomDetailsPanel), findsOneWidget);

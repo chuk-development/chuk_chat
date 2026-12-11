@@ -158,6 +158,10 @@ class AgentsLiveStatus {
     ];
   }
 
+  /// The messages this turn has shown so far, one entry each
+  /// ([AgentsRun.liveMessages]). Empty when the ledger has no run for it.
+  List<String> liveMessages() => _run()?.liveMessages ?? const <String>[];
+
   /// The rows nobody typed that this turn wrote so far (a loaded skill, the
   /// plan rules, a settled subagent), in order. The bubble draws them as
   /// chips while the run is live; once the run ends the message holds them
@@ -334,4 +338,19 @@ class _AgentsLiveStatusLineState extends State<AgentsLiveStatusLine> {
       liveNote: (BuildContext context) => agentsStatusNote(context, _status()),
     );
   }
+}
+
+/// [text], the live answer of an Agents turn, cut into the messages the run
+/// wrote ([said], [AgentsRun.liveMessages]): each finished pass and each
+/// note the agent sent while it worked is its own bubble (CHAT-287). Null
+/// when there is only one message, or when [said] does not add up to
+/// [text] exactly (then the text is drawn whole, as before).
+List<String>? agentsSplitLiveText(String text, List<String> said) {
+  if (said.length < 2) return null;
+  if (said.join().trimRight() != text.trimRight()) return null;
+  final List<String> parts = <String>[
+    for (final String one in said)
+      if (one.trim().isNotEmpty) one.trim(),
+  ];
+  return parts.length < 2 ? null : parts;
 }

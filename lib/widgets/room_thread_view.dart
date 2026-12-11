@@ -2,13 +2,15 @@
 /// member's reply, in order, across exchanges — the way a group chat reads —
 /// with a system line saying why the last exchange ended.
 ///
-/// A room is a chat, so it is drawn with the chat's own message widgets —
-/// [MessageBubble] for every turn and for the user's line, the run grouping of
-/// `bubble_shape.dart`, the quiet system-line voice of the thread view. Nothing
-/// here draws a bubble of its own. What a room has on top of a one-to-one
-/// thread is several senders, so a run carries the member's face beside it and
-/// its handle above it, the way a group messenger names who is talking; a run
-/// of consecutive turns from one member is named once.
+/// A group reads like a Sidekick chat (CHAT-286): [MessageBubble] for every
+/// turn and for the user's line, in the Sidekick's shape (one radius and one
+/// gap for every answer, CHAT-256), the same width, the same typing dots, the
+/// quiet system-line voice of the thread view. Nothing here draws a bubble of
+/// its own. What a group has on top of a one-to-one thread is several
+/// senders, so the first answer of a run carries a small sender row above it
+/// (the member's face and name); a run of consecutive turns from one member
+/// is named once. The `@handles` of the members (and `@all`) are marked in
+/// every message (`mention_text.dart`).
 ///
 /// There is no round divider. The manager's round number is how the host's
 /// `RoomRunner` walks its loop, not something the reader needs between two
@@ -21,6 +23,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -30,15 +33,20 @@ import 'package:chuk_chat/models/agents_room.dart';
 import 'package:chuk_chat/ui/expressive/agent_face.dart';
 import 'package:chuk_chat/ui/expressive/bubble_shape.dart';
 import 'package:chuk_chat/ui/expressive/icon_map.dart';
+import 'package:chuk_chat/widgets/agent_thread_accent.dart';
 import 'package:chuk_chat/widgets/agents_host_tag.dart';
 import 'package:chuk_chat/widgets/icons/huge_icon.dart';
+import 'package:chuk_chat/widgets/mention_text.dart';
 import 'package:chuk_chat/widgets/message_bubble.dart';
 import 'package:chuk_chat/widgets/messenger_typing_indicator.dart';
 
-/// The width of the gutter the member faces stand in, and the gap to the
-/// bubble lane. One number, so a named run and a continuation line up.
-const double _kFaceSize = 28;
-const double _kFaceGap = 8;
+/// The face beside a member's name over its answers, and the gap to the name.
+const double _kSenderFace = 18;
+const double _kSenderGap = 6;
+
+/// The reading measure: as wide as a Sidekick thread lets its messages run on
+/// a desktop window (docs/DESIGN.md §14.4). A phone is narrower anyway.
+const double kRoomReadingMeasure = 720;
 
 /// The translated footer line for [stop].
 String roomStopLabel(AgentsRoomStop stop, AppLocalizations l) => switch (stop) {
@@ -77,6 +85,7 @@ class RoomThreadView extends StatelessWidget {
   const RoomThreadView({
     super.key,
     required this.roomName,
+    this.roomId,
     this.userMessage,
     this.emptyHint,
     required this.turns,
@@ -89,8 +98,13 @@ class RoomThreadView extends StatelessWidget {
 
   final String roomName;
 
-  /// The room's members, shown as a compact strip under the name so the user
-  /// sees who is in the room they are talking to. Empty hides the strip.
+  /// The group's id. The user's bubble takes the group's colour from it, the
+  /// way a Sidekick thread gives it the agent's colour (CHAT-52). Null keeps
+  /// the theme's neutral bubble.
+  final String? roomId;
+
+  /// The room's members: who the empty group introduces, and which
+  /// `@handles` are marked in the messages. Empty: no strip, no marks.
   final List<AgentsRoomMember> members;
 
   /// The roster, only for the display names. A member it does not know is
@@ -116,43 +130,45 @@ class RoomThreadView extends StatelessWidget {
   /// True while the host is still producing turns.
   final bool running;
 
-  /// The member working right now (`room_working`), or null. Shown as a
-  /// typing row with its face and name while [running].
+  /// The member working right now (`room_working`), or null. Shown as its
+  /// name over the typing dots while [running].
   final AgentsRoomMember? working;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l =
         AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
-    return LayoutBuilder(
+    final Set<String> handles = roomMentionHandles(members);
+    final Widget list = LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        // The lane a bubble may fill, once the face gutter is taken off it.
-        final double lane =
-            (constraints.maxWidth.isFinite
-                ? constraints.maxWidth
-                : MediaQuery.sizeOf(context).width) -
-            24 - // the list's own horizontal padding
-            _kFaceSize -
-            _kFaceGap;
+        final double width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        // The messages keep the reading measure, centred, like a Sidekick
+        // thread on a wide window.
+        final double side = math.max(12, (width - kRoomReadingMeasure) / 2);
+        // The lane a bubble may fill: the whole width, as in a Sidekick
+        // thread. The name rides above the bubble, not in a gutter beside it.
+        final double lane = width - 2 * side;
 
         final String? sent = userMessage;
         final String? hint = emptyHint;
         final bool empty =
             sent == null && turns.isEmpty && !running && stop == null;
         final List<Widget> children = <Widget>[
-          _roomIntro(context),
-          if (sent != null) _userMessage(context, sent, lane),
+          if (empty) _roomIntro(context),
+          if (sent != null) _userMessage(context, sent, lane, handles),
           if (empty && hint != null) _emptyLine(context, hint),
         ];
 
         for (int i = 0; i < turns.length; i++) {
           final AgentsRoomTurn turn = turns[i];
           if (turn.isUser) {
-            children.add(_userMessage(context, turn.text, lane));
+            children.add(_userMessage(context, turn.text, lane, handles));
           } else if (turn.isHandoff) {
             children.add(_handoffLine(context, turn));
           } else {
-            children.add(_turn(context, i, lane, l));
+            children.add(_turn(context, i, lane, l, handles));
           }
         }
 
@@ -170,15 +186,17 @@ class RoomThreadView extends StatelessWidget {
         // the header but still scrolls behind it.
         return ListView(
           padding: EdgeInsets.fromLTRB(
-            12,
+            side,
             12 + MediaQuery.paddingOf(context).top,
-            12,
+            side,
             16,
           ),
           children: children,
         );
       },
     );
+    final String? id = roomId;
+    return id == null ? list : AgentThreadAccent(agentId: id, child: list);
   }
 
   bool _isAgent(int i) =>
@@ -197,73 +215,73 @@ class RoomThreadView extends StatelessWidget {
   String _name(String agentId, String handle) =>
       roomMemberName(agents, agentId, handle);
 
-  /// Who you are talking to, in the thread's quiet system voice — the room's
-  /// name and the faces in it. Not a bubble: nobody said it.
+  /// Who you are talking to, before anything was said: the group's name and
+  /// the faces in it, in the thread's quiet system voice. Not a bubble:
+  /// nobody said it. Once the group talks, the header names it.
   Widget _roomIntro(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final Color color = theme.colorScheme.onSurfaceVariant;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      key: const ValueKey<String>('room-intro'),
+      padding: const EdgeInsets.only(top: 24, bottom: 4),
       child: Column(
         children: <Widget>[
           Text(
             roomName,
             textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: color,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.onSurface,
               fontWeight: FontWeight.w700,
             ),
           ),
           if (members.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 6),
-            _memberStrip(context),
+            const SizedBox(height: 8),
+            _memberStrip(context, color),
           ],
         ],
       ),
     );
   }
 
-  Widget _memberStrip(BuildContext context) {
+  Widget _memberStrip(BuildContext context, Color color) {
     final ThemeData theme = Theme.of(context);
-    return Center(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            for (final AgentsRoomMember m in members)
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    ExpressiveFace(id: m.agentId, label: m.handle, size: 18),
-                    const SizedBox(width: 4),
-                    Text(
-                      '@${m.handle}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 12,
+      runSpacing: 6,
+      children: <Widget>[
+        for (final AgentsRoomMember m in members)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ExpressiveFace(id: m.agentId, label: m.handle, size: 20),
+              const SizedBox(width: 6),
+              Text(
+                '@${m.handle}',
+                style: theme.textTheme.bodySmall?.copyWith(color: color),
               ),
-          ],
-        ),
-      ),
+            ],
+          ),
+      ],
     );
   }
 
   /// The user's own line, in the user's own bubble — the same widget, the same
   /// side and the same fill a one-to-one thread gives it.
-  Widget _userMessage(BuildContext context, String text, double lane) =>
-      MessageBubble(
-        message: text,
-        isUser: true,
-        messengerMode: true,
-        showToolCalls: false,
-        maxWidth: lane * 0.82,
-      );
+  Widget _userMessage(
+    BuildContext context,
+    String text,
+    double lane,
+    Set<String> handles,
+  ) => MessageBubble(
+    message: text,
+    isUser: true,
+    messengerMode: true,
+    showToolCalls: false,
+    uniformAnswerBubbles: true,
+    mentionHandles: handles,
+    maxWidth: lane * 0.8,
+  );
 
   /// The empty room's line, in the intro's quiet voice: centred, muted, no
   /// bubble.
@@ -282,70 +300,67 @@ class RoomThreadView extends StatelessWidget {
     );
   }
 
-  /// One agent's turn: the chat's agent bubble, with the member's face
-  /// in the gutter and its name over the run. An auto-routed reply carries a
-  /// muted caption saying so.
-  Widget _turn(BuildContext context, int i, double lane, AppLocalizations l) {
-    final AgentsRoomTurn turn = turns[i];
-    final String? caption = roomRoutingCaption(turn.routedBy, l);
-    final bool startsRun = _startsRun(i);
-    final bool endsRun = _endsRun(i);
+  /// Who is talking: the member's face and name, small, over the first answer
+  /// of its run. The name is in the quiet label voice; the face carries the
+  /// member's colour, so the colour is an accent, not a shout.
+  Widget _senderRow(BuildContext context, String agentId, String handle) {
     final ThemeData theme = Theme.of(context);
-
-    // The agent's own accent names it, the same colour the roster and the
-    // one-to-one thread give it.
-    final Color accent = agentAccent(context, turn.agentId);
-
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      key: const ValueKey<String>('room-sender'),
+      mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        SizedBox(
-          width: _kFaceSize,
-          // The face stands level with the handle over the run, so it opens
-          // the run rather than floating beside its middle. A continuation
-          // keeps the gutter empty — one face per run, like any messenger.
-          child: startsRun
-              ? Padding(
-                  padding: const EdgeInsets.only(top: kBubbleGapBetweenGroups),
-                  child: ExpressiveFace(
-                    id: turn.agentId,
-                    label: turn.handle,
-                    size: _kFaceSize,
-                  ),
-                )
-              : null,
-        ),
-        const SizedBox(width: _kFaceGap),
-        Expanded(
-          child: _withCaption(
-            context,
-            caption,
-            _withFileChip(
-              turn.text,
-              MessageBubble(
-                // A shared file's reference is drawn as the chip below.
-                message: RoomSharedFile.withoutRef(turn.text),
-                isUser: false,
-                messengerMode: true,
-                showToolCalls: false,
-                startsNewGroup: startsRun,
-                endsGroup: endsRun,
-                maxWidth: lane,
-                senderLabel: startsRun
-                    ? Text(
-                        _name(turn.agentId, turn.handle),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: accent,
-                          fontWeight: FontWeight.w800,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    : null,
-              ),
+        ExpressiveFace(id: agentId, label: handle, size: _kSenderFace),
+        const SizedBox(width: _kSenderGap),
+        Flexible(
+          child: Text(
+            _name(agentId, handle),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
       ],
+    );
+  }
+
+  /// One agent's turn: the Sidekick's answer bubble, with the member's name
+  /// over the first answer of its run. An auto-routed reply carries a muted
+  /// caption saying so.
+  Widget _turn(
+    BuildContext context,
+    int i,
+    double lane,
+    AppLocalizations l,
+    Set<String> handles,
+  ) {
+    final AgentsRoomTurn turn = turns[i];
+    final String? caption = roomRoutingCaption(turn.routedBy, l);
+    final bool startsRun = _startsRun(i);
+    final bool endsRun = _endsRun(i);
+    return _withCaption(
+      context,
+      caption,
+      _withFileChip(
+        turn.text,
+        MessageBubble(
+          // A shared file's reference is drawn as the chip below.
+          message: RoomSharedFile.withoutRef(turn.text),
+          isUser: false,
+          messengerMode: true,
+          showToolCalls: false,
+          uniformAnswerBubbles: true,
+          mentionHandles: handles,
+          startsNewGroup: startsRun,
+          endsGroup: endsRun,
+          maxWidth: lane,
+          senderLabel: startsRun
+              ? _senderRow(context, turn.agentId, turn.handle)
+              : null,
+        ),
+      ),
     );
   }
 
@@ -406,10 +421,7 @@ class RoomThreadView extends StatelessWidget {
     final String task = turn.text.trim();
     return Padding(
       key: const ValueKey<String>('room-handoff'),
-      padding: const EdgeInsets.only(
-        top: kBubbleGapBetweenGroups,
-        left: _kFaceSize + _kFaceGap,
-      ),
+      padding: const EdgeInsets.only(top: kBubbleGapBetweenGroups, left: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
@@ -434,53 +446,37 @@ class RoomThreadView extends StatelessWidget {
     );
   }
 
-  /// A member is working: its face, "name is working…" and the typing
-  /// pill, where its answer will appear.
+  /// A member is working: its name over the typing dots, where its answer
+  /// will appear — the Sidekick's dots, under the name its answer will carry.
   Widget _workingRow(
     BuildContext context,
     AgentsRoomMember member,
     AppLocalizations l,
   ) {
-    final ThemeData theme = Theme.of(context);
-    return Padding(
+    return Semantics(
       key: const ValueKey<String>('room-working'),
-      padding: const EdgeInsets.only(top: kBubbleGapBetweenGroups, bottom: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: <Widget>[
-          SizedBox(
-            width: _kFaceSize,
-            child: ExpressiveFace(
-              id: member.agentId,
-              label: member.handle,
-              size: _kFaceSize,
+      label: l.agentsGroupWorking(_name(member.agentId, member.handle)),
+      child: Padding(
+        padding: const EdgeInsets.only(top: kBubbleGapBetweenGroups, bottom: 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 3),
+              child: _senderRow(context, member.agentId, member.handle),
             ),
-          ),
-          const SizedBox(width: _kFaceGap),
-          const MessengerTypingIndicator(),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              l.agentsGroupWorking(_name(member.agentId, member.handle)),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+            const MessengerTypingIndicator(),
+          ],
+        ),
       ),
     );
   }
 
-  /// The room is still talking: the chat's own typing pill, in the bubble lane
-  /// so it sits where the next turn will.
+  /// The room is still talking: the chat's own typing pill, where the next
+  /// turn will sit.
   Widget _runningRow(BuildContext context) => const Padding(
-    padding: EdgeInsets.only(
-      top: kBubbleGapBetweenGroups,
-      left: _kFaceSize + _kFaceGap,
-      bottom: 2,
-    ),
+    padding: EdgeInsets.only(top: 6, bottom: 2),
     child: Align(
       alignment: Alignment.centerLeft,
       child: MessengerTypingIndicator(),

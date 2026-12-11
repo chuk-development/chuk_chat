@@ -12,6 +12,9 @@ extension _MessageBubbleLayout on _MessageBubbleState {
   Future<void> _showMessengerMenu(Offset? position) async {
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
+    // CHAT-288: the menu draws the message again on top. The original is
+    // hidden meanwhile, so no blurred copy of it shines around the preview.
+    setState(() => _messengerMenuOpen = true);
     final result = await showMessengerContextMenu(
       context: context,
       anchor: box.localToGlobal(Offset.zero) & box.size,
@@ -23,16 +26,29 @@ extension _MessageBubbleLayout on _MessageBubbleState {
       canReply: widget.onReply != null,
       canReact: widget.onReaction != null,
       reaction: widget.reaction,
-      preview: MessageBubble(
-        message: widget.message,
-        isUser: widget.isUser,
-        messengerMode: true,
-        sentAt: widget.sentAt,
-        showToolCalls: false,
-        showReasoningTokens: false,
+      // The same bubble as in the thread: same chat, same run shape, same
+      // width, and the agent's colour carried over (the menu is a route
+      // above the thread, outside its AgentThreadAccent).
+      preview: AgentThreadAccent(
+        agentId: context
+            .getInheritedWidgetOfExactType<AgentThreadAccent>()
+            ?.agentId,
+        child: MessageBubble(
+          message: widget.message,
+          isUser: widget.isUser,
+          messengerMode: true,
+          chatId: widget.chatId,
+          startsNewGroup: widget.startsNewGroup,
+          endsGroup: widget.endsGroup,
+          maxWidth: widget.maxWidth,
+          sentAt: widget.sentAt,
+          showToolCalls: false,
+          showReasoningTokens: false,
+        ),
       ),
     );
     if (!mounted) return;
+    setState(() => _messengerMenuOpen = false);
     if (result == 'reply') widget.onReply?.call();
     if (result == 'copy') {
       await Clipboard.setData(ClipboardData(text: widget.message));
@@ -181,11 +197,13 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     return _strippedMessageCache!;
   }
 
-  /// An Agents thread (not a group room): every answer bubble has one shape
+  /// An Agents thread, or a group asking for it ([MessageBubble
+  /// .uniformAnswerBubbles]): every answer bubble has one shape
   /// and one gap above it (CHAT-256). The run grouping counted rows that
   /// draw nothing (a quiet run, a hidden automation row), so two answers in
   /// a row came out with different corners and different gaps.
-  bool get _agentsThreadChat => ChatOrigin.isAgentsThread(widget.chatId);
+  bool get _agentsThreadChat =>
+      widget.uniformAnswerBubbles || ChatOrigin.isAgentsThread(widget.chatId);
 
   /// The gap above an answer block: [_kAgentsAnswerGap] in an Agents
   /// thread, the run rhythm ([_runGapAbove]) everywhere else.
@@ -1520,7 +1538,11 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     if (secrets.isNotEmpty) {
       return MaskedSecretText(text: text, style: style, matches: secrets);
     }
-    return LinkifiedText(text: text, style: style);
+    return LinkifiedText(
+      text: text,
+      style: style,
+      mentions: widget.mentionHandles,
+    );
   }
 
   /// The quote a reply carries above its own text: a plain bar, the author

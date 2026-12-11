@@ -299,6 +299,13 @@ class AgentsRun {
   /// The model's own thinking, accumulated across the run.
   String modelReasoning = '';
 
+  /// What the run has shown in the chat so far, one entry per message, in
+  /// order: each finished pass of the answer and each note the agent sent
+  /// while it worked (`send_message`). The live stream writes them all into
+  /// one text; these entries tell the bubble where one message ends, so it
+  /// draws each as its own bubble (CHAT-287).
+  final List<String> liveMessages = <String>[];
+
   /// The final answer the host reported on `done`, when it sent one.
   String? finalAnswer;
 
@@ -1390,6 +1397,13 @@ class AgentsRunLedger extends ChangeNotifier {
     final run = _live(sessionKey);
     run.toolCalls.add(contextCallFromRelay(event));
     notifyListeners();
+  }
+
+  /// One whole message the live stream showed ([AgentsRun.liveMessages]).
+  /// No notify: the stream's own update redraws the bubble right after.
+  void said(String sessionKey, String text) {
+    if (text.isEmpty) return;
+    _ensure(sessionKey).liveMessages.add(text);
   }
 
   /// Accumulates the model's thinking for the run.

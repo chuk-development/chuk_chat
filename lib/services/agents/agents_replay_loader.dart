@@ -38,6 +38,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/models/tool_call.dart';
+import 'package:chuk_chat/widgets/agent_activity/turn_status.dart';
+import 'package:chuk_chat/services/chat_reaction_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/services/agents/media_index.dart';
@@ -410,6 +412,20 @@ class AgentsReplayLoader extends ChangeNotifier {
         });
         _noteMid(draft, mid);
 
+      case AgentsRelayReaction(:final replay, :final emoji, :final mid):
+        // CHAT-288 (docs/REACTIONS.md): the agent's emoji on the user's
+        // message of this run. It rides on that row, so the badge stays
+        // after a reload; a new reaction of the same run replaces it.
+        if (!replay) return;
+        final draft = _draftFor();
+        for (int i = draft.rows.length - 1; i >= 0; i--) {
+          if (draft.rows[i]['sender'] == 'user') {
+            draft.rows[i][ChatReactionService.kAgentReactionKey] = emoji;
+            break;
+          }
+        }
+        _noteMid(draft, mid);
+
       case AgentsRelayContext(:final replay):
         if (!replay) return;
         // A runtime row with a source rides on the answer it belongs to, as
@@ -552,7 +568,8 @@ class AgentsReplayLoader extends ChangeNotifier {
         // turn the number into the age of the thread.
         final worked = event.workedFor;
         final aiRow = draft.aiRow;
-        if (worked != null && aiRow != null) {
+        // Two equal clocks are no length (CHAT-288: "Worked for 0.0s").
+        if (worked != null && isMeasuredTurnLength(worked) && aiRow != null) {
           aiRow['generationMs'] = '${worked.inMilliseconds}';
         }
         // F1: what the run cost and its run id ride on its answer as one

@@ -404,8 +404,18 @@ group. The thread does the same. The bubble itself is chuk_chat's
   it (`_kAgentsAnswerGap`, 6), whatever stands before it. The run grouping
   (CHAT-152) counted rows that draw nothing, so two answers in a row came
   out with different corners and gaps. Only the blocks of ONE message (an
-  answer and the files under it) still join, 7 where they touch. Group
-  rooms keep the run grouping.
+  answer and the files under it) still join, 7 where they touch. A group
+  (CHAT-286) draws the same uniform bubbles; a run of one member is named
+  once by a small sender row above its first answer (face 18 + name in
+  `labelMedium`, `onSurfaceVariant`; the member colour only in the face).
+- **Groups open like a Sidekick (CHAT-286).** No route of their own: on a
+  phone the group takes the thread's place under the strip (a tap on the
+  name opens its details, back goes to Home); on a desktop window it fills
+  the centre pane under the Sidekick header (`RoomChromePill` + the details
+  chip, no close chip). Same composer as a Sidekick (send pinned top
+  right). The members' `@handles` and `@all` are marked in every message
+  and while typed (`mention_text.dart`: own colour, weight 700, a 14 %
+  tint behind; never a link).
 - **A turn that is still working (CHAT-256).** Its typing dots are the next
   message coming: their own pill under the last answer, never inside a
   finished answer bubble. The answer row of a live stream draws them under

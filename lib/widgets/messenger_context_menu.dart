@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/ui/expressive/icon_map.dart';
+import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:chuk_chat/widgets/menu_tile_group.dart';
 
 /// The reactions a message can get, in the order every picker shows them.
@@ -158,11 +159,22 @@ Future<String?> showMessengerContextMenu({
                                   onTap: () =>
                                       Navigator.of(context)
                                           .pop('reaction:$emoji'),
+                                  // The current pick takes the app's
+                                  // selection fill (`m3.selection`, as the
+                                  // open chat in the sidebar). No glow.
                                   child: Container(
+                                    key: ValueKey<String>(
+                                      'context_reaction_$emoji',
+                                    ),
                                     width: 48,
                                     height: 48,
-                                    color: reaction == emoji
-                                        ? scheme.primary.withValues(alpha: 0.14)
+                                    decoration: reaction == emoji
+                                        ? ShapeDecoration(
+                                            color: Theme.of(context)
+                                                .m3
+                                                .selection,
+                                            shape: const CircleBorder(),
+                                          )
                                         : null,
                                     alignment: Alignment.center,
                                     child: Text(

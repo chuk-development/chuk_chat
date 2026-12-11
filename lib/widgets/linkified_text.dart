@@ -8,6 +8,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:chuk_chat/widgets/mention_text.dart';
+
 /// One piece of a text: plain, or an address with the [uri] it opens.
 class LinkSegment {
   const LinkSegment(this.text, [this.uri]);
@@ -79,10 +81,14 @@ class LinkifiedText extends StatefulWidget {
     required this.text,
     required this.style,
     this.onOpen,
+    this.mentions = const <String>{},
   });
 
   final String text;
   final TextStyle style;
+
+  /// Group handles to mark in the text (`mention_text.dart`). Empty: none.
+  final Set<String> mentions;
 
   /// Opens a tapped address. Default: the system browser.
   final void Function(Uri uri)? onOpen;
@@ -119,8 +125,17 @@ class _LinkifiedTextState extends State<LinkifiedText> {
   @override
   Widget build(BuildContext context) {
     final List<LinkSegment> parts = splitLinks(widget.text);
+    final Set<String> mentions = widget.mentions;
     if (!parts.any((LinkSegment p) => p.isLink)) {
       _clear();
+      if (mentions.isNotEmpty && widget.text.contains('@')) {
+        return Text.rich(
+          TextSpan(
+            style: widget.style,
+            children: mentionSpans(widget.text, mentions, widget.style),
+          ),
+        );
+      }
       return Text(widget.text, style: widget.style);
     }
     _clear();
@@ -141,8 +156,10 @@ class _LinkifiedTextState extends State<LinkifiedText> {
                 recognizer: (TapGestureRecognizer()..onTap = () => _open(uri))
                     .also(_recognizers.add),
               )
+            else if (mentions.isEmpty)
+              TextSpan(text: p.text)
             else
-              TextSpan(text: p.text),
+              ...mentionSpans(p.text, mentions, widget.style),
         ],
       ),
     );

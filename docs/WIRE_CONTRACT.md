@@ -548,6 +548,19 @@ once, and the thread replays after the run so it stands as its own bubble.
 Only an agent's own thread gets the tool (`local:...`, `host:...`), never a
 restricted mail run. An app that does not know `message` ignores it.
 
+### Reactions (IMPLEMENTED, additive; CHAT-288)
+
+App → host: a `task` may carry `reactions`: `[{"emoji", "excerpt"}]`, the
+user's reactions on agent messages since the last task (at most 5, the
+excerpt at most 80 characters). The runtime adds them once as a `context`
+row with `source: "reaction"`; a replay does not send that row.
+
+Host → app: the model's `react(emoji)` tool sends
+`{"type": "reaction", "emoji", "target": "user", "session_key", "run_id",
+"sent_at"}`, stored as an `event` row first (replayed with `replay`, `mid`).
+It puts the emoji on the user's message of that run. Meaning, exact text
+and limits: docs/REACTIONS.md.
+
 ### `auth_required` tool result (IMPLEMENTED, additive; CHAT-77)
 
 A connector whose sign-in is refused and cannot be renewed (`error_kind`

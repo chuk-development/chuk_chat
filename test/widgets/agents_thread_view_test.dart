@@ -1082,7 +1082,8 @@ void main() {
       );
       expect(screen.showToolCalls, isTrue);
       expect(screen.showReasoningTokens, isTrue);
-      expect(screen.showTps, isTrue);
+      // CHAT-256: Sidekick answers show the duration only, never tok/s.
+      expect(screen.showTps, isFalse);
     });
 
     testWidgets(

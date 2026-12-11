@@ -1084,6 +1084,10 @@ class ChatStorageCrud {
       compactSummary: role == 'user' ? m['compactSummary']?.toString() : null,
       // checkpoints: the host's row id of an Agents message (fork).
       hostMid: agents ? m['hostMid']?.toString() : null,
+      // CHAT-288: the agent's emoji on a user message of an Agents thread.
+      agentReaction: agents && role == 'user'
+          ? m['agentReaction']?.toString()
+          : null,
     );
   }
 

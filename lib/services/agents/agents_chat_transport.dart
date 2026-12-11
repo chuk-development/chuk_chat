@@ -14,6 +14,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/services/chat_reaction_service.dart';
 import 'package:chuk_chat/services/agents/agents_attachments.dart';
 import 'package:chuk_chat/services/agents/agents_checkpoints.dart'
     show AgentsLiveUserMids;
@@ -259,6 +260,7 @@ class AgentsChatTransport {
       if (pendingPass.isEmpty) return;
       final String text = pendingPass.toString();
       pendingPass.clear();
+      ledger.said(ledgerKey, text); // CHAT-287: one message, one bubble
       emit(ContentEvent(text));
     }
 
@@ -579,7 +581,8 @@ class AgentsChatTransport {
       if (event is! AgentsRelayDelta &&
           event is! AgentsRelayHeartbeat &&
           event is! AgentsRelayTaskAck &&
-          event is! AgentsRelayUserSaved) {
+          event is! AgentsRelayUserSaved &&
+          event is! AgentsRelayReaction) {
         flushPass();
       }
 
@@ -695,12 +698,28 @@ class AgentsChatTransport {
           );
           if (text.isNotEmpty) pendingPass.write(text);
 
+        case AgentsRelayReaction(:final emoji, :final replay):
+          // CHAT-288: the agent's emoji on the user's message of this run.
+          // It shows at once; after the run the replay puts it on the row.
+          if (!replay) {
+            ChatReactionService.instance.setLiveAgentReaction(
+              sessionKey,
+              emoji,
+            );
+          }
+
         case AgentsRelayMessage(:final text):
           // CHAT-79: the agent's note while it works ("I am going through
           // your inbox"). It shows in the running bubble at once; after the
           // run the thread's replay draws it as its own bubble.
+          // CHAT-287: the note is a message of its own, never glued to the
+          // text before it; the ledger tells the bubble where it starts.
           ledger.touch(ledgerKey);
-          if (text.trim().isNotEmpty) emit(ContentEvent('${text.trim()}\n\n'));
+          if (text.trim().isNotEmpty) {
+            final String note = '${text.trim()}\n\n';
+            ledger.said(ledgerKey, note);
+            emit(ContentEvent(note));
+          }
 
         case AgentsRelayReasoning(:final text):
           if (text.isNotEmpty) {
@@ -1181,6 +1200,7 @@ class AgentsChatTransport {
     AgentsRelayUser() => true,
     AgentsRelayDelta(:final replay) => replay,
     AgentsRelayMessage(:final replay) => replay,
+    AgentsRelayReaction(:final replay) => replay,
     AgentsRelayReasoning(:final replay) => replay,
     AgentsRelayTool(:final replay) => replay,
     AgentsRelaySubagent(:final replay) => replay,

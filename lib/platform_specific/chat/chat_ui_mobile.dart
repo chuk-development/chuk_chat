@@ -850,12 +850,44 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     return '$key:$occurrence';
   }
 
-  Future<void> _toggleReaction(String messageId, String emoji) async {
+  /// The agent's emoji on message [index] (docs/REACTIONS.md, CHAT-288).
+  /// Only the user's messages get one. The newest one shows 👀 while its
+  /// answer runs, or the live `react` of that run; older ones keep what the
+  /// replay stored on the row.
+  String? _agentReactionAt(int index) {
+    final Map<String, String> row = _messages[index];
+    if ((row['sender'] ?? row['role']) != 'user') return null;
+    bool newest = true;
+    for (int i = index + 1; i < _messages.length; i++) {
+      if ((_messages[i]['sender'] ?? _messages[i]['role']) == 'user') {
+        newest = false;
+        break;
+      }
+    }
+    if (newest) {
+      final String? live = ChatReactionService.instance.liveAgentReaction(
+        _messengerChatKey,
+      );
+      if (live != null) return live;
+      if (_isCurrentChatStreaming) return ChatReactionService.kWorkingReaction;
+    }
+    final String? stored = row[ChatReactionService.kAgentReactionKey];
+    return (stored == null || stored.isEmpty) ? null : stored;
+  }
+
+  /// [feedbackText]: the text of an agent message. A reaction on it is
+  /// queued for the agent's next turn (docs/REACTIONS.md).
+  Future<void> _toggleReaction(
+    String messageId,
+    String emoji, {
+    String? feedbackText,
+  }) async {
     try {
       await ChatReactionService.instance.toggle(
         _messengerChatKey,
         messageId,
         emoji,
+        feedbackText: feedbackText,
       );
     } catch (_) {
       if (mounted) showSnackBar('Could not save reaction. Please try again.');
@@ -4570,6 +4602,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                 _reactionKeyAt(i),
               )
             : null,
+        widget.messengerMode ? _agentReactionAt(i) : null,
       ];
       final Widget? kept = _rowMemo.lookup(i, raw, rowInputs);
       if (kept != null) return kept;
@@ -4655,8 +4688,17 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
               )
             : null,
         onReaction: widget.messengerMode && !data.isStreamingMessage
-            ? (emoji) => unawaited(_toggleReaction(_reactionKeyAt(i), emoji))
+            ? (emoji) => unawaited(
+                _toggleReaction(
+                  _reactionKeyAt(i),
+                  emoji,
+                  // An agent message: the reaction is feedback it reads on
+                  // its next turn. The user's own message: only a badge.
+                  feedbackText: data.isUser ? null : data.displayText,
+                ),
+              )
             : null,
+        agentReaction: widget.messengerMode ? _agentReactionAt(i) : null,
         onReply: widget.messengerMode && data.displayText.trim().isNotEmpty
             ? () => _replyToMessage(i)
             : null,
