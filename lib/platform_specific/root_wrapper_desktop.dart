@@ -671,7 +671,14 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
         kFeatureArtifacts && _activeArtifact != null && _panelOpen;
     // Artifacts use user-dragged width (default 50%); other panels cap at 400px.
     final double contentWidth = screenWidth - sidebarWidth;
-    final double defaultArtifactWidth = (contentWidth * 0.5).clamp(
+    // The default width does not follow the sidebar: half of the room next
+    // to the OPEN sidebar, folded or not. Opening or folding the sidebar
+    // then moves the chat, not the docked panel (CHAT-274); only the clamp
+    // below narrows it when the window has no room for both.
+    final double dockedRoom = isCompactMode
+        ? contentWidth
+        : screenWidth - effectiveSidebarWidth;
+    final double defaultArtifactWidth = (dockedRoom * 0.5).clamp(
       minPanelWidth,
       math.max(minPanelWidth, contentWidth - minChatWidth),
     );

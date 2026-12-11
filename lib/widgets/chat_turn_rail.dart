@@ -524,6 +524,15 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
   @override
   Widget build(BuildContext context) {
     if (_ticks.length < kChatTurnRailMinItems) return const SizedBox.shrink();
+    // Its own layer: the strips brighten on every scroll frame (and run
+    // their colour tweens), and without a boundary each of those frames
+    // repainted the whole window with the transcript in it. The rail shows
+    // persistently only where the gutter is wide enough, which in a tiled
+    // window is often only while the sidebar is folded (CHAT-274).
+    return RepaintBoundary(child: _buildPane());
+  }
+
+  Widget _buildPane() {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints pane) {
         final double gutter = chatTurnRailGutter(

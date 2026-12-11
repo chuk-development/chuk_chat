@@ -76,10 +76,14 @@ class SidebarFrame extends StatefulWidget {
   final double contentRight;
 
   /// The narrowest the content is laid out, mid-glide included. A slot that
-  /// is narrower for a moment (the sidebar still closing while something
-  /// else already took its room) lays the content out at this width and
-  /// clips what runs past the slot's right edge, instead of squeezing it.
-  /// Null: the content always takes the slot's width.
+  /// is narrower for a moment (the sidebar still closing, or something else
+  /// already took its room) lays the content out at this width, held to
+  /// the slot's RIGHT edge, and clips what runs past the slot's left edge
+  /// (under the fading panel), instead of squeezing it. A pane docked at
+  /// the content's right end stays where it is while the sidebar folds
+  /// (CHAT-274: held to the left edge, the Agents details pane slid in from
+  /// the window's right edge on every fold). Null: the content always takes
+  /// the slot's width.
   final double? contentMinWidth;
 
   final SidebarLayersBuilder? behindPanel;
@@ -165,7 +169,7 @@ class _SidebarFrameState extends State<SidebarFrame>
         return ClipRect(
           clipBehavior: squeezed ? Clip.hardEdge : Clip.none,
           child: OverflowBox(
-            alignment: Alignment.topLeft,
+            alignment: Alignment.topRight,
             minWidth: width,
             maxWidth: width,
             child: content,

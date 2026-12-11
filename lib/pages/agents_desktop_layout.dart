@@ -260,6 +260,8 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
     _roster.visibleAgents,
     RosterPins.instance.ids,
     RosterPins.instance.mainAgentId,
+    // The visible order: the PC before the Cloud computer (CHAT-277).
+    hostRank: (AgentsAgent a) => AgentsHostLabels.instance.rankOf(a.hostId),
   );
 
   void _deskOpenNth(int n) {
@@ -533,8 +535,15 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
       panelWidth: rosterFull,
       collapsedInset: kDeskRailWidth,
       // The right pane opens at once while the roster may still be folding
-      // away: the thread and the pane keep the width they end up with.
-      contentMinWidth: width - rosterW,
+      // away: the thread never gets narrower than its minimum next to the
+      // pane. Only then is the row held at that width (to the right edge,
+      // so the pane stays docked). A plain fold or open never squeezes: the
+      // thread glides and the right pane does not move (CHAT-274; this was
+      // `width - rosterW`, which squeezed every fold and slid the pane in
+      // from the window edge).
+      contentMinWidth: rightW + kDeskThreadMin < width - rosterW
+          ? rightW + kDeskThreadMin
+          : width - rosterW,
       panel: rosterView(collapsed: false),
       // The rail stays under the roster until the roster has fully faded
       // in, so the menu button and the faces never blink out mid-open.

@@ -1,0 +1,261 @@
+// CHAT-274: with the desktop sidebar FOLDED, scrolling the chat must be as
+// smooth as with it open.
+//
+// The Agents build's shell (`MessengerShell`, Chats half in front) with a
+// 330-row chat in a tiled-window size (1000x900). There the message rail
+// (`ChatTurnRail`) shows persistently only while the sidebar is folded: open,
+// the chat pane is too narrow for its gutter. Its strips change on every
+// scroll frame, and before the fix each of those frames repainted the whole
+// window. Guarded here:
+//
+//  * the rail paints on its own layer (a repaint boundary right above it);
+//  * open -> folded -> wheel: the list moves on every frame of the glide,
+//    its length (maxScrollExtent) does not change, and no frame repaints the
+//    window around the rail (at most the rail and the rows on screen);
+//  * the folded sidebar costs no more painting per frame than ~the rail.
+//
+// Also: SidebarFrame holds squeezed content to the slot's RIGHT edge, so a
+// pane docked at the content's right end does not slide while the sidebar
+// folds.
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:chuk_chat/models/stored_chat.dart';
+import 'package:chuk_chat/pages/messenger_shell.dart';
+import 'package:chuk_chat/platform_specific/chat/chat_ui_desktop.dart';
+import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
+import 'package:chuk_chat/platform_specific/root_wrapper_desktop.dart';
+import 'package:chuk_chat/services/account_session.dart';
+import 'package:chuk_chat/services/agents/agent_roster_source.dart';
+import 'package:chuk_chat/services/agents/agents_chat_core.dart';
+import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
+import 'package:chuk_chat/services/agents/room_source.dart';
+import 'package:chuk_chat/services/app_mode_service.dart';
+import 'package:chuk_chat/services/chat_storage_service.dart';
+import 'package:chuk_chat/services/chat_storage_state.dart';
+import 'package:chuk_chat/services/desktop_sidebar_state.dart';
+import 'package:chuk_chat/services/multiplex_session.dart';
+import 'package:chuk_chat/ui/components/sidebar_frame.dart';
+import 'package:chuk_chat/widgets/chat_turn_rail.dart';
+import 'package:chuk_chat/widgets/markdown_message.dart';
+
+import '../support/fake_relay_controller.dart';
+import '../support/shell_config.dart';
+import '../support/test_app.dart';
+import 'chat_desktop_perf_fixture.dart';
+import 'chat_scroll_screen_fixture.dart';
+import 'perf_support.dart';
+
+class _MemoryStore implements AgentsSecureKeyValueStore {
+  final Map<String, String> map = <String, String>{};
+  @override
+  Future<String?> read(String key) async => map[key];
+  @override
+  Future<void> write(String key, String value) async => map[key] = value;
+  @override
+  Future<void> delete(String key) async => map.remove(key);
+}
+
+class _Session implements AccountSessionSource {
+  const _Session();
+  @override
+  AccountSession? current() => const AccountSession(
+    accessToken: 'access-1',
+    refreshToken: 'refresh-1',
+    userId: 'user-1',
+  );
+  @override
+  Future<AccountSession?> refresh() async => current();
+}
+
+/// A chuk chat id (a UUID), so the shell keeps it in the Chats half.
+const String _chatId = '11111111-2222-4333-8444-555555555555';
+
+/// Wheel-scrolls up for [frames] frames (a 53 px notch every 3rd) and
+/// returns, per frame, how many render objects painted.
+Future<List<int>> _wheel(WidgetTester tester, Offset at, int frames) async {
+  final TestPointer mouse = TestPointer(7, PointerDeviceKind.mouse);
+  await tester.sendEventToBinding(mouse.hover(at));
+  final List<int> painted = <int>[];
+  for (int f = 0; f < frames; f++) {
+    if (f % 3 == 0) {
+      await tester.sendEventToBinding(mouse.scroll(const Offset(0, -53)));
+    }
+    int n = 0;
+    debugOnProfilePaint = (RenderObject _) => n++;
+    debugProfilePaintsEnabled = true;
+    await tester.pump(const Duration(milliseconds: 16));
+    debugProfilePaintsEnabled = false;
+    debugOnProfilePaint = null;
+    painted.add(n);
+  }
+  return painted;
+}
+
+void main() {
+  setUp(() async {
+    debugAgentsChatCoreOverride = true;
+    await resetScreenWorld();
+    MessageRenderCache.debugClearShared();
+    MarkdownMessage.clearCaches();
+  });
+  tearDown(() async {
+    debugProfilePaintsEnabled = false;
+    debugOnProfilePaint = null;
+    debugAgentsChatCoreOverride = null;
+    ChatStorageState.chatsById.remove(_chatId);
+    await MultiplexSession.shutdown();
+    await resetScreenWorld();
+  });
+
+  testWidgets('folded sidebar: the chat scrolls smoothly and the rail '
+      'repaints alone', (tester) async {
+    silenceUnrelatedPlugins(tester);
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      DesktopSidebarState.prefsKey: true,
+    });
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    ChatStorageState.chatsById[_chatId] = StoredChat(
+      id: _chatId,
+      createdAt: DateTime.utc(2026, 11, 19),
+      isStarred: false,
+      messages: desktopPerfMessages(),
+    );
+    final AppModeService mode = AppModeService(initial: AppMode.chats)
+      ..show(AppMode.chats);
+    await tester.pumpWidget(
+      testApp(
+        MessengerShell(
+          appMode: mode,
+          shellConfig: testShellConfig(),
+          relayControllerBuilder: () async => FakeRelayController(),
+          sessionSource: const _Session(),
+          pairingStore: AgentsPairingStore(backend: _MemoryStore()),
+          rosterSource: LocalAgentRosterSource()..addAgent(name: 'amber'),
+          roomSource: LocalRoomSource(),
+          onSignOut: () {},
+        ),
+      ),
+    );
+    for (int i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    ChatStorageService.selectedChatId = _chatId;
+    tester.element(find.byType(RootWrapperDesktop)).markNeedsBuild();
+    for (int i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    // Open: the rail has no gutter at this width.
+    final ScrollPosition position = desktopChatPosition(tester);
+    final Finder list = find.byKey(
+      const ValueKey<String>('desktop-chat-message-list'),
+    );
+    final List<int> openPaint = await _wheel(
+      tester,
+      tester.getCenter(list),
+      60,
+    );
+
+    // Fold it, as the owner does, and scroll again.
+    final DesktopSidebarState state = tester
+        .widget<RootWrapperDesktop>(find.byType(RootWrapperDesktop))
+        .sidebarState!;
+    state.setExpanded(false);
+    for (int i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.getRect(find.byType(ChukChatUIDesktop)).left, 0);
+
+    // The rail is drawn on its own layer.
+    final RenderObject rail = tester.renderObject(
+      find
+          .descendant(
+            of: find.byType(ChatTurnRail),
+            matching: find.byType(LayoutBuilder),
+          )
+          .first,
+    );
+    expect(rail.parent, isA<RenderRepaintBoundary>());
+
+    final double maxBefore = position.maxScrollExtent;
+    final OffsetSampler sampler = OffsetSampler(position)..start();
+    final double start = position.pixels;
+    final List<int> closedPaint = await _wheel(
+      tester,
+      tester.getCenter(list),
+      120,
+    );
+    for (int i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    sampler.stop();
+    final smooth = wheelSmoothness(sampler.steps);
+
+    // It moved, in small steps on (nearly) every frame, and the list kept
+    // its length.
+    expect(start - position.pixels, greaterThan(1500));
+    expect(smooth.maxStep, lessThan(30));
+    expect(smooth.stillShare, lessThan(0.1));
+    expect(position.maxScrollExtent, maxBefore);
+
+    // Frames that repaint the window: before the fix every frame in which
+    // the rail's strips changed painted the rail, the composer, the chrome
+    // and the rows around them (730-980 objects); now the rail paints alone
+    // (~510), and only a frame that builds new rows goes past 600.
+    int heavy(List<int> p) => p.where((int n) => n > 600).length;
+    debugPrint(
+      'CHAT-274 frames >600 painted: open ${heavy(openPaint)}/${openPaint.length}, '
+      'folded ${heavy(closedPaint)}/${closedPaint.length}',
+    );
+    expect(heavy(closedPaint), lessThan(closedPaint.length ~/ 8));
+    expect(tester.takeException(), isNull);
+
+    await releaseIdleTimers(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 10));
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  testWidgets('a squeezed SidebarFrame keeps a right-docked pane in place '
+      'while the sidebar folds', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Widget frame(bool expanded) => MaterialApp(
+      home: SidebarFrame(
+        expanded: expanded,
+        panelWidth: 320,
+        collapsedInset: 56,
+        // As the Agents layout: the width the content ends up with.
+        contentMinWidth: 1200 - (expanded ? 320 : 56),
+        panel: const SizedBox.expand(),
+        content: const Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(child: SizedBox()),
+            SizedBox(key: ValueKey<String>('right-pane'), width: 360),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(frame(true));
+    await tester.pumpAndSettle();
+    final Finder pane = find.byKey(const ValueKey<String>('right-pane'));
+    expect(tester.getRect(pane).right, closeTo(1200, 0.01));
+
+    await tester.pumpWidget(frame(false));
+    for (int i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      // Every frame of the fold: the pane stays docked at the right edge.
+      expect(tester.getRect(pane).left, closeTo(1200 - 360, 0.01));
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getRect(pane).left, closeTo(1200 - 360, 0.01));
+  });
+}
