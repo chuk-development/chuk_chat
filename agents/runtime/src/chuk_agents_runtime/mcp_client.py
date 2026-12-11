@@ -118,6 +118,36 @@ RECONNECT_BASE_DELAY = 0.5
 RECONNECT_MAX_DELAY = 30.0
 RECONNECT_MAX_TRIES = 10
 
+#: CHAT-257: how long a task's start waits, in total, for the remote (not
+#: stdio) servers the tool cache has never seen (no tool list, no failure
+#: mark). On a new cloud
+#: computer every forwarded connector is such a server, and a first "hi" sat
+#: 2.6 s behind two connectors whose sign-in had expired (a server that hangs
+#: costs up to ``CONNECT_TIMEOUT`` + 5 s). A server that has not answered by
+#: then goes on dialing in the background, exactly like a server whose last
+#: handshake failed: its stand-in tool is offered and a call waits for it.
+FIRST_DIAL_WAIT = 1.5
+#: Override in seconds. ``0`` does not wait at all; ``off`` (or a negative
+#: number) waits for every new server for its full connect budget, as before.
+FIRST_DIAL_WAIT_ENV = "AGENTS_MCP_FIRST_DIAL_WAIT"
+
+
+def first_dial_wait() -> float | None:
+    """The total wait for never-seen servers (see :data:`FIRST_DIAL_WAIT`),
+    or ``None`` for no cap. A value that does not parse keeps the default."""
+    raw = os.environ.get(FIRST_DIAL_WAIT_ENV, "").strip().lower()
+    if not raw:
+        return FIRST_DIAL_WAIT
+    if raw in {"off", "none", "false", "no"}:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return FIRST_DIAL_WAIT
+    if value != value:  # NaN
+        return FIRST_DIAL_WAIT
+    return None if value < 0 else value
+
 
 def reconnect_delays(
     tries: int = RECONNECT_MAX_TRIES,
@@ -2552,13 +2582,19 @@ class MCPManager:
         handshake finishes in the background. A server the cache marks as
         failed (no tool list, last handshake failed) is not waited for either:
         it is dialed in the background and reported unusable for now. Only a
-        server the cache has never seen is waited for. ``lazy=False`` (the
+        server the cache has never seen is waited for; a remote one only up
+        to :func:`first_dial_wait` in total (CHAT-257), after which it goes on
+        dialing in the background like a known-failed one. ``lazy=False`` (the
         app's probe) waits for every server, also one an earlier lazy start
         left running.
         """
         status: dict[str, bool] = {}
         waiting: list[tuple[str, Any]] = []
         blocking: list[tuple[str, Any]] = []
+        # Never-seen servers of a lazy start with a cache: waited for, but
+        # only up to a shared budget (``None``: no cap, the old behaviour).
+        first_budget = first_dial_wait() if lazy and self.tool_cache is not None else None
+        first: list[tuple[str, Any]] = []
         for config in self.configs:
             if not config.enabled:
                 continue
@@ -2613,7 +2649,32 @@ class MCPManager:
                 self._background.add(config.name)
                 status[config.name] = False
                 continue
+            if first_budget is not None and config.transport != STDIO:
+                # Remote servers only: their dial waits on the network and on
+                # someone else's auth server. A stdio server is a local
+                # process and keeps its full wait.
+                first.append((config.name, connection))
+                continue
             waiting.append((config.name, connection))
+        if first:
+            # The handshakes already run in parallel; one shared deadline.
+            deadline = time.monotonic() + first_budget
+            for name, connection in first:
+                remaining = max(0.0, deadline - time.monotonic())
+                try:
+                    ok = bool(connection.await_start(remaining))
+                except Exception as exc:  # noqa: BLE001
+                    ok = False
+                    connection._error = _redact(f"{type(exc).__name__}: {exc}")  # noqa: SLF001
+                if not ok and getattr(connection, "pending", False):
+                    # Still dialing: do not hold the task for it. Not a
+                    # failure either; its tools join the next start.
+                    self._background.add(name)
+                    status[name] = False
+                    continue
+                status[name] = ok
+                if not ok:
+                    self._record_failure(name)
         for name, connection in blocking:
             try:
                 ok = bool(connection.start())

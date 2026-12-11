@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -438,6 +439,20 @@ def ladder_config_for(model: Any) -> LadderConfig:
     return LadderConfig.for_model(*model_limits(model))
 
 
+class _BuildClock:
+    """Milliseconds per step of :func:`build_runtime` (CHAT-257). Cheap: one
+    ``monotonic()`` per step, always on, no tracer needed."""
+
+    def __init__(self) -> None:
+        self.laps: dict[str, float] = {}
+        self._mark = time.monotonic()
+
+    def lap(self, step: str) -> None:
+        now = time.monotonic()
+        self.laps[step] = round((now - self._mark) * 1000, 1)
+        self._mark = now
+
+
 def build_runtime(
     model: ModelClient,
     *,
@@ -635,6 +650,10 @@ def build_runtime(
     providers drained after every tool round, next to the skill bodies — the
     seam the executor uses to hand a finished job's output to a running turn.
     """
+    # CHAT-257: where the build's time goes, in ms per step. The executor
+    # prints it in the run's timing line (``loop.build_laps``): a 3.6 s
+    # "build" on a cloud computer had nothing to say which step it was.
+    build_clock = _BuildClock()
     env = environment or LocalEnvironment()
     # CHAT-183: a run mode (run_modes.py) with ``approvals: strict`` makes
     # every per-action class that would run without a card ask first.
@@ -653,6 +672,7 @@ def build_runtime(
         if version_workspace
         else None
     )
+    build_clock.lap("git")
     registry = JournalingRegistry(git_workspace, observer=tool_observer)
     # CHAT-180: results with outside content reach the model as an untrusted
     # data block with a random id per runtime (untrusted.py).
@@ -913,6 +933,7 @@ def build_runtime(
         subagents.supervisor = supervisor
         register_subagent_tools(registry, supervisor)
 
+    build_clock.lap("tools")
     memory: MemoryStore | None = None
     if enable_memory:
         root = memory_root or (
@@ -944,6 +965,7 @@ def build_runtime(
             if ladder is not None and memory.automatic:
                 ladder.on_summary = getattr(memory, "observe_summary", None) or memory.remember_summary
 
+    build_clock.lap("memory")
     library = SkillLibrary()
     if enable_skills:
         root = skills_root or (
@@ -979,6 +1001,7 @@ def build_runtime(
     # withheld, and the workspace ``mcp.json`` is not read at all: its servers
     # run on the host (stdio) or on the internet (http). What the executor
     # passes as ``mcp=`` it has already cut down to the sandbox's own browser.
+    build_clock.lap("skills")
     online = network_allowed(policy)
     if not online:
         _withhold_tools(registry, HOST_NETWORK_TOOLS)
@@ -1044,6 +1067,7 @@ def build_runtime(
     # CHAT-183: the run mode refuses its denied tools at dispatch. The tool
     # list stays the same bytes (prefix cache), like plan mode.
     apply_mode_to_registry(registry, run_mode)
+    build_clock.lap("mcp")
 
     decision = ToolSearchDecision(
         active=False,
@@ -1058,6 +1082,8 @@ def build_runtime(
             reserved_output=ladder_config.reserved_output,
             threshold=tool_search_threshold,
         )
+
+    build_clock.lap("search")
 
     def _prompt_factory() -> str:
         """Resolved once, when a session is seeded (see ``AgentLoop.run``).
@@ -1266,6 +1292,8 @@ def build_runtime(
             )
         if goal.steps_left is None:
             goal.steps_left = lambda: loop.budget.remaining
+    build_clock.lap("loop")
+    loop.build_laps = build_clock.laps
     return loop
 
 

@@ -1317,6 +1317,30 @@ def error_payload(message: str) -> dict[str, Any]:
     return {"type": "error", "message": message}
 
 
+#: ``error.code`` of a frame whose ``type`` this host does not know. Not a run
+#: failure: the app drops it (debug log only) and never ends a thread's stream
+#: with it (CHAT-261).
+UNSUPPORTED_TYPE_CODE = "unsupported_type"
+
+#: Named in ``host_route.capabilities``: this host takes ``thread_reads_get``,
+#: ``thread_read`` and ``thread_unread`` (#117). The app sends them only to a
+#: host that names it (CHAT-261).
+THREAD_READS_CAPABILITY = "thread_reads"
+
+
+def unsupported_type_payload(kind: object) -> dict[str, Any]:
+    """The answer to a frame of an unknown ``type``. ``request_type`` names the
+    refused type, so the app can tell it from a run error without reading the
+    message text."""
+    request_type = kind if isinstance(kind, str) else repr(kind)
+    return {
+        "type": "error",
+        "code": UNSUPPORTED_TYPE_CODE,
+        "request_type": request_type,
+        "message": f"unknown payload type: {kind!r}",
+    }
+
+
 # -- secrets (docs/WIRE_CONTRACT.md, "Secrets") -------------------------------
 
 

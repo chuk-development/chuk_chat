@@ -281,6 +281,7 @@ from .protocol import (
     subagent_payload,
     takeover_request_payload,
     tool_payload,
+    unsupported_type_payload,
 )
 
 logger = logging.getLogger(__name__)
@@ -411,6 +412,10 @@ MCP_GRANTS_FILE = "mcp-grants.json"
 AGENT_MODEL_SET = "agent_model_set"
 #: App -> host: an agent's avatar PNG (docs/agents/NOTIFICATIONS.md).
 AGENT_AVATAR_SET = "agent_avatar_set"
+#: The app's update frame (CHAT-263): status / install / check / policy.
+HOST_UPDATE = "host_update"
+#: Sidekick import/export (CHAT-267): the host writes and reads the memory.
+MEMORY_TRANSFER_FRAMES = ("memory_import", "memory_export")
 AGENT_MODEL_REPLY = "agent_model"
 AGENT_MODEL_FEATURE = "agent_model"
 #: The sealed connector list of each session (CHAT-37), next to the grants.
@@ -738,6 +743,8 @@ class _PreRunClock:
         }
         self._run = run
         self._mark = time.monotonic()
+        #: ``build_runtime``'s own steps (``loop.build_laps``), set once built.
+        self.build_laps: dict[str, float] = {}
         tracer = get_tracer()
         if tracer.enabled:
             tracer.emit(
@@ -769,8 +776,15 @@ class _PreRunClock:
             f"run {self._run.run_id or self._run.request_id} timing: "
             f"pre-run {self.pre_run_ms:.0f} ms (queue {laps.get('queue', 0.0):.0f}, "
             f"lease {laps.get('lease', 0.0):.0f}, model {laps.get('model_ready', 0.0):.0f}, "
-            f"mcp {laps.get('mcp_ready', 0.0):.0f}, build {laps.get('runtime_built', 0.0):.0f})"
+            f"mcp {laps.get('mcp_ready', 0.0):.0f}, "
+            f"build {laps.get('bindings_ready', 0.0) + laps.get('runtime_built', 0.0):.0f})"
         )
+        # CHAT-257: what the build was made of (bindings, then each step of
+        # ``build_runtime``). Only names and numbers.
+        if "bindings_ready" in laps or self.build_laps:
+            parts = [f"bind {laps.get('bindings_ready', 0.0):.0f}"]
+            parts += [f"{step} {ms:.0f}" for step, ms in self.build_laps.items()]
+            line += f" [build: {', '.join(parts)}]"
         if timings is not None:
             first = getattr(timings, "first_token_ms", None)
             line += (
@@ -2623,6 +2637,17 @@ class Executor:
             # terminal ``agent_permissions`` frame.
             self._handle_permissions_frame(request_id, payload)
             return
+        if kind == HOST_UPDATE:
+            # Signed automatic updates (CHAT-263, docs/agents/HOST_UPDATES.md):
+            # the host's update service answers with one terminal
+            # ``host_update_status``. The frame carries an action word only.
+            self._handle_host_update(request_id, payload)
+            return
+        if kind in MEMORY_TRANSFER_FRAMES:
+            # Sidekick import/export (CHAT-267, chuk_agents_host.memory_transfer):
+            # answered with one terminal ``memory_transfer``.
+            self._handle_memory_transfer(request_id, payload)
+            return
         if kind == AGENT_AVATAR_SET:
             # The agent's face for the host's desktop toast
             # (docs/agents/NOTIFICATIONS.md). The host keeps the PNG and
@@ -2708,7 +2733,7 @@ class Executor:
         logger.warning(
             "frame rejected request=%s: unknown payload type %r", request_id, kind
         )
-        self._terminal(request_id, error_payload(f"unknown payload type: {kind!r}"))
+        self._terminal(request_id, unsupported_type_payload(kind))
 
     def _accept_task(self, request_id: str, payload: dict) -> None:
         try:
@@ -3674,6 +3699,35 @@ class Executor:
             answer = {**failure, "error": "agent permissions not enabled"}
         self._terminal(request_id, answer)
 
+    def _handle_memory_transfer(self, request_id: str, payload: dict) -> None:
+        """Hand ``memory_import`` / ``memory_export`` to the host's agent hook
+        and send its ``memory_transfer`` as the terminal. Never a bare
+        ``error``: the app reads that as the end of a run."""
+        agent_id = payload.get("agent_id")
+        transfer_id = payload.get("transfer_id")
+        failure = {
+            "type": "memory_transfer",
+            "action": "export" if payload.get("type") == "memory_export" else "import",
+            "agent_id": agent_id if isinstance(agent_id, str) else "",
+            "transfer_id": transfer_id if isinstance(transfer_id, str) else "",
+            "ok": False,
+            "error": "memory transfer not enabled",
+        }
+        hook = self._on_agent_frame
+        if hook is None:
+            self._terminal(request_id, failure)
+            return
+        try:
+            answer = hook(payload)
+        except Exception as exc:  # noqa: BLE001 — the serve loop must survive a bad hook
+            self._terminal(
+                request_id, {**failure, "error": f"memory transfer failed: {type(exc).__name__}"}
+            )
+            return
+        if not isinstance(answer, dict) or answer.get("type") != "memory_transfer":
+            answer = failure
+        self._terminal(request_id, answer)
+
     def _handle_agent_avatar_set(self, request_id: str, payload: dict) -> None:
         """Hand ``agent_avatar_set`` to the host's agent hook (the host keeps
         the file) and send its ``agent_avatar`` as the terminal. Never a bare
@@ -3697,6 +3751,23 @@ class Executor:
             )
             return
         if not isinstance(answer, dict) or answer.get("type") != "agent_avatar":
+            answer = failure
+        self._terminal(request_id, answer)
+
+    def _handle_host_update(self, request_id: str, payload: dict) -> None:
+        """Hand ``host_update`` to the host's agent hook and send its
+        ``host_update_status`` as the terminal. Never a bare ``error``."""
+        failure = {"type": "host_update_status", "state": "disabled", "error": "updates not enabled"}
+        hook = self._on_agent_frame
+        if hook is None:
+            self._terminal(request_id, failure)
+            return
+        try:
+            answer = hook(payload)
+        except Exception as exc:  # noqa: BLE001 — the serve loop must survive a bad hook
+            self._terminal(request_id, {**failure, "error": f"update failed: {type(exc).__name__}"})
+            return
+        if not isinstance(answer, dict) or answer.get("type") != "host_update_status":
             answer = failure
         self._terminal(request_id, answer)
 
@@ -6792,6 +6863,12 @@ class Executor:
         with self._runs_lock:
             return any(r.session_key == session_key for r in self._runs.values())
 
+    def has_any_live_run(self) -> bool:
+        """True while any run is queued or in flight. The host's update
+        service waits for False before it restarts (CHAT-263)."""
+        with self._runs_lock:
+            return bool(self._runs)
+
     # -- in-process gateways (CHAT-184, docs/agents/GATEWAYS.md) ----------
     def add_event_listener(self, fn: Callable[[dict], None]) -> None:
         """Observe every event and terminal this executor sends (plaintext,
@@ -7117,6 +7194,10 @@ class Executor:
         subagents = self._subagent_config(
             request_id, session_key, secrets_access, action_approvals=action_approvals
         )
+        # CHAT-257: the run's own bindings (secrets, approvals, modes,
+        # subagents) apart from ``build_runtime``, so a slow "build" says
+        # which half it was.
+        clock.lap("bindings_ready")
         loop = build_runtime(
             model,
             session=(self._account_session_provider()
@@ -7262,6 +7343,8 @@ class Executor:
         )
 
         clock.lap("runtime_built")
+        build_laps = getattr(loop, "build_laps", None)
+        clock.build_laps = dict(build_laps) if isinstance(build_laps, dict) else {}
         # The wall-clock guard (Bead cowork-qxa): armed for the loop's lifetime
         # only; cancelled in the ``finally`` below whatever way the run ends.
         guard = self._arm_run_guard(run)

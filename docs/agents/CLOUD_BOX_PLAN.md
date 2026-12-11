@@ -46,7 +46,9 @@ may come later. Plane epic: CHAT-161.
   of that IP at once.
 - **Updates.** `unattended-upgrades` daily, reboot 04:00 local. Emergency:
   `ops/cloud_box/fleet_patch.py` in waves (5 % canary, then batches; stop on
-  failure).
+  failure). The Agents host itself updates by itself to releases the owner
+  signed, staged by `fleet_patch --command host-release` (CHAT-263,
+  `HOST_UPDATES.md`).
 - **Backups.** dps pulls every box with restic into one shared, deduplicated,
   compressed repo on the Hetzner Storage Box. Boxes hold no backup
   credentials, so no customer can read another one's data. Final backup of a
@@ -73,6 +75,30 @@ may come later. Plane epic: CHAT-161.
   in `api_server/.env`, check with `api_server/scripts/contabo_check.py`.
   Trap: Cloudflare in front of the API answers plain Python HTTP with 403;
   use `curl_cffi` with `impersonate="chrome"`.
+
+## Speed of a first message (CHAT-257, 2026-12-11)
+
+A "hi" on the owner's cloud computer took 9 s. The box's own log line
+(`journalctl -u chuk-agents-host | grep timing:`, read through the ops
+container on dps, see api_server `ops/cloud_box/README.md`) said:
+`pre-run 6340 ms (mcp 2589, build 3650) | loop: model 1825 (first token 1785)`.
+
+- The box ran the host of `09c10da` (2026-11-22). Setup pins the host to
+  `CLOUD_BOX_HOST_REF` and nothing updated it. Update path:
+  `fleet_patch --command host --host-ref <sha>` (api_server).
+- `mcp`: the first task of a new host waited for every forwarded connector
+  the tool cache had never seen (two with an expired sign-in). Remote
+  servers now share one wait of `AGENTS_MCP_FIRST_DIAL_WAIT` seconds
+  (default 1.5, `off` = old full wait); a server still dialing goes on in
+  the background. A later task does not wait (cached tools or failure mark).
+- `build`: not reproducible outside the real host (a probe on the same box
+  built in 0.3 s). The timing line now names each step:
+  `[build: bind, git, tools, memory, skills, mcp, search, loop]`.
+- The model part (1.8 s to the first token, relace/fp4, reasoning low) is
+  the provider, not the box.
+- The box's relay socket drops 2-5 times per hour (`keepalive ping
+  timeout`), and a reconnect takes 5-10 s. A message sent in that window
+  waits for it. The owner's PC sees this about once a day.
 
 ## Research (2026-11-03)
 

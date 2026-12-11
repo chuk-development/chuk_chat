@@ -73,6 +73,20 @@ class Escalation:
     error: str | None = None
 
 
+#: The pairing error for names without a reason; :func:`resolve_escalation`
+#: forgives it when none of the names is withheld.
+MISSING_JUSTIFICATION = "invalid escalation: sandbox_permissions requires a justification"
+
+
+def _known_names(sandbox_permissions: Any) -> tuple[str, ...]:
+    """The known names asked for, narrowest first; ``()`` when the value is
+    not a list of known names (then nothing can be forgiven)."""
+    raw = [sandbox_permissions] if isinstance(sandbox_permissions, str) else sandbox_permissions
+    if not isinstance(raw, (list, tuple)) or any(item not in ESCALATION_TARGETS for item in raw):
+        return ()
+    return tuple(n for n in ESCALATION_TARGETS if n in raw)
+
+
 def parse_escalation(sandbox_permissions: Any, justification: Any) -> Escalation:
     """Validate the pairing the schema cannot express: both or neither, a
     non-empty sentence, only known names (research item 28)."""
@@ -81,7 +95,12 @@ def parse_escalation(sandbox_permissions: Any, justification: Any) -> Escalation
     if not given_perms and not given_reason:
         return Escalation()
     if given_perms and not given_reason:
-        return Escalation(error="invalid escalation: sandbox_permissions requires a justification")
+        # Keep the names: :func:`resolve_escalation` runs the call as usual
+        # when the sandbox withholds none of them, and refuses only when a
+        # real widening would need the user's yes (CHAT-269: a cloud box
+        # withholds nothing, the model sent ``["network"]`` with no reason,
+        # got this error and spent a model round resending the command).
+        return Escalation(requested=_known_names(sandbox_permissions), error=MISSING_JUSTIFICATION)
     if given_reason and not given_perms:
         # A reason with nothing asked for asks for nothing: run the call as
         # it is. Rejecting it cost two model rounds per run (2026-12-05: the
@@ -144,6 +163,9 @@ def describe(tool: str, names: tuple[str, ...], justification: str, command: str
     )
 
 
+_IGNORED_NOTE = "sandbox_permissions ignored: this sandbox does not withhold them, so the call ran as usual"
+
+
 @dataclass(frozen=True)
 class Resolution:
     """``grant`` = the names to widen for this one call (may be empty: run as
@@ -166,16 +188,17 @@ def resolve_escalation(
     """The fail-closed order before anything runs: a bad pairing refuses; a
     name the box does not withhold needs nothing; a wider name needs an
     approval channel and the user's explicit yes."""
+    current = withheld(env) if escalation.requested else ()
+    if escalation.error == MISSING_JUSTIFICATION and escalation.requested:
+        if not any(n in current for n in escalation.requested):
+            return Resolution(note=_IGNORED_NOTE)
     if escalation.error:
         return Resolution(refusal={"ok": False, "error": escalation.error})
     if not escalation.requested:
         return Resolution()
-    current = withheld(env)
     wider = tuple(n for n in escalation.requested if n in current)
     if not wider:
-        return Resolution(
-            note="sandbox_permissions ignored: this sandbox does not withhold them, so the call ran as usual"
-        )
+        return Resolution(note=_IGNORED_NOTE)
     if not callable(getattr(env, "run_escalated", None)):
         return Resolution(
             refusal={"ok": False, "error": "sandbox escalation is not supported by this sandbox"}
@@ -227,6 +250,7 @@ def denial_fields(env: Any, ask: Callable[[ActionRequest], Any] | None, exit_cod
 __all__ = [
     "ESCALATION_OPTIONS",
     "ESCALATION_TARGETS",
+    "MISSING_JUSTIFICATION",
     "SANDBOX_ESCALATION",
     "SCHEMA_PROPERTIES",
     "Escalation",
