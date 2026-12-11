@@ -70,8 +70,7 @@ Map<String, dynamic> _tableDocument() => <String, dynamic>{
         'Zweitstimmen': party[1],
         'Anteil (%)': party[2],
         'Stand': '07.09.2026 02:56 Uhr',
-        'Quelle':
-            'https://wahlergebnisse.sachsen-anhalt.de/wahlen/lt26/erg_land.html',
+        'Quelle': 'https://wahlergebnisse.sachsen-anhalt.de/wahlen/lt26/erg_land.html',
       },
   ],
 };
@@ -250,23 +249,24 @@ void main() {
     });
   }
 
-  testWidgets('a table inside a markdown document stacks on a phone', (
+  testWidgets('a table inside a markdown document stays a table on a phone', (
     tester,
   ) async {
     _phone(tester);
     await _open(tester, _markdownDocument());
 
     // The document renderer hands its tables to the chat's markdown table,
-    // chuk_chat's own. On a phone a table too wide for the screen becomes one
-    // card per row, each value under its column name.
+    // chuk_chat's own. A table of short values stays a real table on a
+    // phone (CHAT-292): the header once on top, one row per line, no card
+    // per row.
     expect(find.byType(ChukTableClassic), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('chuk-table-stacked')),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('Anteil (%)'), findsNWidgets(2));
-    expect(find.text('Stand'), findsNWidgets(2));
-    // Both data rows are on screen.
+    expect(find.text('Anteil (%)'), findsOneWidget);
+    expect(find.text('Stand'), findsOneWidget);
+    // Both data rows are there.
     expect(find.textContaining('07.09.2026'), findsNWidgets(2));
   });
 
@@ -281,7 +281,8 @@ void main() {
     final Finder scroller = find.ancestor(
       of: code.first,
       matching: find.byWidgetPredicate(
-        (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+        (w) =>
+            w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
       ),
     );
     expect(scroller, findsWidgets);
@@ -326,7 +327,10 @@ void main() {
     // On a phone the whole Quelle column is the same hostname three times
     // over — no information, a quarter of the width — so it is drawn as the
     // action it is: one arrow per row, under a header that names the column.
-    expect(find.textContaining('wahlergebnisse.sachsen-anhalt.de'), findsNothing);
+    expect(
+      find.textContaining('wahlergebnisse.sachsen-anhalt.de'),
+      findsNothing,
+    );
     expect(find.text('Quelle'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
@@ -366,7 +370,9 @@ void main() {
     addTearDown(tester.view.reset);
     await _open(tester, _chartDocument());
 
-    final ChartSpec spec = tester.widget<ChukChart>(find.byType(ChukChart)).spec;
+    final ChartSpec spec = tester
+        .widget<ChukChart>(find.byType(ChukChart))
+        .spec;
     // The percentages are the document's own; nothing was rescaled to 100.
     expect(spec.series.single.points.map((p) => p.value).toList(), [
       43.8,
