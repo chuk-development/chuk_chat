@@ -1683,6 +1683,8 @@ class _MessengerShellState extends State<MessengerShell>
     void close() => _phoneSidebarOpen.value = false;
     return AgentRosterView(
       key: const ValueKey<String>('phone-sidebar-list'),
+      // chuk's phone head, under the status bar (CHAT-271).
+      phone: true,
       source: _roster,
       readMarks: _readMarks,
       profiles: _agentProfiles,

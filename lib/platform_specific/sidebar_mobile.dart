@@ -312,25 +312,18 @@ class _SidebarMobileState extends State<SidebarMobile>
     final Color accentColor = theme.colorScheme.primary;
     final Color sidebarBg = sbPanelBackground(context);
 
-    // Use the real device safe-area inset instead of a magic 40.0 — a fixed
-    // value puts the first block under the dynamic island / camera notch on
-    // devices with larger top insets.
-    // viewPaddingOf: see root_wrapper_mobile.dart. The sidebar sits behind
-    // the chat while the keyboard moves and has no reason to rebuild.
-    final EdgeInsets viewPadding = MediaQuery.viewPaddingOf(context);
-
     // Both bars are cards that float over the list, not bands that box it
     // in: the chats run past them on every side, and the panel keeps its
-    // full height for content.
-    const double topChromeHeight = 58.0;
-    const double bottomChromeHeight = 54.0;
-    final double topInset = viewPadding.top + 8.0;
-    final double bottomInset = 10.0 + viewPadding.bottom;
+    // full height for content. The head is the one every phone sidebar
+    // uses (SbPhoneHead), so it sits under the real status bar and matches
+    // the Sidekicks sidebar to the pixel.
+    const double bottomChromeHeight = kSbPhoneFootHeight;
+    final double bottomInset = sbPhoneFootInset(context);
 
     // The navigation block is pinned under the head bar, as on the desktop:
     // three destinations that stay put while the chats pass behind them.
     final List<Widget> navCards = _buildMobileNavigationCards();
-    final double navBlockTop = topInset + topChromeHeight;
+    final double navBlockTop = sbPhoneNavBlockTop(context);
     final double navBlockBottom =
         navBlockTop + navCards.length * kSbNavRowStep - kSbCardGap;
 
@@ -353,67 +346,30 @@ class _SidebarMobileState extends State<SidebarMobile>
 
           Positioned(
             top: navBlockTop,
-            left: 4,
-            right: 4,
+            left: kSbPhoneEdge,
+            right: kSbPhoneEdge,
             child: SbBlock(joinTop: true, children: navCards),
           ),
 
           // The top of the sidebar names the app, not the person using it.
-          // New chat is the first card of the block below, where the desktop
-          // rail keeps it, so both sidebars read the same.
-          Positioned(
-            top: topInset,
-            left: kSbBlockInset + 4,
-            right: kSbBlockInset + 4,
-            child: SbFloatingBar(
-              // The block below joins it, so the corners tighten at the seam.
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(kSbCardRadius),
-                topRight: Radius.circular(kSbCardRadius),
-                bottomLeft: Radius.circular(kSbCardJointRadius),
-                bottomRight: Radius.circular(kSbCardJointRadius),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-                child: SizedBox(
-                  height: topChromeHeight - 12,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child:
-                              widget.header ??
-                              BrandWordmark(color: theme.resolvedIconColor),
-                        ),
-                      ),
-                      if (widget.onCollapseTapped != null) ...[
-                        SbRoundAction(
-                          icon: Icons.keyboard_double_arrow_left_rounded,
-                          tooltip:
-                              AppLocalizations.of(context)?.hideSidebar ??
-                              'Hide sidebar',
-                          diameter: 42,
-                          iconSize: 22,
-                          onTap: widget.onCollapseTapped!,
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      // The one accent action of the panel sits at the very
-                      // right, the outermost thing in the bar.
-                      SbRoundAction(
-                        icon: Icons.edit_square,
-                        tooltip:
-                            AppLocalizations.of(context)?.newChat ?? 'New chat',
-                        diameter: 42,
-                        iconSize: 22,
-                        fill: theme.colorScheme.primary,
-                        onTap: widget.onNewChatTapped,
-                      ),
-                    ],
-                  ),
+          // New chat is its one accent action, at the very right.
+          SbPhoneHead.positioned(
+            context,
+            SbPhoneHead(
+              title:
+                  widget.header ??
+                  BrandWordmark(color: theme.resolvedIconColor),
+              onCollapse: widget.onCollapseTapped,
+              collapseTooltip:
+                  AppLocalizations.of(context)?.hideSidebar ?? 'Hide sidebar',
+              actions: <Widget>[
+                SbPhoneHead.action(
+                  icon: Icons.edit_square,
+                  tooltip: AppLocalizations.of(context)?.newChat ?? 'New chat',
+                  fill: theme.colorScheme.primary,
+                  onTap: widget.onNewChatTapped,
                 ),
-              ),
+              ],
             ),
           ),
 
@@ -433,9 +389,9 @@ class _SidebarMobileState extends State<SidebarMobile>
                     // The home indicator sits below the box, so it keeps its
                     // own 6 px and adds what the device reserves.
                     padding: EdgeInsets.fromLTRB(
-                      kSbBlockInset + 4,
+                      kSbBlockInset + kSbPhoneEdge,
                       6,
-                      kSbBlockInset + 4,
+                      kSbBlockInset + kSbPhoneEdge,
                       bottomInset,
                     ),
                     child: SbAccountLine(

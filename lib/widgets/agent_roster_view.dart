@@ -119,9 +119,17 @@ class AgentRosterView extends StatefulWidget {
     this.homeSelected = false,
     this.footer,
     this.onOpenChats,
+    this.phone = false,
   });
 
   final AgentRosterSource source;
+
+  /// Drawn as the phone's full-page sidebar: the phone head ([SbPhoneHead])
+  /// under the status bar, with "hide" ([onToggleCollapsed]) where the
+  /// desktop has its menu button, and the account line above the home
+  /// indicator. The Chats sidebar on the phone (`SidebarMobile`) draws the
+  /// same head, so both halves line up (CHAT-271). Off is the desktop pane.
+  final bool phone;
 
   /// Drawn at the foot of the open pane, above the account line: the
   /// Chats | Sidekicks switch. The rail does not draw it.
@@ -741,8 +749,18 @@ class _AgentRosterViewState extends State<AgentRosterView> {
         else
           SbNavCard(icon: row.icon, label: row.label, onTap: row.onTap!),
     ];
+    final bool phone = widget.phone;
+    final double navBlockTop = phone
+        ? sbPhoneNavBlockTop(context)
+        : kSbNavBlockTop;
     final double navBlockBottom =
-        kSbNavBlockTop + navCards.length * kSbNavRowStep - kSbCardGap;
+        navBlockTop + navCards.length * kSbNavRowStep - kSbCardGap;
+    // The phone keeps its foot above the home indicator, and its head, block
+    // and foot a little further in, as chuk's phone sidebar does.
+    final double bottomInset = phone
+        ? sbPhoneFootInset(context)
+        : _kBottomInset;
+    final double edge = phone ? kSbPhoneEdge : 0;
     // chuk leaves the hamburger its box at the start of the head bar; without
     // one the wordmark starts where the phone sidebar starts it.
     final double brandLeft = hasMenuButton
@@ -772,8 +790,8 @@ class _AgentRosterViewState extends State<AgentRosterView> {
                     child: SizedBox(
                       height:
                           (widget.onOpenSettings == null
-                              ? _kBottomInset
-                              : _kBottomChromeHeight + _kBottomInset) +
+                              ? bottomInset
+                              : _kBottomChromeHeight + bottomInset) +
                           (widget.footer == null
                               ? 0
                               : AppModeSwitch.height + 6),
@@ -787,44 +805,55 @@ class _AgentRosterViewState extends State<AgentRosterView> {
           // The navigation block is chrome, not a list item: the rows stay
           // where they are and the list disappears under them.
           Positioned(
-            top: kSbNavBlockTop,
-            left: 0,
-            right: 0,
+            top: navBlockTop,
+            left: edge,
+            right: edge,
             child: SbBlock(joinTop: true, children: navCards),
           ),
 
           // The head names the app, and nothing else.
-          Positioned(
-            top: kTopInitialSpacing,
-            left: kSbBlockInset,
-            right: kSbBlockInset,
-            child: SbFloatingBar(
-              // The block below starts flush against this bar, so the two
-              // read as one run: round on top, tight at the joint.
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(kSbCardRadius),
-                topRight: Radius.circular(kSbCardRadius),
-                bottomLeft: Radius.circular(kSbCardJointRadius),
-                bottomRight: Radius.circular(kSbCardJointRadius),
+          if (phone)
+            SbPhoneHead.positioned(
+              context,
+              SbPhoneHead(
+                title: BrandWordmark(color: iconFg),
+                onCollapse: widget.onToggleCollapsed,
+                collapseTooltip:
+                    AppLocalizations.of(context)?.hideSidebar ?? 'Hide sidebar',
               ),
-              child: SizedBox(
-                height: kMenuButtonHeight,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(brandLeft, 0, 6, 0),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    // Scaled down rather than cut at the narrowest width.
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
+            )
+          else
+            Positioned(
+              top: kTopInitialSpacing,
+              left: kSbBlockInset,
+              right: kSbBlockInset,
+              child: SbFloatingBar(
+                // The block below starts flush against this bar, so the two
+                // read as one run: round on top, tight at the joint.
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(kSbCardRadius),
+                  topRight: Radius.circular(kSbCardRadius),
+                  bottomLeft: Radius.circular(kSbCardJointRadius),
+                  bottomRight: Radius.circular(kSbCardJointRadius),
+                ),
+                child: SizedBox(
+                  height: kMenuButtonHeight,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(brandLeft, 0, 6, 0),
+                    child: Align(
                       alignment: Alignment.centerLeft,
-                      child: BrandWordmark(color: iconFg),
+                      // Scaled down rather than cut at the narrowest width.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: BrandWordmark(color: iconFg),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          if (hasMenuButton) _menuButton(context, folded: false),
+          if (hasMenuButton && !phone) _menuButton(context, folded: false),
 
           if (widget.onOpenSettings != null || widget.footer != null)
             Positioned(
@@ -838,20 +867,20 @@ class _AgentRosterViewState extends State<AgentRosterView> {
                   if (widget.footer != null)
                     Padding(
                       padding: EdgeInsets.fromLTRB(
-                        kSbBlockInset,
+                        kSbBlockInset + edge,
                         6,
-                        kSbBlockInset,
-                        widget.onOpenSettings == null ? _kBottomInset : 0,
+                        kSbBlockInset + edge,
+                        widget.onOpenSettings == null ? bottomInset : 0,
                       ),
                       child: widget.footer,
                     ),
                   if (widget.onOpenSettings != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        kSbBlockInset,
+                      padding: EdgeInsets.fromLTRB(
+                        kSbBlockInset + edge,
                         6,
-                        kSbBlockInset,
-                        _kBottomInset,
+                        kSbBlockInset + edge,
+                        bottomInset,
                       ),
                       child: SbAccountLine(
                         name:

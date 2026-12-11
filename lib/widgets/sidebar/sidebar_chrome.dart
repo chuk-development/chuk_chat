@@ -1617,6 +1617,132 @@ class SbFloatingBar extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
+// The phone sidebar's head.
+//
+// On a phone both halves of the app (Chats and Sidekicks) open the same kind
+// of full-page sidebar, so they share one head: the same bar, at the same
+// place under the status bar, with the navigation block joined under it on
+// the same lines. Only the buttons on the right differ.
+// ---------------------------------------------------------------------------
+
+/// Height of the phone head bar.
+const double kSbPhoneHeadHeight = 58.0;
+
+/// Air between the status bar and the head bar.
+const double kSbPhoneHeadGap = 8.0;
+
+/// How far the head, the navigation block and the account line sit in from
+/// the block inset the chat groups use.
+const double kSbPhoneEdge = 4.0;
+
+/// Air under the account line, before the home indicator.
+const double kSbPhoneFootGap = 10.0;
+
+/// Height of the phone account line.
+const double kSbPhoneFootHeight = 54.0;
+
+/// Top of the phone head bar: under the status bar, whatever its height.
+///
+/// `viewPaddingOf`, not `paddingOf`: the sidebar sits behind the chat while
+/// the keyboard moves and has no reason to rebuild for it.
+double sbPhoneHeadTop(BuildContext context) =>
+    MediaQuery.viewPaddingOf(context).top + kSbPhoneHeadGap;
+
+/// Top of the navigation block joined under the phone head bar.
+double sbPhoneNavBlockTop(BuildContext context) =>
+    sbPhoneHeadTop(context) + kSbPhoneHeadHeight;
+
+/// Air under the phone account line, home indicator included.
+double sbPhoneFootInset(BuildContext context) =>
+    kSbPhoneFootGap + MediaQuery.viewPaddingOf(context).bottom;
+
+/// The head of a phone sidebar: [title] on the left, then the button that
+/// slides the sidebar shut ([onCollapse]) and the half's own [actions].
+///
+/// Place it with [SbPhoneHead.positioned], or at [sbPhoneHeadTop] with
+/// [kSbBlockInset] + [kSbPhoneEdge] on both sides.
+class SbPhoneHead extends StatelessWidget {
+  const SbPhoneHead({
+    super.key,
+    required this.title,
+    this.onCollapse,
+    this.collapseTooltip = 'Hide sidebar',
+    this.actions = const <Widget>[],
+  });
+
+  final Widget title;
+  final VoidCallback? onCollapse;
+  final String collapseTooltip;
+
+  /// Round actions after the collapse button, the outermost last. Use
+  /// [SbPhoneHead.action] so they match it.
+  final List<Widget> actions;
+
+  /// A round action the size of the collapse button.
+  static Widget action({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    Color? fill,
+  }) => SbRoundAction(
+    icon: icon,
+    tooltip: tooltip,
+    diameter: 42,
+    iconSize: 22,
+    fill: fill,
+    onTap: onTap,
+  );
+
+  /// The head where every phone sidebar puts it, for a [Stack].
+  static Widget positioned(BuildContext context, SbPhoneHead head) =>
+      Positioned(
+        top: sbPhoneHeadTop(context),
+        left: kSbBlockInset + kSbPhoneEdge,
+        right: kSbBlockInset + kSbPhoneEdge,
+        child: head,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Widget> buttons = <Widget>[
+      if (onCollapse != null)
+        action(
+          icon: Icons.keyboard_double_arrow_left_rounded,
+          tooltip: collapseTooltip,
+          onTap: onCollapse!,
+        ),
+      ...actions,
+    ];
+    return SbFloatingBar(
+      // The block below joins it, so the corners tighten at the seam.
+      borderRadius: const BorderRadius.only(
+        topLeft: Radius.circular(kSbCardRadius),
+        topRight: Radius.circular(kSbCardRadius),
+        bottomLeft: Radius.circular(kSbCardJointRadius),
+        bottomRight: Radius.circular(kSbCardJointRadius),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+        child: SizedBox(
+          height: kSbPhoneHeadHeight - 12,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Align(alignment: Alignment.centerLeft, child: title),
+              ),
+              for (int i = 0; i < buttons.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: 6),
+                buttons[i],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
 // The older rail chrome.
 //
 // Upstream's own sidebar moved to the card grammar above (SbCard / SbBlock /
