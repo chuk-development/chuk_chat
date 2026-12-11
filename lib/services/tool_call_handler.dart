@@ -886,6 +886,10 @@ class ToolCallHandler {
     final sentText = session.latestUserMessage.trim();
     if (sentText.isNotEmpty) session.turnContext.sent = sentText;
     if (session.toolCallingEnabled) {
+      // A connector signed in a moment ago may still be listing its tools:
+      // wait briefly, so this turn has them in an old chat and a new one
+      // (CHAT-272). The connections listener re-registers them on arrival.
+      await McpService.ensureTools();
       var current = await _currentPromptState(session);
       final snapshot = session.promptSnapshot;
       if (snapshot == null) {

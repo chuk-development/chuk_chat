@@ -27,6 +27,15 @@ on a laptop. Local (stdio) MCP servers are deliberately not supported.
 7. `tools/list` is called, and every tool is registered with the ordinary
    `ToolExecutor` as `ToolType.mcp`.
 
+The device lists the tools itself (`McpService.refreshTools`), right after
+the connect, also when no Agents host is attached. Every turn first calls
+`McpService.ensureTools`: it waits up to 8 s for any connector that has no
+tools yet, so a connector signed in a moment ago is in the next turn of an
+open, an old or a new chat (CHAT-272). A failed listing is retried after
+one minute, not on every turn. The listing stores only the tools;
+`checkedAt` and the error stay the host's verdict. A disconnect removes the
+tools at once (the `connections` listener in `mcp_tool_bridge.dart`).
+
 Tokens, refresh tokens and the registered client id live in
 `FlutterSecureStorage`, keyed `mcp_secrets_<id>`. The connection itself
 (name, URL, cached tool list) is plain SharedPreferences — it holds no

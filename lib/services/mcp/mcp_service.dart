@@ -195,6 +195,10 @@ class McpService {
     adoptInterval = kDefaultAdoptInterval;
     adoptRetryInterval = kDefaultAdoptRetryInterval;
     clock = DateTime.now;
+    toolsHttpClientFactory = null;
+    toolsRetryInterval = const Duration(minutes: 1);
+    _listing.clear();
+    _listFailedAt.clear();
   }
 
   // ─── Storage ───────────────────────────────────────────────────────────
@@ -212,6 +216,9 @@ class McpService {
       if (kDebugMode) debugPrint('⚠️ [MCP] Could not read connections: $e');
     }
     unawaited(adoptMirrors());
+    // A connector stored without its tools (signed in on a build that left
+    // discovery to the host, or adopted from a mirror) gets them now.
+    unawaited(ensureTools());
   }
 
   // MERGE NOTE: upstream moved this list out of SharedPreferences into the
@@ -597,12 +604,19 @@ class McpService {
         iconUrl: iconUrl,
         addedByHand: addedByHand,
         auth: auth,
+        // A Reconnect keeps the tools it had until the new list is in.
+        tools: connectionFor(id)?.tools ?? const <McpTool>[],
       );
       // The sign-in above already wrote the record; a null token here leaves
       // it, and any token held from an earlier connect, alone.
       await store.upsert(connection);
       connections.value = await store.load();
       unawaited(_pushRemote());
+      // The tools are listed here, from this device, at once: a plain chat
+      // calls them from here, and the next turn of every chat must have them
+      // (CHAT-272). A turn that starts before the list is in waits for it
+      // ([ensureTools]).
+      unawaited(refreshTools(id));
       // The host has the credentials now; ask it to dial before the user goes
       // looking for the tools this connector was signed in for. Until it
       // answers the row says "Signed in, checking…": the new connection was
@@ -693,6 +707,7 @@ class McpService {
       await store.setApiCredentials(id, credentials);
       connections.value = await store.load();
       unawaited(_pushRemote());
+      unawaited(refreshTools(id));
       // The host has the credentials now; ask it to dial before the user goes
       // looking for the tools this connector was signed in for.
       unawaited(probe());
@@ -1466,6 +1481,116 @@ class McpService {
     return null;
   }
 
+  // ─── Listing the tools from this device (CHAT-272) ───────────────────
+  //
+  // The merge with the Agents stack left tool discovery to the paired host
+  // (`probe` -> `mcp_tools` frame). A plain chat on a phone without an
+  // attached host never got a list: the connector showed as connected and
+  // the model had no tool of it. So the device lists the tools itself, right
+  // after a connect, and a turn waits briefly for any connector that still
+  // has none.
+
+  /// Injected in tests so the tool listing talks to a fake server.
+  @visibleForTesting
+  static http.Client Function()? toolsHttpClientFactory;
+
+  /// The listing running now, per connector id. A second caller joins it.
+  static final Map<String, Future<bool>> _listing = <String, Future<bool>>{};
+
+  /// When the last listing of a connector failed. [ensureTools] does not try
+  /// it again before [toolsRetryInterval], so a dead server does not slow
+  /// every turn down.
+  static final Map<String, DateTime> _listFailedAt = <String, DateTime>{};
+
+  /// How long a failed listing is not retried by [ensureTools].
+  @visibleForTesting
+  static Duration toolsRetryInterval = const Duration(minutes: 1);
+
+  /// List [id]'s tools from this device and store them. True when a list
+  /// came back (an empty list counts). Never throws.
+  static Future<bool> refreshTools(String id) {
+    final running = _listing[id];
+    if (running != null) return running;
+    final future = _refreshToolsOnce(id);
+    _listing[id] = future;
+    return future.whenComplete(() {
+      if (identical(_listing[id], future)) _listing.remove(id);
+    });
+  }
+
+  static Future<bool> _refreshToolsOnce(String id) async {
+    try {
+      final connection = connectionFor(id);
+      if (connection == null) return false;
+      final client = await _clientFor(
+        connection,
+        httpClient: toolsHttpClientFactory?.call(),
+      );
+      if (client == null) {
+        _listFailedAt[id] = clock();
+        return false;
+      }
+      final info = await client.initialize();
+      _rememberInstructions(id, info);
+      final listed = await client.listTools();
+      final tools = <McpTool>[
+        for (final tool in listed)
+          if (tool.name.isNotEmpty)
+            McpTool(
+              name: tool.name,
+              description: tool.description,
+              inputSchema: tool.inputSchema,
+            ),
+      ];
+      // Read again: a disconnect while the list was on its way wins.
+      final stored = (await store.load()).where((c) => c.id == id);
+      if (stored.isEmpty) return false;
+      // Only the tools: `checkedAt` and the error are the host's verdict
+      // ("Signed in, checking…" until it answers), not this device's.
+      await store.upsert(stored.first.copyWith(tools: tools));
+      _listFailedAt.remove(id);
+      connections.value = await store.load();
+      return true;
+    } catch (e) {
+      _listFailedAt[id] = clock();
+      if (kDebugMode) {
+        debugPrint('⚠️ [MCP] tools of $id not listed: ${e.runtimeType}');
+      }
+      return false;
+    }
+  }
+
+  /// List the tools of every connector that has none yet, and wait at most
+  /// [timeout] for them. A turn calls this before it builds its tools, so a
+  /// connector signed in a moment ago is in this turn, in an old chat and a
+  /// new one. A connector whose listing failed less than
+  /// [toolsRetryInterval] ago is not asked again. Never throws.
+  static Future<void> ensureTools({
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final now = clock();
+    final pending = <Future<bool>>[];
+    for (final connection in connections.value) {
+      if (connection.tools.isNotEmpty) continue;
+      final running = _listing[connection.id];
+      if (running != null) {
+        pending.add(running);
+        continue;
+      }
+      final failed = _listFailedAt[connection.id];
+      if (failed != null && now.difference(failed) < toolsRetryInterval) {
+        continue;
+      }
+      pending.add(refreshTools(connection.id));
+    }
+    if (pending.isEmpty) return;
+    try {
+      await Future.wait(pending).timeout(timeout);
+    } catch (_) {
+      // Too slow: this turn goes without; the listing still lands later.
+    }
+  }
+
   // ─── Lookups ───────────────────────────────────────────────────────────
 
   static McpConnection? connectionFor(String id) {
@@ -1617,26 +1742,36 @@ class McpService {
   /// A client for [connection], with whatever credential it needs. Null when
   /// the record cannot produce one — the caller then says so to the reader
   /// instead of calling with no token.
-  static Future<McpClient?> _clientFor(McpConnection connection) async {
+  static Future<McpClient?> _clientFor(
+    McpConnection connection, {
+    http.Client? httpClient,
+  }) async {
     final endpoint = Uri.tryParse(connection.url);
     if (endpoint == null) return null;
 
     if (connection.auth == McpAuth.appSession) {
       final token = await _appSessionToken();
       if (token == null) return null;
-      return McpClient(endpoint: endpoint, accessToken: token);
+      return McpClient(
+        endpoint: endpoint,
+        accessToken: token,
+        httpClient: httpClient,
+      );
     }
 
     if (connection.auth == McpAuth.apiKey) {
       final creds = await store.apiCredentialsFor(connection.id);
       if (creds.isEmpty) return null;
-      return McpClient(endpoint: _endpointWithCredentials(endpoint, creds));
+      return McpClient(
+        endpoint: _endpointWithCredentials(endpoint, creds),
+        httpClient: httpClient,
+      );
     }
 
     final secrets = await store.secretsFor(connection.id);
     if (secrets == null) {
       // A server that never asked for a token needs none now either.
-      return McpClient(endpoint: endpoint);
+      return McpClient(endpoint: endpoint, httpClient: httpClient);
     }
 
     var tokens = secrets.tokens;
@@ -1666,8 +1801,14 @@ class McpService {
       unawaited(_pushRemote());
     }
 
-    if (tokens.accessToken.isEmpty) return McpClient(endpoint: endpoint);
-    return McpClient(endpoint: endpoint, accessToken: tokens.accessToken);
+    if (tokens.accessToken.isEmpty) {
+      return McpClient(endpoint: endpoint, httpClient: httpClient);
+    }
+    return McpClient(
+      endpoint: endpoint,
+      accessToken: tokens.accessToken,
+      httpClient: httpClient,
+    );
   }
 
   /// Whether the paired host renews this device's connector sign-ins. True in
