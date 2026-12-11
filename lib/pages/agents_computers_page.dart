@@ -22,6 +22,7 @@ import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
 import 'package:chuk_chat/services/agents/agents_relay_link.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:chuk_chat/widgets/agent_name_dialog.dart';
+import 'package:chuk_chat/widgets/agents_host_update_banner.dart';
 import 'package:chuk_chat/widgets/expressive_settings.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/floating_page_scaffold.dart';
@@ -177,6 +178,13 @@ class _AgentsComputersPageState extends State<AgentsComputersPage> {
             ),
           for (final AgentsStoredPairing host in _hosts) ...<Widget>[
             ExpressiveSectionHeader(host.label),
+            // Signed host updates (CHAT-263): what the connected computer
+            // said about its release. Hidden when there is nothing to say.
+            if (host.hostId == _links.primaryHostId)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: AgentsHostUpdateBanner(),
+              ),
             ExpressiveGroup(
               children: <Widget>[
                 // The header names the computer; the row says what it is

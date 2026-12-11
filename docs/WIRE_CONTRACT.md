@@ -6129,3 +6129,85 @@ answers `ok: false`, `"chat tools are not enabled on this computer"`.
   computer is offline, on the server. A compile error from the computer goes
   to the model.
 - Delete chat sends `forget` (best effort, only when the link is up).
+
+## Host updates (CHAT-263)
+
+Runbook and security model: `docs/agents/HOST_UPDATES.md`.
+
+A host that names the capability `host_update` in `host_route` also puts
+`host_release` there:
+
+```json
+{"version": "1.2.0", "git_sha": "<40 hex>", "latest": "1.3.0",
+ "update_available": true, "policy": "auto", "managed": false,
+ "state": "waiting_idle"}
+```
+
+`managed` is true on a cloud computer (always automatic). The app sends
+one frame, sealed like every control frame:
+
+```json
+{"type": "host_update", "action": "status" | "install" | "check" | "policy",
+ "policy": "auto" | "ask"}
+```
+
+`install` means "install the newest release you find and verify"; the host
+reads only `action` (and `policy` for `policy`), never a version, URL, code
+or key. The answer is one terminal `host_update_status`: the `host_release`
+fields plus `detail` and `last_result` (`ok`, `from`, `to`, `at`,
+`detail`). The host also sends `host_update_status` on its own when its
+state changes. An old host answers `host_update` as an unknown type; the
+app sends it only to a host that names the capability.
+
+## Sidekick import and export (CHAT-267)
+
+Additive. The app imports what another assistant knows about the user into
+one Sidekick, and exports a Sidekick's memory. The host owns memory, so two
+frames carry it. The host names the capability `memory_transfer` in
+`host_route.capabilities`. The app sends the frames only to such a host.
+Both frames are sealed like every frame of the paired app.
+
+App to host:
+
+```json
+{"type": "memory_import", "agent_id": "<id>", "transfer_id": "<hex>",
+ "source": "chatgpt|claude|grok|gemini|deepseek|sidekick|other",
+ "profile": "<text>", "instructions": "<text>", "notes": ["<text>"],
+ "archive": [{"id": "...", "title": "...", "created": "<iso>", "markdown": "..."}],
+ "archive_part": 1, "archive_parts": 3}
+
+{"type": "memory_export", "agent_id": "<id>", "transfer_id": "<hex>"}
+```
+
+Host to app: one terminal `memory_transfer` with `action` (`import` or
+`export`), `agent_id`, the same `transfer_id`, and `ok`. On `ok: false`,
+`error` is a reason for the user. An import answer has `notes_added`,
+`notes_skipped`, `notes_over_cap`, `sections` and `archive_files`. An
+export answer has `persona` (`soul.md`), `profile`, `instructions`,
+`writing_style` and `notes` (`[{text, date?, source?}]`).
+
+Rules:
+
+- Only an agent of this host gets a workspace. An unknown `agent_id` is
+  refused. It is never mapped to the host's own agent.
+- `profile` and `instructions` are added to USER.md's profile and standing
+  orders (`PersonalMemory.import_reviewed`). Lines the section has are
+  skipped. Over the budget (1,500 and 800 characters) or on an
+  injection-scan hit, nothing of the frame is saved.
+- No quote is asked for: the user read and edited every line in the app.
+  The note quote is "Imported from <assistant>; reviewed by the user".
+- `notes` become notes with source `import`, at most 150 per frame, each at
+  most 300 characters. At the ledger cap, automatic notes go first.
+- `archive` is opt-in. Each chat becomes one Markdown file under
+  `<workspace>/imported/<source>/<date>-<slug>-<id>.md`. The name is built
+  from slugs only. The app sends the archive in frames of at most about
+  400 KB of Markdown, so each frame stays under the relay's 1 MiB limit.
+- Nothing logs content. The host logs counts only.
+
+Code: `chuk_agents_host/memory_transfer.py`, the dispatch in
+`LocalHost._on_agent_frame` and `Executor._handle_memory_transfer`. App:
+`lib/services/assistant_transfer/sidekick_memory_transfer.dart`. Tests:
+`agents/host/tests/test_memory_transfer.py`,
+`agents/runtime/tests/test_personal_memory_import.py`,
+`test/services/assistant_transfer/export_reader_test.dart`. Research and
+formats: `docs/agents/IMPORT_FROM_OTHER_ASSISTANTS.md`.

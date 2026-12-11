@@ -1,0 +1,63 @@
+# Agents host release, UNSIGNED (CHAT-263, docs/agents/HOST_UPDATES.md).
+#
+# A pushed tag host-v<MAJOR.MINOR.PATCH> builds the deterministic host
+# tarball and manifest.json and publishes them as a PRERELEASE that is never
+# "latest" (the app's own releases keep that). No host installs it yet:
+# hosts take only a release whose manifest.json.sig verifies against the
+# keys pinned in agents/host/src/chuk_agents_host/updates/keys.py, and only
+# the owner signs, on his PC, with scripts/chuk-release. This workflow has
+# no signing key and never will.
+name: Host release (unsigned)
+
+on:
+  push:
+    tags:
+      - "host-v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: host-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Version from the tag
+        id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#host-v}"
+          if ! [[ "${version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "tag ${TAG} is not host-v<MAJOR.MINOR.PATCH>" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Update tests
+        working-directory: agents/host
+        run: uv run --frozen pytest -q tests/test_host_updates.py
+
+      - name: Build tarball and manifest
+        run: python3 scripts/host_release.py build --version "${{ steps.v.outputs.version }}" --out dist/host --ref "${GITHUB_SHA}"
+
+      - name: Publish as an unsigned prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          gh release create "${TAG}" dist/host/* \
+            --prerelease --latest=false \
+            --title "Agents host ${VERSION}" \
+            --notes "Agents host ${VERSION} at ${GITHUB_SHA}. Unsigned until the owner runs scripts/chuk-release ${VERSION}; hosts ignore it until then."

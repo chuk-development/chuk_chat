@@ -204,12 +204,20 @@ keep_venv() {
 
 # Put the staged tree in place of the old one.
 swap_in() {
-    local src="$1" new="$2"
+    local src="$1" new="$2" state
     case "${src}" in
         */src) ;;
         *) die "refusing to replace ${src}: it is not a src directory" ;;
     esac
-    if [ -e "${src}" ]; then
+    state="$(dirname -- "${src}")"
+    # A trial of a signed release (CHAT-263) is over once a source tree
+    # replaces it: the launcher's start guard must not act on the new tree.
+    rm -f -- "${state}/update/trial" "${state}/update/trial_starts"
+    if [ -L "${src}" ]; then
+        # Signed updates made src a link to current -> releases/<version>.
+        # Only the link goes; that release and its environment stay intact.
+        rm -f -- "${src}"
+    elif [ -e "${src}" ]; then
         keep_venv "${src}" "${new}"
         rm -rf -- "${src}"
     fi

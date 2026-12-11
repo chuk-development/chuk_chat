@@ -1,0 +1,84 @@
+#!/usr/bin/env -S uv run --quiet --locked --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["cryptography==46.0.3"]
+# [tool.uv]
+# exclude-newer = "2026-12-01T00:00:00Z"
+# ///
+"""Make one Ed25519 key pair for signing Agents host releases (CHAT-263).
+
+    scripts/chuk-release-keygen                      # owner key
+    scripts/chuk-release-keygen --name backup --out /media/<usb>/chuk-release-backup.key
+
+Runs only as the installed copy (``chuk-release install`` puts it into
+~/.local/opt/chuk-release/), never from a git checkout.
+
+Run it twice: once for the owner key (stays on this PC), once for the
+backup key (straight onto the USB stick, never onto this disk). The private
+key is written encrypted with a passphrase (PKCS#8, cryptography's BestAvailableEncryption);
+this script never prints it. It prints the PUBLIC key and the line to paste
+into agents/host/src/chuk_agents_host/updates/keys.py.
+docs/agents/HOST_UPDATES.md, "One-time setup".
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import getpass
+import hashlib
+import os
+import sys
+from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+DEFAULT_DIR = Path.home() / ".config" / "chuk-release"
+MIN_PASSPHRASE = 12
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="chuk-release-keygen")
+    ap.add_argument("--name", choices=("owner", "backup"), default="owner")
+    ap.add_argument("--out", type=Path, default=None, help="key file (default ~/.config/chuk-release/<name>-signing.key)")
+    args = ap.parse_args(argv)
+    here = Path(__file__).resolve().parent
+    opt = (Path.home() / ".local" / "opt" / "chuk-release").resolve()
+    if here.parent != opt or not (here / "SHA256SUMS").is_file():
+        print("run the installed chuk-release-keygen, not the copy in a git checkout "
+              "(scripts/chuk-release install)", file=sys.stderr)
+        return 1
+    out: Path = args.out or DEFAULT_DIR / f"{args.name}-signing.key"
+    if out.exists():
+        print(f"refusing to overwrite {out}", file=sys.stderr)
+        return 1
+    passphrase = getpass.getpass(f"passphrase for the {args.name} key (min {MIN_PASSPHRASE}): ")
+    if len(passphrase) < MIN_PASSPHRASE:
+        print("passphrase too short", file=sys.stderr)
+        return 1
+    if getpass.getpass("again: ") != passphrase:
+        print("the two passphrases differ", file=sys.stderr)
+        return 1
+    key = Ed25519PrivateKey.generate()
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.BestAvailableEncryption(passphrase.encode("utf-8")),
+    )
+    out.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(pem)
+    pub = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    b64 = base64.b64encode(pub).decode("ascii")
+    print(f"private key (encrypted): {out}")
+    print(f"public key:              {b64}")
+    print(f"key id:                  {hashlib.sha256(pub).hexdigest()[:16]}")
+    print("paste into agents/host/src/chuk_agents_host/updates/keys.py, PINNED_PUBLIC_KEYS:")
+    print(f'    ("{args.name}", "{b64}"),')
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

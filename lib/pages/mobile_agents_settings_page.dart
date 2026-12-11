@@ -12,6 +12,7 @@ import 'package:chuk_chat/pages/agents_computers_page.dart';
 import 'package:chuk_chat/pages/agents_login_vault_page.dart';
 import 'package:chuk_chat/pages/mobile_agent_permissions_page.dart'; // polish
 import 'package:chuk_chat/pages/pricing_page.dart' show openBillingPortal;
+import 'package:chuk_chat/pages/sidekick_transfer_page.dart';
 import 'package:chuk_chat/services/agents/agent_roster_source.dart';
 import 'package:chuk_chat/services/agents/agent_profile_store.dart';
 import 'package:chuk_chat/services/agents/agents_permissions_service.dart'; // polish
@@ -273,6 +274,24 @@ class _AgentSettingsViewState extends State<AgentSettingsView> {
                   Icons.person_outline,
                   widget.onEdit,
                   subtitle: l.agentsCwProfileSubtitle,
+                ),
+                // CHAT-267: memory from ChatGPT, Claude, Grok, Gemini in,
+                // this Sidekick's memory out.
+                _row(
+                  'Import & export',
+                  'Import & export',
+                  Icons.move_to_inbox_outlined,
+                  () => unawaited(
+                    SidekickTransferPage.open(
+                      context,
+                      agentId: agent.id,
+                      agentName: agent.name,
+                      threadKeys: <String>[
+                        for (final thread in agent.threads) thread.key,
+                      ],
+                    ),
+                  ),
+                  subtitle: 'Bring memory from ChatGPT, Claude, Grok or Gemini',
                 ),
                 _row(
                   'Permissions',

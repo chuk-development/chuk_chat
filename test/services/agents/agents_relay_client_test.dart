@@ -50,7 +50,8 @@ class FakeHereNowStore extends HereNowStore {
 class FakeRelaySocket implements RelaySocket {
   final StreamController<dynamic> _incoming =
       StreamController<dynamic>.broadcast();
-  final StreamController<String> _outbound = StreamController<String>.broadcast();
+  final StreamController<String> _outbound =
+      StreamController<String>.broadcast();
   bool closed = false;
 
   @override
@@ -128,7 +129,11 @@ class FakeExecutorHost {
 
   void _sendPairing(String step, Map<String, dynamic> data) {
     socket.deliver(
-      jsonEncode(<String, dynamic>{'type': 'pairing', 'step': step, 'data': data}),
+      jsonEncode(<String, dynamic>{
+        'type': 'pairing',
+        'step': step,
+        'data': data,
+      }),
     );
   }
 
@@ -187,7 +192,10 @@ class FakeExecutorHost {
   Future<void> emit(Map<String, dynamic> payload) async {
     final frame = await _sealer!.seal(utf8.encode(jsonEncode(payload)));
     socket.deliver(
-      jsonEncode(<String, dynamic>{'type': 'frame', 'frame': frameToWire(frame)}),
+      jsonEncode(<String, dynamic>{
+        'type': 'frame',
+        'frame': frameToWire(frame),
+      }),
     );
   }
 }
@@ -196,8 +204,8 @@ class FakeExecutorHost {
 /// `refresh()` mints, plus how often a refresh was asked for.
 class _SessionSource implements AccountSessionSource {
   _SessionSource({required AccountSession current, AccountSession? refreshed})
-      : _current = current,
-        _refreshed = refreshed;
+    : _current = current,
+      _refreshed = refreshed;
 
   AccountSession _current;
   final AccountSession? _refreshed;
@@ -232,8 +240,7 @@ void main() {
   void holdProvisionGate() {
     AgentsRelayClient.provisionGateTimeout = const Duration(minutes: 1);
     addTearDown(() {
-      AgentsRelayClient.provisionGateTimeout =
-          const Duration(milliseconds: 50);
+      AgentsRelayClient.provisionGateTimeout = const Duration(milliseconds: 50);
     });
   }
 
@@ -286,18 +293,18 @@ void main() {
   // --- token freshness (docs/WIRE_CONTRACT.md, cowork-c91) -------------------
 
   Session supabaseSession(String access, String refresh) => Session(
-        accessToken: access,
-        refreshToken: refresh,
-        tokenType: 'bearer',
-        expiresIn: 3600,
-        user: const User(
-          id: 'user-1',
-          appMetadata: <String, dynamic>{},
-          userMetadata: <String, dynamic>{},
-          aud: 'authenticated',
-          createdAt: '2026-01-01T00:00:00Z',
-        ),
-      );
+    accessToken: access,
+    refreshToken: refresh,
+    tokenType: 'bearer',
+    expiresIn: 3600,
+    user: const User(
+      id: 'user-1',
+      appMetadata: <String, dynamic>{},
+      userMetadata: <String, dynamic>{},
+      aud: 'authenticated',
+      createdAt: '2026-01-01T00:00:00Z',
+    ),
+  );
 
   List<Map<String, dynamic>> authFrames(FakeExecutorHost host) => host.received
       .where((p) => p['type'] == 'account_authentication')
@@ -325,10 +332,12 @@ void main() {
     expect(authFrames(host).map((p) => p['access_token']), ['access-1']);
 
     // Supabase rotated the tokens: the host gets the new pair straight away.
-    auth.add(AuthState(
-      AuthChangeEvent.tokenRefreshed,
-      supabaseSession('access-2', 'refresh-2'),
-    ));
+    auth.add(
+      AuthState(
+        AuthChangeEvent.tokenRefreshed,
+        supabaseSession('access-2', 'refresh-2'),
+      ),
+    );
     await settle();
     final frames = authFrames(host);
     expect(frames.map((p) => p['access_token']), ['access-1', 'access-2']);
@@ -339,10 +348,12 @@ void main() {
     // the field is simply absent here (the reprovision test covers it).
 
     // The same token again is noise, not a new provision.
-    auth.add(AuthState(
-      AuthChangeEvent.tokenRefreshed,
-      supabaseSession('access-2', 'refresh-2'),
-    ));
+    auth.add(
+      AuthState(
+        AuthChangeEvent.tokenRefreshed,
+        supabaseSession('access-2', 'refresh-2'),
+      ),
+    );
     await settle();
     expect(authFrames(host).length, 2);
 
@@ -400,8 +411,10 @@ void main() {
     await host.emit(<String, dynamic>{'type': 'reprovision_request'});
     await settle();
 
-    expect(authFrames(host).map((p) => p['access_token']),
-        ['access-1', 'access-1']);
+    expect(authFrames(host).map((p) => p['access_token']), [
+      'access-1',
+      'access-1',
+    ]);
     expect(source.refreshCalls, 0);
     await client.dispose();
   });
@@ -478,8 +491,10 @@ void main() {
     await settle();
 
     expect(adopterCalls, 0);
-    expect(authFrames(host).map((p) => p['access_token']),
-        ['access-new', 'access-new']);
+    expect(authFrames(host).map((p) => p['access_token']), [
+      'access-new',
+      'access-new',
+    ]);
     await client.dispose();
   });
 
@@ -677,30 +692,35 @@ void main() {
     await client.dispose();
   });
 
-  test('a failed provision reports one error and releases waiting replay', () async {
-    final (client, host, _) = await paired();
-    addTearDown(() async {
-      AgentsRelayClient.debugBeforeSeal = null;
-      await client.dispose();
-    });
-    AgentsRelayClient.debugBeforeSeal = (payload) async {
-      if (payload['type'] == 'account_authentication') {
-        throw StateError('Socket closed during provisioning');
-      }
-    };
-    final replay = client.requestReplay(sessionKey: 'thread-1');
-    await expectLater(
-      client.provisionAccount(const AccountSession(
-        accessToken: 'access-1',
-        refreshToken: 'refresh-1',
-        userId: 'user-1',
-      )),
-      throwsStateError,
-    );
-    await replay;
-    await settle();
-    expect(host.received.where((m) => m['type'] == 'replay'), hasLength(1));
-  });
+  test(
+    'a failed provision reports one error and releases waiting replay',
+    () async {
+      final (client, host, _) = await paired();
+      addTearDown(() async {
+        AgentsRelayClient.debugBeforeSeal = null;
+        await client.dispose();
+      });
+      AgentsRelayClient.debugBeforeSeal = (payload) async {
+        if (payload['type'] == 'account_authentication') {
+          throw StateError('Socket closed during provisioning');
+        }
+      };
+      final replay = client.requestReplay(sessionKey: 'thread-1');
+      await expectLater(
+        client.provisionAccount(
+          const AccountSession(
+            accessToken: 'access-1',
+            refreshToken: 'refresh-1',
+            userId: 'user-1',
+          ),
+        ),
+        throwsStateError,
+      );
+      await replay;
+      await settle();
+      expect(host.received.where((m) => m['type'] == 'replay'), hasLength(1));
+    },
+  );
 
   // The app has no plan mode (owner, 2026-11-20). A thread the host still
   // keeps in plan mode gets `plan: false` on its next task; every other
@@ -820,8 +840,7 @@ void main() {
     await client.dispose();
   });
 
-  test('a replay waits for the account provision, so auth goes out first',
-      () async {
+  test('a replay waits for the account provision, so auth goes out first', () async {
     holdProvisionGate();
     // The host logs "expected account_authentication, got 'replay'" when the
     // order is the other way round: the reattaching view asks for its
@@ -880,14 +899,20 @@ void main() {
 
     final order = host.received
         .map((m) => m['type'])
-        .where((t) =>
-            t == 'account_authentication' ||
-            t == 'agent_list' ||
-            t == 'agent_create' ||
-            t == 'agent_rename')
+        .where(
+          (t) =>
+              t == 'account_authentication' ||
+              t == 'agent_list' ||
+              t == 'agent_create' ||
+              t == 'agent_rename',
+        )
         .toList();
-    expect(order,
-        ['account_authentication', 'agent_list', 'agent_create', 'agent_rename']);
+    expect(order, [
+      'account_authentication',
+      'agent_list',
+      'agent_create',
+      'agent_rename',
+    ]);
     final create = host.received.firstWhere((m) => m['type'] == 'agent_create');
     expect(create, {
       'type': 'agent_create',
@@ -938,34 +963,38 @@ void main() {
     await client.dispose();
   });
 
-  test('sendTask forwards mcp_servers when the store has connections', () async {
-    final servers = <Map<String, dynamic>>[
-      <String, dynamic>{
-        'name': 'github',
-        'url': 'https://mcp.github.example/sse',
-        'auth': 'appSession',
-      },
-      <String, dynamic>{
-        'name': 'notion',
-        'url': 'https://mcp.notion.example/sse',
-        'auth': 'oauth',
-        'access_token': 'tok-123',
-      },
-    ];
-    final (client, host, _) = await paired(mcpStore: FakeMcpStore(servers));
+  test(
+    'sendTask forwards mcp_servers when the store has connections',
+    () async {
+      final servers = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'name': 'github',
+          'url': 'https://mcp.github.example/sse',
+          'auth': 'appSession',
+        },
+        <String, dynamic>{
+          'name': 'notion',
+          'url': 'https://mcp.notion.example/sse',
+          'auth': 'oauth',
+          'access_token': 'tok-123',
+        },
+      ];
+      final (client, host, _) = await paired(mcpStore: FakeMcpStore(servers));
 
-    await client.sendTask('list the files');
-    await Future<void>.delayed(Duration.zero);
+      await client.sendTask('list the files');
+      await Future<void>.delayed(Duration.zero);
 
-    final task = host.received.singleWhere((m) => m['type'] == 'task');
-    expect(task['mcp_servers'], servers);
+      final task = host.received.singleWhere((m) => m['type'] == 'task');
+      expect(task['mcp_servers'], servers);
 
-    await client.dispose();
-  });
+      await client.dispose();
+    },
+  );
 
   test('sendTask omits mcp_servers when the store is empty', () async {
-    final (client, host, _) =
-        await paired(mcpStore: FakeMcpStore(const <Map<String, dynamic>>[]));
+    final (client, host, _) = await paired(
+      mcpStore: FakeMcpStore(const <Map<String, dynamic>>[]),
+    );
 
     await client.sendTask('list the files');
     await Future<void>.delayed(Duration.zero);
@@ -990,22 +1019,28 @@ void main() {
 
   test('sendTask forwards herenow when the connector is enabled', () async {
     final (client, host, _) = await paired(
-      hereNowStore: FakeHereNowStore(
-        <String, dynamic>{'enabled': true, 'approval': 'ask'},
-      ),
+      hereNowStore: FakeHereNowStore(<String, dynamic>{
+        'enabled': true,
+        'approval': 'ask',
+      }),
     );
 
     await client.sendTask('publish the report');
     await Future<void>.delayed(Duration.zero);
 
     final task = host.received.singleWhere((m) => m['type'] == 'task');
-    expect(task['herenow'], <String, dynamic>{'enabled': true, 'approval': 'ask'});
+    expect(task['herenow'], <String, dynamic>{
+      'enabled': true,
+      'approval': 'ask',
+    });
 
     await client.dispose();
   });
 
   test('sendTask omits herenow when the connector is disabled', () async {
-    final (client, host, _) = await paired(hereNowStore: FakeHereNowStore(null));
+    final (client, host, _) = await paired(
+      hereNowStore: FakeHereNowStore(null),
+    );
 
     await client.sendTask('publish the report');
     await Future<void>.delayed(Duration.zero);
@@ -1016,35 +1051,37 @@ void main() {
     await client.dispose();
   });
 
-  test('an approval_request frame surfaces as a AgentsRelayApprovalRequest',
-      () async {
-    final (client, host, _) = await paired();
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
+  test(
+    'an approval_request frame surfaces as a AgentsRelayApprovalRequest',
+    () async {
+      final (client, host, _) = await paired();
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
 
-    await host.emit(<String, dynamic>{
-      'type': 'approval_request',
-      'approval_id': 'ap-1',
-      'action': 'herenow_publish',
-      'path': 'site',
-      'name': 'My Page',
-      'file_count': 2,
-      'total_bytes': 1024,
-      'base_url': 'https://here.now',
-      'public': true,
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+      await host.emit(<String, dynamic>{
+        'type': 'approval_request',
+        'approval_id': 'ap-1',
+        'action': 'herenow_publish',
+        'path': 'site',
+        'name': 'My Page',
+        'file_count': 2,
+        'total_bytes': 1024,
+        'base_url': 'https://here.now',
+        'public': true,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-    final ask = events.whereType<AgentsRelayApprovalRequest>().single;
-    expect(ask.approvalId, 'ap-1');
-    expect(ask.name, 'My Page');
-    expect(ask.fileCount, 2);
-    expect(ask.totalBytes, 1024);
-    expect(ask.public, isTrue);
+      final ask = events.whereType<AgentsRelayApprovalRequest>().single;
+      expect(ask.approvalId, 'ap-1');
+      expect(ask.name, 'My Page');
+      expect(ask.fileCount, 2);
+      expect(ask.totalBytes, 1024);
+      expect(ask.public, isTrue);
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
   test('replayed file, subagent and approval frames carry replay, mid and '
       'the approval outcome (cowork-266)', () async {
@@ -1063,7 +1100,11 @@ void main() {
     });
     await host.emit(<String, dynamic>{
       'type': 'subagent',
-      'event': {'type': 'subagent_state', 'subagent_id': 'sa_1', 'state': 'succeeded'},
+      'event': {
+        'type': 'subagent_state',
+        'subagent_id': 'sa_1',
+        'state': 'succeeded',
+      },
       'replay': true,
       'mid': 8,
     });
@@ -1086,7 +1127,11 @@ void main() {
     // A live frame of each kind stays unmarked.
     await host.emit(<String, dynamic>{
       'type': 'subagent',
-      'event': {'type': 'subagent_state', 'subagent_id': 'sa_2', 'state': 'running'},
+      'event': {
+        'type': 'subagent_state',
+        'subagent_id': 'sa_2',
+        'state': 'running',
+      },
     });
     await Future<void>.delayed(const Duration(milliseconds: 10));
 
@@ -1113,20 +1158,23 @@ void main() {
     await client.dispose();
   });
 
-  test('sendApprovalDecision seals {type:approval_decision}; the host opens it',
-      () async {
-    final (client, host, _) = await paired();
+  test(
+    'sendApprovalDecision seals {type:approval_decision}; the host opens it',
+    () async {
+      final (client, host, _) = await paired();
 
-    await client.sendApprovalDecision(approvalId: 'ap-1', approved: true);
-    await Future<void>.delayed(Duration.zero);
+      await client.sendApprovalDecision(approvalId: 'ap-1', approved: true);
+      await Future<void>.delayed(Duration.zero);
 
-    final decision =
-        host.received.singleWhere((m) => m['type'] == 'approval_decision');
-    expect(decision['approval_id'], 'ap-1');
-    expect(decision['approved'], true);
+      final decision = host.received.singleWhere(
+        (m) => m['type'] == 'approval_decision',
+      );
+      expect(decision['approval_id'], 'ap-1');
+      expect(decision['approved'], true);
 
-    await client.dispose();
-  });
+      await client.dispose();
+    },
+  );
 
   test('a heartbeat frame opens and surfaces as proof of life', () async {
     final (client, host, _) = await paired();
@@ -1158,36 +1206,40 @@ void main() {
     await client.dispose();
   });
 
-  test('delta / tool / done frames from the host open and surface as events',
-      () async {
-    final (client, host, _) = await paired();
+  test(
+    'delta / tool / done frames from the host open and surface as events',
+    () async {
+      final (client, host, _) = await paired();
 
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
 
-    await host.emit(<String, dynamic>{'type': 'delta', 'text': 'Hel'});
-    await host.emit(<String, dynamic>{'type': 'delta', 'text': 'lo'});
-    await host.emit(<String, dynamic>{
-      'type': 'tool',
-      'name': 'shell',
-      'status': 'running',
-    });
-    await host.emit(<String, dynamic>{'type': 'done'});
-    // Drain the delivery + decrypt microtasks.
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+      await host.emit(<String, dynamic>{'type': 'delta', 'text': 'Hel'});
+      await host.emit(<String, dynamic>{'type': 'delta', 'text': 'lo'});
+      await host.emit(<String, dynamic>{
+        'type': 'tool',
+        'name': 'shell',
+        'status': 'running',
+      });
+      await host.emit(<String, dynamic>{'type': 'done'});
+      // Drain the delivery + decrypt microtasks.
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-    expect(events.whereType<AgentsRelayDelta>().map((e) => e.text).join(), 'Hello');
-    final tool = events.whereType<AgentsRelayTool>().single;
-    expect(tool.name, 'shell');
-    expect(tool.status, 'running');
-    expect(events.whereType<AgentsRelayDone>(), hasLength(1));
+      expect(
+        events.whereType<AgentsRelayDelta>().map((e) => e.text).join(),
+        'Hello',
+      );
+      final tool = events.whereType<AgentsRelayTool>().single;
+      expect(tool.name, 'shell');
+      expect(tool.status, 'running');
+      expect(events.whereType<AgentsRelayDone>(), hasLength(1));
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
-  test('a subagent_state frame surfaces; a subagent_output frame does not',
-      () async {
+  test('a subagent_state frame surfaces; a subagent_output frame does not', () async {
     final (client, host, _) = await paired();
     final events = <AgentsRelayInbound>[];
     final sub = client.inbound.listen(events.add);
@@ -1335,155 +1387,171 @@ void main() {
     await client.dispose();
   });
 
-  test('a hostile frame from an unapproved device is dropped, not rendered',
-      () async {
-    final (client, host, socket) = await paired();
+  test(
+    'a hostile frame from an unapproved device is dropped, not rendered',
+    () async {
+      final (client, host, socket) = await paired();
 
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
 
-    // A frame signed by a device the client never approved.
-    final rogueKey = await AgentsDeviceKeys.generate();
-    final rogueSealer = AgentsFrameSealer.withChannelKey(
-      channelKey: List<int>.filled(kAgentsChannelKeyLength, 7),
-      keyVersion: 1,
-      deviceId: 'rogue',
-      signingKeyPair: rogueKey,
-    );
-    final frame = await rogueSealer.seal(utf8.encode(jsonEncode({'type': 'delta', 'text': 'x'})));
-    socket.deliver(
-      jsonEncode({'type': 'frame', 'frame': FakeExecutorHost.frameToWire(frame)}),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+      // A frame signed by a device the client never approved.
+      final rogueKey = await AgentsDeviceKeys.generate();
+      final rogueSealer = AgentsFrameSealer.withChannelKey(
+        channelKey: List<int>.filled(kAgentsChannelKeyLength, 7),
+        keyVersion: 1,
+        deviceId: 'rogue',
+        signingKeyPair: rogueKey,
+      );
+      final frame = await rogueSealer.seal(
+        utf8.encode(jsonEncode({'type': 'delta', 'text': 'x'})),
+      );
+      socket.deliver(
+        jsonEncode({
+          'type': 'frame',
+          'frame': FakeExecutorHost.frameToWire(frame),
+        }),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-    expect(events, isEmpty);
-    // The genuine host still works after the drop.
-    await host.emit(<String, dynamic>{'type': 'delta', 'text': 'ok'});
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(events.whereType<AgentsRelayDelta>().single.text, 'ok');
+      expect(events, isEmpty);
+      // The genuine host still works after the drop.
+      await host.emit(<String, dynamic>{'type': 'delta', 'text': 'ok'});
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(events.whereType<AgentsRelayDelta>().single.text, 'ok');
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
   // --- refresh scheduler hooks (bead cowork-2n1) ------------------------------
 
-  test('tells the refresh scheduler when the host is attached, away and gone',
-      () async {
-    final scheduler = SessionRefreshScheduler(
-      source: _SessionSource(
-        current: const AccountSession(
-          accessToken: 'a1',
-          refreshToken: 'r1',
-          userId: 'user-1',
+  test(
+    'tells the refresh scheduler when the host is attached, away and gone',
+    () async {
+      final scheduler = SessionRefreshScheduler(
+        source: _SessionSource(
+          current: const AccountSession(
+            accessToken: 'a1',
+            refreshToken: 'r1',
+            userId: 'user-1',
+          ),
         ),
-      ),
-    );
-    expect(scheduler.hostAttached, isNull);
+      );
+      expect(scheduler.hostAttached, isNull);
 
-    final (client, _, socket) = await paired(scheduler: scheduler);
-    expect(scheduler.hostAttached, isTrue);
-    expect(scheduler.reconnectHost, isNotNull);
+      final (client, _, socket) = await paired(scheduler: scheduler);
+      expect(scheduler.hostAttached, isTrue);
+      expect(scheduler.reconnectHost, isNotNull);
 
-    // Attached: a reattach request is a no-op, the pairing stays.
-    await scheduler.reconnectHost!();
-    expect(client.state.value.phase, AgentsRelayPhase.paired);
+      // Attached: a reattach request is a no-op, the pairing stays.
+      await scheduler.reconnectHost!();
+      expect(client.state.value.phase, AgentsRelayPhase.paired);
 
-    // The host drops: the scheduler must know before it spends a token.
-    await socket.close();
-    await pumpEventQueue();
-    expect(client.state.value.phase, AgentsRelayPhase.closed);
-    expect(scheduler.hostAttached, isFalse);
-    expect(scheduler.reconnectHost, isNotNull);
+      // The host drops: the scheduler must know before it spends a token.
+      await socket.close();
+      await pumpEventQueue();
+      expect(client.state.value.phase, AgentsRelayPhase.closed);
+      expect(scheduler.hostAttached, isFalse);
+      expect(scheduler.reconnectHost, isNotNull);
 
-    // Gone: the hooks are withdrawn, the scheduler refreshes on its own.
-    await client.dispose();
-    expect(scheduler.hostAttached, isNull);
-    expect(scheduler.reconnectHost, isNull);
-  });
+      // Gone: the hooks are withdrawn, the scheduler refreshes on its own.
+      await client.dispose();
+      expect(scheduler.hostAttached, isNull);
+      expect(scheduler.reconnectHost, isNull);
+    },
+  );
 
-  test('after a host drop the scheduler\'s reconnectHost dials again instead of '
-      'refusing with "Already connected" (F4)', () async {
-    final scheduler = SessionRefreshScheduler(
-      source: _SessionSource(
-        current: const AccountSession(
-          accessToken: 'a1',
-          refreshToken: 'r1',
-          userId: 'user-1',
+  test(
+    'after a host drop the scheduler\'s reconnectHost dials again instead of '
+    'refusing with "Already connected" (F4)',
+    () async {
+      final scheduler = SessionRefreshScheduler(
+        source: _SessionSource(
+          current: const AccountSession(
+            accessToken: 'a1',
+            refreshToken: 'r1',
+            userId: 'user-1',
+          ),
         ),
-      ),
-    );
-    final first = FakeRelaySocket();
-    final host = FakeExecutorHost(
-      socket: first,
-      deviceId: 'host-laptop-1',
-      channelId: 'chan1234',
-      digits: '428913',
-      signingKeyPair: await AgentsDeviceKeys.generate(),
-      nowMs: clock,
-    );
-    await host.start();
-    var dials = 0;
-    final client = AgentsRelayClient(
-      deviceId: 'app-desktop-1',
-      signingKeyPair: await AgentsDeviceKeys.generate(),
-      // The first dial reaches the host; every later one gets a fresh, silent
-      // socket — enough to prove the client let go of the dead one.
-      connector: (_) async => ++dials == 1 ? first : FakeRelaySocket(),
-      nowMs: clock,
-      scheduler: scheduler,
-    );
-    await client.connect(
-      hostUrl: Uri.parse('ws://127.0.0.1:8787'),
-      pairingCode: 'chan1234-428913',
-    );
-    await host.paired.future;
-    expect(dials, 1);
+      );
+      final first = FakeRelaySocket();
+      final host = FakeExecutorHost(
+        socket: first,
+        deviceId: 'host-laptop-1',
+        channelId: 'chan1234',
+        digits: '428913',
+        signingKeyPair: await AgentsDeviceKeys.generate(),
+        nowMs: clock,
+      );
+      await host.start();
+      var dials = 0;
+      final client = AgentsRelayClient(
+        deviceId: 'app-desktop-1',
+        signingKeyPair: await AgentsDeviceKeys.generate(),
+        // The first dial reaches the host; every later one gets a fresh, silent
+        // socket — enough to prove the client let go of the dead one.
+        connector: (_) async => ++dials == 1 ? first : FakeRelaySocket(),
+        nowMs: clock,
+        scheduler: scheduler,
+      );
+      await client.connect(
+        hostUrl: Uri.parse('ws://127.0.0.1:8787'),
+        pairingCode: 'chan1234-428913',
+      );
+      await host.paired.future;
+      expect(dials, 1);
 
-    // The host drops.
-    await first.close();
-    await pumpEventQueue();
-    expect(client.state.value.phase, AgentsRelayPhase.closed);
-    expect(scheduler.hostAttached, isFalse);
+      // The host drops.
+      await first.close();
+      await pumpEventQueue();
+      expect(client.state.value.phase, AgentsRelayPhase.closed);
+      expect(scheduler.hostAttached, isFalse);
 
-    // The scheduler asks for a re-attach: it must dial, not throw.
-    Object? failure;
-    unawaited(scheduler.reconnectHost!().catchError((Object e) {
-      failure = e;
-    }));
-    await pumpEventQueue();
-    expect(failure, isNull);
-    expect(dials, 2);
+      // The scheduler asks for a re-attach: it must dial, not throw.
+      Object? failure;
+      unawaited(
+        scheduler.reconnectHost!().catchError((Object e) {
+          failure = e;
+        }),
+      );
+      await pumpEventQueue();
+      expect(failure, isNull);
+      expect(dials, 2);
 
-    await client.dispose();
-  });
+      await client.dispose();
+    },
+  );
 
-  test('a disposed client does not withdraw a successor client\'s hooks',
-      () async {
-    final scheduler = SessionRefreshScheduler(
-      source: _SessionSource(
-        current: const AccountSession(
-          accessToken: 'a1',
-          refreshToken: 'r1',
-          userId: 'user-1',
+  test(
+    'a disposed client does not withdraw a successor client\'s hooks',
+    () async {
+      final scheduler = SessionRefreshScheduler(
+        source: _SessionSource(
+          current: const AccountSession(
+            accessToken: 'a1',
+            refreshToken: 'r1',
+            userId: 'user-1',
+          ),
         ),
-      ),
-    );
-    final (first, _, _) = await paired(scheduler: scheduler);
-    final (second, _, _) = await paired(
-      scheduler: scheduler,
-      channelId: 'chan5678',
-      digits: '112233',
-    );
-    expect(scheduler.hostAttached, isTrue);
+      );
+      final (first, _, _) = await paired(scheduler: scheduler);
+      final (second, _, _) = await paired(
+        scheduler: scheduler,
+        channelId: 'chan5678',
+        digits: '112233',
+      );
+      expect(scheduler.hostAttached, isTrue);
 
-    await first.dispose();
-    expect(scheduler.hostAttached, isTrue);
-    expect(scheduler.reconnectHost, isNotNull);
+      await first.dispose();
+      expect(scheduler.hostAttached, isTrue);
+      expect(scheduler.reconnectHost, isNotNull);
 
-    await second.dispose();
-    expect(scheduler.hostAttached, isNull);
-  });
+      await second.dispose();
+      expect(scheduler.hostAttached, isNull);
+    },
+  );
 
   test('the host closing the socket mid-pairing surfaces an error', () async {
     final socket = FakeRelaySocket();
@@ -1524,19 +1592,21 @@ void main() {
     await client.dispose();
   });
 
-  test('sendTask carries the session_key so an agent can hold many threads',
-      () async {
-    final (client, host, _) = await paired();
+  test(
+    'sendTask carries the session_key so an agent can hold many threads',
+    () async {
+      final (client, host, _) = await paired();
 
-    await client.sendTask('read the log', sessionKey: 'amber-otter-2');
-    await Future<void>.delayed(Duration.zero);
+      await client.sendTask('read the log', sessionKey: 'amber-otter-2');
+      await Future<void>.delayed(Duration.zero);
 
-    final task = host.received.singleWhere((m) => m['type'] == 'task');
-    expect(task['prompt'], 'read the log');
-    expect(task['session_key'], 'amber-otter-2');
+      final task = host.received.singleWhere((m) => m['type'] == 'task');
+      expect(task['prompt'], 'read the log');
+      expect(task['session_key'], 'amber-otter-2');
 
-    await client.dispose();
-  });
+      await client.dispose();
+    },
+  );
 
   test('requestStop seals {type:stop} naming the thread it aborts', () async {
     final (client, host, _) = await paired();
@@ -1566,42 +1636,57 @@ void main() {
     await client.dispose();
   });
 
-  test('browser_data and browser_view frames surface as browser events (§9.1)',
-      () async {
-    final (client, host, _) = await paired();
+  test(
+    'browser_data and browser_view frames surface as browser events (§9.1)',
+    () async {
+      final (client, host, _) = await paired();
 
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
 
-    final rfb = base64.encode(<int>[0, 1, 82, 70, 66, 255]); // arbitrary bytes
-    await host.emit(<String, dynamic>{
-      'type': 'browser_view', 'status': 'started', 'vnc_available': true,
-    });
-    await host.emit(<String, dynamic>{'type': 'browser_data', 'size': 6, 'data': rfb});
-    await host.emit(<String, dynamic>{
-      'type': 'browser_view',
-      'status': 'error',
-      'message': 'no browser open yet',
-      'reason': 'no_display',
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+      final rfb = base64.encode(<int>[
+        0,
+        1,
+        82,
+        70,
+        66,
+        255,
+      ]); // arbitrary bytes
+      await host.emit(<String, dynamic>{
+        'type': 'browser_view',
+        'status': 'started',
+        'vnc_available': true,
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'browser_data',
+        'size': 6,
+        'data': rfb,
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'browser_view',
+        'status': 'error',
+        'message': 'no browser open yet',
+        'reason': 'no_display',
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-    final views = events.whereType<AgentsRelayBrowserView>().toList();
-    expect(views.map((e) => e.status), <String>['started', 'error']);
-    expect(views.last.message, 'no browser open yet');
-    expect(views.first.vncAvailable, isTrue);
-    expect(views.last.vncAvailable, isFalse);
-    // The machine-readable half of the message (bead cowork-qp5i); a host too
-    // old to send it leaves it empty rather than absent.
-    expect(views.last.reason, 'no_display');
-    expect(views.first.reason, isEmpty);
+      final views = events.whereType<AgentsRelayBrowserView>().toList();
+      expect(views.map((e) => e.status), <String>['started', 'error']);
+      expect(views.last.message, 'no browser open yet');
+      expect(views.first.vncAvailable, isTrue);
+      expect(views.last.vncAvailable, isFalse);
+      // The machine-readable half of the message (bead cowork-qp5i); a host too
+      // old to send it leaves it empty rather than absent.
+      expect(views.last.reason, 'no_display');
+      expect(views.first.reason, isEmpty);
 
-    final data = events.whereType<AgentsRelayBrowserData>().single;
-    expect(data.bytes, <int>[0, 1, 82, 70, 66, 255]);
+      final data = events.whereType<AgentsRelayBrowserData>().single;
+      expect(data.bytes, <int>[0, 1, 82, 70, 66, 255]);
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
   // Bead cowork-5eo6: without the key the executor resolves the PRIMARY
   // environment, which with one container per agent is almost never the box
@@ -1612,60 +1697,72 @@ void main() {
     await client.startBrowserView(sessionKey: 'agent-7');
     await Future<void>.delayed(Duration.zero);
 
-    final start =
-        host.received.singleWhere((m) => m['type'] == 'browser_start');
+    final start = host.received.singleWhere(
+      (m) => m['type'] == 'browser_start',
+    );
     expect(start['session_key'], 'agent-7');
   });
 
-  test('start/stop/sendBrowserData seal the browser control frames (§9.1)',
-      () async {
-    final (client, host, _) = await paired();
+  test(
+    'start/stop/sendBrowserData seal the browser control frames (§9.1)',
+    () async {
+      final (client, host, _) = await paired();
 
-    await client.startBrowserView();
-    await client.sendBrowserData(Uint8List.fromList(<int>[9, 8, 7]));
-    await client.stopBrowserView();
-    await Future<void>.delayed(Duration.zero);
-
-    expect(host.received.any((m) => m['type'] == 'browser_start'), isTrue);
-    expect(host.received.any((m) => m['type'] == 'browser_stop'), isTrue);
-    // No key given, no key sent: the executor keeps its old behaviour.
-    final bareStart =
-        host.received.singleWhere((m) => m['type'] == 'browser_start');
-    expect(bareStart.containsKey('session_key'), isFalse);
-    final data = host.received.singleWhere((m) => m['type'] == 'browser_data');
-    expect(base64.decode(data['data'] as String), <int>[9, 8, 7]);
-
-    await client.dispose();
-  });
-
-  test('outbound frames stay in call order even when an earlier seal is slow',
-      () async {
-    // `seal` takes its seq synchronously; the send happens after an await. If
-    // the first send is slower than the second, an unchained client would put
-    // seq n+1 on the wire before seq n and the host would reject n (strictly
-    // increasing seq). The FIFO chain must keep wire order == call order.
-    final (client, host, _) = await paired();
-    AgentsRelayClient.debugBeforeSeal = (payload) async {
-      if (payload['type'] == 'browser_data' &&
-          (payload['data'] as String).startsWith(base64.encode(<int>[1]))) {
-        await Future<void>.delayed(const Duration(milliseconds: 60));
-      }
-    };
-    try {
-      final first = client.sendBrowserData(Uint8List.fromList(<int>[1, 1, 1]));
-      final second = client.sendBrowserData(Uint8List.fromList(<int>[2, 2, 2]));
-      await Future.wait(<Future<void>>[first, second]);
+      await client.startBrowserView();
+      await client.sendBrowserData(Uint8List.fromList(<int>[9, 8, 7]));
+      await client.stopBrowserView();
       await Future<void>.delayed(Duration.zero);
-    } finally {
-      AgentsRelayClient.debugBeforeSeal = null;
-    }
-    final datas = host.received
-        .where((m) => m['type'] == 'browser_data')
-        .map((m) => base64.decode(m['data'] as String).first)
-        .toList();
-    expect(datas, <int>[1, 2]); // both arrived (none rejected), in call order
-    await client.dispose();
-  });
+
+      expect(host.received.any((m) => m['type'] == 'browser_start'), isTrue);
+      expect(host.received.any((m) => m['type'] == 'browser_stop'), isTrue);
+      // No key given, no key sent: the executor keeps its old behaviour.
+      final bareStart = host.received.singleWhere(
+        (m) => m['type'] == 'browser_start',
+      );
+      expect(bareStart.containsKey('session_key'), isFalse);
+      final data = host.received.singleWhere(
+        (m) => m['type'] == 'browser_data',
+      );
+      expect(base64.decode(data['data'] as String), <int>[9, 8, 7]);
+
+      await client.dispose();
+    },
+  );
+
+  test(
+    'outbound frames stay in call order even when an earlier seal is slow',
+    () async {
+      // `seal` takes its seq synchronously; the send happens after an await. If
+      // the first send is slower than the second, an unchained client would put
+      // seq n+1 on the wire before seq n and the host would reject n (strictly
+      // increasing seq). The FIFO chain must keep wire order == call order.
+      final (client, host, _) = await paired();
+      AgentsRelayClient.debugBeforeSeal = (payload) async {
+        if (payload['type'] == 'browser_data' &&
+            (payload['data'] as String).startsWith(base64.encode(<int>[1]))) {
+          await Future<void>.delayed(const Duration(milliseconds: 60));
+        }
+      };
+      try {
+        final first = client.sendBrowserData(
+          Uint8List.fromList(<int>[1, 1, 1]),
+        );
+        final second = client.sendBrowserData(
+          Uint8List.fromList(<int>[2, 2, 2]),
+        );
+        await Future.wait(<Future<void>>[first, second]);
+        await Future<void>.delayed(Duration.zero);
+      } finally {
+        AgentsRelayClient.debugBeforeSeal = null;
+      }
+      final datas = host.received
+          .where((m) => m['type'] == 'browser_data')
+          .map((m) => base64.decode(m['data'] as String).first)
+          .toList();
+      expect(datas, <int>[1, 2]); // both arrived (none rejected), in call order
+      await client.dispose();
+    },
+  );
 
   test('a failed send does not poison the send chain', () async {
     final (client, host, _) = await paired();
@@ -1693,48 +1790,50 @@ void main() {
     await client.dispose();
   });
 
-  test('a run_command tool payload becomes arguments, result and a failure flag',
-      () async {
-    final (client, host, _) = await paired();
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
+  test(
+    'a run_command tool payload becomes arguments, result and a failure flag',
+    () async {
+      final (client, host, _) = await paired();
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
 
-    await host.emit(<String, dynamic>{
-      'type': 'tool',
-      'name': 'run_command',
-      'command': 'ls /nope',
-      'exit_code': 2,
-      'stdout': '',
-      'stderr': 'ls: /nope: No such file or directory',
-      'timed_out': false,
-      'duration_ms': 1500,
-    });
-    await host.emit(<String, dynamic>{
-      'type': 'tool',
-      'name': 'run_command',
-      'command': 'echo hi',
-      'exit_code': 0,
-      'stdout': 'hi\n',
-      'stderr': '',
-      'timed_out': false,
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+      await host.emit(<String, dynamic>{
+        'type': 'tool',
+        'name': 'run_command',
+        'command': 'ls /nope',
+        'exit_code': 2,
+        'stdout': '',
+        'stderr': 'ls: /nope: No such file or directory',
+        'timed_out': false,
+        'duration_ms': 1500,
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'tool',
+        'name': 'run_command',
+        'command': 'echo hi',
+        'exit_code': 0,
+        'stdout': 'hi\n',
+        'stderr': '',
+        'timed_out': false,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-    final tools = events.whereType<AgentsRelayTool>().toList();
-    expect(tools, hasLength(2));
-    expect(tools[0].failed, isTrue);
-    expect(tools[0].exitCode, 2);
-    expect(tools[0].arguments, 'ls /nope');
-    expect(tools[0].result, contains('No such file'));
-    expect(tools[0].duration, const Duration(milliseconds: 1500));
-    expect(tools[1].failed, isFalse);
-    expect(tools[1].result, 'hi\n');
-    // A host that reports no duration must not get an invented one.
-    expect(tools[1].duration, isNull);
+      final tools = events.whereType<AgentsRelayTool>().toList();
+      expect(tools, hasLength(2));
+      expect(tools[0].failed, isTrue);
+      expect(tools[0].exitCode, 2);
+      expect(tools[0].arguments, 'ls /nope');
+      expect(tools[0].result, contains('No such file'));
+      expect(tools[0].duration, const Duration(milliseconds: 1500));
+      expect(tools[1].failed, isFalse);
+      expect(tools[1].result, 'hi\n');
+      // A host that reports no duration must not get an invented one.
+      expect(tools[1].duration, isNull);
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
   test('a file event is decoded once into bytes', () async {
     final (client, host, _) = await paired();
@@ -1788,7 +1887,9 @@ void main() {
     final count = (whole.length + chunk - 1) ~/ chunk;
     expect(count, greaterThan(1));
     for (var i = 0; i < count; i++) {
-      final end = (i + 1) * chunk < whole.length ? (i + 1) * chunk : whole.length;
+      final end = (i + 1) * chunk < whole.length
+          ? (i + 1) * chunk
+          : whole.length;
       await host.emit(<String, dynamic>{
         'type': 'fragment',
         'fragment_id': 'f00d',
@@ -1809,75 +1910,84 @@ void main() {
     expect(file.mid, 1434);
     expect(file.bytes, body);
     final fileAt = events.indexOf(file);
-    expect(events.indexWhere((e) => e is AgentsRelayDelta), greaterThan(fileAt));
+    expect(
+      events.indexWhere((e) => e is AgentsRelayDelta),
+      greaterThan(fileAt),
+    );
 
     await sub.cancel();
     await client.dispose();
   });
 
-  test('a file event with a broken body arrives as an error, never a crash',
-      () async {
-    final (client, host, _) = await paired();
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
+  test(
+    'a file event with a broken body arrives as an error, never a crash',
+    () async {
+      final (client, host, _) = await paired();
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
 
-    await host.emit(<String, dynamic>{
-      'type': 'file',
-      'name': 'shot.png',
-      'mime_type': 'image/png',
-      'size': 12,
-      'data': 'not base64 at all !!',
-    });
-    await host.emit(<String, dynamic>{
-      'type': 'file',
-      'name': 'short.bin',
-      'mime_type': 'application/octet-stream',
-      'size': 999,
-      'data': base64.encode(<int>[1, 2, 3]),
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+      await host.emit(<String, dynamic>{
+        'type': 'file',
+        'name': 'shot.png',
+        'mime_type': 'image/png',
+        'size': 12,
+        'data': 'not base64 at all !!',
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'file',
+        'name': 'short.bin',
+        'mime_type': 'application/octet-stream',
+        'size': 999,
+        'data': base64.encode(<int>[1, 2, 3]),
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-    final files = events.whereType<AgentsRelayFile>().toList();
-    expect(files, hasLength(2));
-    expect(files[0].isValid, isFalse);
-    expect(files[0].bytes, isNull);
-    expect(files[0].error, contains('base64'));
-    // A body that contradicts the declared size is refused too.
-    expect(files[1].isValid, isFalse);
-    expect(files[1].error, contains('declared size'));
+      final files = events.whereType<AgentsRelayFile>().toList();
+      expect(files, hasLength(2));
+      expect(files[0].isValid, isFalse);
+      expect(files[0].bytes, isNull);
+      expect(files[0].error, contains('base64'));
+      // A body that contradicts the declared size is refused too.
+      expect(files[1].isValid, isFalse);
+      expect(files[1].error, contains('declared size'));
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
-  test('reasoning is its own event, and done carries the runtime reason',
-      () async {
-    final (client, host, _) = await paired();
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
+  test(
+    'reasoning is its own event, and done carries the runtime reason',
+    () async {
+      final (client, host, _) = await paired();
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
 
-    await host.emit(<String, dynamic>{'type': 'reasoning', 'text': 'thinking…'});
-    await host.emit(<String, dynamic>{
-      'type': 'done',
-      'final_answer': 'all set',
-      'reason': 'interrupted',
-      'iterations': 4,
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+      await host.emit(<String, dynamic>{
+        'type': 'reasoning',
+        'text': 'thinking…',
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'done',
+        'final_answer': 'all set',
+        'reason': 'interrupted',
+        'iterations': 4,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-    expect(events.whereType<AgentsRelayReasoning>().single.text, 'thinking…');
-    final done = events.whereType<AgentsRelayDone>().single;
-    expect(done.reason, 'interrupted');
-    expect(done.iterations, 4);
-    expect(done.finalAnswer, 'all set');
-    expect(done.wasStopped, isTrue);
+      expect(events.whereType<AgentsRelayReasoning>().single.text, 'thinking…');
+      final done = events.whereType<AgentsRelayDone>().single;
+      expect(done.reason, 'interrupted');
+      expect(done.iterations, 4);
+      expect(done.finalAnswer, 'all set');
+      expect(done.wasStopped, isTrue);
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
-  test('an mcp_credentials frame goes to the connector store, not to the UI',
-      () async {
+  test('an mcp_credentials frame goes to the connector store, not to the UI', () async {
     // The host renews the OAuth tokens while the app is closed, and a provider
     // that rotates refresh tokens kills the device's copy in the act. The frame
     // is state to store, not something to render — the user did nothing and has
@@ -1918,43 +2028,48 @@ void main() {
     await client.dispose();
   });
 
-  test('a run_state frame surfaces the host run in flight for the thread',
-      () async {
-    final (client, host, _) = await paired();
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
+  test(
+    'a run_state frame surfaces the host run in flight for the thread',
+    () async {
+      final (client, host, _) = await paired();
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
 
-    await host.emit(<String, dynamic>{
-      'type': 'run_state',
-      'session_key': 'amber-otter-2',
-      'state': 'running',
-      'run_id': 'run-77',
-      'started_at': 1723478400,
-      'prompt': 'read the log',
-    });
-    await host.emit(<String, dynamic>{
-      'type': 'run_state',
-      'session_key': 'cobalt-fox-1',
-      'state': 'idle',
-    });
-    // No session key names nothing to route to — dropped, not surfaced.
-    await host.emit(<String, dynamic>{'type': 'run_state', 'state': 'running'});
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+      await host.emit(<String, dynamic>{
+        'type': 'run_state',
+        'session_key': 'amber-otter-2',
+        'state': 'running',
+        'run_id': 'run-77',
+        'started_at': 1723478400,
+        'prompt': 'read the log',
+      });
+      await host.emit(<String, dynamic>{
+        'type': 'run_state',
+        'session_key': 'cobalt-fox-1',
+        'state': 'idle',
+      });
+      // No session key names nothing to route to — dropped, not surfaced.
+      await host.emit(<String, dynamic>{
+        'type': 'run_state',
+        'state': 'running',
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-    final states = events.whereType<AgentsRelayRunState>().toList();
-    expect(states, hasLength(2));
-    expect(states.first.sessionKey, 'amber-otter-2');
-    expect(states.first.isRunning, isTrue);
-    expect(states.first.runId, 'run-77');
-    expect(states.first.startedAt, 1723478400);
-    expect(states.first.prompt, 'read the log');
-    expect(states.last.sessionKey, 'cobalt-fox-1');
-    expect(states.last.isRunning, isFalse);
-    expect(states.last.runId, isNull);
+      final states = events.whereType<AgentsRelayRunState>().toList();
+      expect(states, hasLength(2));
+      expect(states.first.sessionKey, 'amber-otter-2');
+      expect(states.first.isRunning, isTrue);
+      expect(states.first.runId, 'run-77');
+      expect(states.first.startedAt, 1723478400);
+      expect(states.first.prompt, 'read the log');
+      expect(states.last.sessionKey, 'cobalt-fox-1');
+      expect(states.last.isRunning, isFalse);
+      expect(states.last.runId, isNull);
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
   test('done carries run_id and while_away; only reason "replay" is the '
       'history end', () async {
@@ -2057,8 +2172,7 @@ void main() {
     await client.requestReplay(sessionKey: 'cobalt-fox-1');
     await Future<void>.delayed(Duration.zero);
 
-    final replays =
-        host.received.where((m) => m['type'] == 'replay').toList();
+    final replays = host.received.where((m) => m['type'] == 'replay').toList();
     expect(replays, hasLength(2));
     expect(replays[0]['session_key'], 'amber-otter-2');
     expect(replays[0]['after_id'], 42);
@@ -2081,7 +2195,10 @@ void main() {
     final sub = client.inbound.listen(events.add);
 
     await client.requestReplay(
-        sessionKey: 'cobalt-fox-1', beforeId: 120, limit: 50);
+      sessionKey: 'cobalt-fox-1',
+      beforeId: 120,
+      limit: 50,
+    );
     await Future<void>.delayed(Duration.zero);
     final page = host.received.singleWhere((m) => m['type'] == 'replay');
     expect(page['before_id'], 120);
@@ -2127,63 +2244,66 @@ void main() {
   // `reasoning_effort` (docs/WIRE_CONTRACT.md). The executor reads exactly
   // those three keys (agents/executor/tests/test_model_select.py covers that half);
   // these two cover this half, so the contract is closed on both sides.
-  test('sendTask puts the picked model, provider and reasoning on the frame',
-      () async {
-    final (client, host, _) = await paired();
+  test(
+    'sendTask puts the picked model, provider and reasoning on the frame',
+    () async {
+      final (client, host, _) = await paired();
 
-    await client.sendTask(
-      'summarise the log',
-      sessionKey: 'amber-otter-2',
-      modelId: 'glm-5.3-flash',
-      providerSlug: 'zhipu',
-      reasoningEffort: 'low',
-    );
-    await Future<void>.delayed(Duration.zero);
+      await client.sendTask(
+        'summarise the log',
+        sessionKey: 'amber-otter-2',
+        modelId: 'glm-5.3-flash',
+        providerSlug: 'zhipu',
+        reasoningEffort: 'low',
+      );
+      await Future<void>.delayed(Duration.zero);
 
-    final task = host.received.singleWhere((m) => m['type'] == 'task');
-    expect(task['prompt'], 'summarise the log');
-    expect(task['session_key'], 'amber-otter-2');
-    // The names are `model` and `provider`, NOT `model_id` / `provider_slug`:
-    // the executor looks those three up by these exact keys.
-    expect(task['model'], 'glm-5.3-flash');
-    expect(task['provider'], 'zhipu');
-    expect(task['reasoning_effort'], 'low');
-    // Fast mode is a model plus a reasoning level, never its own flag.
-    expect(task.containsKey('fast_mode'), isFalse);
+      final task = host.received.singleWhere((m) => m['type'] == 'task');
+      expect(task['prompt'], 'summarise the log');
+      expect(task['session_key'], 'amber-otter-2');
+      // The names are `model` and `provider`, NOT `model_id` / `provider_slug`:
+      // the executor looks those three up by these exact keys.
+      expect(task['model'], 'glm-5.3-flash');
+      expect(task['provider'], 'zhipu');
+      expect(task['reasoning_effort'], 'low');
+      // Fast mode is a model plus a reasoning level, never its own flag.
+      expect(task.containsKey('fast_mode'), isFalse);
 
-    await client.dispose();
-  });
+      await client.dispose();
+    },
+  );
 
-  test('sendTask leaves the model keys off when the composer set none',
-      () async {
-    final (client, host, _) = await paired();
+  test(
+    'sendTask leaves the model keys off when the composer set none',
+    () async {
+      final (client, host, _) = await paired();
 
-    // Nothing chosen, and the empty string is treated as nothing too — either
-    // way the host keeps its own default instead of being pinned to ''.
-    await client.sendTask('summarise the log');
-    await client.sendTask(
-      'summarise it again',
-      modelId: '',
-      providerSlug: '',
-      reasoningEffort: '',
-    );
-    await Future<void>.delayed(Duration.zero);
+      // Nothing chosen, and the empty string is treated as nothing too — either
+      // way the host keeps its own default instead of being pinned to ''.
+      await client.sendTask('summarise the log');
+      await client.sendTask(
+        'summarise it again',
+        modelId: '',
+        providerSlug: '',
+        reasoningEffort: '',
+      );
+      await Future<void>.delayed(Duration.zero);
 
-    final tasks = host.received.where((m) => m['type'] == 'task').toList();
-    expect(tasks, hasLength(2));
-    for (final task in tasks) {
-      expect(task.containsKey('model'), isFalse);
-      expect(task.containsKey('provider'), isFalse);
-      expect(task.containsKey('reasoning_effort'), isFalse);
-    }
+      final tasks = host.received.where((m) => m['type'] == 'task').toList();
+      expect(tasks, hasLength(2));
+      for (final task in tasks) {
+        expect(task.containsKey('model'), isFalse);
+        expect(task.containsKey('provider'), isFalse);
+        expect(task.containsKey('reasoning_effort'), isFalse);
+      }
 
-    await client.dispose();
-  });
+      await client.dispose();
+    },
+  );
 
   // --- room policy: agent_to_agent (bead cowork-h46g) ------------------------
 
-  test('createRoom leaves agent_to_agent off the frame when it is on',
-      () async {
+  test('createRoom leaves agent_to_agent off the frame when it is on', () async {
     final (client, host, _) = await paired();
 
     await client.createRoom('room-1', 'launch', const <Map<String, String>>[
@@ -2202,26 +2322,25 @@ void main() {
     await client.dispose();
   });
 
-  test('createRoom carries agent_to_agent:false when the room turned it off',
-      () async {
-    final (client, host, _) = await paired();
+  test(
+    'createRoom carries agent_to_agent:false when the room turned it off',
+    () async {
+      final (client, host, _) = await paired();
 
-    await client.createRoom(
-      'room-2',
-      'quiet',
-      const <Map<String, String>>[
+      await client.createRoom('room-2', 'quiet', const <Map<String, String>>[
         <String, String>{'agent_id': 'a', 'handle': 'amber'},
         <String, String>{'agent_id': 'b', 'handle': 'cobalt'},
-      ],
-      agentToAgent: false,
-    );
-    await settle();
+      ], agentToAgent: false);
+      await settle();
 
-    final frame = host.received.singleWhere((m) => m['type'] == 'room_create');
-    expect(frame['agent_to_agent'], false);
+      final frame = host.received.singleWhere(
+        (m) => m['type'] == 'room_create',
+      );
+      expect(frame['agent_to_agent'], false);
 
-    await client.dispose();
-  });
+      await client.dispose();
+    },
+  );
 
   test('setRoomAgentToAgent seals the room_set_agent_to_agent frame', () async {
     final (client, host, _) = await paired();
@@ -2400,11 +2519,10 @@ void main() {
     expect(list.roomId, isEmpty);
 
     final working = events.whereType<AgentsRelayRoomWorking>().single;
-    expect((working.roomId, working.agentId, working.handle), (
-      'r1',
-      'a',
-      'amber',
-    ));
+    expect(
+      (working.roomId, working.agentId, working.handle),
+      ('r1', 'a', 'amber'),
+    );
 
     final turn = events
         .whereType<AgentsRelayRoomTurn>()
@@ -2445,11 +2563,19 @@ void main() {
         'session_key': 'thread-1',
         'action': 'action_approval',
         'action_class': 'browser_act',
-        'options': <String>['once', 'always_this_agent', 'always_this_site', 'deny'],
+        'options': <String>[
+          'once',
+          'always_this_agent',
+          'always_this_site',
+          'deny',
+        ],
         'summary': 'Click "Buy now" on shop.example',
         'tool': 'mcp_browser_click',
         'site': 'shop.example',
-        'details': <String, dynamic>{'browser_tool': 'browser_click', 'element': 'Buy now'},
+        'details': <String, dynamic>{
+          'browser_tool': 'browser_click',
+          'element': 'Buy now',
+        },
         'decision': 'approved',
         'decision_scope': 'always_this_site',
         'replay': true,
@@ -2457,7 +2583,12 @@ void main() {
       expect(request.isActionApproval, isTrue);
       expect(request.hasOptions, isTrue);
       expect(request.actionClass, 'browser_act');
-      expect(request.options, <String>['once', 'always_this_agent', 'always_this_site', 'deny']);
+      expect(request.options, <String>[
+        'once',
+        'always_this_agent',
+        'always_this_site',
+        'deny',
+      ]);
       expect(request.summary, 'Click "Buy now" on shop.example');
       expect(request.tool, 'mcp_browser_click');
       expect(request.site, 'shop.example');
@@ -2493,19 +2624,24 @@ void main() {
       await client.dispose();
     });
 
-    test('budget_override rides only when asked and the host keeps budgets',
-        () async {
-      final (client, host, _) = await paired();
-      await client.sendTask('again', budgetOverride: true);
-      AgentsRelayClient.hostCapabilities.value = const <String>{'cost_budget'};
-      await client.sendTask('again', budgetOverride: true);
-      await Future<void>.delayed(Duration.zero);
-      final tasks = host.received.where((m) => m['type'] == 'task').toList();
-      expect(tasks, hasLength(2));
-      expect(tasks[0].containsKey('budget_override'), isFalse);
-      expect(tasks[1]['budget_override'], isTrue);
-      await client.dispose();
-    }, timeout: const Timeout(Duration(minutes: 1)));
+    test(
+      'budget_override rides only when asked and the host keeps budgets',
+      () async {
+        final (client, host, _) = await paired();
+        await client.sendTask('again', budgetOverride: true);
+        AgentsRelayClient.hostCapabilities.value = const <String>{
+          'cost_budget',
+        };
+        await client.sendTask('again', budgetOverride: true);
+        await Future<void>.delayed(Duration.zero);
+        final tasks = host.received.where((m) => m['type'] == 'task').toList();
+        expect(tasks, hasLength(2));
+        expect(tasks[0].containsKey('budget_override'), isFalse);
+        expect(tasks[1]['budget_override'], isTrue);
+        await client.dispose();
+      },
+      timeout: const Timeout(Duration(minutes: 1)),
+    );
 
     test('done.cost is parsed; budget_warning becomes one notice', () async {
       final (client, host, _) = await paired();
@@ -2534,7 +2670,13 @@ void main() {
           'output_tokens': 150,
           'cached_tokens': 3000,
           'lines': <Map<String, dynamic>>[
-            <String, dynamic>{'kind': 'run', 'model': 'z-ai/glm-5.3-flash', 'input_tokens': 1000, 'output_tokens': 100, 'eur': 0.002},
+            <String, dynamic>{
+              'kind': 'run',
+              'model': 'z-ai/glm-5.3-flash',
+              'input_tokens': 1000,
+              'output_tokens': 100,
+              'eur': 0.002,
+            },
           ],
         },
       });
@@ -2700,6 +2842,14 @@ void main() {
 
     test('the three read frames go out as the contract names them', () async {
       final (client, host, _) = await paired();
+      // CHAT-261: read frames go only to a host that names the
+      // `thread_reads` capability in its host_route.
+      await host.emit({
+        'type': 'host_route',
+        'url': 'wss://x?cw_device=h',
+        'capabilities': ['thread_reads'],
+      });
+      await settle();
       await client.requestThreadReads();
       await client.sendThreadRead('t1', source: 'open');
       await client.sendThreadRead('t1', runId: 'run-3', source: 'auto');
@@ -2725,55 +2875,57 @@ void main() {
       await client.dispose();
     });
 
-    test('done carries input_returned; an idle run_state its last_run',
-        () async {
-      final (client, host, _) = await paired();
-      final events = <AgentsRelayInbound>[];
-      final sub = client.inbound.listen(events.add);
-      await host.emit(<String, dynamic>{
-        'type': 'done',
-        'session_key': 't1',
-        'reason': 'interrupted',
-        'run_id': 'run-1',
-        'input_returned': true,
-      });
-      await host.emit(<String, dynamic>{
-        'type': 'done',
-        'session_key': 't1',
-        'reason': 'host_shutdown',
-        'run_id': 'run-2',
-      });
-      await host.emit(<String, dynamic>{
-        'type': 'run_state',
-        'session_key': 't1',
-        'state': 'idle',
-        'last_run': <String, dynamic>{
+    test(
+      'done carries input_returned; an idle run_state its last_run',
+      () async {
+        final (client, host, _) = await paired();
+        final events = <AgentsRelayInbound>[];
+        final sub = client.inbound.listen(events.add);
+        await host.emit(<String, dynamic>{
+          'type': 'done',
+          'session_key': 't1',
+          'reason': 'interrupted',
+          'run_id': 'run-1',
+          'input_returned': true,
+        });
+        await host.emit(<String, dynamic>{
+          'type': 'done',
+          'session_key': 't1',
+          'reason': 'host_shutdown',
           'run_id': 'run-2',
-          'state': 'incomplete',
-          'reason': 'host_restarted',
-          'finished_at': 1723478400,
-        },
-      });
-      await host.emit(<String, dynamic>{
-        'type': 'run_state',
-        'session_key': 't2',
-        'state': 'idle',
-      });
-      await settle();
-      final dones = events.whereType<AgentsRelayDone>().toList();
-      expect(dones.first.inputReturned, isTrue);
-      expect(dones.last.inputReturned, isFalse);
-      expect(dones.last.reason, 'host_shutdown');
-      final states = events.whereType<AgentsRelayRunState>().toList();
-      final last = states.first.lastRun;
-      expect(last, isNotNull);
-      expect(last?.runId, 'run-2');
-      expect(last?.state, 'incomplete');
-      expect(last?.reason, 'host_restarted');
-      expect(last?.finishedAt, isNotNull);
-      expect(states.last.lastRun, isNull);
-      await sub.cancel();
-      await client.dispose();
-    });
+        });
+        await host.emit(<String, dynamic>{
+          'type': 'run_state',
+          'session_key': 't1',
+          'state': 'idle',
+          'last_run': <String, dynamic>{
+            'run_id': 'run-2',
+            'state': 'incomplete',
+            'reason': 'host_restarted',
+            'finished_at': 1723478400,
+          },
+        });
+        await host.emit(<String, dynamic>{
+          'type': 'run_state',
+          'session_key': 't2',
+          'state': 'idle',
+        });
+        await settle();
+        final dones = events.whereType<AgentsRelayDone>().toList();
+        expect(dones.first.inputReturned, isTrue);
+        expect(dones.last.inputReturned, isFalse);
+        expect(dones.last.reason, 'host_shutdown');
+        final states = events.whereType<AgentsRelayRunState>().toList();
+        final last = states.first.lastRun;
+        expect(last, isNotNull);
+        expect(last?.runId, 'run-2');
+        expect(last?.state, 'incomplete');
+        expect(last?.reason, 'host_restarted');
+        expect(last?.finishedAt, isNotNull);
+        expect(states.last.lastRun, isNull);
+        await sub.cancel();
+        await client.dispose();
+      },
+    );
   });
 }

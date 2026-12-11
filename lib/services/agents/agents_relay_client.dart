@@ -56,6 +56,7 @@ import 'package:chuk_chat/services/agents/agents_cloud_relay.dart'
     show AgentsCloudRelayAddress;
 import 'package:chuk_chat/services/agents/agents_heal_channel.dart';
 import 'package:chuk_chat/services/agents/agents_host_session.dart';
+import 'package:chuk_chat/services/agents/agents_host_update.dart'; // CHAT-263
 import 'package:chuk_chat/services/agents/agents_voice_call_frames.dart';
 import 'package:chuk_chat/services/executor_provisioning.dart';
 import 'package:chuk_chat/services/herenow/herenow_store.dart';
@@ -2429,6 +2430,11 @@ class AgentsRelayClient
   /// only the permissions section reads this frame.
   static void Function(Map<String, dynamic> payload)? agentPermissionsSink;
 
+  /// Where the host's `memory_transfer` answer goes (the reply to a
+  /// `memory_import` / `memory_export`, CHAT-267). `SidekickMemoryTransfer`
+  /// sets it; null drops the frame.
+  static void Function(Map<String, dynamic> payload)? memoryTransferSink;
+
   // ── F2: automations + cost totals ──
   /// Where the host's `automation_saved` answer goes (the reply to an
   /// `automation_create` / `automation_update`). `AutomationsSource` sets it;
@@ -2464,6 +2470,19 @@ class AgentsRelayClient
 
   /// The host capability that says it keeps avatars (`agent_avatar_set`).
   static const String agentAvatarCapability = 'agent_avatar';
+
+  /// The host capability that says it shares read records (#117):
+  /// `thread_reads_get`, `thread_read`, `thread_unread`. A host without it
+  /// refuses them as unknown types, so they are never sent there (CHAT-261).
+  static const String threadReadsCapability = 'thread_reads';
+
+  /// `error.code` of a frame the host refused because it does not know its
+  /// type. Not a run failure (CHAT-261).
+  static const String unsupportedTypeCode = 'unsupported_type';
+
+  /// A `thread_reads_get` asked for before this host's `host_route` said what
+  /// it can do. Sent once the route names [threadReadsCapability].
+  bool _threadReadsDeferred = false;
 
   ///
   /// Since CHAT-177 this is the PRIMARY computer's set (the conversation on
@@ -3605,7 +3624,33 @@ class AgentsRelayClient
     // Auth first, like [requestAgentList].
     await _awaitProvisionGate();
     if (_disposed) return;
+    final Set<String> named = _capabilities.value;
+    if (named.isEmpty) {
+      // The host has not said what it can do yet (its `host_route` answers
+      // `agent_list`): ask once it has, and only if it can (CHAT-261).
+      _threadReadsDeferred = true;
+      return;
+    }
+    if (!named.contains(threadReadsCapability)) {
+      _logNoThreadReads('thread_reads_get');
+      return;
+    }
     return _sendFramePayload(<String, dynamic>{'type': 'thread_reads_get'});
+  }
+
+  /// Whether this host takes the read-record frames (#117, CHAT-261). An
+  /// older host refused them as unknown types, and the app drew the refusal
+  /// as the open chat's error.
+  bool get _hostTakesThreadReads =>
+      _capabilities.value.contains(threadReadsCapability);
+
+  void _logNoThreadReads(String type) {
+    if (kDebugMode) {
+      debugPrint(
+        '[agents-relay] $type not sent: the host does not name '
+        '$threadReadsCapability',
+      );
+    }
   }
 
   @override
@@ -3616,6 +3661,10 @@ class AgentsRelayClient
   }) async {
     await _awaitProvisionGate();
     if (_disposed) return;
+    if (!_hostTakesThreadReads) {
+      _logNoThreadReads('thread_read');
+      return;
+    }
     return _sendFramePayload(<String, dynamic>{
       'type': 'thread_read',
       'session_key': sessionKey,
@@ -3628,6 +3677,10 @@ class AgentsRelayClient
   Future<void> sendThreadUnread(String sessionKey) async {
     await _awaitProvisionGate();
     if (_disposed) return;
+    if (!_hostTakesThreadReads) {
+      _logNoThreadReads('thread_unread');
+      return;
+    }
     return _sendFramePayload(<String, dynamic>{
       'type': 'thread_unread',
       'session_key': sessionKey,
@@ -4251,6 +4304,8 @@ class AgentsRelayClient
     // Agent modes (goal, plan, todo, questions) and the inbox's "waits on
     // you": a store of their own, fed beside the switch below.
     AgentsThreadModes.instance.ingest(payload);
+    // Signed host updates (CHAT-263): the primary computer's release.
+    if (!_isSecondary) AgentsHostUpdates.instance.ingest(payload);
     switch (payload['type']) {
       case 'host_route':
         final trust = _establishedTrust;
@@ -4284,6 +4339,17 @@ class AgentsRelayClient
           }
           if (!_isSecondary && !setEquals(named, hostCapabilities.value)) {
             hostCapabilities.value = named;
+          }
+          if (_threadReadsDeferred) {
+            _threadReadsDeferred = false;
+            if (named.contains(threadReadsCapability)) {
+              unawaited(
+                _sendFramePayload(<String, dynamic>{'type': 'thread_reads_get'})
+                    .catchError((Object _) {}),
+              );
+            } else {
+              _logNoThreadReads('thread_reads_get');
+            }
           }
           // CHAT-177: every computer's set, by its relay device id.
           final String? hostId =
@@ -4495,6 +4561,8 @@ class AgentsRelayClient
         _addRouted(AgentsRelayThreadReadState.fromPayload(payload));
       case 'agent_permissions':
         agentPermissionsSink?.call(payload);
+      case 'memory_transfer':
+        memoryTransferSink?.call(payload);
       // ── own browser ──
       case 'user_browser_status':
         userBrowserStatusSink?.call(payload);
@@ -4586,6 +4654,18 @@ class AgentsRelayClient
         // killed.
         unawaited(mcpCredentialsSink(payload));
       case 'error':
+        if (payload['code'] == unsupportedTypeCode) {
+          // The host does not know a frame type the app sent (an older host,
+          // CHAT-261). It names no thread and ended no run: it is protocol
+          // skew, not an error of the chat on screen.
+          if (kDebugMode) {
+            debugPrint(
+              '[agents-relay] host refused frame type '
+              '${payload['request_type']}: unsupported',
+            );
+          }
+          break;
+        }
         final errorSession = payload['session_key'];
         final errorRun = payload['run_id'];
         _addRouted(

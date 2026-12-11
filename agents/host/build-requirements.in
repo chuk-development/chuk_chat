@@ -1,0 +1,9 @@
+# Build backends of the local packages (CHAT-263, docs/agents/HOST_UPDATES.md).
+# The update installer puts these, hash-pinned, into the new release's venv
+# and then runs `uv sync --frozen --inexact --no-build-isolation`, so no build
+# dependency comes unpinned from PyPI. Regenerate build-requirements.txt:
+#   uv pip compile agents/host/build-requirements.in --generate-hashes --universal \
+#     --python-version 3.12 --exclude-newer <date> -o agents/host/build-requirements.txt
+hatchling==1.27.0
+editables==0.5
+uv-build==0.9.28

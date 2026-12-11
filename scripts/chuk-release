@@ -1,0 +1,257 @@
+#!/usr/bin/env -S uv run --quiet --locked --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["cryptography==46.0.3"]
+# [tool.uv]
+# exclude-newer = "2026-12-01T00:00:00Z"
+# ///
+"""Sign an Agents host release on the owner's PC (CHAT-263,
+docs/agents/HOST_UPDATES.md).
+
+This file runs ONLY as the installed copy in ~/.local/opt/chuk-release/
+(dependencies locked with hashes in chuk-release.lock). From a git checkout
+it refuses everything but the first install, because a checkout is what
+agents and GitHub can change.
+
+    scripts/chuk-release install                 # once, from your checkout
+    chuk-release self-update --from ~/git/chuk_chat   # later: shows the diff, asks
+    chuk-release sign 1.2.0 [--repo DIR]         # verify, review, ask, sign, upload
+    chuk-release sign 1.0.0 --first              # the very first release
+    chuk-release sign 1.3.0 --rotate             # a release that changes keys.py
+    CHUK_RELEASE_SIGNER="cmd" chuk-release sign 1.2.0   # external signer (YubiKey)
+
+Before any key is touched:
+1. The tag host-v<version> resolves to a commit in the repo (after a fetch).
+2. CI's manifest.json and tarball: right tag, right commit, hashes match, and
+   the tree hash equals one rebuilt from the repo's own git objects.
+3. Against the last release signed ON THIS PC (~/.local/share/chuk-release/
+   signed.json): higher version, the commit descends from it, keys.py is
+   unchanged (or --rotate), and `git log --stat` since then is shown with
+   loud flags on updater, lockfile, pyproject, install and bootstrap changes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import getpass
+import importlib.util
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CACHE = Path.home() / ".cache" / "chuk-release"
+DEFAULT_KEY = Path.home() / ".config" / "chuk-release" / "owner-signing.key"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+lib = _load("chuk_release_lib", HERE / "chuk_release_lib.py")
+
+
+def die(msg: str) -> "None":
+    print(f"chuk-release: {msg}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def confirm(prompt: str, word: str = "yes") -> bool:
+    return input(f"{prompt} (type '{word}'): ").strip() == word
+
+
+# -- install / self-update --------------------------------------------------------
+
+
+def cmd_install(repo: Path) -> int:
+    current = lib.installed_dir()
+    if current is not None:
+        die(f"a signer is installed ({current}). Update it with the INSTALLED copy: "
+            f"chuk-release self-update --from {repo}")
+    print(lib.diff_text(None, repo) or "(no files)")
+    print("\nFIRST INSTALL: read the files above (better: on an offline machine).")
+    if not confirm("install this signer"):
+        return 1
+    target = lib.install_from(repo)
+    print(f"installed {target}\ncommands: {lib.BIN_DIR}/chuk-release, {lib.BIN_DIR}/chuk-release-keygen")
+    return 0
+
+
+def cmd_self_update(repo: Path) -> int:
+    diff = lib.diff_text(HERE, repo)
+    if not diff:
+        print("the installed signer is the same as the repo's")
+        return 0
+    print(diff)
+    print("\nThis replaces the code that holds your signing key. Read every line.")
+    if not confirm("install this new signer"):
+        return 1
+    print(f"installed {lib.install_from(repo)}")
+    return 0
+
+
+# -- sign -----------------------------------------------------------------------------
+
+
+def run(repo: Path, *argv: str) -> str:
+    proc = subprocess.run(list(argv), cwd=repo, capture_output=True, text=True)
+    if proc.returncode != 0:
+        die(f"{' '.join(argv[:3])} failed: {(proc.stderr or '').strip()[-300:]}")
+    return proc.stdout or ""
+
+
+def sign_with_key_file(message: bytes, key_path: Path) -> tuple[bytes, bytes]:
+    from cryptography.hazmat.primitives import serialization
+
+    try:
+        lib.check_key_file(key_path)
+    except lib.Refused as exc:
+        die(str(exc))
+    data = key_path.read_bytes()
+    passphrase = getpass.getpass(f"passphrase for {key_path}: ").encode("utf-8")
+    try:
+        key = serialization.load_pem_private_key(data, password=passphrase)
+    except (ValueError, TypeError):
+        die("wrong passphrase or not a key file")
+    finally:
+        passphrase = b""
+    pub = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return key.sign(message), pub
+
+
+def sign_with_hook(message: bytes, command: str, pinned: list[bytes]) -> tuple[bytes, bytes]:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    proc = subprocess.run(shlex.split(command), input=message, capture_output=True)
+    if proc.returncode != 0:
+        die(f"the signer failed ({proc.returncode})")
+    try:
+        sig = base64.b64decode(proc.stdout.strip(), validate=True)
+    except ValueError:
+        die("the signer did not print base64")
+    for pub in pinned:
+        try:
+            Ed25519PublicKey.from_public_bytes(pub).verify(sig, message)
+            return sig, pub
+        except (InvalidSignature, ValueError):
+            continue
+    die("the signer's signature matches no pinned key")
+    raise AssertionError
+
+
+def cmd_sign(args) -> int:
+    hr = _load("chuk_host_release_build", HERE / "host_release.py")
+    rel = hr.load_release(HERE / "release.py")
+    repo: Path = args.repo
+    version = rel.Version.parse(args.version)
+    tag = rel.tag_for(version)
+    run(repo, "git", "fetch", "--quiet", "--tags", "origin")
+    sha = hr.commit_of(f"refs/tags/{tag}", repo)
+    work = CACHE / tag
+    work.mkdir(parents=True, exist_ok=True)
+    tar_name = rel.tarball_name(version)
+    run(repo, "gh", "release", "download", tag, "--clobber", "-D", str(work),
+        "-p", rel.MANIFEST_NAME, "-p", tar_name)
+    manifest_raw = (work / rel.MANIFEST_NAME).read_bytes()
+    m = rel.parse_manifest(manifest_raw)
+    if m.version != version or m.tag != tag:
+        die(f"the manifest is for {m.tag}, not {tag}")
+    if m.git_sha != sha:
+        die(f"the manifest names commit {m.git_sha}, the tag is {sha}")
+    rel.verify_tarball(m, work / tar_name)
+    if rel.tree_hash_of_files(hr.files_at(sha, rel, repo)) != m.tree_sha256:
+        die("the CI tarball's tree differs from the repo's tree of the same commit")
+
+    record = lib.SignedRecord.load()
+    try:
+        rv = lib.review(repo, sha, str(version), record, rotate=args.rotate, first=args.first)
+    except lib.Refused as exc:
+        die(str(exc))
+    subject = run(repo, "git", "show", "-s", "--format=%h %s (%an, %cI)", sha).strip()
+    if rv.log:
+        print(rv.log)
+    print(f"release   {version}  ({tag})")
+    print(f"commit    {subject}")
+    print(f"since     {rv.last['tag'] if rv.last else '(nothing signed on this PC yet)'}")
+    print(f"tarball   {m.tarball}  {m.tarball_size} bytes, tree = rebuilt from the repo")
+    print(f"keys      {', '.join(n + ' ' + v[:12] + '…' for n, v in rv.keys)}")
+    for w in rv.warnings:
+        print(f"\n!!! {w}")
+    for path in rv.flagged:
+        print(f"!!! SENSITIVE CHANGE: {path}")
+    if any(v.startswith("PLACEHOLDER") for _n, v in rv.keys):
+        die("keys.py at this commit still has PLACEHOLDER keys: pin your keys first")
+    needs_word = bool(rv.flagged or rv.warnings)
+    if not args.yes or needs_word:
+        ok = confirm("sign this release") if needs_word else input("sign this release? [y/N] ").strip().lower() == "y"
+        if not ok:
+            print("not signed")
+            return 1
+
+    pinned = [base64.b64decode(v) for _n, v in rv.keys]
+    message = rel.signing_message(manifest_raw)
+    if args.signer:
+        sig, pub = sign_with_hook(message, args.signer, pinned)
+    else:
+        if not args.key.is_file():
+            die(f"no key file at {args.key} (run chuk-release-keygen)")
+        sig, pub = sign_with_key_file(message, args.key)
+    sig_raw = rel.encode_signature(sig, pub)
+    # The signature must verify against the keys this release pins.
+    rel.verify_signature(manifest_raw, sig_raw, pinned)
+    out = work / rel.SIGNATURE_NAME
+    out.write_bytes(sig_raw)
+    record.add(str(version), tag, sha, rv.keys)
+    print(f"signed with key {rel.key_id(pub)} -> {out}")
+    if args.no_upload:
+        print(f"upload later: gh release upload {tag} {out}")
+        return 0
+    run(repo, "gh", "release", "upload", tag, str(out))
+    print(f"uploaded {rel.SIGNATURE_NAME} to {tag}; hosts pick it up at their next check")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="chuk-release")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("install", help="first install, from a checkout")
+    su = sub.add_parser("self-update", help="replace the installed signer (shows the diff)")
+    su.add_argument("--from", dest="src", type=Path, required=True)
+    s = sub.add_parser("sign")
+    s.add_argument("version")
+    s.add_argument("--repo", type=Path, default=Path.cwd())
+    s.add_argument("--key", type=Path, default=DEFAULT_KEY)
+    s.add_argument("--signer", default=os.environ.get("CHUK_RELEASE_SIGNER", ""))
+    s.add_argument("--no-upload", action="store_true")
+    s.add_argument("--yes", action="store_true", help="skip the plain y/N (never a flagged one)")
+    s.add_argument("--rotate", action="store_true", help="allow a change of keys.py")
+    s.add_argument("--first", action="store_true", help="the first release signed on this PC")
+    args = ap.parse_args(argv)
+
+    if not lib.is_installed_copy(HERE):
+        if args.cmd != "install" or not (HERE.parent / ".git").exists():
+            die("this is not the installed signer. Install it once from your "
+                "checkout (scripts/chuk-release install) and run ~/.local/bin/chuk-release")
+        return cmd_install(HERE.parent)
+    try:
+        lib.verify_install(HERE)
+    except lib.Refused as exc:
+        die(str(exc))
+    if args.cmd == "install":
+        die("already installed; use self-update --from <checkout>")
+    if args.cmd == "self-update":
+        return cmd_self_update(args.src.resolve())
+    return cmd_sign(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

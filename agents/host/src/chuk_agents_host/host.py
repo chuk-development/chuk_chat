@@ -62,7 +62,12 @@ from chuk_agents_executor import (
     frame_to_b64,
     resolve_backend_model_wiring,
 )
-from chuk_agents_executor.protocol import AUTOMATION_UPDATE_KEYS, USER_BROWSER, browser_target
+from chuk_agents_executor.protocol import (
+    AUTOMATION_UPDATE_KEYS,
+    THREAD_READS_CAPABILITY,
+    USER_BROWSER,
+    browser_target,
+)
 from chuk_agents_executor.user_browser import (
     PANEL_ORIGIN,
     RESUME_CAPABILITY as USER_BROWSER_RESUME_CAPABILITY,
@@ -137,6 +142,7 @@ from .secrets_key import mail_key_at_rest_key, mcp_grants_at_rest_key, secrets_a
 from .seed_skills import seed_skills_dir, seed_workspace_skills
 from .desktop_notify import DesktopNotifier
 from .avatars import AVATAR_CAPABILITY, AVATAR_SET_FRAME, AvatarStore
+from . import memory_transfer
 from .chat_tools import CHAT_TOOL_FRAME, ChatWorkspaces
 from chuk_agents_runtime.automations import owner_session_key
 
@@ -147,6 +153,7 @@ from .calls import CallService
 from .notification_text import DEFAULT_COWORKER, coworker_name
 from .notify import SupabaseNotifier
 from .serve import TaskServer
+from .updates.service import UPDATE_CAPABILITY, UPDATE_FRAME, build_update_service
 
 # Bead cowork-sq3: how long a run that ended with an app attached may go
 # without the app's ``run_ack`` before it is announced as finished while away.
@@ -1034,6 +1041,19 @@ class LocalHost:
         # A cloud host serves automations, gateways and resumes after a
         # restart without waiting for the app (F6).
         self._start_boot_provision()
+        # Signed automatic updates (CHAT-263, docs/agents/HOST_UPDATES.md).
+        # Off in a developer checkout and with AGENTS_AUTO_UPDATE=0.
+        self.restart_requested = threading.Event()
+        self._after_stop_hooks: list[Callable[[], None]] = []
+        self._updates = build_update_service(
+            is_idle=self._update_idle,
+            relay_state=self._update_relay_state,
+            health_probe=self._update_health,
+            request_restart=self._request_restart,
+            notify=self._send_host_payload,
+            log=self._log,
+        )
+        self._updates.start()
 
     def _build_transport(self):
         """Open the pipe this host runs on and return it with its controller-token
@@ -1142,6 +1162,9 @@ class LocalHost:
         stop_event = getattr(self, "_background_stop", None)
         if stop_event is not None:
             stop_event.set()
+        updates = getattr(self, "_updates", None)
+        if updates is not None:
+            updates.stop()
         keeper = getattr(self, "_grant_keeper", None)
         if keeper is not None:
             keeper.stop()
@@ -1701,6 +1724,24 @@ class LocalHost:
     def _room_post(self, room_id: str, agent_id: str, text: str) -> bool:
         service = self._room_service
         return service.post_note(room_id, agent_id, text) if service is not None else False
+
+    def _memory_transfer_handler(self) -> memory_transfer.MemoryTransfer:
+        """The import/export handler (CHAT-267). Only an agent this host
+        keeps (its own agent or one of its coworkers) gets a workspace; an
+        unknown id is refused, never mapped to the host's own agent."""
+        handler = getattr(self, "_memory_transfer", None)
+        if handler is None:
+
+            def workspace(agent_id: str) -> str | None:
+                own = (self._agent.id, host_agent_id(self._device_id))
+                if agent_id in own or self._is_own_coworker(agent_id):
+                    return self._workspace_for_agent(agent_id)
+                return None
+
+            handler = self._memory_transfer = memory_transfer.MemoryTransfer(
+                workspace, log=self._log
+            )
+        return handler
 
     def _workspace_for_agent(self, agent_id: str) -> str:
         """The host directory an agent works in — one per agent, never shared.
@@ -2666,6 +2707,62 @@ class LocalHost:
         mail = getattr(self, "_agent_mail", None)
         if mail is not None:
             mail.wake(reason)
+        updates = getattr(self, "_updates", None)
+        if updates is not None and reason == "connected":
+            # The health check after an update waits for this (CHAT-263).
+            updates.note_relay_connected()
+
+    # -- signed automatic updates (CHAT-263, docs/agents/HOST_UPDATES.md) --
+
+    def _update_idle(self) -> bool:
+        """No task queued or in flight in any agent of this host."""
+        server = getattr(self._party, "task_server", None)
+        if server is None:
+            return True
+        supervisor = server.supervisor
+        for agent_id in supervisor.running():
+            executor = supervisor.executor(agent_id)
+            if executor is not None and executor.has_any_live_run():
+                return False
+        return True
+
+    def _update_relay_state(self) -> bool | None:
+        """None when no relay connect is expected (a local relay, or not
+        paired yet): the health check then skips that part."""
+        if self._transport_kind != TRANSPORT_CLOUD or self._trust is None:
+            return None
+        # The connect may have come before the service existed; the service
+        # also counts the connects it is told about.
+        link = getattr(getattr(self, "_cloud_transport", None), "_link", None)
+        return bool(
+            link is not None and link.claimed and not getattr(link, "_closed", False)
+        )
+
+    def _update_health(self) -> tuple[bool, str]:
+        """The health probe after a restart into a new release: one no-op
+        host frame (the agent list) and, once provisioned, a running
+        executor."""
+        answer = self._on_agent_frame({"type": "agent_list"})
+        if not isinstance(answer, (list, dict)):
+            return False, "the no-op frame got no answer"
+        server = getattr(self._party, "task_server", None)
+        if server is not None and not server.supervisor.running():
+            return False, "no executor is running"
+        return True, "ok"
+
+    def _request_restart(self, after_stop: Callable[[], None] | None) -> None:
+        if after_stop is not None:
+            self._after_stop_hooks.append(after_stop)
+        self.restart_requested.set()
+
+    def run_after_stop_hooks(self) -> None:
+        """After :meth:`stop`, before the process exits for a restart: the
+        ``current`` switch of an update."""
+        for hook in getattr(self, "_after_stop_hooks", []):
+            try:
+                hook()
+            except Exception as exc:  # noqa: BLE001 - the old release starts again
+                self._log(f"update: switch failed: {type(exc).__name__}: {exc}")
 
     def _on_mail_key_frame(self, payload: dict) -> str:
         """The sealed ``agent_mail_key`` app frame (docs/AGENT_MAIL.md §6.1).
@@ -2767,6 +2864,18 @@ class LocalHost:
             return self._on_permissions_frame(payload)
         if isinstance(payload, dict) and payload.get("type") == USER_BROWSER_RESUME_FRAME:
             return self._on_user_browser_resume()
+        if isinstance(payload, dict) and payload.get("type") == UPDATE_FRAME:
+            # Signed automatic updates (CHAT-263): status, install, check,
+            # policy. Answered with one ``host_update_status``.
+            updates = getattr(self, "_updates", None)
+            if updates is None:
+                return {"type": "host_update_status", "state": "disabled", "error": "not started"}
+            return updates.handle_frame(payload)
+        if isinstance(payload, dict) and payload.get("type") in memory_transfer.FRAMES:
+            # Sidekick import/export (CHAT-267, memory_transfer.py): the
+            # reviewed memory of another assistant in, this agent's memory
+            # out. Answered with one ``memory_transfer``.
+            return self._memory_transfer_handler().handle_frame(payload)
         if isinstance(payload, dict) and payload.get("type") == AVATAR_SET_FRAME:
             # The agent's face for the desktop toast (docs/agents/
             # NOTIFICATIONS.md). Answered with one small ``agent_avatar``.
@@ -2790,12 +2899,28 @@ class LocalHost:
                 AGENT_DELETE_CAPABILITY,
                 # ``agent_avatar_set`` (docs/agents/NOTIFICATIONS.md).
                 AVATAR_CAPABILITY,
+                # ``memory_import`` / ``memory_export`` (CHAT-267).
+                memory_transfer.CAPABILITY,
                 # ``host_peer_*`` and group members with ``host_id`` (CHAT-177).
                 HOST_PEERS_CAPABILITY,
+                # ``thread_reads_get`` / ``thread_read`` / ``thread_unread``
+                # (#117). An older host refused them as unknown types, and the
+                # app showed that as the open chat's error (CHAT-261).
+                THREAD_READS_CAPABILITY,
                 # ``chat_tool`` (docs/WIRE_CONTRACT.md, "Chat tools"), plus
                 # whether bwrap fences it and which document tools exist.
                 *self._chat_tools.capabilities(),
+                # ``host_update`` frames and the ``host_release`` object
+                # below (CHAT-263, docs/agents/HOST_UPDATES.md).
+                *([UPDATE_CAPABILITY] if getattr(self, "_updates", None) is not None else []),
             ],
+            # Which release this host runs, and whether a newer signed one
+            # exists. Read-only for the app (CHAT-263).
+            **(
+                {"host_release": self._updates.route_info()}
+                if getattr(self, "_updates", None) is not None
+                else {}
+            ),
         })
         names = handle_agent_frame(self._coworker_names, payload, log=self._log)
         self._seed_template_persona(payload)

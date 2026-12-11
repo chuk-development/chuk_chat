@@ -393,6 +393,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help="seconds of silence after which a run with no end counts as "
         "unfinished instead of running (default 1800)",
     )
+    # Signed automatic updates (CHAT-263, docs/agents/HOST_UPDATES.md).
+    from .updates.cli import add_parser as _add_update_parser
+
+    _add_update_parser(sub)
     return parser
 
 
@@ -725,14 +729,24 @@ def cmd_run(
     )
 
     stop = threading.Event()
+    # Set by the update service (CHAT-263): stop, run the switch, and exit
+    # with RESTART_EXIT_CODE so systemd starts the new release.
+    restart = getattr(host, "restart_requested", None)
     try:
         while not stop.wait(1.0):
-            pass
+            if restart is not None and restart.is_set():
+                _log("restarting for an update...")
+                break
     except KeyboardInterrupt:
         print("", flush=True)
         _log("shutting down...")
     finally:
         host.stop()
+    if restart is not None and restart.is_set():
+        from .updates.service import RESTART_EXIT_CODE
+
+        host.run_after_stop_hooks()
+        return RESTART_EXIT_CODE
     return 0
 
 
@@ -1161,6 +1175,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_debug(args)
     if command == "agents":
         return cmd_agents(args)
+    if command == "update":
+        from .updates.cli import cmd_update
+
+        return cmd_update(args)
     if command == "telegram":
         from .gateways.cli import cmd_telegram
 

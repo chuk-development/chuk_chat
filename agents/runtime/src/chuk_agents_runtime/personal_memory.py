@@ -93,6 +93,12 @@ STATUS_PENDING = "pending"
 SOURCE_USER = "user"  # the agent kept it, with a quote of the user's words
 SOURCE_TURN = "turn"  # the automatic extraction of one turn
 SOURCE_REVIEW = "review"  # the post-task review (pending until approved)
+#: Imported from another assistant and reviewed by the user in the app
+#: (CHAT-267, ``memory_import``). Kept like a note the agent kept on purpose.
+SOURCE_IMPORT = "import"
+#: The most notes one ``memory_import`` adds, so an import never pushes out
+#: every note the agent kept itself (``MAX_ACTIVE_NOTES`` is the ledger cap).
+MAX_IMPORT_NOTES = 150
 
 _ID_RE = re.compile(r"^n[0-9a-f]{6,12}$")
 _LOCKS: dict[str, threading.Lock] = {}
@@ -431,6 +437,75 @@ class PersonalMemory:
 
         return self._mutate(change)
 
+    def import_reviewed(
+        self,
+        *,
+        notes: Sequence[str] = (),
+        profile: str = "",
+        standing_orders: str = "",
+        origin: str = "another assistant",
+    ) -> dict:
+        """Save what the user reviewed in the app's import (CHAT-267).
+
+        The app sends it in a sealed frame of the paired app, after the user
+        read and edited every line, so no quote is asked for: the user's
+        review stands for it. Everything else still holds: the section
+        budgets, the injection scan, the note size and the ledger cap.
+        ``profile`` and ``standing_orders`` are ADDED to what the section
+        holds (lines it already has are skipped). Over a budget, or failing
+        the scan, nothing at all is saved and the error says why.
+        """
+        from .memory import scan
+
+        current = self.sections()
+        merged: dict[str, str] = {}
+        for key, text in (("profile", profile), ("standing_orders", standing_orders)):
+            body = (text or "").strip()
+            if not body:
+                continue
+            title, budget = SECTIONS[key]
+            hits = scan(body)
+            if hits:
+                raise PersonalMemoryError(
+                    f"{title} was not imported: it failed the injection scan ({', '.join(hits)})."
+                )
+            old = current.get(key, "").strip()
+            have = {_norm(line) for line in old.splitlines() if line.strip()}
+            new_lines = [line for line in body.splitlines() if _norm(line) not in have]
+            combined = "\n".join(part for part in (old, "\n".join(new_lines).strip()) if part)
+            if len(combined) > budget:
+                raise PersonalMemoryError(
+                    f"{title} would be {len(combined)} characters, the limit is {budget} "
+                    f"({len(old)} are used). Shorten it and try again; nothing was saved."
+                )
+            merged[key] = combined
+        if merged:
+            with _lock_for(self.user_path):
+                fresh = self.sections()
+                fresh.update(merged)
+                _write_atomic(self.user_path, render_user_md(fresh))
+        quote = _flat(f"Imported from {origin}; reviewed by the user")[:QUOTE_CHARS]
+        added = 0
+        skipped = 0
+        for text in list(notes)[:MAX_IMPORT_NOTES]:
+            fact = _flat(text if isinstance(text, str) else "")
+            if not fact:
+                continue
+            if len(fact) > NOTE_CHARS:
+                fact = fact[: NOTE_CHARS - 1].rstrip() + "…"
+            note = self._add_note(fact, quote, source=SOURCE_IMPORT)
+            if note is None:
+                skipped += 1
+            else:
+                added += 1
+        return {
+            "ok": True,
+            "notes_added": added,
+            "notes_skipped": skipped,
+            "notes_over_cap": max(0, len(notes) - MAX_IMPORT_NOTES),
+            "sections": sorted(merged),
+        }
+
     def edit(self, note_id: str, text: str) -> dict:
         from .memory import scan
 
@@ -724,7 +799,11 @@ def _trim(notes: list[dict]) -> None:
         notes.remove(pending.pop(0))
     active = [n for n in notes if n.get("status") == STATUS_ACTIVE]
     order = sorted(
-        active, key=lambda n: (n.get("source") == SOURCE_USER, str(n.get("created_at") or ""))
+        active,
+        key=lambda n: (
+            n.get("source") in (SOURCE_USER, SOURCE_IMPORT),
+            str(n.get("created_at") or ""),
+        ),
     )
     excess = len(active) - MAX_ACTIVE_NOTES
     for note in order[: max(0, excess)]:
