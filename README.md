@@ -258,7 +258,8 @@ across Manager restarts, and an orphan reaper clears whatever a killed run left
 behind. Build it by hand with:
 
 ```bash
-docker build -t agents-base:latest agents/sandbox/docker
+docker build --build-context toolset=agents --build-context toolset-scripts=scripts \
+  -t agents-base:latest agents/sandbox/docker
 ```
 
 ## Tech Stack

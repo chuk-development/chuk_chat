@@ -180,8 +180,15 @@ ARG DOC_WEASYPRINT=70.0
 ARG DOC_PILLOW=12.3.0
 ARG DOC_MARKDOWN=3.10.3
 ARG DOC_PANDAS=3.0.5
+# The transitive dependencies are pinned too (python-constraints.txt). The
+# same layer drops the test suites pandas and numpy ship (~20 MB, nothing
+# imports them) and gives read access only to files that lack it: a blanket
+# `chmod -R` also touched pip from the interpreter layer and so stored a
+# second copy of it in this layer.
+COPY python-constraints.txt /usr/local/share/agents-python-constraints.txt
 RUN set -eux; \
     uv pip install --no-cache --python /usr/local/bin/python3 --system --break-system-packages \
+        --constraint /usr/local/share/agents-python-constraints.txt \
         "openpyxl==${DOC_OPENPYXL}" \
         "python-docx==${DOC_PYTHON_DOCX}" \
         "python-pptx==${DOC_PYTHON_PPTX}" \
@@ -192,7 +199,10 @@ RUN set -eux; \
         "markdown==${DOC_MARKDOWN}" \
         "pandas==${DOC_PANDAS}" \
     ; \
-    chmod -R a+rX "$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+    purelib="$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"; \
+    find "${purelib}/pandas" "${purelib}/numpy" -depth -type d -name tests -exec rm -rf {} +; \
+    find "${purelib}" \( -type d ! -perm -0555 -o -type f ! -perm -0444 \) -exec chmod a+rX {} +; \
+    rm -f /usr/local/share/agents-python-constraints.txt
 
 # Verification, not decoration: a wheel that resolves is not the same as a
 # library that imports. weasyprint in particular fails at import time when its
@@ -220,10 +230,86 @@ RUN set -eux; \
 # and any agent can pull a video's captions immediately. The youtube-transcript
 # skill also self-installs it, so this is only the fast path, not a hard
 # dependency. ffmpeg (above) backs yt-dlp's subtitle conversion and any audio
-# fallback.
+# fallback. Not pinned on purpose: an old yt-dlp stops working against
+# YouTube within weeks. UV_NO_CACHE keeps uv's download cache (~14 MB) out of
+# the image.
 RUN set -eux; \
-    uv tool install yt-dlp; \
+    UV_NO_CACHE=1 uv tool install yt-dlp; \
     yt-dlp --version
+
+# ------------------------------------------------------------------ toolset
+# The whole agent toolset, read from ONE list: agents/toolset.toml (CHAT-282,
+# CHAT-283). A native install reads the same list with the same reader
+# (scripts/agents-toolset.py) and the same system installer
+# (scripts/agents-toolset-install.sh --system), so the container and a native
+# agent cannot drift apart. The blocks above stay where they are: they are the
+# big, stable part of the image and keep the build cache across list changes;
+# every name in them is also in the list, so here they are no-ops.
+#
+# The list lives outside this build context. The build passes it in as two
+# named contexts (scripts/install.sh, .github/workflows/images.yml):
+#
+#     docker build --build-context toolset=agents \
+#                  --build-context toolset-scripts=scripts \
+#                  -t agents-base:latest -f agents/sandbox/docker/Dockerfile \
+#                  agents/sandbox/docker
+#
+# The three files stay in the image (/opt/agents-toolset): inside a box,
+# `bash /opt/agents-toolset/scripts/agents-toolset-install.sh --check --mode docker`
+# lists what the box lacks. Node.js, @playwright/mcp and the browser are the
+# browser image's part of the list (Dockerfile.browser).
+COPY --from=toolset toolset.toml /opt/agents-toolset/agents/toolset.toml
+COPY --from=toolset-scripts agents-toolset.py agents-toolset-install.sh /opt/agents-toolset/scripts/
+
+# apt (alternatives resolved against this Debian) and the pinned, SHA-256
+# checked typst and pandoc in /usr/local/bin: the system half of the native
+# installer, unchanged, with the docker list.
+RUN set -eux; \
+    bash /opt/agents-toolset/scripts/agents-toolset-install.sh --system --mode docker; \
+    rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*; \
+    typst --version; \
+    pandoc --version | head -n 1
+
+# The Python libraries of the list, into the same interpreter as the document
+# stack above (no venv), with every transitive version pinned. The test
+# suites of matplotlib and sympy go in the same layer (nothing imports them).
+COPY python-constraints.txt /usr/local/share/agents-python-constraints.txt
+RUN set -eux; \
+    ts() { python3 /opt/agents-toolset/scripts/agents-toolset.py "$@"; }; \
+    ts pip --mode docker > /tmp/pip.txt; \
+    uv pip install --no-cache --python /usr/local/bin/python3 --system --break-system-packages \
+        --constraint /usr/local/share/agents-python-constraints.txt -r /tmp/pip.txt; \
+    purelib="$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"; \
+    find "${purelib}/matplotlib" "${purelib}/sympy" -depth -type d -name tests -exec rm -rf {} +; \
+    find "${purelib}" \( -type d ! -perm -0555 -o -type f ! -perm -0444 \) -exec chmod a+rX {} +; \
+    rm -f /tmp/pip.txt
+
+# The uv tools of the list (each in its own environment under /opt/uv/tools,
+# its command in /usr/local/bin), their dependencies pinned by the same
+# constraints. yt-dlp above is one of them and is kept. Removed in the same
+# layer, because nothing a tool runs can use them: the pandas and numpy test
+# suites, and in markitdown's speech_recognition the PocketSphinx model
+# (38 MB; its engine, pocketsphinx, is not installed, so recognize_sphinx
+# fails before it reads the model) and the flac binaries for Windows and macOS.
+RUN set -eux; \
+    ts() { python3 /opt/agents-toolset/scripts/agents-toolset.py "$@"; }; \
+    ts uv-tools --mode docker > /tmp/uv-tools.txt; \
+    while IFS= read -r tool; do \
+        UV_NO_CACHE=1 uv tool install \
+            --constraints /usr/local/share/agents-python-constraints.txt "${tool}" </dev/null; \
+    done < /tmp/uv-tools.txt; \
+    find /opt/uv/tools -mindepth 5 -maxdepth 7 -type d -name tests \
+        \( -path '*/site-packages/pandas/*' -o -path '*/site-packages/numpy/*' \) -prune -exec rm -rf {} +; \
+    rm -rf /opt/uv/tools/*/lib/python3*/site-packages/speech_recognition/pocketsphinx-data \
+        /opt/uv/tools/*/lib/python3*/site-packages/speech_recognition/flac-win32.exe \
+        /opt/uv/tools/*/lib/python3*/site-packages/speech_recognition/flac-mac; \
+    rm -f /usr/local/share/agents-python-constraints.txt; \
+    uv tool list > /tmp/have.txt; \
+    while IFS= read -r tool; do \
+        name="${tool%%[=[]*}"; \
+        grep -q "^${name} " /tmp/have.txt || { echo "uv tool ${name} missing" >&2; exit 1; }; \
+    done < /tmp/uv-tools.txt; \
+    rm -rf /tmp/* /var/tmp/*
 
 COPY entrypoint.sh /usr/local/bin/agents-entrypoint
 RUN chmod 0755 /usr/local/bin/agents-entrypoint

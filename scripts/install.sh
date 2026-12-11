@@ -556,7 +556,11 @@ build_image() {
         return 0
     fi
     say "building ${tag} from agents/sandbox/docker/${file}"
+    # The toolset list and its installer live outside the build context; the
+    # Dockerfile reads them from two named contexts (CHAT-283).
     run "${RUNTIME_BIN}" build -t "${tag}" -f "${REPO_ROOT}/agents/sandbox/docker/${file}" \
+        --build-context "toolset=${REPO_ROOT}/agents" \
+        --build-context "toolset-scripts=${REPO_ROOT}/scripts" \
         --label "${TOOLSET_LABEL}=${TOOLSET_VERSION}" "$@" "${REPO_ROOT}/agents/sandbox/docker"
 }
 if [ "${MODE}" = native ]; then

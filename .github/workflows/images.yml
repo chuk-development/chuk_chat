@@ -72,6 +72,7 @@ jobs:
             version="$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "toolset=$(python3 scripts/agents-toolset.py version)" >> "$GITHUB_OUTPUT"
 
       - name: Browser tools
         id: tools
@@ -105,6 +106,12 @@ jobs:
         with:
           context: agents/sandbox/docker
           file: agents/sandbox/docker/Dockerfile
+          # The toolset list (agents/toolset.toml) and its installer (CHAT-283).
+          build-contexts: |
+            toolset=agents
+            toolset-scripts=scripts
+          labels: |
+            dev.chuk.agents.toolset-version=${{ steps.version.outputs.toolset }}
           platforms: ${{ inputs.platforms || 'linux/amd64' }}
           push: true
           tags: |
@@ -122,6 +129,11 @@ jobs:
         with:
           context: agents/sandbox/docker
           file: agents/sandbox/docker/Dockerfile.browser
+          build-contexts: |
+            toolset=agents
+            toolset-scripts=scripts
+          labels: |
+            dev.chuk.agents.toolset-version=${{ steps.version.outputs.toolset }}
           platforms: ${{ inputs.platforms || 'linux/amd64' }}
           push: true
           build-args: |
