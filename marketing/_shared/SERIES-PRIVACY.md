@@ -36,3 +36,37 @@ always with a privacy point, and publish them steadily for volume.
 | 12 | memory | s4-every-beat-45s | Instructions and memory are encrypted on your device before they are stored. | Workspace "Tax helper" with custom instructions and a memory line ("I'm self-employed since 2024"). Cut: the stored row is ciphertext. "It remembers you. Encrypted." |
 | 13 | connectors | s1-summer-bells-45s | Connector sign-in runs between your device and the service; tokens stay in your device's secure storage. (Notion, Linear, Todoist only, never GitHub.) | Connect Notion: browser sign-in, back in the app, "Connected". Cut: "Stored in your device keychain". "Your logins stay with you." |
 | 14 | just-an-email | s2-sky-falling-45s | An email and a password. No phone number. No tracking SDK in the app. Delete your account any time. | Real sign-up form, only email + password, typed. "No phone number. No ads, no tracking SDK in the app." Then account deletion dialog. "Leave whenever you want." |
+
+## Wave 2 (from 2026-12-11): the hero film and "Who holds the key?"
+
+Source: `marketing/PLAN.md`. Same fixed rules as above (look of 08, claims, 45 s,
+both formats, `--quality high --gpu -w 4` under `flock _shared/.render.lock`). Language
+English, short lines, one thought per line. 16:9 is the X post, 9:16 is the Reel.
+
+**Hero film 15 `hold-the-key`** (s3-english-garden-45s). Serif card lines on canvas:
+"You had questions you never typed." Then the real composer, four times: a question is
+typed and deleted again before it is sent (health, money, marriage, company). "So you kept
+them." "What are you waiting for now?" Then one question is typed and sent, the real answer
+streams. Cut: the stored chat row, sealed (real `seal_chat` ciphertext). Brown block:
+"Encrypted on your device. / The key never leaves it." Tan: "You hold the key." End card.
+
+**Series 16-25 "Who holds the key?"** One pattern for every episode:
+s01 canvas hook: the mess before, with generic, unbranded paper pieces (notes, crossed-out
+drafts, bills). s02 card: the situation in one line. s03 the real app: prompt typed and sent,
+the answer streams (it solves the mess). s04 card: "So who has all this now?" s05 server
+view: the stored row, then the opened envelope, ciphertext only. s06 brown block:
+"Who holds the key?" then "You." and the claim line. s07 end card.
+The claim line is the episode's "may say" row. Never "nobody reads it", never "end-to-end".
+
+| # | Slug | Music | Claim (may say) | The mess and the prompt |
+|---|---|---|---|---|
+| 16 | salary | s1-summer-bells-45s | Chats are encrypted on your device before we store them. Your key never leaves your device. | Notes with numbers, "ask for more?" crossed out. Prompt: help me prepare a raise talk, I earn 52k, market is 60k. |
+| 17 | resignation | s2-sky-falling-45s | as 16 | Three crumpled drafts "Dear Mark,". Prompt: write a short, kind resignation letter, last day end of March. |
+| 18 | debts | s4-every-beat-45s | as 16 | Bills and a red "overdue" stamp. Prompt: three debts (card 2,400, car 6,100, phone 380), make a payoff plan. |
+| 19 | wedding-speech | s3-english-garden-45s | as 16 | Index cards, "too long" note. Prompt: best-man speech, 2 minutes, one funny story about the camping trip. |
+| 20 | business-idea | s1-summer-bells-45s | Your instructions, file names, file text and memory are encrypted on your device before they are stored. | Napkin sketch, "don't tell anyone yet". Workspace "Side project" with instructions. Prompt: check this idea for a dog-walking app. |
+| 21 | lab-report | s2-sky-falling-45s | Your photos, scans and files are encrypted on your device before they are stored. | Lab sheet, values circled. Photo attached, prompt: what does TSH 4.9 mean? Server view: storage list `.enc`. |
+| 22 | tax | s4-every-beat-45s | Instructions and memory are encrypted on your device before they are stored. | Shoebox of receipts. Workspace "Tax" with memory line "self-employed since 2024". Prompt: which costs can I deduct? |
+| 23 | landlord | s3-english-garden-45s | Searching your chats happens on your device. There is no server search. Plus the chats line of 16. | Letters from the landlord. Sidebar search "deposit" finds the old chat at once, then a reply is drafted. |
+| 24 | letter | s1-summer-bells-45s | as 16 | An empty card, "Dad" written and crossed out. Prompt: help me write to my father, we have not talked in four years. |
+| 25 | open-office | s2-sky-falling-45s | as 16 | The jab. An open office, everyone pastes company numbers into a generic, unbranded chat window (no name, no logo, no real product UI). The intern asks "Who holds the key?" Silence. He shows Chuk Chat. "Me." |

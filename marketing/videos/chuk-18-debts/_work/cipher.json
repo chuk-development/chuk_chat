@@ -1,0 +1,30 @@
+{
+ "user_id": "369ef050-84c3-4044-905c-2af427bdf205",
+ "row_id": "163963a8-8af4-4928-8254-6b962177e4c7",
+ "updated_at": "2026-12-11 09:41:07+00",
+ "envelope": {
+  "v": "2",
+  "kv": 1,
+  "nonce": "TIgzxXhAHCxA0s3y",
+  "ciphertext": "JxgzWyAqzNsiLw2h5RF28ibBpOK7mFY4siq8D0O76CJUTvCiO3vlGp63twSgVOx8SvSuCxaX96J2RquBNM6NDqlS7im2ZE8Z+oLm3eaJ5BqVBxcr03o0LpLVMG4htX1AUHBzriJYqhgJO5nvIumWaISmFSrLQxj/5bkBKFC4BmebNzxUS2co/3o1sJMNHUOkHIT1UqXqBV6rRWOu/UW0Mm0H3GJrg6AxXuRweLZnKtY3ir8Q8/MoW5SnI/PcYg1q/E1UfjSRKPprEf+3cUZ65Zt6MSkMwsgeiXWEYevwTPYnafwMUvYZf7eBcKy5UhLNIwzSQNdFtJSL6FY69ZOJpxdKiCJUQ/uheQ==",
+  "mac": "6cw9X2eNZgr6N+388dEo/g=="
+ },
+ "envelope_text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"TIgzxXhAHCxA0s3y\",\"ciphertext\":\"JxgzWyAqzNsiLw2h5RF28ibBpOK7mFY4siq8D0O76CJUTvCiO3vlGp63twSgVOx8SvSuCxaX96J2RquBNM6NDqlS7im2ZE8Z+oLm3eaJ5BqVBxcr03o0LpLVMG4htX1AUHBzriJYqhgJO5nvIumWaISmFSrLQxj/5bkBKFC4BmebNzxUS2co/3o1sJMNHUOkHIT1UqXqBV6rRWOu/UW0Mm0H3GJrg6AxXuRweLZnKtY3ir8Q8/MoW5SnI/PcYg1q/E1UfjSRKPprEf+3cUZ65Zt6MSkMwsgeiXWEYevwTPYnafwMUvYZf7eBcKy5UhLNIwzSQNdFtJSL6FY69ZOJpxdKiCJUQ/uheQ==\",\"mac\":\"6cw9X2eNZgr6N+388dEo/g==\"}",
+ "others": [
+  {
+   "id": "52194c42-da7d-4bf4-977f-99a8ee3fb20f",
+   "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"zSoWsn+t1vTohhUq\",\"ciphertext\":\"Te8Sl6YSy9HlatMrNcK7yrUzaIrpNfcC7GkR/jtZQ35jKt+PWHyiSWKcUmD1VpyeQZMQnC0wMuUJ6Spu8zFodqxpvSiKiP3C2xMtxKX8DjaJp5IqwlqEQ+pj2YQQx3o=\",\"mac\":\"sevx2oINg/+GrxodHp4kpg==\"}",
+   "updated_at": "2026-12-10 21:47:12+00"
+  },
+  {
+   "id": "23472149-3e19-4211-94b0-9ae28baf482b",
+   "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"rzLBtFdrjTErk4OZ\",\"ciphertext\":\"0gToEvckOM/EBJ/PJSc4q670BGsdVWu89d39Ft1mpABRh0DL3HK3or6SPNodIng6RbMdlt7o4F7l5hznfOymwhj809n7MUIKMDudwgfhh8KkN64wY8v2w0CN\",\"mac\":\"L8q0b+sGb6hjN1f6z2h2aw==\"}",
+   "updated_at": "2026-12-09 18:03:55+00"
+  },
+  {
+   "id": "daed9f34-d810-42a4-a804-1c3c51c31fc8",
+   "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"Xv1ato8qwY1Pj7bA\",\"ciphertext\":\"6jlP3VVOH1A0YE8AHeQUpYolIcfSFeXkAjWgQKxSRXWraTSQOZoCf9nzlh4i1tyjNa3FGfiIrnZYUHti45lGa7gNHzBSKX1jsfTrFoNaZhjLWPiHNK0=\",\"mac\":\"SDNwcupHD2uz2MbGQOHY2g==\"}",
+   "updated_at": "2026-12-07 12:30:41+00"
+  }
+ ]
+}

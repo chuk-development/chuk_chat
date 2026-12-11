@@ -1,0 +1,41 @@
+{
+  "user_id": "68bf515f-4de8-4e7f-8ff0-abba1f3ff5a6",
+  "row_id": "47180a0d-141c-45d6-99c5-cbde9770f6e5",
+  "updated_at": "2026-12-11 09:41:07+00",
+  "envelope": {
+    "v": "2",
+    "kv": 1,
+    "nonce": "PvSXzQcQWi/luExu",
+    "ciphertext": "okpkaszjWKbjRqlvAOycpr95UaAgunolRFnowiuXoT+ZibsLhxpc4mEEbz3+Zs63lPR8ztdQq1gTpzrlWqrfYNoDoK0mH9Sp0WFLo0NO9gr0zZX0RkfeX5CcwbXDeF9wjkXoIr+j3o4Ge0bIKlZQRu3KC6Ngh2IewrL+voPlmIHZ2zgwGkAbQ+zHu6Y3aA/BGYuFAPq+Gg1c7GUUdFdRUB+B5i+m6X0imuau1men4+mz344WOHxlX6hJOozCG2ZuuSz3I/7Jk83AP3igSzE8y053kF11VccNSZNDCJzD+9jlowWr",
+    "mac": "aHqe7GaQ300dpUn/Io9y6A=="
+  },
+  "envelope_text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"PvSXzQcQWi/luExu\",\"ciphertext\":\"okpkaszjWKbjRqlvAOycpr95UaAgunolRFnowiuXoT+ZibsLhxpc4mEEbz3+Zs63lPR8ztdQq1gTpzrlWqrfYNoDoK0mH9Sp0WFLo0NO9gr0zZX0RkfeX5CcwbXDeF9wjkXoIr+j3o4Ge0bIKlZQRu3KC6Ngh2IewrL+voPlmIHZ2zgwGkAbQ+zHu6Y3aA/BGYuFAPq+Gg1c7GUUdFdRUB+B5i+m6X0imuau1men4+mz344WOHxlX6hJOozCG2ZuuSz3I/7Jk83AP3igSzE8y053kF11VccNSZNDCJzD+9jlowWr\",\"mac\":\"aHqe7GaQ300dpUn/Io9y6A==\"}",
+  "others": [
+    {
+      "id": "ebfc51d5-d54e-426f-b4cf-dfe750953788",
+      "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"uiHWeUws9N2z4p77\",\"ciphertext\":\"D6oLjVchMzraUByNPf9fOrgXxxxOkDMUU5TRf1W/1rUQaKrlAuEAwJ+6s4ecrB8WG32PQSnookC2yNZzk+fSRack0qOqmJPTwm8nDzcgD/qEhbT9M4mV23GBCQ6OXu+ebOoUoODorZ71eGHMtQsBgAwov3GZ4HEkXob2\",\"mac\":\"jiB17e0TBa6+MD3RENZrbg==\"}",
+      "updated_at": "2026-12-10 19:22:51+00"
+    },
+    {
+      "id": "0867d526-26a2-44e1-a0b2-e9851746f2f2",
+      "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"q2SWI342D8oQ9e96\",\"ciphertext\":\"QxkLsZQuCuuCPKhgYLSijcRtnYnNxpdFuMWm+msJw96TOgreJceaEnxj73zQ4wOV7xpmX9VusdqRrAgt3idDpadCVMyxkDhoI4ufwAb8xYoWPWpcoRYOOInZenfsDqqihmT49NzuPvqWhW8e1Rc=\",\"mac\":\"LkGtzcje3KXIP3be8y7d8Q==\"}",
+      "updated_at": "2026-12-09 08:04:13+00"
+    },
+    {
+      "id": "b7720a8b-80ce-49f1-9967-dd329dd00049",
+      "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"IFDcwaoKley+vVNu\",\"ciphertext\":\"l0cnv6ZlNa7+wyh+QmU0WaIKSBOPgg3FtZNG0DsJF6DAqpyh7jG8Z6t5Qf4ZboTdPkZC5ZPg3RDoPk6glkvWVV6n9uI2s6oBoL/ZyR3K/HNtcODCQcHicA5tqF80qvTltRC3jMrvRL9Rk/aD0T/mhJA=\",\"mac\":\"/QHHmZ4MeXa50ysHIsRoMg==\"}",
+      "updated_at": "2026-12-07 16:47:36+00"
+    }
+  ],
+  "deleted": [
+    "is this lump something to worry about",
+    "how do I tell my wife about the debt",
+    "can I leave my marriage and keep the house",
+    "how do I fire my co-founder"
+  ],
+  "prompt": "is this lump something to worry about",
+  "answer": [
+    "Most lumps are harmless: a swollen lymph node, a cyst or a fatty lump. Many go away on their own within two weeks.",
+    "See a doctor soon if it is hard, does not move, keeps growing, or comes with fever or weight loss."
+  ]
+}

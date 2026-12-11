@@ -1,0 +1,3 @@
+# Generated HyperFrames output and vendored GSAP: not hand-edited, skip the whitespace check.
+marketing/videos/**/assets/js/*.js -whitespace
+marketing/videos/**/compositions/*.html -whitespace

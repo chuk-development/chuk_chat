@@ -1,0 +1,30 @@
+{
+ "user_id": "02472406-adc4-4748-874d-4b77fac926c2",
+ "row_id": "d46068b9-c103-4e13-9a7c-8391df36d774",
+ "updated_at": "2026-12-11 22:41:07+00",
+ "envelope": {
+  "v": "2",
+  "kv": 1,
+  "nonce": "XVYtWVHZ6pOqGOOX",
+  "ciphertext": "y+O8DGB1+ZGkqBSHILDsu1UabvtBXiKYq5+Tr4aH/H07WcVd6HMGzAioeIyLhoCu7ttwTz3Z/PQGQ/FD+CZc2YJMz5Y2asRg0rQ5uG/BxIEA7O0WaHKwxdp8wMa7RKFZjl5vu/7KxlzvIoCAkTpdmU0T1S2t35s1mvcZofHbJAMrzldgCxTn0hM1l6COD1xIURPxQZRFKaBTd60ij43vzQclutu/P8bBuhhbQg61KZnyKpcNp6MzU26Ar2mz2+nT3mjpJa1pgP6ENbn3cRcHmebpU7MiQTRN7HM1bfPduCWOIyLnlHOdt3XpxRPbAuwMFPo0Wjg1BhzSBg/0imH7cZ72RMX9GdPG1xb5uSPebpM9FIKaUHol0bwCDz0=",
+  "mac": "H3xKOxXO1bnMbVcpOYFbig=="
+ },
+ "envelope_text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"XVYtWVHZ6pOqGOOX\",\"ciphertext\":\"y+O8DGB1+ZGkqBSHILDsu1UabvtBXiKYq5+Tr4aH/H07WcVd6HMGzAioeIyLhoCu7ttwTz3Z/PQGQ/FD+CZc2YJMz5Y2asRg0rQ5uG/BxIEA7O0WaHKwxdp8wMa7RKFZjl5vu/7KxlzvIoCAkTpdmU0T1S2t35s1mvcZofHbJAMrzldgCxTn0hM1l6COD1xIURPxQZRFKaBTd60ij43vzQclutu/P8bBuhhbQg61KZnyKpcNp6MzU26Ar2mz2+nT3mjpJa1pgP6ENbn3cRcHmebpU7MiQTRN7HM1bfPduCWOIyLnlHOdt3XpxRPbAuwMFPo0Wjg1BhzSBg/0imH7cZ72RMX9GdPG1xb5uSPebpM9FIKaUHol0bwCDz0=\",\"mac\":\"H3xKOxXO1bnMbVcpOYFbig==\"}",
+ "others": [
+  {
+   "id": "5385bc30-829e-47ad-b621-90a1f3e58094",
+   "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"f+DuJSpy/mYlluIg\",\"ciphertext\":\"ra9HKcCBq1jk5RozRj3LRc4Ovx98XUqh79gk+Wjg36IbyO9PgOlRI9gDRyFroC5r+x2KHnVA17TyrJyDvEN3Zqe85rXdum4Mu2BpOs4hR7EWglRhZCFPI+XwiK3qLWvJ\",\"mac\":\"LCodLu//XZBhIGSTG/FR3g==\"}",
+   "updated_at": "2026-12-09 21:14:52+00"
+  },
+  {
+   "id": "65d4e425-4241-47c4-87ab-a713ddf6f016",
+   "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"gw9FzcBSK3IGRs5G\",\"ciphertext\":\"FaddsLKs/W+YBa6RBIG69sgQDaYE8VaRVIgSWhNurGcRBZxJFFkHlS3vSQArEMtnRqDslzebgDsUFvLRkaR8yzl7K/+enWpkO2NUWojbgh3b16zyayJb5Q==\",\"mac\":\"1QgEmi+A/F/8hGqY4lSDrg==\"}",
+   "updated_at": "2026-12-07 18:02:11+00"
+  },
+  {
+   "id": "c8b2ee25-b67e-4cca-afc0-e5ba36c32d51",
+   "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"EvYEdKK3K79fjdrb\",\"ciphertext\":\"Dn6/Hf91RAehnzi+RjPly2oH0jtspyGFRzLIU1HXS7kUNvtacW+vs/MwnFR5POfoVW8X6tsdQkHXe1N0xH7+SUYb5+fNrhTazK6mFpUAzClgBqf9N94m4o7gEw==\",\"mac\":\"dEuuG70+xE+wv0vcLcgUNw==\"}",
+   "updated_at": "2026-12-02 20:47:36+00"
+  }
+ ]
+}
