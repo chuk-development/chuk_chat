@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -170,7 +171,10 @@ void main() {
       await tester.tap(find.text('reports'));
       await tester.pump();
       expect(find.text('brief.md'), findsOneWidget);
-      expect(find.byKey(const ValueKey<String>('files_crumb_0')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('files_crumb_0')),
+        findsOneWidget,
+      );
       await tester.tap(find.byTooltip('Grid view'));
       await tester.pump();
       expect(find.byType(SliverGrid), findsOneWidget);
@@ -357,11 +361,24 @@ void main() {
       ],
     });
     await tester.pump();
-    // The name leads the row; the folder tells the three SKILL.md rows apart.
-    expect(find.text('SKILL.md'), findsNWidgets(3));
+    // CHAT-280: a skill row is named after its skill, never "SKILL.md"; the
+    // folder still tells the rows apart until the description arrives.
+    expect(find.text('Automations'), findsOneWidget);
+    expect(find.text('Browser to curl'), findsOneWidget);
     expect(find.text('skills/automations · 05.01. 14:03'), findsOneWidget);
     expect(find.text('skills/browser-to-curl · 05.01. 14:03'), findsOneWidget);
-    expect(find.text('…/of/folders · 05.01. 14:03'), findsOneWidget);
+    // A SKILL.md outside a skills folder is a plain file and keeps its name.
+    await tester.scrollUntilVisible(
+      find.text('…/of/folders · 05.01. 14:03'),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('SKILL.md'), findsOneWidget);
     // A file at the workspace root has no folder line, only its own facts.
     expect(find.text('README.md'), findsOneWidget);
     expect(find.text('1.5 KB · 05.01. 14:03'), findsOneWidget);

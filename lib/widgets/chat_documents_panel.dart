@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/constants.dart';
 import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/services/agents/workspace_files.dart';
 import 'package:chuk_chat/services/pdf_attachment_service.dart';
 import 'package:chuk_chat/services/storage/agents_chat_store.dart';
 import 'package:chuk_chat/ui/expressive/connected_group.dart';
@@ -15,6 +16,7 @@ import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:chuk_chat/ui/expressive/motion.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:chuk_chat/widgets/chat_document_view.dart';
+import 'package:chuk_chat/widgets/document_viewer.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/sandbox_artifact_block.dart';
 
@@ -62,10 +64,24 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
   final _explorerOptions = _ExplorerOptions();
   StreamSubscription<AgentsRelayInbound>? _subscription;
 
+  /// Transcript file stem (the runtime's slug of a session key) to the name
+  /// of the agent that owns it, from the roster.
+  final Map<String, String> _agentNames = <String, String>{};
+
+  /// Skill `SKILL.md` reads this panel already asked for, so a list refresh
+  /// does not ask again.
+  final Set<String> _skillReads = <String>{};
+
+  /// Name and description of every skill read so far, per thread and file
+  /// version. Static: reopening the panel shows the names at once.
+  static final Map<String, SkillInfo> _skillInfos = <String, SkillInfo>{};
+
   @override
   void initState() {
     super.initState();
     _agent = _clean(widget.agentName);
+    final String? known = _agent;
+    if (known != null) _agentNames[transcriptSlug(widget.sessionKey)] = known;
     _subscription = widget.controller?.inbound.listen(_receive);
     widget.controller?.state.addListener(_connectionChanged);
     unawaited(_load());
@@ -141,7 +157,21 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
     final after = nextVersion is num ? nextVersion : 0;
     if (after < before) return false;
     // A newer catalog entry must never relabel old rows with its version.
-    _documents[id] = after > before ? {...doc} : {...?previous, ...doc};
+    final merged = after > before ? {...doc} : {...?previous, ...doc};
+    // A workspace file has no version: a list entry whose size or time moved
+    // means the bytes this panel holds are an older copy. Drop them, so a tap
+    // reads the file as it is now and never shows the old text.
+    if (doc['kind'] == 'file' &&
+        !doc.containsKey('data') &&
+        previous != null &&
+        (previous['size'] != doc['size'] ||
+            previous['updated_at'] != doc['updated_at'])) {
+      merged
+        ..remove('data')
+        ..remove('mime');
+    }
+    _documents[id] = merged;
+    _noteSkill(merged);
     if (_selectedId == id && _hasContent(_documents[id]!)) {
       _selected = _documents[id];
       _reading = doc['kind'] == 'file';
@@ -200,14 +230,14 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
   void _receive(AgentsRelayInbound event) {
     if (!mounted) return;
     if (event is AgentsRelayAgentList) {
-      for (final agent in event.agents) {
-        if (agent.agentId != widget.sessionKey) continue;
-        final name = _clean(agent.name);
-        if (name != null && name != _agent) {
-          setState(() => _agent = name);
+      setState(() {
+        for (final agent in event.agents) {
+          final name = _clean(agent.name);
+          if (name == null) continue;
+          _agentNames[transcriptSlug(agent.agentId)] = name;
+          if (agent.agentId == widget.sessionKey) _agent = name;
         }
-        break;
-      }
+      });
       return;
     }
     if (event is AgentsRelayFile &&
@@ -233,6 +263,7 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
         _adopt(Map<String, dynamic>.from(doc));
       }
     });
+    if (data['documents'] is List) _readSkills();
     if (data['selected'] is Map) {
       final doc = Map<String, dynamic>.from(data['selected'] as Map);
       bool accepted = false;
@@ -241,7 +272,9 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
       });
       if (accepted) _persist(doc);
       if (accepted && doc['id'] == _selectedId && doc['kind'] == 'file') {
-        unawaited(_openFile(doc, _selectionEpoch));
+        // The merged entry: the read answer carries no path, the catalog row
+        // does, and the path is what says which file this is.
+        unawaited(_openFile(_documents[doc['id']] ?? doc, _selectionEpoch));
       }
     }
   }
@@ -252,17 +285,55 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
     }
   }
 
+  /// The cache key of a skill file's name: thread, path and file version.
+  String _skillKey(Map<String, dynamic> doc) =>
+      '${widget.sessionKey}|${doc['path']}|${doc['size']}|${doc['updated_at']}';
+
+  /// Remembers the name and description of a skill whose `SKILL.md` text
+  /// has arrived.
+  void _noteSkill(Map<String, dynamic> doc) {
+    final Object? path = doc['path'];
+    if (doc['kind'] != 'file' || path is! String || !isSkillMain(path)) return;
+    final String? text = decodeFileText(doc['data']);
+    if (text == null) return;
+    _skillInfos[_skillKey(doc)] = parseSkillFrontmatter(text);
+  }
+
+  /// The name and description of the skill [doc] defines, once read.
+  SkillInfo? _skillInfo(Map<String, dynamic> doc) =>
+      _skillInfos[_skillKey(doc)];
+
+  /// Reads every skill's `SKILL.md` the panel has no name for yet, so each
+  /// skill row carries its name and description instead of "SKILL.md".
+  void _readSkills() {
+    for (final doc in _documents.values) {
+      final Object? path = doc['path'];
+      final Object? id = doc['id'];
+      if (doc['kind'] != 'file' || path is! String || id is! String) continue;
+      if (!isSkillMain(path) || _skillInfo(doc) != null) continue;
+      if (!_skillReads.add(_skillKey(doc))) continue;
+      unawaited(_request(id: id));
+    }
+  }
+
   void _select(Map<String, dynamic> doc) {
     _selectionEpoch++;
+    final bool isFile = doc['kind'] == 'file';
+    final control = widget.controller;
+    final bool online =
+        control != null && control.state.value.phase == AgentsRelayPhase.paired;
     setState(() {
       _selectedId = doc['id'] as String;
-      _selected = _hasContent(doc) && doc['kind'] != 'file' ? doc : null;
+      _selected = _hasContent(doc) && !isFile ? doc : null;
       _file = null;
       _reading = _selected == null;
       _error = null;
     });
-    if (doc['kind'] == 'file' && _hasContent(doc)) {
+    // A workspace file is always read fresh when the host is there: the copy
+    // in memory may be an older version. Offline, the copy is all there is.
+    if (isFile && _hasContent(doc) && !online) {
       unawaited(_openFile(doc, _selectionEpoch));
+      return;
     }
     unawaited(_request(id: _selectedId));
   }
@@ -282,6 +353,26 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
   }
 
   Future<void> _openFile(Map<String, dynamic> doc, int epoch) async {
+    final String path = '${doc['path'] ?? doc['title'] ?? ''}';
+    final String mime = '${doc['mime'] ?? ''}';
+    if (isViewerTextFile(path, mime: mime)) {
+      // A text file opens in the file viewer, as itself: the list stays where
+      // it was, and the file the row names is the file that opens. No card
+      // in between that has to be opened a second time (CHAT-280).
+      final String? text = decodeFileText(doc['data']);
+      if (text != null) {
+        if (!mounted || epoch != _selectionEpoch || doc['id'] != _selectedId) {
+          return;
+        }
+        _deselect();
+        await DocumentViewer.open(
+          context,
+          fileName: path,
+          markdownContent: viewerMarkdownFor(path, text),
+        );
+        return;
+      }
+    }
     try {
       final bytes = base64Decode(doc['data'] as String);
       final path = await PdfAttachmentService.upload(bytes);
@@ -314,6 +405,9 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
     _subscription?.cancel();
     super.dispose();
   }
+
+  _FileLabels get _labels =>
+      _FileLabels(agentNames: _agentNames, skillInfo: _skillInfo);
 
   /// Chat documents first, then workspace files; each group newest first, so
   /// the row the agent just rewrote is the one at the top.
@@ -384,7 +478,8 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
     final bool reading = _selectedId != null;
     final Map<String, dynamic>? open = _selected;
     final bool readable = open != null && open['kind'] != 'file';
-    final String name = '${_documents[_selectedId]?['title'] ?? 'Document'}';
+    final Map<String, dynamic>? current = _documents[_selectedId];
+    final String name = current == null ? 'Document' : _labels.title(current);
     return PopScope(
       canPop: !reading,
       onPopInvokedWithResult: (didPop, result) {
@@ -486,6 +581,7 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
       options: _explorerOptions,
       documents: rows,
       owner: _owner,
+      labels: _labels,
       selectedId: _selectedId,
       onSelect: _select,
       phone: true,
@@ -745,7 +841,8 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
   Widget _buildOnePane(BuildContext context, List<Map<String, dynamic>> rows) {
     if (_selectedId == null) return _buildList(context, rows);
     final theme = Theme.of(context);
-    final title = _documents[_selectedId]?['title'];
+    final Map<String, dynamic>? current = _documents[_selectedId];
+    final title = current == null ? null : _labels.title(current);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -761,7 +858,7 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '${title ?? 'Document'}',
+                  title ?? 'Document',
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w500,
                   ),
@@ -801,6 +898,7 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
       options: _explorerOptions,
       documents: rows,
       owner: _owner,
+      labels: _labels,
       selectedId: _selectedId,
       onSelect: _select,
     );
@@ -843,7 +941,7 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
             ? null
             : _PillAction(
                 icon: _documentKind(recent).glyph,
-                label: 'Open ${recent['title']}',
+                label: 'Open ${_labels.title(recent)}',
                 onTap: () => _select(recent),
               ),
       );
@@ -911,81 +1009,157 @@ class _GroupHeading extends StatelessWidget {
   }
 }
 
-/// One list row, in the shape every other list in the app uses (the roster, the
-/// media tab): a springing surface with no border, a typed tile on the left,
-/// the name on the first line, and the facts a reader cannot get anywhere else
-/// on the second — where the file sits, how big it is, and how current it is.
-class _DocumentRow extends StatelessWidget {
-  const _DocumentRow({
-    required this.document,
-    required this.selected,
+/// A group of the container (Skills, Memory, Transcripts, Files): its name,
+/// its count, and a chevron that folds it. The whole line is the target.
+class _FoldHeading extends StatelessWidget {
+  const _FoldHeading({
+    super.key,
+    required this.title,
+    required this.count,
+    required this.expanded,
     required this.onTap,
   });
 
-  final Map<String, dynamic> document;
-  final bool selected;
-  final VoidCallback onTap;
+  final String title;
+  final int count;
+  final bool expanded;
+
+  /// Null while a search runs: every group with a hit stays open.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final m3 = theme.m3;
-    final isFile = document['kind'] == 'file';
-    final path = '${document['path'] ?? ''}';
-    final title = '${document['title']}';
-    final detail = <String>[
-      if (isFile) ...[
-        ?_folderLabel(path),
-        ?_sizeLabel(document),
-      ] else
-        _kindLabel(document),
-      ?documentFreshness(document),
-    ].join(' · ');
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: MorphTap(
-        onTap: onTap,
-        color: selected ? m3.selection : Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: kBorderRadiusRow),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Row(
-          children: [
-            _KindTile(document: document, selected: selected),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Tooltip(
-                    message: isFile && path.isNotEmpty ? path : title,
-                    child: Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w800
-                            : FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: Semantics(
+        button: onTap != null,
+        expanded: expanded,
+        child: MorphTap(
+          onTap: onTap,
+          color: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: kBorderRadiusRow),
+          padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+          child: SizedBox(
+            height: 36,
+            child: Row(
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '$count',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: m3.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                if (onTap != null)
+                  AnimatedRotation(
+                    turns: expanded ? 0 : -0.25,
+                    duration: const Duration(milliseconds: 180),
+                    child: HugeIcon(
+                      HugeIcons.arrowDown01,
+                      size: 18,
+                      color: m3.onSurfaceVariant,
                     ),
                   ),
-                  if (detail.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      detail,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: m3.onSurfaceVariant,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ],
-              ),
+              ],
             ),
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One list row, in the shape every other list in the app uses (the roster, the
+/// media tab): a springing surface with no border, a typed tile on the left,
+/// the name on the first line, and the facts a reader cannot get anywhere else
+/// on the second. What the lines say comes from [_FileLabels].
+class _DocumentRow extends StatelessWidget {
+  const _DocumentRow({
+    super.key,
+    required this.title,
+    required this.detail,
+    required this.tooltip,
+    required this.tile,
+    required this.selected,
+    required this.onTap,
+    this.indent = false,
+    this.trailing,
+  });
+
+  final String title;
+  final String detail;
+  final String tooltip;
+  final Widget tile;
+  final bool selected;
+  final VoidCallback onTap;
+
+  /// A file of an open skill: one step in, under its skill.
+  final bool indent;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final m3 = theme.m3;
+    return Padding(
+      padding: EdgeInsets.only(left: indent ? 28 : 0),
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: MorphTap(
+          onTap: onTap,
+          color: selected ? m3.selection : Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: kBorderRadiusRow),
+          padding: EdgeInsets.fromLTRB(10, 8, trailing == null ? 10 : 4, 8),
+          child: Row(
+            children: [
+              tile,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Tooltip(
+                      message: tooltip,
+                      child: Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (detail.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        detail,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: m3.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (trailing != null) ...[const SizedBox(width: 4), trailing!],
+            ],
+          ),
         ),
       ),
     );
@@ -994,28 +1168,39 @@ class _DocumentRow extends StatelessWidget {
 
 /// The square that carries a row's type glyph: the corner of the icon targets
 /// in the chrome, so a list of files and the buttons above it read as one set.
+/// [kind] gives the colour, [glyph] the picture: a skill or a memory file is
+/// a Markdown file, but the reader looks for what it is to the agent.
 class _KindTile extends StatelessWidget {
-  const _KindTile({required this.document, this.selected = false});
+  const _KindTile({
+    required this.kind,
+    required this.glyph,
+    this.selected = false,
+  });
 
-  final Map<String, dynamic> document;
+  final FileKind kind;
+  final HugeIconData glyph;
   final bool selected;
 
   static const double size = 48;
 
   @override
   Widget build(BuildContext context) {
-    final FileKind kind = _documentKind(document);
-    if (!selected) return FileKindTile(kind: kind, size: size);
     final ColorScheme scheme = Theme.of(context).colorScheme;
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: scheme.primary.withValues(alpha: 0.18),
+        color: selected
+            ? scheme.primary.withValues(alpha: 0.18)
+            : kind.tileColor(scheme),
         borderRadius: BorderRadius.circular(size * 0.34),
       ),
-      child: HugeIcon(kind.glyph, size: size * 0.46, color: scheme.primary),
+      child: HugeIcon(
+        glyph,
+        size: size * 0.46,
+        color: selected ? scheme.primary : kind.glyphColor(scheme),
+      ),
     );
   }
 }
