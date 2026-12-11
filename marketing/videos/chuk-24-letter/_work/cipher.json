@@ -1,0 +1,30 @@
+{
+ "user_id": "27a0e203-84ce-49d3-86a2-68885ba12293",
+ "row_id": "23c0f9bd-b41d-4720-a69f-533ae0851b21",
+ "updated_at": "2026-12-11 09:14:38+00",
+ "envelope": {
+  "v": "2",
+  "kv": 1,
+  "nonce": "R/C98331qY/0dTAi",
+  "ciphertext": "U2aRXnXJq+eBLlpZfoEnruflLNSZdYAvEyjaa+kGaznM8JeXFtGxHATqTZSmOVaJB7Jet5Rr2+FYDXW1q8tz/7MnStoF8c0nciqAmG/jG8aT3ERGvZcuOaKTbcEoC9c2cDnGbOPSR8MBZWNxcVMXfRtG1/76ueFGVEDgpLET1zcuhTw1nOO8itfWzR7hDYSkh/qLfI5D8+Wgj3roeTHP1Qge41qqkWxKpj7KjQW5YrJqlA9A8FMDwvS8YbyiR4bToeWyjPdxAZPoEoSsI8AFUuVHYIQdNw==",
+  "mac": "lD3haMg9yuQwNXmmVr0Z/Q=="
+ },
+ "envelope_text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"R/C98331qY/0dTAi\",\"ciphertext\":\"U2aRXnXJq+eBLlpZfoEnruflLNSZdYAvEyjaa+kGaznM8JeXFtGxHATqTZSmOVaJB7Jet5Rr2+FYDXW1q8tz/7MnStoF8c0nciqAmG/jG8aT3ERGvZcuOaKTbcEoC9c2cDnGbOPSR8MBZWNxcVMXfRtG1/76ueFGVEDgpLET1zcuhTw1nOO8itfWzR7hDYSkh/qLfI5D8+Wgj3roeTHP1Qge41qqkWxKpj7KjQW5YrJqlA9A8FMDwvS8YbyiR4bToeWyjPdxAZPoEoSsI8AFUuVHYIQdNw==\",\"mac\":\"lD3haMg9yuQwNXmmVr0Z/Q==\"}",
+ "others": [
+  {
+   "id": "1ab8d86e-6a09-48d0-a67d-967538354a0f",
+   "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"XIZA//MoFsB/o/7V\",\"ciphertext\":\"pLDTLM1mYcfx0Mh1N68qmF3frs45X46h1IPLorUOHSfww+LuK83mPj1I/rx5v5DCNQkJurnLE081XkcxzBHZGs3zF6EnfQ5dvUaNiLkeIjtcs2M6K7TeYUs=\",\"mac\":\"itgDM7RRfX6QMp056OpV0g==\"}",
+   "updated_at": "2026-12-09 18:22:05+00"
+  },
+  {
+   "id": "8e1856fa-f89c-49c2-b861-a7f824fc7260",
+   "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"QJEkDMrb3wUYvmsj\",\"ciphertext\":\"37V/hka2S2D4aRxdWgR6w8Cw+SrC9zg5ZgfVr8bTJHyxVRF5RFceuEdhlz4j33CsgA0dt/jHnMIvqKNx7YXMEVE4WaFQeoSCgpjWBRjC8Smnnw==\",\"mac\":\"lZlkSGG1oN4uC0Uf1z5+aQ==\"}",
+   "updated_at": "2026-12-07 21:40:13+00"
+  },
+  {
+   "id": "adf7f564-121c-4429-87bf-aa8e12d2837a",
+   "payload": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"pYsTdQuRT88HxvkK\",\"ciphertext\":\"ayNnrPdOjyE0Xv5PgIbsjTbAS9q5iro3+k/uPa5VB+W4lRSb71OuPUJZlEHavNeTv3Ivskfa/a5HIOFWrh8MUzFs15pO7BQp+efnus+mNIY=\",\"mac\":\"nyyCM2B9BLT686cNr8mPhQ==\"}",
+   "updated_at": "2026-12-03 19:05:51+00"
+  }
+ ]
+}

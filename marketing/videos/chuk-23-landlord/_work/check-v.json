@@ -1,0 +1,2406 @@
+{
+  "ok": true,
+  "strict": false,
+  "browserSkipped": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "filesScanned": 10
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 7,
+    "findings": [
+      {
+        "code": "content_overlap",
+        "severity": "info",
+        "time": 0.503,
+        "selector": "#s01-nt-t2",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 437.37,
+          "top": 441.31,
+          "right": 724.22,
+          "bottom": 531.58,
+          "width": 286.85,
+          "height": 90.27
+        },
+        "containerSelector": "#s01-nt-t3",
+        "text": "Please reply",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply.",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s01.html",
+        "bbox": {
+          "x": 437.37,
+          "y": 441.31,
+          "width": 286.85,
+          "height": 90.27
+        },
+        "firstSeen": 0.503,
+        "lastSeen": 0.503,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          0.503
+        ]
+      },
+      {
+        "code": "text_occluded",
+        "severity": "info",
+        "time": 2.5,
+        "selector": "#s01-nt-t3",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 380.77,
+          "top": 515.07,
+          "right": 717.42,
+          "bottom": 600.68,
+          "width": 336.65,
+          "height": 85.61
+        },
+        "containerSelector": "#s01-lt",
+        "text": "within 7 days.",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 0.67,
+        "dataAttributes": {},
+        "sourceFile": "compositions/s01.html",
+        "bbox": {
+          "x": 380.77,
+          "y": 515.07,
+          "width": 336.65,
+          "height": 85.61
+        },
+        "firstSeen": 2.5,
+        "lastSeen": 2.5,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          2.5
+        ]
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 2.5,
+        "selector": "#s01-all",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": -11.56,
+          "top": -18.83,
+          "right": 1091.56,
+          "bottom": 1942.26,
+          "width": 1103.11,
+          "height": 1961.09
+        },
+        "containerSelector": "#s01 > div:nth-of-type(1)",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1080,
+          "bottom": 1920,
+          "width": 1080,
+          "height": 1920
+        },
+        "overflow": {
+          "left": 11.56,
+          "right": 11.56,
+          "top": 18.83,
+          "bottom": 22.26
+        },
+        "dataAttributes": {},
+        "sourceFile": "compositions/s01.html",
+        "bbox": {
+          "x": -11.56,
+          "y": -18.83,
+          "width": 1103.11,
+          "height": 1961.09
+        },
+        "firstSeen": 2.5,
+        "lastSeen": 2.5,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          2.5
+        ]
+      },
+      {
+        "code": "text_occluded",
+        "severity": "info",
+        "time": 17.5,
+        "selector": "#s03b-typed > span:nth-of-type(57)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 266.55,
+          "top": 1122.17,
+          "right": 274.77,
+          "bottom": 1159.38,
+          "width": 8.22,
+          "height": 37.21
+        },
+        "containerSelector": "#s03b-caret2",
+        "text": ".",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 0.22,
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03b.html",
+        "bbox": {
+          "x": 266.55,
+          "y": 1122.17,
+          "width": 8.22,
+          "height": 37.21
+        },
+        "firstSeen": 17.5,
+        "lastSeen": 17.5,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          17.5
+        ]
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 17.5,
+        "selector": "#s03b-cam",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": -18.14,
+          "top": -29.57,
+          "right": 1098.14,
+          "bottom": 1954.94,
+          "width": 1116.29,
+          "height": 1984.51
+        },
+        "containerSelector": "#s03b > div:nth-of-type(1)",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1080,
+          "bottom": 1920,
+          "width": 1080,
+          "height": 1920
+        },
+        "overflow": {
+          "left": 18.14,
+          "right": 18.14,
+          "top": 29.57,
+          "bottom": 34.94
+        },
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03b.html",
+        "bbox": {
+          "x": -18.14,
+          "y": -29.57,
+          "width": 1116.29,
+          "height": 1984.51
+        },
+        "firstSeen": 17.5,
+        "lastSeen": 17.5,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          17.5
+        ]
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 37.5,
+        "selector": "#s06-all",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": -15.07,
+          "top": -24.55,
+          "right": 1095.07,
+          "bottom": 1949.02,
+          "width": 1110.13,
+          "height": 1973.57
+        },
+        "containerSelector": "#s06 > div:nth-of-type(1)",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1080,
+          "bottom": 1920,
+          "width": 1080,
+          "height": 1920
+        },
+        "overflow": {
+          "left": 15.07,
+          "right": 15.07,
+          "top": 24.55,
+          "bottom": 29.02
+        },
+        "dataAttributes": {},
+        "sourceFile": "compositions/s06.html",
+        "bbox": {
+          "x": -15.07,
+          "y": -24.55,
+          "width": 1110.13,
+          "height": 1973.57
+        },
+        "firstSeen": 37.5,
+        "lastSeen": 37.5,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          37.5
+        ]
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 42.5,
+        "selector": "#s07-lock",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": -5.24,
+          "top": -8.54,
+          "right": 1085.24,
+          "bottom": 1930.09,
+          "width": 1090.48,
+          "height": 1938.62
+        },
+        "containerSelector": "#s07 > div:nth-of-type(1)",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1080,
+          "bottom": 1920,
+          "width": 1080,
+          "height": 1920
+        },
+        "overflow": {
+          "left": 5.24,
+          "right": 5.24,
+          "top": 8.54,
+          "bottom": 10.09
+        },
+        "dataAttributes": {},
+        "sourceFile": "compositions/s07.html",
+        "bbox": {
+          "x": -5.24,
+          "y": -8.54,
+          "width": 1090.48,
+          "height": 1938.62
+        },
+        "firstSeen": 42.5,
+        "lastSeen": 42.5,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          42.5
+        ]
+      }
+    ],
+    "duration": 45,
+    "samples": [
+      2.5,
+      7.5,
+      12.5,
+      17.5,
+      22.5,
+      27.5,
+      32.5,
+      37.5,
+      42.5
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 7,
+    "truncated": false
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": 0
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 1,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 3.28:1; WCAG AA requires 4.5:1.",
+        "text": "he wants 450 for cleaning now. draft a short, firm",
+        "fg": "rgb(232,228,216)",
+        "bg": "rgb(182,103,77)",
+        "ratio": 3.28,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(17,17,16)",
+        "large": false,
+        "selector": "#s03c-u-bub",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03c.html",
+        "bbox": {
+          "x": 243.08865356445312,
+          "y": 272.6943664550781,
+          "width": 791.737060546875,
+          "height": 150.867919921875
+        },
+        "time": 22.5,
+        "times": [
+          22.5
+        ]
+      }
+    ],
+    "enabled": true,
+    "samples": [
+      2.5,
+      12.5,
+      22.5,
+      32.5,
+      42.5
+    ],
+    "checked": 63,
+    "passed": 62
+  },
+  "craft": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 48,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 23 text elements stay under it for 0.5 s or more, the smallest \"1\" at 12 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "1",
+        "selector": "#s03-sb-L0 > div:nth-of-type(1) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 884.5,
+          "y": 804.47,
+          "width": 21.08,
+          "height": 39.02
+        },
+        "time": 6.75,
+        "times": [
+          6.75,
+          6.75,
+          6.75,
+          6.75,
+          6.75,
+          6.75,
+          6.75,
+          6.75,
+          6.75,
+          8.25,
+          9,
+          9.125,
+          9.375,
+          9.5,
+          9.75,
+          9.875,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "fontPx": 12,
+        "floorPx": 28,
+        "seconds": 2.25,
+        "elements": [
+          {
+            "selector": "#s03-sb-L0 > div:nth-of-type(1) > span:nth-of-type(2)",
+            "text": "1",
+            "fontPx": 12,
+            "time": 6.75,
+            "seconds": 2.25
+          },
+          {
+            "selector": "#s03-sb-L0 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2)",
+            "text": "9:41 AM",
+            "fontPx": 12,
+            "time": 6.75,
+            "seconds": 2.25
+          },
+          {
+            "selector": "#s03-sb-L0 > div:nth-of-type(3) > span:nth-of-type(2)",
+            "text": "2",
+            "fontPx": 12,
+            "time": 6.75,
+            "seconds": 2.25
+          },
+          {
+            "selector": "#s03-sb-L7 > div:nth-of-type(1) > span:nth-of-type(2)",
+            "text": "2",
+            "fontPx": 12.23,
+            "time": 10,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03-sb-L7 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2)",
+            "text": "Thu, Oct 22",
+            "fontPx": 12.23,
+            "time": 10,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03-sb-L7 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(2)",
+            "text": "Sat, Oct 10",
+            "fontPx": 12.23,
+            "time": 10,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03-sb-L0 > div:nth-of-type(1) > span:nth-of-type(1)",
+            "text": "Today",
+            "fontPx": 14.01,
+            "time": 6.75,
+            "seconds": 2.25
+          },
+          {
+            "selector": "#s03-sb-L0 > div:nth-of-type(3) > span:nth-of-type(1)",
+            "text": "This week",
+            "fontPx": 14.01,
+            "time": 6.75,
+            "seconds": 2.25
+          },
+          {
+            "selector": "#s03-sb-hint",
+            "text": "Search chats",
+            "fontPx": 14.13,
+            "time": 8.25,
+            "seconds": 0.5
+          },
+          {
+            "selector": "#s03-sb-typed > span:nth-of-type(1)",
+            "text": "d",
+            "fontPx": 14.19,
+            "time": 9,
+            "seconds": 3.875
+          },
+          {
+            "selector": "#s03-sb-typed > span:nth-of-type(2)",
+            "text": "e",
+            "fontPx": 14.19,
+            "time": 9.125,
+            "seconds": 3.75
+          },
+          {
+            "selector": "#s03-sb-typed > span:nth-of-type(3)",
+            "text": "p",
+            "fontPx": 14.22,
+            "time": 9.375,
+            "seconds": 3.5
+          },
+          {
+            "selector": "#s03-sb-typed > span:nth-of-type(4)",
+            "text": "o",
+            "fontPx": 14.23,
+            "time": 9.5,
+            "seconds": 3.375
+          },
+          {
+            "selector": "#s03-sb-typed > span:nth-of-type(5)",
+            "text": "s",
+            "fontPx": 14.25,
+            "time": 9.75,
+            "seconds": 3.125
+          },
+          {
+            "selector": "#s03-sb-typed > span:nth-of-type(6)",
+            "text": "i",
+            "fontPx": 14.25,
+            "time": 9.875,
+            "seconds": 3
+          },
+          {
+            "selector": "#s03-sb-L7 > div:nth-of-type(1) > span:nth-of-type(1)",
+            "text": "October 2026",
+            "fontPx": 14.27,
+            "time": 10,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03-sb-typed > span:nth-of-type(7)",
+            "text": "t",
+            "fontPx": 14.27,
+            "time": 10,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03-sb-L0 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "text": "Weekend trip to the coast",
+            "fontPx": 16.01,
+            "time": 6.75,
+            "seconds": 2.25
+          },
+          {
+            "selector": "#s03-sb-L0 > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "text": "Sourdough starter smells sour",
+            "fontPx": 16.01,
+            "time": 6.75,
+            "seconds": 2.25
+          },
+          {
+            "selector": "div.sbx-nav > div:nth-of-type(1) > span:nth-of-type(2)",
+            "text": "Media",
+            "fontPx": 16.01,
+            "time": 6.75,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s03-sb-searchnav > span:nth-of-type(2)",
+            "text": "Search",
+            "fontPx": 16.01,
+            "time": 6.75,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s03-sb-L7 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "text": "Getting my deposit back",
+            "fontPx": 16.3,
+            "time": 10,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03-sb-L7 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "text": "Deposit photos, move-out",
+            "fontPx": 16.3,
+            "time": 10,
+            "seconds": 2.875
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Today\" (1 word) is on screen 0.20 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (0.80 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Today",
+        "selector": "#s03-sb-L1 > div:nth-of-type(1) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 75.69,
+          "y": 770.75,
+          "width": 116.50999999999999,
+          "height": 46.620000000000005
+        },
+        "time": 8.906,
+        "words": 1,
+        "seconds": 0.195,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"1\" (1 word) is on screen 0.20 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (0.80 s here) before it leaves or changes; see references/motion.md.",
+        "text": "1",
+        "selector": "#s03-sb-L1 > div:nth-of-type(1) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 888.94,
+          "y": 773.43,
+          "width": 21.360000000000014,
+          "height": 39.51999999999998
+        },
+        "time": 8.906,
+        "words": 1,
+        "seconds": 0.195,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Weekend trip to the coast\" (5 words) is on screen 0.20 s (±0.01 s), under its 1.50 s floor: hold it about 0.5 s + 0.3 s a word (2.00 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Weekend trip to the coast",
+        "selector": "#s03-sb-L1 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 69.81,
+          "y": 885.91,
+          "width": 604.55,
+          "height": 52.68999999999994
+        },
+        "time": 8.906,
+        "words": 5,
+        "seconds": 0.195,
+        "floorSeconds": 1.5
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"9:41 AM\" (3 words) is on screen 0.20 s (±0.01 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "9:41 AM",
+        "selector": "#s03-sb-L1 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 69.81,
+          "y": 958.69,
+          "width": 138.21,
+          "height": 39.51999999999998
+        },
+        "time": 8.906,
+        "words": 3,
+        "seconds": 0.195,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"This week\" (2 words) is on screen 0.20 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (1.10 s here) before it leaves or changes; see references/motion.md.",
+        "text": "This week",
+        "selector": "#s03-sb-L1 > div:nth-of-type(3) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 75.69,
+          "y": 1085.15,
+          "width": 194.22999999999996,
+          "height": 46.6099999999999
+        },
+        "time": 8.906,
+        "words": 2,
+        "seconds": 0.195,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"2\" (1 word) is on screen 0.20 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (0.80 s here) before it leaves or changes; see references/motion.md.",
+        "text": "2",
+        "selector": "#s03-sb-L1 > div:nth-of-type(3) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 888.94,
+          "y": 1087.82,
+          "width": 21.360000000000014,
+          "height": 39.51999999999998
+        },
+        "time": 8.906,
+        "words": 1,
+        "seconds": 0.195,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"This week\" (2 words) is on screen 0.17 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (1.10 s here) before it leaves or changes; see references/motion.md.",
+        "text": "This week",
+        "selector": "#s03-sb-L2 > div:nth-of-type(1) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 75.41,
+          "y": 770.69,
+          "width": 194.35,
+          "height": 46.639999999999986
+        },
+        "time": 9.102,
+        "words": 2,
+        "seconds": 0.172,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"1\" (1 word) is on screen 0.17 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (0.80 s here) before it leaves or changes; see references/motion.md.",
+        "text": "1",
+        "selector": "#s03-sb-L2 > div:nth-of-type(1) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 889.15,
+          "y": 773.37,
+          "width": 21.370000000000005,
+          "height": 39.539999999999964
+        },
+        "time": 9.102,
+        "words": 1,
+        "seconds": 0.172,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Gift ideas for Mum\" (4 words) is on screen 0.17 s (±0.01 s), under its 1.27 s floor: hold it about 0.5 s + 0.3 s a word (1.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Gift ideas for Mum",
+        "selector": "#s03-sb-L2 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 69.53,
+          "y": 885.91,
+          "width": 435.14,
+          "height": 52.72000000000003
+        },
+        "time": 9.102,
+        "words": 4,
+        "seconds": 0.172,
+        "floorSeconds": 1.275
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Tue, Dec 8\" (3 words) is on screen 0.17 s (±0.01 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Tue, Dec 8",
+        "selector": "#s03-sb-L2 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 69.53,
+          "y": 958.74,
+          "width": 175.55,
+          "height": 39.539999999999964
+        },
+        "time": 9.102,
+        "words": 3,
+        "seconds": 0.172,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"October 2026\" (2 words) is on screen 0.17 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (1.10 s here) before it leaves or changes; see references/motion.md.",
+        "text": "October 2026",
+        "selector": "#s03-sb-L2 > div:nth-of-type(3) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 75.41,
+          "y": 1085.27,
+          "width": 265.9,
+          "height": 46.6400000000001
+        },
+        "time": 9.102,
+        "words": 2,
+        "seconds": 0.172,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"2\" (1 word) is on screen 0.17 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (0.80 s here) before it leaves or changes; see references/motion.md.",
+        "text": "2",
+        "selector": "#s03-sb-L2 > div:nth-of-type(3) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 889.15,
+          "y": 1087.94,
+          "width": 21.370000000000005,
+          "height": 39.549999999999955
+        },
+        "time": 9.102,
+        "words": 1,
+        "seconds": 0.172,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"October 2026\" (2 words) is on screen 0.16 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (1.10 s here) before it leaves or changes; see references/motion.md.",
+        "text": "October 2026",
+        "selector": "#s03-sb-L3 > div:nth-of-type(1) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 74.72,
+          "y": 770.53,
+          "width": 266.28999999999996,
+          "height": 46.710000000000036
+        },
+        "time": 9.273,
+        "words": 2,
+        "seconds": 0.164,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"2\" (1 word) is on screen 0.16 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (0.80 s here) before it leaves or changes; see references/motion.md.",
+        "text": "2",
+        "selector": "#s03-sb-L3 > div:nth-of-type(1) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 889.66,
+          "y": 773.21,
+          "width": 21.409999999999968,
+          "height": 39.60000000000002
+        },
+        "time": 9.273,
+        "words": 1,
+        "seconds": 0.164,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Getting my deposit back\" (4 words) is on screen 0.16 s (±0.01 s), under its 1.27 s floor: hold it about 0.5 s + 0.3 s a word (1.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Getting my deposit back",
+        "selector": "#s03-sb-L3 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 68.84,
+          "y": 885.92,
+          "width": 567.7,
+          "height": 52.799999999999955
+        },
+        "time": 9.273,
+        "words": 4,
+        "seconds": 0.164,
+        "floorSeconds": 1.275
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Thu, Oct 22\" (3 words) is on screen 0.16 s (±0.01 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Thu, Oct 22",
+        "selector": "#s03-sb-L3 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 68.84,
+          "y": 958.85,
+          "width": 195.42,
+          "height": 39.60000000000002
+        },
+        "time": 9.273,
+        "words": 3,
+        "seconds": 0.164,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Deposit photos, move-out\" (4 words) is on screen 0.16 s (±0.01 s), under its 1.27 s floor: hold it about 0.5 s + 0.3 s a word (1.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Deposit photos, move-out",
+        "selector": "#s03-sb-L3 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 68.84,
+          "y": 1059.63,
+          "width": 606.49,
+          "height": 52.799999999999955
+        },
+        "time": 9.273,
+        "words": 4,
+        "seconds": 0.164,
+        "floorSeconds": 1.275
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Sat, Oct 10\" (3 words) is on screen 0.16 s (±0.01 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Sat, Oct 10",
+        "selector": "#s03-sb-L3 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 68.84,
+          "y": 1132.56,
+          "width": 186.45,
+          "height": 39.6099999999999
+        },
+        "time": 9.273,
+        "words": 3,
+        "seconds": 0.164,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"October 2026\" (2 words) is on screen 0.20 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (1.10 s here) before it leaves or changes; see references/motion.md.",
+        "text": "October 2026",
+        "selector": "#s03-sb-L4 > div:nth-of-type(1) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 74.36,
+          "y": 770.44,
+          "width": 266.5,
+          "height": 46.75
+        },
+        "time": 9.438,
+        "words": 2,
+        "seconds": 0.203,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"2\" (1 word) is on screen 0.20 s (±0.01 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (0.80 s here) before it leaves or changes; see references/motion.md.",
+        "text": "2",
+        "selector": "#s03-sb-L4 > div:nth-of-type(1) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 889.94,
+          "y": 773.12,
+          "width": 21.41999999999996,
+          "height": 39.639999999999986
+        },
+        "time": 9.438,
+        "words": 1,
+        "seconds": 0.203,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Getting my deposit back\" (4 words) is on screen 0.20 s (±0.01 s), under its 1.27 s floor: hold it about 0.5 s + 0.3 s a word (1.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Getting my deposit back",
+        "selector": "#s03-sb-L4 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 68.47,
+          "y": 885.92,
+          "width": 568.15,
+          "height": 52.84000000000003
+        },
+        "time": 9.438,
+        "words": 4,
+        "seconds": 0.203,
+        "floorSeconds": 1.275
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Thu, Oct 22\" (3 words) is on screen 0.20 s (±0.01 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Thu, Oct 22",
+        "selector": "#s03-sb-L4 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 68.47,
+          "y": 958.91,
+          "width": 195.56999999999996,
+          "height": 39.639999999999986
+        },
+        "time": 9.438,
+        "words": 3,
+        "seconds": 0.203,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Deposit photos, move-out\" (4 words) is on screen 0.20 s (±0.01 s), under its 1.27 s floor: hold it about 0.5 s + 0.3 s a word (1.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Deposit photos, move-out",
+        "selector": "#s03-sb-L4 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 68.47,
+          "y": 1059.77,
+          "width": 606.97,
+          "height": 52.83999999999992
+        },
+        "time": 9.438,
+        "words": 4,
+        "seconds": 0.203,
+        "floorSeconds": 1.275
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Sat, Oct 10\" (3 words) is on screen 0.20 s (±0.01 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Sat, Oct 10",
+        "selector": "#s03-sb-L4 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 68.47,
+          "y": 1132.76,
+          "width": 186.6,
+          "height": 39.6400000000001
+        },
+        "time": 9.438,
+        "words": 3,
+        "seconds": 0.203,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"October 2026\" (2 words) is on screen 0.13 s (±0.06 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (1.10 s here) before it leaves or changes; see references/motion.md.",
+        "text": "October 2026",
+        "selector": "#s03-sb-L5 > div:nth-of-type(1) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 73.76,
+          "y": 770.3,
+          "width": 266.84,
+          "height": 46.809999999999945
+        },
+        "time": 9.75,
+        "words": 2,
+        "seconds": 0.125,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"2\" (1 word) is on screen 0.13 s (±0.06 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (0.80 s here) before it leaves or changes; see references/motion.md.",
+        "text": "2",
+        "selector": "#s03-sb-L5 > div:nth-of-type(1) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 890.39,
+          "y": 772.99,
+          "width": 21.440000000000055,
+          "height": 39.67999999999995
+        },
+        "time": 9.75,
+        "words": 1,
+        "seconds": 0.125,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Getting my deposit back\" (4 words) is on screen 0.13 s (±0.06 s), under its 1.27 s floor: hold it about 0.5 s + 0.3 s a word (1.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Getting my deposit back",
+        "selector": "#s03-sb-L5 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 67.86,
+          "y": 885.93,
+          "width": 568.88,
+          "height": 52.90999999999997
+        },
+        "time": 9.75,
+        "words": 4,
+        "seconds": 0.125,
+        "floorSeconds": 1.275
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Thu, Oct 22\" (3 words) is on screen 0.13 s (±0.06 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Thu, Oct 22",
+        "selector": "#s03-sb-L5 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 67.86,
+          "y": 959.02,
+          "width": 195.82999999999998,
+          "height": 39.67999999999995
+        },
+        "time": 9.75,
+        "words": 3,
+        "seconds": 0.125,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Deposit photos, move-out\" (4 words) is on screen 0.13 s (±0.06 s), under its 1.27 s floor: hold it about 0.5 s + 0.3 s a word (1.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Deposit photos, move-out",
+        "selector": "#s03-sb-L5 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 67.86,
+          "y": 1060,
+          "width": 607.75,
+          "height": 52.91000000000008
+        },
+        "time": 9.75,
+        "words": 4,
+        "seconds": 0.125,
+        "floorSeconds": 1.275
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Sat, Oct 10\" (3 words) is on screen 0.13 s (±0.06 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Sat, Oct 10",
+        "selector": "#s03-sb-L5 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 67.86,
+          "y": 1133.09,
+          "width": 186.83999999999997,
+          "height": 39.680000000000064
+        },
+        "time": 9.75,
+        "words": 3,
+        "seconds": 0.125,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"October 2026\" (2 words) is on screen 0.13 s (±0.06 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (1.10 s here) before it leaves or changes; see references/motion.md.",
+        "text": "October 2026",
+        "selector": "#s03-sb-L6 > div:nth-of-type(1) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 73.44,
+          "y": 770.23,
+          "width": 267.02,
+          "height": 46.83000000000004
+        },
+        "time": 9.875,
+        "words": 2,
+        "seconds": 0.125,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"2\" (1 word) is on screen 0.13 s (±0.06 s), under its 0.40 s floor: hold it about 0.5 s + 0.3 s a word (0.80 s here) before it leaves or changes; see references/motion.md.",
+        "text": "2",
+        "selector": "#s03-sb-L6 > div:nth-of-type(1) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 890.63,
+          "y": 772.91,
+          "width": 21.460000000000036,
+          "height": 39.710000000000036
+        },
+        "time": 9.875,
+        "words": 1,
+        "seconds": 0.125,
+        "floorSeconds": 0.4
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Getting my deposit back\" (4 words) is on screen 0.13 s (±0.06 s), under its 1.27 s floor: hold it about 0.5 s + 0.3 s a word (1.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Getting my deposit back",
+        "selector": "#s03-sb-L6 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 67.54,
+          "y": 885.93,
+          "width": 569.27,
+          "height": 52.950000000000045
+        },
+        "time": 9.875,
+        "words": 4,
+        "seconds": 0.125,
+        "floorSeconds": 1.275
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Thu, Oct 22\" (3 words) is on screen 0.13 s (±0.06 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Thu, Oct 22",
+        "selector": "#s03-sb-L6 > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 67.54,
+          "y": 959.07,
+          "width": 195.95999999999998,
+          "height": 39.710000000000036
+        },
+        "time": 9.875,
+        "words": 3,
+        "seconds": 0.125,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Deposit photos, move-out\" (4 words) is on screen 0.13 s (±0.06 s), under its 1.27 s floor: hold it about 0.5 s + 0.3 s a word (1.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Deposit photos, move-out",
+        "selector": "#s03-sb-L6 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 67.54,
+          "y": 1060.13,
+          "width": 608.17,
+          "height": 52.940000000000055
+        },
+        "time": 9.875,
+        "words": 4,
+        "seconds": 0.125,
+        "floorSeconds": 1.275
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Sat, Oct 10\" (3 words) is on screen 0.13 s (±0.06 s), under its 1.05 s floor: hold it about 0.5 s + 0.3 s a word (1.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Sat, Oct 10",
+        "selector": "#s03-sb-L6 > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03a.html",
+        "bbox": {
+          "x": 67.54,
+          "y": 1133.26,
+          "width": 186.96999999999997,
+          "height": 39.710000000000036
+        },
+        "time": 9.875,
+        "words": 3,
+        "seconds": 0.125,
+        "floorSeconds": 1.05
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"h e w a n t s 4 5 0 f o r c l e a n i n g n o w . d r a f...\" (43 words) is on screen 6.00 s (±0.06 s), under its 10.05 s floor: hold it about 0.5 s + 0.3 s a word (13.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "h e w a n t s 4 5 0 f o r c l e a n i n g n o w . d r a f t a s h o r t , f r m r e p l y",
+        "selector": "div.a-field",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03b.html",
+        "bbox": {
+          "x": 130.3,
+          "y": 1069.09,
+          "width": 264.14,
+          "height": 36
+        },
+        "time": 13,
+        "words": 43,
+        "seconds": 6,
+        "floorSeconds": 10.05
+      },
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 48 text elements stay under it for 0.5 s or more, the smallest \"You're chatting with an AI/LLM — it c...\" at 12 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "You're chatting with an AI/LLM — it can be wrong. Check key info.",
+        "selector": "#s03b-disc",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03b.html",
+        "bbox": {
+          "x": 220.41,
+          "y": 1302.59,
+          "width": 639.17,
+          "height": 24
+        },
+        "time": 13,
+        "times": [
+          13,
+          13,
+          13,
+          13,
+          13,
+          14.25,
+          14.25,
+          14.375,
+          14.5,
+          14.5,
+          14.625,
+          14.625,
+          14.75,
+          14.75,
+          14.875,
+          15,
+          15,
+          15.125,
+          15.25,
+          15.25,
+          15.25,
+          15.375,
+          15.375,
+          15.5,
+          15.5,
+          15.625,
+          15.75,
+          15.75,
+          15.75,
+          16,
+          16,
+          16.125,
+          16.125,
+          16.25,
+          16.25,
+          16.375,
+          16.5,
+          16.5,
+          16.625,
+          16.625,
+          16.75,
+          16.875,
+          17,
+          17.125,
+          17.125,
+          17.25,
+          17.25,
+          17.25
+        ],
+        "fontPx": 11.5,
+        "floorPx": 28,
+        "seconds": 6,
+        "elements": [
+          {
+            "selector": "#s03b-disc",
+            "text": "You're chatting with an AI/LLM — it can be wrong. Check key info.",
+            "fontPx": 11.5,
+            "time": 13,
+            "seconds": 6
+          },
+          {
+            "selector": "span.a-pill > b:nth-of-type(1)",
+            "text": "Fast",
+            "fontPx": 12,
+            "time": 13,
+            "seconds": 6
+          },
+          {
+            "selector": "#s03b-ou-bub",
+            "text": "my landlord wants to keep part of my deposit. can he do that?",
+            "fontPx": 16.4,
+            "time": 13,
+            "seconds": 6
+          },
+          {
+            "selector": "#s03b-oa-p0",
+            "text": "Only for real damage or unpaid rent, not for normal wear and tear. Ask him for an itemised list of the costs.",
+            "fontPx": 16.4,
+            "time": 13,
+            "seconds": 6
+          },
+          {
+            "selector": "#s03b-ph",
+            "text": "Ask me anything !",
+            "fontPx": 17,
+            "time": 13,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(1)",
+            "text": "h",
+            "fontPx": 17.01,
+            "time": 14.25,
+            "seconds": 3.875
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(2)",
+            "text": "e",
+            "fontPx": 17.01,
+            "time": 14.25,
+            "seconds": 3.875
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(4)",
+            "text": "w",
+            "fontPx": 17.02,
+            "time": 14.375,
+            "seconds": 3.75
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(5)",
+            "text": "a",
+            "fontPx": 17.02,
+            "time": 14.5,
+            "seconds": 3.625
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(6)",
+            "text": "n",
+            "fontPx": 17.02,
+            "time": 14.5,
+            "seconds": 3.625
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(7)",
+            "text": "t",
+            "fontPx": 17.03,
+            "time": 14.625,
+            "seconds": 3.5
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(8)",
+            "text": "s",
+            "fontPx": 17.03,
+            "time": 14.625,
+            "seconds": 3.5
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(10)",
+            "text": "4",
+            "fontPx": 17.04,
+            "time": 14.75,
+            "seconds": 3.375
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(11)",
+            "text": "5",
+            "fontPx": 17.04,
+            "time": 14.75,
+            "seconds": 3.375
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(12)",
+            "text": "0",
+            "fontPx": 17.06,
+            "time": 14.875,
+            "seconds": 3.25
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(14)",
+            "text": "f",
+            "fontPx": 17.07,
+            "time": 15,
+            "seconds": 3.125
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(15)",
+            "text": "o",
+            "fontPx": 17.07,
+            "time": 15,
+            "seconds": 3.125
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(16)",
+            "text": "r",
+            "fontPx": 17.08,
+            "time": 15.125,
+            "seconds": 3
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(18)",
+            "text": "c",
+            "fontPx": 17.1,
+            "time": 15.25,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(19)",
+            "text": "l",
+            "fontPx": 17.1,
+            "time": 15.25,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(20)",
+            "text": "e",
+            "fontPx": 17.1,
+            "time": 15.25,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(21)",
+            "text": "a",
+            "fontPx": 17.12,
+            "time": 15.375,
+            "seconds": 2.75
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(22)",
+            "text": "n",
+            "fontPx": 17.12,
+            "time": 15.375,
+            "seconds": 2.75
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(23)",
+            "text": "i",
+            "fontPx": 17.15,
+            "time": 15.5,
+            "seconds": 2.625
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(24)",
+            "text": "n",
+            "fontPx": 17.15,
+            "time": 15.5,
+            "seconds": 2.625
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(25)",
+            "text": "g",
+            "fontPx": 17.16,
+            "time": 15.625,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(27)",
+            "text": "n",
+            "fontPx": 17.19,
+            "time": 15.75,
+            "seconds": 2.375
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(28)",
+            "text": "o",
+            "fontPx": 17.19,
+            "time": 15.75,
+            "seconds": 2.375
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(29)",
+            "text": "w",
+            "fontPx": 17.19,
+            "time": 15.75,
+            "seconds": 2.375
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(32)",
+            "text": "d",
+            "fontPx": 17.25,
+            "time": 16,
+            "seconds": 2.125
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(33)",
+            "text": "r",
+            "fontPx": 17.25,
+            "time": 16,
+            "seconds": 2.125
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(34)",
+            "text": "a",
+            "fontPx": 17.27,
+            "time": 16.125,
+            "seconds": 2
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(35)",
+            "text": "f",
+            "fontPx": 17.27,
+            "time": 16.125,
+            "seconds": 2
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(36)",
+            "text": "t",
+            "fontPx": 17.3,
+            "time": 16.25,
+            "seconds": 1.875
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(38)",
+            "text": "a",
+            "fontPx": 17.3,
+            "time": 16.25,
+            "seconds": 1.875
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(40)",
+            "text": "s",
+            "fontPx": 17.33,
+            "time": 16.375,
+            "seconds": 1.75
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(41)",
+            "text": "h",
+            "fontPx": 17.37,
+            "time": 16.5,
+            "seconds": 1.625
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(42)",
+            "text": "o",
+            "fontPx": 17.37,
+            "time": 16.5,
+            "seconds": 1.625
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(43)",
+            "text": "r",
+            "fontPx": 17.39,
+            "time": 16.625,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(44)",
+            "text": "t",
+            "fontPx": 17.39,
+            "time": 16.625,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(47)",
+            "text": "f",
+            "fontPx": 17.43,
+            "time": 16.75,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(49)",
+            "text": "r",
+            "fontPx": 17.46,
+            "time": 16.875,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(50)",
+            "text": "m",
+            "fontPx": 17.48,
+            "time": 17,
+            "seconds": 1.125
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(52)",
+            "text": "r",
+            "fontPx": 17.5,
+            "time": 17.125,
+            "seconds": 1
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(53)",
+            "text": "e",
+            "fontPx": 17.5,
+            "time": 17.125,
+            "seconds": 1
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(54)",
+            "text": "p",
+            "fontPx": 17.53,
+            "time": 17.25,
+            "seconds": 0.875
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(55)",
+            "text": "l",
+            "fontPx": 17.53,
+            "time": 17.25,
+            "seconds": 0.875
+          },
+          {
+            "selector": "#s03b-typed > span:nth-of-type(56)",
+            "text": "y",
+            "fontPx": 17.53,
+            "time": 17.25,
+            "seconds": 0.875
+          }
+        ]
+      },
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 46 text elements stay under it for 0.5 s or more, the smallest \"Worked for 3s\" at 13 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "Worked for 3s",
+        "selector": "#s03c-head > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03c.html",
+        "bbox": {
+          "x": 59.85,
+          "y": 476.71,
+          "width": 179.35,
+          "height": 31.04
+        },
+        "time": 19.75,
+        "times": [
+          19.125,
+          19.75,
+          19.875,
+          20.5,
+          20.625,
+          20.625,
+          20.75,
+          20.875,
+          20.875,
+          21,
+          21.125,
+          21.25,
+          21.25,
+          21.375,
+          21.375,
+          21.5,
+          21.625,
+          21.75,
+          21.75,
+          21.875,
+          22,
+          22,
+          22.125,
+          22.25,
+          22.25,
+          22.375,
+          22.75,
+          22.75,
+          22.875,
+          23,
+          23,
+          23.125,
+          23.25,
+          23.375,
+          23.375,
+          23.5,
+          23.5,
+          23.625,
+          23.75,
+          23.875,
+          23.875,
+          24,
+          24,
+          24.125,
+          24.25,
+          24.375
+        ],
+        "fontPx": 12.71,
+        "floorPx": 28,
+        "seconds": 5.5,
+        "elements": [
+          {
+            "selector": "#s03c-head > span:nth-of-type(1)",
+            "text": "Worked for 3s",
+            "fontPx": 12.71,
+            "time": 19.75,
+            "seconds": 5.5
+          },
+          {
+            "selector": "#s03c-st0 > span:nth-of-type(2)",
+            "text": "User wants a short, firm reply to their landlord.",
+            "fontPx": 12.72,
+            "time": 19.875,
+            "seconds": 5.375
+          },
+          {
+            "selector": "#s03c-u-bub",
+            "text": "he wants 450 for cleaning now. draft a short, firm reply.",
+            "fontPx": 16.4,
+            "time": 19.125,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(1)",
+            "text": "Dear",
+            "fontPx": 16.47,
+            "time": 20.5,
+            "seconds": 4.75
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(2)",
+            "text": "Mr",
+            "fontPx": 16.48,
+            "time": 20.625,
+            "seconds": 4.625
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(3)",
+            "text": "Hale,",
+            "fontPx": 16.48,
+            "time": 20.625,
+            "seconds": 4.625
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(4)",
+            "text": "I",
+            "fontPx": 16.5,
+            "time": 20.75,
+            "seconds": 4.5
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(5)",
+            "text": "left",
+            "fontPx": 16.51,
+            "time": 20.875,
+            "seconds": 4.375
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(6)",
+            "text": "the",
+            "fontPx": 16.51,
+            "time": 20.875,
+            "seconds": 4.375
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(7)",
+            "text": "flat",
+            "fontPx": 16.53,
+            "time": 21,
+            "seconds": 4.25
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(8)",
+            "text": "clean,",
+            "fontPx": 16.54,
+            "time": 21.125,
+            "seconds": 4.125
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(9)",
+            "text": "and",
+            "fontPx": 16.56,
+            "time": 21.25,
+            "seconds": 4
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(10)",
+            "text": "my",
+            "fontPx": 16.56,
+            "time": 21.25,
+            "seconds": 4
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(11)",
+            "text": "move-out",
+            "fontPx": 16.58,
+            "time": 21.375,
+            "seconds": 3.875
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(12)",
+            "text": "photos",
+            "fontPx": 16.58,
+            "time": 21.375,
+            "seconds": 3.875
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(13)",
+            "text": "show",
+            "fontPx": 16.6,
+            "time": 21.5,
+            "seconds": 3.75
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(14)",
+            "text": "it.",
+            "fontPx": 16.61,
+            "time": 21.625,
+            "seconds": 3.625
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(15)",
+            "text": "Normal",
+            "fontPx": 16.63,
+            "time": 21.75,
+            "seconds": 3.5
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(16)",
+            "text": "wear",
+            "fontPx": 16.63,
+            "time": 21.75,
+            "seconds": 3.5
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(17)",
+            "text": "and",
+            "fontPx": 16.66,
+            "time": 21.875,
+            "seconds": 3.375
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(18)",
+            "text": "tear",
+            "fontPx": 16.68,
+            "time": 22,
+            "seconds": 3.25
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(19)",
+            "text": "is",
+            "fontPx": 16.68,
+            "time": 22,
+            "seconds": 3.25
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(20)",
+            "text": "not",
+            "fontPx": 16.7,
+            "time": 22.125,
+            "seconds": 3.125
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(21)",
+            "text": "a",
+            "fontPx": 16.72,
+            "time": 22.25,
+            "seconds": 3
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(22)",
+            "text": "cleaning",
+            "fontPx": 16.72,
+            "time": 22.25,
+            "seconds": 3
+          },
+          {
+            "selector": "#s03c-ai-p0 > span:nth-of-type(23)",
+            "text": "cost.",
+            "fontPx": 16.75,
+            "time": 22.375,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(1)",
+            "text": "Please",
+            "fontPx": 16.8,
+            "time": 22.75,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(2)",
+            "text": "return",
+            "fontPx": 16.8,
+            "time": 22.75,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(3)",
+            "text": "the",
+            "fontPx": 16.82,
+            "time": 22.875,
+            "seconds": 2.375
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(4)",
+            "text": "full",
+            "fontPx": 16.84,
+            "time": 23,
+            "seconds": 2.25
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(5)",
+            "text": "deposit",
+            "fontPx": 16.84,
+            "time": 23,
+            "seconds": 2.25
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(6)",
+            "text": "within",
+            "fontPx": 16.85,
+            "time": 23.125,
+            "seconds": 2.125
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(7)",
+            "text": "14",
+            "fontPx": 16.87,
+            "time": 23.25,
+            "seconds": 2
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(8)",
+            "text": "days,",
+            "fontPx": 16.88,
+            "time": 23.375,
+            "seconds": 1.875
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(9)",
+            "text": "or",
+            "fontPx": 16.88,
+            "time": 23.375,
+            "seconds": 1.875
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(10)",
+            "text": "send",
+            "fontPx": 16.9,
+            "time": 23.5,
+            "seconds": 1.75
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(11)",
+            "text": "me",
+            "fontPx": 16.9,
+            "time": 23.5,
+            "seconds": 1.75
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(12)",
+            "text": "an",
+            "fontPx": 16.91,
+            "time": 23.625,
+            "seconds": 1.625
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(13)",
+            "text": "itemised",
+            "fontPx": 16.92,
+            "time": 23.75,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(14)",
+            "text": "list",
+            "fontPx": 16.93,
+            "time": 23.875,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(15)",
+            "text": "of",
+            "fontPx": 16.93,
+            "time": 23.875,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(16)",
+            "text": "the",
+            "fontPx": 16.94,
+            "time": 24,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(17)",
+            "text": "costs.",
+            "fontPx": 16.94,
+            "time": 24,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(18)",
+            "text": "Kind",
+            "fontPx": 16.94,
+            "time": 24.125,
+            "seconds": 1.125
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(19)",
+            "text": "regards,",
+            "fontPx": 16.95,
+            "time": 24.25,
+            "seconds": 1
+          },
+          {
+            "selector": "#s03c-ai-p1 > span:nth-of-type(20)",
+            "text": "Alex",
+            "fontPx": 16.96,
+            "time": 24.375,
+            "seconds": 0.875
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Dear Mr Hale, I left the flat clean, and my move-out phot...\" (24 words) is on screen 4.75 s (±0.06 s), under its 5.77 s floor: hold it about 0.5 s + 0.3 s a word (7.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Dear Mr Hale, I left the flat clean, and my move-out photos show it. Normal wear and tear is not a cleaning cost.",
+        "selector": "#s03c-ai-p0",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03c.html",
+        "bbox": {
+          "x": 53.85,
+          "y": 605.44,
+          "width": 86.98000000000002,
+          "height": 48.210000000000036
+        },
+        "time": 20.5,
+        "words": 24,
+        "seconds": 4.75,
+        "floorSeconds": 5.775
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Please return the full deposit within 14 days, or send me...\" (20 words) is on screen 2.50 s (±0.06 s), under its 4.88 s floor: hold it about 0.5 s + 0.3 s a word (6.50 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Please return the full deposit within 14 days, or send me an itemised list of the costs. Kind regards, Alex",
+        "selector": "#s03c-ai-p1",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s03c.html",
+        "bbox": {
+          "x": 44.08,
+          "y": 778.74,
+          "width": 288.36,
+          "height": 49.17999999999995
+        },
+        "time": 22.75,
+        "words": 20,
+        "seconds": 2.5,
+        "floorSeconds": 4.875
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"{\"v\":\"2\",\"kv\":1,\"nonce\":\"v4SqCGCHo0BeL+b\" (7 words) is on screen 1.63 s (±0.06 s), under its 1.95 s floor: hold it about 0.5 s + 0.3 s a word (2.60 s here) before it leaves or changes; see references/motion.md.",
+        "text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"v4SqCGCHo0BeL+b",
+        "selector": "#s05-tb-cell0-1",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s05.html",
+        "bbox": {
+          "x": 423,
+          "y": 827.76,
+          "width": 600.02,
+          "height": 34
+        },
+        "time": 27.5,
+        "words": 7,
+        "seconds": 1.625,
+        "floorSeconds": 1.95
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"{\"v\":\"2\",\"kv\":1,\"nonce\":\"K8QPtmwZ0c1AqI+\" (6 words) is on screen 1.63 s (±0.06 s), under its 1.72 s floor: hold it about 0.5 s + 0.3 s a word (2.30 s here) before it leaves or changes; see references/motion.md.",
+        "text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"K8QPtmwZ0c1AqI+",
+        "selector": "#s05-tb-cell1-1",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s05.html",
+        "bbox": {
+          "x": 423,
+          "y": 907.76,
+          "width": 600.02,
+          "height": 34
+        },
+        "time": 27.5,
+        "words": 6,
+        "seconds": 1.625,
+        "floorSeconds": 1.725
+      },
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 16 text elements stay under it for 0.5 s or more, the smallest \"uuid\" at 23 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "uuid",
+        "selector": "div.sb-tr.sb-head > div:nth-of-type(2) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s05.html",
+        "bbox": {
+          "x": 158.31,
+          "y": 756.26,
+          "width": 45.32,
+          "height": 25
+        },
+        "time": 27.5,
+        "times": [
+          27.25,
+          27.25,
+          27.25,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.5,
+          27.625,
+          27.625,
+          27.75,
+          27.75,
+          29
+        ],
+        "fontPx": 23,
+        "floorPx": 28,
+        "seconds": 1.625,
+        "elements": [
+          {
+            "selector": "div.sb-tr.sb-head > div:nth-of-type(2) > span:nth-of-type(1)",
+            "text": "uuid",
+            "fontPx": 23,
+            "time": 27.5,
+            "seconds": 1.625
+          },
+          {
+            "selector": "div.sb-tr.sb-head > div:nth-of-type(3) > span:nth-of-type(1)",
+            "text": "text",
+            "fontPx": 23,
+            "time": 27.5,
+            "seconds": 1.625
+          },
+          {
+            "selector": "div.ex-bar > span:nth-of-type(1)",
+            "text": "text",
+            "fontPx": 23.56,
+            "time": 29,
+            "seconds": 3.375
+          },
+          {
+            "selector": "div.sb-bar > span:nth-of-type(2)",
+            "text": "public",
+            "fontPx": 24,
+            "time": 27.25,
+            "seconds": 1.875
+          },
+          {
+            "selector": "#s05-tb-cell0-0",
+            "text": "5542····5d46",
+            "fontPx": 25,
+            "time": 27.5,
+            "seconds": 1.625
+          },
+          {
+            "selector": "#s05-tb-cell0-1",
+            "text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"v4SqCGCHo0BeL+b",
+            "fontPx": 25,
+            "time": 27.5,
+            "seconds": 1.625
+          },
+          {
+            "selector": "#s05-tb-cell1-0",
+            "text": "8346····e4eb",
+            "fontPx": 25,
+            "time": 27.5,
+            "seconds": 1.625
+          },
+          {
+            "selector": "#s05-tb-cell1-1",
+            "text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"K8QPtmwZ0c1AqI+",
+            "fontPx": 25,
+            "time": 27.5,
+            "seconds": 1.625
+          },
+          {
+            "selector": "#s05-tb-cell2-0",
+            "text": "227f····34c0",
+            "fontPx": 25,
+            "time": 27.625,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s05-tb-cell2-1",
+            "text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"OTzelaC2zxY9Ald",
+            "fontPx": 25,
+            "time": 27.625,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s05-tb-cell3-0",
+            "text": "1bc1····b179",
+            "fontPx": 25,
+            "time": 27.75,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s05-tb-cell3-1",
+            "text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"8evhgrQejZJdOZc",
+            "fontPx": 25,
+            "time": 27.75,
+            "seconds": 1.375
+          },
+          {
+            "selector": "div.sb-bar > span:nth-of-type(4)",
+            "text": "Filter",
+            "fontPx": 26,
+            "time": 27.25,
+            "seconds": 1.875
+          },
+          {
+            "selector": "div.sb-bar > span:nth-of-type(5)",
+            "text": "Sort",
+            "fontPx": 26,
+            "time": 27.25,
+            "seconds": 1.875
+          },
+          {
+            "selector": "div.sb-tr.sb-head > div:nth-of-type(2) > b:nth-of-type(1)",
+            "text": "id",
+            "fontPx": 27,
+            "time": 27.5,
+            "seconds": 1.625
+          },
+          {
+            "selector": "div.sb-tr.sb-head > div:nth-of-type(3) > b:nth-of-type(1)",
+            "text": "encrypted_payload",
+            "fontPx": 27,
+            "time": 27.5,
+            "seconds": 1.625
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"{\"v\":\"2\",\"kv\":1,\"nonce\":\"OTzelaC2zxY9Ald\" (6 words) is on screen 1.50 s (±0.06 s), under its 1.72 s floor: hold it about 0.5 s + 0.3 s a word (2.30 s here) before it leaves or changes; see references/motion.md.",
+        "text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"OTzelaC2zxY9Ald",
+        "selector": "#s05-tb-cell2-1",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s05.html",
+        "bbox": {
+          "x": 423,
+          "y": 987.53,
+          "width": 600.02,
+          "height": 34
+        },
+        "time": 27.625,
+        "words": 6,
+        "seconds": 1.5,
+        "floorSeconds": 1.725
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"{\"v\":\"2\",\"kv\":1,\"nonce\":\"8evhgrQejZJdOZc\" (6 words) is on screen 1.38 s (±0.06 s), under its 1.72 s floor: hold it about 0.5 s + 0.3 s a word (2.30 s here) before it leaves or changes; see references/motion.md.",
+        "text": "{\"v\":\"2\",\"kv\":1,\"nonce\":\"8evhgrQejZJdOZc",
+        "selector": "#s05-tb-cell3-1",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s05.html",
+        "bbox": {
+          "x": 423,
+          "y": 1068,
+          "width": 600.02,
+          "height": 34
+        },
+        "time": 27.75,
+        "words": 6,
+        "seconds": 1.375,
+        "floorSeconds": 1.725
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"\"ciphertext\": \"tBl4aCR7/U7KQpWiMtRvGTXmDX4cz9lyLLZSYlsvWN...\" (14 words) is on screen 2.88 s (±0.06 s), under its 3.53 s floor: hold it about 0.5 s + 0.3 s a word (4.70 s here) before it leaves or changes; see references/motion.md.",
+        "text": "\"ciphertext\": \"tBl4aCR7/U7KQpWiMtRvGTXmDX4cz9lyLLZSYlsvWNm7muOtNIdwkzilrhdaummRtgDunzMzUtQLvQHABaRYaxCYgV0fNikF6eUQ8kyucSdPDorfi4FcjmvhObv9+nD4OBDgbrhEztzl9KR6of7+nbbfLcfLNNSwO4VWN4blh2fgihF1V/XoquVXVwsaF6yg72Kz90HFLGTGnKR5nb1c4z+LqVN5u3pJZYZdA20xO6JjPdhWweQatOMcMdN43QGJ3SLdTpLQ5bECYRyft7H9DmaAiHCjNvJtJgINY4cK0+NoSSxyOftOVBgdiz/4HMddxE4FXbpu6Yc7FG/FV1CPtCUNpTRiI82VX6yyl8i+QaxOdoA5/MJj0bNNU2a6xV9Dq/H6eSr7HBJqxmxUrVD5nq47ltDNGnju/2lHBIeRH1fY8dEN4nvX3A==\",",
+        "selector": "#s05-ex-b > div:nth-of-type(5)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/s05.html",
+        "bbox": {
+          "x": 81,
+          "y": 540,
+          "width": 918,
+          "height": 408
+        },
+        "time": 29.5,
+        "words": 14,
+        "seconds": 2.875,
+        "floorSeconds": 3.525
+      }
+    ],
+    "enabled": true,
+    "step": 0.125,
+    "samples": 360
+  },
+  "hdr": {
+    "autoPromotion": null,
+    "inspection": "available"
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  },
+  "saved": {
+    "id": "46d536d7-8bc9-4b1d-9769-6a543cf195a6",
+    "revision": null,
+    "report": "/home/user/git/chuk_chat/marketing/videos/chuk-23-landlord-vertical/.hyperframes/artifacts/checks/46d536d7-8bc9-4b1d-9769-6a543cf195a6.json",
+    "attribution": "unversioned"
+  },
+  "_meta": {
+    "version": "0.8.202",
+    "latestVersion": "0.10.35",
+    "updateAvailable": true
+  }
+}
