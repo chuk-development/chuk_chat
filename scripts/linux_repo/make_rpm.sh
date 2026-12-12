@@ -37,7 +37,7 @@ case "$ARCH" in x86_64|aarch64) ;; *) echo "bad --arch $ARCH" >&2; exit 2 ;; esa
 printf '%s' "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(~(pre|nightly)\.[0-9]+)?$' \
   || { echo "bad --version $VERSION" >&2; exit 2; }
 
-BASE_REQ="gtk3, webkit2gtk4.1, libblkid, xz-libs, gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good"
+BASE_REQ="gtk3, libblkid, xz-libs, gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good"
 case "$VARIANT" in
   slim)
     NAME=chuk-chat
@@ -108,9 +108,12 @@ Summary:        $SUMMARY
 License:        BSL-1.1
 URL:            https://chuk.chat
 Source0:        $NAME.tar.gz
+# The runner can start without this dynamically loaded plugin's dependencies.
+%global __requires_exclude_from ^/opt/[^/]+/lib/libwebview_all_linux_plugin[.]so$
 BuildArch:      $ARCH
 EOF
   [ -n "$REQUIRES" ] && echo "Requires:       $REQUIRES"
+  if [ "$REQUIRES_SET" = 0 ]; then echo "Suggests:       webkit2gtk4.1"; fi
   echo "$RELATION"
   cat <<'EOF'
 

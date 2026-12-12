@@ -3,6 +3,33 @@
 
 #include "my_application.h"
 
+#ifdef CHUK_OPTIONAL_WEBVIEW
+#include <dlfcn.h>
+#include <webview_all_linux/webview_all_linux_plugin.h>
+
+using WebViewRegistrar = decltype(&webview_all_linux_plugin_register_with_registrar);
+static WebViewRegistrar register_webview = nullptr;
+
+// Called by Flutter's generated plugin registrant, once for each engine.
+void webview_all_linux_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
+  if (register_webview) register_webview(registrar);
+}
+
+static void load_optional_webview() {
+  // Only load the plugin next to this executable. GTK type registrations
+  // keep callbacks into its code alive for the lifetime of the process.
+  void* plugin = dlopen("$ORIGIN/lib/libwebview_all_linux_plugin.so",
+                        RTLD_NOW | RTLD_LOCAL);
+  if (plugin) {
+    register_webview = reinterpret_cast<WebViewRegistrar>(
+        dlsym(plugin, "webview_all_linux_plugin_register_with_registrar"));
+  }
+  if (!register_webview) {
+    setenv("CHUK_ARTIFACT_WEBVIEW", "browser", 1);
+  }
+}
+#endif
+
 namespace {
 
 // NVIDIA proprietary driver + native Wayland: Flutter (3.50) presents every
@@ -29,6 +56,9 @@ void disable_nvidia_explicit_sync_on_wayland() {
 
 int main(int argc, char** argv) {
   disable_nvidia_explicit_sync_on_wayland();
+#ifdef CHUK_OPTIONAL_WEBVIEW
+  load_optional_webview();
+#endif
   g_autoptr(MyApplication) app = my_application_new();
   return g_application_run(G_APPLICATION(app), argc, argv);
 }

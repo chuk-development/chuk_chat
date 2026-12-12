@@ -74,6 +74,19 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# Flutter normally puts every plugin in DT_NEEDED. Keep shipping the WebView
+# plugin but load it ourselves so a missing host WebKit cannot break startup.
+if(TARGET webview_all_linux_plugin)
+  get_target_property(runner_links ${BINARY_NAME} LINK_LIBRARIES)
+  list(REMOVE_ITEM runner_links webview_all_linux_plugin)
+  set_property(TARGET ${BINARY_NAME} PROPERTY LINK_LIBRARIES "${runner_links}")
+  add_dependencies(${BINARY_NAME} webview_all_linux_plugin)
+  target_include_directories(${BINARY_NAME} PRIVATE
+    "$<TARGET_PROPERTY:webview_all_linux_plugin,INTERFACE_INCLUDE_DIRECTORIES>")
+  target_link_libraries(${BINARY_NAME} PRIVATE ${CMAKE_DL_LIBS})
+  target_compile_definitions(${BINARY_NAME} PRIVATE CHUK_OPTIONAL_WEBVIEW)
+endif()
+
 
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build

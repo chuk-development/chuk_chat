@@ -3,11 +3,9 @@
 // Run-time check for the inline HTML artifact view on Linux.
 //
 // The inline view uses the system WebKitGTK 4.1 (package webview_all_linux).
-// The library itself is linked into the app, so when the app runs, the
-// library is there. What can still be missing is WebKit's helper process
-// (WebKitWebProcess): an AppImage that carries the library on a system
-// without WebKitGTK, or a stripped container. Without the helper the view
-// stays blank, so the app opens the page in the system browser instead.
+// The Linux runner sets browser mode before starting Dart if the plugin or
+// its system WebKitGTK library cannot load. Also check for a missing helper
+// (WebKitWebProcess) here: without it the view would stay blank.
 //
 // Override for tests and for broken GPU setups:
 //   CHUK_ARTIFACT_WEBVIEW=browser   always use the browser fallback

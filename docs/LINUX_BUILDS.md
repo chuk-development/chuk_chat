@@ -19,19 +19,19 @@ All formats can be built using Fastlane for a consistent development experience.
 
 The app shows HTML artifacts (three.js, Chart.js, D3) inline with the system
 WebKitGTK 4.1 (package `webview_all_linux`,
-`lib/widgets/artifact_html/linux_inline_webview.dart`). The plugin links
-`libwebkit2gtk-4.1.so.0`, so:
+`lib/widgets/artifact_html/linux_inline_webview.dart`). The runner loads the plugin
+from the app bundle at runtime. Only the plugin links `libwebkit2gtk-4.1.so.0`.
 
 - **Build:** install `libwebkit2gtk-4.1-dev` (Fedora: `webkit2gtk4.1-devel`,
   Arch: `webkit2gtk-4.1`). Without it CMake stops at
   `pkg_check_modules(WEBKIT ... webkit2gtk-4.1)`.
-- **`.deb` / `.rpm`:** depend on `libwebkit2gtk-4.1-0` / `webkit2gtk4.1`
+- **`.deb` / `.rpm`** suggest `libwebkit2gtk-4.1-0` / `webkit2gtk4.1`
   (`scripts/linux_repo/make_deb.sh`, `make_rpm.sh`, `build.sh`).
 - **Flatpak:** the GNOME runtime ships WebKitGTK (`dev.chuk.chat.yml`).
-- **AppImage:** uses the host library. A host without WebKitGTK 4.1 cannot
-  start the AppImage (missing shared library). If the library is there but
-  its helper `WebKitWebProcess` is not, the app finds this at run time
-  (`linux_webkit_check.dart`) and shows "Open in browser" instead.
+- **AppImage** uses the host library. The app can start without WebKitGTK.
+  If the library or its helper `WebKitWebProcess` is missing, the preview
+  offers to open the page in the default browser. Inline selection and
+  browser actions need WebKitGTK. No Chromium download is required.
 - **Browser fallback:** the page is served by a token-protected loopback
   server (`artifact_local_server.dart`), not a `file://` temp file.
   `CHUK_ARTIFACT_WEBVIEW=browser` forces it (for example for a GPU that
