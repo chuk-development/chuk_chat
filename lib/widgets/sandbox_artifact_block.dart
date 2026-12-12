@@ -387,7 +387,6 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
               bytes,
               sourceName: widget.payload.filename,
               params: const PdfViewerParams(
-                margin: 8,
                 backgroundColor: Color(0xFF202020),
                 enableKeyboardNavigation: true,
               ),

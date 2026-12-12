@@ -562,7 +562,7 @@ class _PdfScreen extends StatelessWidget {
         child: PdfViewer.data(
           bytes,
           sourceName: name,
-          params: const PdfViewerParams(margin: 8),
+          params: const PdfViewerParams(),
         ),
       ),
     );

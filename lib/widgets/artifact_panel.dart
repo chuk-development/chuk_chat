@@ -1799,7 +1799,7 @@ class _TypstPdfRendererState extends State<_TypstPdfRenderer> {
               // zooms (via the outer Listener) instead of zooming AND
               // scrolling simultaneously.
               params: PdfViewerParams(
-                margin: 12,
+                layoutStrategy: const SequentialPagesLayout(margin: 12, spacing: 12),
                 backgroundColor: const Color(0xFF202020),
                 // Match the standard Flutter ListView wheel scroll feel
                 // used in the chat UI — anything less than 1.0 makes the PDF

@@ -36,6 +36,11 @@ environment:
 # tray_manager 0.7 is built on nativeapi: SystemTrayService uses the native
 # TrayIcon/Menu API, not the deprecated `legacy.dart` bridge.
 #
+# Direct ceilings verified with pub add --dry-run. desktop_drop 0.9 needs
+# cross_file 0.4 while share_plus needs 0.3. unifiedpush 6.2 needs an older
+# window_manager through unifiedpush_linux. flutter_svg's vector_graphics_compiler
+# supports xml through 7.0.1.
+#
 # Deep transitive deps left at older versions are capped by their parents, not by
 # us: material_color_utilities and test_api (pinned by the Flutter SDK),
 # qr ^3 (pretty_qr_code), isolate_manager 4.x (re_editor), equatable ^2
@@ -94,7 +99,7 @@ dependencies:
   window_manager: ^0.7.0
   image: ^4.8.0  # 4.9.x needs xml ^7 — worth a try now that enough_mail is gone
   pdfx: ^2.8.0  # PDF viewing (mobile/macOS — used by workspace viewer)
-  pdfrx: ^2.2.24  # Cross-platform PDF viewing incl. Linux/Windows (PDFium)
+  pdfrx: ^3.7.0  # Cross-platform PDF viewing incl. Linux/Windows (PDFium)
   flutter_foreground_task: ^11.0.1  # Keep streaming alive when app backgrounded
   flutter_local_notifications: ^23.0.2  # Completion notifications with deep linking
   pasteboard: ^0.6.1
@@ -117,10 +122,10 @@ dependencies:
   # GtkOverlay (lib/widgets/artifact_html/linux_inline_webview.dart). Only the
   # Linux implementation of webview_all, on purpose: the app-facing package
   # would also pull in its own Android/iOS/Windows plugins next to
-  # flutter_inappwebview and webview_flutter. Links libwebkit2gtk-4.1, so the
-  # .deb/.rpm depend on it and the build needs libwebkit2gtk-4.1-dev.
-  webview_all_linux: ^1.5.2
-  webview_platform_interface: ^1.5.2
+  # flutter_inappwebview and webview_flutter. The plugin loads at runtime. The
+  # build needs libwebkit2gtk-4.1-dev. The runtime package is optional.
+  webview_all_linux: ^1.5.5
+  webview_platform_interface: ^1.5.5
   # Native cross-platform Excalidraw-compatible drawing widget. Replaces
   # the old WebView-based renderer — works on every Flutter platform
   # without bundling Chromium or shipping the official Excalidraw bundle.
@@ -196,6 +201,7 @@ dependencies:
   # Push on Android phones without Google Play (docs/agents/NOTIFICATIONS.md).
   # 6.2.0 pulls unifiedpush_linux, which caps window_manager at ^0.5.
   unifiedpush: ^6.1.0
+  html: ^0.15.8
 
 # super_native_extensions (via markdraw -> super_clipboard) caps device_info_plus
 # at <12.0.0, which pins win32 to 5.x and blocks file_picker 12, share_plus 13,
