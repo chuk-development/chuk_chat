@@ -42,8 +42,8 @@ modules:
       - /app/flutter/bin/flutter precache --linux
     sources:
       - type: archive
-        url: https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.1-stable.tar.xz
-        sha256: 4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
+        url: https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.3-stable.tar.xz
+        sha256: 2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce
         dest-filename: flutter-linux.tar.xz
     cleanup:
       - /flutter/.pub-cache

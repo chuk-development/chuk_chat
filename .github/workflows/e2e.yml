@@ -40,7 +40,7 @@ permissions:
 env:
   # Keep in step with every other build path; scripts/check_flutter_pins.sh
   # reads this line and fails on drift.
-  FLUTTER_VERSION: '3.50.1'
+  FLUTTER_VERSION: '3.50.3'
   SUPABASE_CLI_VERSION: '2.72.8'
 
 jobs:

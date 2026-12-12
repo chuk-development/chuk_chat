@@ -75,7 +75,17 @@ Rules for every launch path (dev install, desktop entries, AppImage
   offset in that path. Flutter 3.50.1 fixes it (flutter/flutter#195885,
   cherry-pick #196418), on X11 and Wayland. The Linux release jobs in
   `build-cross-platform.yml` and the Flatpak manifest therefore pin
-  3.50.1. Never build a Linux release with 3.50.0.
+  3.50.3. Never build a Linux release with 3.50.0 or 3.50.1.
+- **Wayland freeze in Flutter 3.50.1 (Plane CHAT-292, 2026-12-12).** The dev app
+  froze after about 13 h on dwl + NVIDIA, although explicit sync was off.
+  The GTK thread waited on a futex, the raster thread sat in `poll()` inside
+  `eglSwapBuffers`. Cause: flutter/flutter#196529. The raster thread held
+  `frame_mutex` while it presented to the Wayland subsurface; the EGL driver
+  waited for GTK to commit the parent surface, and GTK waited for
+  `frame_mutex`. Fixed in 3.50.2 (stable cherry-pick #197353), so every pin
+  is 3.50.3. Check: `/proc/<pid>/task/*/wchan` shows the main thread in
+  `futex_wait_queue` and `io.flutter.rast` in `do_poll` (an idle raster
+  thread sits in `ep_poll`).
 - **NVIDIA + Wayland freeze.** On dwl (wlroots) with driver 610.57.04 the
   app froze after a few minutes: the raster thread waited forever in
   `drm_syncobj_array_wait_timeout`. NVIDIA's explicit sync waits for a
