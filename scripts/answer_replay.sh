@@ -20,7 +20,8 @@ done
 # Own data dir: the replay needs no app data and must not touch the real one.
 export XDG_DATA_HOME="$PWD/_scratch/answer_replay_xdg"
 mkdir -p "$XDG_DATA_HOME"
-CHUK_MULTI_INSTANCE=1 exec xvfb-run -a -s "-screen 0 1600x8000x24" \
+# Clear Wayland so GTK cannot pick the owner's compositor over Xvfb.
+WAYLAND_DISPLAY= GDK_BACKEND=x11 CHUK_MULTI_INSTANCE=1 exec xvfb-run -a -s "-screen 0 1600x8000x24" \
   flutter run -d linux --debug -t lib/dev/answer_replay_main.dart \
   --dart-define=REPLAY_FILE="$(realpath "$1")" \
   --dart-define=REPLAY_OUT="$(realpath -m "$2")" \

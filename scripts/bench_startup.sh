@@ -38,6 +38,9 @@
 #
 # Never on the owner's display: every run gets the private display :77.
 set -euo pipefail
+# Headless only: never let GTK reach the owner's Wayland session.
+unset WAYLAND_DISPLAY
+export GDK_BACKEND=x11
 
 cd "$(dirname "$0")/.."
 OUT="_scratch/chat227"

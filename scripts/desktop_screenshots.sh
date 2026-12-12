@@ -20,6 +20,9 @@
 #   ./scripts/desktop_screenshots.sh stop
 
 set -euo pipefail
+# Headless only: never let GTK reach the owner's Wayland session.
+unset WAYLAND_DISPLAY
+export GDK_BACKEND=x11
 
 DISP="${SCREENSHOT_DISPLAY:-:99}"
 # The README images are 2400x1350. The virtual screen is a little larger so the
