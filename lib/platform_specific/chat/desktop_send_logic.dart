@@ -1901,9 +1901,6 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
         return;
       }
 
-      // Don't persist "Thinking..." placeholder - wait for actual response
-      // persistChat(); // Removed - will persist after streaming completes
-
       if (_isSendOperationCancelled(sendOperationId)) {
         return;
       }
@@ -1916,6 +1913,28 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
 
       // Capture chatId for this streaming operation - ensures correct persistence even if user switches chats
       final String chatIdForStream = _activeChatId!;
+
+      // An artifact can arrive before the first two-second autosave. As on
+      // mobile, keep the real user message locally before starting the turn.
+      // The persistence handler filters out the assistant placeholder.
+      if (firstMessageInChat && !ChatOrigin.isAgentsThread(chatIdForStream)) {
+        await persistenceHandler.persistChat(
+          messages: _messages,
+          chatId: chatIdForStream,
+          waitForCompletion: true,
+          commit: false,
+        );
+        if (_isSendOperationCancelled(sendOperationId)) return;
+        if (!mounted || _activeChatId != chatIdForStream) {
+          if (ChatStorageService.activeMessageChatId == chatIdForStream) {
+            ChatStorageService.isMessageOperationInProgress = false;
+          }
+          return;
+        }
+        // The preassigned UUID skips onChatIdAssigned. Tell the parent
+        // which conversation owns the artifact panel before the first tool.
+        widget.onChatIdChanged(chatIdForStream);
+      }
 
       // Auto-generate title for new chats (fire and forget)
       if (firstMessageInChat) {

@@ -10,16 +10,24 @@
 // No network: the local and the cloud writes are faked through the
 // ChatStorageService seams, the dirty set's kv store through its own.
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
+
 import 'package:chuk_chat/platform_specific/chat/handlers/chat_persistence_handler.dart';
+import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/services/chat_dirty_store.dart';
 import 'package:chuk_chat/services/chat_storage_crud.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/chat_storage_sidebar.dart';
 import 'package:chuk_chat/services/chat_storage_state.dart';
 import 'package:chuk_chat/services/local_chat_cache_service.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:chuk_chat/services/storage/chat_origin.dart';
 
 import '../support/kv_cache_test_env.dart';
 
@@ -171,6 +179,185 @@ void main() {
 
         expect(cloudInserts, <String>[chatId]);
         expect(cloudUpdates, isEmpty);
+      },
+    );
+  });
+
+  group('first-turn HTML page', () {
+    late SupabaseClient client;
+    late Set<String> parents;
+    late List<String> requests;
+    const stamp = '2026-12-12T10:00:00.000Z';
+
+    Future<String?> createPage() =>
+        ArtifactStorageService.insertArtifactRow(client, {
+          'chat_id': chatId,
+          'user_id': userId,
+          'type': 'html',
+          'content': 'sealed',
+        });
+
+    setUp(() async {
+      parents = {};
+      requests = [];
+      client = SupabaseClient(
+        'http://supabase.test',
+        'anon-key',
+        httpClient: MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/rest/v1/artifacts');
+          final row = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(row['chat_id'], chatId);
+          requests.add('artifacts');
+          final exists = parents.contains(row['chat_id']);
+          return http.Response(
+            jsonEncode(
+              exists
+                  ? [
+                      {'updated_at': stamp},
+                    ]
+                  : {
+                      'code': '23503',
+                      'message': 'violates foreign key constraint "artifacts_chat_id_fkey"',
+                      'details':
+                          'Key is not present in table "encrypted_chats".',
+                    },
+            ),
+            exists ? 201 : 409,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      );
+      addTearDown(client.dispose);
+      await ChatPersistenceHandler().persistChat(
+        messages: turn('Thinking...'),
+        chatId: chatId,
+        waitForCompletion: true,
+        commit: false,
+      );
+      await ChatDirtyStore.markDirty(userId, chatId, pendingInsert: true);
+    });
+
+    test('a new chat binds the pane before its first cloud read', () async {
+      addTearDown(() => ArtifactStorageService.setActiveChat(null));
+      await ArtifactStorageService.setActiveChat(chatId);
+      expect(ArtifactStorageService.activeChatId, chatId);
+      expect(ArtifactStorageService.activeArtifactNotifier.value, isNull);
+      expect(requests, isEmpty);
+      expect(cloudInserts, isEmpty);
+    });
+
+    test(
+      'awaits the real parent once, then leaves later checkpoints local',
+      () async {
+        final started = Completer<void>();
+        final release = Completer<void>();
+        await ChatDirtyStore.markDirty(userId, 'other', pendingInsert: true);
+        ChatStorageService.selectedChatId = 'other';
+        ChatStorageService.debugCrudSave = (maps, {String? chatId}) async {
+          expect(chatId, isNotNull);
+          final id = chatId!;
+          expect(maps.single['role'], 'user');
+          expect(maps.single['text'], turn('').first['text']);
+          requests.add('encrypted_chats');
+          final revision = ChatDirtyStore.revision(id);
+          started.complete();
+          await release.future;
+          parents.add(id);
+          await ChatDirtyStore.markSynced(userId, id, revision);
+          return ChatStorageService.getChatById(id);
+        };
+
+        final page = createPage();
+        await started.future.timeout(const Duration(seconds: 3));
+        expect(requests, ['encrypted_chats']);
+        await ChatStorageService.saveLocal(
+          turn('newer checkpoint'),
+          chatId: chatId,
+        );
+        release.complete();
+        expect(await page, stamp);
+        expect(ChatDirtyStore.isDirty(chatId), isTrue);
+        expect(ChatDirtyStore.isPendingInsert(chatId), isFalse);
+        expect(ChatDirtyStore.isPendingInsert('other'), isTrue);
+        expect(await createPage(), stamp);
+        expect(requests, ['encrypted_chats', 'artifacts', 'artifacts']);
+        expect(cloudUpdates, isEmpty);
+        await ChatStorageService.syncChat(chatId, turn('final answer'));
+        expect(cloudUpdates, [chatId]);
+      },
+    );
+
+    test('shares an insert already started by a background flush', () async {
+      final pending = Completer<StoredChat?>();
+      ChatStorageState.pendingSaves[chatId] = pending;
+      final page = createPage();
+      await Future<void>.delayed(Duration.zero);
+      expect(requests, isEmpty);
+      parents.add(chatId);
+      await ChatDirtyStore.markSynced(
+        userId,
+        chatId,
+        ChatDirtyStore.revision(chatId),
+      );
+      pending.complete(ChatStorageService.getChatById(chatId));
+      expect(await page, stamp);
+      expect(requests, ['artifacts']);
+      expect(cloudInserts, isEmpty);
+      expect(cloudUpdates, isEmpty);
+    });
+
+    test(
+      'an unsuccessful insert keeps the local chat pending and sends no page',
+      () async {
+        ChatStorageService.debugCrudSave = (maps, {String? chatId}) async =>
+            throw const SocketException('offline');
+        await expectLater(createPage(), throwsA(isA<SocketException>()));
+        expect(ChatDirtyStore.isPendingInsert(chatId), isTrue);
+        expect(requests, isEmpty);
+      },
+    );
+
+    test(
+      'never fabricates a parent for a missing, deleted or Sidekick chat',
+      () async {
+        final chat = ChatStorageState.chatsById.remove(chatId)!;
+        await expectLater(createPage(), throwsStateError);
+        ChatStorageState.chatsById[chatId] = chat;
+        ChatStorageState.markDeleted(chatId);
+        await expectLater(createPage(), throwsStateError);
+        ChatStorageState.unmarkDeleted(chatId);
+        ChatOrigin.agentsEnabled = true;
+        addTearDown(ChatOrigin.reset);
+        ChatOrigin.claimAgentsThread(chatId);
+        await expectLater(createPage(), throwsStateError);
+        expect(cloudInserts, isEmpty);
+        expect(requests, isEmpty);
+      },
+    );
+
+    test(
+      'a remote deletion does not resurrect the chat or leak a DB error',
+      () async {
+        await ChatDirtyStore.markSynced(
+          userId,
+          chatId,
+          ChatDirtyStore.revision(chatId),
+        );
+        await expectLater(
+          createPage(),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              'This chat is unavailable. Reopen it and try again.',
+            ),
+          ),
+        );
+        expect(cloudInserts, isEmpty);
+        expect(cloudUpdates, isEmpty);
+        expect(requests, ['artifacts']);
       },
     );
   });

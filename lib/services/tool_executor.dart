@@ -66,14 +66,6 @@ class ToolExecutor {
   final Map<String, String> _customToolDescriptions = {};
   Future<void>? _loadPrefsFuture;
 
-  /// The chat id for the current send/turn. Set by the send logic before
-  /// every LLM invocation. Used by `artifact_manager` / `typst_compile`
-  /// as the authoritative chat scope, with `ChatStorageService` as a
-  /// fallback only. Avoids the static-state races where the parent
-  /// widget's `selectedChatId` hasn't propagated yet on the first turn
-  /// of a newly-created chat.
-  String? currentChatId;
-
   static const String _kToolPrefsTable = 'user_tool_preferences';
 
   static const Set<String> _builtinExecutableToolNames = {
@@ -573,10 +565,13 @@ class ToolExecutor {
     );
   }
 
+  /// The executor is shared. Each invocation carries the originating
+  /// session's chat, even if a different chat started streaming meanwhile.
   Future<ToolExecutionResult> execute(
     String toolName,
     Map<String, dynamic> args, {
     String? accessToken,
+    String? chatId,
   }) {
     final Completer<void> deadline = Completer<void>();
     return runWithTimeout(
@@ -584,6 +579,7 @@ class ToolExecutor {
         toolName,
         args,
         accessToken: accessToken,
+        chatId: HeadlessTurnScope.chatId ?? chatId,
         abortTrigger: deadline.future,
       ),
       timeoutFor(toolName),
@@ -597,6 +593,7 @@ class ToolExecutor {
     String toolName,
     Map<String, dynamic> args, {
     String? accessToken,
+    required String? chatId,
     Future<void>? abortTrigger,
   }) async {
     final tool = _tools[toolName];
@@ -639,8 +636,7 @@ class ToolExecutor {
         toolName,
         args,
         chatId:
-            HeadlessTurnScope.chatId ??
-            currentChatId ??
+            chatId ??
             ChatStorageService.selectedChatId ??
             ChatStorageService.activeMessageChatId,
       );
@@ -664,7 +660,12 @@ class ToolExecutor {
     }
 
     try {
-      return await _executeBuiltin(toolName, args, accessToken: accessToken);
+      return await _executeBuiltin(
+        toolName,
+        args,
+        accessToken: accessToken,
+        chatId: chatId,
+      );
     } catch (e) {
       return ToolExecutionResult(
         output: 'Error: Failed to execute "$toolName": $e',
@@ -677,6 +678,7 @@ class ToolExecutor {
     String name,
     Map<String, dynamic> args, {
     String? accessToken,
+    required String? chatId,
   }) async {
     switch (name) {
       // -- Basic tools (inline, too small for own file) --
@@ -915,10 +917,10 @@ class ToolExecutor {
         if (!isToolEnabled(name)) {
           return const ToolExecutionResult(output: 'Web preview disabled.', isError: true);
         }
-        final result = await PreviewActions.execute(currentChatId, args);
+        final result = await PreviewActions.execute(chatId, args);
         return ToolExecutionResult(output: jsonEncode(result), isError: result['ok'] != true);
       case 'artifact_manager':
-        return _wrapOutput(await _executeArtifactManager(args));
+        return _wrapOutput(await _executeArtifactManager(args, chatId));
       case 'artifact_schema':
         return _wrapOutput(_executeArtifactSchema(args));
       case 'skill':
@@ -933,8 +935,7 @@ class ToolExecutor {
             serverHttpUrl: serverHttpUrl,
             accessToken: accessToken,
             chatId:
-                HeadlessTurnScope.chatId ??
-                currentChatId ??
+                chatId ??
                 ChatStorageService.selectedChatId ??
                 ChatStorageService.activeMessageChatId,
             args: args,
@@ -949,29 +950,17 @@ class ToolExecutor {
     }
   }
 
-  Future<String> _executeArtifactManager(Map<String, dynamic> args) async {
+  Future<String> _executeArtifactManager(
+    Map<String, dynamic> args,
+    String? turnChatId,
+  ) async {
     final action = (args['action'] as String? ?? '').trim().toLowerCase();
-    // Resolve the chat id with three layers of fallback so tool
-    // invocations cannot race static-state propagation:
-    //   1. `currentChatId` set by the send logic at the start of the turn.
-    //   2. `ChatStorageService.selectedChatId` — parent widget state.
-    //   3. `ChatStorageService.activeMessageChatId` — set by the resend
-    //      path and mirrored by the send path for the same reason.
-    // 0. A headless turn (an outbox send with no screen) names its own chat.
     final chatId =
-        HeadlessTurnScope.chatId ??
-        currentChatId ??
+        turnChatId ??
         ChatStorageService.selectedChatId ??
         ChatStorageService.activeMessageChatId;
 
     if (chatId == null || chatId.isEmpty) {
-      if (kDebugMode) {
-        debugPrint(
-          '❌ [ToolExecutor] artifact_manager: no chat id resolvable '
-          '(currentChatId=null, selectedChatId=${ChatStorageService.selectedChatId}, '
-          'activeMessageChatId=${ChatStorageService.activeMessageChatId})',
-        );
-      }
       return 'Error: No active chat. Start or select a chat first.';
     }
 
@@ -1093,6 +1082,9 @@ class ToolExecutor {
 
           final existingForUpdate =
               await ArtifactStorageService.loadArtifactById(artifactId);
+          if (existingForUpdate != null && existingForUpdate.chatId != chatId) {
+            return 'Error: This page belongs to a different chat.';
+          }
           if (existingForUpdate != null &&
               existingForUpdate.type == ArtifactType.typst) {
             return 'Error: artifact "$artifactId" is a typst artifact. '
@@ -1140,6 +1132,9 @@ class ToolExecutor {
           final existing = await ArtifactStorageService.loadArtifactById(
             artifactId,
           );
+          if (existing != null && existing.chatId != chatId) {
+            return 'Error: This page belongs to a different chat.';
+          }
           if (existing != null &&
               existing.type == ArtifactType.typst &&
               (type == null || type == ArtifactType.typst)) {

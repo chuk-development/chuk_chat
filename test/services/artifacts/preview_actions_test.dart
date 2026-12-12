@@ -71,7 +71,7 @@ void main() {
   );
 
   test('tool runs only on the owning pane, validates actions and survives stale detach', () async {
-    final executor = ToolExecutor()..currentChatId = 'a';
+    final executor = ToolExecutor();
     registerBuiltinTools(executor);
     final seen = <String>[];
     final detach = PreviewActions.bindPane(
@@ -93,7 +93,10 @@ void main() {
       {'action': 'evaluate', 'text': 'alert(3)'},
       {'action': 'pick'},
     ]) {
-      expect((await executor.execute('web_preview', args)).isError, isTrue);
+      expect(
+        (await executor.execute('web_preview', args, chatId: 'a')).isError,
+        isTrue,
+      );
     }
     const query = {'action': 'snapshot'};
     expect((await PreviewActions.execute('b', query))['ok'], isFalse);
@@ -101,23 +104,28 @@ void main() {
     expect(
       (await HeadlessTurnScope.run(
         'a',
-        () => executor.execute('web_preview', query),
+        () => executor.execute('web_preview', query, chatId: 'a'),
       )).isError,
       isTrue,
     );
+    expect(
+      (await executor.execute('web_preview', query, chatId: 'b')).isError,
+      isTrue,
+    );
+    expect((await executor.execute('web_preview', query)).isError, isTrue);
     expect(seen, isEmpty);
-    final result = await executor.execute('web_preview', query);
+    final result = await executor.execute('web_preview', query, chatId: 'a');
     expect(result.isError, isFalse, reason: result.output);
     expect(jsonDecode(result.output), {'ok': true});
     await executor.execute('web_preview', {
       'action': 'click',
       'selector': '#go',
-    });
+    }, chatId: 'a');
     await executor.execute('web_preview', {
       'action': 'type',
       'selector': '#name',
       'text': 'Test',
-    });
+    }, chatId: 'a');
     expect(seen, ['snapshot/null/null', 'click/#go/null', 'type/#name/Test']);
   });
 }

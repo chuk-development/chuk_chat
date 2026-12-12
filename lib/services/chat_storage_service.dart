@@ -181,6 +181,38 @@ class ChatStorageService {
       ? Future<StoredChat?>.value(ChatStorageState.getChatById(chatId))
       : updateChat(chatId, messagesMaps);
 
+  /// An artifact references encrypted_chats immediately, even when the
+  /// first turn has only reached the local cache. Only that initial insert
+  /// needs to move forward. Subsequent checkpoints stay local as usual.
+  static Future<void> ensureArtifactParent(String chatId) async {
+    if (ChatOrigin.isAgentsThread(chatId)) {
+      throw StateError('Save this page in the Sidekick workspace.');
+    }
+    if (ChatStorageState.wasRecentlyDeleted(chatId)) {
+      throw StateError('This chat has been deleted.');
+    }
+    if (!ChatDirtyStore.isPendingInsert(chatId)) return;
+
+    // A background flush or the final answer may already be inserting it.
+    // Do not queue an update with an older snapshot behind that write.
+    final pending = ChatStorageState.pendingSaves[chatId];
+    if (pending != null) {
+      await pending.future;
+    } else {
+      final messages = getChatById(chatId)?.messagesOrNull;
+      if (messages == null || messages.isEmpty) {
+        throw StateError('Open the chat and try saving the page again.');
+      }
+      await syncChat(chatId, [
+        for (final message in messages) message.toJson(),
+      ]);
+    }
+    if (ChatStorageState.wasRecentlyDeleted(chatId) ||
+        ChatDirtyStore.isPendingInsert(chatId)) {
+      throw StateError('The chat could not be saved. Please try again.');
+    }
+  }
+
   /// Write every chat whose local copy is ahead of the cloud, once: at app
   /// start after sign-in, when the app goes to the background, and when the
   /// network comes back.

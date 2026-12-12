@@ -27,6 +27,8 @@ import 'package:uuid/uuid.dart';
 
 import 'package:chuk_chat/models/artifact.dart';
 import 'package:chuk_chat/services/artifact_diff_engine.dart';
+import 'package:chuk_chat/services/chat_dirty_store.dart';
+import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/diagnostics_log_service.dart';
 import 'package:chuk_chat/services/encrypted_meta.dart';
 import 'package:chuk_chat/services/encryption_service.dart';
@@ -283,7 +285,11 @@ class ArtifactStorageService {
   }) async {
     _activeChatId = chatId;
 
-    if (chatId == null || chatId.isEmpty) {
+    // A brand new local chat cannot have any cloud artifacts yet. Binding
+    // the panel still matters so its first create can open immediately.
+    if (chatId == null ||
+        chatId.isEmpty ||
+        ChatDirtyStore.isPendingInsert(chatId)) {
       if (activeArtifactNotifier.value != null) {
         activeArtifactNotifier.value = null;
       }
@@ -489,13 +495,12 @@ class ArtifactStorageService {
         ),
       );
 
+      if (_requireUser().id != user.id) {
+        throw StateError('The signed-in account changed. Please try again.');
+      }
       final String? stamp;
       try {
-        final List inserted = await SupabaseService.client
-            .from(_artifactsTable)
-            .insert(insertPayload)
-            .select('updated_at');
-        stamp = _stampOf(inserted);
+        stamp = await insertArtifactRow(SupabaseService.client, insertPayload);
       } on PostgrestException catch (error) {
         if (_isMissingMetaColumnError(error)) {
           _markSealColumnMissing(error, operation: 'createArtifact');
@@ -577,6 +582,29 @@ class ArtifactStorageService {
       panelOpenNotifier.value = true;
       return doc;
     });
+  }
+
+  /// The page and all its versions must reference the actual chat. A
+  /// missing parent after synchronization can also mean a remote deletion.
+  @visibleForTesting
+  static Future<String?> insertArtifactRow(
+    SupabaseClient client,
+    Map<String, dynamic> payload,
+  ) async {
+    await ChatStorageService.ensureArtifactParent(payload['chat_id'] as String);
+    try {
+      final inserted = await client
+          .from(_artifactsTable)
+          .insert(payload)
+          .select('updated_at');
+      return _stampOf(inserted);
+    } on PostgrestException catch (error) {
+      if (error.code == '23503' &&
+          error.message.contains('artifacts_chat_id_fkey')) {
+        throw StateError('This chat is unavailable. Reopen it and try again.');
+      }
+      rethrow;
+    }
   }
 
   static Future<ArtifactDocument> updateArtifactWithEdits({

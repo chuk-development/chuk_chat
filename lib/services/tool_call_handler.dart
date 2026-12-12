@@ -759,12 +759,6 @@ class ToolCallHandler {
     bool nativeToolCalling = false,
     String? userSentAt,
   }) {
-    // Pin the chat id on the executor for the duration of this send. The
-    // `discoveryContextKey` carries the active chat id from the send
-    // logic — treat it as authoritative for tool invocations so
-    // artifact_manager / typst_compile never race static-state
-    // propagation on the first turn of a newly-created chat.
-    _toolExecutor.currentChatId = discoveryContextKey;
     final enforcer = ToolEnforcer(maxIterations: kMaxToolRoundsPerTurn)
       ..resetIteration();
 
@@ -1886,6 +1880,7 @@ class ToolCallHandler {
           call.name,
           call.arguments,
           accessToken: session.accessToken,
+          chatId: session.discoveryContextKey,
         );
       }
     }
@@ -1931,6 +1926,7 @@ class ToolCallHandler {
                     call.name,
                     call.arguments,
                     accessToken: session.accessToken,
+                    chatId: session.discoveryContextKey,
                   ));
           rawResult = executionResult.output;
           isError = executionResult.isError;
