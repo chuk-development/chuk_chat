@@ -35,14 +35,17 @@ OpenAI and Anthropic made the same move in their first brand campaigns
 
 Both sell a human idea. Neither shows the product UI as the main thing.
 
-## How we do it without a film crew
+## How we make it
 
-- **Archive film instead of a shoot.** Public-domain home movies and
-  everyday films from the Internet Archive (Prelinger Archives, many as HD
-  scans, 1440x1080). Real families, couples, kids, birthdays, letters,
-  kitchens, beaches. That is the 35 mm look the big players pay for.
-- Pull and cut the footage **on dps**, never over the home line (low
-  bandwidth). Bring home only contact sheets and the finished film.
+What OpenAI and Anthropic actually post, and the three concepts that follow
+from it: `marketing/RESEARCH_YOUTUBE_2026-12.md`. Start there.
+
+- **Real people or real voices.** Own footage (a phone in 4K is enough for
+  Reels) or free 4K stock (Pexels / Pixabay: free commercial use). Never SD
+  archive footage: the archive film "Yours" (`films/yours/`) looked cheap
+  next to the big brands (owner verdict 2026-12-12).
+- Pull and cut big footage **on dps**, never over the home line (low
+  bandwidth). Bring home only contact sheets and small previews.
 - Few words on screen, large serif type, one thought per line. Music
   carries the feeling.
 - One version with music for X, one version without music for Instagram,
@@ -66,6 +69,7 @@ and note every item in the film's `SOURCES.md`.
 
 ## Rejected
 
+- SD archive footage (film "Yours", `films/yours/`): resolution too low.
 - Product demo films with the app UI and ciphertext views
   (privacy series 08-14 look, hero film 15, series 16-25 "Who holds the
   key?"). Owner verdict 2026-12-12: nobody watches that, it drives no
