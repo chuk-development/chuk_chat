@@ -24,9 +24,12 @@ address such as `localhost:3000` works on the machine running the app.
 Linux uses [system WebKitGTK](LINUX_BUILDS.md) for embedded pages.
 Opening a URL in an external browser leaves it outside model control.
 
-Models with tool calling can request `web_preview` in the active chat.
-Each live-site request to open, inspect, click or type needs approval.
-The snapshot contains selected document data, including CSS selectors.
+Models with tool calling drive `web_preview` in the active chat. Open,
+snapshot, click, type (with `submit: true` for Enter), submit and scroll
+run at once, without a confirmation (CHAT-297, owner decision). Each turn
+lists the chat's open tabs (title, URL, active tab) as a `[browser tabs]`
+note, so "search X in Google" drives the open tab, not a web search.
+Password, payment and other sensitive fields stay blocked. The snapshot contains selected document data, including CSS selectors.
 It gives the model no general desktop or shell access. Treat page content
 as untrusted. Closing a preview or changing the page invalidates pending
 actions.

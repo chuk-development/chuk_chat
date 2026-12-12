@@ -19,7 +19,7 @@ Widget app(Widget child, {double width = 480}) => MaterialApp(
 
 void main() {
   testWidgets(
-    'a requested site waits outside the web surface and cancels on close',
+    'a requested site opens at once, with no confirmation (CHAT-297)',
     (tester) async {
       final request = PreviewOpen(Uri.parse('https://example.com/'));
       await tester.pumpWidget(
@@ -32,17 +32,17 @@ void main() {
           width: 320,
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Allow once'), findsNothing);
+      expect(find.text('Deny'), findsNothing);
+      expect(find.text('Open the requested site?'), findsNothing);
+      // The address bar shows the opened page; nothing waits for a tap.
+      expect(find.byType(TextField), findsOneWidget);
       expect(
-        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        tester.widget<TextField>(find.byType(TextField)).controller?.text,
         'https://example.com/',
       );
-      expect(find.byType(TextField), findsNothing);
-      expect(request.pending, isTrue);
-      await tester.tap(find.text('Deny'));
-      await tester.pump();
-      expect((await request.result)['ok'], isFalse);
-      expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'file:///private');
       await tester.testTextInput.receiveAction(TextInputAction.go);
       await tester.pump();

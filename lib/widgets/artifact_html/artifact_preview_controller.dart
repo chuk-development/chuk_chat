@@ -144,10 +144,24 @@ class ArtifactPreviewController {
     String? selector,
     String? text,
   }) async {
-    if (!const {'snapshot', 'click', 'type'}.contains(action)) {
+    if (!const {
+      'snapshot',
+      'click',
+      'type',
+      'submit',
+      'scroll',
+    }.contains(action)) {
       return _error('unsupported');
     }
+    // A page scroll needs no element: `text` names the direction.
+    final bool pageScroll =
+        action == 'scroll' && (selector == null || selector.trim().isEmpty);
+    if (pageScroll &&
+        !const {'up', 'down', 'top', 'bottom'}.contains(text ?? 'down')) {
+      return _error('invalid_text');
+    }
     if (action != 'snapshot' &&
+        !pageScroll &&
         (selector == null ||
             selector.trim().isEmpty ||
             selector.length > _selectorLimit ||
@@ -163,10 +177,15 @@ class ArtifactPreviewController {
     try {
       final result = await _request({
         'action': action,
-        if (action != 'snapshot' && selector != null) 'selector': selector,
-        if (action == 'type' && text != null) 'text': text,
+        if (action != 'snapshot' && !pageScroll && selector != null)
+          'selector': selector,
+        if ((action == 'type' || pageScroll) && text != null) 'text': text,
       });
       if (result['ok'] != true) return result;
+      if (pageScroll) {
+        final Object? y = result['scroll_y'];
+        return {'ok': true, if (y is num) 'scroll_y': y.round()};
+      }
       if (action == 'snapshot') {
         final Object? rows = result['elements'];
         if (rows is! List) return _error('invalid_reply');

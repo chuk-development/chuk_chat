@@ -10,6 +10,7 @@ import 'package:chuk_chat/models/skill.dart';
 import 'package:chuk_chat/models/tool_call.dart';
 import 'package:chuk_chat/platform_config.dart';
 import 'package:chuk_chat/services/agents/agents_tool_call_handler.dart';
+import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 import 'package:chuk_chat/services/composer/follow_up_queue.dart';
 import 'package:chuk_chat/services/per_model_system_prompt_service.dart';
 import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
@@ -941,6 +942,11 @@ class ToolCallHandler {
           }
         }
       }
+      final tabs = browserTabsNote(session);
+      if (tabs != null) {
+        notes.add(tabs);
+        session.turnContext.notes.add(tabs);
+      }
     }
     final rendered = renderUserTurnForModel(
       text: session.latestUserMessage,
@@ -951,6 +957,18 @@ class ToolCallHandler {
     session.latestUserMessage = rendered;
     session.firstPassMessage = rendered;
     PromptContextLedger.put(session.userSentAt, session.turnContext);
+  }
+
+  /// The open browser tabs of the session's chat as a turn note, so a
+  /// request like "search hello in Google" drives the open tab instead of
+  /// a web search (CHAT-297). Null when no tab is open or the chat has no
+  /// `web_preview` tool.
+  @visibleForTesting
+  String? browserTabsNote(ToolLoopSession session) {
+    if (!_toolExecutor.allTools.any((t) => t.name == 'web_preview')) {
+      return null;
+    }
+    return PreviewActions.openTabsNote(session.discoveryContextKey);
   }
 
   /// The note that replaces the identity copy of the system prompt. With

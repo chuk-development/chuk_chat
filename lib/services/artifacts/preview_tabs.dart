@@ -36,6 +36,7 @@ class PreviewTab {
     'kind': document?.type.value ?? kind.name,
     'title': title,
     if (document case final page? when !local) 'artifact_id': page.id,
+    if (url ?? request?.url case final address?) 'url': address.toString(),
   };
 }
 

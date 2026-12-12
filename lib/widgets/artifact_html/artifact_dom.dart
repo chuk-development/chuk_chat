@@ -179,7 +179,15 @@ const String artifactDomOperation = r'''
       }
       return reply({ok:true,elements});
     }
-    if (command.action !== 'click' && command.action !== 'type') return fail('unsupported');
+    if (command.action === 'scroll' && !command.selector) {
+      const step = innerHeight * 0.8;
+      const by = {up:-step, down:step, top:-document.documentElement.scrollHeight,
+        bottom:document.documentElement.scrollHeight}[command.text || 'down'];
+      if (by === undefined) return fail('invalid_element');
+      scrollBy({top:by, behavior:'instant'});
+      return reply({ok:true, scroll_y:Math.round(scrollY)});
+    }
+    if (!['click','type','submit','scroll'].includes(command.action)) return fail('unsupported');
     const matches = document.querySelectorAll(command.selector);
     if (matches.length !== 1) return fail(matches.length ? 'ambiguous' : 'not_found');
     const el = matches[0];
@@ -190,8 +198,26 @@ const String artifactDomOperation = r'''
     const element = describe(el);
     if (!element.selector) return fail('not_found');
     el.scrollIntoView({block:'center', inline:'nearest'});
-    if (command.action === 'click') {
+    if (command.action === 'scroll') {
+      // scrollIntoView above already moved the element into view.
+    } else if (command.action === 'click') {
       el.click();
+    } else if (command.action === 'submit') {
+      // Enter in a search box or a form field: submit its form the way the
+      // browser does; without a form, send the Enter key events.
+      const form = el.form || el.closest('form');
+      if (el.matches('button,input[type=submit i],input[type=image i]')) {
+        el.click();
+      } else if (form) {
+        el.focus();
+        if (form.requestSubmit) form.requestSubmit(); else form.submit();
+      } else {
+        el.focus();
+        for (const type of ['keydown','keypress','keyup']) {
+          el.dispatchEvent(new KeyboardEvent(type, {key:'Enter', code:'Enter',
+            keyCode:13, which:13, bubbles:true, cancelable:true}));
+        }
+      }
     } else {
       if (!(el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement &&
           ['text','search','email','url','tel','number'].includes(el.type))) ||

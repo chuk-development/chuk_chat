@@ -51,8 +51,6 @@ class _SitePreviewState extends State<SitePreview> {
   bool _invalid = false;
   int _epoch = 0;
   int _page = 0;
-  Completer<bool>? _decision;
-  String? _question;
   Future<void> Function()? _back;
   Future<void> Function()? _forward;
   Future<void> Function()? _reload;
@@ -82,6 +80,20 @@ class _SitePreviewState extends State<SitePreview> {
     }
   }
 
+  /// The agent opens the page it was asked to open without a confirmation
+  /// (CHAT-297), as soon as the pane is in front.
+  void _openRequested(PreviewOpen request) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          request == widget.request &&
+          request.pending &&
+          _initial == null &&
+          previewInFront(context)) {
+        _go(request.url.toString(), approved: true);
+      }
+    });
+  }
+
   @override
   void didUpdateWidget(SitePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -92,22 +104,13 @@ class _SitePreviewState extends State<SitePreview> {
         _run,
         visible: () => mounted && previewInFront(context),
       );
-      _decide(false);
     }
-  }
-
-  void _decide(bool approved) {
-    final decision = _decision;
-    if (decision != null && !decision.isCompleted) decision.complete(approved);
   }
 
   void _invalidate() {
     _page++;
     _detach?.call();
     _detach = null;
-    _decide(false);
-    _decision = null;
-    _question = null;
   }
 
   @override
@@ -187,8 +190,8 @@ class _SitePreviewState extends State<SitePreview> {
     });
   }
 
-  // GTK paints above Flutter overlays. The confirmation lives in the pane
-  // outside the web surface, never in the page or a dialog behind it.
+  // Browser actions the agent was asked for run at once, without a
+  // confirmation (CHAT-297). The page and the pane must still be current.
   Future<PreviewResult> _run(
     String action, {
     String? selector,
@@ -199,39 +202,24 @@ class _SitePreviewState extends State<SitePreview> {
         !previewInFront(context) ||
         !_preview.ready ||
         site == null ||
-        _loading ||
-        _decision != null) {
-      return previewError('No active site or another action is pending.');
+        _loading) {
+      return previewError('No active site yet. Wait for the page to load.');
     }
     final page = _page;
-    final decision = Completer<bool>();
-    final description = switch (action) {
-      'snapshot' =>
-        _de
-            ? 'Sichtbare Elemente mit dem Modell teilen?'
-            : 'Share visible elements with the model?',
-      'type' =>
-        _de ? '„$text“ in $selector eingeben?' : 'Type “$text” into $selector?',
-      _ => _de ? '$selector anklicken?' : 'Click $selector?',
-    };
-    setState(() {
-      _decision = decision;
-      _question = '${site.origin}\n$description';
-    });
-    final approved = await decision.future.timeout(
-      const Duration(seconds: 90),
-      onTimeout: () => false,
-    );
-    if (mounted && _decision == decision) {
-      setState(() {
-        _question = null;
-        _decision = null;
-      });
+    final result = await _preview.run(action, selector: selector, text: text);
+    if (!mounted || page != _page) {
+      // A click or submit that navigates detaches the page: that is success.
+      return result['ok'] == true ||
+              const {
+                'page_changed',
+                'timeout',
+                'not_ready',
+                'unavailable',
+              }.contains(result['error'])
+          ? {'ok': true, 'navigated': true}
+          : result;
     }
-    if (!approved || !mounted || page != _page || !previewInFront(context)) {
-      return previewError('Action declined or page changed. Do not retry.');
-    }
-    return _preview.run(action, selector: selector, text: text);
+    return result;
   }
 
   Future<void> _external(Uri url) async {
@@ -339,9 +327,9 @@ class _SitePreviewState extends State<SitePreview> {
   Widget build(BuildContext context) {
     final request = widget.request;
     final url = _initial;
-    final question = _question;
     final close = MaterialLocalizations.of(context).closeButtonTooltip;
     final pending = request != null && request.pending && url == null;
+    if (pending) _openRequested(request);
     final actions = <Widget>[
       if (url != null && _available && !_failed) ...[
         ArtifactInspector.button(
@@ -446,62 +434,7 @@ class _SitePreviewState extends State<SitePreview> {
               ),
             ),
           ),
-        if (_loading) const LinearProgressIndicator(minHeight: 2),
-        if (pending || question != null)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (pending)
-                  Text(
-                    _de
-                        ? 'Angeforderte Website öffnen?'
-                        : 'Open the requested site?',
-                  ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * .2,
-                  ),
-                  child: SingleChildScrollView(
-                    child: SelectableText(
-                      question ?? request?.url.toString() ?? '',
-                      textDirection: TextDirection.ltr,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                OverflowBar(
-                  spacing: 8,
-                  alignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        if (pending) {
-                          widget.onClose();
-                        } else {
-                          _decide(false);
-                        }
-                      },
-                      child: Text(_de ? 'Ablehnen' : 'Deny'),
-                    ),
-                    FilledButton(
-                      onPressed: () {
-                        if (pending) {
-                          if (request.pending && previewInFront(context)) {
-                            _go(request.url.toString(), approved: true);
-                          }
-                        } else {
-                          _decide(true);
-                        }
-                      },
-                      child: Text(_de ? 'Einmal erlauben' : 'Allow once'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        if (_loading || pending) const LinearProgressIndicator(minHeight: 2),
         if (url != null)
           Expanded(child: _site(_epoch, url))
         else if (!pending)

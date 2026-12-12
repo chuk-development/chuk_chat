@@ -238,6 +238,14 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
                 _canControl(chat) ? _handleTabs(chat, action, target) : null,
           ),
         );
+        // The model hears which tabs are open in the chat it answers
+        // (CHAT-297), only while this window can drive them.
+        _unbindPreview.add(
+          PreviewActions.bindTabSummary(
+            (chat) =>
+                _canControl(chat) ? _sessions.lookup(chat)?.summary() : null,
+          ),
+        );
       }
       ArtifactStorageService.activeArtifactNotifier.addListener(
         _onArtifactChanged,
