@@ -165,3 +165,17 @@ Checked eight Full HD edits against the 4K footage, including portrait
 framing, text breaks and end cards. All eight decoded with stereo sound and
 matched their planned frame counts. The eight silent copies retained the
 same video frames. The delivery ZIP passed its integrity check.
+
+## Chuk Chat films · revision after the positioning review
+
+- [x] Compare the official mark and lockup to the last cut. Check the current German site and storage claims.
+- [x] Cut one German salary rehearsal and one short about the privacy of a personal AI conversation on the train.
+- [x] Check the new logo treatment, soundtrack, framing, timing and full decode of both orientations.
+
+### Revision review
+
+Reviewed both crops at each beat and checked the horizontal lockup against
+the app assets. Both cuts decoded in Full HD at 25 fps, with 569 frames
+for the rehearsal and 500 for the train. Stereo AAC measured −15.5 and
+−14.8 LUFS respectively. The silent video streams matched by hash. All
+eight files passed the ZIP integrity check.

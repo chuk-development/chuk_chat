@@ -1,15 +1,19 @@
-# Four films about privacy
+# Private KI · German spots
 
-| Film | Length | Cut |
-| --- | --- | --- |
-| Or Don’t | 15 s | The photo, the wave and the kick accelerate into a rush of commands. The soundtrack drops out underwater. |
-| Nobody’s Watching | 26.04 s | A dancer shrugs off a jacket. His projection keeps moving after he stops. |
-| The Vows | 23 s | The photographer gets the wedding portrait. The couple keeps the punchline. |
-| Under | 24.24 s | Six seconds on a wave, then a long take below the waterline. |
+| Film | File prefix | Length | Cut |
+| --- | --- | --- | --- |
+| Noch mal | draft | 22.76 s | She asks Chuk Chat to play her boss before a pay negotiation, then asks for a tougher rehearsal. |
+| Laut | train | 20 s | A passenger glances up at the suggestion to read an AI chat aloud. The quiet is followed by how Chuk Chat protects saved history. |
 
-All four end on the original Chuk Chat mark and wordmark. There is no
-spoken dialogue. The titles are in English. See [the source list](SOURCES.md)
-for performers, footage, music and sound effects.
+The dialogue is fictional. It draws on the salary example on the German
+homepage. The person speaks in Newsreader and the answer carries the
+official mark. Neither spot shows a simulated interface. The storage claim
+applies to the synced chat history. The API and model process the submitted
+messages to answer. See [the claims guide](../../_shared/PRIVACY_CLAIMS.md)
+and [the source list](SOURCES.md).
+
+The original four English concepts are retired. Their source files remain
+here for reference. Build only the two cuts below for this campaign.
 
 ## Rebuild
 
@@ -24,15 +28,17 @@ python3 -B "$src/finish.py" art _scratch/roomcuts/art
 ssh dps 'mkdir -p roomcuts'
 rsync -a "$src/" _scratch/roomcuts/art dps:roomcuts/
 ssh dps 'cd roomcuts && nice -n 19 taskset -c 0-3 bash -es' <<'BUILD'
-films="choice dance vows water"
+films="draft train"
 python3 picture.py $films
 python3 sound.py $films
 python3 finish.py $films
 bash deliver.sh $films
 BUILD
-mkdir -p marketing/out/room
-rsync -a dps:roomcuts/portable/ marketing/out/room/
-python3 -B "$src/check.py" marketing/out/room choice dance vows water
+dst=marketing/out/privat
+mkdir -p "$dst"
+rsync -a 'dps:roomcuts/portable/draft-*.mp4' 'dps:roomcuts/portable/train-*.mp4' "$dst/"
+python3 -B "$src/check.py" "$dst" draft train
+(cd "$dst" && zip -0 ../Chuk-Chat-Privat-1080p.zip *.mp4 ohne-musik/*.mp4)
 ```
 
 The shot lists give source seconds, horizontal subject centres on the

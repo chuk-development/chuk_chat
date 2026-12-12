@@ -49,7 +49,12 @@ def picture(name, vertical):
         dx = s.get("x2", x) - x
         # Track the subject in source coordinates before downsampling.
         crop = f"crop={cw}:{ch}:'iw*({x}+({dx})*n/{n-1})-ow/2':ih*{y}-oh/2"
-        if reel == "dance":
+        if reel == "draft":
+            gamma = 1.36 if index == 1 else 1.12
+            grade = f"eq=gamma={gamma}:contrast=1.05:saturation=1.07"
+        elif reel == "train":
+            grade = "eq=gamma=1.05:contrast=1.04:saturation=0.93"
+        elif reel == "dance":
             g = 1.17 if index in (0, 5, 6, 7) else 1.05
             grade = f"eq=gamma={g}:saturation=1.05:contrast=1.025"
         elif reel == "vows":

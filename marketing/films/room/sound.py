@@ -1,4 +1,4 @@
-"""Stereo music and location sound edits for the three films."""
+"""Stereo music and location sound edits for the films."""
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -47,7 +47,25 @@ def mix(film):
         amb[i:i+len(s)] += s * curve(a, (0, 0), (fade, 1),
                                      (len(s)/RATE-fade, 1), (len(s)/RATE, 0))
 
-    if film == "choice":
+    if film == "train":
+        # Cut the pulse as the passenger looks up. Only the carriage is audible.
+        music = clip(184, 16.04, dur, -18)
+        music *= curve(t, (0, .92), (4.78, .92), (4.90, 0), (7.94, 0),
+                       (8.04, 1), (17.38, 1), (19.92, 0))
+        place(1636, 0, end, -25, .26, 2)
+        place(3021, 11.96, 6.36, -24, .93, 2.8)
+        amb *= curve(t, (4.76, 1), (4.95, .38), (7.84, .38), (8.20, .84))
+    elif film == "draft":
+        # Resolve the piano on the brand. Bring the keyboard close between lines.
+        music = clip(614, 102.96, dur, -17)
+        music *= curve(t, (0, .38), (1.3, .92), (3.67, .92), (3.8, .36),
+                       (5.14, .36), (5.39, .87), (13.81, .87), (14.31, .48),
+                       (15.27, .48), (15.67, 1), (end, 1), (dur, .80))
+        place(1391, .05, 2.93, -28, .10, 1.1)
+        place(1391, 3.78, 1.43, -22, .05, 5.2)
+        place(1391, 9.45, 3.37, -27, .07, 8.4)
+        place(1391, 15.41, 1.55, -26, .07, 6.5)
+    elif film == "choice":
         # Cut on the kick, leave six beats for the underwater answer.
         music = clip(371, 29.535, dur, -17)
         music *= curve(t, (5.45, 1), (5.54, 0), (8.27, 0), (8.32, 1),

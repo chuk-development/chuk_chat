@@ -107,3 +107,11 @@ Review source frames at delivery size before cutting. An HD export cannot
 recover missing detail in SD archive footage. Follow one human story per
 film, give it its own sound, and deliver playable cuts in the requested
 resolution. A research document alone leaves production unfinished.
+
+## Chuk Chat films · 2026-12-12
+
+The owner rejected the dance and lifestyle montage. A viewer must be able to
+explain why this person opened Chuk Chat before seeing the closing card.
+Start from an actual private question, show a useful answer and give the
+person the last word. Check the logo against the current brand in context.
+Stacking a small centred symbol over a left-aligned two-line SVG offsets the name.

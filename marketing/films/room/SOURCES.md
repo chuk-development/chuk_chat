@@ -7,15 +7,35 @@ the [Pexels license](https://www.pexels.com/license/). Follow the
 on implied endorsements and third-party rights. No separate releases were
 obtained. The video files and sound recordings stay outside Git.
 
+## Noch mal
+
+The window sequence uses [7988266](https://www.pexels.com/video/7988266/)
+by SHVETS production and the matching angles [7988263](https://www.pexels.com/video/7988263/)
+and [7988267](https://www.pexels.com/video/7988267/). Anh Nguyen filmed
+the [keyboard insert](https://www.pexels.com/video/34771086/).
+The keyboard sound is [Keyboard slow typing](https://mixkit.co/free-sound-effects/typing/)
+from Mixkit, effect 1391.
+
+## Laut
+
+MART PRODUCTION filmed the [man typing](https://www.pexels.com/video/7251007/),
+[reverse angle](https://www.pexels.com/video/7251424/) and
+[passenger with notebook](https://www.pexels.com/video/7251555/).
+The [train sounds](https://mixkit.co/free-sound-effects/train/) are
+Mixkit effects 1636, Train passenger passing by rattle, and 3021,
+Fast tram close passing. The two German films use 3840 × 2160 footage at 25 fps.
+
 ## Sound
 
-The four scores use different passages from the following Mixkit tracks.
+The scores use different passages from the following Mixkit tracks.
 The music and effects are covered by their respective [Mixkit free licenses](https://mixkit.co/license/).
 Mixkit lists online advertising and social video among the
 [uses for its music](https://mixkit.co/free-stock-music/).
 
 | Film | Track and artist | Track ID | In point |
 | --- | --- | --- | --- |
+| Noch mal | [Silent Descent](https://mixkit.co/free-stock-music/piano/) by Eugenio Mininni | 614 | 102.960 s |
+| Laut | [Vastness](https://mixkit.co/free-stock-music/ambient/) by Andrew Ev | 184 | 16.040 s |
 | Or Don’t | [Cat Walk](https://mixkit.co/free-stock-music/edm/) by Arulo | 371 | 29.535 s |
 | Nobody’s Watching | [Rising Forest](https://mixkit.co/free-stock-music/edm/) by Diego Nava | 471 | 42.596 s |
 | The Vows | [Forest Mist Whispers](https://mixkit.co/free-stock-music/ambient/) by Alejandro Magaña (A. M.) | 148 | 42.120 s |

@@ -1,10 +1,11 @@
-"""Typeset the three cuts and finish the HD masters. Run from the render folder."""
+"""Typeset the cuts and finish the HD masters. Run from the render folder."""
 from pathlib import Path
 import math
 import subprocess as sp
 import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from picture import edit
+from private import CUES, closing, dialogue
 
 # Times are in seconds. A slash marks the portrait break. Heights are optical centres.
 TITLES = {
@@ -30,6 +31,8 @@ TITLES = {
     ],
 }
 PALETTE = {
+    "draft": ("#18191a", "#e4e6e7"),
+    "train": ("#18191a", "#fffcf4"),
     "choice": ("#171417", "#fff4e8"),
     "dance": ("#f0a3b8", "#280e23"),
     "water": ("#092729", "#f7f3e7"),
@@ -49,6 +52,8 @@ def artwork(folder):
                               output_width=1600, write_to=str(folder / f"{name}-{mark}.png"))
     font = repo / "marketing/videos/_lib/assets/fonts/Newsreader-Disp600.ttf"
     (folder / font.name).write_bytes(font.read_bytes())
+    sans = repo / "marketing/videos/chuk-03-2am/assets/fonts/InterVariable.ttf"
+    (folder / sans.name).write_bytes(sans.read_bytes())
 
 
 def title(w, h, phrase, centre, large):
@@ -97,13 +102,21 @@ def finish(name, vertical):
     args = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-threads", "3",
             "-filter_complex_threads", "2", "-i", work / "picture.mp4"]
     graph = [f"[0:v]settb=AVTB,setpts=N/({fps}*TB)[p0]"]
-    for i, (a, b, line, y, vy) in enumerate(TITLES[name]):
+    cues = CUES[name] if name in CUES else TITLES[name]
+    for i, cue in enumerate(cues):
+        a, b = cue[:2]
         png = work / f"text{i}.png"
-        title(w, h, line, vy if vertical else y, name == "choice").save(png)
+        if name in CUES:
+            dialogue(w, h, cue).save(png)
+        else:
+            line, y, vy = cue[2:]
+            title(w, h, line, vy if vertical else y, name == "choice").save(png)
         args += ["-framerate", str(fps), "-loop", "1", "-i", png]
         fade = .13 if name == "dance" else .4
         if name == "choice":
             fade = .035 if i < 3 else .22
+        if name in CUES:
+            fade = .08 if name == "train" or i == 0 else .22
         graph += [
             f"[{i+1}:v]format=yuva420p,fade=in:st=0:d={fade}:alpha=1,"
             f"fade=out:st={b-a-fade}:d={fade}:alpha=1,trim=duration={b-a},"
@@ -111,9 +124,9 @@ def finish(name, vertical):
             f"[p{i}][title{i}]overlay=eof_action=pass:repeatlast=0[p{i+1}]",
         ]
     end = work / "end.png"
-    card(name, w, h).save(end)
+    (closing(w, h) if name in CUES else card(name, w, h)).save(end)
     args += ["-framerate", str(fps), "-loop", "1", "-i", end]
-    n = len(TITLES[name])
+    n = len(cues)
     graph += [f"[{n+1}:v]trim=duration=2.8,format=yuv420p,setsar=1[end]",
               f"[p{n}][end]concat=n=2:v=1:a=0,fps={fps}[v]"]
     sp.run(args + ["-filter_complex", ";".join(graph), "-map", "[v]", "-an",

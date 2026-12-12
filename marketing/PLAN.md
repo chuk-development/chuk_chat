@@ -4,7 +4,7 @@ Read this before you make any ad, reel, post or film for Chuk Chat.
 
 ## The rule
 
-**We do not sell the product. We sell a feeling.**
+**Make privacy tangible through a real reason to open Chuk Chat.**
 
 - Nobody cares how the UI looks. Nobody watches a screen recording of a
   chat app, an animated envelope or a ciphertext table. Anybody can copy
@@ -12,8 +12,13 @@ Read this before you make any ad, reel, post or film for Chuk Chat.
 - The feeling is: **your life is yours.** You live your normal life:
   you love, you worry, you have secrets, you ask stupid questions at 2 am.
   That privacy is yours, and it is a quiet luxury. Premium, calm, human.
-- Show people, not software. Real faces, real moments, real film grain.
-  The product shows up at the end, if at all: logo, one line, `chuk.chat`.
+- Give the person a specific private question. Show what they can do
+  with the answer. A second approach is to let the viewer feel why their
+  own AI history is personal, then show how Chuk Chat protects it.
+- Test the film with the last frame covered. Can someone tell what a
+  private AI chat has to do with this moment? Cut any shot that only adds mood.
+- Use the original CC mark beside the frozen wordmark. Keep their optical
+  centres aligned and check the whole lockup on a phone.
 - Make it move people. If it does not give you a feeling in the first
   three seconds, nobody keeps watching and nobody shares it.
 - Encryption is the reason the feeling is true. It is not the story. No
@@ -68,6 +73,11 @@ Items without it (most new HD home-movie scans, 2023+) need a paid licence
 and note every item in the film's `SOURCES.md`.
 
 ## Rejected
+
+- The dance cut and the lifestyle montage in `films/room/`. The owner
+  found no link to Chuk Chat. Retire this direction, including the small
+  symbol stacked over a left-aligned name. See the revised German spots
+  in that folder for the replacement.
 
 - SD archive footage (film "Yours", `films/yours/`): resolution too low.
 - Product demo films with the app UI and ciphertext views
