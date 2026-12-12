@@ -87,7 +87,7 @@ TOOL_GROUPS: dict[str, tuple[str, ...]] = {
     ),
     "shell": ("run_command", "python", "shell_*", "job_*", "run_ffmpeg", "run_ffprobe"),
     "web": ("web_search", "web_fetch", "watch_url"),
-    "browser": ("browser_*", "request_takeover"),
+    "browser": ("browser_*", "request_takeover", "preview_tab"),
     "mail": ("mail_*", "watch_mail"),
     "mail_send": ("mail_send", "mail_reply", "mail_delete"),
     "messaging": (

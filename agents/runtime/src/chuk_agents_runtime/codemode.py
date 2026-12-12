@@ -90,6 +90,7 @@ NEVER_TOOLS = frozenset(
         "herenow_publish",
         "send_message",
         "send_file_to_user",
+        "preview_tab",
         "ask_user",
         "call_user",
         "delegate_task",

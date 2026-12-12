@@ -7377,6 +7377,13 @@ class Executor:
             tool_event_observer=lambda fields: self._on_tool_event(
                 request_id, session_key, fields
             ),
+            # Only a live app turn in the agent's own thread can present
+            # pages. Room tasks, mail, automations and children stay quiet.
+            enable_preview_tabs=(
+                run.origin == "app"
+                and run.profile != PROFILE_MAIL_UNTRUSTED
+                and is_agent_session_key(session_key)
+            ),
             secrets=secrets_access,
             # The run's permissions (docs/WIRE_CONTRACT.md, "Agent
             # permissions"): with the network off the host-side web tools

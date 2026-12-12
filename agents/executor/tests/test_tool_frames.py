@@ -95,6 +95,44 @@ def test_one_tool_frame_per_native_call_and_no_helper_commands(tmp_path):
     store.close()
 
 
+def test_sidekick_tab_commands_have_a_live_only_marker_and_a_thread(tmp_path):
+    db = str(tmp_path / "state.db")
+    session = "local:research:1:abc"
+    commands = [
+        {"action": "open", "tab_id": "paper", "kind": "pdf", "url": "https://example.test/1"},
+        {"action": "open", "tab_id": "app", "kind": "html", "html": "<p>Example</p>"},
+        {"action": "switch", "tab_id": "paper"},
+        {"action": "close", "tab_id": "app"},
+        {"action": "close", "tab_id": "../other"},
+    ]
+
+    def model():
+        return MockModelClient([
+            *(tool_call_response(("preview_tab", args)) for args in commands),
+            "done",
+        ])
+
+    task = {"type": "task", "prompt": "compare", "session_key": session}
+    live = _run(tmp_path, db, model, task)
+    tools = [e for e in live if e["type"] == "tool"]
+    assert [t["arguments"] for t in tools] == commands
+    for event in tools[:-1]:
+        assert event["session_key"] == session and event["run_id"]
+        assert event["status"] == "completed" and event["ui"] == {"preview_tab": True}
+        assert "_ui" not in event["result"] and not event.get("replay")
+    assert tools[-1]["status"] == "error" and "ui" not in tools[-1]
+    replay = _run(tmp_path, db, model, {"type": "replay", "session_key": session})
+    history = [e for e in replay if e["type"] == "tool"]
+    assert len(history) == len(commands)
+    assert all(t["replay"] and "ui" not in t and "_ui" not in t["result"] for t in history)
+
+    # A model guessing the name outside a Sidekick's app thread cannot
+    # present anything, even when it emits a well-formed native call.
+    other = _run(tmp_path, db, model, {**task, "session_key": "room-t"})
+    rejected = [e for e in other if e["type"] == "tool"]
+    assert rejected and all(t["status"] == "error" and "ui" not in t for t in rejected)
+
+
 def test_replay_draws_the_same_tool_cards_and_the_same_done(tmp_path):
     db_path = str(tmp_path / "state.db")
     live = _run(tmp_path, db_path, _model)

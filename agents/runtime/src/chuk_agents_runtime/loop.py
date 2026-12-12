@@ -2093,6 +2093,10 @@ class AgentLoop:
                 # ``rows_to_messages`` adds keeps the next call from being
                 # refused again. A tool behind an approval is never run here.
                 self._phase(PHASE_TOOL, call.tool_name)
+                # This fast path can lack a dispatch record. Keep the same
+                # live-only metadata (diff, tab request) as a searched call.
+                if record is None:
+                    record = CallRecord(started_at=started_at)
                 result = split_ui(
                     self._registry.dispatch(
                         call.tool_name,

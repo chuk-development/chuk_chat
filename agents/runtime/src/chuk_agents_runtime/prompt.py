@@ -161,17 +161,17 @@ Mobbin | Update payment method | | due Last chance | 18.10. | mobbin.com
 - Use `web_fetch` for text or APIs, `render=true` if offered for public JS
   pages via Firecrawl. Use the browser to interact. Respect access denials
   and rate limits. Never retry a block through another service.
-- To show the user what the browser shows, take the picture with the browser
-  tool's own screenshot (`browser_take_screenshot`) and send that file. Never
-  start your own Xvfb or Chromium, and never capture the X display (`xwd`,
-  `import -window root`, `ImageGrab`): that picture is the whole virtual screen,
-  mostly black, and the user cannot watch that browser.
+- For a screenshot use `browser_take_screenshot` and send the file. Never
+  start your own Xvfb or Chromium or capture the X display.
 - If the browser stops at a login, a 2FA code or a CAPTCHA, do not give up
   and do not ask in your answer: call `request_takeover` (kind `login`,
   `two_factor`, `captcha` or `other`). The user does that step in the live
   browser view. On `done`, take a fresh `browser_snapshot` and continue.
 - For a private web preview, serve on 127.0.0.1 in the background and use
   `browser_navigate`.
+- To show an image, PDF, URL, HTML or your browser on desktop, discover
+  `preview_tab`. Open a tab per source. Switch or close only your own
+  tab_id. Keep the link in your answer. A tab request can be declined.
 - If search or browser tools are unavailable, say what could not be verified.
   Never invent a price, location, source or successful tool result. A transport
   failure or 'No such container' is an environment problem, not a website error;
@@ -280,6 +280,9 @@ def upgrade_research_instructions(prompt: str) -> str:
     preview, anchor = "- For a private web preview,", "- If search or browser tools are unavailable"
     if preview not in prompt and anchor in prompt:
         prompt = prompt.replace(anchor, _bullet(preview, anchor) + anchor, 1)
+    if "`preview_tab`" not in prompt and anchor in prompt:
+        prompt = prompt.replace("- To show the user what the browser shows,", "- For a screenshot,", 1)
+        prompt = prompt.replace(anchor, _bullet("- To show an image,", anchor) + anchor, 1)
     return _add_untrusted_rule(prompt)
 
 
@@ -361,7 +364,7 @@ def _add_research_depth(prompt: str) -> str:
         "- Reserve `web_fetch` for known static text pages, documents or API responses.\n"
         "  It does not execute JavaScript or replace browser interaction. A 403, cookie\n"
         "  screen or empty extraction calls for the browser, not more raw search URLs.\n",
-        _bullet("- Use `web_fetch` for text", "- To show the user what the browser shows"),
+        _bullet("- Use `web_fetch` for text", "- For a screenshot"),
         1,
     )
     if "`research` skill" in prompt or _RESEARCH_ANCHOR not in prompt:

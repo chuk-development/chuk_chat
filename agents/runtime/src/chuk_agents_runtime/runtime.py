@@ -58,6 +58,7 @@ from .oauth_bridge import (
     register_oauth_tool,
 )
 from .pai.wiring import herenow_tool_gate, loop_setup
+from .preview_tab import register_preview_tab
 from .prompt import build_system_prompt, upgrade_research_instructions
 from .registry import ToolRegistry
 from .search import register_search_tool
@@ -513,6 +514,7 @@ def build_runtime(
     oauth_http_client: httpx.Client | None = None,
     debug_observer: Callable[[dict], None] | None = None,
     tool_event_observer: Callable[[dict], None] | None = None,
+    enable_preview_tabs: bool = False,
     secrets: SecretsAccess | None = None,
     automations: AutomationBackend | None = None,
     agent_naming: AgentNamingBackend | None = None,
@@ -1030,6 +1032,8 @@ def build_runtime(
     online = network_allowed(policy)
     if not online:
         _withhold_tools(registry, HOST_NETWORK_TOOLS)
+    if enable_preview_tabs and tool_event_observer is not None:
+        register_preview_tab(registry, online=online)
 
     # MCP last, after every core tool is in (§9): the tool-search threshold is
     # measured on the deferrable surface, and a core tool registered afterwards

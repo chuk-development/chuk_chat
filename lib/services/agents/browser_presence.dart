@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:chuk_chat/services/agents/agent_preview_tab.dart';
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
 
 /// How long the host's word on the browser stays good without fresh evidence.
@@ -36,6 +37,7 @@ class BrowserPresence extends ValueNotifier<bool> {
     this.controller, {
     this.freshFor = kBrowserPresenceFreshness,
     this.onLocalPreview,
+    this.onPreviewTab,
     this.currentThread,
   }) : super(false) {
     final AgentsRelayState state = controller.state.value;
@@ -47,6 +49,7 @@ class BrowserPresence extends ValueNotifier<bool> {
 
   final AgentsRelayController controller;
   final ValueChanged<String>? onLocalPreview;
+  final void Function(String thread, AgentPreviewTab command)? onPreviewTab;
   final String? Function()? currentThread;
 
   /// How long one word from the host stays good. Injected by tests.
@@ -215,6 +218,20 @@ class BrowserPresence extends ValueNotifier<bool> {
           ? event.sessionKey
           : agentsRelayRoute(event).sessionKey;
       if (session != null && session != selected) return;
+      // Unlike old presence hints, a command needs an explicit matching
+      // route. An image or document works without a running browser.
+      if (session == selected &&
+          selected.isNotEmpty &&
+          event is AgentsRelayTool &&
+          event.name == 'preview_tab') {
+        final tab = AgentPreviewTab.fromTool(event);
+        if (tab != null &&
+            (tab.kind != 'browser' ||
+                (value && !usesUserBrowserIn(selected)))) {
+          onPreviewTab?.call(selected, tab);
+        }
+        return;
+      }
     }
     final bool? next = switch (event) {
       // Tool names cannot distinguish a sandbox browser from user_browser.
