@@ -197,3 +197,69 @@ The laptop moved from 842c1fee2 to 7b00401a6. All 538 files in the installed
 bundle matched the build by SHA-256. The running process loaded the new app
 library and registered both a GTK window and a tray item. The build machine
 kept its original running instance.
+
+## 2026-12-12 · First-turn HTML artifacts
+
+- [x] Trace the missing parent row and the disappearing inline fallback.
+- [x] Save the first real message locally and insert its encrypted chat before the first page.
+- [x] Keep parallel turns separate and retain usable inline HTML on failure.
+- [x] Check database ordering, retries, chat switching and headless rendering.
+- [x] Verify and install the corrected bundle on the same laptop.
+
+### Review
+
+The first tool waits for the real encrypted chat. A failed page can still
+show its source if the assistant provided it. Storage tests used a simulated
+database and the headless UI checks covered two widths. All 538 files of
+bd45be996 matched on the laptop, including the loaded application library.
+
+## 2026-12-12 · Multiple desktop tabs per conversation
+
+- [x] Keep local tabs for the existing artifact types, HTML, websites, images and PDFs.
+- [x] Let the agent open, list, switch and close tabs for the visible thread.
+- [x] Connect Chat and Sidekick panes and user actions to the shared tab strip.
+- [x] Round the chat card, highlight source and keep the preview mounted during code switches.
+- [x] Put versions and element selection in the top toolbar. Reserve source chat for the media library.
+- [x] Check user approval, focus, isolation, tab lifetimes and narrow widths headlessly.
+- [x] Measure callbacks and painted frames on private Linux displays.
+- [x] Reproduce the overlap with a real Notes sheet and verify pointer delivery and DOM state.
+- [ ] Repeat the benchmark on the laptop when the machine is reachable.
+- [x] Install the full desktop bundle and verify all copied files and the running window.
+
+## 2026-12-12 · Stable menus, comparisons and closed Sidekick panes
+
+- [x] Keep the WebKit frame stable under sources, version menus and dialogs.
+- [x] Use the shared toolbar chips and icons, compare two rendered versions or source.
+- [x] Fill the source pill with distinct available site icons in source order.
+- [x] Trace the earlier Sidekick scroll fix and test a long thread with both panes closed.
+- [x] Sample menu transitions in a private desktop and verify the whole suite.
+- [x] Reinstall the updated desktop bundle and check the laptop.
+
+### Review
+
+On the isolated Linux desktop, the original version menu produced 70 blank
+samples out of 540. The updated view stayed in place for all 929 version-menu
+samples, 1,127 source-menu samples and 821 mixed samples. Opening a menu
+temporarily shows a still while Flutter owns input. The page retained its
+identifier, viewport and counter. Rendered comparison panes kept separate
+counters through a round trip to the source diff.
+
+The earlier fix in eddb09515 covers the chat margins. The remaining hit
+target was the turn overview. Tests with 300 messages exercise mouse wheel
+and trackpad input in the center and over the overview after closing both
+sidebars. The source count covers distinct pages. A successful icon in the
+open list can fill a previously failed slot in the collapsed list.
+
+The new desktop build includes the concurrent browser toolbar and focus
+changes. Its compiled application matched the full Flutter target and all
+538 installed files matched the build. The desktop entry, window, tray and
+loaded library were verified after restart. The laptop went offline after
+the earlier install. A verified Linux archive is ready locally.
+
+The media viewer only starts a direct download in the foreground for a
+matching image or PDF request. A generic website request still needs consent
+to change into a download. Tests cover activation, cancellation and repeated
+builds. Tab selection now uses the shared state surface.
+
+The shared checkout passed 8,196 Flutter tests across 712 files, including
+the source list, both toolbars, the UI component check and media requests.

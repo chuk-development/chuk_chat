@@ -122,3 +122,34 @@ The checkout can be on a different computer from the laptop in use. A
 hostname can also suggest the wrong device. Use the SSH destination the
 owner supplies, verify its hostname and active graphical session, then
 replace the app there. Keep the build machine's running copy untouched.
+
+## 2026-12-12 · Test the first message of a new chat
+
+The local UUID exists before the encrypted chat reaches the server. Test a
+tool that writes a dependent row on the first turn, before autosave and
+while a write is in flight. Check the fallback with both a tool error and
+an inline page in the same reply.
+
+## 2026-12-12 · Native web surfaces and Flutter dialogs
+
+A Linux WebKit child can cover a Flutter route even when the widget tree
+looks correct. Exercise a real modal across the pane boundary on a private
+display. Click inside the overlap, check which control received the click,
+then check that the original page kept its state. Measure painted frames
+separately from animation callbacks, both before and after interaction.
+
+## 2026-12-12 · Check transitions and collapsed panes
+
+A screenshot after the animation misses temporary resets to the origin.
+Sample the transition itself and record viewport dimensions inside WebKit.
+Test scroll input after collapsing both sidebars. In a compact sources list,
+reserve slots for distinct sites that have actually produced an icon.
+
+For parallel Linux builds, check both the project disk and temporary storage.
+Keep large Flutter test and build files in a private directory on the project
+disk when the shared temporary volume runs low.
+
+Use StateSurface for clickable tabs. Run the UI library check when adding
+a surface and exercise both typed media requests and fallback site links.
+When changing the tool handler interface, compile the Sidekick implementation
+too. Its turn context comes from the paired host.
