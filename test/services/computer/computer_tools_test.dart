@@ -225,6 +225,102 @@ void main() {
   });
 
   group('runner', () {
+    test(
+      'writes and edits share one tool but send distinct chat frames',
+      () async {
+        final _Box box = _Box(
+          (_) => <String, dynamic>{'ok': true, 'path': 'src/f', 'size': 3},
+        );
+        final runner = ComputerToolRunner(
+          client: box.client(),
+          attachments: (_) async => const <ComputerAttachment>[],
+        );
+        const full = <String, dynamic>{'path': 'src/f', 'content': ''};
+        const edit = <String, dynamic>{
+          'path': 'src/f',
+          'old_str': '  Grüße\r\n',
+          'new_str': '',
+        };
+        final written = await runner.execute(
+          'computer_write_file',
+          full,
+          chatId: 'a',
+        );
+        expect(written.isError, isFalse);
+        expect(written.text, startsWith('Wrote src/f'));
+        expect(box.frames.single['tool'], 'write_file');
+        expect(box.frames.single['args'], full);
+
+        final edited = await runner.execute(
+          'computer_write_file',
+          <String, dynamic>{...edit, 'chat_id': 'other'},
+          chatId: 'a',
+        );
+        expect(edited.isError, isFalse);
+        expect(edited.text, startsWith('Edited src/f'));
+        expect(box.frames.last['tool'], 'edit_file');
+        expect(box.frames.last['chat_id'], 'a');
+        expect(box.frames.last['args'], edit);
+      },
+    );
+
+    test(
+      'a rejected edit on an older host never retries a full write',
+      () async {
+        final _Box box = _Box(
+          (_) => <String, dynamic>{
+            'ok': false,
+            'error': "unknown chat tool 'edit_file'",
+          },
+        );
+        final runner = ComputerToolRunner(
+          client: box.client(),
+          attachments: (_) async => const <ComputerAttachment>[],
+        );
+        final rejected = await runner.execute(
+          'computer_write_file',
+          <String, dynamic>{'path': 'f', 'old_str': 'a', 'new_str': 'b'},
+          chatId: 'a',
+        );
+        expect(rejected.isError, isTrue);
+        expect(rejected.text, contains('edit_file'));
+        expect(box.frames.single['tool'], 'edit_file');
+      },
+    );
+
+    test('invalid or ambiguous writes never reach the host', () async {
+      final _Box box = _Box((_) => <String, dynamic>{'ok': true});
+      int attachmentsRead = 0;
+      final runner = ComputerToolRunner(
+        client: box.client(),
+        attachments: (_) async {
+          attachmentsRead++;
+          return const <ComputerAttachment>[];
+        },
+      );
+      for (final fields in <Map<String, dynamic>>[
+        {},
+        {'old_str': 'a'},
+        {'new_str': 'b'},
+        {'old_str': '', 'new_str': 'b'},
+        {'old_str': 'a', 'new_str': null},
+        {'old_str': 'a', 'new_str': 'b', 'content': ''},
+        {'old_str': 'a', 'new_str': 'b', 'data': 'Yg=='},
+        {'content': '', 'new_str': null},
+        {'path': ' ', 'content': 'text'},
+      ]) {
+        final rejected = await runner.execute(
+          'computer_write_file',
+          <String, dynamic>{'path': 'f', ...fields},
+          chatId: 'a',
+        );
+        expect(rejected.isError, isTrue);
+      }
+      expect(attachmentsRead, 0);
+      expect(runner.chatUsedComputer('a'), isFalse);
+      expect(box.frames, isEmpty);
+    });
+
     test('computer_run formats output and lists new files', () async {
       final _Box box = _Box(
         (f) => <String, dynamic>{
@@ -371,6 +467,20 @@ void main() {
   });
 
   group('tool sync', () {
+    test('the existing write tool advertises both modes on paired hosts', () {
+      for (final kind in [AgentsHostKind.pc, AgentsHostKind.cloud]) {
+        final tools = computerToolDefinitions(kind);
+        expect(tools.map((tool) => tool.name), kComputerToolNames);
+        final write = tools.singleWhere(
+          (tool) => tool.name == 'computer_write_file',
+        );
+        expect(write.parameters['required'], ['path']);
+        expect(write.parameters['properties'], contains('content'));
+        expect(write.parameters['properties'], contains('old_str'));
+        expect(write.parameters['properties'], contains('new_str'));
+      }
+    });
+
     test('tools come and go with the target; same kind keeps them', () {
       final ToolExecutor executor = ToolExecutor();
       syncComputerTools(

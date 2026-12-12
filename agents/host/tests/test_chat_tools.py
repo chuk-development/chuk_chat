@@ -19,6 +19,7 @@ from chuk_agents_host.chat_tools import (
     CAPABILITY_SANDBOXED,
     CAPABILITY_TYPST,
     CHAT_TOOL_RESULT,
+    MAX_EDIT_BYTES,
     ChatWorkspaces,
     chat_hash,
 )
@@ -79,6 +80,115 @@ def test_chats_do_not_share_folders(tmp_path):
     _call(ws, "write_file", chat="a", path="note.txt", content="from a")
     answer = _call(ws, "read_file", chat="b", path="note.txt")
     assert not answer["ok"]
+
+
+def test_edit_file_is_a_literal_utf8_replacement_in_this_chat_only(tmp_path):
+    ws = _ws(tmp_path)
+    name = "src/site.ts"
+    original = "first\r\n  a.*b\r\nlast\r\n"
+    for chat in ("a", "b"):
+        assert _call(ws, "write_file", chat, path=name, content=original)["ok"]
+    path = ws.folder_for("a") / name
+    path.chmod(0o750)
+    answer = _call(ws, "edit_file", "a", path=name, old_str="  a.*b", new_str="  Grüße")
+    expected = "first\r\n  Grüße\r\nlast\r\n".encode()
+    assert answer["ok"] and answer["path"] == name and answer["size"] == len(expected)
+    assert path.read_bytes() == expected
+    assert path.stat().st_mode & 0o777 == 0o750
+    assert (ws.folder_for("b") / name).read_bytes() == original.encode()
+    assert _call(ws, "edit_file", "a", path=name, old_str="  Grüße\r\n", new_str="")["ok"]
+    assert path.read_bytes() == b"first\r\nlast\r\n"
+
+
+@pytest.mark.parametrize("old, message", [
+    ("", "non-empty"), ("absent", "not found"), ("abc", "more than once"),
+    ("aa", "more than once"),
+])
+def test_edit_requires_one_match_including_overlaps(tmp_path, old, message):
+    ws = _ws(tmp_path)
+    original = "aaa abc " + "x" * 65536 + " abc"
+    assert _call(ws, "write_file", path="f", content=original)["ok"]
+    answer = _call(ws, "edit_file", path="f", old_str=old, new_str="new")
+    assert not answer["ok"] and message in answer["error"]
+    assert (ws.folder_for("chat-1") / "f").read_text() == original
+
+
+def test_edit_rejects_mixed_incomplete_or_wrongly_routed_requests(tmp_path):
+    ws = _ws(tmp_path)
+    assert _call(ws, "write_file", path="f", content="keep")["ok"]
+    edit = {"old_str": "keep", "new_str": "replace"}
+    for args in ({"old_str": "keep"}, {"new_str": ""}, {"old_str": "keep", "new_str": None},
+                 {**edit, "content": ""}, {**edit, "data": "eA=="}):
+        assert not _call(ws, "edit_file", path="f", **args)["ok"]
+    assert not _call(ws, "write_file", path="f", content="", **edit)["ok"]
+    assert not _call(ws, "edit_file", path="missing", **edit)["ok"]
+    assert not (ws.folder_for("chat-1") / "missing").exists()
+    assert _call(ws, "read_file", path="f")["content"] == "keep"
+
+
+def test_edit_rejects_nontext_oversized_and_unsafe_targets(tmp_path):
+    ws = _ws(tmp_path)
+    assert _call(ws, "write_file", "a", path="f", content="keep")["ok"]
+    assert _call(ws, "write_file", "b", path="f", content="keep")["ok"]
+    folder = ws.folder_for("a")
+    other = ws.folder_for("b") / "f"
+    (folder / "link").symlink_to(other)
+    (folder / "dirlink").symlink_to(other.parent)
+    os.link(other, folder / "hard")
+    (folder / "binary").write_bytes(b"keep\x80")
+    (folder / "nul").write_bytes(b"keep\x00")
+    with (folder / "huge").open("wb") as fh:
+        fh.write(b"keep")
+        fh.truncate(MAX_EDIT_BYTES + 1)
+    for bad in ("link", "dirlink/f", "hard", str(other), "../" + other.parent.name + "/f",
+                "in", "binary", "nul", "huge"):
+        answer = _call(ws, "edit_file", "a", path=bad, old_str="keep", new_str="")
+        assert not answer["ok"], bad
+    # A rejected full overwrite must not truncate the hard-linked file, either.
+    assert not _call(ws, "write_file", "a", path="hard", content="bad")["ok"]
+    assert other.read_text() == "keep"
+
+
+def test_edit_counts_only_the_change_in_byte_size_against_quota(tmp_path):
+    ws = _ws(tmp_path, quota_bytes=6)
+    assert _call(ws, "write_file", path="f", content="xxxxa")["ok"]
+    assert _call(ws, "edit_file", path="f", old_str="a", new_str="é")["ok"]
+    answer = _call(ws, "edit_file", path="f", old_str="é", new_str="€")
+    assert not answer["ok"] and "quota" in answer["error"]
+    assert _call(ws, "read_file", path="f")["content"] == "xxxxé"
+    assert _call(ws, "edit_file", path="f", old_str="é", new_str="")["ok"]
+
+
+def test_edit_aborts_if_the_target_changed_during_the_call(tmp_path, monkeypatch):
+    ws = _ws(tmp_path)
+    assert _call(ws, "write_file", path="f", content="v1")["ok"]
+    path = ws.folder_for("chat-1") / "f"
+    usage = ws.usage
+
+    def concurrent_change(folder):
+        path.write_text("updated by a command")
+        return usage(folder)
+
+    monkeypatch.setattr(ws, "usage", concurrent_change)
+    answer = _call(ws, "edit_file", path="f", old_str="v1", new_str="v2")
+    assert not answer["ok"] and "changed" in answer["error"]
+    assert path.read_text() == "updated by a command"
+    assert not list(path.parent.glob(".chuk-write-*"))
+
+
+def test_edit_rename_failure_keeps_original_and_cleans_up(tmp_path, monkeypatch):
+    ws = _ws(tmp_path)
+    assert _call(ws, "write_file", path="f", content="original")["ok"]
+    path = ws.folder_for("chat-1") / "f"
+
+    def fail_rename(*args, **kw):
+        raise OSError("disk error")
+
+    monkeypatch.setattr(os, "replace", fail_rename)
+    answer = _call(ws, "edit_file", path="f", old_str="original", new_str="replacement")
+    assert not answer["ok"]
+    assert path.read_text() == "original"
+    assert not list(path.parent.glob(".chuk-write-*"))
 
 
 def test_get_files_single_and_zip(tmp_path):

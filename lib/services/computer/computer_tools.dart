@@ -111,16 +111,30 @@ List<ClientTool> computerToolDefinitions(AgentsHostKind kind) {
     ClientTool(
       name: 'computer_write_file',
       description:
-          'Write a text file into the chat folder on $where. The path is '
-          'relative to the chat folder, for example "plot.py" or '
-          '"out/report.md". Folders are made as needed.',
+          'Write or edit a UTF-8 text file in the chat folder on $where. '
+          'Use a relative path such as "src/app.tsx" or "out/report.md". '
+          'For changes, read the file first, then pass old_str and new_str '
+          'without content. The exact text must occur once (8 MiB file limit). '
+          'For a new file or a complete rewrite, pass only content and path. '
+          'Missing folders are created for writes.',
       parameters: <String, dynamic>{
         'type': 'object',
         'properties': <String, dynamic>{
           'path': <String, dynamic>{'type': 'string'},
-          'content': <String, dynamic>{'type': 'string'},
+          'content': <String, dynamic>{
+            'type': 'string',
+            'description': 'Full file contents. Omit for targeted edits.',
+          },
+          'old_str': <String, dynamic>{
+            'type': 'string',
+            'description': 'Non-empty literal text including whitespace.',
+          },
+          'new_str': <String, dynamic>{
+            'type': 'string',
+            'description': 'Replacement text. Use "" to delete the match.',
+          },
         },
-        'required': <String>['path', 'content'],
+        'required': <String>['path'],
       },
       type: ToolType.computer,
       tags: _tags,
@@ -288,6 +302,15 @@ class ComputerToolRunner {
         isError: true,
       );
     }
+    final write = name == 'computer_write_file' ? _fileWrite(args) : null;
+    if (name == 'computer_write_file' && write == null) {
+      return const ComputerToolOutcome(
+        text:
+            'Error: provide a path and either "content" or both a non-empty '
+            '"old_str" and a string "new_str".',
+        isError: true,
+      );
+    }
     _usedChats.add(chatId);
     final String? copyNote = await _copyAttachments(chatId);
     if (copyNote == ComputerToolClient.offlineMessage) {
@@ -298,7 +321,11 @@ class ComputerToolRunner {
     }
     final ComputerToolOutcome outcome = switch (name) {
       'computer_run' => await _run(chatId, args),
-      'computer_write_file' => await _simple(chatId, 'write_file', args),
+      'computer_write_file' when write != null => await _simple(
+        chatId,
+        write.tool,
+        write.args,
+      ),
       'computer_read_file' => await _simple(chatId, 'read_file', args),
       'computer_send_files' => await _sendFiles(chatId, args),
       _ => ComputerToolOutcome(
@@ -388,6 +415,35 @@ class ComputerToolRunner {
     return math.max(1, math.min(v, 600));
   }
 
+  /// Validate before copying attachments. A distinct edit frame lets older
+  /// hosts refuse the request without ever attempting a full overwrite.
+  static ({String tool, Map<String, dynamic> args})? _fileWrite(
+    Map<String, dynamic> args,
+  ) {
+    final Object? path = args['path'];
+    if (path is! String || path.trim().isEmpty || args.containsKey('data')) {
+      return null;
+    }
+    if (args.containsKey('content')) {
+      final Object? content = args['content'];
+      if (content is! String ||
+          args.containsKey('old_str') ||
+          args.containsKey('new_str')) {
+        return null;
+      }
+      return (tool: 'write_file', args: {'path': path, 'content': content});
+    }
+    final Object? old = args['old_str'];
+    final Object? replacement = args['new_str'];
+    if (old is! String || old.isEmpty || replacement is! String) {
+      return null;
+    }
+    return (
+      tool: 'edit_file',
+      args: {'path': path, 'old_str': old, 'new_str': replacement},
+    );
+  }
+
   Future<ComputerToolOutcome> _simple(
     String chatId,
     String tool,
@@ -400,10 +456,11 @@ class ComputerToolRunner {
     );
     if (!r.ok) return ComputerToolOutcome(text: _errorText(r), isError: true);
     final String notes = _notes(r, chatId);
-    if (tool == 'write_file') {
+    if (tool == 'write_file' || tool == 'edit_file') {
+      final verb = tool == 'edit_file' ? 'Edited' : 'Wrote';
       return ComputerToolOutcome(
         text:
-            'Wrote ${r.data['path']} (${formatBytes((r.data['size'] as num?)?.toInt() ?? 0)}).$notes',
+            '$verb ${r.data['path']} (${formatBytes((r.data['size'] as num?)?.toInt() ?? 0)}).$notes',
         isError: false,
       );
     }

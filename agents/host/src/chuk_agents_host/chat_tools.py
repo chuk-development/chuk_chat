@@ -24,7 +24,7 @@ Environment model (hybrid, BOX_FOR_CHATS.md §2.3):
 * folders not used for 30 days are deleted (:meth:`ChatWorkspaces.sweep`),
   and ``forget`` deletes one at once (the user deleted the chat).
 
-The file reads and writes of ``read_file`` / ``write_file`` / ``get_files``
+The reads and writes of ``read_file`` / ``write_file`` / ``edit_file`` / ``get_files``
 run in the host process, not in bwrap. So every path is checked: it must
 resolve (symlinks followed) inside the chat folder, and a file with more
 than one hard link is refused.
@@ -38,14 +38,19 @@ import io
 import logging
 import os
 import re
+import secrets
 import shutil
 import signal
+import stat
 import subprocess
 import threading
 import time
 import zipfile
+from contextlib import suppress
 from pathlib import Path
 from typing import Callable
+
+from chuk_agents_runtime.attachment_images import open_dir_nofollow, read_regular_nofollow
 
 logger = logging.getLogger("agents.host.chat_tools")
 
@@ -63,7 +68,7 @@ CAPABILITY_TYPST = "typst"
 #: ``pandoc`` can read Typst (Typst -> docx).
 CAPABILITY_PANDOC_TYPST = "pandoc_typst"
 
-TOOLS = ("capabilities", "run", "write_file", "read_file", "get_files",
+TOOLS = ("capabilities", "run", "write_file", "edit_file", "read_file", "get_files",
          "put_file", "typst", "forget")
 
 QUOTA_BYTES = 2 * 1024 * 1024 * 1024
@@ -77,6 +82,8 @@ READ_LIMIT = 64 * 1024
 #: Bytes back to the app in one answer (mirrors the 8 MiB file limit of the
 #: ``file`` event, protocol.MAX_FILE_BYTES).
 MAX_SEND_BYTES = 8 * 1024 * 1024
+#: Exact edits must check the entire file for a second occurrence.
+MAX_EDIT_BYTES = 8 * 1024 * 1024
 #: One ``put_file`` chunk, at most (raw bytes). The app sends 256 KiB.
 MAX_PUT_CHUNK = 512 * 1024
 #: Typst source, like the server endpoint.
@@ -316,8 +323,12 @@ class ChatWorkspaces:
         folder, fresh = self._open(chat_id)
         if tool == "run":
             body = self._run(folder, args)
-        elif tool == "write_file":
-            body = self._write_file(folder, args)
+        elif tool in ("write_file", "edit_file"):
+            # Serialize read-modify-write with other model writes. A concurrent
+            # command is checked again just before the atomic replacement.
+            with self._lock:
+                body = (self._edit_file(folder, args) if tool == "edit_file"
+                        else self._write_file(folder, args))
         elif tool == "read_file":
             body = self._read_file(folder, args)
         elif tool == "get_files":
@@ -538,6 +549,8 @@ class ChatWorkspaces:
 
     # -- files ------------------------------------------------------------
     def _write_file(self, folder: Path, args: dict) -> dict:
+        if "old_str" in args or "new_str" in args:
+            raise ChatToolError("send targeted edits with edit_file, without content or data")
         path = self._resolve(folder, args.get("path"))
         if "content" in args and isinstance(args.get("content"), str):
             data = args["content"].encode("utf-8")
@@ -553,9 +566,43 @@ class ChatWorkspaces:
             raise ChatToolError("the file does not fit into the chat folder (2 GiB limit)")
         if path.is_dir():
             raise ChatToolError("the path is a folder")
-        path.parent.mkdir(parents=True, exist_ok=True)
         _safe_write(path, data, folder)
         return {"path": os.path.relpath(path, folder), "size": len(data)}
+
+    def _edit_file(self, folder: Path, args: dict) -> dict:
+        old, new = args.get("old_str"), args.get("new_str")
+        if "content" in args or "data" in args:
+            raise ChatToolError("an edit cannot include content or data")
+        if not isinstance(old, str) or not old or not isinstance(new, str):
+            raise ChatToolError("an edit needs a non-empty old_str and a string new_str")
+        path = self._resolve(folder, args.get("path"), must_exist=True)
+        before = self._readable(path)
+        if before.st_size > MAX_EDIT_BYTES:
+            raise ChatToolError("the file is too large to edit (8 MiB limit)")
+        rel = path.relative_to(folder.resolve()).as_posix()
+        raw = read_regular_nofollow(str(folder), rel, max_bytes=MAX_EDIT_BYTES)
+        if raw is None:
+            raise ChatToolError("the file could not be read safely; read it again before editing")
+        # Decode bytes directly: normalizing CRLF would change unrelated lines.
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ChatToolError("only UTF-8 text files can be edited") from None
+        if "\x00" in text or "\x00" in new:
+            raise ChatToolError("only UTF-8 text without NUL bytes can be edited")
+        start = text.find(old)
+        if start < 0:
+            raise ChatToolError("old_str was not found; read the file and copy the exact text")
+        # Include overlapping occurrences (e.g. "aa" in "aaa").
+        if text.find(old, start + 1) >= 0:
+            raise ChatToolError("old_str occurs more than once; include more surrounding text")
+        data = (text[:start] + new + text[start + len(old):]).encode("utf-8")
+        if len(data) > MAX_EDIT_BYTES:
+            raise ChatToolError("the edited file is too large (8 MiB limit)")
+        if self.usage(folder) - before.st_size + len(data) > self._quota:
+            raise ChatToolError("the edited file does not fit into the chat folder quota")
+        _safe_write(path, data, folder, expected=before)
+        return {"path": rel, "size": len(data)}
 
     def _put_file(self, folder: Path, args: dict) -> dict:
         """One chunk of a user attachment into ``in/`` (BOX_FOR_CHATS.md
@@ -718,25 +765,58 @@ class ChatWorkspaces:
         return result
 
 
-def _safe_write(path: Path, data: bytes, folder: Path) -> None:
-    """Write without following a symlink a command left at ``path``."""
-    real_root = os.path.realpath(folder)
-    parent = os.path.realpath(path.parent)
-    if parent != real_root and not parent.startswith(real_root + os.sep):
-        raise ChatToolError("the path must be inside the chat folder")
-    if path.is_symlink():
-        path.unlink()
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags, 0o600)
+def _replacement_mode(parent: int, name: str, expected: os.stat_result | None) -> int | None:
+    """Keep normal permissions on a writable file. An edit must still be current."""
     try:
-        if os.fstat(fd).st_nlink > 1:
-            raise ChatToolError("refused: the file has more than one hard link")
-        with os.fdopen(fd, "wb") as fh:
-            fd = -1
-            fh.write(data)
+        current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    except FileNotFoundError:
+        current = None
+    if expected is not None and (
+        current is None or not os.path.samestat(current, expected)
+        or current.st_ctime_ns != expected.st_ctime_ns
+        or current.st_mtime_ns != expected.st_mtime_ns
+        or current.st_size != expected.st_size
+    ):
+        raise ChatToolError("the file changed; read it again before editing")
+    if current is None:
+        return None
+    if not stat.S_ISREG(current.st_mode):
+        raise ChatToolError("not a regular file")
+    if current.st_nlink > 1:
+        raise ChatToolError("refused: the file has more than one hard link")
+    if not os.access(name, os.W_OK, dir_fd=parent, follow_symlinks=False):
+        raise ChatToolError("the file is read-only")
+    return current.st_mode & 0o777
+
+
+def _safe_write(
+    path: Path, data: bytes, folder: Path, *, expected: os.stat_result | None = None,
+) -> None:
+    """Replace a complete file in its own directory, never truncate a link."""
+    root = folder.resolve()
+    try:
+        parts = path.parent.resolve().relative_to(root).parts
+    except ValueError:
+        raise ChatToolError("the path must be inside the chat folder") from None
+    parent = open_dir_nofollow(str(root), parts, create=expected is None)
+    try:
+        tmp = f".chuk-write-{secrets.token_hex(12)}"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        fd = os.open(tmp, flags, 0o600, dir_fd=parent)
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+                fh.flush()
+                mode = _replacement_mode(parent, path.name, expected)
+                if mode is not None:
+                    os.fchmod(fd, mode)
+            os.replace(tmp, path.name, src_dir_fd=parent, dst_dir_fd=parent)
+        except BaseException:
+            with suppress(FileNotFoundError):
+                os.unlink(tmp, dir_fd=parent)
+            raise
     finally:
-        if fd >= 0:
-            os.close(fd)
+        os.close(parent)
 
 
 def _file_row(name: str, mime: str, data: bytes) -> dict:
