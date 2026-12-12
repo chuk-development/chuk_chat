@@ -20,6 +20,10 @@ It bundles four things into one process:
 
 The Dart app implements the *other* end of the same local relay protocol.
 
+For JavaScript pages, an operator can enable
+[Firecrawl Local on the host](firecrawl/README.md). Static page reads work
+without it. The optional paid fallback starts disabled.
+
 ## Run it
 
 ```bash

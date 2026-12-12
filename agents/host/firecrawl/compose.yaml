@@ -1,0 +1,29 @@
+name: chuk-sidekick-firecrawl
+services:
+  renderer:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${AGENTS_FIRECRAWL_PORT:-13002}:3002"
+    environment:
+      FIRECRAWL_LOCAL_TOKEN: ${FIRECRAWL_LOCAL_TOKEN:?Run service.sh}
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=${FIRECRAWL_SECCOMP:?Run service.sh}
+    cap_drop: [ALL]
+    cpus: 2
+    mem_limit: 3g
+    shm_size: 512m
+    pids_limit: 512
+    tmpfs:
+      - /home/fc:uid=10001,gid=10001,mode=0700,size=512m
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          printf 'Authorization: Bearer %s\n' "$$FIRECRAWL_LOCAL_TOKEN"
+          | curl --noproxy '*' -fsS --max-time 3 -H @- http://127.0.0.1:3002/health >/dev/null
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 5s

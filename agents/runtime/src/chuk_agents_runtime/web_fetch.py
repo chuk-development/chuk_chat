@@ -1,9 +1,8 @@
 """``web_fetch`` — read one web page as Markdown (§9).
 
-Local, no backend: the sandbox fetches the URL itself. That keeps a page read
-off the account's rate limits, but it also means the agent controls the target
-of an outbound request from inside our network. So the tool is hardened, and
-the hardening is the point of this module.
+The host fetches the URL itself. It can optionally render a successful HTML
+response via a host-local Firecrawl service (agents/host/firecrawl). The
+agent controls the target of an outbound request from inside our network.
 
 What it enforces, in order:
 
@@ -32,8 +31,7 @@ What it enforces, in order:
 8. **Short result** — JSON comes back compact (``fields`` keeps only the named
    keys), an Atom/RSS feed as one line per entry, and ``extract="images"``
    lists a page's images instead of its text (:mod:`chuk_agents_runtime.web_extract`).
-   A 403 from a bot check carries a ``hint`` to use the browser, so the model
-   does not burn rounds on curl tricks (live test 2026-10-09: five rounds).
+   Denials and rate limits never trigger a rendering or cloud retry.
 
 9. **DNS pinning** — the address that passed the check is the address the
    connection goes to (:class:`PinnedBackend`). httpx never resolves the name
@@ -67,6 +65,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 import httpcore
 
+from .firecrawl import Firecrawl, RenderError, RenderedPage, back_off, rate_limited
 from .registry import ToolRegistry
 from .web_extract import (
     compile_grep,
@@ -200,9 +199,8 @@ _BOT_CHECK_HEADERS = ("cf-mitigated", "x-datadome", "x-amzn-waf-action", "x-px-b
 _BOT_CHECK_BODY = ("just a moment", "challenge-platform", "captcha", "are you a robot",
                    "access denied", "attention required")
 BOT_CHECK_HINT = (
-    "The site blocks scripted requests (a bot check). curl and python will be "
-    "blocked too. Open the page in the browser instead (browser_navigate), "
-    "then read only what you need (browser_evaluate)."
+    "The site refused this request. Respect its limits. Do not retry with "
+    "browser_navigate, a different service or another client."
 )
 
 
@@ -702,6 +700,7 @@ def make_web_fetch_handler(
     max_redirects: int = MAX_REDIRECTS,
     timeout: float = DEFAULT_TIMEOUT,
     network_backend: httpcore.NetworkBackend | None = None,
+    render_transport: httpx.BaseTransport | None = None,
 ):
     """Build the ``web_fetch`` handler.
 
@@ -711,6 +710,7 @@ def make_web_fetch_handler(
     under the pinned client (tests of the DNS pin).
     """
     resolver = resolve or _default_resolver
+    renderer = Firecrawl.from_env()
 
     def _client() -> tuple[httpx.Client, bool, dict[str, str] | None]:
         """``(client, owned, pins)``. ``pins`` (host -> validated address) is
@@ -734,6 +734,13 @@ def make_web_fetch_handler(
         try:
             for _ in range(max_redirects + 1):
                 current, host, address = validate_url_pinned(current, resolve=resolver)
+                if renderer and rate_limited(host):
+                    return {
+                        "failure": {
+                            "ok": False, "url": current, "status": 429,
+                            "error": "The site is rate limited. Wait before trying again.",
+                        }
+                    }
                 if pins is not None:
                     # A name seen on an earlier hop keeps its first address: a
                     # pooled connection to it already uses that one.
@@ -757,6 +764,8 @@ def make_web_fetch_handler(
                         continue
 
                     if response.status_code >= 400:
+                        if renderer and response.status_code == 429:
+                            back_off(host, response.headers.get("retry-after", ""))
                         failure = {
                             "ok": False,
                             "url": current,
@@ -790,6 +799,7 @@ def make_web_fetch_handler(
                         "text": _decode(raw, charset),
                         "bytes": len(raw),
                         "truncated": size_truncated,
+                        "challenge": any(name in response.headers for name in _BOT_CHECK_HEADERS),
                         "hops": hops,
                     }
 
@@ -850,6 +860,35 @@ def make_web_fetch_handler(
             result["redirects"] = page["hops"]
         return result
 
+    def _render(page: dict, title: str, text: str, explicit: bool) -> RenderedPage | None:
+        if renderer is None:
+            return None
+        # A normal article with analytics scripts stays on the direct path.
+        if not explicit:
+            if len(text) > 160 or "<script" not in page["text"].lower():
+                return None
+            placeholder = r"enable javascript|javascript (?:is )?required|^loading"
+            if text.strip() and not re.search(placeholder, text, re.I):
+                return None
+        # Re-read only an accepted, complete HTML page. HTTP 200 challenges
+        # occur too, so treat their headers and visible messages as denials.
+        intro = (title + " " + text[:1000]).lower()
+        denied = (*_BOT_CHECK_BODY, "too many requests", "rate limit exceeded")
+        if (
+            page["status"] != 200 or page["truncated"] or page["challenge"]
+            or any(marker in intro for marker in denied)
+            or "challenge-platform" in page["text"][:16_000].lower()
+        ):
+            raise RenderError("Page is not eligible for rendering. Do not retry.")
+        rendered = renderer.scrape(
+            page["url"], max_bytes=max_bytes, transport=render_transport
+        )
+        if rendered.url != page["url"]:
+            final = validate_url(rendered.url, resolve=resolver)
+            page["hops"].append(final)
+            page["url"] = final
+        return rendered
+
     def web_fetch(
         url: str,
         max_chars: int = FETCH_CAP,
@@ -857,6 +896,7 @@ def make_web_fetch_handler(
         extract: str | None = None,
         grep: str | None = None,
         scripts: bool = False,
+        render: bool | None = None,
     ) -> dict:
         try:
             cap = max(1, min(int(max_chars), FETCH_CAP))
@@ -866,6 +906,11 @@ def make_web_fetch_handler(
         want_images = str(extract or "").strip().lower() == "images"
         pattern = compile_grep(grep) if isinstance(grep, str) and grep.strip() else None
         with_scripts = scripts is True or str(scripts).strip().lower() in ("true", "1", "yes")
+        if render is True:
+            if renderer is None:
+                return {"ok": False, "error": "No host renderer configured."}
+            if want_images or pattern or keep or with_scripts:
+                return {"ok": False, "error": "Rendering only supports reading an HTML page as text."}
 
         client, owned, pins = _client()
         try:
@@ -896,8 +941,21 @@ def make_web_fetch_handler(
                 if page["hops"]:
                     result["redirects"] = page["hops"]
                 return _marked(url, page, result)
+            via = ""
             if is_html:
                 text, title = html_to_markdown(text, base_url=current)
+                if render is not False and not keep and not with_scripts:
+                    try:
+                        output = _render(page, title, text, render is True)
+                    except (RenderError, UrlRejected) as exc:
+                        error = str(exc) if isinstance(exc, RenderError) else "Unsafe redirect."
+                        return {"ok": False, "error": error}
+                    if output is not None:
+                        current = page["url"]
+                        via, title, text = output.renderer, output.title or title, output.markdown
+                        page["status"] = output.status
+            elif render is True:
+                return {"ok": False, "error": "Rendering needs an HTML page."}
             elif mime.endswith(("json", "+json")):
                 text = render_json(text, keep)
             elif mime.endswith("xml"):
@@ -919,6 +977,8 @@ def make_web_fetch_handler(
             }
             if title:
                 result["title"] = title[:200]
+            if via:
+                result["renderer"] = via
             if page["hops"]:
                 result["redirects"] = page["hops"]
             return _marked(url, page, result)
@@ -962,8 +1022,21 @@ def register_web_fetch(
 ) -> None:
     """Register ``web_fetch``. It needs no account and no backend, so it is
     always available."""
+    schema = WEB_FETCH_SCHEMA
+    if Firecrawl.from_env() is not None:
+        schema = {
+            **schema,
+            "description": schema["description"] + " Firecrawl can render public JavaScript pages.",
+            "properties": {
+                **schema["properties"],
+                "render": {
+                    "type": "boolean",
+                    "description": "Render a public HTML page for text. Never retry a denial.",
+                },
+            },
+        }
     registry.register(
         "web_fetch",
-        WEB_FETCH_SCHEMA,
+        schema,
         make_web_fetch_handler(http_client=http_client, resolve=resolve),
     )

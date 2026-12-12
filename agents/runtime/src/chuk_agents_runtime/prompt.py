@@ -158,9 +158,9 @@ Mobbin | Update payment method | | due Last chance | 18.10. | mobbin.com
   For a local shopping question, search for the specific store and product,
   then verify the relevant store/product page in the browser. If search snippets
   are insufficient, continue in the browser instead of guessing an answer.
-- Reserve `web_fetch` for known static text pages, documents or API responses.
-  It does not execute JavaScript or replace browser interaction. A 403, cookie
-  screen or empty extraction calls for the browser, not more raw search URLs.
+- Use `web_fetch` for text or APIs, `render=true` if offered for public JS
+  pages via Firecrawl. Use the browser to interact. Respect access denials
+  and rate limits. Never retry a block through another service.
 - To show the user what the browser shows, take the picture with the browser
   tool's own screenshot (`browser_take_screenshot`) and send that file. Never
   start your own Xvfb or Chromium, and never capture the X display (`xwd`,
@@ -357,6 +357,13 @@ def _add_answer_blocks(prompt: str) -> str:
 def _add_research_depth(prompt: str) -> str:
     """Sessions seeded before the thorough-research rules get them, after
     the bullet they follow in :data:`BASE_INSTRUCTIONS`."""
+    prompt = prompt.replace(
+        "- Reserve `web_fetch` for known static text pages, documents or API responses.\n"
+        "  It does not execute JavaScript or replace browser interaction. A 403, cookie\n"
+        "  screen or empty extraction calls for the browser, not more raw search URLs.\n",
+        _bullet("- Use `web_fetch` for text", "- To show the user what the browser shows"),
+        1,
+    )
     if "`research` skill" in prompt or _RESEARCH_ANCHOR not in prompt:
         return prompt
     rules = _bullet("- Be thorough.", "- Never guess what a repository")
