@@ -55,9 +55,14 @@ only use the "may say" column of `marketing/_shared/PRIVACY_CLAIMS.md`.
 Never "end-to-end encrypted", "nobody can read it", "not even we": the
 model gets the messages in plain text to answer, so those lines are false
 and an Abmahnung waiting to happen.
-Archive footage: use only items in the public domain (Prelinger Archives,
-or `licenseurl` publicdomain / CC0). Note the item id of every clip in
-the film's `SOURCES.md`.
+Archive footage (checked 2026-12-12 on the Prelinger rights FAQ,
+https://www.panix.com/~footage/prelarch.html): **not all Prelinger films are
+public domain.** Only items with `licenseurl`
+`http://creativecommons.org/licenses/publicdomain/` are free to use in ads.
+Items without it (most new HD home-movie scans, 2023+) need a paid licence
+(prelingerclips@gmail.com, or Getty Images). Check `licenseurl` with
+`https://archive.org/metadata/<id>` before a clip goes into a published film,
+and note every item in the film's `SOURCES.md`.
 
 ## Rejected
 

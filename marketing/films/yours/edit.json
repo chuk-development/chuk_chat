@@ -1,0 +1,406 @@
+{
+ "dur": 60,
+ "music": "07-chasing-horizons-62s.wav",
+ "fade_out": 3,
+ "end": 55.6,
+ "shots": [
+  {
+   "id": "sIvanBes1938_2",
+   "file": "sIvanBes1938_2.mpeg",
+   "t": 8.0,
+   "d": 3.0,
+   "xc": 0.5,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "Colacico1940",
+   "file": "Colacico1940.mpeg",
+   "t": 82.2,
+   "d": 2.6,
+   "xc": 0.45,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "TexasFar1952",
+   "file": "TexasFar1952.mpeg",
+   "t": 72.8,
+   "d": 2.9,
+   "xc": 0.35,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "sIvanBes1938_2",
+   "file": "sIvanBes1938_2.mpeg",
+   "t": 106.8,
+   "d": 2.5,
+   "xc": 0.4,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "ThisChar1950",
+   "file": "ThisChar1950.mpeg",
+   "t": 368.0,
+   "d": 2.2,
+   "xc": 0.5,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "Wathenco1944",
+   "file": "Wathenco1944.mpeg",
+   "t": 303.5,
+   "d": 2.2,
+   "xc": 0.55,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "Colacico1940",
+   "file": "Colacico1940.mpeg",
+   "t": 457.6,
+   "d": 1.6,
+   "xc": 0.6,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "TexasFar1952",
+   "file": "TexasFar1952.mpeg",
+   "t": 78.4,
+   "d": 1.2,
+   "xc": 0.4,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "ThisChar1950",
+   "file": "ThisChar1950.mpeg",
+   "t": 1082.2,
+   "d": 2.0,
+   "xc": 0.45,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "Internat1941",
+   "file": "Internat1941.mpeg",
+   "t": 114.7,
+   "d": 2.2,
+   "xc": 0.5,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "BestMade1956",
+   "file": "BestMade1956.mpeg",
+   "t": 811.4,
+   "d": 2.0,
+   "xc": 0.4,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "sIvanBes1938_3",
+   "file": "sIvanBes1938_3.mpeg",
+   "t": 372.6,
+   "d": 2.4,
+   "xc": 0.55,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "Marriage1951",
+   "file": "Marriage1951.mpeg",
+   "t": 232.0,
+   "d": 3.4,
+   "xc": 0.4,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "Internat1941",
+   "file": "Internat1941.mpeg",
+   "t": 133.8,
+   "d": 3.6,
+   "xc": 0.48,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "ThisChar1950",
+   "file": "ThisChar1950.mpeg",
+   "t": 1047.6,
+   "d": 2.6,
+   "xc": 0.5,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "sIvanBes1938_3",
+   "file": "sIvanBes1938_3.mpeg",
+   "t": 1.0,
+   "d": 0.98,
+   "xc": 0.45,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "BestMade1956",
+   "file": "BestMade1956.mpeg",
+   "t": 1039.3,
+   "d": 0.98,
+   "xc": 0.45,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "Wathenco1944",
+   "file": "Wathenco1944.mpeg",
+   "t": 382.8,
+   "d": 0.98,
+   "xc": 0.5,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "SpecialD1963",
+   "file": "SpecialD1963.mpeg",
+   "t": 1442.2,
+   "d": 0.98,
+   "xc": 0.4,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "Wathenco1944",
+   "file": "Wathenco1944.mpeg",
+   "t": 801.5,
+   "d": 0.98,
+   "xc": 0.5,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "sIvanBes1938_3",
+   "file": "sIvanBes1938_3.mpeg",
+   "t": 621.5,
+   "d": 0.98,
+   "xc": 0.4,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "NewOrlea1941",
+   "file": "NewOrlea1941.mpeg",
+   "t": 429.5,
+   "d": 0.98,
+   "xc": 0.4,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "ThisChar1950",
+   "file": "ThisChar1950.mpeg",
+   "t": 363.2,
+   "d": 0.98,
+   "xc": 0.45,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "sIvanBes1938_3",
+   "file": "sIvanBes1938_3.mpeg",
+   "t": 276.1,
+   "d": 0.98,
+   "xc": 0.45,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "DatingDo1949",
+   "file": "DatingDo1949.mpeg",
+   "t": 586.5,
+   "d": 0.98,
+   "xc": 0.42,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "sIvanBes1938_2",
+   "file": "sIvanBes1938_2.mpeg",
+   "t": 184.6,
+   "d": 4.0,
+   "xc": 0.38,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "Babieson1950",
+   "file": "Babieson1950.mpeg",
+   "t": 57.3,
+   "d": 2.4,
+   "xc": 0.45,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  },
+  {
+   "id": "TexasFar1952",
+   "file": "TexasFar1952.mpeg",
+   "t": 372.1,
+   "d": 3.0,
+   "xc": 0.45,
+   "box": [
+    0.02,
+    0.98,
+    0.02,
+    0.98
+   ]
+  }
+ ],
+ "texts": [
+  {
+   "a": 1.2,
+   "b": 5.2,
+   "s": "You have a life."
+  },
+  {
+   "a": 9.0,
+   "b": 13.0,
+   "s": "Small moments."
+  },
+  {
+   "a": 18.6,
+   "b": 22.0,
+   "s": "Big ones."
+  },
+  {
+   "a": 27.3,
+   "b": 32.6,
+   "s": "And the ones|you tell no one."
+  },
+  {
+   "a": 46.6,
+   "b": 50.4,
+   "s": "They were|always yours."
+  },
+  {
+   "a": 50.9,
+   "b": 55.0,
+   "s": "Keep it that way."
+  }
+ ],
+ "grade": "hue=s=0,eq=contrast=1.14:gamma=1.06:brightness=0.01,colorchannelmixer=rr=1.0:gg=0.95:bb=0.84,unsharp=5:5:0.6,noise=alls=9:allf=t,vignette=PI/4.5",
+ "pre": "bwdif=0,"
+}
