@@ -215,6 +215,18 @@ void main() {
       'folded ${heavy(closedPaint)}/${closedPaint.length}',
     );
     expect(heavy(closedPaint), lessThan(closedPaint.length ~/ 8));
+
+    // Wheel-scrolling in the wide side margin (outside the centered 760 px
+    // message column) must also scroll the chat smoothly when the sidebar is
+    // folded.
+    final double marginBefore = position.pixels;
+    final Offset rightMargin = Offset(
+      tester.getRect(list).right - 24,
+      tester.getCenter(list).dy,
+    );
+    await _wheel(tester, rightMargin, 30);
+    expect(marginBefore - position.pixels, greaterThan(200));
+
     expect(tester.takeException(), isNull);
 
     await releaseIdleTimers(tester);

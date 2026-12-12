@@ -2733,60 +2733,71 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                             child: ScrollConfiguration(
                               behavior: ScrollConfiguration.of(context)
                                   .copyWith(scrollbars: false),
-                              child: Align(
-                                alignment: Alignment.center,
-                                child: Container(
-                                  constraints: BoxConstraints(
-                                    maxWidth: expandedInputWidth,
-                                  ),
-                                  child: SelectionCopyArea(
-                                    focusNode: _messageSelectionFocusNode,
-                                    contextMenuBuilder:
-                                        _buildMessageContextMenu,
-                                    // Listener (not GestureDetector) so this does
-                                    // not enter the gesture arena. A competing tap
-                                    // recognizer here would beat SelectionArea's
-                                    // double-tap recognizer and break
-                                    // double-click-to-select-word.
-                                    child: Listener(
-                                      behavior: HitTestBehavior.translucent,
-                                      onPointerDown: (_) {
-                                        // Move the focus to the selection region
-                                        // itself, so Flutter's own Ctrl+C path
-                                        // targets the messages instead of the
-                                        // composer. Plain `unfocus()` left the
-                                        // focus nowhere, which is exactly what
-                                        // broke copying. SelectionCopyArea copies
-                                        // even without focus — this is the second
-                                        // layer, not the only one.
-                                        _messageSelectionFocusNode
-                                            .requestFocus();
-                                      },
-                                      // Re-evaluate the scroll-to-bottom button
-                                      // when layout metrics change without a
-                                      // user scroll (e.g. maxScrollExtent shrinks
-                                      // after a streaming message finalises).
-                                      // Plain scroll listener doesn't fire in
-                                      // that case and the button can get stuck.
-                                      child:
-                                          NotificationListener<
-                                            ScrollMetricsNotification
-                                          >(
-                                            onNotification: (_) {
-                                              scheduleScrollMetricsChanged();
-                                              return false;
-                                            },
-                                            child: _buildMessageList(
-                                              expandedInputWidth:
-                                                  expandedInputWidth,
-                                              horizontalPadding:
-                                                  effectiveHorizontalPadding,
-                                              bottomPadding:
-                                                  messageListBottomPadding,
-                                            ),
-                                          ),
-                                    ),
-                                  ),
+                              // Span the full chat pane width so mouse-wheel
+                              // and trackpad scrolling work in the wide side
+                              // margins too (when both sidebars are closed);
+                              // the message column stays centered at
+                              // expandedInputWidth via symmetric padding.
+                              child: SelectionCopyArea(
+                                focusNode: _messageSelectionFocusNode,
+                                contextMenuBuilder: _buildMessageContextMenu,
+                                // Listener (not GestureDetector) so this does
+                                // not enter the gesture arena. A competing tap
+                                // recognizer here would beat SelectionArea's
+                                // double-tap recognizer and break
+                                // double-click-to-select-word.
+                                child: Listener(
+                                  behavior: HitTestBehavior.translucent,
+                                  onPointerDown: (_) {
+                                    // Move the focus to the selection region
+                                    // itself, so Flutter's own Ctrl+C path
+                                    // targets the messages instead of the
+                                    // composer. Plain `unfocus()` left the
+                                    // focus nowhere, which is exactly what
+                                    // broke copying. SelectionCopyArea copies
+                                    // even without focus — this is the second
+                                    // layer, not the only one.
+                                    _messageSelectionFocusNode.requestFocus();
+                                  },
+                                  // Re-evaluate the scroll-to-bottom button
+                                  // when layout metrics change without a
+                                  // user scroll (e.g. maxScrollExtent shrinks
+                                  // after a streaming message finalises).
+                                  // Plain scroll listener doesn't fire in
+                                  // that case and the button can get stuck.
+                                  child:
+                                      NotificationListener<
+                                        ScrollMetricsNotification
+                                      >(
+                                        onNotification: (_) {
+                                          scheduleScrollMetricsChanged();
+                                          return false;
+                                        },
+                                        child: LayoutBuilder(
+                                          builder:
+                                              (
+                                                BuildContext context,
+                                                BoxConstraints listBox,
+                                              ) {
+                                                final double
+                                                sideMargin = math.max(
+                                                  0.0,
+                                                  (listBox.maxWidth -
+                                                          expandedInputWidth) /
+                                                      2,
+                                                );
+                                                return _buildMessageList(
+                                                  expandedInputWidth:
+                                                      expandedInputWidth,
+                                                  horizontalPadding:
+                                                      effectiveHorizontalPadding +
+                                                      sideMargin,
+                                                  bottomPadding:
+                                                      messageListBottomPadding,
+                                                );
+                                              },
+                                        ),
+                                      ),
                                 ),
                               ),
                             ),

@@ -308,6 +308,32 @@ class ChatTurnRailController {
     return top < viewport.size.height && bottom > 0;
   }
 
+  /// All tick row indices currently overlapping the scroll viewport.
+  /// Resolves the viewport [RenderBox] at most once per frame instead of
+  /// walking the ancestor chain with [Scrollable.maybeOf] for every tick.
+  Set<int> visibleIndices(List<ChatTurnRailTick> ticks) {
+    final Set<int> result = <int>{};
+    RenderBox? viewport;
+    for (final ChatTurnRailTick t in ticks) {
+      final BuildContext? rowContext = _keys[t.index]?.currentContext;
+      if (rowContext == null || !rowContext.mounted) continue;
+      final RenderObject? row = rowContext.findRenderObject();
+      if (row is! RenderBox || !row.attached || !row.hasSize) continue;
+      if (viewport == null) {
+        final ScrollableState? scrollable = Scrollable.maybeOf(rowContext);
+        final RenderObject? vp = scrollable?.context.findRenderObject();
+        if (vp is! RenderBox || !vp.attached || !vp.hasSize) return result;
+        viewport = vp;
+      }
+      final double top = row.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      final double bottom = top + math.max(1, row.size.height);
+      if (top < viewport.size.height && bottom > 0) {
+        result.add(t.index);
+      }
+    }
+    return result;
+  }
+
   /// Scroll [controller] until the row at [index] sits
   /// [kChatTurnRailJumpOffset] below the top.
   ///
@@ -420,6 +446,7 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
   final GlobalKey _previewKey = GlobalKey(debugLabel: 'turn-rail-preview');
   Set<int> _inView = <int>{};
   bool _inViewScheduled = false;
+  bool _lastVisible = true;
 
   List<ChatTurnRailTick> _ticks = const <ChatTurnRailTick>[];
 
@@ -479,17 +506,15 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
 
   /// Recompute the bright strips after the next layout, once per frame.
   void _scheduleInView() {
-    if (_inViewScheduled) return;
+    if (_inViewScheduled || !_lastVisible) return;
     _inViewScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _inViewScheduled = false;
-      if (!mounted) return;
+      if (!mounted || !_lastVisible) return;
       final ChatTurnRailController? rail = widget.rail;
-      final Set<int> next = <int>{
-        if (rail != null)
-          for (final ChatTurnRailTick t in _ticks)
-            if (rail.isInView(t.index)) t.index,
-      };
+      final Set<int> next = rail == null
+          ? const <int>{}
+          : rail.visibleIndices(_ticks);
       if (!_sameSet(next, _inView)) setState(() => _inView = next);
     });
   }
@@ -601,6 +626,9 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
         // box, so the strips do not move.
         final double areaHeight = math.max(railHeight, areaBottom - areaTop);
         final bool visible = persistent || _hovered || _focus.hasFocus;
+        final bool becameVisible = visible && !_lastVisible;
+        _lastVisible = visible;
+        if (becameVisible) _scheduleInView();
         return Padding(
           padding: EdgeInsets.only(
             top: areaTop,
@@ -619,21 +647,28 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
                   child: IgnorePointer(
                     // No usable gutter: the strip would cover the text.
                     ignoring: hitStrip <= 0,
-                    child: _buildRail(
-                      context,
-                      railHeight: railHeight,
-                      // Closed, the box reaches one strip gap past the end
-                      // strips: a click on the first or last strip's line
-                      // sat on the box's edge and could miss it.
-                      boxHeight: open && areaHeight.isFinite
-                          ? areaHeight
-                          : railHeight + 2 * kChatTurnRailItemSpacing,
-                      axis: centre - hitLeft,
-                      // From the box's top: the composer's top edge.
-                      composerTop: paneH.isFinite
-                          ? paneH - widget.bottomPadding - areaTop
-                          : double.infinity,
-                      width: open ? _expandedWidth(centre - hitLeft) : hitStrip,
+                    // Tight repaint boundary around the narrow rail strip so
+                    // scroll-driven tick updates rasterize only ~40px wide
+                    // instead of a full-window offscreen GPU layer.
+                    child: RepaintBoundary(
+                      child: _buildRail(
+                        context,
+                        railHeight: railHeight,
+                        // Closed, the box reaches one strip gap past the end
+                        // strips: a click on the first or last strip's line
+                        // sat on the box's edge and could miss it.
+                        boxHeight: open && areaHeight.isFinite
+                            ? areaHeight
+                            : railHeight + 2 * kChatTurnRailItemSpacing,
+                        axis: centre - hitLeft,
+                        // From the box's top: the composer's top edge.
+                        composerTop: paneH.isFinite
+                            ? paneH - widget.bottomPadding - areaTop
+                            : double.infinity,
+                        width: open
+                            ? _expandedWidth(centre - hitLeft)
+                            : hitStrip,
+                      ),
                     ),
                   ),
                 ),
@@ -777,7 +812,10 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
       height: 2,
       child: Center(
         child: AnimatedContainer(
-          duration: _kTransition,
+          // Animate width/color smoothly while hovering/navigating the rail;
+          // during plain scrolling (_active == null) update instantaneously so
+          // scrolling never spawns dozens of concurrent AnimationControllers.
+          duration: _active != null ? _kTransition : Duration.zero,
           width: chatTurnRailStripWidth(distance),
           decoration: BoxDecoration(
             color: color,
