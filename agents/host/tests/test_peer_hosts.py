@@ -487,20 +487,43 @@ def _write(host: Host, agent_id: str, name: str, data: bytes) -> None:
     Path(host.workspace(agent_id), name).write_bytes(data)
 
 
-def test_share_then_fetch_on_another_host(pair):
+@pytest.mark.parametrize("size", [0, 700_000])
+def test_share_then_fetch_on_another_host(pair, size):
     _, pc, cloud = pair
-    data = os.urandom(700_000)
+    data = os.urandom(size)
     _write(pc, "local:ada", "report.bin", data)
     shared = pc.hub.share_file("local:ada", "report.bin")
     assert shared["ok"], shared
     ref = shared["ref"]
-    assert ref == {"sha256": ref["sha256"], "name": "report.bin", "size": 700_000, "host_id": pc.id}
+    assert ref == {"sha256": ref["sha256"], "name": "report.bin", "size": size, "host_id": pc.id}
     got = cloud.hub.fetch_file("local:bob", json.dumps(ref))  # the text form works too
     assert got["ok"], got
     assert got["path"] == f".agents/inbox/{ref['sha256']}/report.bin"
     assert Path(cloud.workspace("local:bob"), got["path"]).read_bytes() == data
     # Cached: a second fetch moves no bytes.
     assert cloud.hub.shared.has(ref["sha256"])
+
+
+@pytest.mark.parametrize("offset, data", [(1, b"x"), (0, b"")])
+def test_a_fetch_stops_retrying_chunks_that_make_no_progress(pair, offset, data):
+    _, pc, cloud = pair
+    _write(pc, "local:ada", "x.bin", b"xx")
+    ref = pc.hub.share_file("local:ada", "x.bin")["ref"]
+    attempts = 0
+
+    def stalled(peer, args, emit):
+        nonlocal attempts
+        attempts += 1
+        if attempts > peer_hub.FILE_RETRIES + 1:
+            raise PeerRpcError("unexpected_retry", "must not loop forever")
+        emit({"offset": offset, "data": base64.b64encode(data).decode()})
+        return {"size": ref["size"]}
+
+    pc.hub.rpc.register("file_get", stalled)
+    result = cloud.hub.fetch_file("local:bob", ref)
+    assert not result["ok"] and "no data" in result["error"]
+    assert attempts == peer_hub.FILE_RETRIES + 1
+    assert not cloud.hub.shared.has(ref["sha256"])
 
 
 def test_a_shared_file_is_posted_to_the_group(pair):

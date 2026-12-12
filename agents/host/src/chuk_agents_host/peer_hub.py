@@ -646,19 +646,22 @@ class PeerHub:
         with lock:
             if self.shared.has(sha):
                 return
-            if self.shared.partial_size(sha) > size:
+            offset = self.shared.partial_size(sha)
+            if offset > size:
                 self.shared.drop_partial(sha)
+                offset = 0
+            got: list[tuple[int, bytes]] = []
+
+            def on_chunk(data: dict) -> None:
+                position = data.get("offset")
+                blob = data.get("data")
+                if isinstance(position, int) and isinstance(blob, str):
+                    got.append((position, base64.b64decode(blob, validate=True)))
+
             failures = 0
-            while self.shared.partial_size(sha) < size:
-                offset = self.shared.partial_size(sha)
-                got: list[tuple[int, bytes]] = []
-
-                def on_chunk(data: dict) -> None:
-                    position = data.get("offset")
-                    blob = data.get("data")
-                    if isinstance(position, int) and isinstance(blob, str):
-                        got.append((position, base64.b64decode(blob, validate=True)))
-
+            # Even an empty file needs one request to confirm it was shared.
+            while offset < size or size == 0:
+                got.clear()
                 try:
                     result = self._call(
                         host_id, KIND_FILE_GET,
@@ -671,27 +674,32 @@ class PeerHub:
                     if exc.code in ("rate_limited", "timeout", "busy") and failures <= FILE_RETRIES:
                         time.sleep(self._retry_sleep)
                         continue
-                    held = self.shared.partial_size(sha)
                     if exc.code in OFFLINE_CODES:
                         raise ShareError(
-                            f"{self.peer_name(host_id)} is offline; {held} of {size} bytes "
+                            f"{self.peer_name(host_id)} is offline; {offset} of {size} bytes "
                             "are here, fetch_file again to go on"
                         ) from None
                     raise ShareError(f"fetch failed: {exc.code}") from None
                 if result.get("size") != size:
                     self.shared.drop_partial(sha)
                     raise ShareError("the file on the other host has another size")
+                start = offset
                 for position, blob in sorted(got):
-                    if position != self.shared.partial_size(sha):
+                    if position != offset:
                         break  # a gap: ask again from where the file ends
-                    self.shared.append_partial(sha, position, blob)
-                if self.shared.partial_size(sha) > size:
-                    self.shared.drop_partial(sha)
-                    raise ShareError("the other host sent more bytes than the file has")
-                if not got:
+                    if offset + len(blob) > size:
+                        self.shared.drop_partial(sha)
+                        raise ShareError("the other host sent more bytes than the file has")
+                    offset = self.shared.append_partial(sha, position, blob)
+                if size == 0:
+                    self.shared.append_partial(sha, 0, b"")
+                    break
+                if offset == start:
                     failures += 1
                     if failures > FILE_RETRIES:
-                        raise ShareError("the other host sent no data")
+                        raise ShareError("the other host sent no data at the requested offset")
+                else:
+                    failures = 0
             self.shared.finish_partial(sha, ref["name"], size)
 
     def send_file_to_agent(
