@@ -87,3 +87,9 @@ round outcome).
 The tablet AVD stayed up "for the next test" and the owner saw it running.
 Rule: when no step needs the emulator any more, `scripts/emulator.sh stop`.
 To show him the app, use `--window`; otherwise it runs headless.
+
+## 2026-12-12 · Personal web retrieval
+
+Distinguish a user's own search on their device from forwarding other
+people's requests. Check which path actually spends credits before proposing
+a change. Keep direct access a visible device setting and respect site limits.

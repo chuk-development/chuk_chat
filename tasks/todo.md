@@ -71,3 +71,35 @@ The working tree also carries earlier, unrelated work on this branch: the
 settings root rewrite, the Connectors screen itself, the plan badge now
 served from the cached `UserStatusService`, and the chat/sidebar changes.
 Those are not part of this migration.
+
+## Interactive web previews and coding tools
+
+- [x] Resolve the newest compatible app packages and check the DeepSeek model.
+- [x] Render HTML inside messages and support artifact element selection and controlled actions.
+- [x] Provide desktop URL previews and private live sites in Sidekick threads.
+- [x] Let Linux start without the optional WebKit runtime.
+- [x] Review the headless UI and verify integration, packaging and tests.
+
+## Personal web retrieval
+
+- [x] Trace billing and separate chat, search and Sidekick request paths.
+- [x] Read public static pages on the requesting user's Android/Linux device.
+- [x] Integrate Firecrawl Local on the Sidekick host for JavaScript pages.
+- [x] Verify request limits, private-network boundaries, fallbacks and setup.
+
+### Review
+
+The Linux release starts without a mandatory WebKit dependency. In a private
+display the native WebView rendered the HTML page, ran JavaScript, and put
+the selected button in the draft as a CSS chip. The NVIDIA rendering check
+caught a blank view that needed the WebKit DMA-BUF setting.
+
+The device reader handles public static pages after consent. Search tests
+covered a mix of direct reads, a JavaScript shell and a refused request.
+The isolated Firecrawl Local 0.1.1 container rendered a JavaScript-only
+result through the Sidekick tool with cloud access off. No external host
+configuration or running desktop session was changed.
+
+The full checkout suite passed with 8,321 test executions after isolated
+reruns. Browser presence tests cover both closing the selected thread's
+screen and leaving it open when another thread closes its own.
