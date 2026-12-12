@@ -324,9 +324,7 @@ class SystemTrayService with WindowListener {
     });
   }
 
-  /// Draws [buildTrayMenu] as a native menu and swaps it in. The old handles
-  /// are released only after the new menu is set, so the tray is never left
-  /// without one.
+  /// Draws [buildTrayMenu] and releases the previous item handles.
   void _rebuildMenu() {
     final TrayIcon? trayIcon = _trayIcon;
     if (trayIcon == null) return;
@@ -343,10 +341,18 @@ class SystemTrayService with WindowListener {
       agentsInFront: appMode?.value == AppMode.agents,
     );
 
-    final menu = Menu.create();
+    // AppKit still holds the NSMenu while a selected item runs. nativeapi
+    // 0.6.2+ defers its close event to the next main-queue turn. Swapping the
+    // menu here removes the listener that detaches it from the status item,
+    // leaving a stale menu whose actions have already been disposed.
+    final Menu? retained = defaultTargetPlatform == TargetPlatform.macOS
+        ? _menu
+        : null;
+    final menu = retained ?? Menu.create();
     if (menu == null) {
       throw StateError('Unable to create tray menu');
     }
+    retained?.clear();
     final List<MenuItem> items = <MenuItem>[];
     for (final TrayMenuEntry entry in entries) {
       if (entry.isSeparator) {
@@ -379,7 +385,7 @@ class SystemTrayService with WindowListener {
       items.add(item);
     }
 
-    trayIcon.setContextMenu(menu);
+    if (retained == null) trayIcon.setContextMenu(menu);
     _menuLocale = locale;
 
     final Menu? oldMenu = _menu;
@@ -391,7 +397,7 @@ class SystemTrayService with WindowListener {
     for (final item in oldItems) {
       item.dispose();
     }
-    oldMenu?.dispose();
+    if (retained == null) oldMenu?.dispose();
   }
 
   Future<void> _runMenuAction(TrayMenuEntry entry) async {
