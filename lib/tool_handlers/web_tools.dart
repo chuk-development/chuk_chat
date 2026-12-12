@@ -95,10 +95,20 @@ Future<_CrawlContext> _crawlForContext({
   try {
     final local = await deviceReader(url, maxChars);
     if (local != null) {
-      return _CrawlContext(url: url, content: local.content, truncated: local.truncated, error: local.error);
+      return _CrawlContext(
+        url: url,
+        content: local.content,
+        truncated: local.truncated,
+        error: local.error,
+      );
     }
     if (baseUrl == null || baseUrl.isEmpty) {
-      return _CrawlContext(url:url, content:'', truncated:false, error:'Not connected to server');
+      return _CrawlContext(
+        url: url,
+        content: '',
+        truncated: false,
+        error: 'Not connected to server',
+      );
     }
     Map<String, dynamic>? data;
     final mux = await tryToolViaMultiplex(
@@ -259,16 +269,21 @@ Future<String> executeWebSearch({
     // Brave returns up to 5 extra text snippets per hit; cheap wins.
     'extra_snippets': _coerceBool(args['extra_snippets'], fallback: true),
   };
-  final freshnessRaw = (args['freshness'] as String? ?? '').trim().toLowerCase();
+  final freshnessRaw = (args['freshness'] as String? ?? '')
+      .trim()
+      .toLowerCase();
   if (freshnessRaw.isNotEmpty) body['freshness'] = freshnessRaw;
   final country = (args['country'] as String? ?? '').trim();
   if (country.length == 2) body['country'] = country.toUpperCase();
-  final searchLang = (args['search_lang'] as String? ?? '').trim().toLowerCase();
+  final searchLang = (args['search_lang'] as String? ?? '')
+      .trim()
+      .toLowerCase();
   if (searchLang.isNotEmpty) body['search_lang'] = searchLang;
   final uiLang = (args['ui_lang'] as String? ?? '').trim();
   if (uiLang.isNotEmpty) body['ui_lang'] = uiLang;
-  final safesearchRaw =
-      (args['safesearch'] as String? ?? '').trim().toLowerCase();
+  final safesearchRaw = (args['safesearch'] as String? ?? '')
+      .trim()
+      .toLowerCase();
   if ({'off', 'moderate', 'strict'}.contains(safesearchRaw)) {
     body['safesearch'] = safesearchRaw;
   }
@@ -436,8 +451,8 @@ Future<String> executeImageSearch({
     min: 1,
     max: _maxSearchCount,
   );
-  final safesearchRaw =
-      (args['safesearch'] as String? ?? 'strict').toLowerCase();
+  final safesearchRaw = (args['safesearch'] as String? ?? 'strict')
+      .toLowerCase();
   final safesearch = safesearchRaw == 'off' ? 'off' : 'strict';
 
   final baseUrl = serverHttpUrl;
@@ -556,8 +571,9 @@ Future<String> executeNewsSearch({
     max: _maxSearchCount,
   );
 
-  final freshnessRaw =
-      (args['freshness'] as String? ?? '').trim().toLowerCase();
+  final freshnessRaw = (args['freshness'] as String? ?? '')
+      .trim()
+      .toLowerCase();
   const freshnessPresets = {'pd', 'pw', 'pm', 'py'};
   String? freshness;
   if (freshnessPresets.contains(freshnessRaw)) {
@@ -678,8 +694,11 @@ Future<String> executeWebCrawl({
   final url = args['url'];
   if (url is! String || url.isEmpty) return 'Error: No URL provided';
   final page = await _crawlForContext(
-    baseUrl: serverHttpUrl, serverHeaders: serverHeaders,
-    url: url, maxChars: 8000, deviceReader: deviceReader,
+    baseUrl: serverHttpUrl,
+    serverHeaders: serverHeaders,
+    url: url,
+    maxChars: 8000,
+    deviceReader: deviceReader,
     timeout: const Duration(seconds: 60),
   );
   if (page.error case final error?) return 'Crawl error: $error';

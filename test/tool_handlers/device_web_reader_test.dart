@@ -41,6 +41,63 @@ void main() {
     expect(requests, isEmpty);
   });
   test(
+    'search only sends the query and script-only results to the API',
+    () async {
+      final apiPaths = <String>[];
+      final result = await http.runWithClient(
+        () => executeWebSearch(
+          serverHttpUrl: 'https://api.example',
+          serverHeaders: const {'Authorization': 'Bearer unit-test'},
+          args: const {'query': 'trees'},
+          deviceReader: (url, limit) => read(
+            switch (url) {
+              page => document('<p>Local trees</p>'),
+              '$page/script' => document('<script src="example.js"></script>'),
+              _ => http.Response('denied', 429),
+            },
+            url: url,
+            limit: limit,
+          ),
+        ),
+        () => MockClient((req) async {
+          apiPaths.add(req.url.path);
+          final body = jsonDecode(req.body) as Map;
+          if (req.url.path == '/v1/tools/brave/search') {
+            expect(body['query'], 'trees');
+            return http.Response(
+              jsonEncode({
+                'results': [
+                  for (final suffix in [
+                    '',
+                    '/script',
+                    '/denied',
+                    '',
+                    '/four',
+                    '/five',
+                  ])
+                    {'title': 'Result', 'url': '$page$suffix'},
+                ],
+              }),
+              200,
+            );
+          }
+          expect(body['url'], '$page/script');
+          return http.Response('{"content":"Rendered trees"}', 200);
+        }),
+      );
+      expect(apiPaths, ['/v1/tools/brave/search', '/v1/tools/crawl']);
+      expect(requests, hasLength(4));
+      expect(
+        requests.every((r) => !r.headers.containsKey('Authorization')),
+        isTrue,
+      );
+      expect(result, contains(kUntrustedWebContentNotice));
+      expect(result, contains('Local trees'));
+      expect(result, contains('Rendered trees'));
+      expect(result, contains('HTTP 429'));
+    },
+  );
+  test(
     'local extraction hands off only inert article text and no account headers',
     () async {
       final html =
