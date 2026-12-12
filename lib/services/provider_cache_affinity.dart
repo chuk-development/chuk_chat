@@ -35,8 +35,8 @@ class ProviderAffinity {
   final int completionTokens;
 }
 
-/// Notifies when the provider a model runs on changes, so the "Auto · X"
-/// labels update the moment the server names the provider.
+/// Notifies when the serving provider changes or a completed turn starts
+/// a fresh cache countdown.
 class ProviderCacheAffinity extends ChangeNotifier {
   ProviderCacheAffinity._();
 
@@ -65,9 +65,9 @@ class ProviderCacheAffinity extends ChangeNotifier {
   }
 
   void _noteServing(String modelId, String slug) {
-    final (String, DateTime)? previous = _servingByModel[modelId];
+    final previous = currentProviderFor(modelId);
     _servingByModel[modelId] = (slug, now());
-    if (previous?.$1 != slug) notifyListeners();
+    if (previous != slug) notifyListeners();
   }
 
   /// How long a provider keeps a prompt prefix cached, by provider family
@@ -106,14 +106,15 @@ class ProviderCacheAffinity extends ChangeNotifier {
   ProviderAffinity? lastServedFor(String? chatId) =>
       chatId == null || chatId.isEmpty ? null : _byChat[chatId];
 
+  Duration ageOf(ProviderAffinity record) => now().difference(record.servedAt);
+
   /// The record for [chatId] when it is about [modelId] and its provider's
   /// cache is still warm, else null.
   ProviderAffinity? warmFor(String? chatId, String modelId) {
     if (chatId == null || chatId.isEmpty) return null;
     final ProviderAffinity? record = _byChat[chatId];
     if (record == null || record.modelId != modelId) return null;
-    final Duration age = now().difference(record.servedAt);
-    if (age > cacheTtlFor(record.providerSlug)) return null;
+    if (ageOf(record) > cacheTtlFor(record.providerSlug)) return null;
     return record;
   }
 
@@ -126,14 +127,16 @@ class ProviderCacheAffinity extends ChangeNotifier {
     required int completionTokens,
   }) {
     if (chatId.isEmpty || modelId.isEmpty || providerSlug.isEmpty) return;
-    _noteServing(modelId, providerSlug);
+    final at = now();
+    _servingByModel[modelId] = (providerSlug, at);
     _byChat[chatId] = ProviderAffinity(
       modelId: modelId,
       providerSlug: providerSlug,
-      servedAt: now(),
+      servedAt: at,
       promptTokens: promptTokens,
       completionTokens: completionTokens,
     );
+    notifyListeners();
   }
 
   /// Wraps a send's event stream: notes the serving provider (from `meta`;
@@ -150,18 +153,26 @@ class ProviderCacheAffinity extends ChangeNotifier {
     String? provider = requestedProviderSlug;
     int prompt = 0;
     int completion = 0;
+    bool failed = false;
     return events.map((ChatStreamEvent event) {
       if (event is MetaEvent) {
         final Object? p = event.meta['provider'];
         final Object? slug = p is Map ? p['slug'] : null;
         if (slug is String && slug.isNotEmpty) {
+          if (provider != null && provider != slug) {
+            prompt = 0;
+            completion = 0;
+          }
           provider = slug;
           _noteServing(modelId, slug);
         }
       } else if (event is UsageEvent) {
         prompt = _int(event.usage['prompt_tokens']) ?? prompt;
         completion = _int(event.usage['completion_tokens']) ?? completion;
-      } else if (event is DoneEvent) {
+      } else if (event is ErrorEvent) {
+        // The multiplex stream closes failed requests with a done frame too.
+        failed = true;
+      } else if (event is DoneEvent && !failed) {
         final String? served = provider;
         if (served != null && served.isNotEmpty && prompt > 0) {
           record(
@@ -186,7 +197,7 @@ class ProviderCacheAffinity extends ChangeNotifier {
 
   static int? _int(Object? value) {
     if (value is int) return value;
-    if (value is num) return value.toInt();
+    if (value is num && value.isFinite) return value.toInt();
     if (value is String) return int.tryParse(value);
     return null;
   }

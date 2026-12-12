@@ -119,6 +119,22 @@ void main() {
 
     const Key ttlKey = ValueKey<String>('chat-stats-cache-ttl');
 
+    testWidgets(
+      'the existing countdown restarts when the same provider replies',
+      (tester) async {
+        await pumpRow(tester);
+        serve('fireworks');
+        await tester.pump();
+        expect(find.text('Cache ~5 min left'), findsOneWidget);
+        clock = clock.add(const Duration(minutes: 6));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Cache likely expired'), findsOneWidget);
+        serve('fireworks');
+        await tester.pump();
+        expect(find.text('Cache ~5 min left'), findsOneWidget);
+      },
+    );
+
     testWidgets('an exact lifetime counts down in seconds', (tester) async {
       serve('groq');
       clock = clock.add(const Duration(minutes: 115, seconds: 30));

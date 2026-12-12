@@ -242,6 +242,33 @@ void main() {
       expect(affinity.warmFor('chat-1', _model), isNull);
     });
 
+    test(
+      'done after an error does not replace the last successful turn',
+      () async {
+        served(_sail.slug);
+        await run(const [
+          ChatStreamEvent.usage({'prompt_tokens': 123}),
+          ChatStreamEvent.error('Response timed out'),
+          ChatStreamEvent.done(),
+        ]);
+        expect(affinity.warmFor('chat-1', _model)?.providerSlug, _sail.slug);
+      },
+    );
+
+    test(
+      'a failover does not inherit usage from a previous provider',
+      () async {
+        await run(const [
+          ChatStreamEvent.usage({'prompt_tokens': 123}),
+          ChatStreamEvent.meta({
+            'provider': {'slug': 'another'},
+          }),
+          ChatStreamEvent.done(),
+        ]);
+        expect(affinity.warmFor('chat-1', _model), isNull);
+      },
+    );
+
     test('events pass through unchanged', () async {
       final List<ChatStreamEvent> out = await affinity
           .observe(

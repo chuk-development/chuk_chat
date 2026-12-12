@@ -72,31 +72,19 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
   ProviderCacheAffinity get _affinity =>
       widget.affinity ?? ProviderCacheAffinity.instance;
 
-  /// Redraws the countdown once a second, only when its text changed.
-  Timer? _ticker;
-  String? _lastCountdown;
-
   @override
   void initState() {
     super.initState();
     _loadLimit();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      final String? text = _cacheCountdown(null)?.label;
-      if (text != _lastCountdown && mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
   }
 
   @override
   void didUpdateWidget(ChatStatsRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.modelId != widget.modelId ||
-        oldWidget.providerSlug != widget.providerSlug) {
+        oldWidget.providerSlug != widget.providerSlug ||
+        oldWidget.stats != widget.stats ||
+        oldWidget.contextLimitOverride != widget.contextLimitOverride) {
       _loadLimit();
     }
   }
@@ -121,7 +109,7 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
         return SizedBox(
           height: kChatStatsRowHeight,
           child: ListenableBuilder(
-            listenable: _stats,
+            listenable: Listenable.merge([_stats, _affinity]),
             builder: (BuildContext context, _) {
               final ChatTurnStatsEntry? entry = _stats.displayOf(widget.chatId);
               if (entry == null || entry.isEmpty) {
@@ -173,8 +161,7 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
           'Completion: ${_count(usage?.completionTokens, unknown)}',
     ];
 
-    final _CacheCountdown? countdown = _cacheCountdown(l10n);
-    _lastCountdown = countdown?.label;
+    final countdown = _cacheCountdown(style);
 
     Widget dot() => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -198,14 +185,7 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
             key: const ValueKey<String>('chat-stats-cache'),
             style: style,
           ),
-          if (countdown != null) ...<Widget>[
-            dot(),
-            Tooltip(
-              key: const ValueKey<String>('chat-stats-cache-ttl'),
-              message: countdown.tip,
-              child: Text(countdown.label, style: style),
-            ),
-          ],
+          if (countdown != null) ...[dot(), countdown],
           dot(),
           Tooltip(
             key: const ValueKey<String>('chat-stats-context'),
@@ -245,7 +225,7 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
   /// true to show: an Agents thread, no reply seen in this session, another
   /// model or a pinned other provider, or a provider without a known
   /// cache lifetime.
-  _CacheCountdown? _cacheCountdown(AppLocalizations? l10n) {
+  Widget? _cacheCountdown(TextStyle style) {
     final String? chatId = widget.chatId;
     if (chatId == null || ChatOrigin.isAgentsThread(chatId)) return null;
     final ProviderAffinity? served = _affinity.lastServedFor(chatId);
@@ -261,42 +241,15 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
       served.providerSlug,
     );
     if (lifetime == null) return null;
-    final Duration remaining = served.servedAt
-        .add(lifetime.duration)
-        .difference(_affinity.now());
-    final String provider = _providerName(served.providerSlug);
-    final String ttl = formatCacheTtl(lifetime.duration);
-    final String label;
-    if (remaining <= Duration.zero) {
-      label = lifetime.isExact
-          ? (l10n?.chatStatsCacheExpired ?? 'Cache expired')
-          : (l10n?.chatStatsCacheLikelyExpired ?? 'Cache likely expired');
-    } else if (lifetime.isExact) {
-      final String time = formatCacheRemaining(remaining);
-      label = l10n?.chatStatsCacheLeft(time) ?? 'Cache $time left';
-    } else {
-      final String time = formatCacheTtl(remaining, roundUp: true);
-      label = l10n?.chatStatsCacheLeftApprox(time) ?? 'Cache ~$time left';
-    }
-    final String tip = lifetime.isExact
-        ? (l10n?.chatStatsCacheTip(provider, ttl) ??
-              '$provider keeps the prompt cached for $ttl after the last '
-                  'reply. A message after that pays for the full prompt again.')
-        : (l10n?.chatStatsCacheTipApprox(provider, ttl) ??
-              '$provider usually keeps the prompt cached for about $ttl after '
-                  'the last reply, with no guarantee. A message after that '
-                  'may pay for the full prompt again.');
-    return _CacheCountdown(label, tip);
+    return _CacheCountdown(
+      affinity: _affinity,
+      served: served,
+      lifetime: lifetime,
+      style: style,
+    );
   }
 
   static String _family(String slug) => slug.split('/').first.toLowerCase();
-
-  /// `fireworks/fp8` -> `Fireworks`.
-  static String _providerName(String slug) {
-    final String family = slug.split('/').first;
-    if (family.isEmpty) return slug;
-    return family[0].toUpperCase() + family.substring(1);
-  }
 
   static int? _usedTokens(TurnUsage? usage) {
     if (usage == null) return null;
@@ -310,12 +263,106 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
       value == null ? unknown : formatTokenCount(value);
 }
 
-/// The countdown text and its tooltip.
-class _CacheCountdown {
-  const _CacheCountdown(this.label, this.tip);
+/// Only a visible, unexpired countdown needs a timer. Compare the time
+/// before localization so a translated label does not rebuild every second.
+class _CacheCountdown extends StatefulWidget {
+  const _CacheCountdown({
+    required this.affinity,
+    required this.served,
+    required this.lifetime,
+    required this.style,
+  });
 
-  final String label;
-  final String tip;
+  final ProviderCacheAffinity affinity;
+  final ProviderAffinity served;
+  final PromptCacheLifetime lifetime;
+  final TextStyle style;
+
+  @override
+  State<_CacheCountdown> createState() => _CacheCountdownState();
+}
+
+class _CacheCountdownState extends State<_CacheCountdown> {
+  Timer? _timer;
+  String? _displayTime;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void didUpdateWidget(_CacheCountdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _refresh();
+  }
+
+  void _refresh() {
+    _displayTime = _time();
+    if (_displayTime == null) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    _timer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_time() != _displayTime) setState(_refresh);
+    });
+  }
+
+  String? _time() {
+    final remaining =
+        widget.lifetime.duration - widget.affinity.ageOf(widget.served);
+    if (remaining <= Duration.zero) return null;
+    return widget.lifetime.isExact
+        ? formatCacheRemaining(remaining)
+        : formatCacheTtl(remaining, roundUp: true);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final time = _displayTime;
+    final l10n = AppLocalizations.of(context);
+    final lifetime = widget.lifetime;
+    final provider = _providerName(widget.served.providerSlug);
+    final ttl = formatCacheTtl(lifetime.duration);
+    final String label;
+    if (time == null) {
+      label = lifetime.isExact
+          ? (l10n?.chatStatsCacheExpired ?? 'Cache expired')
+          : (l10n?.chatStatsCacheLikelyExpired ?? 'Cache likely expired');
+    } else if (lifetime.isExact) {
+      label = l10n?.chatStatsCacheLeft(time) ?? 'Cache $time left';
+    } else {
+      label = l10n?.chatStatsCacheLeftApprox(time) ?? 'Cache ~$time left';
+    }
+    final String tip = lifetime.isExact
+        ? (l10n?.chatStatsCacheTip(provider, ttl) ??
+              '$provider keeps the prompt cached for $ttl after the last '
+                  'reply. A message after that pays for the full prompt again.')
+        : (l10n?.chatStatsCacheTipApprox(provider, ttl) ??
+              '$provider usually keeps the prompt cached for about $ttl after '
+                  'the last reply, with no guarantee. A message after that '
+                  'may pay for the full prompt again.');
+    return Tooltip(
+      key: const ValueKey<String>('chat-stats-cache-ttl'),
+      message: tip,
+      child: Text(label, style: widget.style),
+    );
+  }
+
+  /// `fireworks/fp8` -> `Fireworks`.
+  static String _providerName(String slug) {
+    final String family = slug.split('/').first;
+    if (family.isEmpty) return slug;
+    return family[0].toUpperCase() + family.substring(1);
+  }
 }
 
 /// `950`, `12.3k`, `128k`, `1.0M`.

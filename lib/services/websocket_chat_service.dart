@@ -281,51 +281,6 @@ class WebSocketChatService {
       return;
     }
 
-    yield* _sendViaMultiplex(
-      connection: connection,
-      message: message,
-      modelId: modelId,
-      providerSlug: providerSlug,
-      history: history,
-      systemPrompt: systemPrompt,
-      maxTokens: maxTokens,
-      temperature: temperature,
-      images: images,
-      reasoningEffort: reasoningEffort,
-      chatId: chatId,
-      tools: tools,
-      toolChoice: toolChoice,
-      requestPurpose: requestPurpose,
-      requestPass: requestPass,
-      turnHistoryIndex: turnHistoryIndex,
-      clientRequestId: clientRequestId,
-      retryKind: retryKind,
-    );
-  }
-
-  /// Send a chat through the multiplexed `/v2/ws` connection. Yields the
-  /// [ChatStreamEvent] flow and lets the caller's drain loop handle
-  /// book-keeping.
-  static Stream<ChatStreamEvent> _sendViaMultiplex({
-    required MultiplexConnection connection,
-    required String message,
-    required String modelId,
-    required String providerSlug,
-    List<Map<String, dynamic>>? history,
-    String? systemPrompt,
-    int maxTokens = 512,
-    double temperature = 0.7,
-    List<String>? images,
-    String? reasoningEffort,
-    String? chatId,
-    List<Map<String, dynamic>>? tools,
-    String? toolChoice,
-    String? requestPurpose,
-    int? requestPass,
-    int? turnHistoryIndex,
-    String? clientRequestId,
-    String? retryKind,
-  }) async* {
     // Last guard: the Auto marker is the reader's choice, not a provider the
     // server knows. Every send path resolves it earlier; one that forgot
     // must still not ship it.
@@ -468,30 +423,17 @@ class WebSocketChatService {
       // All by reference or all in full, never mixed: the server puts the
       // referenced images before the full ones, so a mixed request would
       // change their order against the turn's history entry.
-      final fullImages = <String>[];
-      final fullImageIds = <String>[];
-      final imageRefs = <String>[];
-      final refs = [for (final img in base64Images) registry.imageRefFor(img)];
-      if (refs.every((ref) => ref != null)) {
-        imageRefs.addAll(refs.whereType<String>());
+      final refs = base64Images
+          .map(registry.imageRefFor)
+          .whereType<String>()
+          .toList();
+      if (refs.length == base64Images.length) {
+        payload['image_cache_refs'] = refs;
       } else {
-        for (final img in base64Images) {
-          fullImages.add(img);
-          fullImageIds.add(registry.registerImage(img));
-        }
-      }
-      if (fullImages.isNotEmpty) {
-        payload['images'] = fullImages;
-        payload['image_cache_ids'] = fullImageIds;
-      }
-      if (imageRefs.isNotEmpty) {
-        payload['image_cache_refs'] = imageRefs;
-      }
-      if (kDebugMode) {
-        debugPrint(
-          '🖼️ [Multiplex] images: ${fullImages.length} full + '
-          '${imageRefs.length} cached refs',
-        );
+        payload['images'] = base64Images;
+        payload['image_cache_ids'] = base64Images
+            .map(registry.registerImage)
+            .toList();
       }
     }
 
