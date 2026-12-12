@@ -47,15 +47,21 @@ namespace {
 // over a value the user set. The variable is read only by NVIDIA's EGL/Wayland
 // code, so it changes nothing on Mesa (AMD, Intel) or under X11. It has to be
 // set before GTK opens the display and before any EGL call, hence here.
-void disable_nvidia_explicit_sync_on_wayland() {
+void configure_nvidia_rendering() {
   if (access("/proc/driver/nvidia/version", F_OK) != 0) return;
   setenv("__NV_DISABLE_EXPLICIT_SYNC", "1", /*overwrite=*/0);
+#ifdef CHUK_OPTIONAL_WEBVIEW
+  // WebKit can fail to allocate a GBM buffer on these drivers, leaving
+  // an otherwise interactive preview blank. Keep Flutter's GPU renderer
+  // unchanged and respect an explicit choice in the launch environment.
+  setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", /*overwrite=*/0);
+#endif
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-  disable_nvidia_explicit_sync_on_wayland();
+  configure_nvidia_rendering();
 #ifdef CHUK_OPTIONAL_WEBVIEW
   load_optional_webview();
 #endif

@@ -36,9 +36,10 @@ from the app bundle at runtime. Only the plugin links `libwebkit2gtk-4.1.so.0`.
   server (`artifact_local_server.dart`), not a `file://` temp file.
   `CHUK_ARTIFACT_WEBVIEW=browser` forces it (for example for a GPU that
   breaks WebKit), `CHUK_ARTIFACT_WEBVIEW=inline` skips the check.
-- **NVIDIA / Wayland:** WebKitGTK can show a blank or black view with the
-  DMA-BUF renderer. Workaround: start the app with
-  `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+- **NVIDIA** drivers can leave the embedded WebKitGTK surface blank when
+  GBM buffer allocation fails. The runner defaults
+  `WEBKIT_DISABLE_DMABUF_RENDERER` to `1` on these systems. It preserves
+  explicit settings and leaves Flutter's GPU renderer alone.
 
 ### The `-full` CEF variant is retired
 
