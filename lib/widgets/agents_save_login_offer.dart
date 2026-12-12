@@ -16,6 +16,7 @@ import 'package:chuk_chat/services/agents/agents_login_vault.dart';
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:chuk_chat/ui/expressive/motion.dart';
+import 'package:chuk_chat/widgets/agents_notice_card.dart';
 
 /// The origin a "Save this login?" offer names for [request], or null when
 /// it offers nothing: not a login takeover, or no https origin to be had.
@@ -47,95 +48,37 @@ class AgentsSaveLoginOffer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations? l = AppLocalizations.of(context);
     final String site = Uri.tryParse(origin)?.host ?? origin;
-    return Semantics(
-      container: true,
-      child: Container(
-        key: const ValueKey<String>('agents-save-login-offer'),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: HugeIcon(
-                    HugeIcons.key01,
-                    size: 20,
-                    color: scheme.onSecondaryContainer,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        l?.takeoverSaveLogin(site) ?? 'Save login for $site',
-                        key: const ValueKey<String>('agents-save-login-title'),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        l?.takeoverSaveLoginHelp ??
-                            'Next time the agent signs in by itself. You '
-                                'type the password; the agent never sees it.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final Widget button in <Widget>[
-                  ExpressiveButton(
-                    key: const ValueKey<String>('agents-save-login-save'),
-                    label: l?.loginVaultSave ?? 'Save',
-                    icon: Icons.check,
-                    dense: dense,
-                    onTap: onSave,
-                  ),
-                  ExpressiveButton(
-                    key: const ValueKey<String>('agents-save-login-dismiss'),
-                    label: l?.takeoverSaveLoginNotNow ?? 'Not now',
-                    icon: Icons.close,
-                    tonal: true,
-                    dense: dense,
-                    onTap: onDismiss,
-                  ),
-                ])
-                  FittedBox(fit: BoxFit.scaleDown, child: button),
-              ],
-            ),
-          ],
-        ),
-      ),
+    return AgentsNoticeCard(
+      cardKey: const ValueKey<String>('agents-save-login-offer'),
+      icon: HugeIcons.key01,
+      title: l?.takeoverSaveLogin(site) ?? 'Save login for $site',
+      titleKey: const ValueKey<String>('agents-save-login-title'),
+      detail:
+          l?.takeoverSaveLoginHelp ??
+          'Next time the agent signs in by itself. You '
+              'type the password; the agent never sees it.',
+      actions: <Widget>[
+        for (final Widget button in <Widget>[
+          ExpressiveButton(
+            key: const ValueKey<String>('agents-save-login-save'),
+            label: l?.loginVaultSave ?? 'Save',
+            icon: Icons.check,
+            dense: dense,
+            onTap: onSave,
+          ),
+          ExpressiveButton(
+            key: const ValueKey<String>('agents-save-login-dismiss'),
+            label: l?.takeoverSaveLoginNotNow ?? 'Not now',
+            icon: Icons.close,
+            tonal: true,
+            dense: dense,
+            onTap: onDismiss,
+          ),
+        ])
+          FittedBox(fit: BoxFit.scaleDown, child: button),
+      ],
     );
   }
 }

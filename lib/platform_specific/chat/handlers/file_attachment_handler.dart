@@ -2,24 +2,32 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:chuk_chat/utils/io_helper.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
+
 import 'package:chuk_chat/constants/file_constants.dart';
 import 'package:chuk_chat/models/chat_model.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_api_service.dart';
-import 'package:chuk_chat/services/image_storage_service.dart';
-import 'package:chuk_chat/services/image_byte_budget.dart';
-import 'package:chuk_chat/services/offline_image_preparer.dart';
-import 'package:chuk_chat/utils/file_upload_validator.dart';
 import 'package:chuk_chat/platform_specific/chat/handlers/agents_composer_files.dart';
 import 'package:chuk_chat/platform_specific/chat/handlers/scanned_pdf_pages.dart';
 import 'package:chuk_chat/services/agents/agents_attachment_store.dart';
+import 'package:chuk_chat/services/image_byte_budget.dart';
+import 'package:chuk_chat/services/image_storage_service.dart';
+import 'package:chuk_chat/services/offline_image_preparer.dart';
+import 'package:chuk_chat/utils/file_upload_validator.dart';
+import 'package:chuk_chat/utils/io_helper.dart';
 
-/// Handles file and image attachments
+/// Unified file and image attachment handler shared by desktop and mobile chat.
+///
+/// Covers:
+/// - File picker (documents + images, native & web)
+/// - Camera / photo gallery pickers (mobile)
+/// - Drag-and-drop / pasted file paths (desktop) and share-sheet files (mobile)
+/// - Encrypted image upload with offline fallback and byte budgeting
+/// - Agents composer file sealing
 class FileAttachmentHandler {
   final List<AttachedFile> _attachedFiles = [];
   final Uuid _uuid = const Uuid();
@@ -27,19 +35,22 @@ class FileAttachmentHandler {
   late final ChatApiService _chatApiService;
 
   // Callbacks
-  Function(String)? onError;
+  void Function(String)? onError;
   VoidCallback? onUpdate;
+  VoidCallback? onScrollToBottom;
+
+  /// Default image capability used when callers omit `supportsImages` (desktop).
+  bool modelSupportsImageInput = false;
 
   /// True while the composer belongs to an Agents thread: any file up to
-  /// 25 MB goes to the host as it is, and a picture is fine for any model
-  /// (the host keeps it as a file).
+  /// 25 MB goes to the host as it is, and a picture is fine for any model.
   bool Function()? isAgentsThread;
 
   bool get _agents => isAgentsThread?.call() ?? false;
+  bool _allowsImages(bool? supportsImages) =>
+      (supportsImages ?? modelSupportsImageInput) || _agents;
 
-  /// Guards against opening a second native picker (files, camera or gallery)
-  /// while one is already open. The picker can take a moment to appear, so
-  /// rapid taps on the add button would otherwise stack multiple pickers.
+  /// Guards against opening a second native picker while one is already open.
   bool _isPicking = false;
 
   /// Uploads images kept offline once the network is back.
@@ -57,20 +68,18 @@ class FileAttachmentHandler {
     _chatApiService = apiService;
   }
 
-  /// Pick image from camera or gallery
+  /// Pick a single image from camera or gallery (mobile).
   Future<void> pickImageFromSource(
     ImageSource source, {
     required bool supportsImages,
   }) async {
-    supportsImages = supportsImages || _agents;
-    if (!supportsImages) {
+    final allowed = _allowsImages(supportsImages);
+    if (!allowed) {
       onError?.call(
         'Image uploads are not supported by the selected model. Choose a vision-capable model in Settings.',
       );
       return;
     }
-
-    // A picker is already open — ignore repeat taps so we never stack windows.
     if (_isPicking) return;
     _isPicking = true;
     final XFile? pickedFile;
@@ -80,45 +89,27 @@ class FileAttachmentHandler {
         imageQuality: 90,
       );
     } catch (error) {
-      final String sourceName = source == ImageSource.camera
+      final sourceName = source == ImageSource.camera
           ? 'camera'
           : 'photo picker';
       onError?.call('Unable to open $sourceName: $error');
       return;
     } finally {
-      // Own the flag only for the picker call: clearing it here, before the
-      // async processing below, keeps a later tap from releasing it while a
-      // newer picker is still open.
       _isPicking = false;
     }
-
     if (pickedFile == null) return;
-
-    final File file = File(pickedFile.path);
-    final int fileSize = await pickedFile.length();
-    final String fileName = pickedFile.name.isNotEmpty
-        ? pickedFile.name
-        : pickedFile.path.split('/').last;
-
-    await _handleFileAttachment(
-      file: file,
-      fileName: fileName,
-      fileSizeBytes: fileSize,
-      supportsImages: supportsImages,
-    );
+    await _attachXFile(pickedFile, supportsImages: allowed);
   }
 
-  /// Pick multiple images from gallery
+  /// Pick multiple images from gallery (mobile).
   Future<void> pickImagesFromGallery({required bool supportsImages}) async {
-    supportsImages = supportsImages || _agents;
-    if (!supportsImages) {
+    final allowed = _allowsImages(supportsImages);
+    if (!allowed) {
       onError?.call(
         'Image uploads are not supported by the selected model. Choose a vision-capable model in Settings.',
       );
       return;
     }
-
-    // A picker is already open — ignore repeat taps so we never stack windows.
     if (_isPicking) return;
     _isPicking = true;
     final List<XFile> pickedImages;
@@ -128,34 +119,33 @@ class FileAttachmentHandler {
       onError?.call('Unable to access photo library: $error');
       return;
     } finally {
-      // Own the flag only for the picker call: clearing it here, before the
-      // async processing below, keeps a later tap from releasing it while a
-      // newer picker is still open.
       _isPicking = false;
     }
-
-    if (pickedImages.isEmpty) return;
-
     for (final XFile image in pickedImages) {
-      final File file = File(image.path);
-      final int fileSize = await image.length();
-      final String fileName = image.name.isNotEmpty
-          ? image.name
-          : image.path.split('/').last;
-      await _handleFileAttachment(
-        file: file,
-        fileName: fileName,
-        fileSizeBytes: fileSize,
-        supportsImages: supportsImages,
-      );
+      await _attachXFile(image, supportsImages: allowed);
     }
   }
 
-  /// Upload files using file picker
-  Future<void> uploadFiles({required bool supportsImages}) async {
-    // A picker is already open — ignore repeat taps so we never stack windows.
-    if (_isPicking) return;
+  Future<void> _attachXFile(
+    XFile picked, {
+    required bool supportsImages,
+  }) async {
+    final file = File(picked.path);
+    final fileSize = await picked.length();
+    final fileName = picked.name.isNotEmpty
+        ? picked.name
+        : picked.path.split('/').last;
+    await _handleFileAttachment(
+      file: file,
+      fileName: fileName,
+      fileSizeBytes: fileSize,
+      supportsImages: supportsImages,
+    );
+  }
 
+  /// Open the file picker and process selected files (desktop, mobile, web).
+  Future<void> uploadFiles({bool? supportsImages}) async {
+    if (_isPicking) return;
     if (_attachedFiles.where((f) => f.isUploading).length >=
         FileConstants.maxConcurrentUploads) {
       onError?.call('Please wait for current uploads to complete');
@@ -165,7 +155,6 @@ class FileAttachmentHandler {
     _isPicking = true;
     final List<PlatformFile> pickedFiles;
     try {
-      // An Agents thread takes any file: the host stores it as it is.
       pickedFiles = _agents
           ? await FilePicker.pickFiles(type: FileType.any)
           : await FilePicker.pickFiles(
@@ -173,8 +162,6 @@ class FileAttachmentHandler {
               allowedExtensions: FileConstants.allowedExtensions,
             );
     } finally {
-      // Clear as soon as the native dialog closes, so processing/uploading the
-      // selection does not block the user from opening the picker again.
       _isPicking = false;
     }
 
@@ -185,45 +172,167 @@ class FileAttachmentHandler {
       return;
     }
 
-    for (final platformFile in pickedFiles) {
-      // null means the picker could not determine the length (failed read).
-      final int? fileSizeBytes = await platformFile.length();
-      if (fileSizeBytes == null) {
-        onError?.call('Could not read ${platformFile.name}');
+    if (kIsWeb) {
+      await processWebFiles(pickedFiles, supportsImages: supportsImages);
+      return;
+    }
+
+    final paths = <String>[for (final f in pickedFiles) ?f.path];
+    await processFilePaths(paths, supportsImages: supportsImages);
+  }
+
+  /// Process file paths from drag-and-drop, clipboard paste, or file picker.
+  Future<void> processFilePaths(
+    List<String> filePaths, {
+    bool? supportsImages,
+  }) async {
+    final allowed = _allowsImages(supportsImages);
+    final validImages = <({File file, String name, int size, String id})>[];
+    final validDocs = <({File file, String name, int size, String id})>[];
+
+    for (final filePath in filePaths) {
+      final file = File(filePath);
+      if (!await file.exists()) continue;
+
+      final fileSize = await file.length();
+      final fileName = file.path.split(Platform.pathSeparator).last;
+      final extension = _extensionOf(fileName);
+      final isImage = FileConstants.imageExtensions.contains(extension);
+
+      if (_agents && !isImage) {
+        await _keepForAgents(
+          fileName: fileName,
+          fileSizeBytes: fileSize,
+          readBytes: file.readAsBytes,
+        );
         continue;
       }
-      if (kIsWeb) {
-        // Size first, bytes only once the file passed the checks — reading a
-        // rejected 200 MB selection would take the browser heap with it.
-        await _handleWebFileAttachment(
-          readBytes: platformFile.readAsBytes,
-          fileName: platformFile.name,
-          fileSizeBytes: fileSizeBytes,
-          supportsImages: supportsImages,
-        );
+
+      if (extension.isEmpty ||
+          !FileConstants.allowedExtensions.contains(extension)) {
+        onError?.call('Unsupported file type: .$extension');
+        continue;
+      }
+
+      if (!isImage && fileSize > FileConstants.maxFileSizeBytes) {
+        onError?.call('"$fileName" exceeds 10 MB limit');
+        continue;
+      }
+
+      if (isImage && !allowed) {
+        onError?.call('Image uploads are not supported by the selected model.');
+        continue;
+      }
+
+      final entry = (
+        file: file,
+        name: fileName,
+        size: fileSize,
+        id: _uuid.v4(),
+      );
+      if (isImage) {
+        validImages.add(entry);
       } else {
-        final String? path = platformFile.path;
-        if (path == null) continue;
-        await _handleFileAttachment(
-          file: File(path),
-          fileName: platformFile.name,
-          fileSizeBytes: fileSizeBytes,
-          supportsImages: supportsImages,
+        validDocs.add(entry);
+      }
+    }
+
+    // Enforce max image limit across existing + newly added images.
+    final existingImages = _attachedFiles.where((f) => f.isImage).length;
+    final slotsLeft = FileConstants.maxImageAttachments - existingImages;
+    if (validImages.length > slotsLeft) {
+      final dropped = validImages.length - slotsLeft;
+      validImages.removeRange(
+        slotsLeft.clamp(0, validImages.length),
+        validImages.length,
+      );
+      if (dropped > 0) {
+        onError?.call(
+          'Maximum ${FileConstants.maxImageAttachments} images allowed'
+          ' — $dropped image${dropped > 1 ? 's' : ''} skipped.',
         );
+      }
+    }
+
+    if (validImages.isEmpty && validDocs.isEmpty) return;
+
+    for (final entry in [...validImages, ...validDocs]) {
+      _attachedFiles.add(
+        AttachedFile(
+          id: entry.id,
+          fileName: entry.name,
+          isUploading: true,
+          localPath: entry.file.path,
+          fileSizeBytes: entry.size,
+          isImage: validImages.contains(entry),
+        ),
+      );
+    }
+    onUpdate?.call();
+    onScrollToBottom?.call();
+
+    for (final doc in validDocs) {
+      _chatApiService.performFileUpload(doc.file, doc.name, doc.id);
+    }
+
+    for (final img in validImages) {
+      try {
+        final bytes = await img.file.readAsBytes();
+        await _uploadEncryptedImageFromBytes(bytes, img.name, img.id);
+      } catch (error) {
+        onError?.call('Failed to upload image "${img.name}": $error');
+        _attachedFiles.removeWhere((f) => f.id == img.id);
+        onUpdate?.call();
       }
     }
   }
 
-  /// Attaches files that are already on disk (content shared into the app
-  /// from the system share sheet). Each one passes the same type and size
-  /// checks as a picked file.
+  /// Handle files dropped via drag and drop (desktop).
+  Future<void> handleDroppedFiles(List<String> filePaths) =>
+      processFilePaths(filePaths);
+
+  /// Process files on web where we only have bytes, not file paths.
+  Future<void> processWebFiles(
+    List<PlatformFile> platformFiles, {
+    bool? supportsImages,
+  }) async {
+    if (_attachedFiles.where((f) => f.isUploading).length >=
+        FileConstants.maxConcurrentUploads) {
+      onError?.call('Please wait for current uploads to complete');
+      return;
+    }
+
+    final allowed = _allowsImages(supportsImages);
+    for (final platformFile in platformFiles) {
+      final fileName = platformFile.name;
+      // Ask for the size before reading bytes so rejected files never load
+      // into the browser heap.
+      final fileSize = await platformFile.length();
+      if (fileSize == null) {
+        onError?.call('Could not read $fileName');
+        continue;
+      }
+      if (_attachedFiles.where((f) => f.isUploading).length >=
+          FileConstants.maxConcurrentUploads) {
+        continue;
+      }
+      await _handleWebFileAttachment(
+        readBytes: platformFile.readAsBytes,
+        fileName: fileName,
+        fileSizeBytes: fileSize,
+        supportsImages: allowed,
+      );
+    }
+  }
+
+  /// Attaches files already on disk (system share sheet on mobile).
   Future<void> attachLocalFiles(
     List<({String path, String name})> files, {
     required bool supportsImages,
   }) async {
     if (kIsWeb) return;
     for (final f in files) {
-      final File file = File(f.path);
+      final file = File(f.path);
       if (!await file.exists()) {
         onError?.call('Could not read ${f.name}');
         continue;
@@ -243,10 +352,9 @@ class FileAttachmentHandler {
     required int fileSizeBytes,
     required bool supportsImages,
   }) async {
-    final String extension = fileName.contains('.')
-        ? fileName.split('.').last.toLowerCase()
-        : '';
-    if (_agents && !_isImageExtension(extension)) {
+    final extension = _extensionOf(fileName);
+    final isImage = FileConstants.imageExtensions.contains(extension);
+    if (_agents && !isImage) {
       await _keepForAgents(
         fileName: fileName,
         fileSizeBytes: fileSizeBytes,
@@ -254,23 +362,21 @@ class FileAttachmentHandler {
       );
       return;
     }
-    supportsImages = supportsImages || _agents;
+    final allowed = _allowsImages(supportsImages);
 
-    // Skip size check for images - they'll be compressed automatically (no size limit)
-    if (!_isImageExtension(extension) &&
-        fileSizeBytes > FileConstants.maxFileSizeBytes) {
+    if (!isImage && fileSizeBytes > FileConstants.maxFileSizeBytes) {
       onError?.call('File "$fileName" exceeds 10MB limit');
       return;
     }
 
     if (extension.isEmpty ||
         !FileConstants.allowedExtensions.contains(extension)) {
-      final String detail = extension.isEmpty ? '' : ': .$extension';
+      final detail = extension.isEmpty ? '' : ': .$extension';
       onError?.call('Unsupported file type for "$fileName"$detail');
       return;
     }
 
-    if (_isImageExtension(extension) && !supportsImages) {
+    if (isImage && !allowed) {
       onError?.call('Image uploads are not supported by the selected model.');
       return;
     }
@@ -283,9 +389,7 @@ class FileAttachmentHandler {
       return;
     }
 
-    final String fileId = _uuid.v4();
-    final bool isImage = _isImageExtension(extension);
-
+    final fileId = _uuid.v4();
     _attachedFiles.add(
       AttachedFile(
         id: fileId,
@@ -297,10 +401,9 @@ class FileAttachmentHandler {
       ),
     );
     onUpdate?.call();
+    onScrollToBottom?.call();
 
-    // Handle images differently - compress, encrypt, and upload to storage
     if (isImage) {
-      // Validate image magic bytes before uploading
       final imageBytes = await file.readAsBytes();
       final validation = FileUploadValidator.validateImageBytes(
         imageBytes,
@@ -312,26 +415,21 @@ class FileAttachmentHandler {
         onUpdate?.call();
         return;
       }
-      _uploadEncryptedImageFromBytes(imageBytes, fileName, fileId);
+      unawaited(_uploadEncryptedImageFromBytes(imageBytes, fileName, fileId));
     } else {
       _chatApiService.performFileUpload(file, fileName, fileId);
     }
   }
 
-  /// Handle file attachment from bytes (web).
-  ///
-  /// [readBytes] is called only after the file passed the type and size
-  /// checks, so a rejected file is never loaded into memory.
   Future<void> _handleWebFileAttachment({
     required Future<Uint8List> Function() readBytes,
     required String fileName,
     required int fileSizeBytes,
     required bool supportsImages,
   }) async {
-    final String extension = fileName.contains('.')
-        ? fileName.split('.').last.toLowerCase()
-        : '';
-    if (_agents && !_isImageExtension(extension)) {
+    final extension = _extensionOf(fileName);
+    final isImage = FileConstants.imageExtensions.contains(extension);
+    if (_agents && !isImage) {
       await _keepForAgents(
         fileName: fileName,
         fileSizeBytes: fileSizeBytes,
@@ -339,10 +437,9 @@ class FileAttachmentHandler {
       );
       return;
     }
-    supportsImages = supportsImages || _agents;
+    final allowed = _allowsImages(supportsImages);
 
-    if (!_isImageExtension(extension) &&
-        fileSizeBytes > FileConstants.maxFileSizeBytes) {
+    if (!isImage && fileSizeBytes > FileConstants.maxFileSizeBytes) {
       onError?.call('File "$fileName" exceeds 10MB limit');
       return;
     }
@@ -353,16 +450,13 @@ class FileAttachmentHandler {
       return;
     }
 
-    if (_isImageExtension(extension) && !supportsImages) {
+    if (isImage && !allowed) {
       onError?.call('Image uploads are not supported by the selected model.');
       return;
     }
 
-    final Uint8List bytes = await readBytes();
-
-    final String fileId = _uuid.v4();
-    final bool isImage = _isImageExtension(extension);
-
+    final bytes = await readBytes();
+    final fileId = _uuid.v4();
     _attachedFiles.add(
       AttachedFile(
         id: fileId,
@@ -374,9 +468,9 @@ class FileAttachmentHandler {
       ),
     );
     onUpdate?.call();
+    onScrollToBottom?.call();
 
     if (isImage) {
-      // Validate image magic bytes before uploading
       final validation = FileUploadValidator.validateImageBytes(
         bytes,
         fileName,
@@ -387,34 +481,28 @@ class FileAttachmentHandler {
         onUpdate?.call();
         return;
       }
-      _uploadEncryptedImageFromBytes(bytes, fileName, fileId);
+      unawaited(_uploadEncryptedImageFromBytes(bytes, fileName, fileId));
     } else {
       _chatApiService.performFileUploadFromBytes(bytes, fileName, fileId);
     }
   }
 
-  /// Compress, encrypt and upload an image. With a bad network the image is
-  /// kept encrypted on the device instead (an `offline://img/` path) and
-  /// uploaded later; it is never dropped for that reason.
+  /// Compress, encrypt, and upload an image (or keep encrypted offline).
   Future<void> _uploadEncryptedImageFromBytes(
     Uint8List imageBytes,
     String fileName,
     String fileId,
   ) async {
     try {
-      final String storagePath = await ImageByteBudget.runWith(
-        // The pictures of this message share one byte budget
-        // (image_byte_budget.dart): smaller files with more pictures, and
-        // smaller again on a phone.
+      final storagePath = await ImageByteBudget.runWith(
         ImageByteBudget.forImage(
           imagesInRequest: _attachedFiles.where((f) => f.isImage).length,
         ),
         () => OfflineImageAttach.uploadOrKeep(imageBytes),
       );
-      // The name the host gets for the picture of an Agents task.
       AgentsAttachmentStore.rememberName(storagePath, fileName);
 
-      int index = _attachedFiles.indexWhere((f) => f.id == fileId);
+      final index = _attachedFiles.indexWhere((f) => f.id == fileId);
       if (index != -1) {
         _attachedFiles[index] = _attachedFiles[index].copyWith(
           encryptedImagePath: storagePath,
@@ -422,17 +510,15 @@ class FileAttachmentHandler {
         );
         onUpdate?.call();
       } else if (!ImageStorageService.isOfflinePath(storagePath)) {
-        // Removed while it uploaded: the user cancelled it, so the copy
-        // that reached the server goes too.
         unawaited(
           ImageStorageService.deleteEncryptedImage(storagePath)
               .catchError((_) {}),
         );
         return;
       }
+
       if (ImageStorageService.isOfflinePath(storagePath)) {
         if (index == -1) {
-          // Removed while it was being stored: do not leave the file behind.
           unawaited(
             ImageStorageService.deleteOfflineImage(storagePath)
                 .catchError((_) {}),
@@ -442,8 +528,7 @@ class FileAttachmentHandler {
         }
       }
     } catch (error) {
-      int index = _attachedFiles.indexWhere((f) => f.id == fileId);
-      // Removed while it uploaded: a cancel, not an error to report.
+      final index = _attachedFiles.indexWhere((f) => f.id == fileId);
       if (index == -1) return;
       onError?.call('Failed to upload image "$fileName": $error');
       _attachedFiles.removeAt(index);
@@ -451,14 +536,13 @@ class FileAttachmentHandler {
     }
   }
 
-  /// An Agents thread: the file is sealed on this device and uploaded to
-  /// the host when the message goes out. Read only after the checks.
+  /// An Agents thread: seal the file on this device for upload on send.
   Future<void> _keepForAgents({
     required String fileName,
     required int fileSizeBytes,
     required Future<Uint8List> Function() readBytes,
   }) async {
-    final String? refused = AgentsComposerFiles.refusal(
+    final refused = AgentsComposerFiles.refusal(
       fileName: fileName,
       sizeBytes: fileSizeBytes,
       attached: _attachedFiles,
@@ -468,37 +552,34 @@ class FileAttachmentHandler {
       return;
     }
     try {
-      final AttachedFile kept = await AgentsComposerFiles.keep(
+      final kept = await AgentsComposerFiles.keep(
         id: _uuid.v4(),
         fileName: fileName,
         bytes: await readBytes(),
       );
       _attachedFiles.add(kept);
       onUpdate?.call();
+      onScrollToBottom?.call();
     } catch (error) {
       onError?.call('Could not keep "$fileName" for the agent: $error');
     }
   }
 
-  bool _isImageExtension(String extension) {
-    return FileConstants.imageExtensions.contains(extension);
-  }
+  static String _extensionOf(String fileName) =>
+      fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
 
-  /// Handle file upload status update from ChatApiService
+  /// Handle file upload status update from [ChatApiService].
   void handleUploadStatusUpdate(
     String fileId,
     String? markdownContent,
     bool isUploading, {
+    String? snackBarMessage,
     List<String>? pageImages,
   }) {
-    int index = _attachedFiles.indexWhere((f) => f.id == fileId);
+    final index = _attachedFiles.indexWhere((f) => f.id == fileId);
     if (index != -1) {
       if (markdownContent != null) {
-        // A scanned PDF comes back as page images instead of text. Stay in
-        // the uploading state until they are in encrypted storage, so
-        // sending cannot race ahead of them, then swap the PDF out for the
-        // pages themselves.
-        final bool hasPages = pageImages != null && pageImages.isNotEmpty;
+        final hasPages = pageImages != null && pageImages.isNotEmpty;
         _attachedFiles[index] = _attachedFiles[index].copyWith(
           markdownContent: markdownContent,
           isUploading: hasPages,
@@ -525,37 +606,52 @@ class FileAttachmentHandler {
       }
       onUpdate?.call();
     }
+    if (snackBarMessage != null) {
+      onError?.call(snackBarMessage);
+    }
+    onScrollToBottom?.call();
   }
 
-  // Agents's private _replaceWithScannedPages/_discardPages lived here.
-  // Upstream extracted the identical code into
-  // handlers/scanned_pdf_pages.dart (replaceWithScannedPages /
-  // discardScannedPages); handleUploadStatusUpdate above calls that one, so
-  // the private copy was a duplicate and is gone. No behaviour was dropped.
-  /// Remove an attached file.
-  /// If the file was an uploaded image, silently deletes it from Supabase Storage.
+  /// Adapter matching [ChatApiService.onUploadStatusUpdate]'s 4-positional
+  /// callback signature (desktop).
+  void handleFileUploadUpdate(
+    String fileId,
+    String? markdownContent,
+    bool isUploading,
+    String? snackBarMessage, {
+    List<String>? pageImages,
+  }) => handleUploadStatusUpdate(
+    fileId,
+    markdownContent,
+    isUploading,
+    snackBarMessage: snackBarMessage,
+    pageImages: pageImages,
+  );
+
+  /// Remove an attached file by ID, cleaning up encrypted images from storage.
   void removeFile(String fileId) {
     final file = _attachedFiles.where((f) => f.id == fileId).firstOrNull;
-    if (AgentsAttachmentStore.isRef(file?.encryptedImagePath)) {
-      unawaited(AgentsComposerFiles.discard(file?.encryptedImagePath));
-    } else if (file != null && file.encryptedImagePath != null) {
-      ImageStorageService.deleteEncryptedImage(file.encryptedImagePath!)
-          .catchError((_) {
-            // Silently ignore — user chose to remove it
-          });
+    final encryptedPath = file?.encryptedImagePath;
+    if (AgentsAttachmentStore.isRef(encryptedPath)) {
+      unawaited(AgentsComposerFiles.discard(encryptedPath));
+    } else if (encryptedPath != null) {
+      unawaited(
+        ImageStorageService.deleteEncryptedImage(encryptedPath)
+            .catchError((_) {}),
+      );
     }
     _attachedFiles.removeWhere((f) => f.id == fileId);
     onUpdate?.call();
   }
 
   /// Adds a document that is ready as it is (no upload), e.g. a chat
-  /// reference snapshot (ChatReferenceService).
+  /// reference snapshot.
   void addReadyFile(AttachedFile file) {
     _attachedFiles.add(file);
     onUpdate?.call();
   }
 
-  /// Clear all attachments
+  /// Clear all attachments.
   void clearAll() {
     _attachedFiles.clear();
     onUpdate?.call();
@@ -566,14 +662,12 @@ class FileAttachmentHandler {
     _offlineWatcher.dispose();
   }
 
-  /// Get files with markdown content (successfully uploaded)
-  List<AttachedFile> getUploadedFiles() {
-    return _attachedFiles
-        .where(
-          (f) =>
-              f.markdownContent != null ||
-              AgentsAttachmentStore.isRef(f.encryptedImagePath),
-        )
-        .toList();
-  }
+  /// Get files with markdown content (successfully uploaded).
+  List<AttachedFile> getUploadedFiles() => _attachedFiles
+      .where(
+        (f) =>
+            f.markdownContent != null ||
+            AgentsAttachmentStore.isRef(f.encryptedImagePath),
+      )
+      .toList();
 }

@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/services/agents/agents_host_update.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:chuk_chat/ui/expressive/motion.dart';
+import 'package:chuk_chat/widgets/agents_notice_card.dart';
 
 class AgentsHostUpdateBanner extends StatelessWidget {
   const AgentsHostUpdateBanner({super.key, this.updates, this.dense = false});
@@ -81,87 +82,31 @@ class AgentsHostUpdateBanner extends StatelessWidget {
     AgentsHostUpdates store,
     AgentsHostRelease release,
   ) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
     final bool canAsk =
         release.needsUpdate &&
         !release.inProgress &&
         !store.requested &&
         release.state != 'no_keys';
-    return Semantics(
-      container: true,
+    return AgentsNoticeCard(
+      cardKey: bannerKey,
+      icon: HugeIcons.download01,
+      title: 'Update for your computer available',
+      detail: detail(release, requested: store.requested),
+      detailKey: const ValueKey<String>('agents-host-update-detail'),
       liveRegion: true,
-      child: Container(
-        key: bannerKey,
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: HugeIcon(
-                    HugeIcons.download01,
-                    size: 20,
-                    color: scheme.onSecondaryContainer,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        'Update for your computer available',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        detail(release, requested: store.requested),
-                        key: const ValueKey<String>(
-                          'agents-host-update-detail',
-                        ),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+      actions: <Widget>[
+        if (canAsk)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ExpressiveButton(
+              key: buttonKey,
+              label: 'Update now',
+              tonal: true,
+              dense: dense,
+              onTap: () => _install(context, store),
             ),
-            if (canAsk) ...<Widget>[
-              const SizedBox(height: 12),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: ExpressiveButton(
-                  key: buttonKey,
-                  label: 'Update now',
-                  tonal: true,
-                  dense: dense,
-                  onTap: () => _install(context, store),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+          ),
+      ],
     );
   }
 

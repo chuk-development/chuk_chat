@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/services/agents/agents_run_cost.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
+import 'package:chuk_chat/widgets/agents_notice_card.dart';
 import 'package:chuk_chat/ui/expressive/motion.dart';
 
 /// "Weekly budget: 80 % used (€4.02 of €5.00)".
@@ -133,106 +134,40 @@ class AgentsBudgetRefusalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations? l = AppLocalizations.of(context);
     final VoidCallback? runAnyway = onRunAnyway;
     final VoidCallback? change = onChangeBudget;
-    return Semantics(
-      container: true,
+    return AgentsNoticeCard(
+      cardKey: const ValueKey<String>('agents-budget-refusal'),
+      icon: HugeIcons.creditCard,
+      title: l?.budgetRefusedTitle ?? 'Weekly budget reached',
+      detail: message.trim(),
+      detailKey: const ValueKey<String>('agents-budget-refusal-text'),
+      detailMaxLines: 5,
       liveRegion: true,
-      child: Container(
-        key: const ValueKey<String>('agents-budget-refusal'),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: HugeIcon(
-                    HugeIcons.creditCard,
-                    size: 20,
-                    color: scheme.onSecondaryContainer,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        l?.budgetRefusedTitle ?? 'Weekly budget reached',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (message.trim().isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 2),
-                        Text(
-                          message.trim(),
-                          key: const ValueKey<String>(
-                            'agents-budget-refusal-text',
-                          ),
-                          maxLines: 5,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
+      actions: <Widget>[
+        if (runAnyway != null)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ExpressiveButton(
+              key: const ValueKey<String>('agents-budget-run-anyway'),
+              label: l?.budgetRunAnyway ?? 'Run anyway',
+              dense: dense,
+              onTap: runAnyway,
             ),
-            if (runAnyway != null || change != null) ...<Widget>[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  if (runAnyway != null)
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: ExpressiveButton(
-                        key: const ValueKey<String>('agents-budget-run-anyway'),
-                        label: l?.budgetRunAnyway ?? 'Run anyway',
-                        dense: dense,
-                        onTap: runAnyway,
-                      ),
-                    ),
-                  if (change != null)
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: ExpressiveButton(
-                        key: const ValueKey<String>('agents-budget-change'),
-                        label: l?.budgetChange ?? 'Change budget',
-                        tonal: true,
-                        dense: dense,
-                        onTap: change,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
+          ),
+        if (change != null)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ExpressiveButton(
+              key: const ValueKey<String>('agents-budget-change'),
+              label: l?.budgetChange ?? 'Change budget',
+              tonal: true,
+              dense: dense,
+              onTap: change,
+            ),
+          ),
+      ],
     );
   }
 }
