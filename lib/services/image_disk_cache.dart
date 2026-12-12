@@ -40,6 +40,27 @@ class ImageDiskCache {
   @visibleForTesting
   static Directory? debugRootOverride;
 
+  static final _background = <Future<void>>{};
+
+  /// Keep decoding and disk I/O off the critical path. Tests using a temporary
+  /// cache need to know when it is safe to remove that directory.
+  static void inBackground(Future<void> work) {
+    if (debugRootOverride == null) {
+      unawaited(work);
+      return;
+    }
+    _background.add(work);
+    unawaited(work.whenComplete(() => _background.remove(work)));
+  }
+
+  @visibleForTesting
+  static Future<void> debugWaitForIdle() async {
+    // Making a display copy can enqueue more writes after this wait starts.
+    while (_background.isNotEmpty) {
+      await Future.wait(_background.toList());
+    }
+  }
+
   static Future<Directory?>? _dirFuture;
 
   static Future<Directory?> _dir() {

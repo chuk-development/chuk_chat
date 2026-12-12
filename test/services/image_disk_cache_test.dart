@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -28,10 +29,30 @@ void main() {
     ImageDiskCache.debugRootOverride = ioh.Directory(dir.path);
   });
 
-  tearDown(() {
+  tearDown(() async {
+    await ImageDiskCache.debugWaitForIdle();
     ImageDiskCache.debugRootOverride = null;
     ImageDiskCache.debugReset();
     dir.deleteSync(recursive: true);
+  });
+
+  test('waiting for a display copy also waits for its later write', () async {
+    final decoded = Completer<void>();
+    final write = Completer<void>();
+    ImageDiskCache.inBackground(
+      decoded.future.then((_) {
+        ImageDiskCache.inBackground(write.future);
+      }),
+    );
+    var idle = false;
+    final done = ImageDiskCache.debugWaitForIdle().then((_) => idle = true);
+    decoded.complete();
+    await Future<void>.delayed(Duration.zero);
+    final prematurelyIdle = idle;
+    write.complete();
+    await done;
+    expect(prematurelyIdle, isFalse);
+    expect(idle, isTrue);
   });
 
   test('write then read returns the same bytes', () async {

@@ -299,13 +299,13 @@ abstract final class ImageDisplayLoader {
     if (shrunk == null) return full; // not a picture the engine reads
     _storeDims(path, shrunk.width, shrunk.height);
     if (_remoteMissing.remove(path)) {
-      unawaited(publishRemoteCopy(path, full));
+      ImageDiskCache.inBackground(publishRemoteCopy(path, full));
     }
     final Uint8List? copy = shrunk.bytes;
     final int? bucket = shrunk.bucket;
     if (copy == null || bucket == null) return full;
     _copies.put('$bucket|$path', _mark(copy));
-    unawaited(ImageDiskCache.writeSized(path, bucket, copy));
+    ImageDiskCache.inBackground(ImageDiskCache.writeSized(path, bucket, copy));
     return copy;
   }
 
@@ -325,7 +325,9 @@ abstract final class ImageDisplayLoader {
     }
     _storeDims(path, copy.width, copy.height);
     _copies.put('$remoteSide|$path', _mark(copy.bytes));
-    unawaited(ImageDiskCache.writeSized(path, remoteSide, copy.bytes));
+    ImageDiskCache.inBackground(
+      ImageDiskCache.writeSized(path, remoteSide, copy.bytes),
+    );
     return copy.bytes;
   }
 
@@ -346,7 +348,9 @@ abstract final class ImageDisplayLoader {
         final Uint8List? copy = shrunk.bytes;
         if (copy == null) return; // small picture: the full one is the copy
         _copies.put('$remoteSide|$path', _mark(copy));
-        unawaited(ImageDiskCache.writeSized(path, remoteSide, copy));
+        ImageDiskCache.inBackground(
+          ImageDiskCache.writeSized(path, remoteSide, copy),
+        );
         await ImageStorageService.uploadDisplayCopy(
           path,
           _RemoteCopy(shrunk.width, shrunk.height, copy).encode(),
@@ -367,7 +371,7 @@ abstract final class ImageDisplayLoader {
   static void _storeDims(String path, int width, int height) {
     if (_dims[path] == (width: width, height: height)) return;
     _rememberDims(path, (width: width, height: height));
-    unawaited(ImageDiskCache.writeDims(path, width, height));
+    ImageDiskCache.inBackground(ImageDiskCache.writeDims(path, width, height));
   }
 
   static void _rememberDims(String path, ({int width, int height}) dims) {

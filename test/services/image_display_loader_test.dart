@@ -90,8 +90,7 @@ void main() {
   });
 
   tearDown(() async {
-    // Let unawaited cache writes land before the directory goes.
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await ImageDiskCache.debugWaitForIdle();
     ImageStorageService.downloadOverride = null;
     ImageStorageService.decryptOverride = null;
     ImageStorageService.clearCache();
@@ -218,7 +217,7 @@ void main() {
     final String path = await upload(photo);
     const ImageDisplaySize tile = ImageDisplaySize.cover(420, 420);
     await ImageDisplayLoader.load(path, tile);
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await ImageDiskCache.debugWaitForIdle();
     ImageStorageService.clearCache(); // memory gone, as after a restart
     expect(ImageDisplayLoader.peek(path, tile), isNull);
     downloads.clear();
@@ -292,31 +291,17 @@ void main() {
         path,
         const ImageDisplaySize.cover(420, 420),
       );
-      // The cache writes run unawaited; wait until all of them landed (a
-      // loaded machine can take a while) instead of a fixed sleep.
-      List<String> names = <String>[];
-      for (int i = 0; i < 1000; i++) {
-        names = dir.listSync().map((e) => e.path.split('/').last).toList();
-        final bool done =
-            names.any((n) => n.endsWith('.s480')) &&
-            names.any((n) => n.endsWith('.dim')) &&
-            names.any((n) => n.endsWith('.img')) &&
-            // The copy made for the bucket (no copy there yet) is kept too.
-            names.any((n) => n.endsWith('.s640')) &&
-            !names.any((n) => n.endsWith('.part'));
-        if (done) break;
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(names.any((n) => n.endsWith('.s480')), isTrue);
-      expect(names.any((n) => n.endsWith('.dim')), isTrue);
+      await ImageDiskCache.debugWaitForIdle();
+      final names = dir.listSync().map((e) => e.path.split('/').last).toList();
+      final String hash = sha256.convert(utf8.encode(path)).toString();
+      // The remote display copy is also kept on disk.
+      expect(
+        names,
+        unorderedEquals(['$hash.img', '$hash.dim', '$hash.s480', '$hash.s640']),
+      );
       expect(names.join(' '), isNot(contains(_user)));
       await ImageDiskCache.remove(path);
-      // Only this picture's files (a late write of another test may land).
-      final String hash = sha256.convert(utf8.encode(path)).toString();
-      expect(
-        dir.listSync().where((e) => e.path.split('/').last.startsWith(hash)),
-        isEmpty,
-      );
+      expect(dir.listSync(), isEmpty);
     },
   );
 

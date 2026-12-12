@@ -179,10 +179,12 @@ class ImageStorageService {
       // have in hand — this redundant Supabase round-trip + decrypt is the main
       // cause of the multi-second lag between "image generated" and display.
       _imageCache.put(path, bytes);
-      unawaited(ImageDiskCache.write(path, bytes));
+      ImageDiskCache.inBackground(ImageDiskCache.write(path, bytes));
       // The small encrypted copy other devices load first (CHAT-236).
       if (suffix == '.enc') {
-        unawaited(ImageDisplayLoader.publishRemoteCopy(path, bytes));
+        ImageDiskCache.inBackground(
+          ImageDisplayLoader.publishRemoteCopy(path, bytes),
+        );
       }
 
       // Return the storage path (not the public URL, since files are encrypted)
@@ -288,7 +290,9 @@ class ImageStorageService {
 
       // Cache the result (LRU evicts oldest if over 50 MB)
       _imageCache.put(storagePath, decryptedBytes);
-      unawaited(ImageDiskCache.write(storagePath, decryptedBytes));
+      ImageDiskCache.inBackground(
+        ImageDiskCache.write(storagePath, decryptedBytes),
+      );
 
       return decryptedBytes;
     } catch (e) {
@@ -393,7 +397,7 @@ class ImageStorageService {
       // Clear from cache
       _imageCache.remove(storagePath);
       ImageDisplayLoader.forget(storagePath);
-      unawaited(ImageDiskCache.remove(storagePath));
+      ImageDiskCache.inBackground(ImageDiskCache.remove(storagePath));
 
       // Notify listeners that this image was deleted
       _deletedImagesController.add(storagePath);
@@ -442,7 +446,7 @@ class ImageStorageService {
       for (final String path in batch) {
         _imageCache.remove(path);
         ImageDisplayLoader.forget(path);
-        unawaited(ImageDiskCache.remove(path));
+        ImageDiskCache.inBackground(ImageDiskCache.remove(path));
         _deletedImagesController.add(path);
       }
     }
@@ -620,7 +624,7 @@ class ImageStorageService {
   static Future<void> _deleteLocalBlob(String storagePath) async {
     _imageCache.remove(storagePath);
     ImageDisplayLoader.forget(storagePath);
-    unawaited(ImageDiskCache.remove(storagePath));
+    ImageDiskCache.inBackground(ImageDiskCache.remove(storagePath));
     final file = await _fileFor(storagePath);
     if (file != null && await file.exists()) {
       await file.delete();
@@ -960,7 +964,7 @@ class ImageStorageService {
   static Future<void> deleteOfflineImage(String path) async {
     _imageCache.remove(path);
     ImageDisplayLoader.forget(path);
-    unawaited(ImageDiskCache.remove(path));
+    ImageDiskCache.inBackground(ImageDiskCache.remove(path));
     for (final file in [
       await _offlineFileFor(path),
       await _offlineMarkerFor(path),
