@@ -426,9 +426,33 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
   @override
   void initState() {
     super.initState();
+    _messagesSignatureChanged(widget.messages);
     _ticks = chatTurnRailTicks(widget.messages);
     widget.scrollController?.addListener(_scheduleInView);
     _scheduleInView();
+  }
+
+  int _lastMsgCount = -1;
+  Object? _lastMsgHead;
+  Object? _lastMsgTail;
+  String? _lastMsgTailText;
+
+  bool _messagesSignatureChanged(List<Map<String, String>> messages) {
+    final int len = messages.length;
+    final Object? head = len > 0 ? messages.first : null;
+    final Object? tail = len > 0 ? messages.last : null;
+    final String? tailText = len > 0 ? messages.last['text'] : null;
+    if (len == _lastMsgCount &&
+        identical(head, _lastMsgHead) &&
+        identical(tail, _lastMsgTail) &&
+        tailText == _lastMsgTailText) {
+      return false;
+    }
+    _lastMsgCount = len;
+    _lastMsgHead = head;
+    _lastMsgTail = tail;
+    _lastMsgTailText = tailText;
+    return true;
   }
 
   @override
@@ -438,10 +462,12 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
       old.scrollController?.removeListener(_scheduleInView);
       widget.scrollController?.addListener(_scheduleInView);
     }
-    _ticks = chatTurnRailTicks(widget.messages);
-    final int? active = _active;
-    if (active != null && active >= _ticks.length) _active = null;
-    _scheduleInView();
+    if (_messagesSignatureChanged(widget.messages)) {
+      _ticks = chatTurnRailTicks(widget.messages);
+      final int? active = _active;
+      if (active != null && active >= _ticks.length) _active = null;
+      _scheduleInView();
+    }
   }
 
   @override

@@ -764,7 +764,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     AppLifecycleService.instance.addOnPauseCallback(_handleAppPaused);
     // The disclaimer under the composer steps aside while the field has the
     // caret, so the focus change has to repaint it.
-    composerFocusNode.addListener(_onComposerFocusChanged);
+    // Composer focus only toggles the disclaimer/stats footer, which listens
+    // to composerFocusNode directly via ListenableBuilder.
     WidgetsBinding.instance.addObserver(_metricsObserver);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _onWindowMetricsChanged(),
@@ -810,10 +811,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       composerController.value,
     );
     super.deactivate();
-  }
-
-  void _onComposerFocusChanged() {
-    if (mounted) setState(() {});
   }
 
   /// The soft keyboard is on screen. Read from the view, because a parent
@@ -1689,7 +1686,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     composerController.dispose();
     scrollController.dispose();
     _composerScrollController.dispose();
-    composerFocusNode.removeListener(_onComposerFocusChanged);
     WidgetsBinding.instance.removeObserver(_metricsObserver);
     TtsAudioService.phase.removeListener(_onSpeechPlaybackChanged);
     if (_messengerListening) {
@@ -4229,14 +4225,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     };
   }
 
+  late final Listenable _continueDockListenable = Listenable.merge(<Listenable>[
+    composerController,
+    _followUps.queue,
+  ]);
+
   /// The composer's Continue row (turn_continuation.dart). It follows the
   /// draft and the queue, so typing hides it at once.
   Widget _buildContinueDock() {
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[
-        composerController,
-        _followUps.queue,
-      ]),
+      listenable: _continueDockListenable,
       builder: (BuildContext context, _) => ContinueDock(
         visible: TurnContinuation.eligible(
           messages: _messages,
@@ -4596,29 +4594,41 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       // rebuild of this screen does not rebuild every bubble on it
       // ([TranscriptRowMemo]).
       final Map<String, String> raw = _messages[i];
+      final bool isLast = i == _messages.length - 1;
+      final bool isFlyInRow =
+          _flyInKey != null &&
+          raw['sender'] == 'user' &&
+          ChatUiHelpers.stableUiKey(raw, _uuid) == _flyInKey;
+      final String? activeTtsText = TtsAudioService.activeText.value;
+      final Object? rowTtsPhase =
+          activeTtsText != null &&
+              (raw['text'] ?? '').trimRight() == activeTtsText
+          ? TtsAudioService.phase.value
+          : null;
+      final bool rowNeedsStreamingFlag =
+          isLast || (widget.messengerMode && raw['sender'] == 'user');
       final List<Object?> rowInputs = <Object?>[
         _activeChatId,
-        _messages.length,
+        isLast,
         i == 0 ? null : _messages[i - 1]['sender'],
         i + 1 < _messages.length ? _messages[i + 1]['sender'] : null,
-        _isCurrentChatStreaming,
-        _isSendingMessage,
+        rowNeedsStreamingFlag ? _isCurrentChatStreaming : false,
+        isLast ? _isSendingMessage : false,
         expandedInputWidth,
-        _flyInKey,
+        isFlyInRow,
         widget.showToolCalls,
         widget.showReasoningTokens,
         widget.showModelInfo,
         widget.showTps,
         widget.messengerMode,
         messageActionsHandler.editingMessageIndex == i,
-        TtsAudioService.activeText.value,
-        TtsAudioService.phase.value,
+        rowTtsPhase,
         hasTopPin,
         _pinnedUiKey,
         i == firstUnreadIndex,
         // The ask_user chips of the last answer hide while a question
         // holds the composer's seat.
-        i == _messages.length - 1 ? _openChatQuestion() != null : null,
+        isLast ? _openChatQuestion() != null : null,
         widget.messengerMode
             ? ChatReactionService.instance.peek(
                 _messengerChatKey,
@@ -4912,11 +4922,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                                     ScrollMetricsNotification
                                   >(
                                     onNotification: (_) {
-                                      WidgetsBinding.instance
-                                          .addPostFrameCallback((_) {
-                                            if (mounted)
-                                              onScrollMetricsChanged();
-                                          });
+                                      scheduleScrollMetricsChanged();
                                       return false;
                                     },
                                     child: _buildMessageList(
@@ -5070,31 +5076,51 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                                 // has already taken the keyboard out of the
                                 // insets, so reading them here always said
                                 // "no keyboard".
-                                if (!composerFocusNode.hasFocus &&
-                                    MediaQuery.viewInsetsOf(context).bottom <
-                                        80) ...[
-                                  // tok/s, cache hit, context ring of the
-                                  // last reply; hidden on narrow phones.
-                                  if (!widget.messengerMode &&
-                                      _messages.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: ChatStatsRow(
-                                        chatId: _activeChatId,
-                                        modelId: selectedModelId,
-                                        providerSlug: selectedProviderSlug,
-                                      ),
-                                    ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    AppLocalizations.of(context)!.aiDisclaimer,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: iconFg.withValues(alpha: 0.7),
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
+                                // Isolated in its own ListenableBuilder so
+                                // focus changes and MediaQuery viewInsets
+                                // only rebuild this footer, never the whole
+                                // chat screen or message list.
+                                ListenableBuilder(
+                                  listenable: composerFocusNode,
+                                  builder: (BuildContext footerCtx, _) {
+                                    if (composerFocusNode.hasFocus ||
+                                        MediaQuery.viewInsetsOf(footerCtx)
+                                                .bottom >=
+                                            80) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        if (!widget.messengerMode &&
+                                            _messages.isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 4,
+                                            ),
+                                            child: ChatStatsRow(
+                                              chatId: _activeChatId,
+                                              modelId: selectedModelId,
+                                              providerSlug:
+                                                  selectedProviderSlug,
+                                            ),
+                                          ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          AppLocalizations.of(footerCtx)!
+                                              .aiDisclaimer,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: iconFg.withValues(
+                                              alpha: 0.7,
+                                            ),
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
                               ],
                             ),
                           ),

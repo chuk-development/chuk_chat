@@ -2096,14 +2096,16 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     );
   }
 
+  late final Listenable _continueDockListenable = Listenable.merge(<Listenable>[
+    composerController,
+    _followUps.queue,
+  ]);
+
   /// The composer's Continue row (turn_continuation.dart). It follows the
   /// draft and the queue, so typing hides it at once.
   Widget _buildContinueDock({double trailingInset = 0}) {
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[
-        composerController,
-        _followUps.queue,
-      ]),
+      listenable: _continueDockListenable,
       builder: (BuildContext context, _) => ContinueDock(
         trailingInset: trailingInset,
         visible: TurnContinuation.eligible(
@@ -2595,26 +2597,36 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
       // rebuild every bubble on it ([TranscriptRowMemo]). A plain rebuild
       // of the screen with a long chat open cost 30 to 60 ms in debug.
       final Map<String, String> raw = _messages[i];
+      final bool isLast = i == _messages.length - 1;
+      final bool isFlyInRow =
+          _flyInKey != null &&
+          raw['sender'] == 'user' &&
+          ChatUiHelpers.stableUiKey(raw, _uuid) == _flyInKey;
+      final String? activeTtsText = TtsAudioService.activeText.value;
+      final Object? rowTtsPhase =
+          activeTtsText != null &&
+              (raw['text'] ?? '').trimRight() == activeTtsText
+          ? TtsAudioService.phase.value
+          : null;
       final List<Object?> rowInputs = <Object?>[
         _activeChatId,
-        _messages.length,
+        isLast,
         i == 0 ? null : _messages[i - 1]['sender'],
         i + 1 < _messages.length ? _messages[i + 1]['sender'] : null,
-        _isStreaming,
-        _isSending,
+        isLast ? _isStreaming : false,
+        isLast ? _isSending : false,
         expandedInputWidth,
-        _flyInKey,
+        isFlyInRow,
         widget.showToolCalls,
         widget.showReasoningTokens,
         widget.showModelInfo,
         widget.showTps,
         messageActionsHandler.editingMessageIndex == i,
-        TtsAudioService.activeText.value,
-        TtsAudioService.phase.value,
+        rowTtsPhase,
         i == firstUnreadIndex,
         // The ask_user chips of the last answer hide while a question holds
         // the composer's seat.
-        i == _messages.length - 1 ? _openChatQuestion() != null : null,
+        isLast ? _openChatQuestion() != null : null,
       ];
       final Widget? kept = _rowMemo.lookup(i, raw, rowInputs);
       if (kept != null) return kept;
@@ -2691,7 +2703,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     // DESIGN.md §14.1), so it measures the pane, not the window. Upstream's
     // chat keeps measuring the window exactly as before.
     if (!widget.agentsThread) {
-      final Size window = MediaQuery.of(context).size;
+      final Size window = MediaQuery.sizeOf(context);
       return _buildScreen(context, window.width, window.height);
     }
     return LayoutBuilder(
@@ -2922,12 +2934,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                                             ScrollMetricsNotification
                                           >(
                                             onNotification: (_) {
-                                              WidgetsBinding.instance
-                                                  .addPostFrameCallback((_) {
-                                                    if (mounted) {
-                                                      onScrollMetricsChanged();
-                                                    }
-                                                  });
+                                              scheduleScrollMetricsChanged();
                                               return false;
                                             },
                                             child: _buildMessageList(

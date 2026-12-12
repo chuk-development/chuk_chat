@@ -206,12 +206,20 @@ class OfflineRetryManager with WidgetsBindingObserver {
   String? _sessionKey;
   bool _busy = false;
 
+  Map<String, QueuedMessage>? _cachedCountsSource;
+  Map<String, int> _cachedCountsByChat = const <String, int>{};
+
   /// Waiting rows per chat (all states), for the chat list badge.
+  /// Cached per [rows] snapshot so every visible sidebar row reads in O(1).
   Map<String, int> get pendingCountByChat {
+    final current = rows.value;
+    if (identical(current, _cachedCountsSource)) return _cachedCountsByChat;
     final out = <String, int>{};
-    for (final r in rows.value.values) {
+    for (final r in current.values) {
       out[r.chatId] = (out[r.chatId] ?? 0) + 1;
     }
+    _cachedCountsSource = current;
+    _cachedCountsByChat = out;
     return out;
   }
 

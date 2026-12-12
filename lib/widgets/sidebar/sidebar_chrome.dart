@@ -1294,11 +1294,9 @@ class SbOutboxBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<Map<String, QueuedMessage>>(
       valueListenable: OfflineRetryManager.instance.rows,
-      builder: (context, rows, _) {
-        int count = 0;
-        for (final QueuedMessage row in rows.values) {
-          if (row.chatId == chatId) count++;
-        }
+      builder: (context, _, _) {
+        final int count =
+            OfflineRetryManager.instance.pendingCountByChat[chatId] ?? 0;
         if (count == 0) return const SizedBox.shrink();
         final theme = Theme.of(context);
         final Color color = theme.m3.onSurfaceVariant;

@@ -161,13 +161,24 @@ final RegExp _wholeCellLink = RegExp(r'^\[([^\]]+)\]\(([^)\s]+)\)$');
 /// column off the right edge of a phone.
 int chukVisibleLength(String raw) => chukVisibleText(raw).length;
 
+final RegExp _kMarkdownLinkRe = RegExp(r'\[([^\]]+)\]\(([^)\s]+)\)');
+final RegExp _kMarkdownMarkerRe = RegExp(r'[*_`]');
+
+/// Compiled once and shared by [ChukTable] and [ChukTableClassic] for inline
+/// cell markdown (**bold**, *italic*, `code`, [label](url)).
+final RegExp kChukTableInlinePattern = RegExp(
+  r'(\*\*(?<b>[^*]+)\*\*)'
+  r'|(__(?<b2>[^_]+)__)'
+  r'|(`(?<c>[^`]+)`)'
+  r'|(\[(?<lt>[^\]]+)\]\((?<lu>[^)]+)\))'
+  r'|(\*(?<i>[^*]+)\*)'
+  r'|(_(?<i2>[^_]+)_)',
+);
+
 /// The same thing as a string: markers dropped, a link reduced to its label.
 String chukVisibleText(String raw) => raw
-    .replaceAllMapped(
-      RegExp(r'\[([^\]]+)\]\(([^)\s]+)\)'),
-      (Match m) => m.group(1) ?? '',
-    )
-    .replaceAll(RegExp(r'[*_`]'), '')
+    .replaceAllMapped(_kMarkdownLinkRe, (Match m) => m.group(1) ?? '')
+    .replaceAll(_kMarkdownMarkerRe, '')
     .trim();
 
 /// A rounded, dense, copyable rendering of a markdown table.
@@ -1019,16 +1030,8 @@ class _ChukTableState extends State<ChukTable> {
   /// text instead: a dead underlined link is a promise the table cannot keep.
   TextSpan _inlineSpans(String text, TextStyle base) {
     final List<InlineSpan> spans = <InlineSpan>[];
-    final RegExp pattern = RegExp(
-      r'(\*\*(?<b>[^*]+)\*\*)'
-      r'|(__(?<b2>[^_]+)__)'
-      r'|(`(?<c>[^`]+)`)'
-      r'|(\[(?<lt>[^\]]+)\]\((?<lu>[^)]+)\))'
-      r'|(\*(?<i>[^*]+)\*)'
-      r'|(_(?<i2>[^_]+)_)',
-    );
     int last = 0;
-    for (final RegExpMatch mtch in pattern.allMatches(text)) {
+    for (final RegExpMatch mtch in kChukTableInlinePattern.allMatches(text)) {
       if (mtch.start > last) {
         spans.add(
           TextSpan(text: text.substring(last, mtch.start), style: base),

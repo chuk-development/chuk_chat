@@ -967,6 +967,8 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
     'sms',
   };
 
+  static final RegExp _kNonDigitsRe = RegExp(r'[^0-9]');
+
   Future<void> _onTapLink(String href) async {
     final Uri? parsed = Uri.tryParse(href);
     final String scheme = parsed?.scheme.toLowerCase() ?? '';
@@ -977,7 +979,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
     // it must be a plain number, never a USSD/MMI string like `*#06#`.
     if (parsed != null && (scheme == 'tel' || scheme == 'sms')) {
       final String raw = Uri.decodeComponent(parsed.path);
-      final String digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+      final String digits = raw.replaceAll(_kNonDigitsRe, '');
       if (InputValidator.safeTelUri(raw) != null &&
           digits.length >= 3 &&
           digits.length <= 15) {
@@ -1101,7 +1103,9 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
   _MdEnv _makeEnv() {
     final ThemeData theme = Theme.of(context);
     final Color codeBackground = _codeBackground();
-    final Map<String, TextStyle> syntaxTheme = _getSyntaxTheme(context);
+    final Map<String, TextStyle> syntaxTheme = _getSyntaxTheme(
+      theme.brightness,
+    );
     // Use light blue as default for unrecognized tokens (like VS Code)
     // This ensures ALL code elements have some color
     final Color defaultCodeColor = theme.brightness == Brightness.dark
@@ -1527,283 +1531,251 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
         .withValues(alpha: 0.6);
   }
 
-  Map<String, TextStyle> _getSyntaxTheme(BuildContext context) {
-    final Brightness brightness = Theme.of(context).brightness;
-    if (brightness == Brightness.dark) {
-      // VS Code Dark+ Theme - EXACT COLORS from your screenshot
-      return <String, TextStyle>{
-        // Keywords: if, for, return, while, let, const, var, etc. - PURPLE/MAGENTA
-        'keyword': const TextStyle(color: Color(0xFFC586C0)),
-        'control': const TextStyle(color: Color(0xFFC586C0)),
-        'repeat': const TextStyle(color: Color(0xFFC586C0)),
-        'conditional': const TextStyle(color: Color(0xFFC586C0)),
-        'exception': const TextStyle(color: Color(0xFFC586C0)),
+  Map<String, TextStyle> _getSyntaxTheme(Brightness brightness) =>
+      brightness == Brightness.dark ? _darkSyntaxTheme : _lightSyntaxTheme;
 
-        // Function keyword: function, def - BLUE
-        'keyword.function': const TextStyle(color: Color(0xFF569CD6)),
-        'keyword.return': const TextStyle(color: Color(0xFFC586C0)),
+  // VS Code Dark+ Theme
+  static const Map<String, TextStyle> _darkSyntaxTheme = <String, TextStyle>{
+    // Keywords: if, for, return, while, let, const, var, etc. - PURPLE/MAGENTA
+    'keyword': TextStyle(color: Color(0xFFC586C0)),
+    'control': TextStyle(color: Color(0xFFC586C0)),
+    'repeat': TextStyle(color: Color(0xFFC586C0)),
+    'conditional': TextStyle(color: Color(0xFFC586C0)),
+    'exception': TextStyle(color: Color(0xFFC586C0)),
 
-        // Built-in types: String, Number, Boolean, etc. - YELLOW
-        'built_in': const TextStyle(color: Color(0xFFDCDCAA)),
-        'type.builtin': const TextStyle(color: Color(0xFFDCDCAA)),
+    // Function keyword: function, def - BLUE
+    'keyword.function': TextStyle(color: Color(0xFF569CD6)),
+    'keyword.return': TextStyle(color: Color(0xFFC586C0)),
 
-        // Function names - YELLOW
-        'function': const TextStyle(color: Color(0xFFDCDCAA)),
-        'title': const TextStyle(color: Color(0xFFDCDCAA)),
-        'title.function': const TextStyle(color: Color(0xFFDCDCAA)),
-        'def': const TextStyle(color: Color(0xFFDCDCAA)),
+    // Built-in types: String, Number, Boolean, etc. - YELLOW
+    'built_in': TextStyle(color: Color(0xFFDCDCAA)),
+    'type.builtin': TextStyle(color: Color(0xFFDCDCAA)),
 
-        // Class names - TEAL/CYAN
-        'type': const TextStyle(color: Color(0xFF4EC9B0)),
-        'class': const TextStyle(color: Color(0xFF4EC9B0)),
-        'title.class': const TextStyle(color: Color(0xFF4EC9B0)),
-        'constructor': const TextStyle(color: Color(0xFF4EC9B0)),
+    // Function names - YELLOW
+    'function': TextStyle(color: Color(0xFFDCDCAA)),
+    'title': TextStyle(color: Color(0xFFDCDCAA)),
+    'title.function': TextStyle(color: Color(0xFFDCDCAA)),
+    'def': TextStyle(color: Color(0xFFDCDCAA)),
 
-        // Strings - ORANGE/CORAL
-        'string': const TextStyle(color: Color(0xFFCE9178)),
-        'char': const TextStyle(color: Color(0xFFCE9178)),
-        'quote': const TextStyle(color: Color(0xFFCE9178)),
+    // Class names - TEAL/CYAN
+    'type': TextStyle(color: Color(0xFF4EC9B0)),
+    'class': TextStyle(color: Color(0xFF4EC9B0)),
+    'title.class': TextStyle(color: Color(0xFF4EC9B0)),
+    'constructor': TextStyle(color: Color(0xFF4EC9B0)),
 
-        // Numbers - LIGHT GREEN
-        'number': const TextStyle(color: Color(0xFFB5CEA8)),
-        'literal': const TextStyle(color: Color(0xFFB5CEA8)),
+    // Strings - ORANGE/CORAL
+    'string': TextStyle(color: Color(0xFFCE9178)),
+    'char': TextStyle(color: Color(0xFFCE9178)),
+    'quote': TextStyle(color: Color(0xFFCE9178)),
 
-        // Booleans and constants: true, false, null, None, NaN - BLUE
-        'boolean': const TextStyle(color: Color(0xFF569CD6)),
-        'constant': const TextStyle(color: Color(0xFF569CD6)),
-        'literal.boolean': const TextStyle(color: Color(0xFF569CD6)),
+    // Numbers - LIGHT GREEN
+    'number': TextStyle(color: Color(0xFFB5CEA8)),
+    'literal': TextStyle(color: Color(0xFFB5CEA8)),
 
-        // Variables and identifiers - LIGHT BLUE
-        'variable': const TextStyle(color: Color(0xFF9CDCFE)),
-        'identifier': const TextStyle(color: Color(0xFF9CDCFE)),
-        'variable.language': const TextStyle(color: Color(0xFF9CDCFE)),
+    // Booleans and constants: true, false, null, None, NaN - BLUE
+    'boolean': TextStyle(color: Color(0xFF569CD6)),
+    'constant': TextStyle(color: Color(0xFF569CD6)),
+    'literal.boolean': TextStyle(color: Color(0xFF569CD6)),
 
-        // Parameters - LIGHT BLUE
-        'params': const TextStyle(color: Color(0xFF9CDCFE)),
-        'param': const TextStyle(color: Color(0xFF9CDCFE)),
-        'argument': const TextStyle(color: Color(0xFF9CDCFE)),
-        'variable.parameter': const TextStyle(color: Color(0xFF9CDCFE)),
+    // Variables and identifiers - LIGHT BLUE
+    'variable': TextStyle(color: Color(0xFF9CDCFE)),
+    'identifier': TextStyle(color: Color(0xFF9CDCFE)),
+    'variable.language': TextStyle(color: Color(0xFF9CDCFE)),
 
-        // Properties and attributes - LIGHT BLUE
-        'property': const TextStyle(color: Color(0xFF9CDCFE)),
-        'attr': const TextStyle(color: Color(0xFF9CDCFE)),
-        'attribute': const TextStyle(color: Color(0xFF9CDCFE)),
-        'field': const TextStyle(color: Color(0xFF9CDCFE)),
+    // Parameters - LIGHT BLUE
+    'params': TextStyle(color: Color(0xFF9CDCFE)),
+    'param': TextStyle(color: Color(0xFF9CDCFE)),
+    'argument': TextStyle(color: Color(0xFF9CDCFE)),
+    'variable.parameter': TextStyle(color: Color(0xFF9CDCFE)),
 
-        // Operators: =, +, -, *, ==, etc. - WHITE
-        'operator': const TextStyle(color: Color(0xFFD4D4D4)),
-        'assignment': const TextStyle(color: Color(0xFFD4D4D4)),
-        'keyword.operator': const TextStyle(color: Color(0xFFD4D4D4)),
+    // Properties and attributes - LIGHT BLUE
+    'property': TextStyle(color: Color(0xFF9CDCFE)),
+    'attr': TextStyle(color: Color(0xFF9CDCFE)),
+    'attribute': TextStyle(color: Color(0xFF9CDCFE)),
+    'field': TextStyle(color: Color(0xFF9CDCFE)),
 
-        // Punctuation: (), {}, [], :, ,, ; - WHITE
-        'punctuation': const TextStyle(color: Color(0xFFD4D4D4)),
-        'bracket': const TextStyle(color: Color(0xFFD4D4D4)),
-        'delimiter': const TextStyle(color: Color(0xFFD4D4D4)),
+    // Operators: =, +, -, *, ==, etc. - WHITE
+    'operator': TextStyle(color: Color(0xFFD4D4D4)),
+    'assignment': TextStyle(color: Color(0xFFD4D4D4)),
+    'keyword.operator': TextStyle(color: Color(0xFFD4D4D4)),
 
-        // Symbols - WHITE
-        'symbol': const TextStyle(color: Color(0xFFD4D4D4)),
+    // Punctuation: (), {}, [], :, ,, ; - WHITE
+    'punctuation': TextStyle(color: Color(0xFFD4D4D4)),
+    'bracket': TextStyle(color: Color(0xFFD4D4D4)),
+    'delimiter': TextStyle(color: Color(0xFFD4D4D4)),
 
-        // Function/method calls - YELLOW
-        'call': const TextStyle(color: Color(0xFFDCDCAA)),
-        'title.function.call': const TextStyle(color: Color(0xFFDCDCAA)),
-        'builtin.function': const TextStyle(color: Color(0xFFDCDCAA)),
-        'function.builtin': const TextStyle(color: Color(0xFFDCDCAA)),
+    // Symbols - WHITE
+    'symbol': TextStyle(color: Color(0xFFD4D4D4)),
 
-        // Special values - LIGHT BLUE
-        'subst': const TextStyle(color: Color(0xFF9CDCFE)),
-        'name': const TextStyle(color: Color(0xFF9CDCFE)),
+    // Function/method calls - YELLOW
+    'call': TextStyle(color: Color(0xFFDCDCAA)),
+    'title.function.call': TextStyle(color: Color(0xFFDCDCAA)),
+    'builtin.function': TextStyle(color: Color(0xFFDCDCAA)),
+    'function.builtin': TextStyle(color: Color(0xFFDCDCAA)),
 
-        // Comments - GREEN
-        'comment': const TextStyle(
-          color: Color(0xFF6A9955),
-          fontStyle: FontStyle.italic,
-        ),
-        'doctag': const TextStyle(
-          color: Color(0xFF6A9955),
-          fontStyle: FontStyle.italic,
-        ),
-        'doc': const TextStyle(
-          color: Color(0xFF6A9955),
-          fontStyle: FontStyle.italic,
-        ),
+    // Special values - LIGHT BLUE
+    'subst': TextStyle(color: Color(0xFF9CDCFE)),
+    'name': TextStyle(color: Color(0xFF9CDCFE)),
 
-        // Meta and preprocessing - PURPLE
-        'meta': const TextStyle(color: Color(0xFFC586C0)),
-        'meta-keyword': const TextStyle(color: Color(0xFFC586C0)),
-        'meta-string': const TextStyle(color: Color(0xFFCE9178)),
+    // Comments - GREEN
+    'comment': TextStyle(color: Color(0xFF6A9955), fontStyle: FontStyle.italic),
+    'doctag': TextStyle(color: Color(0xFF6A9955), fontStyle: FontStyle.italic),
+    'doc': TextStyle(color: Color(0xFF6A9955), fontStyle: FontStyle.italic),
 
-        // Decorators and annotations - YELLOW
-        'decorator': const TextStyle(color: Color(0xFFDCDCAA)),
-        'annotation': const TextStyle(color: Color(0xFFDCDCAA)),
+    // Meta and preprocessing - PURPLE
+    'meta': TextStyle(color: Color(0xFFC586C0)),
+    'meta-keyword': TextStyle(color: Color(0xFFC586C0)),
+    'meta-string': TextStyle(color: Color(0xFFCE9178)),
 
-        // HTML/XML Tags - TEAL
-        'tag': const TextStyle(color: Color(0xFF4EC9B0)),
-        'tag-name': const TextStyle(color: Color(0xFF4EC9B0)),
+    // Decorators and annotations - YELLOW
+    'decorator': TextStyle(color: Color(0xFFDCDCAA)),
+    'annotation': TextStyle(color: Color(0xFFDCDCAA)),
 
-        // Regex - ORANGE
-        'regexp': const TextStyle(color: Color(0xFFCE9178)),
-        'escape': const TextStyle(color: Color(0xFFD7BA7D)),
+    // HTML/XML Tags - TEAL
+    'tag': TextStyle(color: Color(0xFF4EC9B0)),
+    'tag-name': TextStyle(color: Color(0xFF4EC9B0)),
 
-        // CSS Selectors
-        'selector-tag': const TextStyle(color: Color(0xFF4EC9B0)),
-        'selector-id': const TextStyle(color: Color(0xFFDCDCAA)),
-        'selector-class': const TextStyle(color: Color(0xFFD7BA7D)),
-        'selector-attr': const TextStyle(color: Color(0xFF9CDCFE)),
-        'selector-pseudo': const TextStyle(color: Color(0xFF4EC9B0)),
+    // Regex - ORANGE
+    'regexp': TextStyle(color: Color(0xFFCE9178)),
+    'escape': TextStyle(color: Color(0xFFD7BA7D)),
 
-        // Additional
-        'template-tag': const TextStyle(color: Color(0xFFC586C0)),
-        'template-variable': const TextStyle(color: Color(0xFF9CDCFE)),
-        'addition': const TextStyle(color: Color(0xFF6A9955)),
-        'deletion': const TextStyle(color: Color(0xFFF48771)),
-        'link': const TextStyle(color: Color(0xFF569CD6)),
-        'section': const TextStyle(color: Color(0xFFDCDCAA)),
-        'emphasis': const TextStyle(fontStyle: FontStyle.italic),
-        'strong': const TextStyle(fontWeight: FontWeight.bold),
+    // CSS Selectors
+    'selector-tag': TextStyle(color: Color(0xFF4EC9B0)),
+    'selector-id': TextStyle(color: Color(0xFFDCDCAA)),
+    'selector-class': TextStyle(color: Color(0xFFD7BA7D)),
+    'selector-attr': TextStyle(color: Color(0xFF9CDCFE)),
+    'selector-pseudo': TextStyle(color: Color(0xFF4EC9B0)),
 
-        // Module and namespace
-        'module': const TextStyle(color: Color(0xFF4EC9B0)),
-        'namespace': const TextStyle(color: Color(0xFF4EC9B0)),
+    // Additional
+    'template-tag': TextStyle(color: Color(0xFFC586C0)),
+    'template-variable': TextStyle(color: Color(0xFF9CDCFE)),
+    'addition': TextStyle(color: Color(0xFF6A9955)),
+    'deletion': TextStyle(color: Color(0xFFF48771)),
+    'link': TextStyle(color: Color(0xFF569CD6)),
+    'section': TextStyle(color: Color(0xFFDCDCAA)),
+    'emphasis': TextStyle(fontStyle: FontStyle.italic),
+    'strong': TextStyle(fontWeight: FontWeight.bold),
 
-        // Keys - LIGHT BLUE
-        'key': const TextStyle(color: Color(0xFF9CDCFE)),
-        'literal.string.key': const TextStyle(color: Color(0xFF9CDCFE)),
+    // Module and namespace
+    'module': TextStyle(color: Color(0xFF4EC9B0)),
+    'namespace': TextStyle(color: Color(0xFF4EC9B0)),
 
-        // Labels - LIGHT BLUE
-        'label': const TextStyle(color: Color(0xFF9CDCFE)),
-      };
-    }
+    // Keys - LIGHT BLUE
+    'key': TextStyle(color: Color(0xFF9CDCFE)),
+    'literal.string.key': TextStyle(color: Color(0xFF9CDCFE)),
 
-    // Solarized Light inspired - RICH colors with STRONG contrast
-    return <String, TextStyle>{
-      // Keywords: if, for, return, class, def, while, import, from, etc.
-      'keyword': const TextStyle(
-        color: Color(0xFF859900),
-        fontWeight: FontWeight.w600,
-      ),
-      'control': const TextStyle(
-        color: Color(0xFF859900),
-        fontWeight: FontWeight.w600,
-      ),
-      'repeat': const TextStyle(
-        color: Color(0xFF859900),
-        fontWeight: FontWeight.w600,
-      ),
-      'conditional': const TextStyle(
-        color: Color(0xFF859900),
-        fontWeight: FontWeight.w600,
-      ),
+    // Labels - LIGHT BLUE
+    'label': TextStyle(color: Color(0xFF9CDCFE)),
+  };
 
-      // Built-in functions: print, len, range, input, etc.
-      'built_in': const TextStyle(
-        color: Color(0xFFCB4B16),
-        fontWeight: FontWeight.w500,
-      ),
+  // Solarized Light inspired - RICH colors with STRONG contrast
+  static const Map<String, TextStyle> _lightSyntaxTheme = <String, TextStyle>{
+    // Keywords: if, for, return, class, def, while, import, from, etc.
+    'keyword': TextStyle(color: Color(0xFF859900), fontWeight: FontWeight.w600),
+    'control': TextStyle(color: Color(0xFF859900), fontWeight: FontWeight.w600),
+    'repeat': TextStyle(color: Color(0xFF859900), fontWeight: FontWeight.w600),
+    'conditional': TextStyle(
+      color: Color(0xFF859900),
+      fontWeight: FontWeight.w600,
+    ),
 
-      // Function definitions and calls - BLUE
-      'function': const TextStyle(color: Color(0xFF268BD2)),
-      'title': const TextStyle(color: Color(0xFF268BD2)),
-      'def': const TextStyle(color: Color(0xFF268BD2)),
+    // Built-in functions: print, len, range, input, etc.
+    'built_in': TextStyle(
+      color: Color(0xFFCB4B16),
+      fontWeight: FontWeight.w500,
+    ),
 
-      // Types, classes, and constructors - YELLOW
-      'type': const TextStyle(color: Color(0xFFB58900)),
-      'class': const TextStyle(
-        color: Color(0xFFB58900),
-        fontWeight: FontWeight.w600,
-      ),
-      'constructor': const TextStyle(color: Color(0xFFB58900)),
+    // Function definitions and calls - BLUE
+    'function': TextStyle(color: Color(0xFF268BD2)),
+    'title': TextStyle(color: Color(0xFF268BD2)),
+    'def': TextStyle(color: Color(0xFF268BD2)),
 
-      // Strings - CYAN/TEAL
-      'string': const TextStyle(color: Color(0xFF2AA198)),
-      'char': const TextStyle(color: Color(0xFF2AA198)),
-      'quote': const TextStyle(color: Color(0xFF2AA198)),
+    // Types, classes, and constructors - YELLOW
+    'type': TextStyle(color: Color(0xFFB58900)),
+    'class': TextStyle(color: Color(0xFFB58900), fontWeight: FontWeight.w600),
+    'constructor': TextStyle(color: Color(0xFFB58900)),
 
-      // Numbers - MAGENTA
-      'number': const TextStyle(color: Color(0xFFD33682)),
-      'literal': const TextStyle(color: Color(0xFFD33682)),
-      'boolean': const TextStyle(color: Color(0xFFD33682)),
+    // Strings - CYAN/TEAL
+    'string': TextStyle(color: Color(0xFF2AA198)),
+    'char': TextStyle(color: Color(0xFF2AA198)),
+    'quote': TextStyle(color: Color(0xFF2AA198)),
 
-      // Parameters and function arguments - GRAY
-      'params': const TextStyle(color: Color(0xFF657B83)),
-      'param': const TextStyle(color: Color(0xFF657B83)),
-      'argument': const TextStyle(color: Color(0xFF657B83)),
+    // Numbers - MAGENTA
+    'number': TextStyle(color: Color(0xFFD33682)),
+    'literal': TextStyle(color: Color(0xFFD33682)),
+    'boolean': TextStyle(color: Color(0xFFD33682)),
 
-      // Variables and identifiers - BLUE
-      'variable': const TextStyle(color: Color(0xFF268BD2)),
-      'identifier': const TextStyle(color: Color(0xFF268BD2)),
+    // Parameters and function arguments - GRAY
+    'params': TextStyle(color: Color(0xFF657B83)),
+    'param': TextStyle(color: Color(0xFF657B83)),
+    'argument': TextStyle(color: Color(0xFF657B83)),
 
-      // Properties and attributes - BLUE
-      'property': const TextStyle(color: Color(0xFF268BD2)),
-      'attr': const TextStyle(color: Color(0xFF268BD2)),
-      'attribute': const TextStyle(color: Color(0xFF268BD2)),
-      'field': const TextStyle(color: Color(0xFF268BD2)),
+    // Variables and identifiers - BLUE
+    'variable': TextStyle(color: Color(0xFF268BD2)),
+    'identifier': TextStyle(color: Color(0xFF268BD2)),
 
-      // Operators: =, +, -, *, /, ==, !=, etc. - GREEN
-      'operator': const TextStyle(color: Color(0xFF859900)),
-      'assignment': const TextStyle(color: Color(0xFF859900)),
+    // Properties and attributes - BLUE
+    'property': TextStyle(color: Color(0xFF268BD2)),
+    'attr': TextStyle(color: Color(0xFF268BD2)),
+    'attribute': TextStyle(color: Color(0xFF268BD2)),
+    'field': TextStyle(color: Color(0xFF268BD2)),
 
-      // Punctuation: (), {}, [], :, ,, . - DARK GRAY
-      'punctuation': const TextStyle(color: Color(0xFF586E75)),
-      'bracket': const TextStyle(color: Color(0xFF586E75)),
-      'delimiter': const TextStyle(color: Color(0xFF586E75)),
+    // Operators: =, +, -, *, /, ==, !=, etc. - GREEN
+    'operator': TextStyle(color: Color(0xFF859900)),
+    'assignment': TextStyle(color: Color(0xFF859900)),
 
-      // Symbols - GREEN
-      'symbol': const TextStyle(color: Color(0xFF859900)),
+    // Punctuation: (), {}, [], :, ,, . - DARK GRAY
+    'punctuation': TextStyle(color: Color(0xFF586E75)),
+    'bracket': TextStyle(color: Color(0xFF586E75)),
+    'delimiter': TextStyle(color: Color(0xFF586E75)),
 
-      // Special values and constants - MAGENTA
-      'subst': const TextStyle(color: Color(0xFF586E75)),
-      'constant': const TextStyle(color: Color(0xFFD33682)),
-      'name': const TextStyle(color: Color(0xFF268BD2)),
+    // Symbols - GREEN
+    'symbol': TextStyle(color: Color(0xFF859900)),
 
-      // Meta and preprocessing - ORANGE
-      'meta': const TextStyle(color: Color(0xFFCB4B16)),
-      'meta-keyword': const TextStyle(color: Color(0xFF859900)),
-      'meta-string': const TextStyle(color: Color(0xFF2AA198)),
+    // Special values and constants - MAGENTA
+    'subst': TextStyle(color: Color(0xFF586E75)),
+    'constant': TextStyle(color: Color(0xFFD33682)),
+    'name': TextStyle(color: Color(0xFF268BD2)),
 
-      // Tags (HTML, XML) - GREEN
-      'tag': const TextStyle(color: Color(0xFF859900)),
-      'tag-name': const TextStyle(color: Color(0xFF859900)),
+    // Meta and preprocessing - ORANGE
+    'meta': TextStyle(color: Color(0xFFCB4B16)),
+    'meta-keyword': TextStyle(color: Color(0xFF859900)),
+    'meta-string': TextStyle(color: Color(0xFF2AA198)),
 
-      // Decorators and annotations - BLUE
-      'decorator': const TextStyle(color: Color(0xFF268BD2)),
-      'annotation': const TextStyle(color: Color(0xFF268BD2)),
+    // Tags (HTML, XML) - GREEN
+    'tag': TextStyle(color: Color(0xFF859900)),
+    'tag-name': TextStyle(color: Color(0xFF859900)),
 
-      // Comments - LIGHT GRAY
-      'comment': const TextStyle(
-        color: Color(0xFF93A1A1),
-        fontStyle: FontStyle.italic,
-      ),
-      'doctag': const TextStyle(
-        color: Color(0xFF93A1A1),
-        fontStyle: FontStyle.italic,
-      ),
-      'doc': const TextStyle(
-        color: Color(0xFF93A1A1),
-        fontStyle: FontStyle.italic,
-      ),
+    // Decorators and annotations - BLUE
+    'decorator': TextStyle(color: Color(0xFF268BD2)),
+    'annotation': TextStyle(color: Color(0xFF268BD2)),
 
-      // Regex and special strings - CYAN
-      'regexp': const TextStyle(color: Color(0xFF2AA198)),
-      'escape': const TextStyle(color: Color(0xFFD33682)),
+    // Comments - LIGHT GRAY
+    'comment': TextStyle(color: Color(0xFF93A1A1), fontStyle: FontStyle.italic),
+    'doctag': TextStyle(color: Color(0xFF93A1A1), fontStyle: FontStyle.italic),
+    'doc': TextStyle(color: Color(0xFF93A1A1), fontStyle: FontStyle.italic),
 
-      // CSS/HTML Selectors
-      'selector-tag': const TextStyle(color: Color(0xFF859900)),
-      'selector-id': const TextStyle(color: Color(0xFF268BD2)),
-      'selector-class': const TextStyle(color: Color(0xFF268BD2)),
-      'selector-attr': const TextStyle(color: Color(0xFF268BD2)),
-      'selector-pseudo': const TextStyle(color: Color(0xFFCB4B16)),
+    // Regex and special strings - CYAN
+    'regexp': TextStyle(color: Color(0xFF2AA198)),
+    'escape': TextStyle(color: Color(0xFFD33682)),
 
-      // Additional language-specific
-      'template-tag': const TextStyle(color: Color(0xFF859900)),
-      'template-variable': const TextStyle(color: Color(0xFF268BD2)),
-      'addition': const TextStyle(color: Color(0xFF859900)),
-      'deletion': const TextStyle(color: Color(0xFFDC322F)),
-      'link': const TextStyle(color: Color(0xFF268BD2)),
-      'section': const TextStyle(color: Color(0xFFB58900)),
-      'emphasis': const TextStyle(fontStyle: FontStyle.italic),
-      'strong': const TextStyle(fontWeight: FontWeight.bold),
-    };
-  }
+    // CSS/HTML Selectors
+    'selector-tag': TextStyle(color: Color(0xFF859900)),
+    'selector-id': TextStyle(color: Color(0xFF268BD2)),
+    'selector-class': TextStyle(color: Color(0xFF268BD2)),
+    'selector-attr': TextStyle(color: Color(0xFF268BD2)),
+    'selector-pseudo': TextStyle(color: Color(0xFFCB4B16)),
+
+    // Additional language-specific
+    'template-tag': TextStyle(color: Color(0xFF859900)),
+    'template-variable': TextStyle(color: Color(0xFF268BD2)),
+    'addition': TextStyle(color: Color(0xFF859900)),
+    'deletion': TextStyle(color: Color(0xFFDC322F)),
+    'link': TextStyle(color: Color(0xFF268BD2)),
+    'section': TextStyle(color: Color(0xFFB58900)),
+    'emphasis': TextStyle(fontStyle: FontStyle.italic),
+    'strong': TextStyle(fontWeight: FontWeight.bold),
+  };
 }
 
 /// Widget that handles async code highlighting to prevent UI jank

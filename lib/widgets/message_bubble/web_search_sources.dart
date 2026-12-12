@@ -30,22 +30,30 @@ class WebSearchSource {
   final String? age;
 }
 
+final RegExp _kHtmlTagRe = RegExp(r'<[^>]+>');
+final RegExp _kWhitespaceRe = RegExp(r'\s+');
+final RegExp _kWwwPrefixRe = RegExp(r'^www\.');
+final RegExp _kNumberedRe = RegExp(r'^\s*\d+\.\s+(.+)$');
+final RegExp _kUrlRe = RegExp(r'^\s*(https?://\S+)');
+final RegExp _kAgeRe = RegExp(r'^\s*age:\s*(.+)$', caseSensitive: false);
+final RegExp _kBulletLeadRe = RegExp(r'^[•\-*]\s*');
+
 /// Strip HTML tags + the handful of entities the search backend emits, and
 /// collapse whitespace. The model marks a match with `<strong>…</strong>`;
 /// those tags are noise in a rendered card.
 String _clean(String s) => s
-    .replaceAll(RegExp(r'<[^>]+>'), '')
+    .replaceAll(_kHtmlTagRe, '')
     .replaceAll('&amp;', '&')
     .replaceAll('&lt;', '<')
     .replaceAll('&gt;', '>')
     .replaceAll('&quot;', '"')
     .replaceAll('&#39;', "'")
-    .replaceAll(RegExp(r'\s+'), ' ')
+    .replaceAll(_kWhitespaceRe, ' ')
     .trim();
 
 String _hostOf(String url) {
   final host = Uri.tryParse(url)?.host ?? '';
-  return host.replaceFirst(RegExp(r'^www\.'), '');
+  return host.replaceFirst(_kWwwPrefixRe, '');
 }
 
 /// Parse a `web_search` result into ordered source hits. Returns an empty
@@ -55,10 +63,10 @@ List<WebSearchSource> parseWebSearchSources(String result) {
   final List<String> lines = result.split('\n');
   final List<WebSearchSource> items = <WebSearchSource>[];
 
-  final RegExp numbered = RegExp(r'^\s*\d+\.\s+(.+)$');
-  final RegExp urlRe = RegExp(r'^\s*(https?://\S+)');
-  final RegExp ageRe = RegExp(r'^\s*age:\s*(.+)$', caseSensitive: false);
-  final RegExp bulletLead = RegExp(r'^[•\-*]\s*');
+  final RegExp numbered = _kNumberedRe;
+  final RegExp urlRe = _kUrlRe;
+  final RegExp ageRe = _kAgeRe;
+  final RegExp bulletLead = _kBulletLeadRe;
 
   String? title;
   String? url;

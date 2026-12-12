@@ -597,6 +597,21 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
     });
   }
 
+  bool _pinPostFrameScheduled = false;
+  bool _metricsPostFrameScheduled = false;
+
+  /// Coalesced post-frame wrapper around [onScrollMetricsChanged] for
+  /// `NotificationListener<ScrollMetricsNotification>` so multiple layout
+  /// notifications in one frame only run a single callback.
+  void scheduleScrollMetricsChanged() {
+    if (_metricsPostFrameScheduled) return;
+    _metricsPostFrameScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _metricsPostFrameScheduled = false;
+      if (mounted) onScrollMetricsChanged();
+    });
+  }
+
   /// Lightweight per-token pin used during streaming. Unlike
   /// [scrollChatToBottom] (which animates and would stack/jank when fired on
   /// every token) this does a single coalesced post-frame jump to the
@@ -608,7 +623,10 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
     // along behind the last token.
     if (hasTopPin) return;
     if (!isStickyBottom) return;
+    if (_pinPostFrameScheduled) return;
+    _pinPostFrameScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pinPostFrameScheduled = false;
       if (!mounted || !scrollController.hasClients) return;
       if (!isStickyBottom) return;
       final position = scrollController.position;

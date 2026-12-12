@@ -20,7 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:chuk_chat/constants.dart';
 import 'package:chuk_chat/widgets/chuk_table.dart'
-    show ParsedTable, chukVisibleText;
+    show ParsedTable, chukVisibleText, kChukTableInlinePattern;
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 
 /// Upstream's rounded-card table: a shaded, bold header row, thin row
@@ -168,14 +168,17 @@ class _Facts {
   final List<bool> spaced;
 }
 
+final RegExp _kSingleSpaceRe = RegExp(r'\s');
+final RegExp _kWhitespaceRunRe = RegExp(r'\s+');
+
 _Facts _factsOf(ParsedTable t) {
   final int n = t.columnCount;
   final List<bool> numeric = List<bool>.filled(n, false);
   final List<bool> prose = List<bool>.filled(n, false);
   final List<bool> spaced = List<bool>.filled(n, false);
-  final RegExp space = RegExp(r'\s');
   for (int c = 0; c < n; c++) {
-    if (c < t.header.length && space.hasMatch(chukVisibleText(t.header[c]))) {
+    if (c < t.header.length &&
+        _kSingleSpaceRe.hasMatch(chukVisibleText(t.header[c]))) {
       spaced[c] = true;
     }
     int numbers = 0;
@@ -185,8 +188,8 @@ _Facts _factsOf(ParsedTable t) {
       final String v = chukVisibleText(c < row.length ? row[c] : '');
       if (v.isEmpty) continue;
       filled++;
-      if (space.hasMatch(v)) spaced[c] = true;
-      final int words = v.split(RegExp(r'\s+')).length;
+      if (_kSingleSpaceRe.hasMatch(v)) spaced[c] = true;
+      final int words = v.split(_kWhitespaceRunRe).length;
       if (v.length >= _kProseChars && words >= _kProseWords) {
         prose[c] = true;
       }
@@ -655,7 +658,9 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
       final double extra = chip ? 16 : 0;
       if (tp.width + extra > natural[c]) natural[c] = tp.width + extra;
       tp.dispose();
-      for (final String w in chukVisibleText(trimmed).split(RegExp(r'\s+'))) {
+      for (final String w in chukVisibleText(
+        trimmed,
+      ).split(_kWhitespaceRunRe)) {
         if (w.isEmpty) continue;
         final TextPainter wp = TextPainter(
           text: TextSpan(
@@ -882,16 +887,8 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
   /// `tappable: false`, so it creates no recognizers.
   TextSpan _inlineSpans(String text, TextStyle base, {bool tappable = false}) {
     final List<InlineSpan> spans = <InlineSpan>[];
-    final RegExp pattern = RegExp(
-      r'(\*\*(?<b>[^*]+)\*\*)'
-      r'|(__(?<b2>[^_]+)__)'
-      r'|(`(?<c>[^`]+)`)'
-      r'|(\[(?<lt>[^\]]+)\]\((?<lu>[^)]+)\))'
-      r'|(\*(?<i>[^*]+)\*)'
-      r'|(_(?<i2>[^_]+)_)',
-    );
     int last = 0;
-    for (final RegExpMatch mtch in pattern.allMatches(text)) {
+    for (final RegExpMatch mtch in kChukTableInlinePattern.allMatches(text)) {
       if (mtch.start > last) {
         spans.add(
           TextSpan(text: text.substring(last, mtch.start), style: base),

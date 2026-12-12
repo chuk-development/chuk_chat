@@ -533,7 +533,10 @@ class _MessageBubbleState extends State<MessageBubble> {
     // SharedPreferences callback, with the same values.
     _showReasoningTokens = _cachedShowReasoningTokens;
     _showModelInfo = _cachedShowModelInfo;
-    _loadPreferences();
+    if ((widget.showReasoningTokens == null && _showReasoningTokens == null) ||
+        (widget.showModelInfo == null && _showModelInfo == null)) {
+      _loadPreferences();
+    }
   }
 
   Future<void> _loadPreferences() async {
