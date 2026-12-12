@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/models/artifact.dart';
 import 'package:chuk_chat/services/artifacts/preview_tabs.dart';
+import 'package:chuk_chat/ui/components/state_surface.dart';
 import 'package:chuk_chat/widgets/artifact_panel.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 import 'package:chuk_chat/widgets/preview_media.dart';
@@ -270,56 +271,49 @@ class _TabButton extends StatelessWidget {
         : tab.title;
     return Semantics(
       selected: active,
-      child: Material(
-        color: active ? colors.surfaceContainerHighest : Colors.transparent,
+      child: StateSurface(
+        selected: active,
+        selectedColor: colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 12, right: 3),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppIcon(_icon, size: 16, color: active ? colors.primary : fg),
-                const SizedBox(width: 7),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 140),
-                  child: Tooltip(
-                    message: label,
-                    preferBelow: false,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontSize: 13,
-                        color: fg,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                    ),
+        onTap: onTap,
+        padding: const EdgeInsets.only(left: 12, right: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(_icon, size: 16, color: active ? colors.primary : fg),
+            const SizedBox(width: 7),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 140),
+              child: Tooltip(
+                message: label,
+                preferBelow: false,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontSize: 13,
+                    color: fg,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
-                const SizedBox(width: 4),
-                IconButton(
-                  constraints: const BoxConstraints.tightFor(
-                    width: 32,
-                    height: 34,
-                  ),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.standard,
-                  tooltip:
-                      '${MaterialLocalizations.of(context).closeButtonTooltip} · $label',
-                  icon: AppIcon(
-                    Icons.close_rounded,
-                    size: 15,
-                    color: fg.withValues(alpha: .75),
-                  ),
-                  onPressed: onClose,
-                ),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(width: 4),
+            IconButton(
+              constraints: const BoxConstraints.tightFor(width: 32, height: 34),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.standard,
+              tooltip:
+                  '${MaterialLocalizations.of(context).closeButtonTooltip} · $label',
+              icon: AppIcon(
+                Icons.close_rounded,
+                size: 15,
+                color: fg.withValues(alpha: .75),
+              ),
+              onPressed: onClose,
+            ),
+          ],
         ),
       ),
     );
