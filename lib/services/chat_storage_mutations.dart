@@ -178,80 +178,61 @@ class ChatStorageMutations {
     ChatStorageState.notifyChanges();
   }
 
-  /// Export all chats as JSON string.
-  /// This will wait for all chats to be fully loaded before exporting.
   static Future<String> exportChats() async {
-    if (kDebugMode) {
-      debugPrint('📤 [Export] Starting export...');
-    }
-
-    // Wait for any pending loads
-    if (ChatStorageState.loadingCompleter != null) {
-      if (kDebugMode) {
-        debugPrint('📤 [Export] Waiting for pending loads...');
-      }
-      await ChatStorageState.loadingCompleter!.future;
-    }
-
-    // Make sure every chat's payload is in the local cache.
-    if (kDebugMode) {
-      debugPrint('📤 [Export] Ensuring the local cache is complete...');
-    }
+    await ChatStorageState.loadingCompleter?.future;
     await ChatPreloadService.awaitPreload();
-
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
       throw StateError('User must be signed in to export chats.');
     }
+    final archive = await encodeArchive(ChatStorageState.savedChats, (
+      id,
+    ) async {
+      final row = await LocalChatCacheService.loadById(user.id, id);
+      final payload = row?['payload'];
+      return payload is String ? payload : null;
+    });
+    if (kDebugMode && archive.missing > 0) {
+      debugPrint('Chat export skipped ${archive.missing} uncached chats.');
+    }
+    return archive.json;
+  }
 
-    // Read each chat's messages one at a time. Chats are not held in
-    // memory any more — an export of a long history would otherwise mean
-    // hundreds of megabytes of parsed messages resident at once.
-    final chats = ChatStorageState.savedChats;
-    final exportPayload = <Map<String, dynamic>>[];
-    int missing = 0;
-
+  /// Keep only the encoded text while reading the next chat from the cache.
+  @visibleForTesting
+  static Future<({String json, int missing})> encodeArchive(
+    Iterable<StoredChat> chats,
+    Future<String?> Function(String id) readPayload,
+  ) async {
+    final output = StringBuffer('[');
+    var missing = 0;
     for (final chat in chats) {
-      List<ChatMessage>? messages;
       String? customName = chat.customName;
-
+      final List<ChatMessage> messages;
       if (chat.isFullyLoaded) {
         messages = chat.messages;
       } else {
-        final row = await LocalChatCacheService.loadById(user.id, chat.id);
-        final payload = row?['payload'];
-        if (payload is String && payload.isNotEmpty) {
-          final decoded = await deserializePayloadAsync(payload);
-          messages = decoded.messages;
-          customName ??= decoded.customName;
+        final payload = await readPayload(chat.id);
+        if (payload == null || payload.isEmpty) {
+          missing++;
+          continue;
         }
+        final decoded = await deserializePayloadAsync(payload);
+        messages = decoded.messages;
+        customName ??= decoded.customName;
       }
-
-      if (messages == null) {
-        missing++;
-        continue;
-      }
-
-      exportPayload.add({
-        'id': chat.id,
-        'createdAt': chat.createdAt.toIso8601String(),
-        'messages': messages.map((m) => m.toJson()).toList(),
-        'customName': ?customName,
-      });
-    }
-
-    if (kDebugMode) {
-      debugPrint(
-        '📤 [Export] Exported ${exportPayload.length} chats'
-        '${missing > 0 ? ' ($missing without a cached payload)' : ''}',
+      if (output.length > 1) output.write(',');
+      output.write(
+        jsonEncode({
+          'id': chat.id,
+          'createdAt': chat.createdAt.toIso8601String(),
+          'messages': messages.map((m) => m.toJson()).toList(),
+          'customName': ?customName,
+        }),
       );
     }
-    return jsonEncode(exportPayload);
-  }
-
-  /// Export chats as JSON (alias for exportChats)
-  static Future<String> exportChatsAsJson() async {
-    return exportChats();
+    output.write(']');
+    return (json: output.toString(), missing: missing);
   }
 }
 

@@ -308,8 +308,7 @@ class ChatStorageService {
   static Future<String> exportChats() => ChatStorageMutations.exportChats();
 
   /// Export chats as JSON (alias for exportChats)
-  static Future<String> exportChatsAsJson() =>
-      ChatStorageMutations.exportChatsAsJson();
+  static Future<String> exportChatsAsJson() => exportChats();
 
   // ============================================================================
   // SYNC SUPPORT METHODS (delegated to ChatStorageSync)
