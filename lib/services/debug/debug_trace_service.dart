@@ -460,6 +460,44 @@ class DebugTrace extends ChangeNotifier {
     t._changed();
   }
 
+  /// One HTTP call outside the chat stream: api.chuk.chat (models_info and
+  /// the other REST routes), Supabase, MCP servers. Fed by
+  /// `DebugHttpClient` and `DebugDioInterceptor`
+  /// (lib/services/debug/debug_http_client.dart).
+  ///
+  /// Only the method, [url] without its query, fragment and user info, the
+  /// status, the time and the exception's type are kept: no header, no body,
+  /// no query string. An error ([status] >= 400 or [errorType] set) goes to
+  /// the errors list too.
+  static void httpCall(
+    String source,
+    String method,
+    Uri url, {
+    int? status,
+    required Duration elapsed,
+    String? errorType,
+  }) {
+    if (!on) return;
+    final DebugTrace t = instance;
+    final bool failed = errorType != null || (status != null && status >= 400);
+    final String outcome = status?.toString() ?? errorType ?? 'failed';
+    final String type = errorType != null && status != null
+        ? ' - $errorType'
+        : '';
+    final DebugEntry e = t._entry(
+      failed ? DebugKind.error : DebugKind.http,
+      '$source $method $outcome',
+      detail: preview(
+        '${httpTarget(url)} - ${elapsed.inMilliseconds} ms$type',
+        240,
+      ),
+      level: failed ? DebugLevel.error : DebugLevel.info,
+    );
+    t._log.add(e);
+    if (failed) t._errors.add(e);
+    t._changed();
+  }
+
   /// A new chat got its stored id: its turns move along.
   static void renameChat(String from, String to) {
     if (!on || from == to) return;
@@ -1114,6 +1152,29 @@ final List<RegExp> _secretValues = <RegExp>[
     r'\b(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abpr]-[A-Za-z0-9-]{10,})',
   ),
 ];
+
+// A path segment that looks like a secret: long, letters and digits mixed
+// (an MCP URL such as `/api/mcp/s/<key>/mcp`). UUIDs stay, they are ids.
+final RegExp _secretSegment = RegExp(
+  r'^(?=.*[0-9])(?=.*[A-Za-z])[A-Za-z0-9_.~-]{24,}$',
+);
+final RegExp _uuid = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  caseSensitive: false,
+);
+
+/// [url] as `host[:port]/path`: no scheme, user info, query or fragment, and
+/// path segments that look like keys replaced by `***`.
+String httpTarget(Uri url) {
+  final String port = url.hasPort ? ':${url.port}' : '';
+  final String path = url.pathSegments
+      .map(
+        (String s) =>
+            _secretSegment.hasMatch(s) && !_uuid.hasMatch(s) ? '***' : s,
+      )
+      .join('/');
+  return scrub('${url.host}$port/$path');
+}
 
 /// [text] with bearer tokens, JWTs and API keys replaced by `***`.
 String scrub(String text) {

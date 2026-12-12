@@ -9,7 +9,7 @@ import 'dart:math' as math;
 enum DebugLevel { info, warn, error }
 
 /// What an entry of the log is about.
-enum DebugKind { request, frame, tool, error, connection, timing, save }
+enum DebugKind { request, frame, tool, error, connection, timing, save, http }
 
 /// One line of the panel's log: a frame, a reconnect, an error.
 class DebugEntry {

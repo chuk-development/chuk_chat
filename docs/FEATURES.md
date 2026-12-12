@@ -201,5 +201,15 @@ anything but a keyed subtree.
   `MultiplexConnection` (connect, write, timing, loss), the Agents transport
   (frames, relay write), the tool loop, the idle timer, the save handler and
   the two send entries.
+- Other HTTP calls: `lib/services/debug/debug_http_client.dart`. main() runs
+  in `http.runWithClient`, so every `http.Client()` and `http.get` (models_info
+  and the other api.chuk.chat routes) reports; Supabase gets a
+  `DebugHttpClient`, `McpClient` wraps its client, `createSecureDio` adds a
+  Dio interceptor. Status >= 400 or an exception is an error row
+  (`<source> <METHOD> <status|type>`, `host/path - ms`); a success is an
+  `http` log row. Only the method, host and path (no query, keys in the path
+  masked), status, time and exception type are kept. Not covered: code that
+  opens a `dart:io` `HttpClient` itself, and callbacks Flutter runs outside
+  main()'s zone.
 - Never stored: tokens, keys, passwords (masked by key name and by pattern).
   Message text only as a short preview.

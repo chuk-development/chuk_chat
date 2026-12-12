@@ -31,6 +31,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:chuk_chat/services/debug/debug_http_client.dart';
 import 'package:chuk_chat/services/mcp/mcp_oauth.dart' show McpOAuth;
 import 'package:chuk_chat/services/mcp/mcp_redact.dart';
 
@@ -373,7 +374,7 @@ class McpClient {
     this.timeout = const Duration(seconds: 60),
     this.backoff = const McpReconnectBackoff(),
     Future<void> Function(Duration)? sleep,
-  }) : _http = httpClient ?? http.Client(),
+  }) : _http = DebugHttpClient.wrap(httpClient ?? http.Client(), source: 'mcp'),
        _sleep = sleep ?? Future<void>.delayed;
 
   final Uri endpoint;

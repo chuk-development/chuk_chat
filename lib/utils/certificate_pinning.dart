@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart'
     show kDebugMode, kIsWeb, kReleaseMode, debugPrint;
 
+import 'package:chuk_chat/services/debug/debug_http_client.dart';
+
 /// Certificate pin configuration for a domain.
 class CertificatePin {
   final String domain;
@@ -117,10 +119,11 @@ class CertificatePinning {
     );
 
     configureDio(dio);
+    // Failed calls show in the debug panel (a bool check while it is off).
+    dio.interceptors.add(DebugDioInterceptor());
     return dio;
   }
 
   /// Get all configured pins.
   static List<CertificatePin> get configuredPins => List.unmodifiable(_pins);
-
 }

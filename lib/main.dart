@@ -24,6 +24,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:dynamic_color/dynamic_color.dart';
 // dynamic_color 2.x hands its DynamicColorBuilder callback a ColorScheme from
 // the `material_ui` package, not Flutter's material ColorScheme. We only read
@@ -54,6 +55,7 @@ import 'package:chuk_chat/services/app_lifecycle_service.dart';
 import 'package:chuk_chat/services/app_theme_service.dart';
 import 'package:chuk_chat/services/chat_payload_migration_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
+import 'package:chuk_chat/services/debug/debug_http_client.dart';
 import 'package:chuk_chat/services/diagnostics_log_service.dart';
 import 'package:chuk_chat/services/developer_options_service.dart';
 import 'package:chuk_chat/services/notification_service.dart';
@@ -137,7 +139,13 @@ final GlobalKey appCaptureBoundaryKey = GlobalKey(
 );
 
 /* ---------- MAIN ---------- */
-Future<void> main([List<String> args = const <String>[]]) async {
+// Every `http.Client()` and top-level `http.get/post` made below reports to
+// the debug panel (lib/services/debug/debug_http_client.dart). While the
+// panel is off that is one bool check per request.
+Future<void> main([List<String> args = const <String>[]]) =>
+    http.runWithClient(() => _main(args), debugHttpClientFactory);
+
+Future<void> _main(List<String> args) async {
   // The UnifiedPush service starts its own engine when a push arrives while
   // the app is not running. That engine only shows the toast: no UI, no
   // Supabase, no sync (docs/agents/NOTIFICATIONS.md).

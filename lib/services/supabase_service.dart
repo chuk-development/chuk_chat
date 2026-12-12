@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:chuk_chat/platform_config.dart' show kFeatureAgents;
 import 'package:chuk_chat/services/auth_trace.dart';
+import 'package:chuk_chat/services/debug/debug_http_client.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/session_refresh_scheduler.dart';
 import 'package:chuk_chat/supabase_config.dart';
@@ -57,6 +59,8 @@ class SupabaseService {
     await Supabase.initialize(
       url: SupabaseConfig.supabaseUrl,
       publishableKey: SupabaseConfig.supabaseAnonKey,
+      // Failed REST, auth and storage calls show in the debug panel.
+      httpClient: DebugHttpClient.wrap(http.Client(), source: 'supabase'),
       authOptions: const FlutterAuthClientOptions(
         authFlowType: AuthFlowType.pkce,
         // Agents-only (bead cowork-2n1): the app's refresh must respect the
@@ -83,9 +87,9 @@ class SupabaseService {
   /// without awaiting it and runs the app immediately, so a widget can be
   /// built before the client exists; this lets it wait for the client instead
   /// of polling for it or giving up for its whole lifetime.
-  static final ValueNotifier<bool> initializedListenable =
-      ValueNotifier<bool>(false);
-
+  static final ValueNotifier<bool> initializedListenable = ValueNotifier<bool>(
+    false,
+  );
 
   /// Whether [session] is close enough to expiry that it must be renewed.
   @visibleForTesting
