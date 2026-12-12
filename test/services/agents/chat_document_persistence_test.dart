@@ -11,6 +11,8 @@ import 'package:chuk_chat/services/chat_storage_sync.dart';
 import 'package:chuk_chat/services/encryption_service.dart';
 import 'package:chuk_chat/services/storage/agents_chat_store.dart';
 
+import '../../support/agents_build.dart';
+
 /// Builds the production ciphertext envelope around [plaintext] with an
 /// isolated [key].
 ///
@@ -40,9 +42,7 @@ Future<String> _encryptWithKey(String plaintext, SecretKey key) async {
 }
 
 void main() {
-  // Agents delivers files as file blocks; decode them as the Agents build
-  // does (the default follows FEATURE_AGENTS, which tests leave off).
-  ContentBlock.decodesFileBlocks = true;
+  setUp(useAgentsBuild);
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() async {

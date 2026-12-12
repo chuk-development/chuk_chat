@@ -16,6 +16,8 @@ import 'package:chuk_chat/widgets/chuk_table.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
 import 'package:chuk_chat/widgets/sandbox_artifact_block.dart';
 
+import '../support/agents_build.dart';
+
 Widget wrap(Widget child) => MaterialApp(
   home: Scaffold(
     body: SingleChildScrollView(child: SizedBox(width: 360, child: child)),
@@ -91,9 +93,7 @@ Map<String, dynamic> specChartDocument() => <String, dynamic>{
 };
 
 void main() {
-  // Agents delivers files as file blocks; decode them as the Agents build
-  // does (the default follows FEATURE_AGENTS, which tests leave off).
-  ContentBlock.decodesFileBlocks = true;
+  setUp(useAgentsBuild);
   testWidgets('a table document draws its cells in the thread', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/platform_specific/mobile/mobile_media_page.dart';
 import 'package:chuk_chat/services/agents/media_index.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
+
+import '../../support/agents_build.dart';
 
 Map<String, dynamic> _fileRow(String path, String name, String mime) =>
     <String, dynamic>{
@@ -63,7 +64,7 @@ Future<void> _pump(WidgetTester tester, MediaIndex index) async {
 }
 
 void main() {
-  ContentBlock.decodesFileBlocks = true;
+  setUp(useAgentsBuild);
 
   testWidgets('three segments: pictures, files, pages', (tester) async {
     await _pump(tester, MediaIndex());

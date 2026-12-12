@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/models/tool_call.dart';
@@ -18,8 +17,7 @@ import 'package:chuk_chat/services/agents/agent_model.dart';
 import 'package:chuk_chat/services/chat_model_selection_service.dart';
 
 import '../support/fake_relay_controller.dart';
-
-import 'package:chuk_chat/models/content_block.dart';
+import '../support/relay_test_env.dart';
 
 /// Every inbound variant the relay can produce, so the "never a ToolCallsEvent"
 /// invariant is asserted against the whole surface and not a lucky subset.
@@ -79,27 +77,12 @@ List<AgentsRelayInbound> _everyVariant() => <AgentsRelayInbound>[
 ];
 
 void main() {
-  // Agents delivers files as file blocks; decode them as the Agents build
-  // does (the default follows FEATURE_AGENTS, which tests leave off).
-  ContentBlock.decodesFileBlocks = true;
+  TestWidgetsFlutterBinding.ensureInitialized();
   const sessionKey = 'thread-1';
   late FakeRelayController controller;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    ChatModelSelectionService.instance.clearMemoryForTesting();
-    await VerboseService.instance.setEnabled(false);
-    AgentsRelayLink.instance.reset();
-    AgentsRunLedger.instance.reset();
-    controller = FakeRelayController();
-    AgentsRelayLink.instance.bind(controller);
-    AgentsRelayLink.instance.sessionKey.value = sessionKey;
-  });
-
-  tearDown(() async {
-    AgentsRelayLink.instance.reset();
-    AgentsRunLedger.instance.reset();
-    await VerboseService.instance.setEnabled(false);
+    controller = await bindTestRelay(sessionKey);
   });
 
   /// Starts a run, feeds [events], and returns everything the adapter yielded.
@@ -803,15 +786,9 @@ void main() {
   );
 
   group('a prompt the host could not take', () {
-    late Map<String, String> disk;
     late Map<String, List<Map<String, dynamic>>> transcript;
 
     setUp(() {
-      disk = <String, String>{};
-      AgentsTaskOutbox.resetForTest();
-      AgentsTaskOutbox.read = (key) async => disk[key];
-      AgentsTaskOutbox.write = (key, value) async => disk[key] = value;
-      AgentsTaskOutbox.delete = (key) async => disk.remove(key);
       transcript = <String, List<Map<String, dynamic>>>{
         sessionKey: <Map<String, dynamic>>[
           <String, dynamic>{'sender': 'user', 'text': 'do the thing'},
@@ -822,9 +799,6 @@ void main() {
     });
 
     tearDown(() {
-      AgentsTaskOutbox.read = null;
-      AgentsTaskOutbox.write = null;
-      AgentsTaskOutbox.delete = null;
       AgentsQueuedMarks.readRows = null;
       AgentsQueuedMarks.writeRows = null;
     });

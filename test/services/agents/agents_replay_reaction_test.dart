@@ -3,20 +3,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
 import 'package:chuk_chat/services/agents/agents_relay_link.dart';
 import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
 import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
 import 'package:chuk_chat/services/image_storage_service.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
 
+import '../../support/agents_build.dart';
 import '../../support/fake_relay_controller.dart';
 
 void main() {
-  ChatOrigin.agentsEnabled = true;
-  ContentBlock.decodesFileBlocks = true;
+  setUp(useAgentsBuild);
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const sessionKey = 'thread-1';

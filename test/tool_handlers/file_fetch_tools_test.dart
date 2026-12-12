@@ -9,6 +9,8 @@ import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/tool_handlers/file_fetch_tools.dart';
 import 'package:chuk_chat/utils/untrusted_content.dart';
 
+import '../support/agents_build.dart';
+
 void main() {
   final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]);
   final pdf = Uint8List.fromList('%PDF-1.7 test'.codeUnits);
@@ -142,8 +144,7 @@ void main() {
   });
 
   test('a stored fetch_files block stays a file card without Agents', () {
-    ContentBlock.decodesFileBlocks = false;
-    addTearDown(() => ContentBlock.decodesFileBlocks = false);
+    useAgentsBuild(enabled: false);
     const payload = SandboxArtifactPayload(
       storagePath: 'u/1.enc',
       filename: 'a.zip',

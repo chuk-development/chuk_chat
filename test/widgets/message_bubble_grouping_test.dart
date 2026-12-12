@@ -18,6 +18,8 @@ import 'package:chuk_chat/ui/expressive/bubble_shape.dart';
 import 'package:chuk_chat/widgets/chat_document_inline.dart';
 import 'package:chuk_chat/widgets/message_bubble.dart';
 
+import '../support/agents_build.dart';
+
 /// The corners of the bubble at [index] of [threeMessageRun].
 BorderRadius runRadius(bool isUser, int index) => bubbleRadius(
   isUser,
@@ -91,9 +93,7 @@ BorderRadius radiusOf(WidgetTester tester, int index) {
 }
 
 void main() {
-  // Agents delivers files as file blocks; decode them as the Agents build
-  // does (the default follows FEATURE_AGENTS, which tests leave off).
-  ContentBlock.decodesFileBlocks = true;
+  setUp(useAgentsBuild);
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
   testWidgets('the user\'s run: joined corners on the right, full outside', (

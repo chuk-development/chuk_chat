@@ -3,18 +3,13 @@
 // names none (a host from before the field) ends the open stream as before.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/services/agents/agents_chat_transport.dart';
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/chat_model_selection_service.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
 
 import '../support/fake_relay_controller.dart';
+import '../support/relay_test_env.dart';
 
 Future<void> _drain() async {
   for (var i = 0; i < 6; i++) {
@@ -23,25 +18,12 @@ Future<void> _drain() async {
 }
 
 void main() {
-  ContentBlock.decodesFileBlocks = true;
+  TestWidgetsFlutterBinding.ensureInitialized();
   const sessionKey = 'thread-1';
   late FakeRelayController controller;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    ChatModelSelectionService.instance.clearMemoryForTesting();
-    await VerboseService.instance.setEnabled(false);
-    AgentsRelayLink.instance.reset();
-    AgentsRunLedger.instance.reset();
-    controller = FakeRelayController();
-    AgentsRelayLink.instance.bind(controller);
-    AgentsRelayLink.instance.sessionKey.value = sessionKey;
-  });
-
-  tearDown(() async {
-    AgentsRelayLink.instance.reset();
-    AgentsRunLedger.instance.reset();
-    await VerboseService.instance.setEnabled(false);
+    controller = await bindTestRelay(sessionKey);
   });
 
   Future<List<ChatStreamEvent>> run(List<AgentsRelayInbound> events) async {

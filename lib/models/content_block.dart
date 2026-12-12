@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
-
 import 'package:chuk_chat/services/agents/agents_chat_core.dart';
 import 'package:chuk_chat/models/tool_call.dart';
 
@@ -133,18 +131,6 @@ class ContentBlock {
   /// host hands to the user.
   static const String _legacySandboxArtifactType = 'sandboxArtifact';
 
-  /// Whether a stored file block decodes to a file card. With Agents on, it
-  /// does: Agents delivers files through this block. Without Agents the only
-  /// writer was the removed code sandbox, so an old block becomes a plain
-  /// note, exactly as in chuk_chat. Follows [agentsChatCore], the one switch
-  /// for every Agents code path.
-  static bool get decodesFileBlocks => agentsChatCore;
-
-  /// A test picks a side here. Sets the one shared override.
-  @visibleForTesting
-  static set decodesFileBlocks(bool value) =>
-      debugAgentsChatCoreOverride = value;
-
   factory ContentBlock.fromJson(Map<String, dynamic> json) {
     final typeName = json['type'] as String? ?? 'text';
     // Old chats can still carry a file block from the removed code sandbox.
@@ -152,7 +138,7 @@ class ContentBlock {
     // A file the chat fetched itself (`fetch_files`) carries an origin and
     // stays a file card in every build.
     if (typeName == _legacySandboxArtifactType &&
-        !decodesFileBlocks &&
+        !agentsChatCore &&
         !_hasOrigin(json)) {
       return ContentBlock.text(legacySandboxArtifactNote(json));
     }

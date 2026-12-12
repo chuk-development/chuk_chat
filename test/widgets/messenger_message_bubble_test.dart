@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/agents_build.dart';
 import '../support/icon_finder.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,9 +31,7 @@ Widget wrap(Widget child) => MaterialApp(
 );
 
 void main() {
-  // Agents delivers files as file blocks; decode them as the Agents build
-  // does (the default follows FEATURE_AGENTS, which tests leave off).
-  ContentBlock.decodesFileBlocks = true;
+  setUp(useAgentsBuild);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('reference menu reacts and copies the original message', (
