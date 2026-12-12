@@ -286,11 +286,9 @@ Pass via `--dart-define=FLAG=value`. Defined in `lib/platform_config.dart`.
 | `FEATURE_SPOTIFY` | `false` | Leave off — the API server no longer exposes the OAuth route, so the tool registers and then fails at call time |
 
 **There is no `FEATURE_PROJECTS` and no `FEATURE_WORKSPACES`.** Workspaces
-are a user setting since 2026-11-11: Settings > Personalization > Workspaces,
-off by default in every build, stored per device
-(`lib/services/settings/workspaces_setting.dart`). `build.sh`
-and the build examples below still pass `--dart-define=FEATURE_PROJECTS=…`,
-which does nothing.
+are a per-device user setting (Settings > Personalization, default off,
+`lib/services/settings/workspaces_setting.dart`). `FEATURE_PROJECTS` in
+`build.sh` does nothing.
 
 `./run.sh` turns on skills, server tools, artifacts and (on desktop) the
 tray. Voice mode is off by default, as are the Linux keyring and the other
@@ -331,7 +329,6 @@ a spurious `[VERIFY]` fact-check round.
 flutter build apk --release \
   --dart-define-from-file=.env \
   --dart-define=PLATFORM_MOBILE=true \
-  --dart-define=FEATURE_PROJECTS=false \
   --dart-define=FEATURE_VOICE_MODE=false \
   --tree-shake-icons \
   --target-platform android-arm64
@@ -341,7 +338,6 @@ flutter build apk --release \
 flutter build apk --release --split-per-abi \
   --dart-define-from-file=.env \
   --dart-define=PLATFORM_MOBILE=true \
-  --dart-define=FEATURE_PROJECTS=false \
   --dart-define=FEATURE_VOICE_MODE=false \
   --tree-shake-icons
 # Outputs: app-arm64-v8a-release.apk (~26MB), app-armeabi-v7a-release.apk (~24MB), app-x86_64-release.apk (~28MB)
@@ -359,7 +355,6 @@ Signature mismatch: `adb uninstall dev.chuk.chat && adb install ...`
 ```bash
 flutter build linux --release \
   --dart-define-from-file=.env \
-  --dart-define=FEATURE_PROJECTS=true \
   --dart-define=FEATURE_VOICE_MODE=true
 # Output: build/linux/x64/release/bundle/
 ```
@@ -377,7 +372,6 @@ Deployed via Docker on Dokploy at `chat.chuk.chat` (auto-deploys on push to mast
 ```bash
 flutter build web --release \
   --dart-define-from-file=.env \
-  --dart-define=FEATURE_PROJECTS=true \
   --dart-define=FEATURE_VOICE_MODE=true
 # Output: build/web/
 ```
