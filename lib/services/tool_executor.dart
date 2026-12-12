@@ -10,6 +10,7 @@ import 'package:chuk_chat/models/client_tool.dart';
 import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/models/artifact.dart';
 import 'package:chuk_chat/services/api_config_service.dart';
+import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/headless_turn_scope.dart';
@@ -115,6 +116,7 @@ class ToolExecutor {
     'reminder',
     'search_chats',
     'artifact_manager',
+    'web_preview',
     'artifact_schema',
     // Artifact hosting (gated in tool_registry by kFeatureArtifactHosting).
     // Listed here unconditionally: this set asserts an executor exists for the
@@ -909,6 +911,12 @@ class ToolExecutor {
         return _wrapOutput(await platform_tools.executeReminder(args));
 
       // -- Workspace management --
+      case 'web_preview':
+        if (!isToolEnabled(name)) {
+          return const ToolExecutionResult(output: 'Web preview disabled.', isError: true);
+        }
+        final result = await PreviewActions.execute(currentChatId, args);
+        return ToolExecutionResult(output: jsonEncode(result), isError: result['ok'] != true);
       case 'artifact_manager':
         return _wrapOutput(await _executeArtifactManager(args));
       case 'artifact_schema':

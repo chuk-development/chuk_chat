@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:chuk_chat/l10n/app_localizations.dart';
+import 'package:chuk_chat/models/artifact.dart';
+import 'package:chuk_chat/services/artifacts/preview_actions.dart';
+import 'package:chuk_chat/widgets/artifact_panel.dart';
+import 'package:chuk_chat/widgets/html_artifact_view.dart';
+import 'package:chuk_chat/widgets/web_preview_panel.dart';
+
+Widget app(Widget child, {double width = 480}) => MaterialApp(
+  localizationsDelegates: const [AppLocalizations.delegate],
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(
+    body: SizedBox(width: width, child: child),
+  ),
+);
+
+void main() {
+  testWidgets(
+    'a requested site waits outside the web surface and cancels on close',
+    (tester) async {
+      final request = PreviewOpen(Uri.parse('https://example.com/'));
+      await tester.pumpWidget(
+        app(
+          WebPreviewPanel(
+            chatId: 'a',
+            request: request,
+            onClose: request.cancel,
+          ),
+          width: 320,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        'https://example.com/',
+      );
+      expect(find.byType(TextField), findsNothing);
+      expect(request.pending, isTrue);
+      await tester.tap(find.text('Deny'));
+      await tester.pump();
+      expect((await request.result)['ok'], isFalse);
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'file:///private');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pump();
+      expect(find.text('Enter an HTTP or HTTPS address'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'a selected element is appended only to its own draft and never sent',
+    (tester) async {
+      final drafts = <String, String>{'a': 'Keep this'};
+      addTearDown(
+        PreviewActions.bindDraft((id, text) {
+          if (id != 'a') return false;
+          drafts[id] = '${drafts[id]}\n$text';
+          return true;
+        }),
+      );
+      await tester.pumpWidget(
+        app(
+          const InteractiveHtml(
+            chatId: 'a',
+            page: 'card',
+            html: '<div id="x">Hello</div>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final view = tester.widget<HtmlArtifactView>(
+        find.byType(HtmlArtifactView),
+      );
+      final element = ArtifactElement.fromJson({
+        'tag': 'div',
+        'selector': '#x',
+        'text': 'Hello',
+      });
+      if (element == null) fail('Expected valid element');
+      view.onElementSelected?.call(element);
+      expect(drafts['a'], startsWith('Keep this\nPage [card]'));
+      expect(drafts['a'], contains('"selector":"#x"'));
+      expect(PreviewActions.appendToDraft('b', 'wrong'), isFalse);
+    },
+  );
+  testWidgets('a hidden preview cannot be operated by a model', (tester) async {
+    await tester.pumpWidget(
+      app(
+        const TickerMode(
+          enabled: false,
+          child: InteractiveHtml(chatId: 'hidden', html: '<p>Text</p>'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final response = await PreviewActions.execute('hidden', {
+      'action': 'snapshot',
+    });
+    expect(response['error'], contains('hidden'));
+  });
+  for (final lang in ['html', 'css', 'javascript']) {
+    testWidgets(
+      '$lang artifact has a single code switch and live version updates',
+      (tester) async {
+        Widget render(int version) => app(
+          ArtifactPanel(
+            previewChatId: 'a',
+            artifact: ArtifactDocument(
+              id: 'card',
+              chatId: 'a',
+              userId: 'owner',
+              title: 'Card',
+              type: lang == 'html' ? ArtifactType.html : ArtifactType.code,
+              language: lang,
+              content: '/* version $version */',
+              version: version,
+              createdAt: DateTime(2026),
+              updatedAt: DateTime(2026),
+            ),
+          ),
+          width: 520,
+        );
+        await tester.pumpWidget(render(1));
+        await tester.pump();
+        expect(find.byType(InteractiveHtml), findsOneWidget);
+        await tester.pumpWidget(render(2));
+        await tester.pump();
+        expect(
+          tester.widget<HtmlArtifactView>(find.byType(HtmlArtifactView)).html,
+          contains('version 2'),
+        );
+        await tester.tap(find.text('Code').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Preview'), findsOneWidget);
+        expect(
+          find.byType(HtmlArtifactView, skipOffstage: false),
+          findsNothing,
+        );
+        expect(
+          (await PreviewActions.execute('a', {'action': 'snapshot'}))['ok'],
+          isFalse,
+        );
+        await tester.tap(find.text('Preview'));
+        await tester.pumpAndSettle();
+        expect(find.byType(HtmlArtifactView), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}

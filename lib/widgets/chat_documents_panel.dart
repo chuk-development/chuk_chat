@@ -956,7 +956,10 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
         child: SandboxArtifactBlock(payload: _file!),
       );
     }
-    return ChatDocumentView(document: _selected!);
+    return ChatDocumentView(
+      document: _selected!,
+      previewChatId: widget.sessionKey,
+    );
   }
 }
 

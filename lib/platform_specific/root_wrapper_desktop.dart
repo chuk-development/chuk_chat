@@ -15,6 +15,9 @@ import 'package:chuk_chat/platform_config.dart';
 import 'package:chuk_chat/constants.dart';
 import 'package:chuk_chat/platform_specific/mobile/mobile_chat_chrome.dart'
     show ChromeChip;
+import 'package:chuk_chat/services/artifacts/preview_actions.dart';
+import 'package:chuk_chat/widgets/web_preview_panel.dart';
+import 'package:chuk_chat/widgets/web_preview_scope.dart';
 import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/desktop_sidebar_state.dart';
@@ -130,6 +133,34 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   String? _activePanel;
   ArtifactDocument? _activeArtifact;
   bool _panelOpen = true;
+  ({Key key, String chatId, String? html, PreviewOpen? request})? _preview;
+  VoidCallback? _unbindBrowser;
+
+  bool get _canPreview =>
+      kFeatureArtifacts &&
+      MediaQuery.sizeOf(context).width >= kCompactModeBreakpoint;
+
+  void _openPreview({String? html, PreviewOpen? request}) {
+    if (!mounted || !_canPreview) {
+      request?.cancel();
+      return;
+    }
+    if (_isSidebarExpanded &&
+        MediaQuery.sizeOf(context).width < kDesktopSidebarWidth + 620) {
+      _toggleSidebar();
+    }
+    ArtifactStorageService.panelOpenNotifier.value = false;
+    _preview?.request?.cancel();
+    setState(() {
+      _activePanel = null;
+      _preview = (
+        key: UniqueKey(),
+        chatId: _selectedChatId ?? '',
+        html: html,
+        request: request,
+      );
+    });
+  }
 
   /// User-preferred artifact panel width. Null = default 50%.
   double? _userArtifactPanelWidth;
@@ -159,6 +190,19 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
       TrayActionBus.instance.settingsRequested.addListener(_onTraySettings);
     }
     if (kFeatureArtifacts) {
+      if (!kIsWeb && !MobileLayout.isTouchPlatform) {
+        _unbindBrowser = PreviewActions.bindBrowser((chatId, request) {
+          if (!mounted ||
+              chatId != _selectedChatId ||
+              !_canPreview ||
+              _activePanel != null ||
+              !previewInFront(context)) {
+            return false;
+          }
+          _openPreview(request: request);
+          return true;
+        });
+      }
       _activeArtifact = ArtifactStorageService.activeArtifactNotifier.value;
       _panelOpen = ArtifactStorageService.panelOpenNotifier.value;
       ArtifactStorageService.activeArtifactNotifier.addListener(
@@ -221,6 +265,8 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
 
   @override
   void dispose() {
+    _unbindBrowser?.call();
+    _preview?.request?.cancel();
     widget.sidebarState?.removeListener(_onSharedSidebarChanged);
     WorkspacesSetting.instance.removeListener(_onWorkspacesSettingChanged);
     if (kFeatureSystemTray) {
@@ -258,17 +304,27 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
     if (!mounted) return;
     setState(() {
       _panelOpen = ArtifactStorageService.panelOpenNotifier.value;
+      if (_panelOpen && _activeArtifact?.chatId == _selectedChatId) {
+        _preview?.request?.cancel();
+        _preview = null;
+      }
     });
   }
 
   void _onArtifactOpenRequested() {
     if (!mounted) return;
-    if (_activePanel != null) {
-      setState(() => _activePanel = null);
-    }
+    _preview?.request?.cancel();
+    setState(() {
+      _activePanel = null;
+      _preview = null;
+    });
   }
 
   void _closeArtifactPanel() {
+    if (_preview != null) {
+      _preview?.request?.cancel();
+      setState(() => _preview = null);
+    }
     ArtifactStorageService.panelOpenNotifier.value = false;
   }
 
@@ -278,6 +334,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   void _openSourceChatForArtifact(String chatId) {
     if (ChatStorageService.isLoadingChat) return;
     setState(() {
+      _preview = null;
       _activePanel = null;
       _activeProjectId = null;
       ChatStorageService.selectedChatId = chatId;
@@ -328,6 +385,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
 
   void _startWorkspaceChat(String workspaceId) {
     setState(() {
+      _preview = null;
       _activeProjectId = workspaceId;
       _activePanel = null;
       _chatUIKey.currentState?.newChat();
@@ -403,6 +461,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
       );
     }
     setState(() {
+      if (_preview?.chatId != chatId) _preview = null;
       ChatStorageService.selectedChatId = chatId;
       // Close workspaces full-page view when a chat is selected
       if (_activePanel == 'workspaces') {
@@ -667,8 +726,12 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
     const double minPanelWidth = 320.0;
     final double sidebarWidth = _isSidebarExpanded ? effectiveSidebarWidth : 0;
     final double availableForPanel = screenWidth - sidebarWidth - minChatWidth;
+    final preview = _preview?.chatId == (_selectedChatId ?? '')
+        ? _preview
+        : null;
     final bool hasArtifact =
-        kFeatureArtifacts && _activeArtifact != null && _panelOpen;
+        kFeatureArtifacts &&
+        (preview != null || (_activeArtifact != null && _panelOpen));
     // Artifacts use user-dragged width (default 50%); other panels cap at 400px.
     final double contentWidth = screenWidth - sidebarWidth;
     // The default width does not follow the sidebar: half of the room next
@@ -695,7 +758,10 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
     // the side slot only ever carries an artifact.
     final String? effectivePanel = hasArtifact ? 'artifact' : null;
     final bool showPanel =
-        effectivePanel != null && !isCompactMode && panelWidth > 0;
+        showContent &&
+        effectivePanel != null &&
+        !isCompactMode &&
+        panelWidth > 0;
 
     // The folded rail's icons sit over the chat's left edge unless an
     // artifact panel pushed the chat 48 px right of them.
@@ -712,6 +778,15 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
         // Update the global state when chat UI creates/changes a chat
         // Use setState to ensure parent rebuilds with new ID
         setState(() {
+          // A first send gives an unsaved conversation its permanent id.
+          if (preview != null && preview.chatId.isEmpty && newId != null) {
+            _preview = (
+              key: preview.key,
+              chatId: newId,
+              html: preview.html,
+              request: preview.request,
+            );
+          }
           ChatStorageService.selectedChatId = newId;
         });
         if (kFeatureArtifacts) {
@@ -784,7 +859,18 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
         // removal/insertion conflicts.  Hide via Offstage when the
         // sidebar covers the full screen in compact mode or assistants
         // is showing full-page.
-        content: Offstage(offstage: !showContent, child: chatArea),
+        content: Offstage(
+          offstage: !showContent,
+          child: _canPreview
+              ? WebPreviewScope(
+                  openHtml: (html) => _openPreview(html: html),
+                  openBrowser: _unbindBrowser == null
+                      ? null
+                      : () => _openPreview(),
+                  child: chatArea,
+                )
+              : chatArea,
+        ),
         collapsedInset: collapsedLeft,
         expandedInset: isCompactMode ? collapsedLeft : effectiveSidebarWidth,
         contentRight: showPanel ? panelWidth : 0,
@@ -834,12 +920,21 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
                 // Artifacts are the only side panel left: the media
                 // library and the workspace list each open as their own
                 // screen now, so nothing else competes for this slot.
-                child: ArtifactPanel(
-                  artifact: _activeArtifact!,
-                  showHeader: true,
-                  onClose: _closeArtifactPanel,
-                  onOpenSourceChat: _openSourceChatForArtifact,
-                ),
+                child: preview != null
+                    ? WebPreviewPanel(
+                        key: preview.key,
+                        chatId: preview.chatId,
+                        html: preview.html,
+                        request: preview.request,
+                        onClose: _closeArtifactPanel,
+                      )
+                    : ArtifactPanel(
+                        artifact: _activeArtifact!,
+                        previewChatId: _selectedChatId,
+                        showHeader: true,
+                        onClose: _closeArtifactPanel,
+                        onOpenSourceChat: _openSourceChatForArtifact,
+                      ),
               ),
             ),
 

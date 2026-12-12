@@ -1,0 +1,21 @@
+import 'package:flutter/material.dart';
+
+import 'package:chuk_chat/services/artifacts/preview_actions.dart';
+
+/// External sites cannot be inspected through a cross-origin browser iframe.
+/// The toolbar only offers this action on native desktop.
+class SitePreview extends StatelessWidget {
+  const SitePreview({
+    super.key,
+    required this.chatId,
+    required this.request,
+    required this.onClose,
+  });
+  final String chatId;
+  final PreviewOpen? request;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) =>
+      Center(child: CloseButton(onPressed: onClose));
+}

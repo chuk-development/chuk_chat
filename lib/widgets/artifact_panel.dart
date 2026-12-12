@@ -27,6 +27,8 @@ import 'package:chuk_chat/widgets/html_artifact_view.dart';
 import 'package:chuk_chat/widgets/pane_header.dart';
 import 'package:chuk_chat/ui/components/components.dart';
 import 'package:chuk_chat/ui/expressive/connected_group.dart';
+import 'package:chuk_chat/widgets/web_preview_panel.dart';
+import 'package:chuk_chat/services/artifacts/preview_document.dart';
 import 'package:chuk_chat/widgets/anchored_menu.dart';
 import 'package:chuk_chat/widgets/menu_tile_group.dart';
 import 'package:chuk_chat/widgets/technical_drawing_svg_export.dart';
@@ -41,6 +43,7 @@ class ArtifactPanel extends StatefulWidget {
     this.onClose,
     this.onOpenSourceChat,
     this.showHeader = true,
+    this.previewChatId,
   });
 
   final ArtifactDocument artifact;
@@ -50,6 +53,8 @@ class ArtifactPanel extends StatefulWidget {
   /// conversation in the main chat area.
   final void Function(String chatId)? onOpenSourceChat;
   final bool showHeader;
+  /// Only the active chat pane can send selections back to a composer.
+  final String? previewChatId;
 
   @override
   State<ArtifactPanel> createState() => _ArtifactPanelState();
@@ -90,7 +95,9 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
     ArtifactType.html,
   };
 
-  bool get _hasDualView => _dualViewTypes.contains(widget.artifact.type);
+  bool get _hasDualView => _dualViewTypes.contains(widget.artifact.type) ||
+      (widget.artifact.type == ArtifactType.code &&
+       webPreviewLanguage(widget.artifact.language ?? '', _effectiveContent) != null);
 
   String get _codeLanguageHint => switch (widget.artifact.type) {
     ArtifactType.svg => 'xml',
@@ -98,6 +105,7 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
     ArtifactType.typst => 'typst',
     ArtifactType.excalidraw => 'json',
     ArtifactType.html => 'html',
+    ArtifactType.code => widget.artifact.language?.trim() ?? '',
     _ => '',
   };
 
@@ -707,6 +715,8 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
                   _hasDualView && _viewMode == _ArtifactViewMode.code,
               codeLanguageHint: _codeLanguageHint,
               readOnly: _isViewingHistory,
+              previewChatId: _isViewingHistory || widget.previewChatId != widget.artifact.chatId
+                  ? null : widget.previewChatId,
             ),
           ),
         ),
@@ -887,6 +897,7 @@ class _ArtifactRenderer extends StatelessWidget {
     this.title,
     this.captureKey,
     this.forceCodeView = false,
+    this.previewChatId,
     this.codeLanguageHint = '',
     this.readOnly = false,
   });
@@ -898,6 +909,7 @@ class _ArtifactRenderer extends StatelessWidget {
   final String? artifactId;
   final String? title;
   final bool forceCodeView;
+  final String? previewChatId;
   final String codeLanguageHint;
 
   /// True when the user has selected a non-current snapshot. Forces
@@ -951,12 +963,6 @@ class _ArtifactRenderer extends StatelessWidget {
             readOnly: readOnly,
           ),
         );
-      case ArtifactType.html:
-        return HtmlArtifactView(
-          key: ValueKey('html_${artifactId ?? ""}'),
-          html: content,
-          captureKey: captureKey,
-        );
       case ArtifactType.typst:
         return _TypstPdfRenderer(
           key: ValueKey('typst_${artifactId ?? ""}'),
@@ -980,6 +986,7 @@ class _ArtifactRenderer extends StatelessWidget {
       primary: usePrimary,
       child: MarkdownMessage(
         text: fenced,
+        allowWebPreviews: false,
         textColor: iconFg,
         backgroundColor: bg,
       ),
@@ -993,7 +1000,20 @@ class _ArtifactRenderer extends StatelessWidget {
     final scrollController = PrimaryScrollController.maybeOf(context);
     final usePrimary = scrollController == null;
 
-    // Dual-view types (typst / svg / technical drawing / excalidraw / html)
+    // A native web surface must be disposed when hidden. Otherwise it can
+    // cover the code tab and still receive input on Linux.
+    if (type == ArtifactType.html || type == ArtifactType.code) {
+      if (forceCodeView) return _buildCodeView(context);
+      final html = type == ArtifactType.html ? content : previewDocument(language ?? '', content);
+      if (html == null) return _buildCodeView(context);
+      final chatId = previewChatId;
+      if (chatId != null) {
+        return InteractiveHtml(chatId: chatId, html: html, page: artifactId, captureKey: captureKey);
+      }
+      return HtmlArtifactView(key: ValueKey(artifactId), html: html, captureKey: captureKey);
+    }
+
+    // Dual-view types (typst / svg / technical drawing / excalidraw)
     // keep BOTH children mounted so toggling Preview ⇄ Code doesn't tear
     // down the preview renderer (and, for typst, re-download / re-render
     // the PDF every flip).
@@ -1001,8 +1021,7 @@ class _ArtifactRenderer extends StatelessWidget {
         type == ArtifactType.typst ||
         type == ArtifactType.svg ||
         type == ArtifactType.technicalDrawing ||
-        type == ArtifactType.excalidraw ||
-        type == ArtifactType.html;
+        type == ArtifactType.excalidraw;
     if (supportsDualView) {
       return IndexedStack(
         index: forceCodeView ? 1 : 0,
@@ -1016,18 +1035,6 @@ class _ArtifactRenderer extends StatelessWidget {
     }
 
     switch (type) {
-      case ArtifactType.code:
-        final lang = language?.trim() ?? '';
-        final fenced = '```$lang\n$content\n```';
-        return SingleChildScrollView(
-          controller: scrollController,
-          primary: usePrimary,
-          child: MarkdownMessage(
-            text: fenced,
-            textColor: iconFg,
-            backgroundColor: bg,
-          ),
-        );
       case ArtifactType.markdown:
         return SingleChildScrollView(
           controller: scrollController,
@@ -1091,8 +1098,8 @@ class _ArtifactRenderer extends StatelessWidget {
         // branch above. This case exists only so the switch stays exhaustive.
         return const SizedBox.shrink();
       case ArtifactType.html:
-        // Unreachable — html is handled by the IndexedStack dual-view branch.
-        return const SizedBox.shrink();
+      case ArtifactType.code:
+        return _buildCodeView(context);
       case ArtifactType.typst:
         return _TypstPdfRenderer(
           key: ValueKey('typst_${artifactId ?? ""}'),

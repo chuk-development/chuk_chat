@@ -728,6 +728,7 @@ class ToolCallHandler {
     // The user's own computer: command output and file receipts, not facts
     // from sources (docs/agents/BOX_FOR_CHATS.md).
     'computer_run',
+    'web_preview',
     'computer_write_file',
     'computer_read_file',
     'computer_send_files',

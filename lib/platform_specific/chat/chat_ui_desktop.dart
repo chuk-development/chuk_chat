@@ -19,6 +19,8 @@ import 'package:chuk_chat/platform_config.dart';
 import 'package:chuk_chat/models/chat_model.dart';
 import 'package:chuk_chat/models/content_block.dart';
 import 'package:chuk_chat/models/tool_call.dart';
+import 'package:chuk_chat/services/artifacts/preview_actions.dart';
+import 'package:chuk_chat/widgets/web_preview_scope.dart';
 import 'package:chuk_chat/services/chat_compaction.dart';
 import 'package:chuk_chat/services/chat_compaction_runner.dart';
 import 'package:chuk_chat/services/chat_history_builder.dart';
@@ -336,6 +338,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   late ChatApiService _chatApiService;
   @override
   late final FocusNode composerFocusNode;
+  late final VoidCallback _unbindPreviewDraft;
   final FocusNode _rawKeyboardListenerFocusNode = FocusNode();
 
   /// Focus of the message-list selection region. Held here so a pointer down on
@@ -449,12 +452,12 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     chatId: () => _activeChatId,
   );
 
-  /// The + button: files, or a reference to another chat (the same two
-  /// entries the phone's attachment menu has).
+  /// Add a file, a chat reference, or open a page alongside the conversation.
   Future<void> _handleAddTap(BuildContext anchorContext) async {
     final AppLocalizations l =
         AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
     final Color iconFg = Theme.of(context).resolvedIconColor;
+    final openBrowser = WebPreviewScope.maybeOf(context)?.openBrowser;
     final String? choice = await showAnchoredComposerMenu<String>(
       anchorContext: anchorContext,
       items: <PopupMenuEntry<String>>[
@@ -470,9 +473,22 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
           icon: Icons.chat_bubble_outline,
           label: l.chatReferenceAction,
         ),
+        if (openBrowser != null)
+          composerMenuRow<String>(
+            value: 'browser',
+            iconFg: iconFg,
+            icon: Icons.language,
+            label: Localizations.localeOf(context).languageCode == 'de'
+                ? 'Webvorschau'
+                : 'Web preview',
+          ),
       ],
     );
     if (!mounted || choice == null) return;
+    if (choice == 'browser') {
+      openBrowser?.call();
+      return;
+    }
     if (choice == 'files') {
       _fileHandler.modelSupportsImageInput = modelSupportsImageInput;
       unawaited(_fileHandler.uploadFiles());
@@ -742,6 +758,21 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     persistenceHandler = ChatPersistenceHandler()
       ..onShowSnackBar = showSnackBar
       ..onChatIdAssigned = _adoptAssignedChatId;
+    _unbindPreviewDraft = PreviewActions.bindDraft((id, reference) {
+      if (!mounted ||
+          (_activeChatId ?? widget.selectedChatId ?? '') != id ||
+          !TickerMode.valuesOf(context).enabled) {
+        return false;
+      }
+      final draft = composerController.text;
+      final next = draft.isEmpty ? reference : '$draft\n$reference';
+      composerController.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+      composerFocusNode.requestFocus();
+      return true;
+    });
     composerFocusNode = FocusNode(
       onKeyEvent: (node, event) {
         // The `/` and `@` menu takes the arrows, Tab, Enter and Esc first.
@@ -1149,6 +1180,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     composerController.dispose();
     scrollController.dispose();
     _composerScrollController.dispose();
+    _unbindPreviewDraft();
     composerFocusNode.dispose();
     _rawKeyboardListenerFocusNode.dispose();
     _messageSelectionFocusNode.dispose();

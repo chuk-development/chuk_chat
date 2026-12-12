@@ -17,6 +17,7 @@ import 'package:chuk_chat/widgets/charts/chuk_chart.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:chuk_chat/ui/components/components.dart';
 import 'package:chuk_chat/widgets/chuk_table.dart';
+import 'package:chuk_chat/widgets/web_preview_panel.dart';
 import 'package:chuk_chat/widgets/html_artifact_view.dart';
 
 /// Whether [document] is an HTML page (`kind: html`, docs/PAGES.md).
@@ -86,6 +87,7 @@ class ChatDocumentView extends StatefulWidget {
     super.key,
     required this.document,
     this.showActions = true,
+    this.previewChatId,
     this.topInset = 0,
   });
   final Map<String, dynamic> document;
@@ -94,6 +96,7 @@ class ChatDocumentView extends StatefulWidget {
   /// carries Share and Save in its bar instead, and two Saves on one screen is
   /// one too many.
   final bool showActions;
+  final String? previewChatId;
 
   /// Room kept at the top of the SCROLLING content, not around the widget.
   /// A floating bar needs the document to start below it and then to travel up
@@ -266,6 +269,7 @@ class _ChatDocumentViewState extends State<ChatDocumentView> {
   @override
   Widget build(BuildContext context) {
     final document = widget.document;
+    final chatId = widget.previewChatId;
     final theme = Theme.of(context);
     final isChart = documentIsChart(document);
     final isTable = document['kind'] == 'table' || isChart;
@@ -349,12 +353,19 @@ class _ChatDocumentViewState extends State<ChatDocumentView> {
               padding: EdgeInsets.only(top: widget.topInset, bottom: 12),
               // A new version is a new web view: the native view loads its
               // HTML once and would keep showing the old page.
-              child: HtmlArtifactView(
-                key: ValueKey<String>(
-                  'html-${document['id']}-${document['version']}',
-                ),
-                html: '${document['text'] ?? ''}',
-              ),
+              child: chatId != null
+                  ? InteractiveHtml(
+                      key: ValueKey((document['id'], document['version'])),
+                      chatId: chatId,
+                      page: document['id']?.toString(),
+                      html: '${document['text'] ?? ''}',
+                    )
+                  : HtmlArtifactView(
+                      key: ValueKey<String>(
+                        'html-${document['id']}-${document['version']}',
+                      ),
+                      html: '${document['text'] ?? ''}',
+                    ),
             ),
           )
         else
