@@ -60,16 +60,20 @@ bool _tapLink(WidgetTester tester, String needle) {
 }
 
 void main() {
-  testWidgets('a wide table on a phone becomes one card per row', (
+  testWidgets('a wide prose table on a phone stays a real table', (
     tester,
   ) async {
     await _pump(tester, 360);
-    expect(find.byKey(const ValueKey<String>('chuk-table-stacked')), findsOne);
-    expect(find.byType(Table), findsNothing);
-    expect(find.byType(Scrollbar), findsNothing);
-    // Every value is on screen, each with its column header as label.
-    expect(find.text('Preis'), findsNWidgets(2));
-    expect(find.text('Bewertung'), findsNWidgets(2));
+    expect(
+      find.byKey(const ValueKey<String>('chuk-table-stacked')),
+      findsNothing,
+    );
+    // Header once on top, the first column pinned, the rest pans.
+    expect(find.byKey(const ValueKey<String>('chuk-table-pinned')), findsOne);
+    expect(find.byType(Table), findsOne);
+    expect(find.byType(Scrollbar), findsOne);
+    expect(find.text('Preis'), findsOne);
+    expect(find.text('Bewertung'), findsOne);
     expect(find.text('12,59 €'), findsOne);
     expect(tester.takeException(), isNull);
   });

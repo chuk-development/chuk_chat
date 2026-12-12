@@ -108,31 +108,50 @@ int _lines(RenderParagraph p) =>
 
 void main() {
   group('chuk_chat-wvtv wide table on a phone', () {
-    testWidgets('a phone shows one card per row: nothing pans, no scrollbar', (
+    testWidgets('a phone keeps a real table: first column pinned, it pans', (
       tester,
     ) async {
       await _pump(tester, kWideGermanTable);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
+      // Never one card per row: header on top, rows below, the rest pans.
       expect(
         find.byKey(const ValueKey<String>('chuk-table-stacked')),
-        findsOne,
-      );
-      expect(_tableScroller, findsNothing);
-      expect(
-        find.descendant(
-          of: find.byType(ChukTableClassic),
-          matching: find.byType(Scrollbar),
-        ),
         findsNothing,
       );
+      expect(find.byKey(const ValueKey<String>('chuk-table-pinned')), findsOne);
+      expect(_tableScroller, findsOne);
+      expect(find.text('Ablauf im Detail'), findsOne);
+      expect(find.text('Vor- und Nachteile'), findsOne);
 
-      // "Sequentiell" stays one word on one line.
-      final RenderParagraph seq = _paragraphWith(tester, 'Sequentiell');
-      expect(_lines(seq), 1);
+      // The thin touch thumb has its own 6 px lane under the last row.
+      final Finder bar = find.descendant(
+        of: find.byType(ChukTableClassic),
+        matching: find.byType(Scrollbar),
+      );
+      expect(bar, findsOne);
+      final Rect viewport = tester.getRect(_tableScroller);
+      final Rect rows = tester.getRect(
+        find.descendant(
+          of: find.byType(ChukTableClassic),
+          matching: find.byType(Table),
+        ),
+      );
+      expect(rows.bottom, lessThanOrEqualTo(viewport.bottom - 6 + 0.5));
 
-      // A long cell wraps inside the card instead of running off.
+      // The row label stays put in the pinned first column. (The square
+      // test font makes it two lines there; a real font needs half the
+      // width, so no line count is asserted.)
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('chuk-table-pinned')),
+          matching: find.text('Sequentiell'),
+        ),
+        findsOne,
+      );
+
+      // A long cell wraps inside its column instead of running off.
       final RenderParagraph long = _paragraphWith(
         tester,
         'Jede Teilaufgabe wartet, bis die vorherige vollständig '

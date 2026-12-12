@@ -4,7 +4,7 @@
 // card per row, each card repeating AA / in / out / blended. Now:
 //  * it fits -> a real table: header once on top, numbers right-aligned;
 //  * it does not fit -> the same table pans, first column pinned, fade edge;
-//  * only a narrow table of long prose cells still stacks.
+//  * long prose cells on a phone pan the same way: never one card per row.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -204,11 +204,14 @@ void main() {
     expect(find.byKey(_pinned), findsNothing);
   });
 
-  testWidgets('long prose stacks on a phone, stays a table on a desktop', (
+  testWidgets('long prose is a table on a phone and on a desktop', (
     tester,
   ) async {
     await _pump(tester, _prose, 412);
-    expect(find.byKey(_stacked), findsOneWidget);
+    expect(find.byKey(_stacked), findsNothing);
+    expect(find.byKey(_pinned), findsOneWidget);
+    expect(_scroller, findsOneWidget);
+    expect(find.byType(Table), findsOneWidget);
 
     await _pump(tester, _prose, 1440);
     expect(find.byKey(_stacked), findsNothing);

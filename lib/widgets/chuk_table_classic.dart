@@ -12,8 +12,8 @@
 //    230 px for a prose column) before the table counts as too wide.
 //  * Too wide: the same table pans sideways, the first column pinned, with a
 //    fade on the edge that has more columns and an always-visible thumb.
-//  * Only a narrow table that is too wide AND has >= 25 % prose cells
-//    (>= 40 characters and >= 5 words) becomes one card per row.
+//    There is no card-per-row view: a table is always a table, also on a
+//    phone with long prose cells.
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -76,12 +76,8 @@ const double _kMaxColumn = 260;
 /// breaks inside the word.
 const double _kMaxWord = 360;
 
-/// Below this message width the table is "narrow": compact text and padding,
-/// and a prose table that does not fit may stack (see [_kProseShare]).
-const double _kStackBelow = 640;
-
-/// Widest label column in the stacked layout.
-const double _kStackLabelMax = 120;
+/// Below this message width the table is "narrow": compact text and padding.
+const double _kNarrowBelow = 640;
 
 /// How many rows are measured to plan the column widths, as in `ChukTable`.
 /// The widest cell is almost always in the first screenful; a row past this
@@ -101,10 +97,6 @@ const int _kProseChars = 40;
 
 /// ...and at least this many words.
 const int _kProseWords = 5;
-
-/// Share of body cells that must be prose before a narrow table that does not
-/// fit is stacked instead of panned.
-const double _kProseShare = 0.25;
 
 /// Most of the width the pinned first column may take when the table pans.
 const double _kPinnedShare = 0.42;
@@ -137,7 +129,7 @@ class _Metrics {
   final double padV;
 }
 
-enum _Layout { fit, scroll, stack }
+enum _Layout { fit, scroll }
 
 /// How the columns of one table are laid out.
 class _ColumnPlan {
@@ -163,7 +155,6 @@ class _Facts {
     required this.numeric,
     required this.prose,
     required this.spaced,
-    required this.proseShare,
   });
 
   /// Effective alignment: a left (default) number column reads right.
@@ -175,9 +166,6 @@ class _Facts {
 
   /// The column has a cell with a space in it, so it can wrap.
   final List<bool> spaced;
-
-  /// Prose cells over all body cells.
-  final double proseShare;
 }
 
 _Facts _factsOf(ParsedTable t) {
@@ -185,8 +173,6 @@ _Facts _factsOf(ParsedTable t) {
   final List<bool> numeric = List<bool>.filled(n, false);
   final List<bool> prose = List<bool>.filled(n, false);
   final List<bool> spaced = List<bool>.filled(n, false);
-  int cells = 0;
-  int proseCells = 0;
   final RegExp space = RegExp(r'\s');
   for (int c = 0; c < n; c++) {
     if (c < t.header.length && space.hasMatch(chukVisibleText(t.header[c]))) {
@@ -197,14 +183,12 @@ _Facts _factsOf(ParsedTable t) {
     bool allNumeric = true;
     for (final List<String> row in t.rows.take(_kRowsSampled)) {
       final String v = chukVisibleText(c < row.length ? row[c] : '');
-      cells++;
       if (v.isEmpty) continue;
       filled++;
       if (space.hasMatch(v)) spaced[c] = true;
       final int words = v.split(RegExp(r'\s+')).length;
       if (v.length >= _kProseChars && words >= _kProseWords) {
         prose[c] = true;
-        proseCells++;
       }
       if (_kNumberCell.hasMatch(v)) {
         numbers++;
@@ -225,7 +209,6 @@ _Facts _factsOf(ParsedTable t) {
     numeric: numeric,
     prose: prose,
     spaced: spaced,
-    proseShare: cells == 0 ? 0 : proseCells / cells,
   );
 }
 
@@ -325,7 +308,6 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
             DefaultTextStyle.of(context).style,
           );
           final Widget body = switch (plan.layout) {
-            _Layout.stack => _stacked(_border, maxW),
             _Layout.scroll => _pinned(context, plan),
             _Layout.fit => _card(_table(plan, 0, widget.table.columnCount)),
           };
@@ -420,102 +402,6 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
       defaultColumnWidth: const IntrinsicColumnWidth(),
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       children: rows,
-    );
-  }
-
-  /// A table too wide for a narrow message: one section per row. The first
-  /// cell is the section title; every other cell is a line with its column
-  /// header as the label. Nothing pans, so every value is on screen.
-  Widget _stacked(Color border, double maxW) {
-    final ParsedTable t = widget.table;
-    final Color muted = widget.textColor.withValues(alpha: 0.62);
-    final _Metrics m = _Metrics(widget.fontSize, _kCellPadH, _kCellPadV);
-    final TextStyle title = _cellStyle(
-      m,
-      header: false,
-      column: 0,
-      facts: _cachedFacts(t),
-    );
-    final TextStyle value = _cellStyle(
-      m,
-      header: false,
-      column: 1,
-      facts: _cachedFacts(t),
-    ).copyWith(fontFeatures: const <FontFeature>[]);
-    final TextStyle label = value.copyWith(
-      color: muted,
-      fontSize: widget.fontSize - 1.5,
-      fontWeight: FontWeight.w500,
-    );
-    final double labelW = (maxW * 0.34).clamp(72.0, _kStackLabelMax);
-
-    String clean(String raw) {
-      final String s = raw.trim();
-      if (s.length >= 4 && s.startsWith('**') && s.endsWith('**')) {
-        return s.substring(2, s.length - 2).trim();
-      }
-      return s;
-    }
-
-    final List<Widget> sections = <Widget>[];
-    for (int r = 0; r < t.rows.length; r++) {
-      final List<String> row = t.rows[r];
-      final List<Widget> lines = <Widget>[];
-      final String head = row.isEmpty ? '' : clean(row[0]);
-      if (head.isNotEmpty) {
-        lines.add(Text.rich(_inlineSpans(head, title, tappable: true)));
-      }
-      for (int c = 1; c < t.columnCount; c++) {
-        final String cell = c < row.length ? clean(row[c]) : '';
-        if (cell.isEmpty) continue;
-        final String name = c < t.header.length ? clean(t.header[c]) : '';
-        lines.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: <Widget>[
-                SizedBox(
-                  width: labelW,
-                  child: Text.rich(_inlineSpans(name, label)),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text.rich(_inlineSpans(cell, value, tappable: true)),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
-      sections.add(
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(_kCellPadH, 11, _kCellPadH, 11),
-          decoration: BoxDecoration(
-            border: r == 0
-                ? null
-                : Border(top: BorderSide(color: border, width: 1)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: lines,
-          ),
-        ),
-      );
-    }
-    return Container(
-      key: const ValueKey<String>('chuk-table-stacked'),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(kRadiusMd),
-        border: Border.all(color: border, width: 1),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: sections,
-      ),
     );
   }
 
@@ -721,8 +607,8 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
   ParsedTable? _lastPlanTable;
   Object? _lastPlanKey;
 
-  /// Decides between a real table that fits, a real table that pans with
-  /// its first column pinned, and (rarely) one card per row.
+  /// Decides between a real table that fits and a real table that pans
+  /// with its first column pinned.
   ///
   /// 1. Every column at its one-line width fits: a table as wide as its
   ///    columns (grown by up to [_kMaxGrow], on a phone to the full width).
@@ -730,11 +616,8 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
   ///    its longest word and [_kWrapMin] ([_kProseMin] for a prose column);
   ///    a number column and a one-word column never wrap. Those floors fit:
   ///    a table that fills the width, the wide columns wrapped.
-  /// 3. Still too wide on a narrow message, and at least [_kProseShare] of
-  ///    the body cells are prose (>= [_kProseChars] characters and
-  ///    >= [_kProseWords] words): one card per row, because a sentence in a
-  ///    panned column is unreadable on a phone.
-  /// 4. Anything else pans, first column pinned.
+  /// 3. Anything else pans, first column pinned (on a phone too, also with
+  ///    long prose cells: a table always stays a table).
   _ColumnPlan _planColumns(
     ParsedTable t,
     double maxW,
@@ -742,7 +625,7 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
     TextStyle ambient,
   ) {
     final int n = t.columnCount;
-    final bool narrow = maxW < _kStackBelow;
+    final bool narrow = maxW < _kNarrowBelow;
     final _Metrics m = narrow
         ? _Metrics(
             widget.fontSize - _kCompactShrink,
@@ -848,10 +731,6 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
       );
     }
 
-    if (narrow && facts.proseShare >= _kProseShare) {
-      return _ColumnPlan(_Layout.stack, m);
-    }
-
     final List<double> widths = <double>[
       for (int c = 0; c < n; c++)
         nat[c]
@@ -861,7 +740,8 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
             )
             .toDouble(),
     ];
-    final double pinCap = avail * _kPinnedShare;
+    // Never negative: the first frame of a bubble can be ~0 px wide.
+    final double pinCap = avail <= 0 ? 0 : avail * _kPinnedShare;
     if (widths[0] > pinCap) widths[0] = pinCap;
     return _ColumnPlan(
       _Layout.scroll,
@@ -1035,7 +915,7 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
             text: code,
             style: base.copyWith(
               fontFamily: 'monospace',
-              fontSize: base.fontSize! - 0.5,
+              fontSize: (base.fontSize ?? widget.fontSize) - 0.5,
               color: widget.accentColor,
             ),
           ),
