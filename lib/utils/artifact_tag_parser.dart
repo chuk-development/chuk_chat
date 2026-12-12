@@ -33,6 +33,19 @@ class ParsedArtifactTag {
   final String? language;
   final int matchStart;
   final int matchEnd;
+
+  /// An answer can still show its source when tool use is switched off.
+  /// A backtick run in the page itself must not close the Markdown fence.
+  String asCodeBlock() {
+    final hint = type == 'code' ? language ?? '' : type;
+    final safeHint = RegExp(r'^[\w+.-]+$').hasMatch(hint) ? hint : '';
+    var width = 3;
+    for (final m in RegExp(r'`+').allMatches(content)) {
+      if (m.end - m.start >= width) width = m.end - m.start + 1;
+    }
+    final fence = '`' * width;
+    return '$fence$safeHint\n$content\n$fence';
+  }
 }
 
 // Matches <artifact ...>body</artifact>. The attribute capture accepts:

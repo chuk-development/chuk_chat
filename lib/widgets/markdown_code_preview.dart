@@ -1,5 +1,24 @@
 part of 'markdown_message.dart';
 
+/// Open an explicitly requested preview, including for a page that could
+/// not be saved. Both routes use the same sandbox as inline code blocks.
+void openWebCodePreview(BuildContext context, String html) {
+  final pane = WebPreviewScope.maybeOf(context);
+  if (pane != null) {
+    pane.openHtml(html);
+    return;
+  }
+  final de = Localizations.localeOf(context).languageCode == 'de';
+  Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => ExpressiveScreen(
+        title: de ? 'Vorschau' : 'Preview',
+        builder: (_) => SafeArea(child: HtmlArtifactView(html: html)),
+      ),
+    ),
+  );
+}
+
 /// One active view per block. Returning to Code disposes the WebView, so
 /// animations and scripts stop. The source remains available for copying.
 class _WebCodePreview extends StatefulWidget {
@@ -48,26 +67,14 @@ class _WebCodePreviewState extends State<_WebCodePreview> {
     });
   }
 
-  void _expand(WebPreviewScope? pane) {
+  void _expand() {
     final String? html =
         _document ?? previewDocument(widget.language, widget.code);
     if (html == null) return;
     // The Linux view is a GTK overlay. Never leave it on top of a new
     // Flutter route, or run two copies of the same script side by side.
     if (_document != null) setState(() => _document = null);
-    if (pane != null) {
-      pane.openHtml(html);
-      return;
-    }
-    final title = _de ? 'Vorschau' : 'Preview';
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ExpressiveScreen(
-          title: title,
-          builder: (_) => SafeArea(child: HtmlArtifactView(html: html)),
-        ),
-      ),
-    );
+    openWebCodePreview(context, html);
   }
 
   @override
@@ -105,7 +112,7 @@ class _WebCodePreviewState extends State<_WebCodePreview> {
         tooltip: pane == null
             ? (_de ? 'Vollbild' : 'Full screen')
             : (_de ? 'Im Seitenbereich öffnen' : 'Open in panel'),
-        onTap: () => _expand(pane),
+        onTap: _expand,
       ),
     ];
     // The artifact panel uses 184 px for the same two labels at 14 sp.

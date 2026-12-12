@@ -375,8 +375,8 @@ extension _MessageBubbleTools on _MessageBubbleState {
   /// this builder. Previously every card was wrapped in
   /// `Padding(bottom: 6)`, which silently added a 6 px tail after the
   /// last card on top of whatever spacer the caller appended.
-  List<Widget> _buildArtifactCards(List<ToolCall> toolCalls) {
-    if (!kFeatureArtifacts) return const [];
+  Map<String, Widget> _artifactCardsByCall(Iterable<ToolCall> toolCalls) {
+    if (!kFeatureArtifacts) return const {};
 
     // One card per artifact_id, not one per tool call. A single document is
     // often compiled several times in one turn (a failed compile, a retry, a
@@ -389,9 +389,9 @@ extension _MessageBubbleTools on _MessageBubbleState {
     // Insertion order is first-seen; reassigning an existing key keeps that
     // position and swaps in the latest card. Error chips are collected
     // separately and only shown for ids that never produced a real artifact.
-    final artifactCards = <String, Widget>{};
-    final errorCards = <String, Widget>{};
-    final anonErrorCards = <Widget>[];
+    final artifactCards = <String, MapEntry<String, Widget>>{};
+    final errorCards = <String, MapEntry<String, Widget>>{};
+    final anonErrorCards = <String, Widget>{};
 
     for (final tc in toolCalls) {
       if (tc.name != 'artifact_manager' && tc.name != 'typst_compile') {
@@ -402,14 +402,13 @@ extension _MessageBubbleTools on _MessageBubbleState {
       // (malformed tag, RLS denial, network error) surface to the user
       // instead of producing a mysteriously empty chat bubble.
       if (tc.status == ToolCallStatus.error) {
-        final result = tc.result ?? 'Unknown error';
         final rawId = tc.arguments['artifact_id'];
         final id = rawId is String ? rawId.trim() : '';
-        final card = _ArtifactErrorCard(toolName: tc.name, message: result);
+        final card = _ArtifactErrorCard(call: tc);
         if (id.isEmpty) {
-          anonErrorCards.add(card);
+          anonErrorCards[tc.id] = card;
         } else {
-          errorCards[id] = card;
+          errorCards[id] = MapEntry(tc.id, card);
         }
         continue;
       }
@@ -456,23 +455,26 @@ extension _MessageBubbleTools on _MessageBubbleState {
       // artifact should show one.
       if (tc.name == 'typst_compile' && version == null) continue;
 
-      artifactCards[artifactId] = _ArtifactInlineCard(
-        artifactId: artifactId,
-        title: title,
-        type: type,
-        authoredVersion: version,
+      artifactCards[artifactId] = MapEntry(
+        tc.id,
+        _ArtifactInlineCard(
+          artifactId: artifactId,
+          title: title,
+          type: type,
+          authoredVersion: version,
+        ),
       );
     }
 
-    return [
+    return Map.fromEntries([
       ...artifactCards.values,
       // Only surface an error chip for an id that never produced a real
       // artifact this turn — a later successful compile makes the earlier
       // failure noise.
       for (final entry in errorCards.entries)
         if (!artifactCards.containsKey(entry.key)) entry.value,
-      ...anonErrorCards,
-    ];
+      ...anonErrorCards.entries,
+    ]);
   }
 
   /// Wrap a list of artifact cards into one cohesive "artifact stack":

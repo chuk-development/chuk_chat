@@ -733,6 +733,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                 // response after all tool-loop retries, re-send the original
                 // user message once more so the model gets a fresh chance.
                 if (resolvedContent.trim().isEmpty &&
+                    loopResult.inlineArtifacts.isEmpty &&
                     messageLevelRetries < kMaxMessageLevelRetries &&
                     mounted) {
                   messageLevelRetries++;
@@ -779,7 +780,9 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                   return;
                 }
 
-                final rawContent = resolvedContent.isEmpty
+                final rawContent =
+                    resolvedContent.isEmpty &&
+                        loopResult.inlineArtifacts.isEmpty
                     ? 'The model returned an empty response. Tap resend on your last message to continue.'
                     : resolvedContent;
 
@@ -790,7 +793,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
 
                 // Defensive: finalize any tool calls that are still
                 // running/pending (e.g. due to background race conditions).
-                final finalToolCalls = loopResult.toolCalls;
+                final finalToolCalls = loopResult.toolCalls.toList();
                 finalizeStaleToolCalls(finalToolCalls);
 
                 // Also finalize stale tool calls inside content blocks.
@@ -808,7 +811,8 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                 // rewrite) for version history.
                 final syntheticArtifactCalls =
                     await ArtifactTagProcessor.processTags(
-                      content: effectiveContent,
+                      inlineArtifacts: loopResult.inlineArtifacts,
+                      priorCalls: finalToolCalls,
                       chatId: chatIdForStream,
                     );
                 if (syntheticArtifactCalls.isNotEmpty) {
@@ -2344,6 +2348,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
 
                   // Message-level auto-retry: if the model returned empty.
                   if (resolvedContent.trim().isEmpty &&
+                      loopResult.inlineArtifacts.isEmpty &&
                       messageLevelRetries2 < kMaxMessageLevelRetries2 &&
                       mounted) {
                     messageLevelRetries2++;
@@ -2397,7 +2402,9 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                     return;
                   }
 
-                  final rawContent = resolvedContent.isEmpty
+                  final rawContent =
+                      resolvedContent.isEmpty &&
+                          loopResult.inlineArtifacts.isEmpty
                       ? 'The model returned an empty response. Tap resend on your last message to continue.'
                       : resolvedContent;
 
@@ -2407,7 +2414,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                       : '$accumulatedText2$rawContent';
 
                   // Defensive: finalize stale tool calls.
-                  final finalToolCalls = loopResult.toolCalls;
+                  final finalToolCalls = loopResult.toolCalls.toList();
                   finalizeStaleToolCalls(finalToolCalls);
                   for (final block in contentBlocks2) {
                     if (block.type == ContentBlockType.toolCalls &&
@@ -2423,7 +2430,8 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                   // or rewrite) for version history.
                   final syntheticArtifactCalls =
                       await ArtifactTagProcessor.processTags(
-                        content: effectiveContent,
+                        inlineArtifacts: loopResult.inlineArtifacts,
+                        priorCalls: finalToolCalls,
                         chatId: chatIdForStream,
                       );
                   if (syntheticArtifactCalls.isNotEmpty) {

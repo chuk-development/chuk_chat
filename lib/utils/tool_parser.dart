@@ -499,6 +499,18 @@ String _stripForeignToolProtocol(
   return cleaned;
 }
 
+/// A Sidekick owns its tools on the host. A chat with tools switched off
+/// cannot write a page either. Both can still offer an opt-in code preview.
+String replyWithoutArtifactWrites(String text, {bool host = false}) {
+  final tags = <ParsedArtifactTag>[];
+  final prose = stripToolCallBlocksForDisplay(text, collectArtifacts: tags);
+  if (tags.isEmpty) return host || prose.isEmpty ? text : prose;
+  return [
+    if (prose.isNotEmpty) prose,
+    for (final tag in tags) tag.asCodeBlock(),
+  ].join('\n\n');
+}
+
 /// Removes tool-call XML blocks from user-visible text.
 ///
 /// When [stripIncomplete] is true, incomplete blocks are removed from the
@@ -507,6 +519,7 @@ String _stripForeignToolProtocol(
 String stripToolCallBlocksForDisplay(
   String content, {
   bool stripIncomplete = true,
+  List<ParsedArtifactTag>? collectArtifacts,
 }) {
   // Every protocol stripped below starts with `<`, except Mistral's
   // `[TOOL_CALLS]` marker. Text with neither (most prose) only gets the final
@@ -528,7 +541,17 @@ String stripToolCallBlocksForDisplay(
 
   // Also strip inline <artifact> blocks — they are rendered as inline
   // artifact cards (mirroring artifact_manager tool-call output), not as
-  // raw text. Keeping them in view would show the protocol XML.
+  // raw text. Only the final answer needs the payloads. Collect them after
+  // removing echoed tool results, and never persist quoted code samples.
+  if (collectArtifacts != null) {
+    final tags = parseArtifactTags(cleaned);
+    if (tags.isNotEmpty) {
+      final code = _codeSpanRanges(cleaned);
+      collectArtifacts.addAll(
+        tags.where((tag) => !_isInsideCode(tag.matchStart, code)),
+      );
+    }
+  }
   cleaned = stripArtifactTagsForDisplay(
     cleaned,
     stripIncomplete: stripIncomplete,

@@ -36,6 +36,7 @@ import 'package:chuk_chat/services/mcp/mcp_tool_bridge.dart';
 import 'package:chuk_chat/services/tool_registry.dart';
 import 'package:chuk_chat/tool_handlers/platform_tools.dart' as platform_tools;
 import 'package:chuk_chat/tool_handlers/notes_tools.dart';
+import 'package:chuk_chat/utils/artifact_tag_parser.dart';
 import 'package:chuk_chat/utils/tool_parser.dart';
 import 'package:chuk_chat/utils/tool_sanitizer.dart';
 
@@ -364,6 +365,7 @@ class ToolLoopSession {
   /// null) when the fact-check resolves.
   String? factCheckCandidate;
   String factCheckCandidateReasoning = '';
+  List<ParsedArtifactTag> factCheckArtifacts = const [];
 }
 
 class ToolLoopStep {
@@ -447,6 +449,7 @@ class ToolLoopResult {
     required this.shouldContinue,
     this.nextStep,
     this.finalContent,
+    this.inlineArtifacts = const [],
     this.finalReasoning,
     this.interimContent,
     this.interimBeforeToolCalls = false,
@@ -477,12 +480,14 @@ class ToolLoopResult {
   factory ToolLoopResult.finalAnswer({
     required String content,
     required String reasoning,
+    List<ParsedArtifactTag> inlineArtifacts = const [],
     List<ToolCall> toolCalls = const [],
     List<ContentBlock> producedBlocks = const [],
   }) {
     return ToolLoopResult._(
       shouldContinue: false,
       finalContent: content,
+      inlineArtifacts: inlineArtifacts,
       finalReasoning: reasoning,
       toolCalls: toolCalls,
       producedBlocks: producedBlocks,
@@ -492,6 +497,10 @@ class ToolLoopResult {
   final bool shouldContinue;
   final ToolLoopStep? nextStep;
   final String? finalContent;
+
+  /// Complete pages kept separately from prose, so voice playback, chat
+  /// history and notifications never receive raw artifact markup.
+  final List<ParsedArtifactTag> inlineArtifacts;
   final String? finalReasoning;
   final String? interimContent;
   final bool interimBeforeToolCalls;
@@ -1317,9 +1326,8 @@ class ToolCallHandler {
         .trim();
 
     if (!session.toolCallingEnabled) {
-      final displayContent = _stripToolCallBlocks(cleanedContent);
       return ToolLoopResult.finalAnswer(
-        content: displayContent.isEmpty ? cleanedContent : displayContent,
+        content: replyWithoutArtifactWrites(cleanedContent),
         reasoning: effectiveReasoning,
         toolCalls: _cloneToolCalls(session.toolCalls),
       );
@@ -1379,7 +1387,11 @@ class ToolCallHandler {
       parsedCalls = parseToolCalls(cleanedContent);
     }
     if (parsedCalls.isEmpty) {
-      final displayContent = _stripToolCallBlocks(cleanedContent);
+      final inlineArtifacts = <ParsedArtifactTag>[];
+      final displayContent = stripToolCallBlocksForDisplay(
+        cleanedContent,
+        collectArtifacts: kFeatureArtifacts ? inlineArtifacts : null,
+      );
       final markerInContent = hasToolCallStartMarker(cleanedContent);
       final markerInReasoning = hasToolCallStartMarker(effectiveReasoning);
       final hasToolProtocolMarker = markerInContent || markerInReasoning;
@@ -1451,6 +1463,7 @@ class ToolCallHandler {
 
       final shouldRetryAfterDeferredAction =
           !session.toolsShut &&
+          inlineArtifacts.isEmpty &&
           _looksLikeDeferredActionWithoutToolCall(displayContent) &&
           session.deferredActionRecoveryAttempts <
               _maxDeferredActionRecoveryAttempts;
@@ -1528,6 +1541,7 @@ class ToolCallHandler {
 
       final shouldRetryAfterEmptyResponse =
           displayContent.trim().isEmpty &&
+          inlineArtifacts.isEmpty &&
           session.toolCalls.isNotEmpty &&
           // A pending fact-check candidate is a valid grounded answer — commit
           // it (resolution below) instead of re-prompting for an empty reply.
@@ -1592,6 +1606,7 @@ class ToolCallHandler {
         // re-emitting the answer no longer blank it out.
         session.factCheckCandidate = displayContent;
         session.factCheckCandidateReasoning = effectiveReasoning;
+        session.factCheckArtifacts = inlineArtifacts;
 
         const factCheckMessage =
             'Tool Results:\n'
@@ -1642,8 +1657,10 @@ class ToolCallHandler {
       final candidate = session.factCheckCandidate;
       if (candidate != null) {
         final candidateReasoning = session.factCheckCandidateReasoning;
+        final candidateArtifacts = session.factCheckArtifacts;
         session.factCheckCandidate = null;
         session.factCheckCandidateReasoning = '';
+        session.factCheckArtifacts = const [];
 
         final correctedMatch = RegExp(
           r'\[CORRECTED\]',
@@ -1651,9 +1668,10 @@ class ToolCallHandler {
         ).firstMatch(displayContent);
         if (correctedMatch != null) {
           final corrected = displayContent.substring(correctedMatch.end).trim();
-          if (corrected.isNotEmpty) {
+          if (corrected.isNotEmpty || inlineArtifacts.isNotEmpty) {
             return ToolLoopResult.finalAnswer(
               content: corrected,
+              inlineArtifacts: inlineArtifacts,
               reasoning: effectiveReasoning,
               toolCalls: _cloneToolCalls(session.toolCalls),
             );
@@ -1662,6 +1680,7 @@ class ToolCallHandler {
 
         return ToolLoopResult.finalAnswer(
           content: candidate,
+          inlineArtifacts: candidateArtifacts,
           reasoning: candidateReasoning,
           toolCalls: _cloneToolCalls(session.toolCalls),
         );
@@ -1669,6 +1688,7 @@ class ToolCallHandler {
 
       return ToolLoopResult.finalAnswer(
         content: displayContent,
+        inlineArtifacts: inlineArtifacts,
         reasoning: effectiveReasoning,
         toolCalls: _cloneToolCalls(session.toolCalls),
       );
@@ -1784,10 +1804,13 @@ class ToolCallHandler {
     final pendingCandidate = session.factCheckCandidate;
     if (pendingCandidate != null && onlyRepeats) {
       final candidateReasoning = session.factCheckCandidateReasoning;
+      final candidateArtifacts = session.factCheckArtifacts;
       session.factCheckCandidate = null;
       session.factCheckCandidateReasoning = '';
+      session.factCheckArtifacts = const [];
       return ToolLoopResult.finalAnswer(
         content: pendingCandidate,
+        inlineArtifacts: candidateArtifacts,
         reasoning: candidateReasoning,
         toolCalls: _cloneToolCalls(session.toolCalls),
       );

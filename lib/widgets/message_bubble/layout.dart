@@ -959,7 +959,8 @@ extension _MessageBubbleLayout on _MessageBubbleState {
         ? const SizedBox.shrink()
         : Builder(
             builder: (_) {
-              final cards = _buildArtifactCards(widget.toolCalls!);
+              final cards = _artifactCardsByCall(widget.toolCalls!).values
+                  .toList();
               // Classic layout renders arrived images separately above, so the
               // loader grid here shows loaders only (includeArrived: false).
               final generatingGrid = _buildGeneratingImagesGrid(
@@ -1030,8 +1031,13 @@ extension _MessageBubbleLayout on _MessageBubbleState {
               ? const <Widget>[]
               : <Widget>[...rows, const SizedBox(height: _kBlockGap)];
         }(),
-      if (widget.messengerMode && !hasVisibleToolCalls && !isUserMessage)
-        ..._stackArtifactCards(_buildArtifactCards(_collectAllToolCalls())),
+      if (!hasVisibleToolCalls &&
+          !isUserMessage &&
+          _agentsLive == null &&
+          widget.toolCalls != null)
+        ..._stackArtifactCards(
+          _artifactCardsByCall(widget.toolCalls!).values.toList(),
+        ),
       if (renderImagesInBubble && placeQrImageAboveResponse) ...[
         _buildFramedUserImageGrid(_buildImagesGrid(widget.images!)),
         const SizedBox(height: _kBlockGap),
@@ -1104,7 +1110,7 @@ extension _MessageBubbleLayout on _MessageBubbleState {
 
     // Live tool calls from the current streaming pass that aren't in blocks.
     final liveToolCalls =
-        (widget.showToolCalls || widget.messengerMode) &&
+        (widget.showToolCalls || widget.messengerMode || kFeatureArtifacts) &&
             widget.toolCalls != null &&
             widget.toolCalls!.isNotEmpty
         ? widget.toolCalls!
@@ -1256,6 +1262,13 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     }
     closeCurrentRound();
 
+    // A native call can fail in an earlier round and an inline page can
+    // succeed after the final text. Resolve once for the whole turn while
+    // keeping each card beside the call that actually produced it.
+    final cardsByCall = _artifactCardsByCall(
+      segments.expand((segment) => segment.toolCalls),
+    );
+
     // Render segments.
     var hasRenderedMainContent = false;
     final bool agentsLive = _agentsLive != null;
@@ -1288,6 +1301,9 @@ extension _MessageBubbleLayout on _MessageBubbleState {
         hasRenderedMainContent = true;
         return;
       }
+      final artifactCards = cardsByCall.isEmpty
+          ? const <Widget>[]
+          : [for (final call in seg.toolCalls) ?cardsByCall.remove(call.id)];
       // Tool-calls round: one bar with merged reasoning + all tools.
       if (!widget.showToolCalls) {
         final reasoning = seg.reasoningTexts.join('\n\n');
@@ -1303,13 +1319,10 @@ extension _MessageBubbleLayout on _MessageBubbleState {
           children.add(const SizedBox(height: _kCardStackGap));
           hasRenderedMainContent = true;
         }
-        if (widget.messengerMode) {
-          final cards = _buildArtifactCards(seg.toolCalls);
-          if (cards.isNotEmpty) {
-            children.addAll(_stackArtifactCards(cards));
-            children.add(const SizedBox(height: _kArtifactGap));
-            hasRenderedMainContent = true;
-          }
+        if (artifactCards.isNotEmpty) {
+          children.addAll(_stackArtifactCards(artifactCards));
+          children.add(const SizedBox(height: _kArtifactGap));
+          hasRenderedMainContent = true;
         }
         return;
       }
@@ -1335,7 +1348,6 @@ extension _MessageBubbleLayout on _MessageBubbleState {
       // sat between the bar and the artifact slot AND an 8-px spacer
       // sat after, stacking to 14 px below while the gap above stayed
       // at 8 — see commits ce91f6b + b8e4414.)
-      final artifactCards = _buildArtifactCards(seg.toolCalls);
       if (artifactCards.isNotEmpty) {
         children.add(const SizedBox(height: _kArtifactGap));
         children.addAll(_stackArtifactCards(artifactCards));

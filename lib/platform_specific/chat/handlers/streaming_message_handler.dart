@@ -1061,7 +1061,7 @@ class StreamingMessageHandler {
 
               // Defensive: finalize any tool calls that are still
               // running/pending (e.g. due to background race conditions).
-              final finalToolCalls = loopResult.toolCalls;
+              final finalToolCalls = loopResult.toolCalls.toList();
               finalizeStaleToolCalls(finalToolCalls);
 
               // Also finalize stale tool calls inside content blocks.
@@ -1088,6 +1088,7 @@ class StreamingMessageHandler {
               // response after all tool-loop retries, re-send the original
               // user message once more so the model gets a fresh chance.
               if (resolvedFinalContent.trim().isEmpty &&
+                  loopResult.inlineArtifacts.isEmpty &&
                   messageLevelRetries < kMaxMessageLevelRetries &&
                   !_isDisposed) {
                 messageLevelRetries++;
@@ -1141,7 +1142,9 @@ class StreamingMessageHandler {
                 return;
               }
 
-              final rawContent = resolvedFinalContent.isEmpty
+              final rawContent =
+                  resolvedFinalContent.isEmpty &&
+                      loopResult.inlineArtifacts.isEmpty
                   ? 'The model returned an empty response. Tap resend on your last message to continue.'
                   : resolvedFinalContent;
               final effectiveReasoning =
@@ -1161,7 +1164,8 @@ class StreamingMessageHandler {
               // version history.
               final syntheticArtifactCalls =
                   await ArtifactTagProcessor.processTags(
-                    content: effectiveContent,
+                    inlineArtifacts: loopResult.inlineArtifacts,
+                    priorCalls: finalToolCalls,
                     chatId: chatId,
                   );
               if (syntheticArtifactCalls.isNotEmpty) {

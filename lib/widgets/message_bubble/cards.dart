@@ -783,7 +783,7 @@ class _ArtifactInlineCardState extends State<_ArtifactInlineCard> {
                 ),
               TextButton(
                 onPressed: enabled ? () => _open(context) : null,
-                child: const Text('Open'),
+                child: Text(AppLocalizations.of(context)?.open ?? 'Open'),
               ),
             ],
           ),
@@ -797,15 +797,31 @@ class _ArtifactInlineCardState extends State<_ArtifactInlineCard> {
 /// call) fails. Without this the failure is invisible — the protocol tag is
 /// stripped from display but no chip replaces it, leaving the bubble empty.
 class _ArtifactErrorCard extends StatelessWidget {
-  const _ArtifactErrorCard({required this.toolName, required this.message});
+  const _ArtifactErrorCard({required this.call});
 
-  final String toolName;
-  final String message;
+  final ToolCall call;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final text = message.replaceFirst(RegExp(r'^Error:\s*'), '');
+    final de = Localizations.localeOf(context).languageCode == 'de';
+    final args = call.arguments;
+    final source = args['content'];
+    // Older chats already carry the full, failed tool arguments. A manual
+    // preview uses those exact bytes without requiring another model turn.
+    final language = call.name == 'artifact_manager' && source is String
+        ? webPreviewLanguage(
+            args['type'] == 'code'
+                ? (args['language']?.toString() ?? '')
+                : (args['type']?.toString() ?? ''),
+            source,
+          )
+        : null;
+    final title = args['title']?.toString().trim() ?? '';
+    final text = (call.result ?? 'Unknown error').replaceFirst(
+      RegExp(r'^Error:\s*'),
+      '',
+    );
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -823,7 +839,11 @@ class _ArtifactErrorCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Page could not be created',
+                  language != null
+                      ? (de ? 'Seite nicht gespeichert' : 'Page not saved')
+                      : (de
+                            ? 'Seite konnte nicht erstellt werden'
+                            : 'Page could not be created'),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -831,13 +851,40 @@ class _ArtifactErrorCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: scheme.onErrorContainer,
+                if (language != null && source is String) ...[
+                  if (title.isNotEmpty)
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          final html = previewDocument(language, source);
+                          if (html != null) openWebCodePreview(context, html);
+                        },
+                        child: Text(de ? 'Vorschau' : 'Preview'),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          await Clipboard.setData(ClipboardData(text: source));
+                          if (context.mounted) {
+                            AppNotifications.show(
+                              context,
+                              de ? 'Code kopiert' : 'Code copied',
+                            );
+                          }
+                        },
+                        child: Text(de ? 'Code kopieren' : 'Copy code'),
+                      ),
+                    ],
                   ),
-                ),
+                ] else
+                  Text(
+                    text,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: scheme.onErrorContainer,
+                    ),
+                  ),
               ],
             ),
           ),

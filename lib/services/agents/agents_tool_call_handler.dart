@@ -23,6 +23,8 @@ import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
 import 'package:chuk_chat/services/tool_call_handler.dart';
 import 'package:chuk_chat/services/tool_enforcer.dart';
 import 'package:chuk_chat/services/tool_executor.dart';
+import 'package:chuk_chat/utils/tool_parser.dart'
+    show replyWithoutArtifactWrites;
 
 /// The Agents fold: one pass per turn, no client-side tool dispatch.
 ///
@@ -152,7 +154,7 @@ class AgentsToolCallHandler implements ToolCallHandler {
         : ledgerReasoning;
 
     return ToolLoopResult.finalAnswer(
-      content: resolvedContent,
+      content: replyWithoutArtifactWrites(resolvedContent, host: true),
       reasoning: resolvedReasoning,
       toolCalls: List<ToolCall>.of(session.toolCalls),
       producedBlocks: List<ContentBlock>.of(session.producedBlocks),

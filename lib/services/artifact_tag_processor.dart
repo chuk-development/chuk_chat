@@ -1,8 +1,8 @@
-import 'package:flutter/foundation.dart';
-
 import 'package:chuk_chat/models/artifact.dart';
 import 'package:chuk_chat/models/tool_call.dart';
+import 'package:chuk_chat/platform_config.dart';
 import 'package:chuk_chat/services/artifact_storage_service.dart';
+import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/utils/artifact_tag_parser.dart';
 
 /// Processes inline `<artifact>` tags emitted by the assistant. For each tag:
@@ -15,35 +15,33 @@ import 'package:chuk_chat/utils/artifact_tag_parser.dart';
 /// `message_bubble.dart` picks them up with no extra branching.
 class ArtifactTagProcessor {
   static Future<List<ToolCall>> processTags({
-    required String content,
     required String chatId,
+    required List<ParsedArtifactTag> inlineArtifacts,
+    List<ToolCall> priorCalls = const [],
     String? messageId,
   }) async {
-    final tags = parseArtifactTags(content);
-    if (kDebugMode) {
-      debugPrint(
-        '[ArtifactTags] parseArtifactTags found ${tags.length} tag(s) '
-        'in ${content.length}-char content',
-      );
+    if (!kFeatureArtifacts ||
+        inlineArtifacts.isEmpty ||
+        ChatOrigin.isAgentsThread(chatId)) {
+      return const [];
     }
-    if (tags.isEmpty) return const [];
 
+    // One write per handle. A model sometimes repeats its successful tool
+    // output inline, or emits a revised tag at the end of the same answer.
+    final saved = {
+      for (final call in priorCalls)
+        if (call.name == 'artifact_manager' &&
+            call.status == ToolCallStatus.completed &&
+            call.arguments['artifact_id'] is String)
+          (call.arguments['artifact_id'] as String).trim(),
+    };
+    final latest = {
+      for (final tag in inlineArtifacts)
+        if (!saved.contains(tag.id)) tag.id: tag,
+    };
     final calls = <ToolCall>[];
-    for (final tag in tags) {
-      if (kDebugMode) {
-        debugPrint(
-          '[ArtifactTags] processing tag id=${tag.id} type=${tag.type} '
-          'title=${tag.title} content=${tag.content.length}chars',
-        );
-      }
-      final call = await _processOne(tag, chatId: chatId, messageId: messageId);
-      if (kDebugMode) {
-        debugPrint(
-          '[ArtifactTags] tag id=${tag.id} → status=${call.status.name} '
-          'result=${call.result}',
-        );
-      }
-      calls.add(call);
+    for (final tag in latest.values) {
+      calls.add(await _processOne(tag, chatId: chatId, messageId: messageId));
     }
     return calls;
   }
@@ -66,6 +64,20 @@ class ArtifactTagProcessor {
     // produce a spurious create attempt against an existing id.
     try {
       final existing = await ArtifactStorageService.loadArtifactById(tag.id);
+      if (existing != null && existing.chatId != chatId) {
+        return _errorCall(
+          tag,
+          action: 'create',
+          message: 'This page ID already belongs to a different chat.',
+        );
+      }
+      if (type == ArtifactType.typst || existing?.type == ArtifactType.typst) {
+        return _errorCall(
+          tag,
+          action: 'create',
+          message: 'Use typst_compile for Typst documents.',
+        );
+      }
       final action = existing == null ? 'create' : 'rewrite';
       final args = <String, dynamic>{
         'action': action,
