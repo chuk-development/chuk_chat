@@ -82,6 +82,36 @@ void main() {
     ),
   );
 
+  for (final kind in ['image', 'pdf', 'auto']) {
+    testWidgets('a requested $kind loads once in the foreground', (
+      tester,
+    ) async {
+      setupMedia();
+      request = PreviewOpen(url, kind: kind);
+      Widget pane(bool active) => TickerMode(
+        enabled: active,
+        child: app(pdf: kind == 'pdf'),
+      );
+      await tester.pumpWidget(pane(false));
+      await tester.pump();
+      expect(download.calls, 0);
+      expect(find.text('Allow once'), findsNothing);
+      await tester.pumpWidget(pane(true));
+      await tester.pump();
+      expect(download.calls, 1);
+      expect(find.text('Allow once'), findsNothing);
+      await tester.pumpWidget(pane(true));
+      expect(download.calls, 1);
+      request.cancel();
+      await tester.pump();
+      expect(download.closed, isTrue);
+      download.body.complete(png);
+      await tester.pump();
+      expect(loaded, isNull);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a narrow tab displays the real origin before any request', (
     tester,
   ) async {

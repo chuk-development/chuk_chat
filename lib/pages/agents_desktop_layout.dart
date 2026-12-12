@@ -232,7 +232,15 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
     } else if (command.html case final html?) {
       tabs.html(html, title: command.title, id: id);
     } else if (command.url case final url?) {
-      final request = PreviewOpen(url, title: command.title);
+      final request = PreviewOpen(
+        url,
+        kind: switch (command.kind) {
+          'image' => 'image',
+          'pdf' => 'pdf',
+          _ => 'site',
+        },
+        title: command.title,
+      );
       if (command.kind == 'url') {
         tabs.site(request: request, id: id);
       } else {

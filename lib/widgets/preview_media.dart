@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
+import 'package:chuk_chat/services/artifacts/media_link.dart';
 import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 import 'package:chuk_chat/services/artifacts/preview_media_download.dart';
 import 'package:chuk_chat/ui/expressive/loading_indicator.dart';
@@ -17,7 +18,8 @@ import 'package:chuk_chat/widgets/pane_header.dart';
 import 'package:chuk_chat/widgets/web_preview_panel.dart';
 
 /// A read-only tab for a direct image or PDF link, or a chat attachment.
-/// A model-proposed [request] may only load after a visible confirmation.
+/// Only an image or PDF requested for this viewer can load directly. A site
+/// request repurposed as a download still needs confirmation of its origin.
 class PreviewMedia extends StatefulWidget {
   const PreviewMedia({
     super.key,
@@ -201,6 +203,21 @@ class _PreviewMediaState extends State<PreviewMedia> {
       return Center(
         child: Text(_de ? 'Anfrage abgelaufen' : 'Request expired'),
       );
+    }
+    // Wait for this tab to be foregrounded. A dialog or another selected
+    // tab can temporarily cover it when the tool request first arrives.
+    final requested = request.kind == 'auto'
+        ? MediaLink.fromUrl(request.url)?.name
+        : request.kind;
+    if (requested == (widget.pdf ? 'pdf' : 'image')) {
+      if (previewInFront(context)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && request == widget.request && request.pending) {
+            unawaited(_load());
+          }
+        });
+      }
+      return const Center(child: M3LoadingIndicator());
     }
     final kind = widget.pdf ? 'PDF' : (_de ? 'Bild' : 'image');
     return _message([
