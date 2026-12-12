@@ -36,7 +36,7 @@ if [ "${1:-}" = "--commit" ]; then
   paths=()
   for p in lib test tool integration_test test_driver test_screenshots \
     vendor third_party assets pubspec.yaml pubspec.lock analysis_options.yaml \
-    l10n.yaml scripts .github dev.chuk.chat.yml Dockerfile.web codemagic.yaml \
+    l10n.yaml scripts .github dev.chuk.chat.yml Dockerfile.web \
     build.sh; do
     if git cat-file -e "$rev:$p" 2>/dev/null; then paths+=("$p"); fi
   done

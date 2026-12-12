@@ -127,8 +127,6 @@ For Vercel:
 |------|---------|
 | `.github/workflows/build-cross-platform.yml` | The release: Android, Linux x64/ARM64, Windows, macOS builds, tag and release notes |
 | `.github/workflows/play-store.yml` | Play Store AAB build + upload (on demand) |
-| `.github/workflows/release-macos.yml` | macOS DMG/PKG build + App Store upload |
-| `.github/workflows/release-windows.yml` | Windows MSIX/ZIP build + Store upload |
 | `.github/workflows/web-image.yml` | Builds the web image as a check; Dokploy deploys `chat.chuk.chat` from `Dockerfile.web` |
 
 ## Fastlane Configuration
@@ -271,14 +269,16 @@ All store deployments are **commented out by default** in the workflows. Uncomme
 1. Generate App Store distribution certificate
 2. Export as p12 and convert to base64
 3. Add required secrets to GitHub
-4. Uncomment `deploy-appstore` job in `.github/workflows/release-macos.yml`
+4. Add an App Store upload job to `build-cross-platform.yml` (the old
+   `release-macos.yml` scaffold was removed 2026-12-12; see git history)
 
 ### Windows - Microsoft Store
 
 1. Register app in Microsoft Partner Center
 2. Create Azure AD app registration
 3. Add required secrets to GitHub
-4. Uncomment `deploy-msstore` job in `.github/workflows/release-windows.yml`
+4. Add a Store upload job to `build-cross-platform.yml` (the old
+   `release-windows.yml` scaffold was removed 2026-12-12; see git history)
 
 ### Linux - Snap Store
 

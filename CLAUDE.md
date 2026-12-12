@@ -191,8 +191,8 @@ The directory must not survive the task. `git worktree list` shows leftovers.
 
 ## Dependency Ceilings
 
-CI runs **Flutter 3.50.1 (Dart 3.14)** on every platform (pinned in
-`.github/workflows/*` and `codemagic.yaml`). Android needs AGP 9.3.1 and Gradle
+CI runs **Flutter 3.50.3 (Dart 3.14)** on every platform (pinned in
+`.github/workflows/*`, `Dockerfile.web` and `dev.chuk.chat.yml`). Android needs AGP 9.3.1 and Gradle
 9.5.0, plus three plugin workarounds: `docs/ANDROID_BUILD.md`.
 
 When asked to "update everything", run `flutter pub upgrade --major-versions`,
@@ -288,8 +288,8 @@ Pass via `--dart-define=FLAG=value`. Defined in `lib/platform_config.dart`.
 **There is no `FEATURE_PROJECTS` and no `FEATURE_WORKSPACES`.** Workspaces
 are a user setting since 2026-11-11: Settings > Personalization > Workspaces,
 off by default in every build, stored per device
-(`lib/services/settings/workspaces_setting.dart`). `build.sh`,
-`codemagic.yaml` and the build examples below still pass `--dart-define=FEATURE_PROJECTS=…`,
+(`lib/services/settings/workspaces_setting.dart`). `build.sh`
+and the build examples below still pass `--dart-define=FEATURE_PROJECTS=…`,
 which does nothing.
 
 `./run.sh` turns on skills, server tools, artifacts and (on desktop) the

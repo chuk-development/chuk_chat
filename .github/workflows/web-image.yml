@@ -28,8 +28,7 @@ on:
       # Every file the pin check reads, so a drifting pin cannot slip in.
       - 'scripts/check_flutter_pins.sh'
       - 'dev.chuk.chat.yml'
-      - '.github/workflows/release-windows.yml'
-      - '.github/workflows/release-macos.yml'
+      - '.github/workflows/ci.yml'
       - '.github/workflows/build-cross-platform.yml'
   pull_request:
     # The same list as above: a pull request that changes any of it can break
@@ -49,8 +48,7 @@ on:
       - '.github/workflows/web-image.yml'
       - 'scripts/check_flutter_pins.sh'
       - 'dev.chuk.chat.yml'
-      - '.github/workflows/release-windows.yml'
-      - '.github/workflows/release-macos.yml'
+      - '.github/workflows/ci.yml'
       - '.github/workflows/build-cross-platform.yml'
   workflow_dispatch:
 

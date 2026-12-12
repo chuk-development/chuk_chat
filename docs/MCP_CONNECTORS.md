@@ -172,8 +172,7 @@ is not an MCP server: it uses the vendored `vendor/chukdoo_core` package
   key (`PasswordChangeService`).
 - **Config.** `CHUKDOO_SUPABASE_URL` and `CHUKDOO_SUPABASE_ANON_KEY` (chukdoo's
   own project URL and anon key): `--dart-define` (run.sh, build.sh,
-  scripts/build-release.sh, CI from the GitHub secrets of the same names,
-  codemagic vars), `lib/web_env.dart` (Dockerfile.web build args), or the
+  scripts/build-release.sh, CI from the GitHub secrets of the same names), `lib/web_env.dart` (Dockerfile.web build args), or the
   desktop `.env`. Either value empty = the row is hidden
   (`lib/services/chukdoo/chukdoo_config.dart`).
 - **Tests.** `test/services/chukdoo/chukdoo_connector_test.dart`,
