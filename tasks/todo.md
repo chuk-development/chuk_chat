@@ -72,6 +72,28 @@ settings root rewrite, the Connectors screen itself, the plan badge now
 served from the cached `UserStatusService`, and the chat/sidebar changes.
 Those are not part of this migration.
 
+## 2026-12-12 · Code quality review
+
+- [x] Scan app and Agents sources for duplication, static findings and lifecycle bugs.
+- [x] Share internal Flutter logic and preserve the original appearance and interactions.
+- [x] Compare the affected screens against their pre-refactor renderings.
+- [x] Fix confirmed defects and add focused regression coverage.
+- [x] Check the resulting diff, static analysis and the full suite before delivery.
+
+### Review of the code quality changes
+
+- Shared the original auth card and submit button. Stopped duplicate requests,
+  guarded callbacks after disposal, and closed unused PDF and SQLite handles.
+- Checked all 21 renders of seven views at 360, 412 and 1280 logical pixels
+  against the original revision. The PNGs matched byte for byte. The original
+  document tabs still overflow at 360 pixels with 130% text.
+- Removed 1,208 lines of production code on balance. The duplicate-code scan
+  of app sources went from 1,325 duplicated lines to 1,116.
+- The full Flutter suite passed (697 files) with the SkSL test renderer.
+  Python runtime, host and executor suites passed 4,342 tests. Live cases
+  were excluded. The known image parity check remains an expected failure.
+- Static analysis found no errors or warnings. The documentation checks passed.
+
 ## Interactive web previews and coding tools
 
 - [x] Resolve the newest compatible app packages and check the DeepSeek model.

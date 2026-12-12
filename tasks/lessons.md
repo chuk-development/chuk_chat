@@ -88,6 +88,13 @@ The tablet AVD stayed up "for the next test" and the owner saw it running.
 Rule: when no step needs the emulator any more, `scripts/emulator.sh stop`.
 To show him the app, use `--window`; otherwise it runs headless.
 
+## 2026-12-12 · Refactoring must preserve the UI
+
+A request to improve widgets and reduce code does not authorize a redesign.
+Keep the existing component types, styling, layout, copy and interactions.
+Check the same screens against the original revision at matching sizes and
+text scales before accepting a shared widget. Keep any redesign separate.
+
 ## 2026-12-12 · Personal web retrieval
 
 Distinguish a user's own search on their device from forwarding other

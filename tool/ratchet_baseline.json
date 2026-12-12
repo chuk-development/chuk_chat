@@ -3,8 +3,8 @@
   "totals": {
     "ignore": 42,
     "as_dynamic": 0,
-    "bang": 1403,
-    "debug_print": 31
+    "bang": 1391,
+    "debug_print": 18
   },
   "files": {
     "lib/assistant/assistant_cards.dart": {
@@ -42,7 +42,7 @@
       "bang": 1
     },
     "lib/models/workspace_model.dart": {
-      "bang": 7
+      "bang": 6
     },
     "lib/openui/components/content_layout.dart": {
       "ignore": 1
@@ -177,16 +177,16 @@
       "bang": 2
     },
     "lib/pages/forgot_password_page.dart": {
-      "bang": 3
+      "bang": 2
     },
     "lib/pages/fullscreen_map_page.dart": {
-      "bang": 35
+      "bang": 33
     },
     "lib/pages/github_connection_page.dart": {
       "bang": 2
     },
     "lib/pages/login_page.dart": {
-      "bang": 6
+      "bang": 5
     },
     "lib/pages/mcp_connectors_page.dart": {
       "bang": 13
@@ -201,7 +201,7 @@
       "bang": 5
     },
     "lib/pages/otp_verification_page.dart": {
-      "bang": 6
+      "bang": 5
     },
     "lib/pages/pricing_page.dart": {
       "bang": 4
@@ -210,7 +210,7 @@
       "bang": 7
     },
     "lib/pages/set_new_password_page.dart": {
-      "bang": 4
+      "bang": 3
     },
     "lib/pages/settings_page.dart": {
       "ignore": 3,
@@ -446,7 +446,7 @@
       "bang": 3
     },
     "lib/services/chat_storage_mutations.dart": {
-      "bang": 2
+      "bang": 1
     },
     "lib/services/chat_storage_service.dart": {
       "bang": 2
@@ -481,9 +481,6 @@
     },
     "lib/services/encryption_service.dart": {
       "bang": 3
-    },
-    "lib/services/file_conversion_service.dart": {
-      "bang": 2
     },
     "lib/services/follow_up_dispatcher.dart": {
       "bang": 1
@@ -629,7 +626,7 @@
       "bang": 10
     },
     "lib/services/workspace_message_service.dart": {
-      "bang": 7
+      "bang": 5
     },
     "lib/services/workspace_storage_service.dart": {
       "bang": 8
@@ -684,9 +681,6 @@
     },
     "lib/utils/secret_mask.dart": {
       "bang": 1
-    },
-    "lib/utils/secure_token_handler.dart": {
-      "debug_print": 13
     },
     "lib/utils/theme_extensions.dart": {
       "bang": 21
