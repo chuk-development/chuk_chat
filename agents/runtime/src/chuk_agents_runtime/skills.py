@@ -52,14 +52,13 @@ import hashlib
 import os
 import re
 import sqlite3
-import threading
 import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .registry import ToolRegistry
-from .sqlite_tuning import tune_connection
+from .sqlite_tuning import ThreadLocalStore
 
 MAX_DESCRIPTION_CHARS = 1024
 MAX_CATALOG_DESCRIPTION_CHARS = 300
@@ -636,7 +635,7 @@ def load_skills(
 # -- the user's switches ---------------------------------------------------
 
 
-class SkillSettingsStore:
+class SkillSettingsStore(ThreadLocalStore):
     """Which skills the user switched off, by name.
 
     One table in the executor's state database (the same file the runs and
@@ -645,17 +644,12 @@ class SkillSettingsStore:
     skill that appears later starts enabled, and a row for a skill that has
     since been deleted from disk is harmless.
 
-    Connections are opened per call: the store is touched a handful of times
-    per session (one read per task, one write per switch), and a connection
-    per call is what lets the host's frame thread and the executor's task
-    thread share it without a thread-local dance.
+    The host's frame thread and the executor's task thread each reuse
+    their own connection.
     """
 
     def __init__(self, db_path: str | Path) -> None:
-        self._path = str(db_path)
-        self._local = threading.local()
-        self._conns: list[sqlite3.Connection] = []
-        self._conns_lock = threading.Lock()
+        super().__init__(db_path)
         with self._connect() as conn:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS skill_settings ("
@@ -673,27 +667,6 @@ class SkillSettingsStore:
                 " last_used_at REAL,"
                 " first_seen_at REAL NOT NULL)"
             )
-
-    def _connect(self) -> sqlite3.Connection:
-        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
-        if conn is None:
-            conn = tune_connection(sqlite3.connect(self._path, timeout=5.0))
-            conn.execute("PRAGMA busy_timeout=5000;")
-            self._local.conn = conn
-            with self._conns_lock:
-                self._conns.append(conn)
-        return conn
-
-    def close(self) -> None:
-        with self._conns_lock:
-            conns, self._conns = self._conns, []
-        for conn in conns:
-            try:
-                conn.close()
-            except sqlite3.Error:
-                pass
-        if hasattr(self._local, "conn"):
-            delattr(self._local, "conn")
 
     def disabled(self) -> set[str]:
         with self._connect() as conn:
@@ -747,9 +720,6 @@ class SkillSettingsStore:
             row[0]: {"use_count": int(row[1]), "last_used_at": row[2], "first_seen_at": row[3]}
             for row in rows
         }
-
-    def close(self) -> None:  # symmetry with the other stores; nothing is held
-        return None
 
 
 # -- the host's inventory (docs/WIRE_CONTRACT.md, "Skills") -----------------

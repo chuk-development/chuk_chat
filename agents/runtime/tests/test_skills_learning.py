@@ -5,7 +5,11 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import time
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
 
 from chuk_agents_runtime.background_review import (
     build_review_messages,
@@ -97,6 +101,30 @@ def test_disable_model_invocation_hides_the_skill_from_the_model(tmp_path):
 
 
 # -- usage + inventory ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("store_type", [SkillSettingsStore, SkillProposalStore])
+def test_skill_store_reuses_and_closes_only_the_calling_threads_connection(tmp_path, store_type):
+    store = store_type(tmp_path / "s.db")
+    main = store._connect()
+
+    def worker():
+        conn = store._connect()
+        assert conn is not main and store._connect() is conn
+        store.close()
+        store.close()
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            conn.execute("SELECT 1")
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(worker).result()
+    assert store._connect() is main
+    assert main.execute("SELECT 1").fetchone()[0] == 1
+    store.close()
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        main.execute("SELECT 1")
+    assert store._connect() is not main
+    store.close()
 
 
 def test_loads_are_counted_and_shown_in_the_inventory(tmp_path):

@@ -38,8 +38,6 @@ from __future__ import annotations
 
 import os
 import re
-import sqlite3
-import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -60,7 +58,7 @@ from .skills import (
     parse_skill,
     text_sha256,
 )
-from .sqlite_tuning import tune_connection
+from .sqlite_tuning import ThreadLocalStore
 
 PROPOSE_SKILL_TOOL = "propose_skill"
 
@@ -319,20 +317,17 @@ def new_proposal_id() -> str:
 # -- the store ----------------------------------------------------------------
 
 
-class SkillProposalStore:
+class SkillProposalStore(ThreadLocalStore):
     """The drafts waiting for the user, and what the user decided.
 
     One table in the executor's state database. A draft outlives the run and
     the socket: the user may answer the card hours later, from another device,
-    after a host restart. Connections are opened per call, like
+    after a host restart. Each thread reuses its connection, like
     :class:`chuk_agents_runtime.skills.SkillSettingsStore`.
     """
 
     def __init__(self, db_path: str | Path) -> None:
-        self._path = str(db_path)
-        self._local = threading.local()
-        self._conns: list[sqlite3.Connection] = []
-        self._conns_lock = threading.Lock()
+        super().__init__(db_path)
         with self._connect() as conn:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS skill_proposals ("
@@ -357,28 +352,6 @@ class SkillProposalStore:
                 )
             if "base_sha256" not in columns:
                 conn.execute("ALTER TABLE skill_proposals ADD COLUMN base_sha256 TEXT")
-
-    def _connect(self) -> sqlite3.Connection:
-        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
-        if conn is None:
-            conn = tune_connection(sqlite3.connect(self._path, timeout=5.0))
-            conn.execute("PRAGMA busy_timeout=5000;")
-            conn.row_factory = sqlite3.Row
-            self._local.conn = conn
-            with self._conns_lock:
-                self._conns.append(conn)
-        return conn
-
-    def close(self) -> None:
-        with self._conns_lock:
-            conns, self._conns = self._conns, []
-        for conn in conns:
-            try:
-                conn.close()
-            except sqlite3.Error:
-                pass
-        if hasattr(self._local, "conn"):
-            delattr(self._local, "conn")
 
     def add(
         self,
@@ -505,9 +478,6 @@ class SkillProposalStore:
                 " WHERE proposal_id = ? AND status = ?",
                 (STATUS_PENDING, proposal_id, STATUS_SAVING),
             )
-
-    def close(self) -> None:  # symmetry with the other stores; nothing is held
-        return None
 
 
 # -- the decision -------------------------------------------------------------
