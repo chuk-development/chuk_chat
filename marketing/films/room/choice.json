@@ -1,0 +1,12 @@
+[
+  {"reel":"vows",  "shot":1, "offset":0.30, "duration":1.40, "note":"The posed photo."},
+  {"reel":"water", "shot":1, "offset":1.75, "duration":1.36, "note":"The ride."},
+  {"reel":"dance", "shot":5, "offset":2.42, "duration":1.40, "note":"The kick."},
+  {"reel":"vows",  "shot":2, "offset":1.58, "duration":0.48, "note":"A hand."},
+  {"reel":"dance", "shot":2, "offset":0.14, "duration":0.44, "note":"A foot."},
+  {"reel":"water", "shot":2, "offset":0.48, "duration":0.44, "note":"Foam closes over the frame."},
+  {"reel":"water", "shot":4, "offset":2.30, "duration":2.80, "note":"Everything stops underwater."},
+  {"reel":"dance", "shot":1, "offset":0.00, "duration":0.92, "note":"The head falls back."},
+  {"reel":"water", "shot":4, "offset":9.28, "duration":0.92, "note":"Back above the waterline."},
+  {"reel":"vows",  "shot":5, "offset":0.60, "duration":2.04, "note":"The laugh they kept."}
+]

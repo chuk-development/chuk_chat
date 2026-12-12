@@ -125,3 +125,18 @@ configuration or running desktop session was changed.
 The full checkout suite passed with 8,321 test executions after isolated
 reruns. Browser presence tests cover both closing the selected thread's
 screen and leaving it open when another thread closes its own.
+
+## 2026-12-12 · Four Chuk Chat films
+
+- [x] Review the creative direction, rejected edits and campaign references.
+- [x] Select three coherent UHD shoots and three separate soundtracks.
+- [x] Frame each cut for both 1920 × 1080 and 1080 × 1920.
+- [x] Cut a 15-second spot around the choice to share.
+- [x] Check the story, music cues, typography, sources and final encodes.
+
+### Film review
+
+Checked eight Full HD edits against the 4K footage, including portrait
+framing, text breaks and end cards. All eight decoded with stereo sound and
+matched their planned frame counts. The eight silent copies retained the
+same video frames. The delivery ZIP passed its integrity check.

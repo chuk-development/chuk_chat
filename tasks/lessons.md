@@ -100,3 +100,10 @@ text scales before accepting a shared widget. Keep any redesign separate.
 Distinguish a user's own search on their device from forwarding other
 people's requests. Check which path actually spends credits before proposing
 a change. Keep direct access a visible device setting and respect site limits.
+
+## 2026-12-12 · Chuk Chat films
+
+Review source frames at delivery size before cutting. An HD export cannot
+recover missing detail in SD archive footage. Follow one human story per
+film, give it its own sound, and deliver playable cuts in the requested
+resolution. A research document alone leaves production unfinished.
