@@ -15,6 +15,32 @@ Future<void> _pumpChart(WidgetTester tester, Map<String, dynamic> data) async {
 }
 
 void main() {
+  test('non-finite numbers are never plottable data', () {
+    for (final value in ['NaN', '-Infinity', double.infinity]) {
+      expect(
+        ChartRenderer.hasPlottableData(
+          normalizeChartData({
+            'rows': [
+              {'label': 'a', 'value': value},
+            ],
+          }),
+        ),
+        isFalse,
+      );
+      expect(
+        ChartRenderer.hasPlottableData({
+          'type': 'line',
+          'datasets': [
+            {
+              'data': [value],
+            },
+          ],
+        }),
+        isFalse,
+      );
+    }
+  });
+
   group('normalizeChartData', () {
     test('turns rows into labels + one dataset with per-bar colors', () {
       final normalized = normalizeChartData({

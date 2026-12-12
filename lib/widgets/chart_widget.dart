@@ -34,6 +34,17 @@ Color? _tryParseColor(Object? raw) {
 
 Color _colorAt(int index) => _defaultColors[index % _defaultColors.length];
 
+// num.tryParse also accepts NaN and Infinity. Either can make the chart's
+// axis iterator run forever, so reject them before deriving any bounds.
+num? _chartNumber(Object? raw) {
+  final value = switch (raw) {
+    num n => n,
+    String s => num.tryParse(s),
+    _ => null,
+  };
+  return value != null && value.isFinite ? value : null;
+}
+
 /// Normalize the shorthand chart shapes the model may emit into the canonical
 /// `type` + `labels` + `datasets` form.
 ///
@@ -66,8 +77,7 @@ Map<String, dynamic> normalizeChartData(Map<String, dynamic> raw) {
   final colors = <String?>[];
   for (final row in rows) {
     if (row is! Map) continue;
-    final value = row['value'];
-    final numeric = value is num ? value : num.tryParse('$value');
+    final numeric = _chartNumber(row['value']);
     if (numeric == null) continue;
     labels.add((row['label'] ?? row['party'] ?? '').toString());
     values.add(numeric);
@@ -260,7 +270,7 @@ class ChartRenderer extends StatelessWidget {
     if (raw is! List) return const [];
     return [
       for (final item in raw)
-        if (item is Map && item['value'] is num)
+        if (item case {'value': num value} when value.isFinite)
           Map<String, dynamic>.from(item),
     ];
   }
@@ -283,7 +293,7 @@ class ChartRenderer extends StatelessWidget {
   static List<num?> _valuesOf(Map<String, dynamic> dataset) {
     final raw = dataset['data'];
     if (raw is! List) return const [];
-    return [for (final v in raw) v is num ? v : num.tryParse('$v')];
+    return [for (final v in raw) _chartNumber(v)];
   }
 
   /// True when this map holds at least one number to draw. Used to decide
@@ -297,8 +307,10 @@ class ChartRenderer extends StatelessWidget {
       final points = ds['data'];
       if (points is List) {
         for (final point in points) {
-          if (point is Map && point['x'] is num && point['y'] is num)
+          if (point case {'x': num x, 'y': num y}
+              when x.isFinite && y.isFinite) {
             return true;
+          }
         }
       }
       if (isScatter) continue;
@@ -319,7 +331,7 @@ class ChartRenderer extends StatelessWidget {
       final values = ds['data'];
       if (values is! List) continue;
       for (final v in values) {
-        final d = v is num ? v.toDouble() : double.tryParse('$v');
+        final d = _chartNumber(v)?.toDouble();
         if (d != null && d > m) m = d;
       }
     }
@@ -792,7 +804,8 @@ class ChartRenderer extends StatelessWidget {
     final spots = <ScatterSpot>[];
     for (var ds = 0; ds < datasets.length; ds++) {
       final dsMap = datasets[ds];
-      final points = (dsMap['data'] as List?) ?? const [];
+      final points = dsMap['data'];
+      if (points is! List) continue;
       final color = _tryParseColor(dsMap['color']) ?? _colorAt(ds);
       final radius = _numField(dsMap, 'radius') ?? 6;
 
@@ -800,7 +813,7 @@ class ChartRenderer extends StatelessWidget {
         if (pt is! Map) continue;
         final x = pt['x'];
         final y = pt['y'];
-        if (x is! num || y is! num) continue;
+        if (x is! num || y is! num || !x.isFinite || !y.isFinite) continue;
         spots.add(
           ScatterSpot(
             x.toDouble(),
@@ -915,7 +928,8 @@ class ChartRenderer extends StatelessWidget {
         radarBorderData: const BorderSide(color: Colors.grey, width: 0.5),
         tickBorderData: const BorderSide(color: Colors.grey, width: 0.5),
         gridBorderData: const BorderSide(color: Colors.grey, width: 0.5),
-        tickCount: maxValue.toInt(),
+        // Invalid or unbounded model input must not allocate millions of rings.
+        tickCount: maxValue >= 1 && maxValue <= 100 ? maxValue.toInt() : 5,
         ticksTextStyle: TextStyle(
           fontSize: 9,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
