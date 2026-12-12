@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/ui/expressive/motion.dart';
+import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/artifact_html/artifact_preview_controller.dart';
 import 'package:chuk_chat/widgets/icons/huge_icon.dart';
 
@@ -86,12 +86,10 @@ class _ArtifactInspectorState extends State<ArtifactInspector> {
     };
     final button = TooltipTheme(
       data: TooltipTheme.of(context).copyWith(preferBelow: false),
-      child: ExpressiveIconButton(
+      child: FloatingHeaderButton(
         hugeIcon: picking ? HugeIcons.cancel01 : HugeIcons.cursor01,
-        size: 36,
-        color: picking ? theme.colorScheme.primary : null,
-        onColor: picking ? theme.colorScheme.onPrimary : null,
-        onTap: _toggle,
+        accent: picking,
+        onPressed: _toggle,
         tooltip: picking
             ? MaterialLocalizations.of(context).cancelButtonLabel
             : label,

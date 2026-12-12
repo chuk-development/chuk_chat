@@ -100,6 +100,7 @@ class FloatingHeaderButton extends StatelessWidget {
     this.parked = false,
     this.busy = false,
     this.semanticsId,
+    this.menuLabel,
   }) : assert(icon != null || hugeIcon != null, 'Pass icon or hugeIcon.');
 
   /// A Material glyph, drawn through the app's icon table ([AppIcon]).
@@ -118,6 +119,10 @@ class FloatingHeaderButton extends StatelessWidget {
   final bool parked;
   final bool busy;
   final String? semanticsId;
+
+  /// A short current value for a picker. The same 42 px chip grows only
+  /// horizontally to accommodate the label and the disclosure arrow.
+  final String? menuLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -164,9 +169,49 @@ class FloatingHeaderButton extends StatelessWidget {
         ),
       ),
     );
-    final Widget withTip = tooltip == null
+    final label = menuLabel;
+    final control = label == null
         ? chip
-        : Tooltip(message: tooltip!, child: chip);
+        : Padding(
+            padding: const EdgeInsets.all(_kChipSlop),
+            child: Material(
+              color: fill,
+              shape: const StadiumBorder(),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: enabled ? onPressed : null,
+                child: Container(
+                  height: kFloatingAppBarChip,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      content,
+                      const SizedBox(width: 4),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 42),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: glyph,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      HugeIcon(HugeIcons.arrowDown01, size: 16, color: glyph),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+    final Widget withTip = tooltip == null
+        ? control
+        : Tooltip(message: tooltip!, child: control);
     return Semantics(
       identifier: semanticsId,
       button: true,

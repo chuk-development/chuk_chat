@@ -6,6 +6,9 @@ import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 import 'package:chuk_chat/services/artifacts/preview_tabs.dart';
 import 'package:chuk_chat/ui/expressive/expressive_screen.dart';
 import 'package:chuk_chat/widgets/artifact_panel.dart';
+import 'package:chuk_chat/widgets/artifact_version_diff.dart';
+import 'package:chuk_chat/widgets/floating_app_bar.dart';
+import 'package:chuk_chat/widgets/icons/huge_icon.dart';
 import 'package:chuk_chat/widgets/html_artifact_view.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
 import 'package:chuk_chat/widgets/preview_deck.dart';
@@ -174,6 +177,7 @@ void main() {
     await tester.pumpAndSettle();
     String html() =>
         tester.widget<HtmlArtifactView>(find.byType(HtmlArtifactView)).html;
+    final live = tester.state(find.byType(HtmlArtifactView));
     expect(html(), contains('Current'));
     expect(find.byTooltip('Select element'), findsOneWidget);
     await tester.tap(find.text('v2'));
@@ -188,6 +192,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(html(), contains('Current'));
     expect(find.byTooltip('Select element'), findsOneWidget);
+    expect(tester.state(find.byType(HtmlArtifactView)), same(live));
+    await tester.tap(find.text('v2'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compare versions'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HtmlArtifactView), findsNWidgets(2));
+    expect(find.byTooltip('Select element'), findsNothing);
+    final left = tester.state(find.byType(HtmlArtifactView).first);
+    await tester.tap(find.text('Code'));
+    await tester.pumpAndSettle();
+    final changes = tester.widget<ArtifactVersionDiff>(
+      find.byType(ArtifactVersionDiff),
+    );
+    expect(changes.before, contains('Earlier'));
+    expect(changes.after, contains('Current'));
+    await tester.tap(find.text('Preview'));
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(HtmlArtifactView).first), same(left));
+    await tester.tap(find.byTooltip('Close comparison'));
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(HtmlArtifactView)), same(live));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'the artifact controls use the chat header targets and HugeIcons',
+    (tester) async {
+      await tester.pumpWidget(
+        testApp(
+          ExpressiveScreen(
+            showBack: false,
+            builder: (_) => Center(
+              child: SizedBox(
+                width: 580,
+                height: 480,
+                child: ArtifactPanel(
+                  tabbed: true,
+                  previewChatId: 'owner',
+                  loadHistory: (id, {required bool forceRefresh}) async => [],
+                  artifact: ArtifactDocument(
+                    id: 'tab',
+                    chatId: 'owner',
+                    userId: '',
+                    title: 'Preview',
+                    type: ArtifactType.html,
+                    version: 3,
+                    content: '<p>Hello</p>',
+                    createdAt: DateTime(2026),
+                    updatedAt: DateTime(2026),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final centers = <double>{};
+      for (final icon in [
+        HugeIcons.cursor01,
+        HugeIcons.clock01,
+        HugeIcons.copy01,
+        HugeIcons.download01,
+      ]) {
+        final button = find.byWidgetPredicate(
+          (w) => w is FloatingHeaderButton && w.hugeIcon == icon,
+        );
+        expect(button, findsOneWidget);
+        expect(tester.getSize(button).height, kFloatingAppBarTarget);
+        centers.add(tester.getCenter(button).dy);
+      }
+      expect(centers, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

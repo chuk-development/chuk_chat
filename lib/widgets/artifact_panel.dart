@@ -36,6 +36,8 @@ import 'package:chuk_chat/widgets/technical_drawing_svg_export.dart';
 import 'package:chuk_chat/widgets/technical_drawing_widget.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
+import 'package:chuk_chat/widgets/icons/huge_icon.dart';
+import 'package:chuk_chat/widgets/artifact_version_diff.dart';
 
 class ArtifactPanel extends StatefulWidget {
   const ArtifactPanel({
@@ -85,6 +87,7 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
   bool _busy = false;
   List<ArtifactVersionSnapshot> _versions = const [];
   int? _selectedVersion;
+  (int, int)? _comparison;
   String? _selectedVersionContent;
   _ArtifactViewMode _viewMode = _ArtifactViewMode.preview;
 
@@ -102,6 +105,7 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
 
   /// Captures the visual rendering (SVG / technical drawing) for PNG export.
   final GlobalKey _visualCaptureKey = GlobalKey();
+  final GlobalKey _historyCaptureKey = GlobalKey();
 
   /// Artifact types that have both a rendered preview and a source-code view.
   static const Set<ArtifactType> _dualViewTypes = {
@@ -171,6 +175,8 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
         oldWidget.artifact.version != widget.artifact.version) {
       _selectedVersion = widget.artifact.version;
       _selectedVersionContent = null;
+      _comparison = null;
+      _versions = const [];
       if (!widget.local) _loadVersions();
     }
   }
@@ -234,6 +240,7 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
     // to `pending.artifactId`.
     if (pending.artifactId != widget.artifact.id) return;
     ArtifactStorageService.pendingInitialOpen.value = null;
+    if (_comparison != null) setState(() => _comparison = null);
     final target = pending.version;
     if (target == null || target == widget.artifact.version) {
       if (_selectedVersion != widget.artifact.version ||
@@ -350,7 +357,8 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
   }
 
   Future<Uint8List?> _captureVisualAsPng() async {
-    final ctx = _visualCaptureKey.currentContext;
+    final ctx = (_isViewingHistory ? _historyCaptureKey : _visualCaptureKey)
+        .currentContext;
     if (ctx == null) return null;
     final boundary = ctx.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null) return null;
@@ -480,7 +488,7 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
   }
 
   Future<void> _selectVersion(int? version) async {
-    if (version == null) return;
+    if (version == null || version == _selectedVersion) return;
 
     if (version == widget.artifact.version) {
       setState(() {
@@ -504,19 +512,47 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
 
   ArtifactType get _effectiveType => widget.artifact.type;
 
-  String? get _effectiveAttachmentPath {
-    final selected = _selectedVersion;
-    if (selected != null && selected != widget.artifact.version) {
-      final snapshot = _versions
-          .where((v) => v.version == selected)
-          .firstOrNull;
-      return snapshot?.attachmentPath;
-    }
-    return widget.artifact.attachmentPath;
-  }
-
   bool get _de => Localizations.localeOf(context).languageCode == 'de';
   String get _copyLabel => _de ? 'Quelltext kopieren' : 'Copy source';
+
+  ArtifactVersionSnapshot _version(int version) {
+    final page = widget.artifact;
+    if (version == page.version) {
+      return ArtifactVersionSnapshot(
+        artifactId: page.id,
+        version: version,
+        content: page.content,
+        attachmentPath: page.attachmentPath,
+        createdAt: page.updatedAt,
+      );
+    }
+    return _versions.firstWhere((snapshot) => snapshot.version == version);
+  }
+
+  void _compare() {
+    final latest = widget.artifact.version;
+    final older = _versions
+        .where((snapshot) => snapshot.version < latest)
+        .map((snapshot) => snapshot.version);
+    if (older.isEmpty) return;
+    final before = older.contains(_selectedVersion)
+        ? _selectedVersion
+        : older.reduce((a, b) => a > b ? a : b);
+    if (before != null) setState(() => _comparison = (before, latest));
+  }
+
+  Widget _picker(int selected, ValueChanged<int> onSelect, {String? side}) =>
+      _VersionPicker(
+        key: ValueKey((widget.artifact.id, widget.artifact.version, side)),
+        latest: widget.artifact.version,
+        latestDate: widget.artifact.updatedAt,
+        selected: selected,
+        history: _versions,
+        loading: _loadingVersions,
+        onSelect: onSelect,
+        onCompare: side == null ? _compare : null,
+        side: side,
+      );
 
   Widget _buttons(BuildContext context, BoxConstraints size) {
     final theme = Theme.of(context);
@@ -530,46 +566,69 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
         chat == widget.artifact.chatId;
     final hasHistory =
         !widget.local && (widget.artifact.version > 1 || _versions.length > 1);
-    final narrow = size.maxWidth < 440;
-    final actions = <Widget>[
-      if (inspector)
-        ArtifactInspector.button(
-          key: ValueKey((widget.artifact.id, _selectedVersion)),
-          controller: _preview,
-          onElementSelected: (element) => referenceElement(
-            context,
-            chat,
-            element,
-            page: widget.artifact.id,
-          ),
-        ),
-      if (hasHistory)
-        _VersionPicker(
-          latest: widget.artifact.version,
-          selected: _selectedVersion ?? widget.artifact.version,
-          history: _versions,
-          loading: _loadingVersions,
-          onSelect: _selectVersion,
-        ),
-      if (!narrow)
-        FloatingHeaderButton(
-          icon: Icons.copy_outlined,
-          tooltip: _copyLabel,
-          onPressed: _copyContent,
-        ),
-      Builder(
-        builder: (anchor) => FloatingHeaderButton(
-          icon: narrow ? Icons.more_horiz : Icons.download_outlined,
-          busy: _busy,
-          tooltip: narrow
-              ? (_de ? 'Weitere Optionen' : 'More')
-              : (_de ? 'Herunterladen' : 'Download'),
-          onPressed: _busy
-              ? null
-              : () => _showDownloadMenu(anchor, includeCopy: narrow),
-        ),
-      ),
-    ];
+    final narrow = size.maxWidth < 450;
+    final pair = _comparison;
+    final actions = pair != null
+        ? <Widget>[
+            _picker(
+              pair.$1,
+              (v) => setState(
+                () => _comparison = (v, v == pair.$2 ? pair.$1 : pair.$2),
+              ),
+              side: _de ? 'Vorher' : 'Before',
+            ),
+            const HugeIcon(HugeIcons.arrowRight01, size: 15),
+            _picker(
+              pair.$2,
+              (v) => setState(
+                () => _comparison = (v == pair.$1 ? pair.$2 : pair.$1, v),
+              ),
+              side: _de ? 'Nachher' : 'After',
+            ),
+            FloatingHeaderButton(
+              hugeIcon: HugeIcons.cancel01,
+              tooltip: _de ? 'Vergleich schließen' : 'Close comparison',
+              onPressed: () => setState(() => _comparison = null),
+            ),
+          ]
+        : <Widget>[
+            if (inspector)
+              ArtifactInspector.button(
+                key: ValueKey((widget.artifact.id, _selectedVersion)),
+                controller: _preview,
+                onElementSelected: (element) => referenceElement(
+                  context,
+                  chat,
+                  element,
+                  page: widget.artifact.id,
+                ),
+              ),
+            if (hasHistory)
+              _picker(
+                _selectedVersion ?? widget.artifact.version,
+                _selectVersion,
+              ),
+            if (!narrow)
+              FloatingHeaderButton(
+                hugeIcon: HugeIcons.copy01,
+                tooltip: _copyLabel,
+                onPressed: _copyContent,
+              ),
+            Builder(
+              builder: (anchor) => FloatingHeaderButton(
+                hugeIcon: narrow
+                    ? HugeIcons.moreHorizontal
+                    : HugeIcons.download01,
+                busy: _busy,
+                tooltip: narrow
+                    ? (_de ? 'Weitere Optionen' : 'More')
+                    : (_de ? 'Herunterladen' : 'Download'),
+                onPressed: _busy
+                    ? null
+                    : () => _showDownloadMenu(anchor, includeCopy: narrow),
+              ),
+            ),
+          ];
     final view = _hasDualView
         ? _ViewModeToggle(
             mode: _viewMode,
@@ -585,36 +644,147 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           );
-    // Width belongs to the resizable pane, not to the app window.
-    final actionWidth =
-        (inspector ? 44 : 0) + (hasHistory ? 100 : 0) + (narrow ? 48 : 96);
+    // Use the same target height for all actions, even on a narrow split.
+    final actionWidth = pair != null
+        ? 290
+        : (inspector ? 48 : 0) + (hasHistory ? 114 : 0) + (narrow ? 48 : 96);
     final split =
         size.maxWidth <
         actionWidth + 6 + (_hasDualView ? _ViewModeToggle.width : 64);
-    return split
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(alignment: Alignment.centerLeft, child: view),
-              Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
-            ],
-          )
-        : Row(
-            children: [
-              Expanded(
-                child: Align(alignment: Alignment.centerLeft, child: view),
-              ),
-              const SizedBox(width: 6),
-              ...actions,
-            ],
-          );
+    if (split) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(alignment: Alignment.centerLeft, child: view),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: actions,
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: Align(alignment: Alignment.centerLeft, child: view),
+        ),
+        const SizedBox(width: 6),
+        ...actions,
+      ],
+    );
+  }
+
+  Widget _renderer(
+    ArtifactVersionSnapshot version, {
+    required bool live,
+    bool comparing = false,
+  }) {
+    final page = widget.artifact;
+    return _ArtifactRenderer(
+      type: page.type,
+      language: page.language,
+      content: version.content,
+      attachmentPath: version.attachmentPath,
+      artifactId: page.id,
+      title: page.title,
+      captureKey: comparing
+          ? null
+          : live
+          ? _visualCaptureKey
+          : _historyCaptureKey,
+      forceCodeView:
+          !comparing && _hasDualView && _viewMode == _ArtifactViewMode.code,
+      codeLanguageHint: _codeLanguageHint,
+      readOnly: widget.local || !live,
+      previewChatId: live && widget.previewChatId == page.chatId
+          ? widget.previewChatId
+          : null,
+      controller: _preview,
+    );
+  }
+
+  Widget _comparisonBody((int, int) pair) {
+    final before = _version(pair.$1);
+    final after = _version(pair.$2);
+    Widget changes() => ArtifactVersionDiff(
+      before: before.content,
+      after: after.content,
+      language: _codeLanguageHint,
+    );
+    if (!_hasDualView) return changes();
+    Widget pane(ArtifactVersionSnapshot snapshot) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 6, bottom: 6),
+            child: Text(
+              'Version ${snapshot.version}',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
+          Expanded(
+            child: PrimaryScrollController.none(
+              child: _renderer(snapshot, live: false, comparing: true),
+            ),
+          ),
+        ],
+      ),
+    );
+    final code = _viewMode == _ArtifactViewMode.code;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RetainedPreview(
+          visible: !code,
+          child: LayoutBuilder(
+            builder: (_, size) {
+              final wide = size.maxWidth >= 720;
+              return Flex(
+                direction: wide ? Axis.horizontal : Axis.vertical,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  pane(before),
+                  wide
+                      ? const VerticalDivider(width: 18)
+                      : const Divider(height: 18),
+                  pane(after),
+                ],
+              );
+            },
+          ),
+        ),
+        if (code) changes(),
+      ],
+    );
+  }
+
+  Widget _body() {
+    final pair = _comparison;
+    // Keep the actual page alive while reading history. Historical panes
+    // have no model bindings, selection tool or pending edit flusher.
+    final latest = widget.artifact.version;
+    final selected = _selectedVersion ?? latest;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RetainedPreview(
+          visible: pair == null && selected == latest,
+          child: _renderer(_version(latest), live: true),
+        ),
+        if (pair != null)
+          _comparisonBody(pair)
+        else if (selected != latest)
+          _renderer(_version(selected), live: false),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final currentChat =
-        widget.previewChatId == widget.artifact.chatId && !_isViewingHistory;
     return Column(
       children: [
         if (widget.showHeader) ...[
@@ -659,31 +829,14 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
             ),
           ),
         ],
-        if (_isViewingHistory)
+        if (_comparison == null && _isViewingHistory)
           _HistoryReadOnlyBanner(
             selectedVersion: _selectedVersion ?? widget.artifact.version,
             latestVersion: widget.artifact.version,
             onSwitchToLatest: () => _selectVersion(widget.artifact.version),
           ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: _ArtifactRenderer(
-              type: _effectiveType,
-              language: widget.artifact.language,
-              content: _effectiveContent,
-              attachmentPath: _effectiveAttachmentPath,
-              artifactId: widget.artifact.id,
-              title: widget.artifact.title,
-              captureKey: _visualCaptureKey,
-              forceCodeView:
-                  _hasDualView && _viewMode == _ArtifactViewMode.code,
-              codeLanguageHint: _codeLanguageHint,
-              readOnly: widget.local || _isViewingHistory,
-              previewChatId: currentChat ? widget.previewChatId : null,
-              controller: _preview,
-            ),
-          ),
+          child: Padding(padding: const EdgeInsets.all(10), child: _body()),
         ),
       ],
     );
@@ -692,18 +845,25 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
 
 class _VersionPicker extends StatelessWidget {
   const _VersionPicker({
+    super.key,
     required this.latest,
+    required this.latestDate,
     required this.selected,
     required this.history,
     required this.loading,
     required this.onSelect,
+    this.onCompare,
+    this.side,
   });
 
   final int latest;
+  final DateTime latestDate;
   final int selected;
   final List<ArtifactVersionSnapshot> history;
   final bool loading;
   final ValueChanged<int> onSelect;
+  final VoidCallback? onCompare;
+  final String? side;
 
   @override
   Widget build(BuildContext context) {
@@ -712,63 +872,59 @@ class _VersionPicker extends StatelessWidget {
     final de = Localizations.localeOf(context).languageCode == 'de';
     final dates = {
       for (final entry in history) entry.version: entry.createdAt.toLocal(),
+      latest: latestDate.toLocal(),
     };
-    final versions = {latest, ...dates.keys}.toList()
-      ..sort((a, b) => b.compareTo(a));
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Material(
-        color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: loading || versions.length < 2
-              ? null
-              : () async {
-                  final picked = await showAnchoredMenu<int>(
-                    context,
-                    minWidth: 232,
-                    maxWidth: 288,
-                    color: theme.colorScheme.surfaceContainerLow,
-                    items: [
-                      for (final version in versions)
-                        PopupMenuItem<int>(
-                          value: version,
-                          padding: EdgeInsets.zero,
-                          child: MenuActionRow(
-                            label: version == latest
-                                ? (de
-                                      ? 'Aktuell · v$version'
-                                      : 'Latest · v$version')
-                                : 'Version $version',
-                            subtitle: _date(loc, dates[version]),
-                            selected: version == selected,
-                            icon: Icons.history_rounded,
-                          ),
-                        ),
-                    ],
-                  );
-                  if (context.mounted && picked != null) onSelect(picked);
-                },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppIcon(
-                  Icons.history_rounded,
-                  size: 15,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 5),
-                Text('v$selected', style: theme.textTheme.labelMedium),
-                if (!loading && versions.length > 1)
-                  const AppIcon(Icons.expand_more_rounded, size: 15),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final versions = dates.keys.toList()..sort((a, b) => b.compareTo(a));
+    return FloatingHeaderButton(
+      hugeIcon: HugeIcons.clock01,
+      menuLabel: 'v$selected',
+      tooltip: side ?? (de ? 'Versionsverlauf' : 'Version history'),
+      onPressed: loading || versions.length < 2
+          ? null
+          : () async {
+              final picked = await showAnchoredMenu<int>(
+                context,
+                minWidth: 232,
+                maxWidth: 302,
+                color: theme.colorScheme.surfaceContainerLow,
+                items: [
+                  if (onCompare != null) ...[
+                    PopupMenuItem<int>(
+                      value: -1,
+                      padding: EdgeInsets.zero,
+                      child: MenuActionRow(
+                        icon: Icons.compare_arrows_rounded,
+                        label: de
+                            ? 'Versionen vergleichen'
+                            : 'Compare versions',
+                      ),
+                    ),
+                    const PopupMenuDivider(),
+                  ],
+                  for (final version in versions)
+                    PopupMenuItem<int>(
+                      value: version,
+                      padding: EdgeInsets.zero,
+                      child: MenuActionRow(
+                        label: version == latest
+                            ? (de
+                                  ? 'Aktuell · v$version'
+                                  : 'Latest · v$version')
+                            : 'Version $version',
+                        subtitle: _date(loc, dates[version]),
+                        selected: version == selected,
+                        icon: Icons.history_rounded,
+                      ),
+                    ),
+                ],
+              );
+              if (!context.mounted || picked == null) return;
+              if (picked == -1) {
+                onCompare?.call();
+              } else if (picked != selected) {
+                onSelect(picked);
+              }
+            },
     );
   }
 
@@ -1762,7 +1918,7 @@ class _ViewModeToggle extends StatelessWidget {
         i == 0 ? _ArtifactViewMode.preview : _ArtifactViewMode.code,
       ),
       margin: EdgeInsets.zero,
-      height: 36,
+      height: 42,
     );
     return SizedBox(width: width, child: group);
   }
