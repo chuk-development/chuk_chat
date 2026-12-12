@@ -183,3 +183,17 @@ the app assets. Both cuts decoded in Full HD at 25 fps, with 569 frames
 for the rehearsal and 500 for the train. Stereo AAC measured −15.5 and
 −14.8 LUFS respectively. The silent video streams matched by hash. All
 eight files passed the ZIP integrity check.
+
+## 2026-12-12 · Laptop installation
+
+- [x] Check the target computer and its active graphical session.
+- [x] Verify that the current app includes the performance and cleanup commits.
+- [x] Build the Linux release with Agents, voice calls and web artifacts.
+- [x] Verify the transferred files, update the desktop entry and check startup.
+
+### Installation review
+
+The laptop moved from 842c1fee2 to 7b00401a6. All 538 files in the installed
+bundle matched the build by SHA-256. The running process loaded the new app
+library and registered both a GTK window and a tray item. The build machine
+kept its original running instance.

@@ -115,3 +115,10 @@ explain why this person opened Chuk Chat before seeing the closing card.
 Start from an actual private question, show a useful answer and give the
 person the last word. Check the logo against the current brand in context.
 Stacking a small centred symbol over a left-aligned two-line SVG offsets the name.
+
+## 2026-12-12 · Verify the installation target
+
+The checkout can be on a different computer from the laptop in use. A
+hostname can also suggest the wrong device. Use the SSH destination the
+owner supplies, verify its hostname and active graphical session, then
+replace the app there. Keep the build machine's running copy untouched.
