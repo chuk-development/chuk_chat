@@ -175,8 +175,15 @@ start_emulator() {
     die "port $EMU_PORT is in use by another process; set E2E_EMULATOR_PORT"
   fi
   need dart
+  # The emulator is pure Dart. "dart run" also builds the app's native
+  # plugins, which can exhaust the startup timeout on a cold CI runner.
+  local packages=.dart_tool/package_config.json
+  if [[ ! -f "$packages" || pubspec.yaml -nt "$packages" || pubspec.lock -nt "$packages" ]]; then
+    need flutter
+    flutter pub get >&2
+  fi
   log "Starting API emulator on 127.0.0.1:$EMU_PORT (log: $EMU_LOG_FILE)"
-  nohup dart run "$EMU_ENTRY" --port "$EMU_PORT" >"$EMU_LOG_FILE" 2>&1 &
+  nohup dart "$EMU_ENTRY" --port "$EMU_PORT" >"$EMU_LOG_FILE" 2>&1 &
   echo $! >"$EMU_PID_FILE"
   echo "$EMU_PORT" >"$EMU_PORT_FILE"
   for _ in $(seq 1 120); do

@@ -80,6 +80,7 @@ Those are not part of this migration.
 - [x] Fix confirmed defects and add focused regression coverage.
 - [x] Check the resulting diff, static analysis and the full suite before delivery.
 - [x] Reproduce the CI file-write race and check concurrent test runs.
+- [x] Check API emulator startup with and without a local package configuration.
 
 ### Review of the code quality changes
 
@@ -90,7 +91,7 @@ Those are not part of this migration.
   document tabs still overflow at 360 pixels with 130% text.
 - Removed 1,208 lines of production code on balance. The duplicate-code scan
   of app sources went from 1,325 duplicated lines to 1,116.
-- The full Flutter suite passed (697 files) with the SkSL test renderer.
+- The final Flutter suite passed (699 files) with the SkSL test renderer.
   Python runtime, host and executor suites passed 4,342 tests. Live cases
   were excluded. The known image parity check remains an expected failure.
 - Static analysis found no errors or warnings. The documentation checks passed.
@@ -100,6 +101,9 @@ Those are not part of this migration.
 - A second test process could replace a running suite's bundles before
   waiting for the lock. A concurrent dry run now leaves them intact until
   the first process releases the lock.
+- The API emulator missed CI's 120-second startup deadline while Dart built
+  native plugins. In a clean test copy the same help command took 132 seconds
+  with those builds and 1.3 seconds without them. Both startup checks passed.
 
 ## Interactive web previews and coding tools
 
