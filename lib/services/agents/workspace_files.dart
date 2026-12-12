@@ -91,13 +91,13 @@ final RegExp _frontmatter = RegExp(
 SkillInfo parseSkillFrontmatter(String text) {
   final RegExpMatch? match = _frontmatter.firstMatch(text);
   if (match == null) return const SkillInfo();
-  final List<String> lines = match.group(1)!.split(RegExp(r'\r?\n'));
+  final List<String> lines = (match.group(1) ?? '').split(RegExp(r'\r?\n'));
   final Map<String, String> values = <String, String>{};
   for (int i = 0; i < lines.length; i++) {
     final RegExpMatch? key = RegExp(r'^([A-Za-z_][\w-]*):\s*(.*)$')
         .firstMatch(lines[i]);
     if (key == null) continue;
-    String value = key.group(2)!.trim();
+    String value = (key.group(2) ?? '').trim();
     if (value == '>' ||
         value == '|' ||
         value == '>-' ||
@@ -120,7 +120,7 @@ SkillInfo parseSkillFrontmatter(String text) {
             (value.startsWith("'") && value.endsWith("'")))) {
       value = value.substring(1, value.length - 1);
     }
-    values[key.group(1)!] = value.trim();
+    values[key.group(1) ?? ''] = value.trim();
   }
   String? clean(String? v) => v == null || v.isEmpty ? null : v;
   return SkillInfo(

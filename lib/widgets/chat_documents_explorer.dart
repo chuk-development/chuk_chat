@@ -89,8 +89,11 @@ class _FileLabels {
       if (description != null) return description;
     }
     String? where = _folderLabel(path);
-    if (grouped && kind == WorkspaceGroup.skills && !isSkillMain(path)) {
-      final String folder = skillFolderOf(path)!;
+    final String? folder = skillFolderOf(path);
+    if (grouped &&
+        kind == WorkspaceGroup.skills &&
+        !isSkillMain(path) &&
+        folder != null) {
       final String inner = path.substring(folder.length + 1);
       where = _folderLabel(inner);
     } else if (grouped &&
@@ -282,7 +285,7 @@ class _DocumentExplorerState extends State<_DocumentExplorer> {
     }
     final folderNames = folders.keys.toList()..sort();
     return <_Entry>[
-      for (final name in folderNames) _FolderEntry(name, folders[name]!),
+      for (final name in folderNames) _FolderEntry(name, folders[name] ?? 0),
       ...files,
     ];
   }
@@ -306,11 +309,13 @@ class _DocumentExplorerState extends State<_DocumentExplorer> {
       for (final group in _kGroups) group: <Map<String, dynamic>>[],
     };
     for (final doc in workspace) {
-      final WorkspaceGroup group = labels.group(doc)!;
+      final WorkspaceGroup? group = labels.group(doc);
+      if (group == null) continue;
       if (group == WorkspaceGroup.skills) {
-        skills.putIfAbsent(skillFolderOf('${doc['path']}')!, () => []).add(doc);
+        final String? folder = skillFolderOf('${doc['path']}');
+        if (folder != null) skills.putIfAbsent(folder, () => []).add(doc);
       } else if (hit(doc)) {
-        byGroup[group]!.add(doc);
+        byGroup[group]?.add(doc);
       }
     }
     final skillRows = <_DocEntry>[];
@@ -349,7 +354,7 @@ class _DocumentExplorerState extends State<_DocumentExplorer> {
           .toLowerCase()
           .compareTo(labels.title(b.doc).toLowerCase()),
     );
-    byGroup[WorkspaceGroup.memory]!.sort(
+    byGroup[WorkspaceGroup.memory]?.sort(
       (a, b) =>
           '${a['path']}'.toLowerCase().compareTo('${b['path']}'.toLowerCase()),
     );
@@ -369,7 +374,7 @@ class _DocumentExplorerState extends State<_DocumentExplorer> {
     for (final group in _kGroups) {
       final int count = group == WorkspaceGroup.skills
           ? skillRows.length
-          : byGroup[group]!.length;
+          : byGroup[group]?.length ?? 0;
       if (count == 0) continue;
       final bool expanded =
           query.isNotEmpty || !options.collapsed.contains(group);
@@ -378,10 +383,18 @@ class _DocumentExplorerState extends State<_DocumentExplorer> {
       if (group == WorkspaceGroup.skills) {
         for (final row in skillRows) {
           entries.add(row);
-          if (row.open) entries.addAll(skillChildren[row.skillFolder]!);
+          if (row.open) {
+            entries.addAll(
+              skillChildren[row.skillFolder] ?? const <_DocEntry>[],
+            );
+          }
         }
       } else {
-        entries.addAll(byGroup[group]!.map((d) => _DocEntry(d, grouped: true)));
+        entries.addAll(
+          (byGroup[group] ?? const <Map<String, dynamic>>[]).map(
+            (d) => _DocEntry(d, grouped: true),
+          ),
+        );
       }
     }
     return entries;
@@ -424,8 +437,8 @@ class _DocumentExplorerState extends State<_DocumentExplorer> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (widget.banner != null) ...<Widget>[
-                  widget.banner!,
+                if (widget.banner case final Widget banner) ...<Widget>[
+                  banner,
                   const SizedBox(height: 12),
                 ],
                 _SearchField(
@@ -917,8 +930,8 @@ class _Crumb extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (icon != null) ...<Widget>[
-            HugeIcon(icon!, size: 16, color: scheme.onSurfaceVariant),
+          if (icon case final HugeIconData glyph) ...<Widget>[
+            HugeIcon(glyph, size: 16, color: scheme.onSurfaceVariant),
             const SizedBox(width: 6),
           ],
           Text(

@@ -525,7 +525,7 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
   Widget _pinned(BuildContext context, _ColumnPlan plan) {
     final ParsedTable t = widget.table;
     final _Facts facts = _cachedFacts(t);
-    final List<double> heights = plan.rowHeights!;
+    final List<double> heights = plan.rowHeights ?? const <double>[];
     final bool touch = _isTouchPlatform(Theme.of(context).platform);
     final double lane = touch ? _kTouchLane : _kScrollbarLane;
 
@@ -569,7 +569,7 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
               border: Border(right: BorderSide(color: _headerRule)),
             ),
             child: SizedBox(
-              width: plan.widths![0],
+              width: plan.widths?.first,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,

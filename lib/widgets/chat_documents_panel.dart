@@ -172,7 +172,7 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
     }
     _documents[id] = merged;
     _noteSkill(merged);
-    if (_selectedId == id && _hasContent(_documents[id]!)) {
+    if (_selectedId == id && _hasContent(merged)) {
       _selected = _documents[id];
       _reading = doc['kind'] == 'file';
     } else if (_selectedId == id && after > before) {
@@ -240,11 +240,13 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
       });
       return;
     }
-    if (event is AgentsRelayFile &&
-        event.document?['session_key'] == widget.sessionKey) {
-      setState(() {
-        if (_adopt(event.document!)) _persist(event.document!);
-      });
+    if (event is AgentsRelayFile) {
+      final Map<String, dynamic>? document = event.document;
+      if (document != null && document['session_key'] == widget.sessionKey) {
+        setState(() {
+          if (_adopt(document)) _persist(document);
+        });
+      }
     }
     if (event is! AgentsRelayDocuments ||
         event.payload['session_key'] != widget.sessionKey) {
@@ -443,7 +445,7 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
       children: [
         _buildHeader(context, rows),
         Divider(height: 1, color: theme.m3.outlineVariant),
-        if (_error != null) _buildErrorBanner(context, _error!),
+        if (_error case final String error) _buildErrorBanner(context, error),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -586,7 +588,10 @@ class _ChatDocumentsPanelState extends State<ChatDocumentsPanel> {
       onSelect: _select,
       phone: true,
       topInset: top + 8,
-      banner: _error == null ? null : _buildErrorCard(context, _error!),
+      banner: switch (_error) {
+        final String error => _buildErrorCard(context, error),
+        null => null,
+      },
     );
   }
 
@@ -1157,7 +1162,10 @@ class _DocumentRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[const SizedBox(width: 4), trailing!],
+              if (trailing case final Widget tail) ...[
+                const SizedBox(width: 4),
+                tail,
+              ],
             ],
           ),
         ),
@@ -1349,7 +1357,10 @@ class _EmptyBlock extends StatelessWidget {
                   height: 1.45,
                 ),
               ),
-              if (action != null) ...[const SizedBox(height: 20), action!],
+              if (action case final Widget button) ...[
+                const SizedBox(height: 20),
+                button,
+              ],
             ],
           ),
         ),

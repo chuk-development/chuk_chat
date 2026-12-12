@@ -396,7 +396,7 @@ List<AgentsAgent> rosterPinOrder(List<AgentsAgent> agents, Set<String> pinned) {
   rest.sort((AgentsAgent a, AgentsAgent b) {
     final int byActivity = compareByLastActivity(a, b);
     if (byActivity != 0) return byActivity;
-    return position[a.id]!.compareTo(position[b.id]!);
+    return (position[a.id] ?? 0).compareTo(position[b.id] ?? 0);
   });
   return <AgentsAgent>[
     for (final AgentsAgent a in agents)
@@ -452,7 +452,7 @@ List<AgentsAgent> rosterAssistantGroup(
   hosts.sort((AgentsAgent a, AgentsAgent b) {
     final int byRank = rank(a).compareTo(rank(b));
     if (byRank != 0) return byRank;
-    return position[a.id]!.compareTo(position[b.id]!);
+    return (position[a.id] ?? 0).compareTo(position[b.id] ?? 0);
   });
   final bool chosen = main.id == mainId;
   return <AgentsAgent>[
