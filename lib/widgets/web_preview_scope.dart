@@ -1,4 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
+
+import 'package:chuk_chat/models/artifact.dart';
+import 'package:chuk_chat/services/artifacts/preview_tabs.dart';
 
 /// Where a message can open its code in the current thread's side pane.
 class WebPreviewScope extends InheritedWidget {
@@ -6,16 +11,46 @@ class WebPreviewScope extends InheritedWidget {
     super.key,
     required this.openHtml,
     this.openBrowser,
+    this.openDocument,
+    this.openMedia,
+    this.openMediaBytes,
     required super.child,
   });
 
+  factory WebPreviewScope.tabs({
+    required PreviewTabs tabs,
+    required String chatId,
+    required VoidCallback? openBrowser,
+    required Widget child,
+  }) => WebPreviewScope(
+    openHtml: tabs.html,
+    openBrowser: openBrowser,
+    openDocument: (doc) =>
+        tabs.document(doc.copyWith(chatId: chatId), local: true),
+    openMedia: tabs.media,
+    openMediaBytes: tabs.data,
+    child: child,
+  );
+
   final ValueChanged<String> openHtml;
   final VoidCallback? openBrowser;
+  final ValueChanged<ArtifactDocument>? openDocument;
+  final void Function(Uri url, {required bool pdf, String? title})? openMedia;
+  final void Function(
+    Uint8List bytes, {
+    required bool pdf,
+    required String title,
+  })?
+  openMediaBytes;
 
   static WebPreviewScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WebPreviewScope>();
 
   @override
   bool updateShouldNotify(WebPreviewScope oldWidget) =>
-      openHtml != oldWidget.openHtml || openBrowser != oldWidget.openBrowser;
+      openHtml != oldWidget.openHtml ||
+      openBrowser != oldWidget.openBrowser ||
+      openDocument != oldWidget.openDocument ||
+      openMedia != oldWidget.openMedia ||
+      openMediaBytes != oldWidget.openMediaBytes;
 }

@@ -61,6 +61,8 @@ import 'package:chuk_chat/widgets/map_block_renderer.dart';
 import 'package:chuk_chat/widgets/weather_widget.dart';
 import 'package:chuk_chat/utils/tool_detail_format.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
+import 'package:chuk_chat/widgets/media_tab_action.dart';
+import 'package:chuk_chat/widgets/web_preview_scope.dart';
 import 'package:chuk_chat/widgets/openui_message_block.dart';
 import 'package:chuk_chat/utils/openui_fence.dart';
 import 'package:chuk_chat/utils/growing_text_scan.dart';

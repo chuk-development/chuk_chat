@@ -36,8 +36,11 @@ import 'package:chuk_chat/ui/expressive/bubble_shape.dart'
 import 'package:chuk_chat/ui/expressive/file_kind.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:chuk_chat/widgets/image_viewer.dart';
+import 'package:chuk_chat/widgets/media_tab_action.dart';
 import 'package:chuk_chat/widgets/nice_snackbar.dart';
+import 'package:chuk_chat/widgets/web_preview_scope.dart';
 import 'package:chuk_chat/utils/format_bytes.dart';
+import 'package:chuk_chat/utils/highlight_registry.dart' show isKnownLanguage;
 import 'package:chuk_chat/widgets/chat_document_inline.dart';
 import 'package:chuk_chat/widgets/chat_document_view.dart';
 import 'package:chuk_chat/constants.dart' show kRadiusMd;
@@ -111,15 +114,14 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
   }
 
   Future<void> _load() async {
+    final path = widget.payload.storagePath;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final bytes = await PdfAttachmentService.download(
-        widget.payload.storagePath,
-      );
-      if (!mounted) return;
+      final bytes = await PdfAttachmentService.download(path);
+      if (!mounted || widget.payload.storagePath != path) return;
       setState(() {
         _bytes = bytes;
         _loading = false;
@@ -128,7 +130,7 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
       if (kDebugMode) {
         debugPrint('SandboxArtifactBlock load failed: $e');
       }
-      if (!mounted) return;
+      if (!mounted || widget.payload.storagePath != path) return;
       setState(() {
         _error = e.toString();
         _loading = false;
@@ -180,6 +182,7 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
       return ArtifactType.markdown;
     }
     if (m == 'application/json' ||
+        m == 'application/javascript' ||
         m == 'application/xml' ||
         m.startsWith('text/')) {
       return ArtifactType.code;
@@ -187,8 +190,39 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
     return null;
   }
 
+  static String? _sourceLanguage(SandboxArtifactPayload payload) {
+    final extension = payload.filename.split('.').last.toLowerCase();
+    if (isKnownLanguage(extension)) return extension;
+    return switch (payload.mime.split(';').first.trim().toLowerCase()) {
+      'text/css' => 'css',
+      'text/javascript' || 'application/javascript' => 'javascript',
+      'application/json' => 'json',
+      'application/xml' || 'text/xml' => 'xml',
+      _ => null,
+    };
+  }
+
   bool get _canOpenInPanel =>
       kFeatureArtifacts && _panelArtifactType(widget.payload.mime) != null;
+
+  /// A delivered file belongs to this thread. Keep its local preview out of
+  /// the globally selected chat, which can be a different conversation.
+  VoidCallback? _tabAction(BuildContext context) {
+    final scope = WebPreviewScope.maybeOf(context);
+    if (scope == null || !kFeatureArtifacts) return null;
+    if (_canOpenInPanel && scope.openDocument != null) {
+      return () => _openInPanel(context);
+    }
+    final open = scope.openMediaBytes;
+    final bytes = _bytes;
+    if (open == null || !_shouldEagerLoad || bytes == null) return null;
+    final payload = widget.payload;
+    return () => open(
+      bytes,
+      pdf: payload.mime == 'application/pdf',
+      title: payload.filename,
+    );
+  }
 
   /// What "Open" does for this file, or null when the file cannot be read.
   ///
@@ -240,19 +274,25 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
   /// (non-persisted) artifact, so it renders identically to artifact_manager
   /// output. Version history simply comes back empty for these.
   Future<void> _openInPanel(BuildContext context) async {
-    final type = _panelArtifactType(widget.payload.mime);
+    final payload = widget.payload;
+    final type = _panelArtifactType(payload.mime);
     if (type == null) return;
+    final scope = WebPreviewScope.maybeOf(context);
+    final open = scope?.openDocument;
 
     var bytes = _bytes;
     if (bytes == null) {
       try {
-        bytes = await PdfAttachmentService.download(widget.payload.storagePath);
+        bytes = await PdfAttachmentService.download(payload.storagePath);
       } catch (e) {
         if (context.mounted) {
           NiceSnackBar.showError(context, 'Could not open file: $e');
         }
         return;
       }
+    }
+    if (!context.mounted || widget.payload.storagePath != payload.storagePath) {
+      return;
     }
 
     String content;
@@ -265,18 +305,27 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
       return;
     }
 
+    if (type == ArtifactType.html && scope != null && open == null) {
+      scope.openHtml(content);
+      return;
+    }
     final now = DateTime.now();
     final artifact = ArtifactDocument(
-      id: 'sandbox_${widget.payload.storagePath.replaceAll('/', '_')}',
-      chatId: ChatStorageService.selectedChatId ?? '',
-      userId: SupabaseService.auth.currentUser?.id ?? '',
-      title: widget.payload.filename,
+      id: 'sandbox_${payload.storagePath.replaceAll('/', '_')}',
+      chatId: open == null ? ChatStorageService.selectedChatId ?? '' : '',
+      userId: open == null ? SupabaseService.auth.currentUser?.id ?? '' : '',
+      title: payload.filename,
       type: type,
+      language: type == ArtifactType.code ? _sourceLanguage(payload) : null,
       content: content,
       version: 1,
       createdAt: now,
       updatedAt: now,
     );
+    if (open != null) {
+      open(artifact);
+      return;
+    }
     ArtifactStorageService.activeArtifactNotifier.value = artifact;
     ArtifactStorageService.requestOpen(artifactId: artifact.id);
   }
@@ -347,6 +396,7 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
       borderRadius: widget.borderRadius,
       onSave: _save,
       onOpen: _openAction(context),
+      onOpenTab: _tabAction(context),
       child: _content(
         builder: (bytes) {
           return GestureDetector(
@@ -378,6 +428,7 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
       borderRadius: widget.borderRadius,
       onSave: _save,
       onOpen: _openAction(context),
+      onOpenTab: _tabAction(context),
       child: _content(
         builder: (bytes) => SizedBox(
           height: 480,
@@ -403,6 +454,7 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
       borderRadius: widget.borderRadius,
       onSave: _save,
       onOpen: _openAction(context),
+      onOpenTab: _tabAction(context),
       child: null,
     );
   }
@@ -439,6 +491,7 @@ class _ArtifactCard extends StatelessWidget {
     required this.onSave,
     required this.child,
     this.onOpen,
+    this.onOpenTab,
     this.borderRadius,
   });
 
@@ -453,6 +506,7 @@ class _ArtifactCard extends StatelessWidget {
   /// When non-null, the card shows an "Open" action that renders the file in
   /// the artifact side panel (in addition to Download).
   final Future<void> Function()? onOpen;
+  final VoidCallback? onOpenTab;
 
   /// The kind of this file ([FileKind]): its glyph and its colour.
   ///
@@ -512,6 +566,8 @@ class _ArtifactCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
+                    if (onOpenTab case final open?)
+                      OpenInTabButton(onTap: open),
                     IconButton(
                       onPressed: onSave,
                       icon: HugeIcon(
@@ -572,6 +628,8 @@ class _ArtifactCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (onOpenTab case final open?)
+                      OpenInTabButton(onTap: open),
                     IconButton(
                       onPressed: onSave,
                       icon: HugeIcon(

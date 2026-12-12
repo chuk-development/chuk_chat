@@ -370,7 +370,8 @@ class _CachedImageThumbnailState extends State<_CachedImageThumbnail>
       );
     }
 
-    if (_cachedBytes == null) {
+    final bytes = _cachedBytes;
+    if (bytes == null) {
       // Only show the text label when the tile is tall enough for icon + gap +
       // caption, so a small grid thumbnail can't overflow vertically.
       final bool showLabel = renderHeight >= 64;
@@ -416,41 +417,68 @@ class _CachedImageThumbnailState extends State<_CachedImageThumbnail>
       );
     }
 
-    return wrap(
-      InkWell(
-        onTap: widget.onTap,
-        borderRadius: BorderRadius.circular(widget.borderRadius),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(widget.borderRadius),
-            child: Image.memory(
-              _cachedBytes!,
-              width: renderWidth,
-              height: renderHeight,
-              fit: widget.fit,
-              // A display copy is already near the drawn size. A full
-              // picture decodes to the tile's device pixels; only the width
-              // is constrained, so the aspect ratio stays for BoxFit.cover.
-              cacheWidth: ImageDisplayLoader.isDisplayCopy(_cachedBytes!)
-                  ? null
-                  : (widget.width * _dpr).round(),
-              gaplessPlayback: true,
-              errorBuilder: (context, error, stackTrace) {
-                return Container(
-                  width: widget.width,
-                  height: renderHeight,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(widget.borderRadius),
-                  ),
-                  child: const AppIcon(Icons.broken_image, size: 32),
-                );
-              },
-            ),
+    final thumbnail = InkWell(
+      onTap: widget.onTap,
+      borderRadius: BorderRadius.circular(widget.borderRadius),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(widget.borderRadius),
+          child: Image.memory(
+            bytes,
+            width: renderWidth,
+            height: renderHeight,
+            fit: widget.fit,
+            // A display copy is already near the drawn size. A full
+            // picture decodes to the tile's device pixels; only the width
+            // is constrained, so the aspect ratio stays for BoxFit.cover.
+            cacheWidth: ImageDisplayLoader.isDisplayCopy(bytes)
+                ? null
+                : (widget.width * _dpr).round(),
+            gaplessPlayback: true,
+            errorBuilder: (context, error, stackTrace) {
+              return Container(
+                width: widget.width,
+                height: renderHeight,
+                decoration: BoxDecoration(
+                  color: Colors.grey.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(widget.borderRadius),
+                ),
+                child: const AppIcon(Icons.broken_image, size: 32),
+              );
+            },
           ),
         ),
       ),
+    );
+    final open = WebPreviewScope.maybeOf(context)?.openMediaBytes;
+    if (open == null) return wrap(thumbnail);
+    final title = AppLocalizations.of(context)?.image ?? 'Image';
+    return wrap(
+      imageWithTabAction(thumbnail, () async {
+        // A stored thumbnail can be a small display copy. Load its original
+        // only on demand. A data URI already has all the bytes here.
+        final source = widget.imageDataUrl;
+        var full = bytes;
+        if (ImageDisplayLoader.isDisplayCopy(bytes)) {
+          try {
+            full = await ImageStorageService.downloadAndDecryptImage(source);
+          } on Exception {
+            if (context.mounted && widget.imageDataUrl == source) {
+              NiceSnackBar.showError(
+                context,
+                AppLocalizations.of(context)?.errorLoadingImages ??
+                    'Could not load the image.',
+              );
+            }
+            return;
+          }
+        }
+        if (!mounted || widget.imageDataUrl != source || _cachedBytes == null) {
+          return;
+        }
+        open(full, pdf: false, title: title);
+      }),
     );
   }
 }
@@ -685,7 +713,8 @@ class _ArtifactInlineCardState extends State<_ArtifactInlineCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final borderColor = theme.colorScheme.outline.withValues(alpha: 0.3);
+    final colors = theme.colorScheme;
+    final de = Localizations.localeOf(context).languageCode == 'de';
 
     // Artifact is confirmed-deleted: render a disabled "removed" state.
     // We keep the authored title so the user knows WHICH artifact is gone.
@@ -699,7 +728,7 @@ class _ArtifactInlineCardState extends State<_ArtifactInlineCard> {
     //   - No version info anywhere: "Excalidraw sketch"
     final String secondaryLabel;
     if (removed) {
-      secondaryLabel = 'Page removed';
+      secondaryLabel = de ? 'Seite entfernt' : 'Page removed';
     } else {
       final liveVersion = _live?.version;
       final authoredVersion = widget.authoredVersion;
@@ -709,7 +738,8 @@ class _ArtifactInlineCardState extends State<_ArtifactInlineCard> {
       } else if (liveVersion != null &&
           authoredVersion != null &&
           liveVersion != authoredVersion) {
-        secondaryLabel = '$_typeLabel · v$liveVersion (was v$authoredVersion)';
+        secondaryLabel =
+            '$_typeLabel · v$liveVersion (${de ? 'vorher' : 'was'} v$authoredVersion)';
       } else {
         secondaryLabel = '$_typeLabel · v$shownVersion';
       }
@@ -726,33 +756,32 @@ class _ArtifactInlineCardState extends State<_ArtifactInlineCard> {
         : theme.colorScheme.onSurfaceVariant;
 
     return Material(
-      color: Colors.transparent,
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
         onTap: enabled ? () => _open(context) : null,
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: borderColor),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
           child: Row(
             children: [
-              Container(
-                width: 36,
-                height: 44,
+              DecoratedBox(
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(6),
+                  color: colors.onSurface.withValues(alpha: .065),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                alignment: Alignment.center,
-                child: AppIcon(
-                  removed ? Icons.delete_outline : _icon,
-                  size: 20,
-                  color: removed ? theme.colorScheme.error : null,
+                child: SizedBox.square(
+                  dimension: 44,
+                  child: Center(
+                    child: AppIcon(
+                      removed ? Icons.delete_outline : _icon,
+                      size: 22,
+                      color: removed ? colors.error : colors.onSurface,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -762,29 +791,45 @@ class _ArtifactInlineCardState extends State<_ArtifactInlineCard> {
                       shownTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
+                      style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       secondaryLabel,
-                      style: TextStyle(fontSize: 12, color: secondaryColor),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: secondaryColor,
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              if (enabled)
-                TextButton(
+              if (enabled) ...[
+                IconButton(
+                  icon: AppIcon(
+                    Icons.download_outlined,
+                    size: 18,
+                    color: secondaryColor,
+                  ),
+                  tooltip: de ? 'Herunterladen' : 'Download',
                   onPressed: () => _download(context),
-                  child: const Text('Download'),
                 ),
-              TextButton(
-                onPressed: enabled ? () => _open(context) : null,
-                child: Text(AppLocalizations.of(context)?.open ?? 'Open'),
-              ),
+                const SizedBox(width: 4),
+                FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    minimumSize: const Size(0, 36),
+                    backgroundColor: colors.onSurface.withValues(alpha: .09),
+                    foregroundColor: colors.onSurface,
+                  ),
+                  onPressed: () => _open(context),
+                  child: Text(AppLocalizations.of(context)?.open ?? 'Open'),
+                ),
+              ],
             ],
           ),
         ),
@@ -823,10 +868,9 @@ class _ArtifactErrorCard extends StatelessWidget {
       '',
     );
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.error.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(22),
         color: scheme.errorContainer.withValues(alpha: 0.25),
       ),
       child: Row(

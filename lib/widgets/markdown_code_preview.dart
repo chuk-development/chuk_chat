@@ -19,8 +19,8 @@ void openWebCodePreview(BuildContext context, String html) {
   );
 }
 
-/// One active view per block. Returning to Code disposes the WebView, so
-/// animations and scripts stop. The source remains available for copying.
+/// The first tap loads the page. A quick look at the source keeps the
+/// document, form values and both scroll positions intact.
 class _WebCodePreview extends StatefulWidget {
   const _WebCodePreview({
     required this.language,
@@ -44,6 +44,7 @@ class _WebCodePreview extends StatefulWidget {
 
 class _WebCodePreviewState extends State<_WebCodePreview> {
   String? _document;
+  bool _preview = false;
 
   bool get _de => Localizations.localeOf(context).languageCode == 'de';
 
@@ -54,16 +55,16 @@ class _WebCodePreviewState extends State<_WebCodePreview> {
     if (widget.code != oldWidget.code ||
         widget.language != oldWidget.language) {
       _document = null;
+      _preview = false;
     }
   }
 
   void _select(int tab) {
     final bool preview = tab == 0;
-    if (preview == (_document != null)) return;
+    if (preview == _preview) return;
     setState(() {
-      _document = preview
-          ? previewDocument(widget.language, widget.code)
-          : null;
+      if (preview) _document ??= previewDocument(widget.language, widget.code);
+      _preview = preview && _document != null;
     });
   }
 
@@ -73,7 +74,12 @@ class _WebCodePreviewState extends State<_WebCodePreview> {
     if (html == null) return;
     // The Linux view is a GTK overlay. Never leave it on top of a new
     // Flutter route, or run two copies of the same script side by side.
-    if (_document != null) setState(() => _document = null);
+    if (_document != null) {
+      setState(() {
+        _document = null;
+        _preview = false;
+      });
+    }
     openWebCodePreview(context, html);
   }
 
@@ -82,7 +88,7 @@ class _WebCodePreviewState extends State<_WebCodePreview> {
     final WebPreviewScope? pane = WebPreviewScope.maybeOf(context);
     final Widget tabs = ConnectedGroup(
       labels: [_de ? 'Vorschau' : 'Preview', 'Code'],
-      selected: _document == null ? 1 : 0,
+      selected: _preview ? 0 : 1,
       onSelected: _select,
       margin: EdgeInsets.zero,
     );
@@ -157,20 +163,25 @@ class _WebCodePreviewState extends State<_WebCodePreview> {
               },
             ),
           ),
-          if (_document case final String html)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: SizedBox(
-                height: height,
-                child: HtmlArtifactView(html: html),
-              ),
-            )
-          else
-            ConstrainedBox(
+          RetainedPreview(
+            visible: !_preview,
+            child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: height),
               child: SingleChildScrollView(
                 primary: false,
                 child: widget.source,
+              ),
+            ),
+          ),
+          if (_document case final String html)
+            RetainedPreview(
+              visible: _preview,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: SizedBox(
+                  height: height,
+                  child: HtmlArtifactView(html: html),
+                ),
               ),
             ),
         ],

@@ -23,6 +23,7 @@ import 'package:chuk_chat/widgets/agent_activity/turn_status.dart';
 import 'package:chuk_chat/widgets/diff_widget.dart'
     show diffChangeCountInResult;
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
+import 'package:chuk_chat/widgets/media_tab_action.dart';
 import 'package:chuk_chat/widgets/messenger_typing_indicator.dart';
 import 'package:chuk_chat/widgets/text_shimmer.dart';
 
@@ -949,6 +950,7 @@ class _AgentActivityTimelineState extends State<AgentActivityTimeline> {
 
   Widget _buildSourceChip(ThemeData theme, AgentActivitySource source) {
     final onSurface = theme.colorScheme.onSurface;
+    final openTab = mediaTabAction(context, source.url, title: source.title);
 
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -973,6 +975,10 @@ class _AgentActivityTimelineState extends State<AgentActivityTimeline> {
               color: onSurface.withValues(alpha: 0.7),
             ),
           ),
+          if (openTab != null) ...[
+            const SizedBox(width: 4),
+            OpenInTabButton(onTap: openTab, size: 26),
+          ],
         ],
       ),
     );

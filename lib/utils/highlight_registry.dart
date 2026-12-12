@@ -47,12 +47,17 @@ import 'package:highlight/languages/vim.dart';
 final Map<String, Mode Function()> languageFactories = {
   'dart': () => dart,
   'json': () => json,
+  'jsonc': () => json,
   'python': () => python,
   'py': () => python,
   'javascript': () => javascript,
   'js': () => javascript,
+  'jsx': () => javascript,
+  'mjs': () => javascript,
+  'cjs': () => javascript,
   'typescript': () => typescript,
   'ts': () => typescript,
+  'tsx': () => typescript,
   'java': () => java,
   'kotlin': () => kotlin,
   'swift': () => swift,
@@ -67,7 +72,11 @@ final Map<String, Mode Function()> languageFactories = {
   'sql': () => sql,
   'yaml': () => yaml,
   'yml': () => yaml,
-  'xml': () => xml,
+  'xml': () => _markup,
+  'html': () => _markup,
+  'htm': () => _markup,
+  'xhtml': () => _markup,
+  'svg': () => _markup,
   'bash': () => bash,
   'sh': () => bash,
   'shell': () => shell,
@@ -100,6 +109,28 @@ final Map<String, Mode Function()> languageFactories = {
   'vim': () => vim,
 };
 
+/// highlight 0.7 checks each matched token a second time in isolation. Its
+/// XML grammar expects a space or '>' after '<script' and '<style', but that
+/// next character is absent on the second check. Accept the end of the token
+/// too, and parse those bodies explicitly, including short snippets.
+final _markup = Mode.inherit(xml)
+  ..refs = xml.refs
+  ..contains = xml.contains?.map(_embeddedTag).toList();
+
+Mode? _embeddedTag(Mode? tag) {
+  final body = tag?.starts;
+  if (tag == null || body == null) return tag;
+  final language = switch (body.end) {
+    '</script>' => 'javascript',
+    '</style>' => 'css',
+    _ => null,
+  };
+  if (language == null) return tag;
+  return Mode.inherit(tag)
+    ..begin = language == 'css' ? r'<style(?=\s|>|$)' : r'<script(?=\s|>|$)'
+    ..starts = (Mode.inherit(body)..subLanguage = [language]);
+}
+
 /// The modes themselves, keyed like [languageFactories]. Building it builds
 /// every mode; prefer [isKnownLanguage] and [registerLanguageWithEmbeds].
 Map<String, Mode> get allLanguages => <String, Mode>{
@@ -110,20 +141,20 @@ Map<String, Mode> get allLanguages => <String, Mode>{
 /// Whether [name] is a language of [languageFactories].
 bool isKnownLanguage(String name) => languageFactories.containsKey(name);
 
-/// Names already registered on this isolate's highlighter. A global, so each
-/// isolate keeps its own.
-final Set<String> _registered = <String>{};
+/// Each highlighter owns its own registry, including on the same isolate.
+final _registered = Expando<Set<String>>();
 
 /// Registers [name] with [highlighter], together with every language its
 /// grammar embeds (`subLanguage`: Markdown in Dart doc comments, CSS and
 /// JavaScript in XML, ...) that is in [languageFactories]. Only those modes
 /// are built.
 void registerLanguageWithEmbeds(Highlight highlighter, String name) {
+  final registered = _registered[highlighter] ??= <String>{};
   final List<String> pending = <String>[name];
   while (pending.isNotEmpty) {
     final String next = pending.removeLast();
     final Mode Function()? factory = languageFactories[next];
-    if (factory == null || !_registered.add(next)) continue;
+    if (factory == null || !registered.add(next)) continue;
     final Mode mode = factory();
     highlighter.registerLanguage(next, mode);
     final Set<String> embeds = <String>{};

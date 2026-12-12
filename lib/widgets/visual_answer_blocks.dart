@@ -299,16 +299,32 @@ Future<void> _openBlockUrl(BuildContext context, String url) async {
   if (!const <String>{'http', 'https'}.contains(uri.scheme.toLowerCase())) {
     return;
   }
-  final bool? shouldOpen = await showDialog<bool>(
+  if (await _confirmExternalLink(context, url) && await canLaunchUrl(uri)) {
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
+
+/// Markdown and visual answers share the same destination check. Only the
+/// external action authorises launching the platform browser.
+Future<bool> _confirmExternalLink(BuildContext context, String url) async {
+  final openTab = mediaTabAction(context, url);
+  final de = Localizations.localeOf(context).languageCode == 'de';
+  final bool? external = await showDialog<bool>(
     context: context,
     builder: (BuildContext dialogContext) => AlertDialog(
-      title: const Text('Open Link'),
+      title: Text(de ? 'Link öffnen' : 'Open Link'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Text('Do you really want to leave the app and open:'),
-          const SizedBox(height: 12),
+          if (openTab == null) ...[
+            Text(
+              de
+                  ? 'Möchtest du die App verlassen und diesen Link öffnen?'
+                  : 'Do you really want to leave the app and open:',
+            ),
+            const SizedBox(height: 12),
+          ],
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: SelectableText(url),
@@ -318,18 +334,30 @@ Future<void> _openBlockUrl(BuildContext context, String url) async {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Cancel'),
+          child: Text(
+            MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+          ),
         ),
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('Open'),
+          child: Text(
+            openTab == null
+                ? (de ? 'Öffnen' : 'Open')
+                : (de ? 'Extern öffnen' : 'Open externally'),
+          ),
         ),
+        if (openTab != null)
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop(false);
+              openTab();
+            },
+            child: Text(openInTabLabel(dialogContext)),
+          ),
       ],
     ),
   );
-  if (shouldOpen == true && await canLaunchUrl(uri)) {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
+  return external == true;
 }
 
 /// Whether a card may load an image from [url] at all. HTTPS only, and hosts

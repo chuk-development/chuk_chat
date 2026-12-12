@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
-import 'package:highlight/highlight.dart' as hi;
+import 'package:highlight/highlight_core.dart' as hi;
 import 'package:http/http.dart' as http;
 import 'package:chuk_chat/utils/highlight_registry.dart' as highlight_registry;
 import 'package:markdown/markdown.dart' as m;
@@ -44,10 +44,13 @@ import 'package:chuk_chat/constants.dart'
     show kRadiusLg, kRadiusSm, innerRadius;
 import 'package:chuk_chat/widgets/display_size_image.dart';
 import 'package:chuk_chat/widgets/html_artifact_view.dart';
+import 'package:chuk_chat/widgets/media_tab_action.dart';
 import 'package:chuk_chat/widgets/mention_text.dart';
+import 'package:chuk_chat/widgets/retained_preview.dart';
 import 'package:chuk_chat/widgets/web_preview_scope.dart';
 
 part 'answer_blocks.dart';
+part 'artifact_source_view.dart';
 part 'markdown_code_preview.dart';
 part 'visual_answer_blocks.dart';
 part 'visual_answer_blocks_more.dart';
@@ -1045,36 +1048,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
       return;
     }
 
-    final bool? shouldOpen = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Open Link'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Do you really want to leave the app and open:'),
-            const SizedBox(height: 12),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SelectableText(href),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Open'),
-          ),
-        ],
-      ),
-    );
-
-    if (shouldOpen == true) {
+    if (await _confirmExternalLink(context, href)) {
       if (await canLaunchUrl(parsed)) {
         await launchUrl(parsed);
       }
@@ -1134,10 +1108,9 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
     final Map<String, TextStyle> syntaxTheme = _getSyntaxTheme(
       theme.brightness,
     );
-    // Use light blue as default for unrecognized tokens (like VS Code)
-    // This ensures ALL code elements have some color
+    // Keep unclassified text neutral so it does not blend into attributes.
     final Color defaultCodeColor = theme.brightness == Brightness.dark
-        ? const Color(0xFF9CDCFE) // Light blue - same as variables in VS Code
+        ? const Color(0xFFD4D4D4)
         : const Color(0xFF2E3440); // Dark for light mode
     final TextStyle codeTextStyle = TextStyle(
       fontFamily: 'monospace',
@@ -1562,7 +1535,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
         .withValues(alpha: 0.6);
   }
 
-  Map<String, TextStyle> _getSyntaxTheme(Brightness brightness) =>
+  static Map<String, TextStyle> _getSyntaxTheme(Brightness brightness) =>
       brightness == Brightness.dark ? _darkSyntaxTheme : _lightSyntaxTheme;
 
   // VS Code Dark+ Theme
@@ -1646,7 +1619,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
 
     // Special values - LIGHT BLUE
     'subst': TextStyle(color: Color(0xFF9CDCFE)),
-    'name': TextStyle(color: Color(0xFF9CDCFE)),
+    'name': TextStyle(color: Color(0xFF70B7FA)),
 
     // Comments - GREEN
     'comment': TextStyle(color: Color(0xFF6A9955), fontStyle: FontStyle.italic),
@@ -1702,7 +1675,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
   // Solarized Light inspired - RICH colors with STRONG contrast
   static const Map<String, TextStyle> _lightSyntaxTheme = <String, TextStyle>{
     // Keywords: if, for, return, class, def, while, import, from, etc.
-    'keyword': TextStyle(color: Color(0xFF859900), fontWeight: FontWeight.w600),
+    'keyword': TextStyle(color: Color(0xFF843B92), fontWeight: FontWeight.w600),
     'control': TextStyle(color: Color(0xFF859900), fontWeight: FontWeight.w600),
     'repeat': TextStyle(color: Color(0xFF859900), fontWeight: FontWeight.w600),
     'conditional': TextStyle(
@@ -1727,7 +1700,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
     'constructor': TextStyle(color: Color(0xFFB58900)),
 
     // Strings - CYAN/TEAL
-    'string': TextStyle(color: Color(0xFF2AA198)),
+    'string': TextStyle(color: Color(0xFF116A4C)),
     'char': TextStyle(color: Color(0xFF2AA198)),
     'quote': TextStyle(color: Color(0xFF2AA198)),
 
@@ -1747,8 +1720,8 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
 
     // Properties and attributes - BLUE
     'property': TextStyle(color: Color(0xFF268BD2)),
-    'attr': TextStyle(color: Color(0xFF268BD2)),
-    'attribute': TextStyle(color: Color(0xFF268BD2)),
+    'attr': TextStyle(color: Color(0xFF914D13)),
+    'attribute': TextStyle(color: Color(0xFF914D13)),
     'field': TextStyle(color: Color(0xFF268BD2)),
 
     // Operators: =, +, -, *, /, ==, !=, etc. - GREEN
@@ -1766,23 +1739,23 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
     // Special values and constants - MAGENTA
     'subst': TextStyle(color: Color(0xFF586E75)),
     'constant': TextStyle(color: Color(0xFFD33682)),
-    'name': TextStyle(color: Color(0xFF268BD2)),
+    'name': TextStyle(color: Color(0xFF155CA2)),
 
     // Meta and preprocessing - ORANGE
     'meta': TextStyle(color: Color(0xFFCB4B16)),
     'meta-keyword': TextStyle(color: Color(0xFF859900)),
     'meta-string': TextStyle(color: Color(0xFF2AA198)),
 
-    // Tags (HTML, XML) - GREEN
-    'tag': TextStyle(color: Color(0xFF859900)),
-    'tag-name': TextStyle(color: Color(0xFF859900)),
+    // Tags (HTML, XML).
+    'tag': TextStyle(color: Color(0xFF496572)),
+    'tag-name': TextStyle(color: Color(0xFF155CA2)),
 
     // Decorators and annotations - BLUE
     'decorator': TextStyle(color: Color(0xFF268BD2)),
     'annotation': TextStyle(color: Color(0xFF268BD2)),
 
     // Comments - LIGHT GRAY
-    'comment': TextStyle(color: Color(0xFF93A1A1), fontStyle: FontStyle.italic),
+    'comment': TextStyle(color: Color(0xFF617179), fontStyle: FontStyle.italic),
     'doctag': TextStyle(color: Color(0xFF93A1A1), fontStyle: FontStyle.italic),
     'doc': TextStyle(color: Color(0xFF93A1A1), fontStyle: FontStyle.italic),
 
@@ -1813,6 +1786,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
 class _AsyncCodeBlock extends StatefulWidget {
   final String code;
   final String? language;
+  final bool sourceOnly;
   final String? previewLanguage;
   final TextStyle textStyle;
   final Color backgroundColor;
@@ -1823,6 +1797,7 @@ class _AsyncCodeBlock extends StatefulWidget {
   const _AsyncCodeBlock({
     required this.code,
     this.language,
+    this.sourceOnly = false,
     required this.previewLanguage,
     required this.textStyle,
     required this.backgroundColor,
@@ -1955,8 +1930,9 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
     return true;
   }
 
-  String _codeForDisplay() =>
-      _displayedCode ??= _prettifyIfJson(widget.code, widget.language);
+  String _codeForDisplay() => widget.sourceOnly
+      ? widget.code
+      : _displayedCode ??= _prettifyIfJson(widget.code, widget.language);
 
   @override
   void initState() {
@@ -1979,9 +1955,10 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
   Map<String, dynamic>? _parseArgs(String code) {
     if (code.trim().isEmpty || _isMostlyNonAscii(code)) return null;
     final String language = (widget.language ?? '').trim().toLowerCase();
-    // XML is the registry's HTML grammar, including nested CSS and JS.
-    final String normalizedLanguage = language == 'html' || language == 'htm'
-        ? 'xml'
+    // A bare HTML fence has the same grammar as a labelled page, including
+    // the style and script elements inside it.
+    final String normalizedLanguage = language.isEmpty && isHtmlReply(code)
+        ? 'html'
         : language;
     // Only a language from our registry is highlighted; anything else would
     // fall back to the highlight package's auto-detection and its
@@ -2027,6 +2004,8 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
     super.didUpdateWidget(oldWidget);
     if (widget.code != oldWidget.code ||
         widget.language != oldWidget.language ||
+        widget.sourceOnly != oldWidget.sourceOnly ||
+        widget.textStyle != oldWidget.textStyle ||
         widget.theme != oldWidget.theme) {
       _displayedCode = null;
       _highlightedSpans = null;
@@ -2176,6 +2155,13 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
     final List<InlineSpan> content =
         _highlightedSpans ??
         [TextSpan(text: displayCode, style: widget.textStyle)];
+    if (widget.sourceOnly) {
+      return _ArtifactSourceBody(
+        code: displayCode,
+        spans: content,
+        style: widget.textStyle,
+      );
+    }
     final Widget source = Padding(
       padding: const EdgeInsets.all(12),
       child: SingleChildScrollView(
@@ -2281,9 +2267,6 @@ List<hi.Node> _parseCode(Map<String, dynamic> args) {
       return [];
     }
 
-    // Replace Windows line endings for consistency
-    final String normalizedCode = code.replaceAll('\r\n', '\n');
-
     // Double-check language is registered (should be, since we validated before calling)
     if (!highlight_registry.isKnownLanguage(language)) {
       return [];
@@ -2291,7 +2274,7 @@ List<hi.Node> _parseCode(Map<String, dynamic> args) {
 
     try {
       final hi.Result result = hi.highlight.parse(
-        normalizedCode,
+        code,
         language: language,
         autoDetection:
             false, // Never use auto-detection to avoid "get language error"
@@ -2389,27 +2372,9 @@ List<TextSpan> _collectSpans(
   try {
     final String className = node.className ?? '';
 
-    // DEBUG: Log unknown classNames
-    if (className.isNotEmpty && !theme.containsKey(className)) {
-      if (kDebugMode) {
-        debugPrint(
-          '⚠️ Unknown syntax className: "$className" - value: "${node.value}"',
-        );
-      }
-    }
-
-    TextStyle? themeStyle = className.isNotEmpty
-        ? theme[className]
-        : parentThemeStyle;
-
-    // FALLBACK: If no theme style found, give it a default colorful style
-    // This ensures ALL tokens get some color, not just recognized ones
-    if (themeStyle == null && className.isNotEmpty) {
-      // Use a pleasant color for unrecognized tokens
-      themeStyle = const TextStyle(
-        color: Color(0xFF9AEDFE), // Light cyan for dark mode (default)
-      );
-    }
+    // Embedded grammars add wrappers such as "javascript" and "css".
+    // Inherit the surrounding colour for wrappers and unknown token types.
+    final TextStyle? themeStyle = theme[className] ?? parentThemeStyle;
 
     final TextStyle effectiveStyle = (themeStyle != null
         ? baseStyle.merge(themeStyle)
@@ -2869,7 +2834,12 @@ class _MarkdownImage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          tappable,
+          imageWithTabAction(
+            tappable,
+            isNet
+                ? mediaTabAction(context, url, image: true, title: alt)
+                : null,
+          ),
           if (alt.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4, left: 2),

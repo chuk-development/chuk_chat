@@ -426,38 +426,41 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
                 // Decoded at most as wide as the screen at its density
                 // (fitWidth: the width sets the scale); the preview loads
                 // the full picture (CHAT-246).
-                child: Image(
-                  image: DisplaySizeImage.forBox(
-                    NetworkImage(rawUrl),
-                    logicalWidth: MediaQuery.sizeOf(context).width,
-                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-                  ),
-                  width: double.infinity,
-                  fit: BoxFit.fitWidth,
-                  frameBuilder: (context, child, frame, wasSync) {
-                    if (frame == null) {
-                      return Container(
-                        height: 180,
-                        color: colorScheme.surfaceContainerHighest,
-                        alignment: Alignment.center,
-                        child: const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      );
-                    }
-                    return child;
-                  },
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    height: 120,
-                    color: colorScheme.surfaceContainerHighest,
-                    alignment: Alignment.center,
-                    child: AppIcon(
-                      Icons.broken_image_outlined,
-                      color: colorScheme.onSurfaceVariant,
+                child: imageWithTabAction(
+                  Image(
+                    image: DisplaySizeImage.forBox(
+                      NetworkImage(rawUrl),
+                      logicalWidth: MediaQuery.sizeOf(context).width,
+                      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                    ),
+                    width: double.infinity,
+                    fit: BoxFit.fitWidth,
+                    frameBuilder: (context, child, frame, wasSync) {
+                      if (frame == null) {
+                        return Container(
+                          height: 180,
+                          color: colorScheme.surfaceContainerHighest,
+                          alignment: Alignment.center,
+                          child: const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        );
+                      }
+                      return child;
+                    },
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      height: 120,
+                      color: colorScheme.surfaceContainerHighest,
+                      alignment: Alignment.center,
+                      child: AppIcon(
+                        Icons.broken_image_outlined,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
+                  mediaTabAction(context, rawUrl, image: true, title: caption),
                 ),
               ),
             ),
