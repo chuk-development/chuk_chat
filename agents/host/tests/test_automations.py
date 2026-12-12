@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import time
 from pathlib import Path
 
@@ -600,13 +601,18 @@ def test_the_threads_run_the_scheduler_and_watchdog_on_their_own(tmp_path):
         poll=0.05,
     )
     manager.start()
+    threads = tuple(manager._threads)
     try:
+        with manager.store._connect() as conn:
+            assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 30_000
         manager.schedule("s1", "every 5m", "x", None)
         clock.now += 300
         assert _wait(lambda: len(host.fired) == 1)
     finally:
         manager.stop()
-    assert not any(t.is_alive() for t in manager._threads)
+    assert threads and not any(t.is_alive() for t in threads)
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        conn.execute("SELECT 1")
 
 
 @pytest.mark.skipif(os.name != "posix", reason="process groups")

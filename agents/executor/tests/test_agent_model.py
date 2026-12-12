@@ -50,6 +50,32 @@ def test_stored_model_survives_a_new_executor_and_wins_for_automations(tmp_path)
     assert second._status_model(S, [])["source"] == "agent"
 
 
+def test_scheduled_thread_uses_its_own_model_then_the_owners_without_history_reads(
+    tmp_path, monkeypatch
+):
+    executor = _executor(tmp_path)
+    executor.set_agent_model(S, FLASH, provider="deepinfra")
+    captured = []
+    executor._enqueue_run = captured.append  # type: ignore[method-assign]
+    reads = []
+    latest = StateStore.latest_run
+
+    def track_history(store, key):
+        reads.append(key)
+        return latest(store, key)
+
+    monkeypatch.setattr(StateStore, "latest_run", track_history)
+    meta = {"mode_session_key": S}
+    executor.submit_task("scheduled", "check mail", meta)
+    executor.set_agent_model("scheduled", "z-ai/glm-5.3-flash")
+    executor.submit_task("scheduled", "check again", meta)
+    assert [(r.model, r.provider) for r in captured] == [
+        (FLASH, "deepinfra"),
+        ("z-ai/glm-5.3-flash", None),
+    ]
+    assert reads == []
+
+
 def test_clearing_falls_back_to_the_last_run(tmp_path):
     executor = _executor(tmp_path)
     executor.set_agent_model(S, FLASH)

@@ -64,10 +64,10 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
-from typing import Any
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace as dataclass_replace
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from chuk_agents_runtime import (
@@ -227,7 +227,6 @@ from .protocol import (
     ACTION_BROWSER_TAKEOVER,
     ACTION_PLAN_REVIEW,
     QUESTION_ANSWERED,
-    QUESTION_OPEN,
     QUESTION_PENDING,
     QUESTION_STOPPED,
     goal_payload,
@@ -597,24 +596,24 @@ class _SkillProposalSink:
 
     def submit(self, draft: SkillDraft, *, skills_root: str) -> dict:
         executor = self._executor
-        store = SkillProposalStore(executor._db_path)
-        proposal_id = store.add(
-            draft,
-            session_key=self._session_key,
-            skills_root=skills_root,
-            run_id=self._run.run_id,
-        )
-        payload = skill_proposal_payload(
-            proposal_id=proposal_id,
-            agent_id=self._session_key,
-            name=draft.name,
-            description=draft.description,
-            body=draft.body,
-            kind=draft.kind,
-            origin=self._origin,
-        )
-        mid = executor._persist_event(self._session_key, payload)
-        store.set_event_mid(proposal_id, mid)
+        with closing(SkillProposalStore(executor._db_path)) as store:
+            proposal_id = store.add(
+                draft,
+                session_key=self._session_key,
+                skills_root=skills_root,
+                run_id=self._run.run_id,
+            )
+            payload = skill_proposal_payload(
+                proposal_id=proposal_id,
+                agent_id=self._session_key,
+                name=draft.name,
+                description=draft.description,
+                body=draft.body,
+                kind=draft.kind,
+                origin=self._origin,
+            )
+            mid = executor._persist_event(self._session_key, payload)
+            store.set_event_mid(proposal_id, mid)
         if self._live:
             executor._event(self._request_id, payload)
         return {"ok": True, "proposal_id": proposal_id}
@@ -3031,8 +3030,7 @@ class Executor:
 
         session_key = payload.get("session_key")
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 if kind == "thread_reads_get":
                     answer = thread_reads.read_state_payload(
                         thread_reads.all_thread_states(store), full=True
@@ -3057,8 +3055,6 @@ class Executor:
                     answer = thread_reads.read_state_payload(
                         [entry] if entry else [], full=False
                     )
-            finally:
-                store.close()
         except Exception as exc:  # noqa: BLE001 — answer, never kill the serve loop
             answer = error_payload(f"{kind} failed: {type(exc).__name__}")
         self._terminal(request_id, answer)
@@ -3072,11 +3068,8 @@ class Executor:
         if run.profile is not None:
             return  # a restricted mail run streams nothing (AGENT_MAIL.md §7)
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 entry = thread_reads.thread_state(store, run.session_key)
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not mask a result
             return
         if entry is not None:
@@ -3098,11 +3091,8 @@ class Executor:
         and bounded per thread (``StateStore.run_for_task_id``), so it survives
         a host restart. A store failure is "not known": the task then runs."""
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 return store.run_for_task_id(session_key, task_id)
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not refuse a task
             return None
 
@@ -3183,8 +3173,7 @@ class Executor:
         # on it exists on the host whether or not the socket survives. A store
         # failure never refuses the task; the run just has no durable record.
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 store.begin_run(
                     run.run_id,
                     store.route(run.session_key),
@@ -3199,8 +3188,6 @@ class Executor:
                     task_id=run.task_id,
                     origin=_input_owner(run),
                 )
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not block a task
             pass
         # Steering: a message the user types while this agent works goes
@@ -3299,11 +3286,8 @@ class Executor:
             if key not in ("role", "content") and value is not None:
                 row[key] = value
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 mid = store.append_message(store.route(host.session_key), "user", row)
-            finally:
-                store.close()
         except Exception as exc:  # noqa: BLE001 — then it runs on its own after
             logger.info("steer row failed: %s", type(exc).__name__)
             return False
@@ -3406,13 +3390,10 @@ class Executor:
         self._trace_steer(host, "steer_requeued", run)
         if run.steer_mid is not None:
             try:
-                store = StateStore(self._db_path)
-                try:
+                with closing(StateStore(self._db_path)) as store:
                     store.delete_message(store.route(run.session_key), run.steer_mid)
                     if run.run_id:
                         store.clear_run_user_mid(run.run_id)
-                finally:
-                    store.close()
             except Exception as exc:  # noqa: BLE001 — the run still answers it
                 logger.info("steer row removal failed: %s", type(exc).__name__)
         run.steer_mid = run.user_mid = None
@@ -3435,8 +3416,7 @@ class Executor:
         if not run.run_id:
             return
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 store.finish_run(
                     run.run_id,
                     reason=STEERED_REASON,
@@ -3444,8 +3424,6 @@ class Executor:
                     iterations=0,
                     tokens_spent=0,
                 )
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not block a terminal
             pass
 
@@ -3453,11 +3431,8 @@ class Executor:
         if not run.run_id:
             return {}
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 return run_stamp_fields(store.get_run(run.run_id))
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001
             return {}
 
@@ -3492,52 +3467,40 @@ class Executor:
             pass
 
     # -- automations (docs/WIRE_CONTRACT.md, "Automations") ---------------
-    def submit_task(self, session_key: str, prompt: str, meta: dict | None = None) -> str:
-        """Start a task that no frame asked for: a fired automation. It is a
-        normal run of ``session_key`` — a ``runs`` row, the worker queue, the
-        loop, a ``done`` — on the model / provider / effort of that session's
-        LAST run (the user's current mode). Returns the ``run_id``."""
-        meta = dict(meta or {})
-        model = provider = effort = None
+    def _automation_model(
+        self, session_key: str, owner: object
+    ) -> tuple[str | None, str | None, str | None]:
+        """Pinned models win over history. A new scheduled thread falls back
+        to its owner's choices when it has none of its own."""
+        keys = [session_key]
+        if isinstance(owner, str) and owner and owner != session_key:
+            keys.append(owner)
+        for key in keys:
+            stored = self._agent_model(key)
+            if stored:
+                return stored["id"], stored.get("provider"), stored.get("reasoning_effort")
         try:
-            store = StateStore(self._db_path)
-            try:
-                last = store.latest_run(session_key)
-            finally:
-                store.close()
+            with closing(StateStore(self._db_path)) as store:
+                for key in keys:
+                    last = store.latest_run(key)
+                    if last:
+                        return (
+                            last.get("model") or None,
+                            last.get("provider") or None,
+                            last.get("reasoning_effort") or None,
+                        )
         except Exception:  # noqa: BLE001 — no history, host default
-            last = None
-        if not last and isinstance(meta.get("mode_session_key"), str) and meta["mode_session_key"]:
-            # A schedule with target ``new_once`` / ``new`` fires into a chat
-            # with no history: it runs in the mode of the chat that owns it.
-            try:
-                store = StateStore(self._db_path)
-                try:
-                    last = store.latest_run(str(meta["mode_session_key"]))
-                finally:
-                    store.close()
-            except Exception:  # noqa: BLE001 — no history, host default
-                last = None
-        if last:
-            model = last.get("model") or None
-            provider = last.get("provider") or None
-            effort = last.get("reasoning_effort") or None
-        # The agent's own model, stored on the host, wins over the last run
-        # (CHAT-36). A ``new``-target chat runs in its owner's model.
-        owner = session_key
-        if not self._agent_model(owner) and isinstance(meta.get("mode_session_key"), str):
-            owner = meta["mode_session_key"] or session_key
-        stored = self._agent_model(owner)
-        if stored is not None:
-            model = stored["id"]
-            provider = stored.get("provider")
-            effort = stored.get("reasoning_effort")
-        # The restricted mail run (docs/AGENT_MAIL.md §7) runs on the host's
-        # default model: its session is new, and the user's mode belongs to
-        # the user's own threads.
+            pass
+        return None, None, None
+
+    def submit_task(self, session_key: str, prompt: str, meta: dict | None = None) -> str:
+        """Enqueue a host-initiated task and return its run id."""
+        meta = dict(meta or {})
         profile = meta.get("profile") or None
-        if profile == PROFILE_MAIL_UNTRUSTED:
-            model = provider = effort = None
+        # A restricted mail run uses the host default (docs/AGENT_MAIL.md §7).
+        model = provider = effort = None
+        if profile != PROFILE_MAIL_UNTRUSTED:
+            model, provider, effort = self._automation_model(session_key, meta.get("mode_session_key"))
         # ``app`` is the origin of a task frame the user sent, and it grants
         # ``user_requested`` on mail (docs/AGENT_MAIL.md §2). Only
         # ``_accept_task`` makes such a run; a submitted task never does.
@@ -3909,8 +3872,7 @@ class Executor:
             if not (prompt or completion):
                 return
             eur = self._price(model, provider, prompt, completion, cached)
-            store = StateStore(db_path)
-            try:
+            with closing(StateStore(db_path)) as store:
                 store.add_usage_line(
                     run_id=run.run_id,
                     session_key=run.session_key,
@@ -3922,8 +3884,6 @@ class Executor:
                     cached_tokens=cached,
                     cost_eur=eur,
                 )
-            finally:
-                store.close()
 
         return sink
 
@@ -3966,11 +3926,8 @@ class Executor:
         """Euro the agent of ``session_key`` spent since each ``since``,
         over every thread of that agent."""
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 maps = [store.spend_by_session(start) for start in since]
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — no record, no spend
             return [0.0 for _ in since]
         keys = {key for by in maps for key in by}
@@ -3999,11 +3956,8 @@ class Executor:
                 return self._cap_facts(run, spent, agent_cap, month, account=False)
         if account_cap > 0:
             try:
-                store = StateStore(self._db_path)
-                try:
+                with closing(StateStore(self._db_path)) as store:
                     spent = sum(store.spend_by_session(month).values())
-                finally:
-                    store.close()
             except Exception:  # noqa: BLE001 — no record, no spend
                 spent = 0.0
             if spent >= account_cap:
@@ -4067,8 +4021,7 @@ class Executor:
         stamps: dict[str, Any] = {}
         if run.run_id:
             try:
-                store = StateStore(self._db_path)
-                try:
+                with closing(StateStore(self._db_path)) as store:
                     store.finish_run(
                         run.run_id,
                         reason=REASON_BUDGET_EXCEEDED,
@@ -4077,8 +4030,6 @@ class Executor:
                         tokens_spent=0,
                     )
                     stamps = run_stamp_fields(store.get_run(run.run_id))
-                finally:
-                    store.close()
             except Exception:  # noqa: BLE001 — bookkeeping must not block the answer
                 stamps = {}
         # A refused automation run ends on the host like a failed one.
@@ -4120,8 +4071,7 @@ class Executor:
         )
         if run.run_id:
             try:
-                store = StateStore(self._db_path)
-                try:
+                with closing(StateStore(self._db_path)) as store:
                     store.finish_run(
                         run.run_id,
                         reason=REASON_BUDGET_EXCEEDED,
@@ -4129,8 +4079,6 @@ class Executor:
                         iterations=0,
                         tokens_spent=0,
                     )
-                finally:
-                    store.close()
             except Exception:  # noqa: BLE001 — bookkeeping must not kill the worker
                 pass
         automation_result = self._finish_automation(run, ok=False)
@@ -4203,8 +4151,7 @@ class Executor:
         today_at, week_at = day_start(), week_start()
         session_total, today, week = self._spend_since(session_key, 0.0, today_at, week_at)
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 own = store.spend_by_session(0.0).get(session_key)
                 last_eur = None
                 for row in reversed(rows):
@@ -4215,8 +4162,6 @@ class Executor:
                     if block and "eur" in block:
                         last_eur = block["eur"]
                     break
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — no record, no block
             return None
         if not session_total and not budget and self._current_price_book() is None:
@@ -4281,37 +4226,20 @@ class Executor:
         wire contract already defines, and a failed read means "no figures",
         never a failed frame.
         """
-        state = getattr(self, "_state", None)
-        if state is not None:
-            try:
-                cursor = state._conn().execute(
+        if not self._db_path or not os.path.exists(self._db_path):
+            return []
+        try:
+            with closing(sqlite3.connect(self._db_path)) as conn:
+                conn.row_factory = sqlite3.Row
+                cursor = conn.execute(
                     "SELECT run_id, state, tokens_spent, started_at, finished_at, model, "
                     "provider, reasoning_effort FROM runs WHERE session_key=? "
                     "ORDER BY started_at, rowid",
                     (session_key,),
                 )
                 return [dict(row) for row in cursor.fetchall()]
-            except sqlite3.Error:
-                return []
-        if not self._db_path or not os.path.exists(self._db_path):
-            return []
-        try:
-            conn = sqlite3.connect(self._db_path)
         except sqlite3.Error:
             return []
-        try:
-            conn.row_factory = sqlite3.Row
-            cursor = conn.execute(
-                "SELECT run_id, state, tokens_spent, started_at, finished_at, model, "
-                "provider, reasoning_effort FROM runs WHERE session_key=? "
-                "ORDER BY started_at, rowid",
-                (session_key,),
-            )
-            return [dict(row) for row in cursor.fetchall()]
-        except sqlite3.Error:
-            return []
-        finally:
-            conn.close()
 
     def _status_model(self, session_key: str, rows: list[dict]) -> dict | None:
         """What this session last ran on.
@@ -4437,19 +4365,19 @@ class Executor:
             str(Path(self._workspace) / SKILLS_DIRNAME) if self._workspace else None
         )
         try:
-            settings = SkillSettingsStore(self._db_path)
-            if kind == "skill_control":
-                body = apply_skill_control(
-                    root,
-                    settings,
-                    name=payload.get("name"),
-                    action=payload.get("action"),
-                    seed_root=self._skills_seed_root,
-                )
-            else:
-                body = skills_inventory(
-                    root, settings=settings, seed_root=self._skills_seed_root
-                )
+            with closing(SkillSettingsStore(self._db_path)) as settings:
+                if kind == "skill_control":
+                    body = apply_skill_control(
+                        root,
+                        settings,
+                        name=payload.get("name"),
+                        action=payload.get("action"),
+                        seed_root=self._skills_seed_root,
+                    )
+                else:
+                    body = skills_inventory(
+                        root, settings=settings, seed_root=self._skills_seed_root
+                    )
         except Exception as exc:  # noqa: BLE001 — the serve loop must survive a bad store
             self._terminal(request_id, error_payload(f"skills frame failed: {type(exc).__name__}"))
             return
@@ -4477,11 +4405,8 @@ class Executor:
         if not run.run_id or run.user_mid is None:
             return
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 store.set_run_user_mid(run.run_id, run.user_mid)
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not fail a run
             pass
 
@@ -4496,8 +4421,7 @@ class Executor:
         if run.user_mid is not None:
             return True  # the loop wrote it; it stays, unanswered
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 sid = store.route(run.session_key)
                 run.user_mid = store.append_message(
                     sid,
@@ -4508,8 +4432,6 @@ class Executor:
                         "returned": RETURNED_BEFORE_START,
                     },
                 )
-            finally:
-                store.close()
         except Exception as exc:  # noqa: BLE001 — the error still reaches the app
             logger.info("give back of a prompt failed: %s", type(exc).__name__)
             return False
@@ -4525,26 +4447,25 @@ class Executor:
 
     def _handle_skill_proposal_decision(self, request_id: str, payload: dict) -> None:
         try:
-            store = SkillProposalStore(self._db_path)
-            result = decide_skill_proposal(
-                store,
-                proposal_id=payload.get("proposal_id"),
-                accept=payload.get("accept"),
-                name=payload.get("name"),
-                description=payload.get("description"),
-                body=payload.get("body"),
-                vault=(
-                    self._secret_scrubber.scrub_obj
-                    if self._secret_scrubber is not None
-                    else None
-                ),
-            )
-            # A decided card replays decided: the outcome is patched into the
-            # persisted ``skill_proposal`` row, like an approval's.
-            row = store.get(result["proposal_id"]) if result["proposal_id"] else None
+            with closing(SkillProposalStore(self._db_path)) as store:
+                result = decide_skill_proposal(
+                    store,
+                    proposal_id=payload.get("proposal_id"),
+                    accept=payload.get("accept"),
+                    name=payload.get("name"),
+                    description=payload.get("description"),
+                    body=payload.get("body"),
+                    vault=(
+                        self._secret_scrubber.scrub_obj
+                        if self._secret_scrubber is not None
+                        else None
+                    ),
+                )
+                # A decided card replays decided: the outcome is patched into the
+                # persisted ``skill_proposal`` row, like an approval's.
+                row = store.get(result["proposal_id"]) if result["proposal_id"] else None
             if row is not None and row.get("event_mid") and row["status"] != "pending":
-                state = StateStore(self._db_path)
-                try:
+                with closing(StateStore(self._db_path)) as state:
                     state.update_event(
                         int(row["event_mid"]),
                         {
@@ -4553,8 +4474,6 @@ class Executor:
                             "saved_name": row["name"] if row["status"] == "saved" else None,
                         },
                     )
-                finally:
-                    state.close()
         except Exception as exc:  # noqa: BLE001 — the serve loop must survive a bad store
             self._terminal(
                 request_id, error_payload(f"skill proposal failed: {type(exc).__name__}")
@@ -4580,11 +4499,8 @@ class Executor:
             # Rendered where nobody looks is not "seen": the next replay
             # still says ``while_away``.
             try:
-                store = StateStore(self._db_path)
-                try:
+                with closing(StateStore(self._db_path)) as store:
                     store.mark_run_seen(run_id)
-                finally:
-                    store.close()
             except Exception:  # noqa: BLE001 — an ack is best-effort
                 pass
         if "run_id" not in ack and "approval_id" not in ack and "secret_request_id" not in ack:
@@ -5939,8 +5855,7 @@ class Executor:
             from chuk_agents_runtime.workspace_git import GitWorkspace
 
             try:
-                store = StateStore(self._db_path)
-                try:
+                with closing(StateStore(self._db_path)) as store:
                     _, dropped = record_checkpoint(
                         store,
                         session_key,
@@ -5949,8 +5864,6 @@ class Executor:
                         run_id=getattr(run, "run_id", None),
                         user_mid=last_user_mid(store, session_key),
                     )
-                finally:
-                    store.close()
                 if dropped:
                     workspace = GitWorkspace.open(self._workspace_for(session_key))
                     if workspace is not None and workspace.enabled:
@@ -6240,16 +6153,13 @@ class Executor:
             return
         pending.closed = True
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 store.update_event(
                     pending.mid,
                     approval_outcome_fields(
                         approved=approved, reason=reason, at=time.time(), scope=scope
                     ),
                 )
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — the run must not die on a stamp
             pass
 
@@ -6262,11 +6172,8 @@ class Executor:
         if not session_key:
             return None
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 return store.append_event(store.route(session_key), payload)
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — best effort, like _record_run
             return None
 
@@ -6770,11 +6677,8 @@ class Executor:
         if answers is not None:
             patch["answers"] = list(answers)
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 store.update_event(pending.mid, patch)
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — a stamp, never the answer
             pass
 
@@ -6885,8 +6789,7 @@ class Executor:
         if not session_key:
             return None
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 sid = store.resolve_session(session_key)
                 if sid is None:
                     return None
@@ -6908,8 +6811,6 @@ class Executor:
                             late=True,
                             mid=message.id,
                         )
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001
             return None
         return None
@@ -7792,12 +7693,13 @@ class Executor:
 
     def _run_curator(self, root: str, days: float) -> None:
         try:
-            report = curate_skills(
-                root,
-                SkillSettingsStore(self._db_path),
-                seed_root=self._skills_seed_root,
-                unused_days=days,
-            )
+            with closing(SkillSettingsStore(self._db_path)) as settings:
+                report = curate_skills(
+                    root,
+                    settings,
+                    seed_root=self._skills_seed_root,
+                    unused_days=days,
+                )
             if report["archived"] or report["errors"]:
                 logger.info(
                     "skill curator: %d archived, %d errors",
@@ -7817,16 +7719,13 @@ class Executor:
         try:
             from chuk_agents_runtime.skill_selffix import find_trigger
 
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 sid = store.resolve_session(session_key)
                 rows = (
                     [{"role_tag": m.role, "content": m.content} for m in store.get_conversation(sid)]
                     if sid is not None
                     else []
                 )
-            finally:
-                store.close()
             if find_trigger(rows, reason) is None:
                 return False
             client = self._model_factory()
@@ -7892,16 +7791,13 @@ class Executor:
         The rows are read first: no review due, no model client."""
         client = None
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 sid = store.resolve_session(session_key)
                 rows = (
                     [{"role_tag": m.role, "content": m.content} for m in store.get_conversation(sid)]
                     if sid is not None
                     else []
                 )
-            finally:
-                store.close()
             from chuk_agents_runtime.background_review import last_task
 
             memory_every, skills_every = nudge_intervals()
@@ -7930,9 +7826,10 @@ class Executor:
                 model = metered(model, self._usage_sink(run), kind=LINE_AUX)
             except Exception:  # noqa: BLE001 — unmetered is better than no review
                 pass
-            settings = SkillSettingsStore(self._db_path)
             from chuk_agents_runtime.runtime import MEMORY_DIRNAME
 
+            with closing(SkillSettingsStore(self._db_path)) as settings:
+                catalog = load_skills(root, settings=settings).catalog()
             report = run_background_review(
                 model,
                 rows,
@@ -7944,7 +7841,7 @@ class Executor:
                     if _skill_sink_is_card()
                     else DirectSkillSink()
                 ),
-                catalog=load_skills(root, settings=settings).catalog(),
+                catalog=catalog,
                 vault=(
                     self._secret_scrubber.scrub_obj
                     if self._secret_scrubber is not None
@@ -8009,11 +7906,8 @@ class Executor:
         if not run.run_id:
             return False
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 return bool(store.usage_lines(run.run_id))
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — unreadable: do not risk a second bill
             return True
 
@@ -8082,11 +7976,8 @@ class Executor:
         if not session_key:
             return None
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 data = store.load_feature(session_key, AGENT_MODEL_FEATURE)
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — no stored model, the old rule
             return None
         if not data or not isinstance(data.get("id"), str) or not data["id"].strip():
@@ -8109,11 +8000,8 @@ class Executor:
         data = None
         if session_key:
             try:
-                store = StateStore(self._db_path)
-                try:
+                with closing(StateStore(self._db_path)) as store:
                     data = store.load_feature(session_key, AGENT_MODEL_FEATURE)
-                finally:
-                    store.close()
             except Exception:  # noqa: BLE001 — no row, the defaults
                 data = None
         try:
@@ -8144,8 +8032,7 @@ class Executor:
                 data["provider"] = provider.strip()
             if isinstance(reasoning_effort, str) and reasoning_effort.strip():
                 data["reasoning_effort"] = reasoning_effort.strip()
-        store = StateStore(self._db_path)
-        try:
+        with closing(StateStore(self._db_path)) as store:
             if routes is ...:
                 old = store.load_feature(session_key, AGENT_MODEL_FEATURE)
                 kept = clean_routes(old.get("routes")) if isinstance(old, dict) else None
@@ -8154,8 +8041,6 @@ class Executor:
             if kept:
                 data = {**(data or {}), "routes": kept}
             store.save_feature(session_key, AGENT_MODEL_FEATURE, data)
-        finally:
-            store.close()
         logger.info(
             "agent model %s session=%s model=%s",
             "set" if data else "cleared", session_key, (data or {}).get("id") or "-",
@@ -8513,11 +8398,8 @@ class Executor:
                 return
             self._transcript_exporter = exporter
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 exporter.export(store, session_key)
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not mask a result
             logger.debug("transcript export failed for %s", session_key, exc_info=True)
 
@@ -8528,11 +8410,8 @@ class Executor:
         if not run.run_id:
             return
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 store.update_run_reasoning_effort(run.run_id, effort)
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not mask a result
             pass
 
@@ -8551,8 +8430,7 @@ class Executor:
         if not run.run_id:
             return {}
         try:
-            store = StateStore(self._db_path)
-            try:
+            with closing(StateStore(self._db_path)) as store:
                 if failed is not None:
                     store.fail_run(run.run_id, reason=failed)
                 elif result is not None:
@@ -8592,8 +8470,6 @@ class Executor:
                         timings and timings.as_row(),
                     )
                 stamps = run_stamp_fields(store.get_run(run.run_id))
-            finally:
-                store.close()
         except Exception:  # noqa: BLE001 — bookkeeping must not mask a result
             return {}
         # Research #117: the thread's latest finished turn changed.

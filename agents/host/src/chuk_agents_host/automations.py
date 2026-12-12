@@ -56,7 +56,6 @@ line (``-e NAME``) and the values only into the client's environment.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import secrets as _secrets
@@ -118,6 +117,7 @@ from chuk_agents_runtime.automations import (
     webhook_matches,
 )
 from chuk_agents_runtime import agents_hooks as _hooks_module
+from chuk_agents_runtime.sqlite_tuning import ThreadLocalStore
 
 from . import url_watch
 from . import webhooks as _webhooks
@@ -225,16 +225,12 @@ def _new_id() -> str:
     return _secrets.token_hex(4)
 
 
-class AutomationStore:
-    """The ``automations`` table. One short-lived connection per call, so any
-    thread may use one instance; the file is shared with :class:`StateStore`
-    (WAL), which is why this opens the same path and adds its own table."""
+class AutomationStore(ThreadLocalStore):
+    """The ``automations`` table shares the WAL database with StateStore.
+    Each worker reuses its own connection across ticks."""
 
     def __init__(self, path: str) -> None:
-        self._path = path
-        self._local = threading.local()
-        self._conns: list[sqlite3.Connection] = []
-        self._conns_lock = threading.Lock()
+        super().__init__(path)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
             have = {row[1] for row in conn.execute("PRAGMA table_info(automations)")}
@@ -246,32 +242,11 @@ class AutomationStore:
                 "ON automations(kind, state, retry_at)"
             )
 
-    @contextlib.contextmanager
-    def _connect(self):
-        """Yield a thread-local tuned SQLite connection (avoids per-tick
-        connect/PRAGMA/fsync-on-close overhead while remaining thread-safe)."""
-        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
-        if conn is None:
-            conn = sqlite3.connect(self._path, timeout=30.0, isolation_level=None)
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA synchronous=NORMAL")
-            conn.execute("PRAGMA busy_timeout=30000")
-            self._local.conn = conn
-            with self._conns_lock:
-                self._conns.append(conn)
-        yield conn
-
-    def close(self) -> None:
-        with self._conns_lock:
-            conns, self._conns = self._conns, []
-        for conn in conns:
-            try:
-                conn.close()
-            except sqlite3.Error:
-                pass
-        if hasattr(self._local, "conn"):
-            delattr(self._local, "conn")
+    def _open_connection(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self._path, timeout=30.0, isolation_level=None)
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        return conn
 
     @staticmethod
     def _row(row: sqlite3.Row | None) -> dict | None:
@@ -631,14 +606,29 @@ class AutomationManager:
                 restarted += 1
         if restarted:
             self._log(f"[automations] restarted {restarted} watcher(s)")
-        for name, target in (
-            ("scheduler", self._scheduler_loop),
-            ("watchdog", self._watchdog_loop),
-            ("urlwatch", self._url_loop),
+        for name, interval, step in (
+            ("scheduler", self._tick, self.run_scheduler_once),
+            ("watchdog", self._poll, self.run_watchdog_once),
+            ("urlwatch", self._tick, self.run_url_checks_once),
         ):
-            thread = threading.Thread(target=target, name=f"agents-automations-{name}", daemon=True)
+            thread = threading.Thread(
+                target=self._poll_loop,
+                args=(name, interval, step),
+                name=f"agents-automations-{name}",
+                daemon=True,
+            )
             thread.start()
             self._threads.append(thread)
+
+    def _poll_loop(self, name: str, interval: float, step: Callable[[], int]) -> None:
+        try:
+            while not self._stop.wait(interval):
+                try:
+                    step()
+                except Exception as exc:  # noqa: BLE001 — keep polling after a failed tick
+                    self._log(f"[automations] {name}: {type(exc).__name__}: {exc}")
+        finally:
+            self.store.close()
 
     def stop(self) -> None:
         """Stop the threads and every watcher child. The rows stay ``active``:
@@ -652,6 +642,7 @@ class AutomationManager:
             self._watchers.clear()
         for watcher in watchers:
             self._kill(watcher)
+        self.store.close()
 
     # -- the tool-facing API ---------------------------------------------------------
 
@@ -1088,13 +1079,6 @@ class AutomationManager:
 
     # -- scheduler ------------------------------------------------------------------
 
-    def _scheduler_loop(self) -> None:
-        while not self._stop.wait(self._tick):
-            try:
-                self.run_scheduler_once()
-            except Exception as exc:  # noqa: BLE001 — the clock must keep ticking
-                self._log(f"[automations] scheduler: {type(exc).__name__}: {exc}")
-
     def run_scheduler_once(self) -> int:
         """Fire every due schedule. Returns how many fired. Exposed for tests."""
         if self._estop_engaged():
@@ -1154,13 +1138,6 @@ class AutomationManager:
         return True
 
     # -- watchdog: triggers + supervisor ----------------------------------------------
-
-    def _watchdog_loop(self) -> None:
-        while not self._stop.wait(self._poll):
-            try:
-                self.run_watchdog_once()
-            except Exception as exc:  # noqa: BLE001 — never lose the tail
-                self._log(f"[automations] watchdog: {type(exc).__name__}: {exc}")
 
     def run_watchdog_once(self) -> int:
         """One poll: read new trigger lines, fire what the rate limit allows,
@@ -1404,14 +1381,6 @@ class AutomationManager:
         return {"run_session_key": run_session}
 
     # -- event triggers: URL watch -----------------------------------------------------
-
-    def _url_loop(self) -> None:
-        while not self._stop.wait(self._tick):
-            try:
-                self.run_url_checks_once()
-            except Exception as exc:  # noqa: BLE001 — the checker must keep running
-                self._log(f"[automations] url checks: {type(exc).__name__}: {exc}")
-
 
     def _default_fetch(self, url: str, etag: str | None, last_modified: str | None) -> url_watch.FetchResult:
         return url_watch.fetch_url(
