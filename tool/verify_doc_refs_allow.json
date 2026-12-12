@@ -39,6 +39,7 @@
     "scripts/package-linux.sh": "named by linux/fastlane/Fastfile, missing; tracked as a bead",
     ".agents/automations/triggers.jsonl": "path in an agent workspace on the host",
     ".agents/inbox": "path in an agent workspace on the host (attachments)",
-    "agents/voice/": "open question, directory does not exist yet"
+    "agents/voice/": "open question, directory does not exist yet",
+    "_scratch/agent_driver/app.pgid": "runtime file the agent driver writes; exists only while the driver runs"
   }
 }
