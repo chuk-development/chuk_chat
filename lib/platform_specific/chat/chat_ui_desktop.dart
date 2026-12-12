@@ -24,7 +24,6 @@ import 'package:chuk_chat/services/chat_compaction_runner.dart';
 import 'package:chuk_chat/services/chat_history_builder.dart';
 import 'package:chuk_chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/services/chat_turn_stats.dart';
-import 'package:chuk_chat/widgets/chat_stats_row.dart';
 import 'package:chuk_chat/widgets/chat_turn_rail.dart';
 import 'package:chuk_chat/services/agents/agents_thread_composer.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
@@ -124,6 +123,7 @@ import 'package:chuk_chat/platform_specific/chat/turn_continuation.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/platform_specific/chat/handlers/desktop_clipboard_handler.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_screen_common_mixin.dart';
+import 'package:chuk_chat/platform_specific/chat/widgets/chat_screen_overlays.dart';
 import 'package:chuk_chat/platform_specific/chat/handlers/file_attachment_handler.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_debug_snapshot.dart';
 import 'package:chuk_chat/platform_specific/chat/widgets/chat_message_list_item.dart';
@@ -2859,35 +2859,12 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                           bottom: inputAreaTotalHeight + 12,
                           left: 0,
                           right: 0,
-                          child: ValueListenableBuilder<bool>(
-                            valueListenable: scrollToBottomVisible,
-                            builder: (context, visible, _) {
-                              if (!visible) return const SizedBox.shrink();
-                              final t = Theme.of(context);
-                              return Center(
-                                key: const ValueKey<String>(
-                                  'desktop-chat-scroll-to-bottom',
-                                ),
-                                child: Material(
-                                  elevation: 4,
-                                  shape: const CircleBorder(),
-                                  color: t.colorScheme.surfaceContainerHighest,
-                                  child: InkWell(
-                                    customBorder: const CircleBorder(),
-                                    onTap: () =>
-                                        scrollChatToBottom(force: true),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(8),
-                                      child: AppIcon(
-                                        Icons.keyboard_arrow_down,
-                                        size: 24,
-                                        color: t.colorScheme.onSurface,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
+                          child: ChatScrollToBottomButton(
+                            visible: scrollToBottomVisible,
+                            centerKey: const ValueKey<String>(
+                              'desktop-chat-scroll-to-bottom',
+                            ),
+                            onTap: () => scrollChatToBottom(force: true),
                           ),
                         ),
                       Positioned(
@@ -2917,23 +2894,12 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                                       _buildSearchBar(
                                         isCompactMode: widget.isCompactMode,
                                       ),
-                                  if (!isChatEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: ChatStatsRow(
-                                        chatId: _activeChatId,
-                                        modelId: selectedModelId,
-                                        providerSlug: selectedProviderSlug,
-                                      ),
-                                    ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    AppLocalizations.of(context)!.aiDisclaimer,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: iconFg.withValues(alpha: 0.7),
-                                      fontSize: 11,
-                                    ),
+                                  ChatDisclaimerFooter(
+                                    showStats: !isChatEmpty,
+                                    chatId: _activeChatId,
+                                    modelId: selectedModelId,
+                                    providerSlug: selectedProviderSlug,
+                                    textColor: iconFg,
                                   ),
                                 ],
                               ),

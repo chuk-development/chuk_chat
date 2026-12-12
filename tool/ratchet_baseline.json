@@ -3,7 +3,7 @@
   "totals": {
     "ignore": 42,
     "as_dynamic": 0,
-    "bang": 1405,
+    "bang": 1403,
     "debug_print": 31
   },
   "files": {
@@ -256,13 +256,13 @@
       "bang": 1
     },
     "lib/platform_specific/chat/chat_ui_desktop.dart": {
-      "bang": 31
+      "bang": 30
     },
     "lib/platform_specific/chat/chat_ui_helpers.dart": {
       "bang": 46
     },
     "lib/platform_specific/chat/chat_ui_mobile.dart": {
-      "bang": 29
+      "bang": 28
     },
     "lib/platform_specific/chat/desktop_send_logic.dart": {
       "ignore": 1,
