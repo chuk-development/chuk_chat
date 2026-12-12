@@ -10,8 +10,9 @@
 ///  * a **trust record**: the host URL, the stable `channel_id`, the established
 ///    channel key, and the host's `device_id` + approved Ed25519 public key.
 ///
-/// Everything lives in `flutter_secure_storage`. The seed and channel key are
-/// key material, so they never leave secure storage. The backend is injectable
+/// Everything lives in `flutter_secure_storage` (on Linux without
+/// `FEATURE_LINUX_KEYRING`: SharedPreferences, see
+/// [FlutterSecureKeyValueStore]). The backend is injectable
 /// ([AgentsSecureKeyValueStore]) so tests run against an in-memory map with no
 /// platform channel.
 library;
@@ -21,10 +22,20 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
+import 'package:flutter/foundation.dart'
+    show
+        ChangeNotifier,
+        Listenable,
+        TargetPlatform,
+        defaultTargetPlatform,
+        kDebugMode,
+        kIsWeb,
+        debugPrint;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:chuk_chat/platform_config.dart' show kFeatureLinuxKeyring;
 import 'package:chuk_chat/services/agents/agents_device_keys.dart';
 import 'package:chuk_chat/services/agents/supabase_pairing_sync.dart';
 
@@ -37,6 +48,15 @@ abstract interface class AgentsSecureKeyValueStore {
 }
 
 /// Production backend over `flutter_secure_storage`.
+///
+/// On Linux without `FEATURE_LINUX_KEYRING` the values live in
+/// SharedPreferences instead, like the chat encryption key
+/// (`EncryptionService._usePrefsBackend`). The Linux plugin calls libsecret
+/// synchronously on the GTK thread: when the keyring is slow (two
+/// `gnome-keyring-daemon`s, a locked collection) one write blocked the app
+/// for 25 s and the Wayland compositor dropped it ("Lost connection to
+/// Wayland compositor", CHAT-294). A value still in the keyring from an older
+/// build is copied over once on its first read.
 class FlutterSecureKeyValueStore implements AgentsSecureKeyValueStore {
   const FlutterSecureKeyValueStore([
     this._storage = const FlutterSecureStorage(),
@@ -44,15 +64,54 @@ class FlutterSecureKeyValueStore implements AgentsSecureKeyValueStore {
 
   final FlutterSecureStorage _storage;
 
-  @override
-  Future<String?> read(String key) => _storage.read(key: key);
+  static const String _prefix = 'secure_kv.';
+  static const String _migratedPrefix = 'secure_kv_migrated.';
+
+  /// True where the keyring is skipped (Linux without the keyring flag).
+  static bool get usesPrefsBackend =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.linux &&
+      !kFeatureLinuxKeyring;
 
   @override
-  Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
+  Future<String?> read(String key) async {
+    if (!usesPrefsBackend) return _storage.read(key: key);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? value = prefs.getString('$_prefix$key');
+    if (value != null) return value;
+    if (prefs.getBool('$_migratedPrefix$key') ?? false) return null;
+    // One-time copy from the keyring of an older build. A failed read is not
+    // marked, so the next read tries again.
+    final String? legacy;
+    try {
+      legacy = await _storage.read(key: key);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('secure kv: keyring read failed (${e.runtimeType})');
+      }
+      return null;
+    }
+    if (legacy != null) await prefs.setString('$_prefix$key', legacy);
+    await prefs.setBool('$_migratedPrefix$key', true);
+    return legacy;
+  }
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<void> write(String key, String value) async {
+    if (!usesPrefsBackend) return _storage.write(key: key, value: value);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString('$_prefix$key', value);
+    await prefs.setBool('$_migratedPrefix$key', true);
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    if (!usesPrefsBackend) return _storage.delete(key: key);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.remove('$_prefix$key');
+    // Marked, so an old keyring copy is not read back in.
+    await prefs.setBool('$_migratedPrefix$key', true);
+  }
 }
 
 /// The app's stable long-term device identity.
