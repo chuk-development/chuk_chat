@@ -19,6 +19,7 @@
 //    page except the artifact itself.
 
 import 'package:chuk_chat/services/artifacts/artifact_libs.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_dom.dart';
 
 /// The Content-Security-Policy for the wrapper and the artifact.
 ///
@@ -61,10 +62,15 @@ final RegExp _kLeadingDoctype = RegExp(
 /// quirks mode). The HTML parser then opens `<head>` for it, and the page's
 /// own `<html>`/`<head>` tags merge into those elements. Extra CSPs only
 /// restrict, so a policy that the page brings itself cannot widen this one.
-String injectCspMeta(String artifactHtml, String csp) {
+String injectCspMeta(
+  String artifactHtml,
+  String csp, {
+  bool interactive = false,
+}) {
   final String meta =
       '<meta http-equiv="Content-Security-Policy" '
-      'content="${escapeHtmlAttribute(csp)}">';
+      'content="${escapeHtmlAttribute(csp)}">'
+      '${interactive ? artifactInspectorScript : ''}';
   final Match? doctype = _kLeadingDoctype.firstMatch(artifactHtml);
   if (doctype == null) return '$meta$artifactHtml';
   return '${artifactHtml.substring(0, doctype.end)}$meta'
@@ -81,11 +87,13 @@ String buildArtifactWrapper({
   required String artifactHtml,
   required String libBase,
   String? libSource,
+  bool interactive = false,
 }) {
   final String csp = artifactCsp(libSource: libSource ?? libBase);
   final String page = injectCspMeta(
     rewriteLibraryUrls(artifactHtml, libBase),
     csp,
+    interactive: interactive,
   );
   return '<!doctype html>\n'
       '<html><head><meta charset="utf-8">\n'
@@ -100,5 +108,6 @@ String buildArtifactWrapper({
       '</head><body>'
       '<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" '
       'title="Artifact" srcdoc="${escapeHtmlAttribute(page)}"></iframe>'
+      '${interactive ? artifactWebRelay : ''}'
       '</body></html>\n';
 }

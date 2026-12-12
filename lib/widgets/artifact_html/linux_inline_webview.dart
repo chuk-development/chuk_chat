@@ -22,6 +22,7 @@ import 'package:webview_all_linux/webview_all_linux.dart';
 import 'package:webview_platform_interface/webview_platform_interface.dart';
 
 import 'package:chuk_chat/widgets/artifact_html/artifact_navigation.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_preview_controller.dart';
 
 class LinuxInlineArtifactView extends StatefulWidget {
   const LinuxInlineArtifactView({
@@ -29,6 +30,7 @@ class LinuxInlineArtifactView extends StatefulWidget {
     required this.pageUrl,
     required this.ownsUrl,
     required this.onFailed,
+    this.preview,
   });
 
   /// The wrapper page on the loopback server.
@@ -39,6 +41,7 @@ class LinuxInlineArtifactView extends StatefulWidget {
 
   /// Called once when the native view cannot be used.
   final ValueChanged<Object> onFailed;
+  final ArtifactPreviewController? preview;
 
   @override
   State<LinuxInlineArtifactView> createState() =>
@@ -47,6 +50,7 @@ class LinuxInlineArtifactView extends StatefulWidget {
 
 class _LinuxInlineArtifactViewState extends State<LinuxInlineArtifactView> {
   LinuxWebViewController? _controller;
+  VoidCallback? _detach;
   bool _failed = false;
 
   @override
@@ -76,7 +80,17 @@ class _LinuxInlineArtifactViewState extends State<LinuxInlineArtifactView> {
       final LinuxNavigationDelegate delegate = LinuxNavigationDelegate(
         const LinuxNavigationDelegateCreationParams(),
       );
+      await delegate.setOnPageStarted((_) => _detach?.call());
+      await delegate.setOnPageFinished((url) {
+        if (!mounted || _failed || url != widget.pageUrl.toString()) return;
+        _detach?.call();
+        _detach = widget.preview?.attachNative(
+          controller.runJavaScriptReturningResult,
+          sandboxed: true,
+        );
+      });
       await delegate.setOnNavigationRequest((NavigationRequest request) {
+        if (!mounted || _failed) return NavigationDecision.prevent;
         final Uri? url = Uri.tryParse(request.url);
         if (artifactNavigationAllowed(url, widget.ownsUrl)) {
           return NavigationDecision.navigate;
@@ -90,6 +104,7 @@ class _LinuxInlineArtifactViewState extends State<LinuxInlineArtifactView> {
       });
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       await controller.setBackgroundColor(Colors.white);
+      if (!mounted || _failed) return;
       await controller.loadRequest(LoadRequestParams(uri: widget.pageUrl));
     } catch (e) {
       _fail(e);
@@ -97,17 +112,22 @@ class _LinuxInlineArtifactViewState extends State<LinuxInlineArtifactView> {
   }
 
   void _fail(Object error) {
-    if (_failed) return;
+    if (!mounted || _failed) return;
     _failed = true;
+    _detach?.call();
     if (kDebugMode) {
       debugPrint('Linux artifact WebView failed: ${error.runtimeType}');
     }
-    if (mounted) setState(() {});
-    widget.onFailed(error);
+    // A missing plugin can fail synchronously in initState while the
+    // parent is still building. Let it switch to its fallback afterwards.
+    scheduleMicrotask(() {
+      if (mounted) widget.onFailed(error);
+    });
   }
 
   @override
   void dispose() {
+    _detach?.call();
     final LinuxWebViewController? controller = _controller;
     _controller = null;
     if (controller != null) {

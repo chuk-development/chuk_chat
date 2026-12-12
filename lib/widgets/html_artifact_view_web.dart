@@ -12,15 +12,18 @@
 // in a second sandboxed iframe. The shipped libraries (three.js, Chart.js,
 // D3) load from this web app's own assets, not from a CDN.
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
-import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:chuk_chat/services/artifacts/artifact_libs.dart';
+import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_inspector.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_preview_controller.dart';
 import 'package:chuk_chat/widgets/artifact_html/artifact_wrapper.dart';
 
 /// Matches the native predicate so the test surface is shared.
@@ -38,9 +41,13 @@ class HtmlArtifactView extends StatefulWidget {
     super.key,
     required this.html,
     this.captureKey,
+    this.controller,
+    this.onElementSelected,
   });
 
   final String html;
+  final ArtifactPreviewController? controller;
+  final ValueChanged<ArtifactElement>? onElementSelected;
 
   /// Unused on web (PNG export of iframe contents is blocked by the
   /// browser sandbox anyway), kept for API parity.
@@ -51,49 +58,37 @@ class HtmlArtifactView extends StatefulWidget {
 }
 
 class _HtmlArtifactViewState extends State<HtmlArtifactView> {
-  String? _viewType;
-  bool _registered = false;
-  static int _instanceCounter = 0;
+  int _revision = 0;
+  final _localPreview = ArtifactPreviewController();
+  VoidCallback? _detach;
+  StreamSubscription<web.Event>? _loaded;
 
-  @override
-  void initState() {
-    super.initState();
-    _registerFactory(widget.html);
+  ArtifactPreviewController? get _preview =>
+      widget.controller ??
+      (widget.onElementSelected == null ? null : _localPreview);
+
+  void _release() {
+    _revision++;
+    _detach?.call();
+    _detach = null;
+    unawaited(_loaded?.cancel());
+    _loaded = null;
   }
 
   @override
   void didUpdateWidget(covariant HtmlArtifactView old) {
     super.didUpdateWidget(old);
-    if (old.html != widget.html) {
-      // HtmlElementView caches the DOM produced by a view-type factory, so
-      // a new factory under a fresh id is the cleanest way to swap the
-      // iframe contents when the user switches between artifact versions.
-      // Note: ui_web.platformViewRegistry has no public unregister API, so
-      // factories from prior versions persist until page reload. That's a
-      // very small per-version leak (one closure + one viewType string)
-      // and acceptable for typical chat sessions.
-      _registerFactory(widget.html);
-      if (mounted) setState(() {});
+    if (old.html != widget.html ||
+        old.controller != widget.controller ||
+        (old.onElementSelected == null) != (widget.onElementSelected == null)) {
+      _release();
     }
   }
 
-  void _registerFactory(String html) {
-    final candidate = 'chuk-html-artifact-${_instanceCounter + 1}';
-    try {
-      ui_web.platformViewRegistry.registerViewFactory(
-        candidate,
-        (int viewId) => _buildIframe(html),
-      );
-      _instanceCounter++;
-      _viewType = candidate;
-      _registered = true;
-    } catch (error) {
-      _registered = false;
-      _viewType = null;
-      if (kDebugMode) {
-        debugPrint('Failed to register HTML artifact view factory: $error');
-      }
-    }
+  @override
+  void dispose() {
+    _release();
+    super.dispose();
   }
 
   /// Absolute URL of the shipped library folder in this web app's assets.
@@ -105,51 +100,88 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
     return Uri.base.resolve(folder).toString();
   }
 
-  web.HTMLIFrameElement _buildIframe(String html) {
-    final String wrapper = buildArtifactWrapper(
-      artifactHtml: html,
-      libBase: _libBase(),
-    );
-    final iframe = web.HTMLIFrameElement()
+  void _configure(web.HTMLIFrameElement iframe, int revision) {
+    if (!mounted || revision != _revision) return;
+    final controller = _preview;
+    if (controller != null) {
+      _loaded = iframe.onLoad.listen((_) {
+        if (!mounted || revision != _revision) return;
+        _detach?.call();
+        _detach = controller.attach((command) => _send(iframe, command));
+      });
+    }
+    iframe
       ..style.border = '0'
       ..style.width = '100%'
       ..style.height = '100%'
       ..setAttribute('sandbox', 'allow-scripts')
       ..setAttribute('referrerpolicy', 'no-referrer')
-      ..srcdoc = wrapper.toJS;
-    return iframe;
+      ..srcdoc = buildArtifactWrapper(
+        artifactHtml: widget.html,
+        libBase: _libBase(),
+        interactive: controller != null,
+      ).toJS;
+  }
+
+  // The target has an opaque origin. Transfer a private reply port directly
+  // to this iframe. Never listen to messages on the app's global window.
+  Future<Object?> _send(
+    web.HTMLIFrameElement frame,
+    Map<String, String> command,
+  ) async {
+    final target = frame.contentWindow;
+    if (target == null) return null;
+    final channel = web.MessageChannel();
+    final reply = Completer<String?>();
+    try {
+      channel.port1.onmessage = ((web.MessageEvent event) {
+        if (reply.isCompleted) return;
+        final data = event.data;
+        reply.complete(
+          data != null && data.isA<JSString>()
+              ? (data as JSString).toDart
+              : null,
+        );
+      }).toJS;
+      target.postMessage(
+        jsonEncode(command).toJS,
+        '*'.toJS,
+        <JSObject>[channel.port2].toJS,
+      );
+      return await reply.future.timeout(
+        Duration(seconds: command['action'] == 'pick' ? 62 : 5),
+      );
+    } finally {
+      channel.port1.close();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final iconFg = Theme.of(context).resolvedIconColor;
-    final viewType = _viewType;
-    if (!_registered || viewType == null) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.errorContainer
-              .withValues(alpha: 0.3),
-          border: Border.all(color: iconFg.withValues(alpha: 0.15)),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          'Unable to render HTML preview in this browser.',
-          style: TextStyle(
-            fontSize: 12,
-            color: Theme.of(context).colorScheme.error,
-          ),
-        ),
-      );
-    }
-    return Container(
+    final revision = _revision;
+    final child = Container(
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border.all(color: iconFg.withValues(alpha: 0.15)),
         borderRadius: BorderRadius.circular(8),
       ),
       clipBehavior: Clip.antiAlias,
-      child: HtmlElementView(viewType: viewType),
+      child: HtmlElementView.fromTagName(
+        key: ValueKey(revision),
+        tagName: 'iframe',
+        onElementCreated: (element) =>
+            _configure(element as web.HTMLIFrameElement, revision),
+      ),
+    );
+    final controller = _preview;
+    final select = widget.onElementSelected;
+    if (controller == null || select == null) return child;
+    return ArtifactInspector(
+      key: ValueKey(revision),
+      controller: controller,
+      onElementSelected: select,
+      child: child,
     );
   }
 }

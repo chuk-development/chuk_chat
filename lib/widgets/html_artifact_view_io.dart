@@ -23,8 +23,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_inspector.dart';
 import 'package:chuk_chat/widgets/artifact_html/artifact_local_server.dart';
 import 'package:chuk_chat/widgets/artifact_html/artifact_navigation.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_preview_controller.dart';
 import 'package:chuk_chat/widgets/artifact_html/linux_inline_webview.dart';
 import 'package:chuk_chat/widgets/artifact_html/linux_webkit_check.dart';
 import 'package:chuk_chat/widgets/html_artifact_view_source_fallback.dart';
@@ -41,9 +43,17 @@ bool shouldLoadInWebView(Uri? uri) =>
 enum _Mode { starting, inline, linuxInline, browser, source, failed }
 
 class HtmlArtifactView extends StatefulWidget {
-  const HtmlArtifactView({super.key, required this.html, this.captureKey});
+  const HtmlArtifactView({
+    super.key,
+    required this.html,
+    this.captureKey,
+    this.controller,
+    this.onElementSelected,
+  });
 
   final String html;
+  final ArtifactPreviewController? controller;
+  final ValueChanged<ArtifactElement>? onElementSelected;
 
   /// RepaintBoundary key used by the artifact panel for PNG export.
   final GlobalKey? captureKey;
@@ -60,8 +70,14 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
   _Mode _mode = _Mode.starting;
   ArtifactLocalServer? _server;
   Uri? _pageUrl;
-  String? _browserReason;
+  HtmlFallbackReason _browserReason = HtmlFallbackReason.unavailable;
   int _generation = 0;
+  final _localPreview = ArtifactPreviewController();
+  VoidCallback? _detach;
+
+  ArtifactPreviewController? get _preview =>
+      widget.controller ??
+      (widget.onElementSelected == null ? null : _localPreview);
 
   @override
   void initState() {
@@ -80,7 +96,11 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
   @override
   void didUpdateWidget(covariant HtmlArtifactView old) {
     super.didUpdateWidget(old);
-    if (old.html == widget.html) return;
+    if (old.html == widget.html &&
+        old.controller == widget.controller &&
+        (old.onElementSelected == null) == (widget.onElementSelected == null)) {
+      return;
+    }
     if (_mode == _Mode.inline ||
         _mode == _Mode.linuxInline ||
         _mode == _Mode.starting) {
@@ -96,7 +116,10 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
     try {
       final ArtifactLocalServer server = await ArtifactLocalServer.shared();
       if (!mounted || generation != _generation) return;
-      final Uri url = server.register(widget.html);
+      final Uri url = server.register(
+        widget.html,
+        interactive: _preview != null,
+      );
       setState(() {
         _server = server;
         _pageUrl = url;
@@ -112,6 +135,8 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
   }
 
   void _release() {
+    _detach?.call();
+    _detach = null;
     final Uri? url = _pageUrl;
     _pageUrl = null;
     if (url != null) _server?.unregister(url);
@@ -122,9 +147,7 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
     _release();
     setState(() {
       _mode = _Mode.browser;
-      _browserReason =
-          'The embedded web view (WebKitGTK) could not start. Your default '
-          'browser shows the page offline, in the same sandbox.';
+      _browserReason = HtmlFallbackReason.renderFailed;
     });
   }
 
@@ -139,6 +162,23 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
 
   @override
   Widget build(BuildContext context) {
+    final controller = _preview;
+    final select = widget.onElementSelected;
+    final child = _buildView(context);
+    if (controller == null ||
+        select == null ||
+        (_mode != _Mode.inline && _mode != _Mode.linuxInline)) {
+      return child;
+    }
+    return ArtifactInspector(
+      key: ValueKey(_pageUrl),
+      controller: controller,
+      onElementSelected: select,
+      child: child,
+    );
+  }
+
+  Widget _buildView(BuildContext context) {
     final Uri? pageUrl = _pageUrl;
     switch (_mode) {
       case _Mode.source:
@@ -153,7 +193,7 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
         return LinuxWebView.html(
           html: widget.html,
           captureKey: widget.captureKey,
-          reason: 'The local page server could not start.',
+          reason: HtmlFallbackReason.serverFailed,
         );
       case _Mode.starting:
         return _frame(context, const SizedBox.expand());
@@ -165,6 +205,7 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
           pageUrl: pageUrl,
           ownsUrl: _ownsUrl,
           onFailed: _onLinuxViewFailed,
+          preview: _preview,
         );
       case _Mode.inline:
         if (pageUrl == null) return _frame(context, const SizedBox.expand());
@@ -174,6 +215,17 @@ class _HtmlArtifactViewState extends State<HtmlArtifactView> {
             key: ValueKey<Uri?>(_pageUrl),
             pageUrl: pageUrl,
             ownsUrl: _ownsUrl,
+            onLoading: () {
+              if (mounted && pageUrl == _pageUrl) _detach?.call();
+            },
+            onReady: (controller) {
+              if (!mounted || pageUrl != _pageUrl) return;
+              _detach?.call();
+              _detach = _preview?.attachNative(
+                (source) => controller.evaluateJavascript(source: source),
+                sandboxed: true,
+              );
+            },
           ),
         );
     }
@@ -202,10 +254,14 @@ class _InAppArtifactView extends StatelessWidget {
     super.key,
     required this.pageUrl,
     required this.ownsUrl,
+    required this.onLoading,
+    required this.onReady,
   });
 
   final Uri pageUrl;
   final bool Function(Uri url) ownsUrl;
+  final VoidCallback onLoading;
+  final ValueChanged<InAppWebViewController> onReady;
 
   static final InAppWebViewSettings _settings = InAppWebViewSettings(
     javaScriptEnabled: true,
@@ -233,6 +289,10 @@ class _InAppArtifactView extends StatelessWidget {
     return InAppWebView(
       initialUrlRequest: URLRequest(url: WebUri.uri(pageUrl)),
       initialSettings: _settings,
+      onLoadStart: (_, _) => onLoading(),
+      onLoadStop: (controller, url) {
+        if (url?.uriValue == pageUrl) onReady(controller);
+      },
       shouldOverrideUrlLoading: (controller, action) async {
         final Uri? url = action.request.url?.uriValue;
         if (artifactNavigationAllowed(url, ownsUrl)) {

@@ -135,7 +135,11 @@ class ArtifactLocalServer {
   /// Puts [artifactHtml] on the server inside the secure wrapper and returns
   /// the page URL. A [lifetime] makes the page expire by itself (for the
   /// browser fallback); without it the page stays until [unregister].
-  Uri register(String artifactHtml, {Duration? lifetime}) {
+  Uri register(
+    String artifactHtml, {
+    Duration? lifetime,
+    bool interactive = false,
+  }) {
     if (_closed) throw StateError('The artifact server is closed.');
     _idleTimer?.cancel();
     _idleTimer = null;
@@ -143,6 +147,7 @@ class ArtifactLocalServer {
     final String wrapper = buildArtifactWrapper(
       artifactHtml: artifactHtml,
       libBase: libBase,
+      interactive: interactive,
     );
     final Timer? expiry = lifetime == null
         ? null
