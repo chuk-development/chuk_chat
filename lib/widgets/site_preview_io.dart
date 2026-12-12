@@ -549,7 +549,7 @@ class _LinuxSiteState extends State<_LinuxSite> {
 
   Future<void> _configure() async {
     try {
-      final c = LinuxWebViewController(
+      final c = PreviewWebViewController(
         const LinuxWebViewControllerCreationParams(
           incognito: true,
           developerExtrasEnabled: false,

@@ -58,7 +58,7 @@ class _LinuxInlineArtifactViewState extends State<LinuxInlineArtifactView> {
   void initState() {
     super.initState();
     try {
-      final LinuxWebViewController controller = LinuxWebViewController(
+      final LinuxWebViewController controller = PreviewWebViewController(
         const LinuxWebViewControllerCreationParams(
           incognito: true,
           developerExtrasEnabled: false,
