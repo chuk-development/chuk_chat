@@ -128,6 +128,7 @@ import 'package:chuk_chat/platform_specific/chat/handlers/chat_persistence_handl
 import 'package:chuk_chat/platform_specific/chat/handlers/streaming_message_handler.dart';
 import 'package:chuk_chat/platform_specific/chat/widgets/mobile_chat_widgets.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
+import 'package:chuk_chat/platform_specific/chat/row_extent_cache.dart';
 import 'package:chuk_chat/platform_specific/chat/regen_variant_seed.dart';
 import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/platform_specific/chat/handlers/mobile_workspace_handler.dart';
@@ -423,6 +424,22 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// The built transcript rows, kept while their inputs hold
   /// ([TranscriptRowMemo]).
   final TranscriptRowMemo _rowMemo = TranscriptRowMemo();
+
+  /// Measured row heights of the open chat, by row key, so the list keeps
+  /// its length and the scrollbar thumb its size while scrolling (CHAT-260,
+  /// as on the desktop).
+  final RowExtentCache _rowExtents = RowExtentCache();
+
+  /// Height of row [i]: measured, else estimated. Rows past the messages
+  /// (host typing, the transcript footer) count as one short row.
+  double _rowExtentOf(int i) {
+    if (i < 0 || i >= _messages.length) return 48;
+    final Map<String, String> row = _messages[i];
+    return _rowExtents.extentOr(
+      row[ChatUiHelpers.kUiKeyField],
+      estimateChatRowExtent(row),
+    );
+  }
 
   late final MessageRenderCache _messageRenderCache = MessageRenderCache(
     shared: widget.messengerMode,
@@ -1464,6 +1481,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         _messages.clear();
         _messageRenderCache.clear();
         _rowMemo.clear();
+        _rowExtents.clear();
         _fileHandler.clearAll();
         composerController.clear();
         messageActionsHandler.cancelEdit();
@@ -1925,6 +1943,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         _messages.clear();
         _messageRenderCache.clear();
         _rowMemo.clear();
+        _rowExtents.clear();
         _fileHandler.clearAll();
         messageActionsHandler.cancelEdit();
         _activeChatId = null;
@@ -2007,6 +2026,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       _messages.clear();
       _messageRenderCache.clear();
       _rowMemo.clear();
+      _rowExtents.clear();
       _fileHandler.clearAll();
       messageActionsHandler.cancelEdit();
       _activeChatId = null;
@@ -2101,6 +2121,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       _messages.clear();
       _messageRenderCache.clear();
       _rowMemo.clear();
+      _rowExtents.clear();
       _activeChatId = null;
       _voiceChatId = null;
       _fileHandler.clearAll();
@@ -2493,6 +2514,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       _messages.clear();
       _messageRenderCache.clear();
       _rowMemo.clear();
+      _rowExtents.clear();
       messageActionsHandler.cancelEdit();
       _selectedWorkspaceId = workspaceId;
       composerController.clear();
@@ -3089,6 +3111,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         ..addAll(rows);
       _messageRenderCache.clear();
       _rowMemo.clear();
+      _rowExtents.clear();
     });
     return true;
   }
@@ -4707,10 +4730,18 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
             ? () => editMessageAt(i)
             : null,
       );
+      // Every row reports its height, so the list's length (and the
+      // scrollbar) stays put while scrolling (row_extent_cache.dart).
+      final Widget measured = RowExtentReporter(
+        cache: _rowExtents,
+        rowKey: ChatUiHelpers.stableUiKey(_messages[i], _uuid),
+        estimate: estimateChatRowExtent(_messages[i]),
+        child: item,
+      );
       // The first row the reader has not seen carries the unread pill's key.
       final Widget row = i == firstUnreadIndex
-          ? KeyedSubtree(key: _firstUnreadKey, child: item)
-          : item;
+          ? KeyedSubtree(key: _firstUnreadKey, child: measured)
+          : measured;
       _rowMemo.store(i, raw, rowInputs, row);
       return row;
     }
@@ -4727,6 +4758,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       itemBuilder: itemBuilder,
       scrollCacheExtent: cacheExtent,
       addAutomaticKeepAlives: false,
+      extentOf: _rowExtentOf,
     );
   }
 
@@ -4824,7 +4856,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         (composerHeight > 0
             ? composerHeight + bottomPadding
             : composerEstimate) +
-        16.0 +
+        ComposerMetrics.transcriptGap +
         // Room for the pinned question to reach the top. Zero when nothing
         // is pinned, and dropped again once the reader has read to the end.
         pinnedExtraSpace;

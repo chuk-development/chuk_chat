@@ -30,6 +30,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/models/agents_agent.dart';
 import 'package:chuk_chat/models/agents_room.dart';
+import 'package:chuk_chat/platform_specific/chat/composer_metrics.dart';
 import 'package:chuk_chat/ui/expressive/agent_face.dart';
 import 'package:chuk_chat/ui/expressive/bubble_shape.dart';
 import 'package:chuk_chat/ui/expressive/icon_map.dart';
@@ -81,7 +82,7 @@ String roomMemberName(List<AgentsAgent> agents, String agentId, String handle) {
   return handle.isEmpty ? agentId : '@$handle';
 }
 
-class RoomThreadView extends StatelessWidget {
+class RoomThreadView extends StatefulWidget {
   const RoomThreadView({
     super.key,
     required this.roomName,
@@ -135,68 +136,48 @@ class RoomThreadView extends StatelessWidget {
   final AgentsRoomMember? working;
 
   @override
-  Widget build(BuildContext context) {
+  State<RoomThreadView> createState() => _RoomThreadViewState();
+
+  /// Everything the thread shows, in order, and the line under it.
+  ///
+  /// [rows] are the intro, the user's first line and the turns; [tail] is
+  /// the typing row or the stop line, which always stays at the bottom.
+  ({List<Widget> rows, Widget? tail}) _content(
+    BuildContext context,
+    double lane,
+  ) {
     final AppLocalizations l =
         AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
     final Set<String> handles = roomMentionHandles(members);
-    final Widget list = LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double width = constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : MediaQuery.sizeOf(context).width;
-        // The messages keep the reading measure, centred, like a Sidekick
-        // thread on a wide window.
-        final double side = math.max(12, (width - kRoomReadingMeasure) / 2);
-        // The lane a bubble may fill: the whole width, as in a Sidekick
-        // thread. The name rides above the bubble, not in a gutter beside it.
-        final double lane = width - 2 * side;
+    final String? sent = userMessage;
+    final String? hint = emptyHint;
+    final bool empty =
+        sent == null && turns.isEmpty && !running && stop == null;
+    final List<Widget> rows = <Widget>[
+      if (empty) _roomIntro(context),
+      if (sent != null) _userMessage(context, sent, lane, handles),
+      if (empty && hint != null) _emptyLine(context, hint),
+    ];
 
-        final String? sent = userMessage;
-        final String? hint = emptyHint;
-        final bool empty =
-            sent == null && turns.isEmpty && !running && stop == null;
-        final List<Widget> children = <Widget>[
-          if (empty) _roomIntro(context),
-          if (sent != null) _userMessage(context, sent, lane, handles),
-          if (empty && hint != null) _emptyLine(context, hint),
-        ];
+    for (int i = 0; i < turns.length; i++) {
+      final AgentsRoomTurn turn = turns[i];
+      if (turn.isUser) {
+        rows.add(_userMessage(context, turn.text, lane, handles));
+      } else if (turn.isHandoff) {
+        rows.add(_handoffLine(context, turn));
+      } else {
+        rows.add(_turn(context, i, lane, l, handles));
+      }
+    }
 
-        for (int i = 0; i < turns.length; i++) {
-          final AgentsRoomTurn turn = turns[i];
-          if (turn.isUser) {
-            children.add(_userMessage(context, turn.text, lane, handles));
-          } else if (turn.isHandoff) {
-            children.add(_handoffLine(context, turn));
-          } else {
-            children.add(_turn(context, i, lane, l, handles));
-          }
-        }
-
-        final AgentsRoomMember? who = working;
-        if (running) {
-          children.add(
-            who == null ? _runningRow(context) : _workingRow(context, who, l),
-          );
-        } else if (stop != null) {
-          children.add(_stopLine(context, stop!, l));
-        }
-
-        // The top inset comes from the frame: under a floating header the
-        // Scaffold puts the header's height here, so the list starts below
-        // the header but still scrolls behind it.
-        return ListView(
-          padding: EdgeInsets.fromLTRB(
-            side,
-            12 + MediaQuery.paddingOf(context).top,
-            side,
-            16,
-          ),
-          children: children,
-        );
-      },
-    );
-    final String? id = roomId;
-    return id == null ? list : AgentThreadAccent(agentId: id, child: list);
+    final AgentsRoomMember? who = working;
+    final AgentsRoomStop? why = stop;
+    final Widget? tail = running
+        ? (who == null ? _runningRow(context) : _workingRow(context, who, l))
+        : why != null
+        ? _stopLine(context, why, l)
+        : null;
+    return (rows: rows, tail: tail);
   }
 
   bool _isAgent(int i) =>
@@ -671,5 +652,250 @@ class RoomSharedFileChip extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// Room between the last message and the composer: the phone chat's gap
+/// ([ComposerMetrics.transcriptGap]).
+const double _kBottomGap = ComposerMetrics.transcriptGap;
+
+/// The rough height of a turn for [_RoomThreadViewState._looksLong]: a
+/// base for the bubble and its gaps, and a share per character.
+const double _kRowBase = 48;
+const double _kPxPerChar = 0.5;
+
+/// How close to the bottom still counts as "at the bottom": new messages
+/// are followed from here, not from further up.
+const double _kStickDistance = 48;
+
+/// The thread scrolls like the phone chat (CHAT-286): it opens at the newest
+/// message, follows new ones while the reader is at the bottom, and leaves
+/// the reader alone once they scrolled up.
+///
+/// The same bottom-anchored shape as the chat transcript
+/// (`ChatScrollMixin.buildAnchoredTranscript`): the rows present when the
+/// thread opens grow upwards from a center line, so offset 0 is already the
+/// bottom and the rows above are never laid out on the way down; rows that
+/// arrive later grow downwards below the line. A thread that fits on one
+/// screen goes back to the plain top-aligned list.
+class _RoomThreadViewState extends State<RoomThreadView> {
+  static const Key _centerKey = ValueKey<String>('room-thread-center');
+
+  final ScrollController _scroll = ScrollController();
+
+  /// How many rows grow upwards from the center line.
+  int _split = 0;
+
+  /// The turns that were there when the thread was anchored. When one of
+  /// them is replaced (a reloaded history), the thread is anchored again.
+  List<AgentsRoomTurn> _anchored = const <AgentsRoomTurn>[];
+
+  /// Keys the history sliver: a new anchor starts its layout at the newest
+  /// row instead of walking there from the old children.
+  int _epoch = 0;
+
+  /// True while the reader is at the bottom: new content is followed.
+  bool _stick = true;
+
+  bool _anchorPending = true;
+
+  @override
+  void didUpdateWidget(RoomThreadView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.roomId != widget.roomId ||
+        oldWidget.roomName != widget.roomName) {
+      _stick = true;
+      _anchorPending = true;
+      return;
+    }
+    // The first turns of a thread that was empty, or a history that
+    // replaced the turns on screen: open at the bottom again.
+    if (oldWidget.turns.isEmpty && widget.turns.isNotEmpty) {
+      _anchorPending = true;
+      return;
+    }
+    final List<AgentsRoomTurn> now = widget.turns;
+    if (now.length < _anchored.length) {
+      _anchorPending = true;
+      return;
+    }
+    for (int i = 0; i < _anchored.length; i++) {
+      if (!identical(now[i], _anchored[i])) {
+        _anchorPending = true;
+        return;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Whether the turns clearly need more than a screen. A short thread
+  /// keeps the plain top-aligned list from its first frame: anchored, it
+  /// would sit at the bottom of an empty view until the check after the
+  /// frame (the same rough guess as `ChatScrollMixin`'s).
+  bool _looksLong(double viewport) {
+    double estimate = 0;
+    for (final AgentsRoomTurn turn in widget.turns) {
+      estimate += _kRowBase + turn.text.length * _kPxPerChar;
+      if (estimate > viewport * 1.5) return true;
+    }
+    return false;
+  }
+
+  /// Split at [rowCount] rows (0: the plain list), and land at the bottom.
+  void _anchor(int rowCount) {
+    _anchorPending = false;
+    _split = rowCount;
+    _anchored = List<AgentsRoomTurn>.of(widget.turns);
+    _epoch++;
+    _stick = true;
+    // Offset 0 of an anchored list is the bottom of the history. A plain
+    // list keeps its offset; the follow below takes it to the bottom.
+    if (rowCount > 0 && _scroll.hasClients) {
+      _scroll.position.correctPixels(0);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _afterAnchor());
+  }
+
+  /// A short thread goes back to the plain list; a long one shows its tail
+  /// (the stop line, the bottom padding) below the center line.
+  void _afterAnchor() {
+    if (!mounted || !_scroll.hasClients) return;
+    if (_split > 0 && _scroll.position.minScrollExtent >= 0) {
+      setState(() {
+        _split = 0;
+        _epoch++;
+      });
+      _scroll.jumpTo(0);
+    }
+    // The jump above reports a scroll; the thread still opens at its bottom.
+    _stick = true;
+    _followToBottom();
+  }
+
+  /// Jump to the bottom after the next layout, and again while the bottom
+  /// still moves (rows below the line size themselves on their first
+  /// layout).
+  void _followToBottom([int tries = 3]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || !_stick) return;
+      final ScrollPosition position = _scroll.position;
+      final double max = position.maxScrollExtent;
+      if ((max - position.pixels).abs() > 0.5) {
+        position.jumpTo(max);
+        if (tries > 1) _followToBottom(tries - 1);
+      }
+    });
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0) return false;
+    if (n is ScrollUpdateNotification || n is ScrollEndNotification) {
+      final ScrollMetrics m = n.metrics;
+      _stick = m.maxScrollExtent - m.pixels <= _kStickDistance;
+    }
+    return false;
+  }
+
+  bool _onMetrics(ScrollMetricsNotification n) {
+    // The list got longer or shorter without a scroll (a new message, a
+    // picture that sized itself): keep the bottom in view if it was.
+    if (n.depth == 0 && _stick) _followToBottom();
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget list = LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        // The messages keep the reading measure, centred, like a Sidekick
+        // thread on a wide window.
+        final double side = math.max(12, (width - kRoomReadingMeasure) / 2);
+        // The lane a bubble may fill: the whole width, as in a Sidekick
+        // thread. The name rides above the bubble, not in a gutter beside it.
+        final double lane = width - 2 * side;
+        final ({List<Widget> rows, Widget? tail}) content = widget._content(
+          context,
+          lane,
+        );
+        final List<Widget> rows = content.rows;
+        final Widget? tail = content.tail;
+        if (_anchorPending) {
+          final double viewport = constraints.maxHeight.isFinite
+              ? constraints.maxHeight
+              : MediaQuery.sizeOf(context).height;
+          _anchor(_looksLong(viewport) ? rows.length : 0);
+        }
+        final int split = math.min(_split, rows.length);
+        final int count = rows.length + (tail == null ? 0 : 1);
+        Widget at(int i) =>
+            i < rows.length ? rows[i] : tail ?? const SizedBox();
+
+        // The top inset comes from the frame: under a floating header the
+        // Scaffold puts the header's height here, so the list starts below
+        // the header but still scrolls behind it. The bottom keeps the phone
+        // chat's gap above the composer, and clears the gesture bar when
+        // the frame reports one (no composer under the thread).
+        final double top = 12 + MediaQuery.paddingOf(context).top;
+        final double bottom =
+            _kBottomGap + MediaQuery.paddingOf(context).bottom;
+        return NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onMetrics,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: CustomScrollView(
+              key: const ValueKey<String>('room-thread-list'),
+              controller: _scroll,
+              center: _centerKey,
+              // With history above the line the line sits at the bottom
+              // edge; without any, it is the top of an ordinary list.
+              anchor: split > 0 ? 1.0 : 0.0,
+              slivers: <Widget>[
+                SliverPadding(
+                  key: ValueKey<String>('room-thread-history-$_epoch'),
+                  // The far end of an upward sliver is the visual top.
+                  padding: EdgeInsets.fromLTRB(
+                    side,
+                    split > 0 ? top : 0,
+                    side,
+                    0,
+                  ),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int j) => at(split - 1 - j),
+                      childCount: split,
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  key: _centerKey,
+                  padding: EdgeInsets.fromLTRB(
+                    side,
+                    split > 0 ? 0 : top,
+                    side,
+                    bottom,
+                  ),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int j) => at(split + j),
+                      childCount: math.max(0, count - split),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    final String? id = widget.roomId;
+    return id == null ? list : AgentThreadAccent(agentId: id, child: list);
   }
 }

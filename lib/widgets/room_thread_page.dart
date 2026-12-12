@@ -595,6 +595,13 @@ class _RoomThreadPageState extends State<RoomThreadPage> {
               ],
             );
     }
+    // The composer's SafeArea clears the gesture bar; the thread above it
+    // must not reserve that room a second time.
+    thread = MediaQuery.removePadding(
+      context: context,
+      removeBottom: true,
+      child: thread,
+    );
     return Column(
       children: [
         ?banner,

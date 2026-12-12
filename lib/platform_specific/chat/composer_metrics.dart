@@ -14,4 +14,9 @@ class ComposerMetrics {
   /// The gap between two targets of that row. One number, so the spacing is
   /// even from the plus to send.
   static const double targetGap = 6;
+
+  /// Room between the last message of a thread and the top of the composer,
+  /// so the last message never sits flush against the input. The phone chat
+  /// and the group thread share it.
+  static const double transcriptGap = 16;
 }
