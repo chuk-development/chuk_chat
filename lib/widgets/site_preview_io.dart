@@ -12,10 +12,9 @@ import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 import 'package:chuk_chat/widgets/app_notification.dart';
 import 'package:chuk_chat/widgets/artifact_html/linux_webkit_check.dart';
 import 'package:chuk_chat/widgets/artifact_html/linux_preview_surface.dart';
-import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/html_artifact_view.dart';
-import 'package:chuk_chat/widgets/pane_header.dart';
 import 'package:chuk_chat/widgets/web_preview_panel.dart';
+import 'package:chuk_chat/widgets/web_preview_toolbar.dart';
 
 /// Deliberately separate from HtmlArtifactView. Only a user-approved site
 /// gets network access. Neither renderer exposes shell or Dart commands.
@@ -327,113 +326,38 @@ class _SitePreviewState extends State<SitePreview> {
   Widget build(BuildContext context) {
     final request = widget.request;
     final url = _initial;
-    final close = MaterialLocalizations.of(context).closeButtonTooltip;
     final pending = request != null && request.pending && url == null;
     if (pending) _openRequested(request);
-    final actions = <Widget>[
-      if (url != null && _available && !_failed) ...[
-        ArtifactInspector.button(
-          key: ValueKey((_epoch, _page)),
-          controller: _preview,
-          onElementSelected: (element) => referenceElement(
-            context,
-            widget.chatId,
-            element,
-            page: _current?.origin,
-          ),
-        ),
-        FloatingHeaderButton(
-          icon: Icons.arrow_back,
-          tooltip: _de ? 'Zurück' : 'Back',
-          onPressed: _back,
-        ),
-        FloatingHeaderButton(
-          icon: Icons.arrow_forward,
-          tooltip: _de ? 'Vor' : 'Forward',
-          onPressed: _forward,
-        ),
-        FloatingHeaderButton(
-          icon: Icons.refresh,
-          tooltip: _de ? 'Neu laden' : 'Reload',
-          onPressed: _reload,
-        ),
-      ],
-      if (_current case final current?)
-        FloatingHeaderButton(
-          icon: Icons.open_in_new,
-          tooltip: _de ? 'Im Browser öffnen' : 'Open in browser',
-          onPressed: () => _external(current),
-        ),
-      FloatingHeaderButton(
-        icon: Icons.close,
-        tooltip: close,
-        onPressed: widget.onClose,
-      ),
-    ];
+    final live = url != null && _available && !_failed;
+    final current = _current;
     return Column(
       children: [
-        TooltipTheme(
-          data: TooltipTheme.of(context).copyWith(preferBelow: false),
-          child: LayoutBuilder(
-            builder: (_, size) {
-              // Keep the full set of browser controls usable in a narrow split.
-              if (size.maxWidth < 410 && actions.length > 2) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    children: actions,
+        WebPreviewToolbar(
+          address: _address,
+          focusNode: _focus,
+          showAddress: !pending,
+          autofocus: url == null,
+          invalid: _invalid,
+          onSubmitted: _go,
+          onClose: widget.onClose,
+          navigation: live,
+          onBack: _back,
+          onForward: _forward,
+          onReload: _reload,
+          picker: live
+              ? ArtifactInspector.button(
+                  key: ValueKey((_epoch, _page)),
+                  controller: _preview,
+                  onElementSelected: (element) => referenceElement(
+                    context,
+                    widget.chatId,
+                    element,
+                    page: _current?.origin,
                   ),
-                );
-              }
-              return PaneHeader.text(
-                icon: Icons.language,
-                text: _de ? 'Webvorschau' : 'Web preview',
-                actions: actions,
-              );
-            },
-          ),
+                )
+              : null,
+          onExternal: current == null ? null : () => _external(current),
         ),
-        if (!pending)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: TextField(
-              controller: _address,
-              focusNode: _focus,
-              autofocus: url == null,
-              autocorrect: false,
-              enableSuggestions: false,
-              keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.go,
-              onSubmitted: _go,
-              onTap: () => _address.selection = TextSelection(
-                baseOffset: 0,
-                extentOffset: _address.text.length,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: _de
-                    ? 'Webadresse oder localhost:3000'
-                    : 'Web address or localhost:3000',
-                errorText: _invalid
-                    ? (_de
-                          ? 'HTTP- oder HTTPS-Adresse eingeben'
-                          : 'Enter an HTTP or HTTPS address')
-                    : null,
-                filled: true,
-                fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(26),
-                  borderSide: BorderSide.none,
-                ),
-                suffixIcon: FloatingHeaderButton(
-                  icon: Icons.arrow_forward,
-                  tooltip: _de ? 'Öffnen' : 'Go',
-                  onPressed: () => _go(_address.text),
-                ),
-              ),
-            ),
-          ),
         if (_loading || pending) const LinearProgressIndicator(minHeight: 2),
         if (url != null)
           Expanded(child: _site(_epoch, url))

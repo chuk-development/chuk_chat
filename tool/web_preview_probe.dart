@@ -1,0 +1,53 @@
+// Headless probe for the Linux web preview (CHAT-296): keyboard focus between
+// Flutter and the embedded WebKit view, and the compact toolbar.
+// Build: flutter build linux --release --no-pub --target tool/web_preview_probe.dart
+// Run:   scripts/web_preview_probe.sh (private Xvfb, never the desktop).
+// After the probe, rebuild lib/main.dart before installing a normal app.
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import 'package:chuk_chat/services/artifacts/preview_actions.dart';
+import 'package:chuk_chat/widgets/site_preview_io.dart';
+
+void main() {
+  // PROBE_URL opens that page at start, as an agent request does.
+  final url = Platform.environment['PROBE_URL'];
+  final composer = TextEditingController();
+  composer.addListener(() {
+    stdout.writeln('CHUK_PROBE_COMPOSER ${composer.text}');
+  });
+  runApp(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
+      home: Scaffold(
+        body: Row(
+          children: [
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: TextField(
+                    controller: composer,
+                    decoration: const InputDecoration(
+                      hintText: 'Ask me anything',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 900,
+              child: SitePreview(
+                chatId: 'probe',
+                request: url == null ? null : PreviewOpen(Uri.parse(url)),
+                onClose: () {},
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

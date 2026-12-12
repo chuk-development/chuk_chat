@@ -40,6 +40,14 @@ from the app bundle at runtime. Only the plugin links `libwebkit2gtk-4.1.so.0`.
   GBM buffer allocation fails. The runner defaults
   `WEBKIT_DISABLE_DMABUF_RENDERER` to `1` on these systems. It preserves
   explicit settings and leaves Flutter's GPU renderer alone.
+- **Keyboard focus (CHAT-296):** a click into a page gives GTK focus to the
+  WebKit widget. FlView does not take it back on a click, so keys kept
+  going to the page after a click into the composer. A stray Ctrl+A then
+  selected the page; WebKit drew that inactive selection as grey boxes
+  behind every text. `linux/runner/webview_focus.cc` (an emission hook on
+  `button-press-event`) gives focus back to FlView on every press on the
+  Flutter surface. Check it with `scripts/web_preview_probe.sh` (private
+  Xvfb, xdotool; build `tool/web_preview_probe.dart` first).
 
 ### The `-full` CEF variant is retired
 

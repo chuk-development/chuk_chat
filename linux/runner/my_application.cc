@@ -12,6 +12,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "renderer_info.h"
+#include "webview_focus.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -233,6 +234,7 @@ static void my_application_activate(GApplication* application) {
 
   self->renderer_channel = renderer_info_register(view);
   renderer_info_log_after_first_frame(view);
+  webview_focus_install(view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
