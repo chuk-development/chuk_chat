@@ -1589,11 +1589,20 @@ class WorkspaceStorageService {
     }
 
     try {
-      // Step 1: Encrypt file content (0-20%)
+      // Decode only the optional text summary. The encrypted original must
+      // retain every byte, including invalid UTF-8 and a leading BOM.
+      final extension = fileType.toLowerCase();
+      String? markdownSummary;
+      if (generateMarkdown && FileConstants.isPlainText(extension)) {
+        final content = utf8.decode(fileBytes, allowMalformed: true);
+        if (content.length > FileConversionService.maxCharsPerFile) {
+          throw StateError(FileConversionService.sizeError(content.length));
+        }
+        markdownSummary = '**File: $fileName**\n\n```$extension\n$content\n```';
+      }
+
       onUploadProgress?.call(0.05);
-      final fileContent = utf8.decode(fileBytes, allowMalformed: true);
-      final encryptedJson = await EncryptionService.encrypt(fileContent);
-      final encryptedBytes = Uint8List.fromList(utf8.encode(encryptedJson));
+      final encryptedBytes = await sealFileBytes(fileBytes);
       onUploadProgress?.call(0.20);
 
       // Step 2: Upload to Supabase Storage (20-90%)
@@ -1615,93 +1624,26 @@ class WorkspaceStorageService {
           );
       onUploadProgress?.call(0.90);
 
-      // Step 3: Generate markdown summary
-      // Plain text files: read directly (no API call needed)
-      // Binary files (PDF, Office docs): use convert-file API
-      String? markdownSummary;
-      if (generateMarkdown) {
-        final extension = fileType.toLowerCase();
-
-        if (FileConstants.isPlainText(extension)) {
-          // Plain text file: use content directly
-          final content = utf8.decode(fileBytes, allowMalformed: true);
-
-          // Check token limit (40k tokens ≈ 160k chars)
-          if (content.length > FileConversionService.maxCharsPerFile) {
-            final estimatedTokens = (content.length / 4).round();
-            throw StateError(
-              'File is too large (~$estimatedTokens tokens). '
-              'Maximum allowed is ${FileConversionService.maxTokensPerFile} tokens. '
-              'Try a smaller file.',
-            );
-          }
-
-          markdownSummary =
-              '**File: $fileName**\n\n```$extension\n$content\n```';
-          if (kDebugMode) {
-            debugPrint(
-              '📝 [ProjectStorage] Plain text file read directly '
-              '(${content.length} chars)',
-            );
-          }
-        } else if (filePath != null &&
-            FileConstants.requiresConversion(extension)) {
-          // Binary file: use convert-file API - notify UI
-          onConversionStart?.call();
-          try {
-            if (kDebugMode) {
-              debugPrint(
-                '📝 [ProjectStorage] Generating markdown via API '
-                '(.$extension)',
-              );
-            }
-            final result = await FileConversionService.convertFile(
-              filePath: filePath,
-              accessToken: session.accessToken,
-              userId: user.id,
-            );
-            if (result['success'] == true && result['markdown'] != null) {
-              final pageImages = result['pageImages'] as List?;
-              if (pageImages != null && pageImages.isNotEmpty) {
-                // Scanned PDF: the API returns page images for a chat
-                // message to attach. A workspace file holds text only, so
-                // say what the file is instead of repeating a note that
-                // promises images nobody attached here.
-                markdownSummary =
-                    '**$fileName** is a scanned document (${pageImages.length} '
-                    'page images, no text layer). Attach it to a chat message '
-                    'to have its pages read.';
-              } else {
-                markdownSummary = result['markdown'] as String;
-              }
-              if (kDebugMode) {
-                debugPrint(
-                  '✅ [ProjectStorage] Markdown generated successfully',
-                );
-              }
-            } else {
-              // Propagate the error to the UI instead of silently continuing
-              final error = result['error'] as String?;
-              if (error != null && error.contains('tokens')) {
-                // Token limit error - throw to show to user
-                throw StateError(error);
-              }
-              if (kDebugMode) {
-                debugPrint(
-                  '⚠️ [ProjectStorage] Markdown generation failed: $error',
-                );
-              }
-            }
-          } catch (e) {
-            if (e is StateError) {
-              rethrow; // Re-throw token limit errors
-            }
-            if (kDebugMode) {
-              debugPrint('⚠️ [ProjectStorage] Markdown generation error: $e');
-            }
-            // Continue without markdown - don't fail the upload for other errors
-          }
+      if (generateMarkdown &&
+          filePath != null &&
+          FileConstants.requiresConversion(extension)) {
+        onConversionStart?.call();
+        final result = await FileConversionService.convertFile(
+          filePath: filePath,
+          accessToken: session.accessToken,
+          userId: user.id,
+        );
+        if (result.tooLarge) {
+          throw StateError(result.error ?? 'File is too large.');
         }
+        // Conversion is optional. A workspace holds only text, whereas the
+        // chat composer can also attach the images from a scanned PDF.
+        final pages = result.pageImages;
+        markdownSummary = pages == null
+            ? result.markdown
+            : '**$fileName** is a scanned document (${pages.length} '
+                  'page images, no text layer). Attach it to a chat message '
+                  'to have its pages read.';
       }
       onUploadProgress?.call(1.0);
 
@@ -1812,58 +1754,13 @@ class WorkspaceStorageService {
     }
   }
 
-
-  /// Download and decrypt a file's content from Supabase Storage
-  static Future<String> decryptFile(String fileId) async {
-    final user = SupabaseService.auth.currentUser;
-    if (user == null) {
-      throw StateError('User must be signed in to download files.');
-    }
-
-    if (!EncryptionService.hasKey) {
-      final loaded = await EncryptionService.tryLoadKey();
-      if (!loaded) {
-        throw StateError('Encryption key is missing. Please sign in again.');
-      }
-    }
-
-    try {
-      // Find file in all projects to get storage path
-      WorkspaceFile? file;
-      for (final workspace in _projectsById.values) {
-        try {
-          file = workspace.files.firstWhere((f) => f.id == fileId);
-          break;
-        } catch (_) {
-          // File not in this workspace, continue searching
-        }
-      }
-
-      if (file == null) {
-        throw StateError('File not found');
-      }
-
-      // Download encrypted file from storage
-      final encryptedBytes = await SupabaseService.client.storage
-          .from(bucketName)
-          .download(file.storagePath);
-
-      // Convert bytes to string (JSON format)
-      final encryptedJson = utf8.decode(encryptedBytes);
-
-      // Decrypt the file content
-      final decryptedContent = await EncryptionService.decrypt(encryptedJson);
-
-      return decryptedContent;
-    } catch (e, st) {
-      if (kDebugMode) {
-        debugPrint(
-          '❌ [ProjectStorage] Failed to download/decrypt file: $e\n$st',
-        );
-      }
-      rethrow;
-    }
-  }
+  /// The bucket keeps the existing JSON envelope for both text and binary
+  /// files. Only the envelope itself is encoded as UTF-8.
+  @visibleForTesting
+  static Future<Uint8List> sealFileBytes(
+    Uint8List bytes, {
+    Future<String> Function(Uint8List) encrypt = EncryptionService.encryptBytes,
+  }) async => utf8.encode(await encrypt(bytes));
 
   /// Download and decrypt a file, returning raw bytes
   static Future<Uint8List> downloadFile(String workspaceId, String fileId) async {
@@ -1879,34 +1776,15 @@ class WorkspaceStorageService {
       }
     }
 
-    try {
-      // Find file in workspace
-      final workspace = _projectsById[workspaceId];
-      final file = workspace?.files.firstWhere((f) => f.id == fileId);
+    final file = _projectsById[workspaceId]?.files
+        .where((f) => f.id == fileId)
+        .firstOrNull;
+    if (file == null) throw StateError('File not found');
 
-      if (file == null) {
-        throw StateError('File not found');
-      }
-
-      // Download encrypted file from storage
-      final encryptedBytes = await SupabaseService.client.storage
-          .from(bucketName)
-          .download(file.storagePath);
-
-      // Convert bytes to string (JSON format)
-      final encryptedJson = utf8.decode(encryptedBytes);
-
-      // Decrypt the file content
-      final decryptedContent = await EncryptionService.decrypt(encryptedJson);
-
-      // Return as bytes
-      return Uint8List.fromList(utf8.encode(decryptedContent));
-    } catch (e, st) {
-      if (kDebugMode) {
-        debugPrint('❌ [ProjectStorage] Failed to download file: $e\n$st');
-      }
-      rethrow;
-    }
+    final encryptedBytes = await SupabaseService.client.storage
+        .from(bucketName)
+        .download(file.storagePath);
+    return EncryptionService.decryptStoredBytes(encryptedBytes);
   }
 
   /// Update a file's encrypted content
@@ -1937,9 +1815,7 @@ class WorkspaceStorageService {
       }
 
       // Encrypt new content
-      final fileContent = utf8.decode(newBytes);
-      final encryptedJson = await EncryptionService.encrypt(fileContent);
-      final encryptedBytes = Uint8List.fromList(utf8.encode(encryptedJson));
+      final encryptedBytes = await sealFileBytes(newBytes);
 
       // Upload to storage (upsert to replace existing)
       await SupabaseService.client.storage
@@ -1959,25 +1835,15 @@ class WorkspaceStorageService {
           .update({'file_size': newBytes.length})
           .eq('id', fileId);
 
-      // Update cache
-      if (workspace != null) {
-        final updatedFiles = workspace.files.map((f) {
-          if (f.id == fileId) {
-            return WorkspaceFile(
-              id: f.id,
-              workspaceId: f.workspaceId,
-              fileName: f.fileName,
-              storagePath: f.storagePath,
-              fileType: f.fileType,
-              fileSize: newBytes.length,
-              uploadedAt: f.uploadedAt,
-              markdownSummary: f.markdownSummary,
-            );
-          }
-          return f;
-        }).toList();
-
-        _projectsById[workspaceId] = workspace.copyWith(files: updatedFiles);
+      // Another edit or sync may have changed the workspace during upload.
+      final current = _projectsById[workspaceId];
+      if (current != null) {
+        _projectsById[workspaceId] = current.copyWith(
+          files: [
+            for (final f in current.files)
+              if (f.id == fileId) f.copyWith(fileSize: newBytes.length) else f,
+          ],
+        );
         _notifyChanges();
       }
 

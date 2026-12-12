@@ -1,10 +1,7 @@
-import 'package:flutter/foundation.dart';
-
 /// Utility for secure handling of authentication tokens.
 ///
 /// Provides methods for:
 /// - Token masking in logs and error messages
-/// - Safe debug printing (disabled in production)
 /// - Token validation
 class SecureTokenHandler {
   SecureTokenHandler._();
@@ -18,6 +15,7 @@ class SecureTokenHandler {
       return '[empty]';
     }
 
+    if (token.length <= 2) return '*' * token.length;
     if (token.length <= 12) {
       // For very short tokens, mask everything except first 2 chars
       return '${token.substring(0, 2)}${'*' * (token.length - 2)}';
@@ -35,7 +33,6 @@ class SecureTokenHandler {
   static bool isTokenValid(String? token) {
     return token != null && token.isNotEmpty;
   }
-
 
   /// Creates a masked authorization header value for logging.
   static String maskAuthHeader(String authHeader) {
@@ -81,67 +78,4 @@ class SecureTokenHandler {
     }
     return baseMessage;
   }
-
-  /// Logs an API request with masked tokens.
-  static void logApiRequest({
-    required String endpoint,
-    required String method,
-    String? accessToken,
-    Map<String, dynamic>? payload,
-  }) {
-    if (!kDebugMode) return;
-
-    debugPrint('═══════════════════════════════════════════════════════════');
-    debugPrint('📤 API REQUEST');
-    debugPrint('Method: $method');
-    debugPrint('Endpoint: $endpoint');
-
-    if (accessToken != null) {
-      debugPrint('Authorization: Bearer ${maskToken(accessToken)}');
-    }
-
-    if (payload != null && payload.isNotEmpty) {
-      // Create a safe copy of payload with masked sensitive data
-      final safePayload = Map<String, dynamic>.from(payload);
-
-      // Mask any fields that might contain tokens
-      for (final key in ['token', 'access_token', 'refresh_token', 'api_key']) {
-        if (safePayload.containsKey(key) && safePayload[key] is String) {
-          safePayload[key] = maskToken(safePayload[key] as String);
-        }
-      }
-
-      debugPrint('Payload: $safePayload');
-    }
-
-    debugPrint('═══════════════════════════════════════════════════════════');
-  }
-
-  /// Logs an API response with masked tokens.
-  static void logApiResponse({
-    required String endpoint,
-    required int statusCode,
-    String? error,
-    bool success = true,
-  }) {
-    if (!kDebugMode) return;
-
-    debugPrint('═══════════════════════════════════════════════════════════');
-    debugPrint(success ? '✅ API SUCCESS' : '❌ API ERROR');
-    debugPrint('Endpoint: $endpoint');
-    debugPrint('Status: $statusCode');
-
-    if (error != null) {
-      // Make sure error doesn't contain any tokens
-      final safeError = error.replaceAllMapped(
-        RegExp(r'[a-zA-Z0-9._-]{40,}'),
-        (match) => maskToken(match.group(0) ?? ''),
-      );
-      debugPrint('Error: $safeError');
-    }
-
-    debugPrint('═══════════════════════════════════════════════════════════');
-  }
-
-
 }

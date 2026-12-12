@@ -1,44 +1,165 @@
-import 'package:chuk_chat/utils/io_helper.dart';
+import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/constants/file_constants.dart';
 import 'package:chuk_chat/services/api_config_service.dart';
-import 'package:chuk_chat/utils/file_upload_validator.dart';
-import 'package:chuk_chat/utils/upload_rate_limiter.dart';
-import 'package:chuk_chat/utils/secure_token_handler.dart';
 import 'package:chuk_chat/utils/api_rate_limiter.dart';
 import 'package:chuk_chat/utils/certificate_pinning.dart';
+import 'package:chuk_chat/utils/file_upload_validator.dart';
+import 'package:chuk_chat/utils/io_helper.dart';
+import 'package:chuk_chat/utils/secure_token_handler.dart';
+import 'package:chuk_chat/utils/upload_rate_limiter.dart';
 
-// MERGE NOTE: the Agents build carried a stub of this file (every entry point
-// returned {'success': false, 'error': 'File conversion runs on the Agents host'})
-// because the Agents host read files itself. Upstream's real converter is kept;
-// reinstate the host-side path deliberately if the client must stop converting.
-/// Service for converting files to markdown using the /v1/ai/convert-file endpoint.
-/// Supports documents, images (with EXIF/OCR), audio (with transcription),
-/// archives, e-books, and email files.
-///
-/// Note: Plain text files (code, config, etc.) are handled directly by
-/// ChatApiService and WorkspaceStorageService without using this API.
-/// This service is only used for binary files (PDF, Office docs, audio, etc.)
-class FileConversionService {
-  static String get _apiBaseUrl => ApiConfigService.apiBaseUrl;
+class FileConversionResult {
+  const FileConversionResult.success(String text, {this.pageImages})
+    : markdown = text,
+      error = null,
+      tooLarge = false;
 
-  /// Maximum tokens per file (40k tokens ≈ 160k characters at ~4 chars/token)
+  const FileConversionResult.failure(String message, {this.tooLarge = false})
+    : markdown = null,
+      pageImages = null,
+      error = message;
+
+  final String? markdown;
+  final List<String>? pageImages;
+  final String? error;
+  final bool tooLarge;
+}
+
+/// Binary document conversion shared by chat attachments and workspaces.
+abstract final class FileConversionService {
+  static const _endpoint = '/v1/ai/convert-file';
   static const int maxTokensPerFile = 40000;
-  static const int maxCharsPerFile = 160000; // ~4 chars per token
+  static const int maxCharsPerFile = maxTokensPerFile * 4;
 
-  /// Page images returned for a scanned PDF, as `data:image/...` URLs.
-  ///
-  /// Anything that is not a non-empty string is dropped: this data goes
-  /// straight into a chat message, so a malformed entry must not travel
-  /// any further than this method.
+  static String sizeError(int length) =>
+      'File is too large (~${(length / 4).round()} tokens). Maximum allowed '
+      'is $maxTokensPerFile tokens. Try a smaller file.';
+
+  static Future<FileConversionResult> convertFile({
+    required String filePath,
+    required String accessToken,
+    String? userId,
+  }) async {
+    final validation = await FileUploadValidator.validateFile(filePath);
+    if (!validation.isValid) {
+      return FileConversionResult.failure(
+        validation.errorMessage ?? 'File validation failed',
+      );
+    }
+    final name = filePath.split(Platform.pathSeparator).last;
+    return _convert(
+      name,
+      accessToken,
+      () => MultipartFile.fromFile(filePath, filename: name),
+      userId: userId,
+    );
+  }
+
+  static Future<FileConversionResult> convertFileFromBytes({
+    required Uint8List bytes,
+    required String fileName,
+    required String accessToken,
+  }) => _convert(
+    fileName,
+    accessToken,
+    () => MultipartFile.fromBytes(bytes, filename: fileName),
+  );
+
+  static Future<FileConversionResult> _convert(
+    String name,
+    String accessToken,
+    FutureOr<MultipartFile> Function() part, {
+    String? userId,
+  }) async {
+    final extension = name.split('.').last.toLowerCase();
+    if (!FileConstants.allowedExtensions.contains(extension)) {
+      return FileConversionResult.failure('Unsupported file type: .$extension');
+    }
+    final tokenError = SecureTokenHandler.validateTokenForRequest(
+      accessToken,
+      context: 'File conversion',
+    );
+    if (tokenError != null) return FileConversionResult.failure(tokenError);
+
+    // Check and reserve the slot together, after asynchronous validation.
+    if (userId != null) {
+      final uploads = UploadRateLimiter();
+      if (!uploads.isUploadAllowed(userId)) {
+        final seconds = uploads.getTimeUntilReset(userId) ?? 300;
+        return FileConversionResult.failure(
+          'Too many uploads. Please wait ${(seconds / 60).ceil()} minute(s) before trying again.',
+        );
+      }
+      final api = ApiRateLimiter();
+      final limit = api.checkRateLimit(
+        endpoint: _endpoint,
+        userId: userId,
+        config: RateLimitConfig.fileConversion,
+      );
+      if (!limit.allowed) {
+        return FileConversionResult.failure(
+          limit.errorMessage ?? 'Rate limit exceeded',
+        );
+      }
+      uploads.recordUpload(userId);
+      api.recordRequest(endpoint: _endpoint, userId: userId);
+    }
+
+    Dio? dio;
+    try {
+      dio = CertificatePinning.createSecureDio(
+        baseUrl: ApiConfigService.apiBaseUrl,
+        headers: {'Authorization': 'Bearer $accessToken'},
+        connectTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(minutes: 5),
+        sendTimeout: const Duration(minutes: 5),
+      );
+      final response = await dio.post(
+        _endpoint,
+        data: FormData.fromMap({'file': await part()}),
+      );
+      return parseResponse(response.data);
+    } on DioException catch (error) {
+      return FileConversionResult.failure(_errorMessage(error, accessToken));
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('File conversion failed: ${error.runtimeType}');
+      }
+      return const FileConversionResult.failure('File conversion failed');
+    } finally {
+      dio?.close();
+    }
+  }
+
   @visibleForTesting
-  static List<String>? extractPageImages(dynamic responseData) {
-    if (responseData is! Map) return null;
-    final raw = responseData['images'];
-    if (raw is! List || raw.isEmpty) return null;
+  static FileConversionResult parseResponse(Object? data) {
+    final markdown = data is Map ? data['markdown'] : null;
+    if (markdown is! String || markdown.isEmpty) {
+      return const FileConversionResult.failure(
+        'No markdown content returned from API',
+      );
+    }
+    if (markdown.length > maxCharsPerFile) {
+      return FileConversionResult.failure(
+        sizeError(markdown.length),
+        tooLarge: true,
+      );
+    }
+    return FileConversionResult.success(
+      markdown,
+      pageImages: extractPageImages(data),
+    );
+  }
+
+  /// A scanned PDF carries the rendered pages as image data URLs.
+  @visibleForTesting
+  static List<String>? extractPageImages(Object? data) {
+    final raw = data is Map ? data['images'] : null;
+    if (raw is! List) return null;
     final urls = raw
         .whereType<String>()
         .where((s) => s.startsWith('data:image/'))
@@ -46,379 +167,30 @@ class FileConversionService {
     return urls.isEmpty ? null : urls;
   }
 
-  /// Convert a file to markdown using the /v1/ai/convert-file endpoint.
-  ///
-  /// Returns a map with:
-  /// - 'markdown': The markdown content string
-  /// - 'success': Boolean indicating if conversion succeeded
-  /// - 'error': Error message if conversion failed (null on success)
-  /// - 'pageImages': For a scanned PDF, the rendered pages as image data
-  ///   URLs (null otherwise) — the server sends these instead of text
-  ///   because the document has no text layer.
-  static Future<Map<String, dynamic>> convertFile({
-    required String filePath,
-    required String accessToken,
-    String? userId,
-  }) async {
-    try {
-      final file = File(filePath);
-
-      if (!await file.exists()) {
-        return {
-          'success': false,
-          'error': 'File not found: $filePath',
-          'markdown': null,
-        };
-      }
-
-      // Upload rate limiting check (if userId provided)
-      if (userId != null) {
-        final uploadLimiter = UploadRateLimiter();
-        if (!uploadLimiter.isUploadAllowed(userId)) {
-          final timeUntilReset = uploadLimiter.getTimeUntilReset(userId);
-          final minutes = timeUntilReset != null
-              ? (timeUntilReset / 60).ceil()
-              : 5;
-          return {
-            'success': false,
-            'error':
-                'Too many uploads. Please wait $minutes minute(s) before trying again.',
-            'markdown': null,
-          };
-        }
-
-        // API rate limiting check (general API throttling)
-        final apiLimiter = ApiRateLimiter();
-        final rateLimitResult = apiLimiter.checkRateLimit(
-          endpoint: '/v1/ai/convert-file',
-          userId: userId,
-          config: RateLimitConfig.fileConversion,
-        );
-
-        if (!rateLimitResult.allowed) {
-          return {
-            'success': false,
-            'error': rateLimitResult.errorMessage ?? 'Rate limit exceeded',
-            'markdown': null,
-          };
-        }
-
-        // Log rate limit status in debug mode
-        apiLimiter.logRateLimitStatus(
-          endpoint: '/v1/ai/convert-file',
-          userId: userId,
-          config: RateLimitConfig.fileConversion,
-        );
-      }
-
-      // Validate file before upload (size, MIME type, archive content)
-      if (kDebugMode) {
-        debugPrint(
-          '═══════════════════════════════════════════════════════════',
-        );
-      }
-      if (kDebugMode) {
-        debugPrint('🔒 VALIDATING FILE UPLOAD');
-      }
-      if (kDebugMode) {
-        debugPrint('File: ${file.path.split('/').last}');
-      }
-      if (kDebugMode) {
-        debugPrint(
-          '═══════════════════════════════════════════════════════════',
-        );
-      }
-
-      final validationResult = await FileUploadValidator.validateFile(filePath);
-
-      if (!validationResult.isValid) {
-        if (kDebugMode) {
-          debugPrint('❌ VALIDATION FAILED: ${validationResult.errorMessage}');
-        }
-        return {
-          'success': false,
-          'error': validationResult.errorMessage ?? 'File validation failed',
-          'markdown': null,
-        };
-      }
-
-      if (kDebugMode) {
-        debugPrint('✅ VALIDATION PASSED');
-      }
-      if (validationResult.fileSizeBytes != null) {
-        if (kDebugMode) {
-          debugPrint(
-            'File size: ${FileUploadValidator.formatFileSize(validationResult.fileSizeBytes!)}',
-          );
-        }
-      }
-      if (validationResult.mimeType != null) {
-        if (kDebugMode) {
-          debugPrint('MIME type: ${validationResult.mimeType}');
-        }
-      }
-      if (kDebugMode) {
-        debugPrint(
-          '═══════════════════════════════════════════════════════════',
-        );
-      }
-
-      // Record upload attempt and API request for rate limiting
-      if (userId != null) {
-        UploadRateLimiter().recordUpload(userId);
-        ApiRateLimiter().recordRequest(
-          endpoint: '/v1/ai/convert-file',
-          userId: userId,
-        );
-      }
-
-      final fileName = file.path.split('/').last;
-      final fileExtension = fileName.split('.').last.toLowerCase();
-
-      // Check if file type is supported (use FileConstants as single source of truth)
-      if (!FileConstants.allowedExtensions.contains(fileExtension)) {
-        return {
-          'success': false,
-          'error': 'Unsupported file type: .$fileExtension',
-          'markdown': null,
-        };
-      }
-
-      // Validate token before use
-      final tokenError = SecureTokenHandler.validateTokenForRequest(
-        accessToken,
-        context: 'File conversion',
-      );
-      if (tokenError != null) {
-        return {'success': false, 'error': tokenError, 'markdown': null};
-      }
-
-      // Create Dio instance with proper timeout settings and certificate pinning
-      final dio = CertificatePinning.createSecureDio(
-        baseUrl: _apiBaseUrl,
-        headers: {'Authorization': 'Bearer $accessToken'},
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(minutes: 5), // For large files
-        sendTimeout: const Duration(minutes: 5), // For large files
-      );
-
-      // Log request with masked token
-      SecureTokenHandler.logApiRequest(
-        endpoint: '$_apiBaseUrl/v1/ai/convert-file',
-        method: 'POST',
-        accessToken: accessToken,
-        payload: {'file': fileName},
-      );
-
-      // Create multipart form data
-      final formData = FormData.fromMap({
-        'file': await MultipartFile.fromFile(filePath, filename: fileName),
-      });
-
-      // Send the request
-      final response = await dio.post(
-        '/v1/ai/convert-file',
-        data: formData,
-        onSendProgress: (sent, total) {
-          if (total != -1 && kDebugMode) {
-            final progress = (sent / total * 100).toStringAsFixed(0);
-            debugPrint('Upload progress: $progress% ($sent/$total bytes)');
-          }
-        },
-      );
-
-      // Log success response
-      SecureTokenHandler.logApiResponse(
-        endpoint: '/v1/ai/convert-file',
-        statusCode: response.statusCode ?? 200,
-        success: true,
-      );
-
-      // Extract markdown from response
-      final markdown = response.data['markdown'] as String?;
-
-      if (markdown == null || markdown.isEmpty) {
-        return {
-          'success': false,
-          'error': 'No markdown content returned from API',
-          'markdown': null,
-        };
-      }
-
-      // Check if converted content exceeds token limit (40k tokens ≈ 160k chars)
-      if (markdown.length > maxCharsPerFile) {
-        final estimatedTokens = (markdown.length / 4).round();
-        if (kDebugMode) {
-          debugPrint(
-            '⚠️ File too large after conversion: ${markdown.length} chars (~$estimatedTokens tokens)',
-          );
-        }
-        return {
-          'success': false,
-          'error':
-              'File is too large (~$estimatedTokens tokens). Maximum allowed is $maxTokensPerFile tokens. Try a smaller file.',
-          'markdown': null,
-        };
-      }
-
-      return {
-        'success': true,
-        'error': null,
-        'markdown': markdown,
-        // Scanned PDF: the server found no text layer and rasterised the
-        // pages instead. These are data URLs to attach to the message so
-        // the vision model can read the scan.
-        'pageImages': extractPageImages(response.data),
-      };
-    } on DioException catch (e) {
-      String errorMessage = 'File conversion failed';
-
-      if (e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.sendTimeout ||
-          e.type == DioExceptionType.receiveTimeout) {
-        errorMessage = 'Request timed out. The file may be too large.';
-      } else if (e.response?.statusCode == 413) {
-        errorMessage = 'File is too large (max 10MB)';
-      } else if (e.response?.statusCode == 401) {
-        errorMessage = 'Authentication failed. Please sign in again.';
-      } else if (e.response?.statusCode == 415) {
-        errorMessage = 'Unsupported file type';
-      } else if (e.response != null) {
-        errorMessage = 'Server error: ${e.response!.statusCode}';
-        if (e.response!.data != null) {
-          final data = e.response!.data;
-          if (data is Map && data.containsKey('detail')) {
-            errorMessage = SecureTokenHandler.createSafeErrorMessage(
-              data['detail'].toString(),
-              token: accessToken,
-            );
-          } else if (data is Map && data.containsKey('error')) {
-            errorMessage = SecureTokenHandler.createSafeErrorMessage(
-              data['error'].toString(),
-              token: accessToken,
-            );
-          }
-        }
-      }
-
-      // Log error with secure handling
-      SecureTokenHandler.logApiResponse(
-        endpoint: '/v1/ai/convert-file',
-        statusCode: e.response?.statusCode ?? 0,
-        error: '${e.type}: $errorMessage',
-        success: false,
-      );
-
-      return {'success': false, 'error': errorMessage, 'markdown': null};
-    } catch (e, stackTrace) {
-      final errorMessage = 'Unexpected error: ${e.toString()}';
-
-      // Log unexpected error with secure handling
-      if (kDebugMode) {
-        debugPrint(
-          '═══════════════════════════════════════════════════════════',
-        );
-        debugPrint('❌ FILE CONVERSION ERROR (Unexpected)');
-        debugPrint('File: ${filePath.split('/').last}');
-        debugPrint('Error: $errorMessage');
-        debugPrint('Stack Trace: $stackTrace');
-        debugPrint(
-          '═══════════════════════════════════════════════════════════',
-        );
-      }
-
-      return {
-        'success': false,
-        'error': 'Unexpected error: ${e.toString()}',
-        'markdown': null,
-      };
+  static String _errorMessage(DioException error, String accessToken) {
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.receiveTimeout) {
+      return 'Request timed out. The file may be too large.';
     }
-  }
-
-  /// Convert a file from bytes (web platform) using the /v1/ai/convert-file endpoint.
-  static Future<Map<String, dynamic>> convertFileFromBytes({
-    required Uint8List bytes,
-    required String fileName,
-    required String accessToken,
-  }) async {
-    try {
-      final fileExtension = fileName.split('.').last.toLowerCase();
-
-      if (!FileConstants.allowedExtensions.contains(fileExtension)) {
-        return {
-          'success': false,
-          'error': 'Unsupported file type: .$fileExtension',
-          'markdown': null,
-        };
-      }
-
-      final tokenError = SecureTokenHandler.validateTokenForRequest(
-        accessToken,
-        context: 'File conversion',
-      );
-      if (tokenError != null) {
-        return {'success': false, 'error': tokenError, 'markdown': null};
-      }
-
-      final dio = CertificatePinning.createSecureDio(
-        baseUrl: _apiBaseUrl,
-        headers: {'Authorization': 'Bearer $accessToken'},
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(minutes: 5),
-        sendTimeout: const Duration(minutes: 5),
-      );
-
-      final formData = FormData.fromMap({
-        'file': MultipartFile.fromBytes(bytes, filename: fileName),
-      });
-
-      final response = await dio.post('/v1/ai/convert-file', data: formData);
-
-      final markdown = response.data['markdown'] as String?;
-
-      if (markdown == null || markdown.isEmpty) {
-        return {
-          'success': false,
-          'error': 'No markdown content returned from API',
-          'markdown': null,
-        };
-      }
-
-      if (markdown.length > maxCharsPerFile) {
-        final estimatedTokens = (markdown.length / 4).round();
-        return {
-          'success': false,
-          'error':
-              'File is too large (~$estimatedTokens tokens). Maximum allowed is $maxTokensPerFile tokens.',
-          'markdown': null,
-        };
-      }
-
-      return {
-        'success': true,
-        'error': null,
-        'markdown': markdown,
-        // Scanned PDF: the server found no text layer and rasterised the
-        // pages instead. These are data URLs to attach to the message so
-        // the vision model can read the scan.
-        'pageImages': extractPageImages(response.data),
-      };
-    } on DioException catch (e) {
-      String errorMessage = 'File conversion failed';
-      if (e.response?.statusCode == 413) {
-        errorMessage = 'File is too large (max 10MB)';
-      } else if (e.response?.statusCode == 401) {
-        errorMessage = 'Authentication failed. Please sign in again.';
-      } else if (e.response != null) {
-        errorMessage = 'Server error: ${e.response!.statusCode}';
-      }
-      return {'success': false, 'error': errorMessage, 'markdown': null};
-    } catch (e) {
-      return {
-        'success': false,
-        'error': 'Unexpected error: ${e.toString()}',
-        'markdown': null,
-      };
+    final response = error.response;
+    if (response == null) return 'File conversion failed';
+    switch (response.statusCode) {
+      case 413:
+        return 'File is too large (max 10MB)';
+      case 401:
+        return 'Authentication failed. Please sign in again.';
+      case 415:
+        return 'Unsupported file type';
     }
+    final data = response.data;
+    final detail = data is Map ? data['detail'] ?? data['error'] : null;
+    if (detail is String && detail.isNotEmpty) {
+      return SecureTokenHandler.createSafeErrorMessage(
+        detail,
+        token: accessToken,
+      );
+    }
+    return 'Server error: ${response.statusCode}';
   }
 }

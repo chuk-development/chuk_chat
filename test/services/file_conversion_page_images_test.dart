@@ -6,6 +6,41 @@ import 'package:chuk_chat/services/file_conversion_service.dart';
 /// data URLs instead of markdown. Those URLs go straight into a chat
 /// message, so what the client accepts from the response matters.
 void main() {
+  group('file conversion response', () {
+    test('keeps scan notes and images together', () {
+      final result = FileConversionService.parseResponse({
+        'markdown': 'scan',
+        'images': ['data:image/jpeg;base64,AAAA'],
+      });
+      expect(result.markdown, 'scan');
+      expect(result.pageImages, ['data:image/jpeg;base64,AAAA']);
+      expect(result.error, isNull);
+    });
+
+    test('distinguishes malformed responses from oversized documents', () {
+      for (final body in [
+        null,
+        {},
+        {'markdown': 1},
+        {'markdown': ''},
+      ]) {
+        final result = FileConversionService.parseResponse(body);
+        expect(result.error, isNotNull);
+        expect(result.tooLarge, isFalse);
+      }
+      final limit = 'x' * FileConversionService.maxCharsPerFile;
+      expect(
+        FileConversionService.parseResponse({'markdown': limit}).markdown,
+        limit,
+      );
+      final result = FileConversionService.parseResponse({
+        'markdown': '${limit}x',
+      });
+      expect(result.tooLarge, isTrue);
+      expect(result.markdown, isNull);
+    });
+  });
+
   group('FileConversionService.extractPageImages', () {
     test('reads the page images of a scanned PDF', () {
       final images = FileConversionService.extractPageImages({

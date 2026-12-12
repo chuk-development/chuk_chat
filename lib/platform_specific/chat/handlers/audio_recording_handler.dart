@@ -1,6 +1,5 @@
 // lib/platform_specific/chat/handlers/audio_recording_handler.dart
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -18,7 +17,6 @@ import 'package:chuk_chat/services/offline_outbox_cipher.dart';
 import 'package:chuk_chat/services/streaming_transcription_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/voice_spool_service.dart';
-import 'package:chuk_chat/utils/exponential_backoff.dart';
 
 enum AudioRecordingChange { started, stopped, failed, busy }
 
@@ -344,21 +342,6 @@ class AudioRecordingHandler {
     }
   }
 
-  /// Whether [error] means "the network or the service is not reachable
-  /// right now" (retry later) rather than "this request is wrong".
-  @visibleForTesting
-  static bool isQueueableError(Object error) {
-    if (error is TranscriptionException) {
-      final int? code = error.statusCode;
-      if (code != null) {
-        return code == 408 || code == 429 || code >= 500;
-      }
-    }
-    if (error is TimeoutException || error is SocketException) return true;
-    return NetworkStatusService.isNetworkError(error) ||
-        ExponentialBackoff.shouldRetryError(error);
-  }
-
   /// The HTTP path for a recording already built as [wav] and (when
   /// [savedPath] is set) already on disk. Decides whether the file is kept
   /// (queueable) or deleted. [accessToken] null means no session right now.
@@ -438,11 +421,13 @@ class AudioRecordingHandler {
           if (kDebugMode) {
             debugPrint('Transcription retry after refresh failed: $retryError');
           }
-          if (isQueueableError(retryError)) return queued('Offline');
+          if (TranscriptionException.shouldRetry(retryError)) {
+            return queued('Offline');
+          }
           return hardFailure('Session expired. Please try again.');
         }
       }
-      if (isQueueableError(error)) {
+      if (TranscriptionException.shouldRetry(error)) {
         return savedPath == null
             ? TranscriptionResult(
                 success: false,
@@ -465,7 +450,7 @@ class AudioRecordingHandler {
             )
           : queued('Timed out');
     } catch (error) {
-      if (isQueueableError(error)) {
+      if (TranscriptionException.shouldRetry(error)) {
         return savedPath == null
             ? TranscriptionResult(
                 success: false,
@@ -565,7 +550,7 @@ class AudioRecordingHandler {
     final Object? error = result['error'];
     if (error != null) {
       final String message = '$error';
-      if (isQueueableError(message) ||
+      if (TranscriptionException.shouldRetry(message) ||
           message.contains('WebSocket') ||
           message.contains('timed out')) {
         return null;

@@ -11,6 +11,11 @@ void main() {
       expect(SecureTokenHandler.maskToken(''), equals('[empty]'));
     });
 
+    test('one or two characters are completely masked', () {
+      expect(SecureTokenHandler.maskToken('x'), '*');
+      expect(SecureTokenHandler.maskToken('xy'), '**');
+    });
+
     test('very short token (<=12) masks all but first 2', () {
       final result = SecureTokenHandler.maskToken('abcdef');
       expect(result, equals('ab****'));

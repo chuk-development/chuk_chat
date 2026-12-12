@@ -3,7 +3,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:chuk_chat/models/stored_chat.dart';
+import 'package:chuk_chat/services/encryption_service.dart';
 import 'package:chuk_chat/services/key_version_service.dart';
+import 'package:chuk_chat/services/workspace_storage_service.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -124,6 +126,31 @@ void main() {
       final encrypted = await encryptString(original, testKey);
       final decrypted = await decryptString(encrypted, testKey);
       expect(decrypted, equals(original));
+    });
+  });
+
+  group('Workspace file storage', () {
+    test('the original survives invalid UTF-8 bytes and a BOM', () async {
+      final original = Uint8List.fromList([0xef, 0xbb, 0xbf, 0, 0xff, 0x80]);
+      final stored = await WorkspaceStorageService.sealFileBytes(
+        original,
+        encrypt: (bytes) => encryptBytes(bytes, testKey),
+      );
+      final key = await testKey.extractBytes();
+      expect(
+        await EncryptionService.decryptStoredBytesWithKey(stored, key),
+        original,
+      );
+    });
+
+    test('the byte reader opens earlier text envelopes', () async {
+      const text = 'Grüße 👋';
+      final stored = utf8.encode(await encryptString(text, testKey));
+      final key = await testKey.extractBytes();
+      expect(
+        await EncryptionService.decryptStoredBytesWithKey(stored, key),
+        utf8.encode(text),
+      );
     });
   });
 

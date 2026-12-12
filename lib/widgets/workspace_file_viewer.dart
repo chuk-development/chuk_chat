@@ -1,4 +1,5 @@
 // lib/widgets/workspace_file_viewer.dart
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -50,6 +51,7 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
   String? _textContent;
   Uint8List? _imageBytes;
   PdfControllerPinch? _pdfController;
+  PdfDocument? _document;
   bool _pdfNotSupported = false; // True if pdfx doesn't support this platform
 
   // Markdown summary
@@ -78,6 +80,7 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
     _contentController.dispose();
     _markdownController.dispose();
     _pdfController?.dispose();
+    unawaited(_document?.close());
     super.dispose();
   }
 
@@ -94,18 +97,24 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
         widget.file.id,
       );
 
+      if (!mounted) return;
       if (widget.file.isPdf) {
         // Try to load PDF - may not be supported on all platforms (e.g., Linux)
         try {
           // Await the document to catch async errors
           final pdfDocument = await PdfDocument.openData(bytes);
+          if (!mounted) {
+            await pdfDocument.close();
+            return;
+          }
+          _document = pdfDocument;
           _pdfController = PdfControllerPinch(
             document: Future.value(pdfDocument),
           );
         } catch (e) {
           // pdfx doesn't support this platform (Linux, etc.)
           if (kDebugMode) {
-            debugPrint('⚠️ PDF viewing not supported on this platform: $e');
+            debugPrint('PDF preview failed: ${e.runtimeType}');
           }
           _pdfNotSupported = true;
         }

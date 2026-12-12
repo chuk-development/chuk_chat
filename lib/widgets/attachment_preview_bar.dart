@@ -607,6 +607,7 @@ class _DocumentPreviewDialogState extends State<_DocumentPreviewDialog> {
   final ScrollController _scrollController = ScrollController();
 
   // PDF state
+  PdfDocument? _document;
   PdfController? _pdfController;
   bool _pdfError = false;
 
@@ -632,6 +633,7 @@ class _DocumentPreviewDialogState extends State<_DocumentPreviewDialog> {
     _editController.dispose();
     _scrollController.dispose();
     _pdfController?.dispose();
+    unawaited(_document?.close());
     super.dispose();
   }
 
@@ -671,15 +673,20 @@ class _DocumentPreviewDialogState extends State<_DocumentPreviewDialog> {
         return;
       }
       final bytes = await localFile.readAsBytes();
-      final doc = await PdfDocument.openData(bytes);
       if (!mounted) return;
+      final doc = await PdfDocument.openData(bytes);
+      if (!mounted) {
+        await doc.close();
+        return;
+      }
+      _document = doc;
       setState(() {
         _pdfController = PdfController(document: Future.value(doc));
         _isLoading = false;
       });
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('PDF load error: $e');
+        debugPrint('PDF load error: ${e.runtimeType}');
       }
       if (mounted) {
         setState(() {

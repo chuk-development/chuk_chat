@@ -8,12 +8,10 @@ import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/queued_message.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_api_service.dart';
-import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/offline_retry_manager.dart';
 import 'package:chuk_chat/services/offline_send_coordinator.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/voice_spool_service.dart';
-import 'package:chuk_chat/utils/exponential_backoff.dart';
 
 /// Turns raw WAV bytes into a transcript. Throws on failure.
 typedef VoiceTranscriber = Future<String> Function(Uint8List wav);
@@ -84,7 +82,7 @@ abstract final class VoiceOutboxPreparer {
     try {
       text = (await transcribe(wav)).trim();
     } catch (error) {
-      if (_isNetworkError(error)) {
+      if (TranscriptionException.shouldRetry(error)) {
         // "network" in the message makes the manager retry with backoff.
         return PrepareResult.failure('network: ${_short(error)}');
       }
@@ -113,15 +111,6 @@ abstract final class VoiceOutboxPreparer {
   static Future<void> onDone(QueuedMessage row) async {
     final String? path = _voicePath(row);
     if (path != null) await VoiceSpoolService.delete(path);
-  }
-
-  static bool _isNetworkError(Object error) {
-    if (error is TranscriptionException) {
-      final int? code = error.statusCode;
-      if (code != null) return code == 408 || code == 429 || code >= 500;
-    }
-    return NetworkStatusService.isNetworkError(error) ||
-        ExponentialBackoff.shouldRetryError(error);
   }
 
   /// Error text without the message content; capped for the row's

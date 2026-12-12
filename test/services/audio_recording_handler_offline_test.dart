@@ -8,9 +8,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:chuk_chat/platform_specific/chat/chat_api_service.dart'
-    show TranscriptionException;
+    show ChatApiService, TranscriptionException;
 import 'package:chuk_chat/platform_specific/chat/handlers/audio_recording_handler.dart';
 import 'package:chuk_chat/services/voice_spool_service.dart';
 
@@ -108,6 +110,25 @@ void main() {
     expect(r.queueable, isFalse);
     expect(r.error, 'bad audio');
     expect(File(path).existsSync(), isFalse);
+  });
+
+  test('a malformed success response keeps the recording for retry', () async {
+    for (final body in ['<html>', '{}', '{"text":42}']) {
+      final path = await saved();
+      final result = await http.runWithClient(
+        () => run(path, (bytes, token) async {
+          final transcript = await ChatApiService().transcribeAudioBytes(
+            bytes: bytes,
+            filename: 'recording.wav',
+            accessToken: token,
+          );
+          return transcript.text;
+        }),
+        () => MockClient((_) async => http.Response(body, 200)),
+      );
+      expect(result.queueable, isTrue);
+      expect(File(path).existsSync(), isTrue);
+    }
   });
 
   test('empty transcript deletes the file', () async {

@@ -1,7 +1,6 @@
 // lib/platform_specific/chat/chat_api_service.dart
 import 'dart:async';
 import 'dart:convert';
-import 'package:chuk_chat/utils/io_helper.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -9,15 +8,14 @@ import 'package:http/http.dart' as http;
 import 'package:chuk_chat/constants/file_constants.dart';
 import 'package:chuk_chat/services/api_config_service.dart';
 import 'package:chuk_chat/services/file_conversion_service.dart';
+import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
+import 'package:chuk_chat/utils/exponential_backoff.dart';
+import 'package:chuk_chat/utils/io_helper.dart';
 
 /// A service for handling chat-related API interactions,
 /// such as file uploads.
 class ChatApiService {
-  /// Gets the API base URL from the configuration service.
-  /// This URL is environment-aware and works across different platforms.
-  static String get _apiBaseUrl => ApiConfigService.apiBaseUrl;
-
   // Callback for UI updates: (fileId, markdownContent, isUploading, snackBarMessage)
   // `pageImages` carries the rendered pages of a scanned PDF as image data
   // URLs — the document has no text layer, so the model reads the pages.
@@ -30,264 +28,80 @@ class ChatApiService {
   })?
   onUploadStatusUpdate;
 
-  ChatApiService({this.onUploadStatusUpdate}) {
-    // Log the current API configuration for debugging
-    if (kDebugMode) {
-      debugPrint('ChatApiService initialized with API URL: $_apiBaseUrl');
-    }
-    if (kDebugMode) {
-      debugPrint(
-        'API Configuration: ${ApiConfigService.configurationDescription}',
-      );
-    }
-  }
+  const ChatApiService({this.onUploadStatusUpdate});
 
-  /// Uploads a file and processes its content.
-  /// - Plain text files (code, config, etc.) are read directly without API call
-  /// - Binary files (PDF, Office docs, audio) use the /ai/convert-file endpoint
-  /// Reports status updates via the `onUploadStatusUpdate` callback.
-  Future<void> performFileUpload(
-    File file,
-    String fileName,
-    String fileId,
-  ) async {
-    // Report initial uploading state
-    onUploadStatusUpdate?.call(fileId, null, true, null);
-
-    try {
-      final extension = fileName.contains('.')
-          ? fileName.split('.').last.toLowerCase()
-          : '';
-
-      // Plain text files: read directly, no API call needed
-      if (FileConstants.isPlainText(extension)) {
-        final content = await file.readAsString();
-        // Wrap in markdown code block with extension for syntax highlighting
-        final markdown = '**File: $fileName**\n\n```$extension\n$content\n```';
-
-        onUploadStatusUpdate?.call(fileId, markdown, false, null);
-        if (kDebugMode) {
-          debugPrint(
-            'Plain text file "$fileName" read directly (no API call).',
-          );
-        }
-        return;
-      }
-
-      // Binary files (PDF, Office docs, audio): use convert-file API
-      final session =
-          await SupabaseService.refreshSession() ??
-          SupabaseService.auth.currentSession;
-      if (session == null || session.accessToken.isEmpty) {
-        onUploadStatusUpdate?.call(
-          fileId,
-          null,
-          false,
-          'Session expired. Please sign in again before uploading.',
-        );
-        return;
-      }
-      final String accessToken = session.accessToken;
-
-      final result = await FileConversionService.convertFile(
-        filePath: file.path,
-        accessToken: accessToken,
-      );
-
-      if (result['success'] == true) {
-        onUploadStatusUpdate?.call(
-          fileId,
-          result['markdown'],
-          false,
-          null,
-          pageImages: (result['pageImages'] as List?)?.cast<String>(),
-        );
-        if (kDebugMode) {
-          debugPrint(
-            'File "$fileName" conversion successful. Markdown content received.',
-          );
-        }
-      } else {
-        final errorMessage = result['error'] ?? 'Unknown conversion error';
-        onUploadStatusUpdate?.call(
-          fileId,
-          null,
-          false,
-          'Failed to convert "$fileName": $errorMessage',
-        );
-        if (kDebugMode) {
-          debugPrint('File conversion failed for "$fileName": $errorMessage');
-        }
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Unexpected error processing "$fileName": $e');
-      }
-      onUploadStatusUpdate?.call(
+  Future<void> performFileUpload(File file, String fileName, String fileId) =>
+      _upload(
+        fileName,
         fileId,
-        null,
-        false,
-        'Error processing "$fileName": ${e.toString()}',
+        readText: () => file.readAsString(),
+        convert: (token) => FileConversionService.convertFile(
+          filePath: file.path,
+          accessToken: token,
+        ),
       );
-    }
-  }
 
-  /// Uploads a file from bytes (web platform).
-  /// Plain text files are read directly, binary files use the convert API.
   Future<void> performFileUploadFromBytes(
     Uint8List bytes,
     String fileName,
     String fileId,
-  ) async {
-    onUploadStatusUpdate?.call(fileId, null, true, null);
+  ) => _upload(
+    fileName,
+    fileId,
+    readText: () async => utf8.decode(bytes),
+    convert: (token) => FileConversionService.convertFileFromBytes(
+      bytes: bytes,
+      fileName: fileName,
+      accessToken: token,
+    ),
+  );
 
+  /// Plain text stays local. Only a binary conversion needs a session.
+  Future<void> _upload(
+    String fileName,
+    String fileId, {
+    required Future<String> Function() readText,
+    required Future<FileConversionResult> Function(String) convert,
+  }) async {
+    onUploadStatusUpdate?.call(fileId, null, true, null);
+    String? markdown;
+    String? error;
+    List<String>? pageImages;
     try {
       final extension = fileName.contains('.')
           ? fileName.split('.').last.toLowerCase()
           : '';
-
-      // Plain text files: decode directly
       if (FileConstants.isPlainText(extension)) {
-        final content = String.fromCharCodes(bytes);
-        final markdown = '**File: $fileName**\n\n```$extension\n$content\n```';
-        onUploadStatusUpdate?.call(fileId, markdown, false, null);
-        if (kDebugMode) {
-          debugPrint('Plain text file "$fileName" read directly from bytes.');
-        }
-        return;
-      }
-
-      // Binary files: use convert-file API
-      final session =
-          await SupabaseService.refreshSession() ??
-          SupabaseService.auth.currentSession;
-      if (session == null || session.accessToken.isEmpty) {
-        onUploadStatusUpdate?.call(
-          fileId,
-          null,
-          false,
-          'Session expired. Please sign in again before uploading.',
-        );
-        return;
-      }
-
-      final result = await FileConversionService.convertFileFromBytes(
-        bytes: bytes,
-        fileName: fileName,
-        accessToken: session.accessToken,
-      );
-
-      if (result['success'] == true) {
-        onUploadStatusUpdate?.call(
-          fileId,
-          result['markdown'],
-          false,
-          null,
-          pageImages: (result['pageImages'] as List?)?.cast<String>(),
-        );
-        if (kDebugMode) {
-          debugPrint('File "$fileName" conversion successful.');
-        }
+        final content = await readText();
+        markdown = '**File: $fileName**\n\n```$extension\n$content\n```';
       } else {
-        final errorMessage = result['error'] ?? 'Unknown conversion error';
-        onUploadStatusUpdate?.call(
-          fileId,
-          null,
-          false,
-          'Failed to convert "$fileName": $errorMessage',
-        );
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Unexpected error processing "$fileName": $e');
-      }
-      onUploadStatusUpdate?.call(
-        fileId,
-        null,
-        false,
-        'Error processing "$fileName": ${e.toString()}',
-      );
-    }
-  }
-
-  Future<TranscriptionResult> transcribeAudioFile({
-    required File file,
-    required String accessToken,
-    String? prompt,
-    String? language,
-    double? temperature,
-  }) async {
-    if (!await file.exists()) {
-      throw const TranscriptionException(
-        'Audio file not found. Please try recording again.',
-      );
-    }
-
-    final Uri endpoint = Uri.parse('$_apiBaseUrl/v1/ai/transcribe-audio');
-    final http.MultipartRequest request =
-        http.MultipartRequest('POST', endpoint)
-          ..headers['Authorization'] = 'Bearer $accessToken'
-          ..files.add(
-            await http.MultipartFile.fromPath('audio_file', file.path),
-          );
-
-    if (prompt != null && prompt.isNotEmpty) {
-      request.fields['prompt'] = prompt;
-    }
-    if (language != null && language.isNotEmpty) {
-      request.fields['language'] = language;
-    }
-    if (temperature != null) {
-      request.fields['temperature'] = temperature.toString();
-    }
-
-    try {
-      final streamedResponse = await request.send().timeout(
-        const Duration(seconds: 60),
-      );
-      final http.Response response = await http.Response.fromStream(
-        streamedResponse,
-      );
-
-      Map<String, dynamic>? decoded;
-      if (response.body.isNotEmpty) {
-        try {
-          final dynamic parsed = jsonDecode(response.body);
-          if (parsed is Map<String, dynamic>) {
-            decoded = parsed.cast<String, dynamic>();
-          }
-        } catch (error) {
-          if (kDebugMode) {
-            debugPrint('Failed to decode transcription response: $error');
+        final session =
+            await SupabaseService.refreshSession() ??
+            SupabaseService.auth.currentSession;
+        if (session == null || session.accessToken.isEmpty) {
+          error = 'Session expired. Please sign in again before uploading.';
+        } else {
+          final result = await convert(session.accessToken);
+          markdown = result.markdown;
+          pageImages = result.pageImages;
+          if (result.error != null) {
+            error = 'Failed to convert "$fileName": ${result.error}';
           }
         }
       }
-
-      if (response.statusCode == 200) {
-        final String text = (decoded?['text'] as String?) ?? '';
-        final dynamic metadataRaw = decoded?['x_groq'];
-        final Map<String, dynamic>? metadata = metadataRaw is Map
-            ? Map<String, dynamic>.from(metadataRaw)
-            : null;
-        return TranscriptionResult(text: text, metadata: metadata);
-      }
-
-      final String fallback =
-          'Transcription failed with status ${response.statusCode}.';
-      final String message = _messageFromErrorPayload(decoded) ?? fallback;
-      throw TranscriptionException(message, statusCode: response.statusCode);
-    } on TimeoutException {
-      throw const TranscriptionException(
-        'Transcription request timed out. Please try again.',
-      );
-    } on SocketException catch (error) {
-      throw TranscriptionException('Network error: $error');
-    } on http.ClientException catch (error) {
-      throw TranscriptionException('Network error: $error');
-    } catch (error) {
-      if (error is TranscriptionException) rethrow;
-      throw TranscriptionException('Unexpected error: $error');
+    } on FormatException {
+      error = 'Could not read "$fileName" as UTF-8 text.';
+    } catch (e) {
+      if (kDebugMode) debugPrint('File processing failed: ${e.runtimeType}');
+      error = 'Error processing "$fileName". Please try again.';
     }
+    onUploadStatusUpdate?.call(
+      fileId,
+      markdown,
+      false,
+      error,
+      pageImages: pageImages,
+    );
   }
 
   /// Transcribe audio from raw bytes (used on web where file paths are unavailable)
@@ -296,7 +110,9 @@ class ChatApiService {
     required String filename,
     required String accessToken,
   }) async {
-    final Uri endpoint = Uri.parse('$_apiBaseUrl/v1/ai/transcribe-audio');
+    final Uri endpoint = Uri.parse(
+      '${ApiConfigService.apiBaseUrl}/v1/ai/transcribe-audio',
+    );
     final http.MultipartRequest request =
         http.MultipartRequest('POST', endpoint)
           ..headers['Authorization'] = 'Bearer $accessToken'
@@ -308,52 +124,52 @@ class ChatApiService {
             ),
           );
 
+    final client = http.Client();
     try {
-      final streamedResponse = await request.send().timeout(
-        const Duration(seconds: 60),
-      );
-      final http.Response response = await http.Response.fromStream(
-        streamedResponse,
-      );
-
+      // The deadline includes reading the body, even if headers arrive early.
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 60));
       Map<String, dynamic>? decoded;
-      if (response.body.isNotEmpty) {
-        try {
-          final dynamic parsed = jsonDecode(response.body);
-          if (parsed is Map<String, dynamic>) {
-            decoded = parsed.cast<String, dynamic>();
-          }
-        } catch (error) {
-          if (kDebugMode) {
-            debugPrint('Failed to decode transcription response: $error');
-          }
-        }
+      try {
+        final parsed = jsonDecode(utf8.decode(response.bodyBytes));
+        if (parsed is Map<String, dynamic>) decoded = parsed;
+      } on FormatException {
+        // A proxy can return HTML. Preserve the HTTP status for retry/refresh.
       }
-
-      if (response.statusCode == 200) {
-        final String text = (decoded?['text'] as String?) ?? '';
-        final dynamic metadataRaw = decoded?['x_groq'];
-        final Map<String, dynamic>? metadata = metadataRaw is Map
-            ? Map<String, dynamic>.from(metadataRaw)
-            : null;
-        return TranscriptionResult(text: text, metadata: metadata);
+      if (response.statusCode != 200) {
+        throw TranscriptionException(
+          _messageFromErrorPayload(decoded) ??
+              'Transcription failed with status ${response.statusCode}.',
+          statusCode: response.statusCode,
+        );
       }
-
-      final String fallback =
-          'Transcription failed with status ${response.statusCode}.';
-      final String message = _messageFromErrorPayload(decoded) ?? fallback;
-      throw TranscriptionException(message, statusCode: response.statusCode);
+      final text = decoded?['text'];
+      if (text is! String) {
+        // An invalid response must not be interpreted as silence. That
+        // would discard the saved recording instead of retrying it.
+        throw const TranscriptionException(
+          'Invalid transcription response.',
+          retryable: true,
+        );
+      }
+      final metadata = decoded?['x_groq'];
+      return TranscriptionResult(
+        text: text,
+        metadata: metadata is Map<String, dynamic> ? metadata : null,
+      );
     } on TimeoutException {
       throw const TranscriptionException(
         'Transcription request timed out. Please try again.',
+        retryable: true,
       );
-    } on SocketException catch (error) {
-      throw TranscriptionException('Network error: $error');
-    } on http.ClientException catch (error) {
-      throw TranscriptionException('Network error: $error');
-    } catch (error) {
-      if (error is TranscriptionException) rethrow;
-      throw TranscriptionException('Unexpected error: $error');
+    } on SocketException {
+      throw const TranscriptionException('Network error', retryable: true);
+    } on http.ClientException {
+      throw const TranscriptionException('Network error', retryable: true);
+    } finally {
+      client.close();
     }
   }
 
@@ -384,7 +200,26 @@ class TranscriptionResult {
 }
 
 class TranscriptionException implements Exception {
-  const TranscriptionException(this.message, {this.statusCode});
+  const TranscriptionException(
+    this.message, {
+    this.statusCode,
+    this.retryable = false,
+  });
+
+  final bool retryable;
+
+  /// Live dictation and the offline outbox must agree on when to retry.
+  static bool shouldRetry(Object error) {
+    if (error is TranscriptionException) {
+      if (error.retryable) return true;
+      final code = error.statusCode;
+      if (code != null) return code == 408 || code == 429 || code >= 500;
+    }
+    return error is TimeoutException ||
+        error is SocketException ||
+        NetworkStatusService.isNetworkError(error) ||
+        ExponentialBackoff.shouldRetryError(error);
+  }
 
   final String message;
   final int? statusCode;

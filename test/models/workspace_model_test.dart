@@ -410,6 +410,16 @@ void main() {
   });
 
   group('WorkspaceFile estimatedTokens', () {
+    test('binary file without usable summary contributes only a note', () {
+      final file = testFile.copyWith(
+        fileName: 'report.docx',
+        fileSize: 4000000,
+        markdownSummary: '   ',
+      );
+      expect(file.estimatedContextLength, 150);
+      expect(file.estimatedTokens, 38);
+    });
+
     test('text file uses fileSize-based estimate', () {
       final file = WorkspaceFile(
         id: 'f',

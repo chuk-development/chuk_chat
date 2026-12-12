@@ -477,22 +477,18 @@ class WorkspaceFile {
   /// Check if file is a PDF
   bool get isPdf => extension == 'pdf';
 
-  /// Estimate how many tokens this file will consume in context.
-  /// Uses the same logic as WorkspaceMessageService._estimateContentLength
-  /// but converts chars to tokens (~4 chars per token).
-  int get estimatedTokens {
-    int chars;
-    if (hasMarkdownSummary) {
-      chars = markdownSummary!.length + 200; // +200 for headers
-    } else if (isPdf) {
-      chars = 150; // Just a note saying content unavailable
-    } else if (isImage) {
-      chars = 100;
-    } else {
-      chars = fileSize + 200; // +200 for code block markers
+  /// Used by the prompt budget and by the estimate shown in the UI.
+  /// Binary files without a summary contribute only a short note.
+  int get estimatedContextLength {
+    final summary = markdownSummary;
+    if (summary != null && summary.trim().isNotEmpty) {
+      return summary.length + 200;
     }
-    return (chars / 4).ceil();
+    if (isImage) return 100;
+    return isTextFile ? fileSize + 200 : 150;
   }
+
+  int get estimatedTokens => (estimatedContextLength / 4).ceil();
 
   /// Format estimated tokens for display (e.g. "2.5k tokens")
   String get estimatedTokensFormatted {

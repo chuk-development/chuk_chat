@@ -1,13 +1,11 @@
-// lib/services/workspace_message_service.dart
-// MERGE NOTE: the Agents build stubbed this file (empty project context) —
-// its host owned the system prompt. Upstream's real builder is kept. The stub's
-// injectProjectContext() is gone: upstream removed it after the d31526a pin and
-// nothing calls it.
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
 import 'package:chuk_chat/models/workspace_model.dart';
 import 'package:chuk_chat/services/workspace_storage_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/widgets/model_selection_dropdown.dart';
-import 'package:flutter/foundation.dart';
 
 /// Service for composing AI messages with workspace context
 class WorkspaceMessageService {
@@ -16,24 +14,6 @@ class WorkspaceMessageService {
   static const int maxTotalContentLength = 500000; // ~500KB of text content
   static const int maxChatHistoryContentLength =
       100000; // ~100KB for chat history
-
-  /// Estimate how much content a file will add to the context
-  static int _estimateContentLength(WorkspaceFile file) {
-    // For files with markdown summaries (PDFs, etc.), use summary length
-    if (file.hasMarkdownSummary) {
-      return file.markdownSummary!.length + 200; // +200 for headers
-    }
-    // For PDFs without markdown, we only add a small note
-    if (file.isPdf) {
-      return 150; // Just a note saying content unavailable
-    }
-    // For images, just metadata
-    if (file.isImage) {
-      return 100;
-    }
-    // For text files, use file size as estimate (will be decrypted)
-    return file.fileSize + 200; // +200 for code block markers
-  }
 
   /// Build a system message with workspace context
   static Future<String> buildProjectSystemMessage(String workspaceId) async {
@@ -77,7 +57,7 @@ class WorkspaceMessageService {
       // Include files until we hit the size limit
       for (final file in sortedFiles) {
         // Estimate actual content length (markdown summary for PDFs, not raw file size)
-        final estimatedLength = _estimateContentLength(file);
+        final estimatedLength = file.estimatedContextLength;
         if (totalContentLength + estimatedLength > maxTotalContentLength) {
           if (kDebugMode) {
             debugPrint(
@@ -121,18 +101,17 @@ class WorkspaceMessageService {
             buffer.writeln(
               '*This is an image file (${file.extension.toUpperCase()}).*',
             );
-            if (file.hasMarkdownSummary) {
-              buffer.writeln();
-              buffer.writeln('**Image Analysis:**');
-              buffer.writeln(file.markdownSummary!);
-            }
-          } else {
-            // Text-based file - include actual content
-            final content = await WorkspaceStorageService.decryptFile(file.id);
+          } else if (file.isTextFile) {
+            final content = utf8.decode(
+              await WorkspaceStorageService.downloadFile(workspaceId, file.id),
+              allowMalformed: true,
+            );
             buffer.writeln('**File Content:**');
             buffer.writeln('```${file.extension}');
             buffer.writeln(content);
             buffer.writeln('```');
+          } else {
+            buffer.writeln('*Document summary unavailable.*');
           }
 
           buffer.writeln();
