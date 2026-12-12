@@ -56,13 +56,17 @@ class MapBlockWidget extends StatelessWidget {
       final data = parsed;
       // Lines, areas and named roads (closures, roadworks, detours).
       if (isFeaturesMap(data)) return MapFeaturesBlock(data: data);
-      final type = data['type'] as String? ?? 'markers';
-      return switch (type) {
-        'markers' => _MarkersMapBlock(data: data),
-        'places' => _PlacesMapBlock(data: data),
-        'route' => _RouteMapBlock(data: data),
-        _ => _MarkersMapBlock(data: data),
-      };
+      if (data['type'] == 'route') return _RouteMapBlock(data: data);
+      final places = data['type'] == 'places';
+      final raw = data[places ? 'places' : 'markers'];
+      if (raw is! List) return const SizedBox.shrink();
+      final items = _filterValidCoordItems(raw);
+      if (items.isEmpty) return const SizedBox.shrink();
+      return _PointMapBlock(
+        title: _text(data['title']),
+        items: items,
+        showPlaces: places,
+      );
     } catch (e) {
       return Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
@@ -89,50 +93,23 @@ class MapBlockWidget extends StatelessWidget {
 // Shared helpers
 // ──────────────────────────────────────────────────────────
 
-double _toDouble(dynamic v) {
-  if (v is num) {
-    final d = v.toDouble();
-    return d.isFinite ? d : 0.0;
-  }
-  if (v is String) {
-    final d = double.tryParse(v);
-    return (d != null && d.isFinite) ? d : 0.0;
-  }
-  return 0.0;
+String? _text(Object? value) =>
+    value is String || value is num ? value.toString() : null;
+
+double? _number(Object? value) {
+  final n = value is num
+      ? value.toDouble()
+      : double.tryParse(_text(value) ?? '');
+  return n != null && n.isFinite ? n : null;
 }
 
-bool _isValidLatLon(dynamic latRaw, dynamic lonRaw) {
-  if (latRaw == null || lonRaw == null) return false;
-  final lat = _toDouble(latRaw);
-  final lon = _toDouble(lonRaw);
-  if (!lat.isFinite || !lon.isFinite) return false;
-  if (lat < -90 || lat > 90) return false;
-  if (lon < -180 || lon > 180) return false;
-  // _toDouble silently coerces garbage like `"abc"` or `{}` to 0.0, which
-  // would otherwise paint a marker on Null Island. Only accept (0,0) when
-  // the raw inputs were actually numeric zeros.
-  if (lat == 0.0 && lon == 0.0) {
-    return _isExplicitNumericZero(latRaw) && _isExplicitNumericZero(lonRaw);
+LatLng? _point(Map<String, dynamic> item) {
+  final lat = _number(item['lat']);
+  final lon = _number(item['lon']);
+  if (lat == null || lon == null || lat.abs() > 90 || lon.abs() > 180) {
+    return null;
   }
-  return true;
-}
-
-bool _isExplicitNumericZero(dynamic v) {
-  if (v is num) return v == 0;
-  if (v is String) {
-    final parsed = double.tryParse(v);
-    return parsed != null && parsed == 0;
-  }
-  return false;
-}
-
-List<Map<String, dynamic>> _filterValidCoordItems(List<dynamic>? items) {
-  if (items == null) return const [];
-  final valid = items
-      .whereType<Map<String, dynamic>>()
-      .where((m) => _isValidLatLon(m['lat'], m['lon']))
-      .toList();
-  return _dedupeCoordItems(valid);
+  return LatLng(lat, lon);
 }
 
 /// Drops repeated places / markers from one block. A multi-pass answer often
@@ -146,42 +123,52 @@ List<Map<String, dynamic>> _filterValidCoordItems(List<dynamic>? items) {
 /// same place returned twice at one spot folds into one. The first entry wins
 /// and the later copy only fills fields the first one is missing, so a
 /// duplicate that carries the phone number is not thrown away.
-List<Map<String, dynamic>> _dedupeCoordItems(List<Map<String, dynamic>> items) {
-  final byKey = <String, Map<String, dynamic>>{};
-  final ordered = <Map<String, dynamic>>[];
-
-  for (final item in items) {
-    final name = (item['name'] ?? item['label'] ?? '').toString().trim();
-    final coordKey =
-        '${_toDouble(item['lat']).toStringAsFixed(5)},'
-        '${_toDouble(item['lon']).toStringAsFixed(5)}';
-    final key = name.isNotEmpty
-        ? 'n:${name.toLowerCase()}:$coordKey'
-        : 'c:$coordKey';
-
-    final existing = byKey[key];
-    if (existing == null) {
-      final copy = Map<String, dynamic>.of(item);
-      byKey[key] = copy;
-      ordered.add(copy);
-      continue;
-    }
+List<Map<String, dynamic>> _filterValidCoordItems(List<dynamic> items) {
+  final byKey = <(String, String, String), Map<String, dynamic>>{};
+  for (final item in items.whereType<Map<String, dynamic>>()) {
+    final point = _point(item);
+    if (point == null) continue;
+    final name = _text(item['name']) ?? _text(item['label']) ?? '';
+    final key = (
+      name.trim().toLowerCase(),
+      point.latitude.toStringAsFixed(5),
+      point.longitude.toStringAsFixed(5),
+    );
+    // Normalize once for the preview and the full-screen details page.
+    final entry = byKey.putIfAbsent(
+      key,
+      () => {'lat': point.latitude, 'lon': point.longitude},
+    );
     item.forEach((field, value) {
-      final present = existing[field];
-      final isEmpty =
-          present == null || (present is String && present.trim().isEmpty);
-      if (isEmpty && value != null) existing[field] = value;
+      final present = entry[field];
+      if (present != null &&
+          (present is! String || present.trim().isNotEmpty)) {
+        return;
+      }
+      final normalized = switch (field) {
+        'rating' => _number(value),
+        'review_count' => _number(value)?.toInt(),
+        'name' ||
+        'label' ||
+        'phone' ||
+        'website' ||
+        'opening_hours' ||
+        'address' ||
+        'cuisine' ||
+        'price_range' ||
+        'description' => _text(value),
+        _ => value,
+      };
+      if (normalized != null) entry[field] = normalized;
     });
   }
-
-  return ordered;
+  return byKey.values.toList();
 }
 
-/// Test-only view of [_filterValidCoordItems] + [_dedupeCoordItems].
 @visibleForTesting
 List<Map<String, dynamic>> debugFilterAndDedupeCoordItems(
   List<dynamic>? items,
-) => _filterValidCoordItems(items);
+) => _filterValidCoordItems(items ?? const []);
 
 double _mapPreviewHeight(BuildContext context) {
   final h = MediaQuery.of(context).size.height;
@@ -292,36 +279,12 @@ Widget _buildMapPreview(
   required LatLng center,
   required double zoom,
   required List<Widget> mapChildren,
-  String? title,
-  List<LatLng>? fitPoints,
-  List<Map<String, dynamic>>? places,
-  List<Map<String, dynamic>>? markers,
-  int? initialSelectedPlaceIndex,
-  double? routeFromLat,
-  double? routeFromLon,
-  double? routeToLat,
-  double? routeToLon,
-  String? routeFromLabel,
-  String? routeToLabel,
+  required List<LatLng> fitPoints,
+  required VoidCallback onTap,
 }) {
   final height = _mapPreviewHeight(context);
   return GestureDetector(
-    onTap: () => _openFullscreenMap(
-      context,
-      center: center,
-      zoom: zoom,
-      title: title,
-      places: places,
-      markers: markers,
-      fitPoints: fitPoints,
-      routeFromLat: routeFromLat,
-      routeFromLon: routeFromLon,
-      routeToLat: routeToLat,
-      routeToLon: routeToLon,
-      routeFromLabel: routeFromLabel,
-      routeToLabel: routeToLabel,
-      initialSelectedPlaceIndex: initialSelectedPlaceIndex,
-    ),
+    onTap: onTap,
     child: SizedBox(
       height: height,
       child: Stack(
@@ -365,66 +328,36 @@ Widget _buildMapPreview(
 }
 
 // ──────────────────────────────────────────────────────────
-// Markers map
+// Place cards and plain markers use the same camera and preview.
 // ──────────────────────────────────────────────────────────
 
-class _MarkersMapBlock extends StatelessWidget {
-  final Map<String, dynamic> data;
-
-  const _MarkersMapBlock({required this.data});
+class _PointMapBlock extends StatelessWidget {
+  const _PointMapBlock({
+    required this.items,
+    required this.showPlaces,
+    this.title,
+  });
+  final List<Map<String, dynamic>> items;
+  final bool showPlaces;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
-    final title = data['title'] as String?;
-    final markers = _filterValidCoordItems(data['markers'] as List?);
-    if (markers.isEmpty) return const SizedBox.shrink();
-
-    final lats = markers.map((m) => _toDouble(m['lat'])).toList();
-    final lons = markers.map((m) => _toDouble(m['lon'])).toList();
-    final markerPoints = markers
-        .map((m) => LatLng(_toDouble(m['lat']), _toDouble(m['lon'])))
-        .toList();
-    final centerLat = lats.reduce((a, b) => a + b) / lats.length;
-    final centerLon = lons.reduce((a, b) => a + b) / lons.length;
+    final points = [
+      for (final item in items)
+        LatLng(item['lat'] as double, item['lon'] as double),
+    ];
+    final lats = points.map((p) => p.latitude).toList();
+    final lons = points.map((p) => p.longitude).toList();
+    final center = LatLng(
+      lats.reduce((a, b) => a + b) / points.length,
+      lons.reduce((a, b) => a + b) / points.length,
+    );
     final zoom = _calculateZoom(lats, lons);
-
     final mapLayers = <Widget>[
       buildBaseTileLayer(),
       MarkerLayer(
-        markers: markers.map((m) {
-          final label = m['label'] as String? ?? '';
-          return Marker(
-            point: LatLng(_toDouble(m['lat']), _toDouble(m['lon'])),
-            width: 140,
-            height: 48,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (label.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black87,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      label,
-                      style: const TextStyle(color: Colors.white, fontSize: 11),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                const AppIcon(
-                  Icons.location_on,
-                  color: Colors.redAccent,
-                  size: 26,
-                ),
-              ],
-            ),
-          );
-        }).toList(),
+        markers: showPlaces ? _placeMarkers(points) : _markers(points),
       ),
     ];
 
@@ -433,16 +366,15 @@ class _MarkersMapBlock extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: Theme.of(
-            context,
-          ).colorScheme.outlineVariant.withValues(alpha: 0.3),
+          color: Theme.of(context).colorScheme.outlineVariant
+              .withValues(alpha: 0.3),
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (title != null)
+          if (title case final title?)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
               child: Text(
@@ -456,139 +388,103 @@ class _MarkersMapBlock extends StatelessWidget {
             ),
           _buildMapPreview(
             context,
-            center: LatLng(centerLat, centerLon),
+            center: center,
             zoom: zoom,
             mapChildren: mapLayers,
-            title: title,
-            fitPoints: markerPoints,
-            markers: markers,
+            fitPoints: points,
+            onTap: () => _openFullscreenMap(
+              context,
+              center: center,
+              zoom: zoom,
+              title: title,
+              places: showPlaces ? items : null,
+              markers: showPlaces ? null : items,
+              fitPoints: points,
+            ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-// ──────────────────────────────────────────────────────────
-// Places map
-// ──────────────────────────────────────────────────────────
-
-class _PlacesMapBlock extends StatelessWidget {
-  final Map<String, dynamic> data;
-
-  const _PlacesMapBlock({required this.data});
-
-  @override
-  Widget build(BuildContext context) {
-    final title = data['title'] as String?;
-    final places = _filterValidCoordItems(data['places'] as List?);
-    if (places.isEmpty) return const SizedBox.shrink();
-
-    final lats = places.map((p) => _toDouble(p['lat'])).toList();
-    final lons = places.map((p) => _toDouble(p['lon'])).toList();
-    final placePoints = places
-        .map((p) => LatLng(_toDouble(p['lat']), _toDouble(p['lon'])))
-        .toList();
-    final centerLat = lats.reduce((a, b) => a + b) / lats.length;
-    final centerLon = lons.reduce((a, b) => a + b) / lons.length;
-    final zoom = _calculateZoom(lats, lons);
-
-    final mapLayers = <Widget>[
-      buildBaseTileLayer(),
-      MarkerLayer(markers: _buildLabeledPlaceMarkers(places)),
-    ];
-
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Theme.of(
-            context,
-          ).colorScheme.outlineVariant.withValues(alpha: 0.3),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (title != null)
+          if (showPlaces) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
               child: Text(
-                title,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ),
-          _buildMapPreview(
-            context,
-            center: LatLng(centerLat, centerLon),
-            zoom: zoom,
-            mapChildren: mapLayers,
-            title: title,
-            places: places,
-            fitPoints: placePoints,
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-            child: Text(
-              '${places.length} results',
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          ...List.generate(
-            places.length > 10 ? 10 : places.length,
-            (i) => _PlaceCard(
-              place: places[i],
-              number: i + 1,
-              onShowOnMap: () {
-                final p = places[i];
-                final lat = _toDouble(p['lat']);
-                final lon = _toDouble(p['lon']);
-                _openFullscreenMap(
-                  context,
-                  center: LatLng(lat, lon),
-                  zoom: zoom < 15 ? 15 : zoom,
-                  title: title,
-                  places: places,
-                  fitPoints: placePoints,
-                  initialSelectedPlaceIndex: i,
-                );
-              },
-            ),
-          ),
-          if (places.length > 10)
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Text(
-                '... and ${places.length - 10} more',
+                '${items.length} results',
                 style: TextStyle(
                   fontSize: 12,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
-          const SizedBox(height: 6),
+            ...List.generate(
+              min(10, items.length),
+              (i) => _PlaceCard(
+                place: items[i],
+                number: i + 1,
+                onShowOnMap: () {
+                  _openFullscreenMap(
+                    context,
+                    center: points[i],
+                    zoom: zoom < 15 ? 15 : zoom,
+                    title: title,
+                    places: items,
+                    fitPoints: points,
+                    initialSelectedPlaceIndex: i,
+                  );
+                },
+              ),
+            ),
+            if (items.length > 10)
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text(
+                  '... and ${items.length - 10} more',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 6),
+          ],
         ],
       ),
     );
   }
 
-  static List<Marker> _buildLabeledPlaceMarkers(
-    List<Map<String, dynamic>> places,
-  ) {
-    return List.generate(places.length, (i) {
-      final p = places[i];
-      final name = p['name'] as String? ?? '';
+  List<Marker> _markers(List<LatLng> points) {
+    return List.generate(points.length, (i) {
+      final label = items[i]['label'] as String? ?? '';
       return Marker(
-        point: LatLng(_toDouble(p['lat']), _toDouble(p['lon'])),
+        point: points[i],
+        width: 140,
+        height: 48,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (label.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black87,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  label,
+                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            const AppIcon(Icons.location_on, color: Colors.redAccent, size: 26),
+          ],
+        ),
+      );
+    });
+  }
+
+  List<Marker> _placeMarkers(List<LatLng> points) {
+    return List.generate(points.length, (i) {
+      final name = items[i]['name'] as String? ?? '';
+      return Marker(
+        point: points[i],
         width: 150,
         height: 52,
         alignment: Alignment.bottomCenter,
@@ -668,12 +564,8 @@ class _PlaceCard extends StatelessWidget {
     final website = place['website'] as String?;
     final hours = place['opening_hours'] as String?;
     final address = place['address'] as String?;
-    final rating = place['rating'] != null ? _toDouble(place['rating']) : null;
-    final reviewCount = place['review_count'] != null
-        ? (place['review_count'] is num
-              ? (place['review_count'] as num).toInt()
-              : int.tryParse(place['review_count'].toString()))
-        : null;
+    final rating = place['rating'] as double?;
+    final reviewCount = place['review_count'] as int?;
     final priceRange = place['price_range'] as String?;
     final description = place['description'] as String?;
 
@@ -917,25 +809,27 @@ class _RouteMapBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final from = data['from'] as Map<String, dynamic>? ?? {};
-    final to = data['to'] as Map<String, dynamic>? ?? {};
-    final distKm = data['distance_km']?.toString() ?? '?';
-    final durMin = data['duration_min']?.toString() ?? '?';
-    final steps =
-        (data['steps'] as List?)?.whereType<Map<String, dynamic>>().toList() ??
-        const [];
-
-    if (!_isValidLatLon(from['lat'], from['lon']) ||
-        !_isValidLatLon(to['lat'], to['lon'])) {
+    final from = data['from'];
+    final to = data['to'];
+    if (from is! Map<String, dynamic> || to is! Map<String, dynamic>) {
       return const SizedBox.shrink();
     }
+    final start = _point(from);
+    final end = _point(to);
+    if (start == null || end == null) return const SizedBox.shrink();
 
-    final fromLat = _toDouble(from['lat']);
-    final fromLon = _toDouble(from['lon']);
-    final toLat = _toDouble(to['lat']);
-    final toLon = _toDouble(to['lon']);
-    final fromLabel = from['label'] as String? ?? 'Start';
-    final toLabel = to['label'] as String? ?? 'Destination';
+    final distKm = _text(data['distance_km']) ?? '?';
+    final durMin = _text(data['duration_min']) ?? '?';
+    final rawSteps = data['steps'];
+    final steps = rawSteps is List
+        ? rawSteps.whereType<Map<String, dynamic>>().toList()
+        : const <Map<String, dynamic>>[];
+    final fromLat = start.latitude;
+    final fromLon = start.longitude;
+    final toLat = end.latitude;
+    final toLon = end.longitude;
+    final fromLabel = _text(from['label']) ?? 'Start';
+    final toLabel = _text(to['label']) ?? 'Destination';
 
     final centerLat = (fromLat + toLat) / 2;
     final centerLon = (fromLon + toLon) / 2;
@@ -944,6 +838,7 @@ class _RouteMapBlock extends StatelessWidget {
     final mapHeight = _mapPreviewHeight(context);
 
     return RouteMapWidget(
+      key: ValueKey((start, end)),
       fromLat: fromLat,
       fromLon: fromLon,
       toLat: toLat,

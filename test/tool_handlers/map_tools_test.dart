@@ -1,11 +1,66 @@
 import 'dart:convert';
 
+import 'package:chuk_chat/services/map_route_service.dart';
 import 'package:chuk_chat/tool_handlers/map_tools.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  group('OSRM routes', () {
+    const coords = {'from_lat': 52, 'from_lon': 13, 'to_lat': 53, 'to_lon': 14};
+
+    test('route tool requests steps in longitude, latitude order', () async {
+      final result = await executeGetRoute(
+        coords,
+        client: MockClient((req) async {
+          expect(req.url.host, 'router.project-osrm.org');
+          expect(req.url.path, '/route/v1/car/13.0,52.0;14.0,53.0');
+          expect(req.url.queryParameters['steps'], 'true');
+          return http.Response(
+            '{"routes":[{"distance":2500,"duration":600}]}',
+            200,
+          );
+        }),
+      );
+      expect(result, contains('2.5 km, ~10 min'));
+    });
+
+    test('invalid coordinates never leave the device', () async {
+      for (final value in ['NaN', 'Infinity', -91]) {
+        final result = await executeGetRoute({
+          ...coords,
+          'from_lat': value,
+        }, client: MockClient((_) async => fail('unexpected network request')));
+        expect(result, 'Error: invalid route coordinates');
+      }
+    });
+
+    test(
+      'preview and full screen read the same valid GeoJSON points',
+      () async {
+        final result = await http.runWithClient(
+          () => MapRouteService.geometry(
+            const LatLng(52, 13),
+            const LatLng(53, 14),
+          ),
+          () => MockClient((req) async {
+            expect(req.url.host, 'router.project-osrm.org');
+            expect(req.url.queryParameters['geometries'], 'geojson');
+            return http.Response('''
+            {"routes":[{"distance":2000,"duration":120,
+            "geometry":{"coordinates":[[13,52],[0,92],null,[14,53,1]]}}]}
+          ''', 200);
+          }),
+        );
+        expect(result.points, const [LatLng(52, 13), LatLng(53, 14)]);
+        expect(result.distanceMeters, 2000);
+        expect(result.durationSeconds, 120);
+      },
+    );
+  });
+
   group('executeSearchPlaces (Brave local)', () {
     test('returns error when query missing', () async {
       final result = await executeSearchPlaces(

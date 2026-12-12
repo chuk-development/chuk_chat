@@ -1,24 +1,17 @@
-// Merge note: upstream kept Scaffold + FloatingAppBar and lifted _hasPointSpread
-// into utils/map_geometry.dart; both stay. Agents's ExpressiveScreen + HugeIcon
-// header buttons are dropped as the same intent in the other chrome, but its
-// top inset on the info chip is kept — the header floats over the map either
-// way, so the chip needed it.
-import 'package:chuk_chat/utils/browser_user_agent.dart';
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:chuk_chat/services/map_route_service.dart';
 import 'package:chuk_chat/utils/input_validator.dart';
 import 'package:chuk_chat/utils/map_geometry.dart';
+import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 import 'package:chuk_chat/widgets/map_tiles.dart';
 
@@ -59,12 +52,6 @@ class FullscreenMapPage extends StatefulWidget {
 }
 
 class _FullscreenMapPageState extends State<FullscreenMapPage> {
-  static const String _kOsrmBaseUrl = 'https://router.workspace-osrm.org';
-  static const Map<String, String> _kApiHeaders = {
-    'Accept': 'application/json',
-    'User-Agent': kBrowserUserAgent,
-  };
-
   final fm.MapController _fallbackMapController = fm.MapController();
   int? _selectedPlaceIndex;
   int? _selectedMarkerIndex;
@@ -477,8 +464,8 @@ class _FullscreenMapPageState extends State<FullscreenMapPage> {
     await _animateTo(destination, zoom: 16.4);
 
     final origin = await _ensureCurrentLocation();
+    if (!mounted || _selectedPlaceIndex != index) return;
     if (origin == null) {
-      if (!mounted || _selectedPlaceIndex != index) return;
       setState(() {
         _activeRoutePoints = null;
         _loadingRoute = false;
@@ -501,89 +488,25 @@ class _FullscreenMapPageState extends State<FullscreenMapPage> {
     required LatLng to,
     int? expectedPlaceIndex,
   }) async {
+    RouteGeometry? route;
     try {
-      final route = await _fetchRouteGeometry(from: from, to: to);
-      if (!mounted) return;
-      if (expectedPlaceIndex != null &&
-          _selectedPlaceIndex != expectedPlaceIndex) {
-        return;
-      }
-      setState(() {
-        _activeRoutePoints = route.points;
-        _routeDistanceKm = route.distanceMeters != null
-            ? route.distanceMeters! / 1000
-            : null;
-        _routeDurationMin = route.durationSeconds != null
-            ? route.durationSeconds! / 60
-            : null;
-        _loadingRoute = false;
-      });
+      route = await MapRouteService.geometry(from, to);
     } catch (_) {
-      if (!mounted) return;
-      if (expectedPlaceIndex != null &&
-          _selectedPlaceIndex != expectedPlaceIndex) {
-        return;
-      }
-      setState(() {
-        _activeRoutePoints = [from, to];
-        _routeDistanceKm = null;
-        _routeDurationMin = null;
-        _loadingRoute = false;
-      });
+      // Keep the two endpoints visible even when routing is unavailable.
     }
-  }
-
-  Future<_RouteGeometry> _fetchRouteGeometry({
-    required LatLng from,
-    required LatLng to,
-  }) async {
-    final uri = Uri.parse(
-      '$_kOsrmBaseUrl/route/v1/driving/'
-      '${from.longitude},${from.latitude};${to.longitude},${to.latitude}'
-      '?overview=full&geometries=geojson',
-    );
-
-    final response = await http
-        .get(uri, headers: _kApiHeaders)
-        .timeout(const Duration(seconds: 10));
-    if (response.statusCode != 200) {
-      throw StateError('Route lookup failed (${response.statusCode})');
+    if (!mounted ||
+        (expectedPlaceIndex != null &&
+            _selectedPlaceIndex != expectedPlaceIndex)) {
+      return;
     }
-
-    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-    final routes = decoded['routes'] as List?;
-    if (routes == null || routes.isEmpty) {
-      throw StateError('No route found');
-    }
-
-    final route = routes.first as Map<String, dynamic>;
-    final geometry = route['geometry'] as Map<String, dynamic>?;
-    final coords = geometry?['coordinates'] as List?;
-    if (coords == null || coords.isEmpty) {
-      throw StateError('Route geometry missing');
-    }
-
-    final points = <LatLng>[];
-    for (final c in coords) {
-      if (c is! List || c.length < 2) continue;
-      final lon = c[0];
-      final lat = c[1];
-      if (lon is! num || lat is! num) continue;
-      final latD = lat.toDouble();
-      final lonD = lon.toDouble();
-      if (!latD.isFinite || !lonD.isFinite) continue;
-      if (latD < -90 || latD > 90 || lonD < -180 || lonD > 180) continue;
-      points.add(LatLng(latD, lonD));
-    }
-    if (points.isEmpty) {
-      throw StateError('Route geometry missing');
-    }
-
-    return _RouteGeometry(
-      points: points,
-      distanceMeters: (route['distance'] as num?)?.toDouble(),
-      durationSeconds: (route['duration'] as num?)?.toDouble(),
-    );
+    final distance = route?.distanceMeters;
+    final duration = route?.durationSeconds;
+    setState(() {
+      _activeRoutePoints = route?.points ?? [from, to];
+      _routeDistanceKm = distance == null ? null : distance / 1000;
+      _routeDurationMin = duration == null ? null : duration / 60;
+      _loadingRoute = false;
+    });
   }
 
   Future<void> _animateTo(LatLng target, {double? zoom}) async {
@@ -1122,16 +1045,4 @@ class _FullscreenMapPageState extends State<FullscreenMapPage> {
     }
     return 0.0;
   }
-}
-
-class _RouteGeometry {
-  final List<LatLng> points;
-  final double? distanceMeters;
-  final double? durationSeconds;
-
-  const _RouteGeometry({
-    required this.points,
-    this.distanceMeters,
-    this.durationSeconds,
-  });
 }

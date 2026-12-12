@@ -61,6 +61,20 @@ void main() {
       expect(out.first['name'], 'Valid');
     });
 
+    test('both coordinates must parse, including when one is zero', () {
+      final out = debugFilterAndDedupeCoordItems([
+        {'lat': 'oops', 'lon': 10},
+        {'lat': 'NaN', 'lon': 10},
+        {'lat': 10, 'lon': 'Infinity'},
+        {'lat': 10, 'lon': {}},
+        {'lat': '0', 'lon': '0.0'},
+        {'lat': '0.5', 'lon': 0},
+      ]);
+      expect(out, hasLength(2));
+      expect(out.first['lat'], 0);
+      expect(out.last['lat'], 0.5);
+    });
+
     test('does not mutate the caller-supplied maps', () {
       final original = {'name': 'X', 'lat': 47.5, 'lon': 7.5};
       final dup = {'name': 'X', 'lat': 47.5, 'lon': 7.5, 'phone': '+410000000'};

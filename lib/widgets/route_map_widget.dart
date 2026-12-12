@@ -1,12 +1,11 @@
 // lib/widgets/route_map_widget.dart
 
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import 'package:flutter_map/flutter_map.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
+
+import 'package:chuk_chat/services/map_route_service.dart';
 import 'package:chuk_chat/utils/map_geometry.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 import 'package:chuk_chat/widgets/map_tiles.dart';
@@ -55,60 +54,21 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
   }
 
   Future<void> _fetchRouteGeometry() async {
+    List<LatLng>? points;
     try {
-      final url =
-          'https://router.workspace-osrm.org/route/v1/driving/'
-          '${widget.fromLon},${widget.fromLat};${widget.toLon},${widget.toLat}'
-          '?overview=full&geometries=geojson';
-      final response = await http
-          .get(Uri.parse(url))
-          .timeout(const Duration(seconds: 10));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body) as Map<String, dynamic>;
-        final routes = data['routes'] as List?;
-        if (routes != null && routes.isNotEmpty) {
-          final geometry = routes[0]['geometry'] as Map<String, dynamic>?;
-          final coords = geometry?['coordinates'] as List?;
-          if (coords != null && coords.isNotEmpty) {
-            final points = <LatLng>[];
-            for (final c in coords) {
-              if (c is! List || c.length < 2) continue;
-              final lon = c[0];
-              final lat = c[1];
-              if (lon is! num || lat is! num) continue;
-              final latD = lat.toDouble();
-              final lonD = lon.toDouble();
-              if (!latD.isFinite || !lonD.isFinite) continue;
-              if (latD < -90 || latD > 90 || lonD < -180 || lonD > 180) {
-                continue;
-              }
-              points.add(LatLng(latD, lonD));
-            }
-            if (points.isEmpty) {
-              throw const FormatException('No valid route coordinates');
-            }
-            if (mounted) {
-              setState(() {
-                _routePoints = points;
-                _loading = false;
-              });
-              return;
-            }
-          }
-        }
-      }
+      final result = await MapRouteService.geometry(
+        LatLng(widget.fromLat, widget.fromLon),
+        LatLng(widget.toLat, widget.toLon),
+      );
+      points = result.points;
     } catch (_) {
-      // Fall through to straight-line fallback
+      // Keep the straight line between the two endpoints.
     }
-    if (mounted) {
-      setState(() {
-        _routePoints = [
-          LatLng(widget.fromLat, widget.fromLon),
-          LatLng(widget.toLat, widget.toLon),
-        ];
-        _loading = false;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _routePoints = points;
+      _loading = false;
+    });
   }
 
   @override

@@ -1,10 +1,12 @@
-import 'package:chuk_chat/utils/browser_user_agent.dart';
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 
+import 'package:chuk_chat/services/map_route_service.dart';
 import 'package:chuk_chat/services/multiplex_tool_proxy.dart';
+import 'package:chuk_chat/utils/browser_user_agent.dart';
 import 'package:chuk_chat/utils/json_helpers.dart';
 
 /// These endpoints are called straight from the device, so a stalled
@@ -13,7 +15,6 @@ import 'package:chuk_chat/utils/json_helpers.dart';
 const Duration _networkTimeout = Duration(seconds: 20);
 
 const String _nominatimBaseUrl = 'https://nominatim.openstreetmap.org';
-const String _osrmBaseUrl = 'https://router.workspace-osrm.org';
 const Map<String, String> _defaultHeaders = {
   'Accept': 'application/json',
   'User-Agent': kBrowserUserAgent,
@@ -271,7 +272,17 @@ Future<String> executeGetRoute(
     return 'Error: from_lat, from_lon, to_lat and to_lon are required';
   }
 
-  final profileInput = (args['profile'] as String? ?? 'driving')
+  if (!fromLat.isFinite ||
+      fromLat.abs() > 90 ||
+      !toLat.isFinite ||
+      toLat.abs() > 90 ||
+      !fromLon.isFinite ||
+      fromLon.abs() > 180 ||
+      !toLon.isFinite ||
+      toLon.abs() > 180) {
+    return 'Error: invalid route coordinates';
+  }
+  final profileInput = (args['profile']?.toString() ?? 'driving')
       .trim()
       .toLowerCase();
   final profile = switch (profileInput) {
@@ -288,9 +299,11 @@ Future<String> executeGetRoute(
   final shouldCloseClient = client == null;
 
   try {
-    final uri = Uri.parse(
-      '$_osrmBaseUrl/route/v1/$profile/$fromLon,$fromLat;$toLon,$toLat'
-      '?overview=false&steps=true&alternatives=false',
+    final uri = MapRouteService.routeUri(
+      LatLng(fromLat, fromLon),
+      LatLng(toLat, toLon),
+      profile: profile,
+      steps: true,
     );
 
     final response = await effectiveClient
@@ -300,7 +313,8 @@ Future<String> executeGetRoute(
       return 'Error: route lookup failed (${response.statusCode})';
     }
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final data =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     final routes = data['routes'] as List<dynamic>?;
     if (routes == null || routes.isEmpty) {
       return 'Could not find a route';

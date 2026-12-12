@@ -34,6 +34,37 @@ void main() {
     expect(find.text('26.10. – 30.10.'), findsWidgets);
   });
 
+  testWidgets('invalid marker lists and route endpoints are ignored', (
+    tester,
+  ) async {
+    for (final json in [
+      '{"markers":"missing"}',
+      '{"type":"places","places":{}}',
+      '{"type":"route","from":"town","to":{"lat":1,"lon":2}}',
+    ]) {
+      await tester.pumpWidget(_host(json));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tap to explore'), findsNothing);
+    }
+  });
+
+  testWidgets('places tolerate scalar metadata and keep their details', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host('''
+      {"type":"places","title":"Cafés","places":[
+        {"name":"Park","lat":"52","lon":13,"price_range":2,"cuisine":{}},
+        {"name":"Park","lat":52,"lon":13,"phone":1234}
+      ]}
+    '''),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Cafés'), findsOneWidget);
+    expect(find.text('1 results'), findsOneWidget);
+    expect(find.text('1234'), findsOneWidget);
+  });
+
   testWidgets('a block with no usable geometry renders nothing, no error', (
     tester,
   ) async {
