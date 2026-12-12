@@ -15,15 +15,10 @@ class AssistantBridge {
 
   static const MethodChannel _channel = MethodChannel('chuk/assistant');
 
-  /// Starts the microphone foreground service so Android keeps the recording
-  /// alive while the overlay is open.
-  static Future<void> startVoiceService() async {
-    await _channel.invokeMethod<bool>('startVoiceService');
-  }
-
-  static Future<void> stopVoiceService() async {
-    await _channel.invokeMethod<bool>('stopVoiceService');
-  }
+  static Stream<Uint8List> audio() =>
+      const EventChannel('chuk/assistant/audio')
+          .receiveBroadcastStream()
+          .cast<Uint8List>();
 
   static Future<void> openAccessibilitySettings() async {
     await _channel.invokeMethod<void>('openAccessibilitySettings');

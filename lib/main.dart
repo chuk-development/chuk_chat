@@ -35,6 +35,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:chuk_chat/services/share/share_intent_service.dart';
 import 'package:chuk_chat/assistant/assistant_overlay.dart';
+import 'package:chuk_chat/assistant/assistant_config.dart';
+import 'package:chuk_chat/assistant/assistant_account.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/models/app_shell_config.dart';
 import 'package:chuk_chat/openui/openui_license.dart';
@@ -137,6 +139,13 @@ final GlobalKey appCaptureBoundaryKey = GlobalKey(
   debugLabel: 'appCaptureBoundary',
 );
 
+const _appDelegates = [
+  AppLocalizations.delegate,
+  GlobalMaterialLocalizations.delegate,
+  GlobalWidgetsLocalizations.delegate,
+  GlobalCupertinoLocalizations.delegate,
+];
+
 /* ---------- MAIN ---------- */
 // Every `http.Client()` and top-level `http.get/post` made below reports to
 // the debug panel (lib/services/debug/debug_http_client.dart). While the
@@ -179,6 +188,18 @@ Future<void> _main(List<String> args) async {
   // Register certificate pinning for native platforms.
   // On web this is a no-op (browser handles TLS).
   cert_register.registerCertificatePinning();
+
+  if (AssistantPlatform.isSupported) {
+    if (WidgetsBinding.instance.platformDispatcher.defaultRouteName ==
+        assistantOverlayRouteName) {
+      // The gesture has its own engine. No chat cache, sidebar, sync or
+      // onboarding on its startup path, and exactly one transparent route.
+      AssistantAccount.useOverlayEngine();
+      runApp(const AssistantOverlayApp(delegates: _appDelegates));
+      return;
+    }
+    AssistantAccount.serveLauncher();
+  }
 
   // Log which API server we're targeting (only visible in debug builds)
   if (kDebugMode) {
@@ -680,15 +701,6 @@ class _AgentsAppState extends State<AgentsApp> {
     super.dispose();
   }
 
-  /// True when this Flutter engine was started by the Android assist
-  /// activity rather than the launcher.
-  ///
-  /// Each `FlutterActivity` gets its own engine and root isolate, so this is
-  /// per-activity even though both live in one process.
-  bool get _isAssistantLaunch =>
-      WidgetsBinding.instance.platformDispatcher.defaultRouteName ==
-      assistantOverlayRouteName;
-
   /// The app home: auth gate, onboarding gate, then the shell.
   ///
   /// Two merge decisions live here.
@@ -761,12 +773,7 @@ class _AgentsAppState extends State<AgentsApp> {
             ),
             locale: Locale(_themeService.uiLocale),
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
+            localizationsDelegates: _appDelegates,
             builder: (context, child) {
               if (child == null) return const SizedBox.shrink();
 
@@ -784,19 +791,7 @@ class _AgentsAppState extends State<AgentsApp> {
               if (kReleaseMode) return scaled;
               return RepaintBoundary(key: appCaptureBoundaryKey, child: scaled);
             },
-            // The Android assist activity starts this engine on
-            // [assistantOverlayRouteName] and the surface has to be the ONLY
-            // route: `SystemNavigator.pop()` then finishes the activity and the
-            // app underneath comes back, instead of popping to a page below.
-            //
-            // Reading the engine's initial route and swapping `home` does that.
-            // Routing it through `onGenerateInitialRoutes` does NOT — `home:`
-            // and `onGenerateInitialRoutes:` are mutually exclusive, and moving
-            // the app home into the latter renders a permanently black app (a
-            // release build on a Pixel showed nothing but the system bars).
-            home: _isAssistantLaunch
-                ? const AssistantOverlayPage()
-                : _buildHome(shellConfig),
+            home: _buildHome(shellConfig),
           );
         },
       ),

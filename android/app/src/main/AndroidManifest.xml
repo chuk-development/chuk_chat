@@ -111,7 +111,6 @@
             android:autoRemoveFromRecents="true"
             android:finishOnTaskLaunch="true"
             android:launchMode="singleTop"
-            android:noHistory="true"
             android:taskAffinity="dev.chuk.chat.assist"
             android:theme="@style/AssistOverlayTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -148,12 +147,6 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-
-        <!-- Keeps the microphone session alive while the assistant is open. -->
-        <service
-            android:name="dev.chuk.chat.assist.VoiceForegroundService"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

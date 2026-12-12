@@ -344,6 +344,23 @@ class SessionRecovery {
   /// reconnect waits, which it was going to do anyway.
   static Future<void>? inFlight;
 
+  static Future<RecoveryResult> recoverThroughHost(
+    SessionStash stash, {
+    AgentsPairingStore? pairingStore,
+  }) async {
+    final store = pairingStore ?? AgentsPairingStore();
+    AgentsStoredPairing? pairing;
+    try {
+      pairing = await store.loadPairing();
+    } catch (_) {
+      pairing = null;
+    }
+    final link = pairing == null
+        ? null
+        : AgentsRelayRecoveryLink(store: store, pairing: pairing);
+    return SessionRecovery(stash: stash, link: link).run();
+  }
+
   SessionRecovery({
     required this.stash,
     required this._link,

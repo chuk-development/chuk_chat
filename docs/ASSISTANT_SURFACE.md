@@ -1,8 +1,9 @@
 # Assistant surface
 
-Chuk Chat can take the Android assistant role. Holding the home gesture opens a
-translucent surface over whatever app is on screen: it listens, sees the
-screen, answers out loud, and acts on the device.
+Chuk Chat can take the Android assistant role. Swiping up from a bottom
+corner opens a translucent surface. It listens for a question, shows the
+transcript and writes the answer. Device tools can use screen context when
+the user grants access.
 
 Ported from the `assistend` prototype (`/home/user/git/assistend`). Groq and
 LiveKit did not come with it — speech and model both run through the API proxy
@@ -15,6 +16,7 @@ the chat already uses.
 | Overlay UI | `lib/assistant/assistant_overlay.dart` |
 | Result cards | `lib/assistant/assistant_cards.dart`, `lib/assistant/assistant_result.dart` |
 | Turn loop | `lib/assistant/assistant_session.dart` |
+| Account handoff | `lib/assistant/assistant_account.dart` |
 | Endpointed mic | `lib/assistant/assistant_microphone.dart` |
 | Tools | `lib/assistant/assistant_tools.dart` |
 | Model pin + prefs | `lib/assistant/assistant_config.dart` |
@@ -26,25 +28,36 @@ Kotlin classes: `AssistantHostActivity` (the `chuk/assistant` MethodChannel —
 `MainActivity` extends it), `AssistOverlayActivity` (the `ASSIST` intent,
 transparent, own task affinity), `AssistAccessibilityService` (screen text,
 scrolling, taps, screenshots), `AssistNotificationListenerService`,
-`VoiceForegroundService`, `AssistantRuntime`.
+`AssistantAudio`, `PendingAudio`, `AssistantRuntime`.
 
 ## One turn
 
-1. `AssistantMicrophone` streams PCM16 at 16 kHz through `record` and decides
-   where an utterance ends (see below). It hands over a WAV.
-2. `ChatApiService.transcribeAudioBytes` posts it to
-   `POST /v1/ai/transcribe-audio` with the Supabase JWT.
-3. `WebSocketChatService.sendStreamingChat` runs the turn over the shared
+1. With permission, the assist activity starts Android AudioRecord in
+   `onStart`. `PendingAudio` holds up to ten seconds of 16 kHz mono PCM16 in
+   memory until Flutter subscribes to `chuk/assistant/audio`. The in-app
+   preview starts on subscription. Both stop on cancellation or activity
+   stop. The listening indicator waits for the first frame.
+2. The overlay engine skips chat startup. It asks the launcher engine for a
+   usable access token over `chuk/assistant/account`. When the launcher is
+   absent it initializes Supabase itself and restores a stashed session
+   through the same recovery procedure as AuthGate. A network failure leaves
+   the stash intact. Both transcription and multiplex authentication use
+   this account source.
+3. At the end of speech the microphone closes. The session holds one WAV
+   while the account loads, then sends it to `POST /v1/ai/transcribe-audio`
+   with the selected language. A transient failure offers an explicit
+   retry with that recording. Closing the surface discards the buffer.
+   The transcript appears as soon as the recognizer returns it.
+4. `WebSocketChatService.sendStreamingChat` runs the turn over the shared
    `/v2/ws` multiplex socket with `tools: assistantToolSchemas`.
-4. Native `tool_calls` come back as `ChatStreamEvent.toolCalls`. Each call runs
+5. Native `tool_calls` come back as `ChatStreamEvent.toolCalls`. Each call runs
    against `AssistantBridge` or the server proxy; the results go into the
    history as `role: "assistant"` + `tool_calls` followed by one `role: "tool"`
    message per result, and the next pass sends an **empty** message — the tool
    results are the model's input, not a synthetic user turn. Same shape the
    chat tool loop uses (`tool_call_handler.dart`).
-5. The answer is spoken through `flutter_tts` (offline, Android). The
-   microphone pauses while speaking, otherwise the assistant transcribes
-   itself.
+6. The answer appears in writing. The microphone reopens for follow-ups.
+   Pause releases the recorder and discards any unfinished utterance.
 
 ## The model is pinned, and reasoning cannot be turned off
 
@@ -75,21 +88,18 @@ alternatives with `reasoning_mandatory: false` and a `none` level:
 `moonshotai/kimi-k3`, `qwen/qwen3.6-27b`. It is a one-line change in
 `assistant_config.dart`.
 
-## Endpointing is energy-based, not Silero
+## Endpointing
 
-The `vad` package (Silero ONNX, what `assistend` used) pins `record` at
-`^6.1.2`; this app is on `^7.1.1` and its whole voice-input path depends on the
-7.x API. Taking `vad` would mean downgrading that. So `AssistantMicrophone`
-does the endpointing itself on the PCM stream:
+`AssistantMicrophone` measures RMS in each frame. Its threshold is the
+larger of 0.006 and 3.2 times the estimated noise floor. It keeps 320 ms of
+pre-roll, requires 180 ms of voiced frames, ends after 560 ms of silence and
+caps the utterance at 30 s. The meter listens separately from the panel so
+it can repaint without rebuilding the answer.
 
-- RMS per chunk, adaptive noise floor (rises slowly, falls fast), speech is
-  `max(0.012, floor × 3.2)`.
-- 320 ms pre-roll so the first syllable is not clipped.
-- 750 ms of silence closes the utterance; under 350 ms of voiced audio is
-  discarded as a cough; 30 s is the hard cap.
-
-`debugFeed` is the test hook — `test/assistant/assistant_microphone_test.dart`
-drives the whole state machine without a recorder or a binding.
+`test/assistant/assistant_session_test.dart` feeds PCM through the session,
+checks the multipart upload, and simulates transcription and model replies.
+`PendingAudioTest` covers the native queue. These tests do not measure
+hardware latency or exercise Android's permission dialog.
 
 ## Tools
 
@@ -132,21 +142,15 @@ Three edits, in this order:
 
 ## Traps
 
-- **`home:` and `onGenerateInitialRoutes:` are mutually exclusive.** Flutter
-  asserts on the pair and the app dies on the first frame. `lib/main.dart`
-  therefore builds the app home inside the default branch of
-  `onGenerateInitialRoutes`. The assist activity starts Flutter on
-  `/assistant-overlay` and must get a stack of exactly **one** route —
-  otherwise closing the surface only pops back to the app home inside the
-  assist task instead of finishing the activity.
+- The gesture uses a separate Flutter engine. `AssistantOverlayApp` matches
+  only `/assistant-overlay` and mounts a single route. Closing the last route
+  finishes the activity. Keep `noHistory` off so Android can return a
+  permission result. The activity explicitly finishes on stop.
 - The route name is in two places that have to agree:
   `assistantOverlayRouteName` in `assistant_overlay.dart` and
   `getInitialRoute()` in `AssistOverlayActivity.kt`.
 - Screenshots go to a model, so `AssistAccessibilityService` scales the long
   edge to 1280 px and encodes JPEG. Full-resolution PNG is too large.
-- The surface shows the quoted request and the answer only once the turn is
-  done (`busy == false`). While it runs it shows the state, the tool list and
-  the waveform — never half-written text.
 - Nothing in `lib/assistant/` may carry its own palette. Every colour comes off
   `Theme.of(context).colorScheme`, which Chuk Chat derives from the user's
   accent, background and contrast.

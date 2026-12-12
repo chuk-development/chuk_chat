@@ -3,17 +3,18 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:chuk_chat/assistant/assistant_account.dart';
+import 'package:chuk_chat/assistant/assistant_bridge.dart';
+import 'package:chuk_chat/assistant/assistant_config.dart';
+import 'package:chuk_chat/assistant/assistant_microphone.dart';
+import 'package:chuk_chat/assistant/assistant_result.dart';
+import 'package:chuk_chat/assistant/assistant_tools.dart';
 import 'package:chuk_chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_api_service.dart';
 import 'package:chuk_chat/services/api_config_service.dart';
-import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/services/websocket_chat_service.dart';
-
-import 'assistant_bridge.dart';
-import 'assistant_config.dart';
-import 'assistant_microphone.dart';
-import 'assistant_result.dart';
-import 'assistant_tools.dart';
+import 'package:chuk_chat/utils/permission_handler_stub.dart'
+    if (dart.library.io) 'package:permission_handler/permission_handler.dart';
 
 /// Where one assistant turn currently stands.
 enum AssistantPhase {
@@ -60,24 +61,38 @@ List<Map<String, dynamic>> assistantRequestHistory(
 /// showing it, it cannot carry a list or a card, and it forces the microphone
 /// to pause for the length of the answer.
 class AssistantSession extends ChangeNotifier {
-  AssistantSession({ChatApiService? apiService, AssistantMicrophone? microphone})
-    : _api = apiService ?? ChatApiService(),
-      _injectedMicrophone = microphone;
+  AssistantSession({
+    ChatApiService? apiService,
+    Future<String?> Function()? accessToken,
+    Future<PermissionStatus> Function()? permission,
+    Stream<Uint8List> Function()? audio,
+  }) : _api = apiService ?? const ChatApiService(),
+       _accessToken = accessToken ?? AssistantAccount.current.token,
+       _permission = permission ?? (() => Permission.microphone.request()),
+       _audio = audio ?? AssistantBridge.audio;
 
   final ChatApiService _api;
-  final AssistantMicrophone? _injectedMicrophone;
+  final Future<String?> Function() _accessToken;
+  final Future<PermissionStatus> Function() _permission;
+  final Stream<Uint8List> Function() _audio;
   final List<Map<String, dynamic>> _history = <Map<String, dynamic>>[];
+  StreamSubscription<Uint8List>? _capture;
+  Timer? _firstFrame;
+  Uint8List? _pendingAudio;
+  bool _permissionBlocked = false;
+  bool get permissionBlocked => _permissionBlocked;
+  bool get canRetryAudio =>
+      _pendingAudio != null && _phase == AssistantPhase.error;
 
-  AssistantMicrophone? _microphone;
   AssistantSettings _settings = const AssistantSettings();
 
   AssistantPhase _phase = AssistantPhase.starting;
   String _userText = '';
   String _answer = '';
   String _error = '';
-  double _level = 0;
+  final level = ValueNotifier<double>(0);
   bool _muted = false;
-  bool _turnInFlight = false;
+  int _generation = 0;
   bool _disposed = false;
   List<AssistantToolRun> _tools = <AssistantToolRun>[];
   AssistantCard? _card;
@@ -94,9 +109,6 @@ class AssistantSession extends ChangeNotifier {
   /// Non-empty when the session cannot continue.
   String get error => _error;
 
-  /// Microphone level, 0 to 1, for the waveform.
-  double get level => _level;
-
   bool get muted => _muted;
   bool get listening => _phase == AssistantPhase.listening;
 
@@ -107,14 +119,15 @@ class AssistantSession extends ChangeNotifier {
   AssistantCard? get card => _card;
 
   bool get busy =>
+      _phase == AssistantPhase.starting ||
       _phase == AssistantPhase.transcribing ||
       _phase == AssistantPhase.thinking ||
       _phase == AssistantPhase.acting;
 
   String get statusLabel => switch (_phase) {
-    AssistantPhase.starting => 'Starte …',
+    AssistantPhase.starting => 'Mikrofon startet …',
     AssistantPhase.listening => 'Ich höre zu',
-    AssistantPhase.transcribing => 'Verstehe …',
+    AssistantPhase.transcribing => 'Erkenne Sprache …',
     AssistantPhase.thinking => 'Denke nach …',
     AssistantPhase.acting => 'Führe aus …',
     AssistantPhase.paused => 'Mikrofon pausiert',
@@ -122,73 +135,94 @@ class AssistantSession extends ChangeNotifier {
   };
 
   Future<void> start() async {
-    // start() is also the retry path out of the error phase, so an earlier
-    // recorder can still be running. Left alive its stream keeps feeding
-    // utterances into a session that has moved on.
-    final previous = _microphone;
-    _microphone = null;
-    if (previous != null) await previous.dispose();
-
-    _settings = await AssistantSettingsStore.load();
-    if (!AssistantPlatform.isSupported) {
-      _fail('Der Assistent läuft nur auf Android.');
-      return;
-    }
-    if (await _awaitAccessToken() == null) {
-      _fail('Nicht angemeldet. Melde dich in Chuk Chat an.');
-      return;
-    }
-
+    if (_disposed || _generation != 0) return;
     _history
       ..clear()
       ..add({'role': 'system', 'content': _systemPrompt()});
-
-    final microphone =
-        _injectedMicrophone ??
-        AssistantMicrophone(
-          onUtterance: (wav) => unawaited(_onUtterance(wav)),
-          onLevel: (value) {
-            _level = value;
-            _notify();
-          },
-        );
-    _microphone = microphone;
-
-    if (!await microphone.hasPermission()) {
-      _fail('Ohne Mikrofon-Freigabe kann der Assistent nicht zuhören.');
-      return;
-    }
-
-    try {
-      // Foreground service of type microphone: Android keeps the recording
-      // alive if the surface loses focus mid-question.
-      await AssistantBridge.startVoiceService();
-    } catch (error) {
-      if (kDebugMode) debugPrint('assistant voice service failed: $error');
-    }
-
-    if (!await microphone.start()) {
-      _fail('Mikrofon konnte nicht gestartet werden.');
-      return;
-    }
-    _set(AssistantPhase.listening);
+    unawaited(_loadSettings());
+    // Resolve the account in parallel. Only a completed utterance needs it.
+    // The account service shares an in-flight recovery with the send path.
+    unawaited(_accessToken().then<void>((_) {}, onError: (Object _) {}));
+    await _listen();
   }
 
-  /// Pause or resume the microphone. In the error state this retries.
+  Future<void> _loadSettings() async {
+    try {
+      _settings = await AssistantSettingsStore.load();
+    } catch (_) {
+      // The default language also works without preferences.
+    }
+  }
+
+  Future<void> _listen() async {
+    if (_disposed) return;
+    final generation = ++_generation;
+    _muted = false;
+    _permissionBlocked = false;
+    _set(AssistantPhase.starting);
+    try {
+      final permission = await _permission();
+      if (_disposed || generation != _generation) return;
+      if (!permission.isGranted) {
+        _permissionBlocked = permission.isPermanentlyDenied;
+        _fail('Erlaube Chuk Chat den Zugriff auf das Mikrofon.');
+        return;
+      }
+      final mic = AssistantMicrophone(
+        onUtterance: (wav) => unawaited(_onUtterance(wav)),
+        onLevel: (value) => level.value = value,
+      );
+      void interrupted() {
+        if (_disposed || generation != _generation) return;
+        _stopCapture();
+        _fail('Das Mikrofon liefert keinen Ton. Bitte erneut versuchen.');
+      }
+
+      _firstFrame = Timer(const Duration(seconds: 4), interrupted);
+      _capture = _audio().listen(
+        (frame) {
+          if (_disposed || generation != _generation || frame.isEmpty) return;
+          if (_firstFrame != null) {
+            _firstFrame?.cancel();
+            _firstFrame = null;
+            _set(AssistantPhase.listening);
+          }
+          mic.feed(frame);
+        },
+        onError: (Object _) => interrupted(),
+        onDone: interrupted,
+      );
+    } catch (_) {
+      if (_disposed || generation != _generation) return;
+      _stopCapture();
+      _fail('Mikrofon konnte nicht gestartet werden.');
+    }
+  }
+
+  void _stopCapture() {
+    ++_generation;
+    _firstFrame?.cancel();
+    _firstFrame = null;
+    unawaited(_capture?.cancel());
+    _capture = null;
+    level.value = 0;
+  }
+
   Future<void> toggleMute() async {
-    if (_phase == AssistantPhase.error) {
-      _error = '';
-      await start();
+    if (_disposed || busy) return;
+    if (_permissionBlocked) {
+      await AssistantBridge.openAppDetailsSettings();
       return;
     }
-    _muted = !_muted;
-    if (_muted) {
-      _microphone?.pause();
-      _level = 0;
+    final pending = _pendingAudio;
+    if (pending != null) {
+      await _onUtterance(pending);
+    } else if (listening) {
+      _stopCapture();
+      _muted = true;
       _set(AssistantPhase.paused);
     } else {
-      _microphone?.resume();
-      _set(AssistantPhase.listening);
+      await _listen();
     }
   }
 
@@ -207,49 +241,69 @@ class AssistantSession extends ChangeNotifier {
       });
       _notify();
     } catch (error) {
-      if (kDebugMode) debugPrint('assistant screen context failed: $error');
-    }
-  }
-
-  Future<void> _onUtterance(Uint8List wav) async {
-    if (_disposed || _muted || _turnInFlight) return;
-    _turnInFlight = true;
-    try {
-      await _runTurn(wav);
-    } catch (error, stack) {
-      if (kDebugMode) debugPrint('assistant turn failed: $error\n$stack');
-      _fail(_humanError(error));
-    } finally {
-      _turnInFlight = false;
-      if (!_disposed && _phase != AssistantPhase.error) {
-        _set(_muted ? AssistantPhase.paused : AssistantPhase.listening);
+      if (kDebugMode) {
+        debugPrint('assistant screen context failed: ${error.runtimeType}');
       }
     }
   }
 
-  Future<void> _runTurn(Uint8List wav) async {
-    final token = await _accessToken();
-    if (token == null) {
-      _fail('Sitzung abgelaufen. Melde dich neu an.');
-      return;
-    }
-
+  Future<void> _onUtterance(Uint8List wav) async {
+    if (_disposed || _muted || busy) return;
+    _stopCapture();
     _tools = <AssistantToolRun>[];
     _card = null;
     _answer = '';
+    _userText = '';
+    _pendingAudio = wav;
     _set(AssistantPhase.transcribing);
+    try {
+      await _runTurn(wav);
+    } catch (error) {
+      if (_disposed) return;
+      if (error is TranscriptionException &&
+          !TranscriptionException.shouldRetry(error)) {
+        _pendingAudio = null;
+      }
+      _fail(_humanError(error));
+    }
+    if (!_disposed && _phase != AssistantPhase.error) await _listen();
+  }
 
-    // The microphone keeps running while the model answers, but a turn that is
-    // already in flight swallows further utterances (see _onUtterance), so the
-    // user can still interrupt by pausing.
-    final transcription = await _api.transcribeAudioBytes(
-      bytes: wav,
-      filename: 'assistant.wav',
-      accessToken: token,
-    );
+  Future<void> _runTurn(Uint8List wav) async {
+    var token = await _accessToken().timeout(const Duration(seconds: 30));
+    if (_disposed) return;
+    if (token == null || token.isEmpty) {
+      _pendingAudio = null;
+      _fail('Öffne Chuk Chat und melde dich an, um Sprache zu erkennen.');
+      return;
+    }
+    Future<TranscriptionResult> upload(String current) =>
+        _api.transcribeAudioBytes(
+          bytes: wav,
+          filename: 'assistant.wav',
+          accessToken: current,
+          language: _settings.language,
+        );
+
+    TranscriptionResult transcription;
+    try {
+      transcription = await upload(token);
+    } on TranscriptionException catch (error) {
+      if (_disposed || error.statusCode != 401) rethrow;
+      // The launcher may have rotated the pair during the upload. Never
+      // force a second rotation or resend with the same rejected token.
+      final updated = await _accessToken().timeout(const Duration(seconds: 30));
+      if (_disposed) return;
+      if (updated == null || updated.isEmpty || updated == token) rethrow;
+      token = updated;
+      transcription = await upload(updated);
+    }
+    if (_disposed) return;
+    _pendingAudio = null;
     final transcript = transcription.text.trim();
     if (transcript.isEmpty) return;
 
+    final activeToken = token;
     _userText = transcript;
     _history.add({'role': 'user', 'content': transcript});
     _set(AssistantPhase.thinking);
@@ -258,13 +312,14 @@ class AssistantSession extends ChangeNotifier {
       serverUrl: ApiConfigService.apiBaseUrl,
       serverHeaders: {'Authorization': 'Bearer $token'},
       describeScreenshot: (question, base64Jpeg) =>
-          _describeScreenshot(question, base64Jpeg, token),
+          _describeScreenshot(question, base64Jpeg, activeToken),
       language: _settings.language,
     );
 
     var nextMessage = transcript;
     for (var round = 0; round < kAssistantMaxToolRounds; round++) {
       final pass = await _chatPass(message: nextMessage, token: token);
+      if (_disposed) return;
       if (pass.error != null) {
         _fail(pass.error!);
         return;
@@ -299,7 +354,9 @@ class AssistantSession extends ChangeNotifier {
         _tools = [..._tools, run];
         _notify();
 
+        if (_disposed) return;
         await runAssistantTool(run: run, args: args, runtime: runtime);
+        if (_disposed) return;
         if (run.card != null) _card = run.card;
         _history.add({
           'role': 'tool',
@@ -317,6 +374,7 @@ class AssistantSession extends ChangeNotifier {
     if (_answer.isEmpty) {
       _answer = 'Dazu habe ich keine Antwort gefunden.';
     }
+    _history.add({'role': 'assistant', 'content': _answer});
     _trimHistory();
   }
 
@@ -341,9 +399,14 @@ class AssistantSession extends ChangeNotifier {
       reasoningEffort: kAssistantReasoningEffort,
       tools: assistantToolSchemas,
     )) {
+      if (_disposed) break;
       switch (event) {
         case ContentEvent(text: final chunk):
           content.write(chunk);
+        case FinalContentEvent(text: final text):
+          content
+            ..clear()
+            ..write(text);
         case ToolCallsEvent(calls: final incoming):
           toolCalls.addAll(incoming);
         case ErrorEvent(message: final failure):
@@ -381,11 +444,19 @@ class AssistantSession extends ChangeNotifier {
       reasoningEffort: kAssistantReasoningEffort,
       images: ['data:image/jpeg;base64,$base64Jpeg'],
     )) {
+      if (_disposed) return '';
       if (event is ContentEvent) buffer.write(event.text);
+      if (event is FinalContentEvent) {
+        buffer
+          ..clear()
+          ..write(event.text);
+      }
       if (event is ErrorEvent) return 'Bild konnte nicht gelesen werden.';
     }
     final text = buffer.toString().trim();
-    return text.isEmpty ? 'Auf dem Bild war nichts Eindeutiges zu sehen.' : text;
+    return text.isEmpty
+        ? 'Auf dem Bild war nichts Eindeutiges zu sehen.'
+        : text;
   }
 
   void _trimHistory() {
@@ -401,33 +472,6 @@ class AssistantSession extends ChangeNotifier {
       ..clear()
       ..add(system)
       ..addAll(tail);
-  }
-
-  Future<String?> _accessToken() async {
-    try {
-      final token = SupabaseService.auth.currentSession?.accessToken;
-      if (token == null || token.isEmpty) return null;
-      return token;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Waits briefly for the session to exist.
-  ///
-  /// The assist gesture can start the process cold: `main()` kicks Supabase off
-  /// without awaiting it, so the very first read races the restore of the
-  /// stored session. Failing with "not signed in" there would be a lie the user
-  /// could only fix by opening the app once.
-  Future<String?> _awaitAccessToken() async {
-    const attempts = 20;
-    for (var attempt = 0; attempt < attempts; attempt++) {
-      final token = await _accessToken();
-      if (token != null) return token;
-      if (_disposed) return null;
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    }
-    return null;
   }
 
   String _systemPrompt() {
@@ -482,9 +526,14 @@ Aktuelle Zeit: ${now.toIso8601String()}.
 
   static String _humanError(Object error) {
     if (error is TranscriptionException) {
-      return 'Sprache konnte nicht erkannt werden: ${error.message}';
+      return switch (error.statusCode) {
+        401 => 'Die Sitzung konnte nicht bestätigt werden. Öffne Chuk Chat.',
+        402 => 'Für die Spracherkennung fehlt Guthaben.',
+        429 => 'Zu viele Anfragen. Bitte kurz warten.',
+        _ => 'Spracherkennung nicht erreichbar. Bitte erneut versuchen.',
+      };
     }
-    return error.toString();
+    return 'Verbindung fehlgeschlagen. Bitte erneut versuchen.';
   }
 
   void _set(AssistantPhase phase) {
@@ -507,13 +556,9 @@ Aktuelle Zeit: ${now.toIso8601String()}.
   @override
   void dispose() {
     _disposed = true;
-    unawaited(_microphone?.dispose());
-    _microphone = null;
-    try {
-      unawaited(AssistantBridge.stopVoiceService());
-    } catch (_) {
-      // The channel is gone on a platform without the native side.
-    }
+    _stopCapture();
+    _pendingAudio = null;
+    level.dispose();
     super.dispose();
   }
 }

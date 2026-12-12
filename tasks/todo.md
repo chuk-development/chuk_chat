@@ -126,6 +126,24 @@ The full checkout suite passed with 8,321 test executions after isolated
 reruns. Browser presence tests cover both closing the selected thread's
 screen and leaving it open when another thread closes its own.
 
+## 2026-12-12 · Android assistant gesture
+
+- [x] Trace gesture startup, session restore, audio and model routing.
+- [x] Capture speech as the activity opens, independently of account setup.
+- [x] Show actual audio levels and the transcript as soon as it arrives.
+- [x] Verify delayed login, errors, pause, close, follow-up, and Android release.
+- [x] Run the full suite and review the local results.
+
+### Assistant review
+
+The native buffer passed two JVM tests. All 44 assistant tests passed,
+including an eight-second account delay, waveform size, multipart WAV,
+transcript, tool result and follow-up listening. The Agents-enabled run
+passed all 41 session, account and recovery checks. The signed ARM64 release
+contains the assist intent, microphone permission and audio and account
+channels. The full suite passed with 8,146 test executions after isolated
+reruns. Device gestures and a real microphone remain unverified by request.
+
 ## 2026-12-12 · Four Chuk Chat films
 
 - [x] Review the creative direction, rejected edits and campaign references.

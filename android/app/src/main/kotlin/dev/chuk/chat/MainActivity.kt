@@ -5,6 +5,7 @@ import dev.chuk.chat.assist.AssistantHostActivity
 import dev.chuk.chat.share.ShareBridge
 import dev.chuk.chat.voice.VoiceCallBridge
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 /**
  * The launcher activity. It inherits the assistant MethodChannel from
@@ -19,11 +20,19 @@ import io.flutter.embedding.engine.FlutterEngine
  * instance and never start a second Flutter engine.
  */
 class MainActivity : AssistantHostActivity() {
+  companion object {
+    // The launcher owns token rotation while its engine is alive.
+    internal var account: MethodChannel? = null
+      private set
+  }
+  private var launcher: MethodChannel? = null
   private var voiceCall: VoiceCallBridge? = null
   private var share: ShareBridge? = null
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
+    launcher = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "chuk/assistant/account")
+    account = launcher
     val bridge = VoiceCallBridge(this, flutterEngine.dartExecutor.binaryMessenger)
     voiceCall = bridge
     bridge.onIntent(intent)
@@ -34,6 +43,8 @@ class MainActivity : AssistantHostActivity() {
   }
 
   override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+    if (account === launcher) account = null
+    launcher = null
     voiceCall?.dispose()
     voiceCall = null
     share?.dispose()

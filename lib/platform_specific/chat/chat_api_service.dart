@@ -109,6 +109,7 @@ class ChatApiService {
     required Uint8List bytes,
     required String filename,
     required String accessToken,
+    String? language,
   }) async {
     final Uri endpoint = Uri.parse(
       '${ApiConfigService.apiBaseUrl}/v1/ai/transcribe-audio',
@@ -124,6 +125,9 @@ class ChatApiService {
             ),
           );
 
+    if (language != null && language.isNotEmpty) {
+      request.fields['language'] = language;
+    }
     final client = http.Client();
     try {
       // The deadline includes reading the body, even if headers arrive early.

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:chuk_chat/utils/permission_handler_stub.dart'
+    if (dart.library.io) 'package:permission_handler/permission_handler.dart';
 
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 
@@ -65,6 +67,19 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage>
       buys: 'Die Geste öffnet Chuk Chat statt einer anderen App.',
       required: true,
       open: _claimAssistantRole,
+    ),
+    _Grant(
+      key: 'microphone',
+      icon: Icons.mic_none_rounded,
+      title: 'Mikrofon',
+      buys: 'Mit der Geste sofort zuhören und deine Frage erkennen.',
+      required: true,
+      open: () async {
+        final permission = await Permission.microphone.request();
+        if (permission.isPermanentlyDenied) {
+          await AssistantBridge.openAppDetailsSettings();
+        }
+      },
     ),
     _Grant(
       key: 'accessibility',

@@ -36,10 +36,10 @@ void main() {
       ),
     );
 
-    // No German status block over the app underneath — the waveform carries
-    // the state on its own.
+    // The compact meter carries the listening status.
     expect(find.text('CHUK CHAT'), findsNothing);
-    expect(find.text('Ich höre zu'), findsNothing);
+    expect(find.text('Ich höre zu'), findsOneWidget);
+    expect(tester.getSize(find.byType(AssistantWaveform)).width, greaterThan(100));
     expect(find.byType(AssistantWaveform), findsOneWidget);
   });
 
@@ -63,7 +63,7 @@ void main() {
     expect(find.text('Führe aus …'), findsWidgets);
   });
 
-  testWidgets('while busy the surface shows state, not a half-written turn', (
+  testWidgets('the recognized question appears while the answer is pending', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -82,7 +82,7 @@ void main() {
     );
 
     expect(find.text('Denke nach …'), findsWidgets);
-    expect(find.textContaining('wo ist der nächste italiener'), findsNothing);
+    expect(find.textContaining('wo ist der nächste italiener'), findsOneWidget);
     expect(find.text('halbfertig'), findsNothing);
   });
 

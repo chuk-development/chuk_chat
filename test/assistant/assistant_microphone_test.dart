@@ -131,7 +131,22 @@ void main() {
       // up, so the stream must not decay into one endless utterance.
       _feed(mic, amplitude: 0.05, total: const Duration(seconds: 6));
 
-      expect(utterances.length, lessThanOrEqualTo(1));
+      expect(utterances, isEmpty);
+      _feed(mic, amplitude: 0.4, total: const Duration(milliseconds: 500));
+      _feed(mic, amplitude: 0.05, total: const Duration(seconds: 1));
+      expect(utterances, hasLength(1));
+      expect(utterances.single.length, lessThan(2 * 32000));
+    });
+
+    test('two clicks with a gap are not a spoken question', () {
+      final utterances = <Uint8List>[];
+      final mic = AssistantMicrophone(onUtterance: utterances.add);
+      for (var i = 0; i < 2; i++) {
+        _feed(mic, amplitude: 0.35, total: const Duration(milliseconds: 64));
+        _feed(mic, amplitude: 0, total: const Duration(milliseconds: 400));
+      }
+      _feed(mic, amplitude: 0, total: const Duration(seconds: 1));
+      expect(utterances, isEmpty);
     });
 
     test('level callback reports a rising level for louder input', () {

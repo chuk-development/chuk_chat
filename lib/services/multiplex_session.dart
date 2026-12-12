@@ -429,7 +429,13 @@ class MultiplexSession {
     return true;
   }
 
+  /// Only set in the Android assist engine. The launcher owns the account
+  /// while running and supplies the same token used for transcription.
+  static Future<String?> Function()? externalTokenProvider;
+
   static Future<String?> _tokenProvider() async {
+    final external = externalTokenProvider;
+    if (external != null) return external();
     try {
       final session = SupabaseService.auth.currentSession;
       return session?.accessToken;
@@ -453,6 +459,8 @@ class MultiplexSession {
   /// The server's ask is a hint, and the request that carried it was served.
   /// The auth bridge below hands the socket whatever the scheduler mints.
   static Future<String?> _freshTokenProvider() async {
+    final external = externalTokenProvider;
+    if (external != null) return external();
     try {
       if (kFeatureAgents) {
         await SessionRefreshScheduler.instance.refreshIfDue();

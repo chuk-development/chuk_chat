@@ -28,9 +28,30 @@ import android.view.KeyEvent
 import android.view.inputmethod.InputMethodManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 open class AssistantHostActivity : FlutterActivity() {
+  private val audio = AssistantAudio()
+  private var firstStart = true
+
+  override fun onStart() {
+    super.onStart()
+    audio.show(prebuffer = firstStart && this is AssistOverlayActivity &&
+      intent.action == Intent.ACTION_ASSIST && hasPermission(Manifest.permission.RECORD_AUDIO))
+    firstStart = false
+  }
+
+  override fun onStop() {
+    audio.hide()
+    super.onStop()
+  }
+
+  override fun onDestroy() {
+    audio.dispose()
+    super.onDestroy()
+  }
+
   private val channelName = "chuk/assistant"
   private var pendingAssistantRoleResult: MethodChannel.Result? = null
   private var pendingPermissionResult: MethodChannel.Result? = null
@@ -49,6 +70,9 @@ open class AssistantHostActivity : FlutterActivity() {
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
 
+    EventChannel(flutterEngine.dartExecutor.binaryMessenger, "chuk/assistant/audio")
+      .setStreamHandler(audio)
+
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
       .setMethodCallHandler { call, result ->
         when (call.method) {
@@ -61,24 +85,6 @@ open class AssistantHostActivity : FlutterActivity() {
           "endAssistantSession" -> {
             AssistantRuntime.sessionActive = false
             AssistantRuntime.reset()
-            result.success(true)
-          }
-
-          "startVoiceService" -> {
-            val intent = Intent(this, VoiceForegroundService::class.java)
-              .setAction(VoiceForegroundService.ACTION_START)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-              startForegroundService(intent)
-            } else {
-              startService(intent)
-            }
-            result.success(true)
-          }
-
-          "stopVoiceService" -> {
-            val intent = Intent(this, VoiceForegroundService::class.java)
-              .setAction(VoiceForegroundService.ACTION_STOP)
-            startService(intent)
             result.success(true)
           }
 
@@ -128,6 +134,7 @@ open class AssistantHostActivity : FlutterActivity() {
               mapOf(
                 "accessibility" to isAccessibilityServiceEnabled(),
                 "assistant" to isAssistantRoleHeld(),
+                "microphone" to hasPermission(Manifest.permission.RECORD_AUDIO),
                 "notificationAccess" to isNotificationListenerEnabled(),
                 "overlay" to canDrawOverlays(),
                 "contacts" to hasPermission(Manifest.permission.READ_CONTACTS),

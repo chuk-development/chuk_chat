@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:chuk_chat/assistant/assistant_cards.dart';
 import 'package:chuk_chat/assistant/assistant_result.dart';
 import 'package:chuk_chat/assistant/assistant_session.dart';
+import 'package:chuk_chat/services/app_theme_service.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 
@@ -16,49 +19,82 @@ import 'package:chuk_chat/widgets/icons/icon_map.dart';
 /// The assist activity builds this as its only route, so closing the surface
 /// finishes the activity and returns to the app that was on screen. The in-app
 /// launcher pushes the same route above the current page.
-Route<void> buildAssistantOverlayRoute() => PageRouteBuilder<void>(
-  settings: const RouteSettings(name: assistantOverlayRouteName),
-  opaque: false,
-  transitionDuration: Duration.zero,
-  reverseTransitionDuration: Duration.zero,
-  pageBuilder: (_, _, _) => const AssistantOverlayPage(),
-);
+Route<void> buildAssistantOverlayRoute({AssistantSession? session}) =>
+    PageRouteBuilder<void>(
+      settings: const RouteSettings(name: assistantOverlayRouteName),
+      opaque: false,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (_, _, _) => AssistantOverlayPage(session: session),
+    );
 
 /// The initial route the native assist activity starts Flutter on.
 const String assistantOverlayRouteName = '/assistant-overlay';
 
+/// A gesture opens only this route, without mounting the chat shell.
+class AssistantOverlayApp extends StatefulWidget {
+  const AssistantOverlayApp({super.key, this.session, this.delegates});
+
+  final Iterable<LocalizationsDelegate<dynamic>>? delegates;
+
+  final AssistantSession? session;
+
+  @override
+  State<AssistantOverlayApp> createState() => _AssistantOverlayAppState();
+}
+
+class _AssistantOverlayAppState extends State<AssistantOverlayApp> {
+  final theme = AppThemeService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(theme.loadFromPrefs().catchError((Object _) {}));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: theme,
+    builder: (context, _) => MaterialApp(
+      // Android supplies a slash-prefixed initial route. Only match the
+      // complete name, so Navigator cannot also create a page below it.
+      initialRoute: assistantOverlayRouteName,
+      debugShowCheckedModeBanner: false,
+      theme: theme.buildTheme(),
+      locale: Locale(theme.uiLocale),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: widget.delegates,
+      onGenerateRoute: (settings) => settings.name == assistantOverlayRouteName
+          ? buildAssistantOverlayRoute(session: widget.session)
+          : null,
+    ),
+  );
+}
+
 class AssistantOverlayPage extends StatefulWidget {
-  const AssistantOverlayPage({super.key});
+  const AssistantOverlayPage({super.key, this.session});
+
+  final AssistantSession? session;
 
   @override
   State<AssistantOverlayPage> createState() => _AssistantOverlayPageState();
 }
 
 class _AssistantOverlayPageState extends State<AssistantOverlayPage> {
-  AssistantSession? _session;
+  late final AssistantSession _session = widget.session ?? AssistantSession();
   bool _contextOpen = false;
   bool _closing = false;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_startSession());
-  }
-
-  Future<void> _startSession() async {
-    final session = AssistantSession();
-    if (!mounted) {
-      session.dispose();
-      return;
-    }
-    setState(() => _session = session);
-    await session.start();
+    unawaited(_session.start());
   }
 
   Future<void> _close() async {
     if (_closing) return;
     _closing = true;
-    _session?.dispose();
+    _session.dispose();
     if (!mounted) return;
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
@@ -71,7 +107,7 @@ class _AssistantOverlayPageState extends State<AssistantOverlayPage> {
 
   @override
   void dispose() {
-    if (!_closing) _session?.dispose();
+    if (!_closing) _session.dispose();
     super.dispose();
   }
 
@@ -85,42 +121,38 @@ class _AssistantOverlayPageState extends State<AssistantOverlayPage> {
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: session == null
-            ? AssistantOverlayView(
-                status: 'Starte …',
-                busy: true,
-                onMic: () {},
-                onClose: () => unawaited(_close()),
-                onContext: () {},
-                onScreen: () {},
-              )
-            : ListenableBuilder(
-                listenable: session,
-                builder: (context, _) => AssistantOverlayView(
-                  status: session.statusLabel,
-                  transcript: session.userText,
-                  caption: session.answer,
-                  errorText: session.error,
-                  busy: session.busy,
-                  listening: session.listening,
-                  muted: session.muted,
-                  level: session.level,
-                  contextOpen: _contextOpen,
-                  card: session.card,
-                  tools: [
-                    for (final run in session.tools)
-                      AssistantToolBadge(
-                        label: run.label,
-                        done: run.done,
-                        failed: run.failed,
-                      ),
-                  ],
-                  onContext: () => setState(() => _contextOpen = !_contextOpen),
-                  onMic: () => unawaited(session.toggleMute()),
-                  onClose: () => unawaited(_close()),
-                  onScreen: () => unawaited(session.attachScreenContext()),
+        body: ListenableBuilder(
+          listenable: session,
+          builder: (context, _) => AssistantOverlayView(
+            status: session.statusLabel,
+            transcript: session.userText,
+            caption: session.answer,
+            errorText: session.error,
+            busy: session.busy,
+            listening: session.listening,
+            muted: session.muted,
+            liveLevel: session.level,
+            actionLabel: session.permissionBlocked
+                ? 'Einstellungen'
+                : session.canRetryAudio
+                ? 'Erneut senden'
+                : null,
+            contextOpen: _contextOpen,
+            card: session.card,
+            tools: [
+              for (final run in session.tools)
+                AssistantToolBadge(
+                  label: run.label,
+                  done: run.done,
+                  failed: run.failed,
                 ),
-              ),
+            ],
+            onContext: () => setState(() => _contextOpen = !_contextOpen),
+            onMic: () => unawaited(session.toggleMute()),
+            onClose: () => unawaited(_close()),
+            onScreen: () => unawaited(session.attachScreenContext()),
+          ),
+        ),
       ),
     );
   }
@@ -160,6 +192,8 @@ class AssistantOverlayView extends StatelessWidget {
     this.listening = false,
     this.muted = false,
     this.level = 0,
+    this.liveLevel,
+    this.actionLabel,
     this.contextOpen = false,
     this.tools = const <AssistantToolBadge>[],
     this.card,
@@ -169,10 +203,18 @@ class AssistantOverlayView extends StatelessWidget {
   final String status, transcript, caption, errorText;
   final bool busy, listening, muted, contextOpen;
   final double level;
+  final ValueListenable<double>? liveLevel;
+  final String? actionLabel;
   final List<AssistantToolBadge> tools;
 
   /// The visual result of the turn, drawn above the answer.
   final AssistantCard? card;
+
+  Widget _waveform(double value) => AssistantWaveform(
+    level: value,
+    active: listening && !muted,
+    busy: busy,
+  );
 
   bool get _hasError => errorText.trim().isNotEmpty;
 
@@ -188,6 +230,7 @@ class AssistantOverlayView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final meter = liveLevel;
     final expanded = card != null || contextOpen || tools.isNotEmpty;
     return Stack(
       children: [
@@ -247,11 +290,7 @@ class AssistantOverlayView extends StatelessWidget {
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
-                              // The quoted request and the answer appear
-                              // together, and only once the answer stands.
-                              // While the turn runs the panel shows the state
-                              // and the waveform, nothing half written.
-                              if (!busy && transcript.trim().isNotEmpty) ...[
+                              if (transcript.trim().isNotEmpty) ...[
                                 const SizedBox(height: 8),
                                 Text(
                                   '„${transcript.trim()}"',
@@ -312,10 +351,19 @@ class AssistantOverlayView extends StatelessWidget {
                           horizontal: 20,
                           vertical: 8,
                         ),
-                        child: AssistantWaveform(
-                          level: level,
-                          active: listening && !muted,
-                          busy: busy,
+                        child: Column(
+                          children: [
+                            if (!_showPanel)
+                              Text(status, style: Theme.of(context).textTheme.labelLarge),
+                            RepaintBoundary(
+                              child: meter != null
+                                  ? ValueListenableBuilder<double>(
+                                      valueListenable: meter,
+                                      builder: (context, value, _) => _waveform(value),
+                                    )
+                                  : _waveform(level),
+                            ),
+                          ],
                         ),
                       ),
                       if (contextOpen) ...[
@@ -347,13 +395,13 @@ class AssistantOverlayView extends StatelessWidget {
                           const SizedBox(width: 10),
                           Expanded(
                             child: AssistantAction(
-                              label: _hasError
+                              label: actionLabel ?? (_hasError
                                   ? 'Wiederholen'
                                   : busy
                                   ? status
                                   : muted
                                   ? 'Fortsetzen'
-                                  : 'Pausieren',
+                                  : 'Pausieren'),
                               icon: _hasError
                                   ? Icons.refresh
                                   : muted
@@ -593,12 +641,13 @@ class _AssistantWaveformState extends State<AssistantWaveform>
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       label: widget.busy
-          ? 'Verbindungsaufbau'
+          ? 'In Bearbeitung'
           : widget.active
           ? 'Spracheingabe'
           : 'Mikrofon inaktiv',
       child: SizedBox(
-        height: 40,
+        width: double.infinity,
+        height: 48,
         child: AnimatedBuilder(
           animation: _animation,
           builder: (context, _) => CustomPaint(
@@ -633,8 +682,8 @@ class _WavePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const count = 21;
-    final step = math.min(10.0, size.width / count);
+    const count = 35;
+    final step = size.width / count;
     final width = step * .46;
     final start = (size.width - (count - 1) * step) / 2;
     final energy = level.isFinite ? level.clamp(0.0, 1.0) : 0.0;
@@ -645,7 +694,7 @@ class _WavePainter extends CustomPainter {
       final amplitude = busy
           ? 8 * wave
           : active
-          ? (3 + 29 * energy) * envelope * (.45 + .55 * wave)
+          ? (2 + 42 * energy) * envelope * (.55 + .45 * wave)
           : 0.0;
       final height = math.min(size.height - 4, 4 + amplitude);
       canvas.drawRRect(

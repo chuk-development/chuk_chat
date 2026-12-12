@@ -211,19 +211,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     setState(() => _session = session);
   }
 
-  Future<RecoveryResult> _recoverThroughHost(SessionStash stash) async {
-    final store = widget.pairingStore ?? AgentsPairingStore();
-    AgentsStoredPairing? pairing;
-    try {
-      pairing = await store.loadPairing();
-    } catch (_) {
-      pairing = null;
-    }
-    final link = pairing == null
-        ? null
-        : AgentsRelayRecoveryLink(store: store, pairing: pairing);
-    return SessionRecovery(stash: stash, link: link).run();
-  }
+  Future<RecoveryResult> _recoverThroughHost(SessionStash stash) =>
+      SessionRecovery.recoverThroughHost(stash, pairingStore: widget.pairingStore);
 
   Future<void> _startRecovery(SessionStash stash) async {
     if (_recovering) return;

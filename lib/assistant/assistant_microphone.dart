@@ -1,21 +1,10 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:record/record.dart';
 
-/// Continuous microphone capture with energy-based endpointing.
-///
-/// The assistant listens without a push-to-talk button, so something has to
-/// decide where one utterance ends. This does it on the raw PCM the `record`
-/// package already streams for voice input: an adaptive noise floor, a short
-/// pre-roll so the first syllable is not clipped, and a silence hold that
-/// closes the utterance.
-///
-/// A neural endpointer (Silero) would be more precise, but the `vad` package
-/// pins `record` at ^6.1.2 while this app is on ^7.1.1 — taking it would drag
-/// the whole voice-input path back a major version for one screen.
+/// Energy-based endpointing for the Android PCM stream. The pre-roll keeps
+/// quiet consonants immediately before the first voiced frame.
 class AssistantMicrophone {
   AssistantMicrophone({required this.onUtterance, this.onLevel});
 
@@ -33,127 +22,61 @@ class AssistantMicrophone {
   static const Duration _preRoll = Duration(milliseconds: 320);
 
   /// Silence after speech that closes the utterance.
-  static const Duration _silenceHold = Duration(milliseconds: 750);
+  static const Duration _silenceHold = Duration(milliseconds: 560);
 
   /// Speech shorter than this is a cough, a door, or a clipped word.
-  static const Duration _minUtterance = Duration(milliseconds: 350);
+  static const Duration _minUtterance = Duration(milliseconds: 180);
 
   /// Hard cap so a noisy room cannot record forever.
   static const Duration _maxUtterance = Duration(seconds: 30);
 
   /// Absolute floor. Below this nothing counts as speech, however quiet the
   /// room is — otherwise the noise floor adapts down to silence itself.
-  static const double _absoluteFloor = 0.012;
+  static const double _absoluteFloor = 0.006;
 
   /// Speech must exceed the tracked noise floor by this factor.
   static const double _floorMultiplier = 3.2;
-
-  /// Created on first use, not in the constructor: building one touches a
-  /// platform channel, and the endpointer itself is pure arithmetic that has
-  /// to stay constructible without a Flutter binding.
-  AudioRecorder? _recorder;
-  StreamSubscription<Uint8List>? _subscription;
 
   final BytesBuilder _utterance = BytesBuilder(copy: false);
   final List<Uint8List> _preRollChunks = <Uint8List>[];
   int _preRollBytes = 0;
 
-  double _noiseFloor = _absoluteFloor;
+  double _noiseFloor = _absoluteFloor / _floorMultiplier;
   double _level = 0;
   bool _inSpeech = false;
   Duration _speechLength = Duration.zero;
   Duration _silenceLength = Duration.zero;
   bool _paused = false;
-  bool _running = false;
+  Duration _voiced = Duration.zero;
+  double _quietest = 1;
+  double _loudest = 0;
 
-  bool get isRunning => _running;
-  bool get isPaused => _paused;
-  double get level => _level;
-
-  AudioRecorder get _activeRecorder => _recorder ??= AudioRecorder();
-
-  /// True when the OS granted the microphone. Asks if it has not been asked.
-  Future<bool> hasPermission() => _activeRecorder.hasPermission();
-
-  Future<bool> start() async {
-    if (_running) return true;
-    if (!await _activeRecorder.hasPermission()) return false;
-    try {
-      final stream = await _activeRecorder.startStream(
-        const RecordConfig(
-          encoder: AudioEncoder.pcm16bits,
-          sampleRate: sampleRate,
-          numChannels: channels,
-        ),
-      );
-      _subscription = stream.listen(_onChunk, onError: (Object error) {
-        if (kDebugMode) debugPrint('assistant mic stream error: $error');
-      });
-      _running = true;
-      return true;
-    } catch (error, stack) {
-      if (kDebugMode) {
-        debugPrint('assistant mic failed to start: $error\n$stack');
-      }
-      return false;
-    }
-  }
-
-  /// Stops feeding the endpointer without tearing the recorder down. Used
-  /// while the answer is spoken, so the assistant never transcribes itself.
   void pause() {
-    if (_paused) return;
     _paused = true;
     _resetUtterance();
-    _setLevel(0);
+    _level = 0;
+    onLevel?.call(0);
   }
 
-  void resume() {
-    if (!_paused) return;
-    _paused = false;
-    _resetUtterance();
-  }
+  void resume() => _paused = false;
 
-  Future<void> dispose() async {
-    _running = false;
-    await _subscription?.cancel();
-    _subscription = null;
-    final recorder = _recorder;
-    _recorder = null;
-    if (recorder != null) {
-      try {
-        await recorder.stop();
-      } catch (_) {
-        // Already stopped, or the platform tore the session down for us.
-      }
-      await recorder.dispose();
-    }
-    _resetUtterance();
-  }
-
-  /// Feeds one PCM chunk through the endpointer without a real recorder.
   @visibleForTesting
-  void debugFeed(Uint8List chunk) => _onChunk(chunk);
+  void debugFeed(Uint8List chunk) => feed(chunk);
 
-  void _onChunk(Uint8List chunk) {
-    if (chunk.length < _bytesPerSample) return;
+  void feed(Uint8List chunk) {
+    if (_paused || chunk.length < _bytesPerSample) return;
     final duration = _durationOf(chunk.length);
     final rms = _rms(chunk);
-    _setLevel(math.min(1.0, rms * 4));
-
-    if (_paused) {
-      // Still track the room while muted, so resuming does not start with a
-      // stale floor from before the speech output.
-      _trackNoiseFloor(rms);
-      return;
-    }
+    // Compress the dynamic range so normal speech is visible even on mics
+    // delivering quiet PCM. Silence stays flat.
+    _setLevel(math.sqrt(math.max(0, rms - 0.002) * 6));
 
     final threshold = math.max(_absoluteFloor, _noiseFloor * _floorMultiplier);
     final isSpeech = rms >= threshold;
 
     if (!_inSpeech) {
-      _trackNoiseFloor(rms);
       if (!isSpeech) {
+        _trackNoiseFloor(rms);
         _pushPreRoll(chunk);
         return;
       }
@@ -172,6 +95,18 @@ class AssistantMicrophone {
 
     _utterance.add(chunk);
     _speechLength += duration;
+    _quietest = math.min(_quietest, rms);
+    _loudest = math.max(_loudest, rms);
+    // A fan already running at launch can exceed the initial floor. Without
+    // this check it holds the detector open until the 30 second cap, and a
+    // real question in the same room never sees a quiet ending.
+    if (_speechLength >= const Duration(milliseconds: 1400) &&
+        _loudest <= _quietest * 1.5) {
+      _noiseFloor = _quietest;
+      _resetUtterance();
+      return;
+    }
+    if (isSpeech) _voiced += duration;
     _silenceLength = isSpeech ? Duration.zero : _silenceLength + duration;
 
     if (_silenceLength >= _silenceHold || _speechLength >= _maxUtterance) {
@@ -180,7 +115,7 @@ class AssistantMicrophone {
   }
 
   void _finishUtterance() {
-    final voiced = _speechLength - _silenceLength;
+    final voiced = _voiced;
     final pcm = _utterance.takeBytes();
     _resetUtterance();
     if (voiced < _minUtterance) return;
@@ -192,6 +127,9 @@ class AssistantMicrophone {
     _preRollChunks.clear();
     _preRollBytes = 0;
     _inSpeech = false;
+    _voiced = Duration.zero;
+    _quietest = 1;
+    _loudest = 0;
     _speechLength = Duration.zero;
     _silenceLength = Duration.zero;
   }
@@ -215,14 +153,15 @@ class AssistantMicrophone {
 
   void _setLevel(double value) {
     final smoothed = _level * 0.6 + value.clamp(0.0, 1.0) * 0.4;
-    if ((smoothed - _level).abs() < 0.01 && value != 0) return;
-    _level = smoothed;
+    final next = smoothed < .01 ? 0.0 : smoothed;
+    if (next == _level || (next > 0 && (next - _level).abs() < .01)) return;
+    _level = next;
     onLevel?.call(_level);
   }
 
   static Duration _durationOf(int bytes) => Duration(
-    microseconds:
-        (bytes / (_bytesPerSample * channels) / sampleRate * 1e6).round(),
+    microseconds: (bytes / (_bytesPerSample * channels) / sampleRate * 1e6)
+        .round(),
   );
 
   static int _bytesOf(Duration duration) =>
