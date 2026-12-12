@@ -49,6 +49,7 @@ class LocalChatCacheService {
 
   static Database? _db;
   static Future<Database>? _dbFuture;
+  static Zone? _dbFutureZone;
   static bool _ffiInitialized = false;
   static final Set<String> _prefsCleanedUsers = <String>{};
 
@@ -58,10 +59,15 @@ class LocalChatCacheService {
     final existing = _db;
     if (existing != null) return Future<Database>.value(existing);
     final inFlight = _dbFuture;
-    if (inFlight != null) return inFlight;
-    final future = _openDb().catchError((Object error, StackTrace stack) {
-      _dbFuture = null;
-      Error.throwWithStackTrace(error, stack);
+    if (inFlight != null && identical(_dbFutureZone, Zone.current)) {
+      return inFlight;
+    }
+    _dbFutureZone = Zone.current;
+    final future = _openDb().whenComplete(() {
+      if (identical(_dbFutureZone, Zone.current)) {
+        _dbFuture = null;
+        _dbFutureZone = null;
+      }
     });
     _dbFuture = future;
     return future;
@@ -238,6 +244,7 @@ class LocalChatCacheService {
   static Future<void> debugReset() async {
     final openFuture = _dbFuture;
     _dbFuture = null;
+    _dbFutureZone = null;
     if (_db == null && openFuture != null) {
       try {
         await openFuture;
@@ -531,6 +538,7 @@ class LocalChatCacheService {
     await _db?.close();
     _db = null;
     _dbFuture = null;
+    _dbFutureZone = null;
     _migrationChecked.clear();
     final dbPath = await _dbPath();
     for (final suffix in const ['-wal', '-shm', '-journal']) {
