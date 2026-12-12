@@ -186,14 +186,22 @@ void _work(RigPose r, AvatarProp prop, double t, Offset look) {
       r.headPitch = 0.05 + math.sin(w * 2) * 0.03;
       r.pupil = Offset(look.dx * 0.5, 0.2);
     case AvatarProp.book:
-      r.armLx = r.armRx = -1.0;
-      r.armLz = r.armRz = 0.28;
-      r.headPitch = 0.38 + math.sin(t * tau * 0.5) * 0.04;
-      r.headYaw = math.sin(t * tau * 0.45) * 0.18;
-      r.yaw = look.dx * 0.25;
-      r.propT = (t * 0.7) % 1.0;
+      // Scan three lines, return quickly between lines, then turn one page.
+      // The reader's left is screen right. Use the local prop clock so even
+      // agents with a fractional seed pick up the book at the first line.
+      final double page = (t % (kPropSeconds / 2)) / (kPropSeconds / 2);
+      final double line = page * 4;
+      final double scan = line % 1;
+      r.propT = _ease((page - 0.75) * 4);
+      final double read = line < 3 ? _ease(scan / 0.84) : 1;
+      final double reset = line < 2 ? _ease((scan - 0.84) / 0.16) : r.propT;
+      final double x = 0.64 - 1.28 * (read - reset);
+      final double down = math.min(line, 3.0) / 3 * (1 - r.propT);
       r.eyes = AvatarEyes.focus;
-      r.pupil = Offset(math.sin(t * tau * 0.9) * 0.6, 0.6);
+      r.pupil = Offset(x, 0.48 + 0.27 * down);
+      r.headPitch = 0.22 + 0.14 * down;
+      r.headYaw = x * 0.1;
+      r.yaw = look.dx * 0.16;
     case AvatarProp.palette:
       r.armLx = -0.95;
       r.armLz = 0.32;
@@ -250,9 +258,10 @@ RigPose rigFor(
       r.squash = 0.1 * r.lie;
       r.pupil = Offset.zero;
     case AgentAvatarState.work:
-      _work(r, propAt(t, seed), t, look);
+      final AvatarProp prop = propAt(t, seed);
       // A short squash when a prop is swapped hides the swap.
       final double sinceSwap = (t + seed * kPropSeconds) % kPropSeconds;
+      _work(r, prop, prop == AvatarProp.book ? sinceSwap : t, look);
       if (sinceSwap < 0.3) {
         r.squash += math.sin(sinceSwap / 0.3 * math.pi) * 0.12;
       }

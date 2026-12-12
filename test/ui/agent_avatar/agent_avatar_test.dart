@@ -180,6 +180,31 @@ void main() {
     expect(propAt(6, 0.5), isNot(propAt(6, 0)));
   });
 
+  test('a reader follows lines before turning from right to left', () {
+    RigPose read(double phase, {double seed = 0}) => rigFor(
+      AgentAvatarState.work,
+      10,
+      (kWorkProps.indexOf(AvatarProp.book) - seed + phase / 2) * kPropSeconds,
+      Offset.zero,
+      0,
+      seed: seed,
+    );
+
+    for (final double seed in <double>[0, 0.37]) {
+      final RigPose start = read(0.01, seed: seed);
+      final RigPose end = read(0.74, seed: seed);
+      expect(start.prop, AvatarProp.book);
+      expect(start.pupil.dx, greaterThan(0.5));
+      expect(read(0.21, seed: seed).pupil.dx, lessThan(-0.5));
+      expect(read(0.26, seed: seed).pupil.dx, greaterThan(0.5));
+      expect(end.pupil.dy, greaterThan(start.pupil.dy));
+      expect(end.propT, 0);
+      expect(read(0.875, seed: seed).propT, closeTo(0.5, 0.001));
+      expect(read(0.99, seed: seed).propT, greaterThan(0.99));
+      expect(read(1.01, seed: seed).pupil.dx, closeTo(start.pupil.dx, 0.001));
+    }
+  });
+
   test('the body takes the agent colour hue', () async {
     const Color accent = Color(0xFF00BFA5);
     final ui.PictureRecorder rec = ui.PictureRecorder();

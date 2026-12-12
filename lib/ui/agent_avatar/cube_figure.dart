@@ -141,6 +141,80 @@ Xf _bodyXf(RigPose r) {
       );
 }
 
+/// The binding faces the camera (+Z), the pages open towards the reader.
+/// Tilt the book away from the face to reveal the paper over its top edge.
+void _book(
+  Scene sc,
+  Xf body,
+  Color bodyColor,
+  double turn, {
+  required bool round,
+}) {
+  const Color cover = Color(0xFF293456);
+  const Color foil = Color(0xFFFFCF78);
+  const Color paper = Color(0xFFFFF3D9);
+  const double fold = 0.42;
+  final double lift = math.sin(math.pi * turn);
+  final Xf book =
+      body * Xf.move(0, 1.74, 3.6) * Xf(M3.rotX(0.27 + lift * 0.08));
+
+  for (final double side in const <double>[-1, 1]) {
+    final Xf half = book * Xf(M3.rotY(side * fold));
+    sc.cube(half, V3(side * 0.75, 0, -0.12), const V3(1.5, 1.48, 0.24), paper);
+    sc.box(
+      half,
+      V3(side * 0.8 - 0.8, -0.8, 0),
+      V3(side * 0.8 + 0.8, 0.8, 0.1),
+      cover,
+      decals: <String, Decal>{
+        'front': (Canvas c, UvMap uv) {
+          uvRect(c, uv, 0.1, 0.12, 0.9, 0.16, foil);
+          uvRect(c, uv, 0.1, 0.84, 0.9, 0.88, foil);
+          if (side > 0) {
+            uvRect(c, uv, 0.22, 0.32, 0.78, 0.39, foil);
+            uvRect(c, uv, 0.32, 0.47, 0.68, 0.52, foil);
+          }
+        },
+      },
+    );
+    final Color hand = _shade(bodyColor, -0.04);
+    final V3 palm = V3(side * 1.95, 1.78, 2.45);
+    final V3 thumb = V3(side * 1.42, 0.1, 0.44);
+    if (round) {
+      sc.ball(body, palm, 0.52, hand, sy: 0.92);
+      sc.ball(half, thumb, 0.34, hand);
+    } else {
+      sc.cube(body, palm, const V3(0.65, 0.62, 1.4), hand);
+      sc.cube(half, thumb, const V3(0.57, 0.48, 0.60), hand);
+    }
+  }
+  sc.cube(
+    book,
+    const V3(0, 0, 0.035),
+    const V3(0.18, 1.63, 0.22),
+    const Color(0xFF18213B),
+  );
+
+  // The reader flips from their right (-X) across the gutter to their left.
+  // The turning page rises in projection as it moves away from the camera.
+  // Lower the tip to keep it clear of the eyes and curl it over the gutter.
+  if (turn <= 0 || turn >= 1) return;
+  final double angle = fold + (math.pi - 2 * fold) * turn;
+  final double x = -1.44 * math.cos(angle);
+  final double z = -0.24 - 1.44 * math.sin(angle);
+  sc.face(
+    book,
+    <V3>[
+      const V3(0, -0.72, -0.24),
+      V3(x, -0.72 - lift * 0.55, z),
+      V3(x - lift * 0.18, 0.72 - lift * 0.55, z),
+      const V3(0, 0.72, -0.24),
+    ],
+    paper,
+    twoSided: true,
+  );
+}
+
 void _props(
   Scene sc,
   Xf body,
@@ -154,10 +228,12 @@ void _props(
     case AvatarProp.none:
       break;
     case AvatarProp.letter:
+      // Face sorting uses average depth. Hold the envelope far enough out
+      // that its lower centre never puts it behind the cube's tall face.
       sc.box(
         body,
-        const V3(-1.2, _base + 0.15, fz),
-        const V3(1.2, _base + 1.6, fz + 0.14),
+        const V3(-1.2, _base + 0.15, 2.95),
+        const V3(1.2, _base + 1.6, 3.09),
         const Color(0xFFFFF6E0),
         decals: <String, Decal>{
           'front': (Canvas c, UvMap uv) {
@@ -182,100 +258,68 @@ void _props(
         },
       );
     case AvatarProp.book:
-      final Xf bk =
-          body * Xf.about(const V3(0, _base + 0.9, fz), M3.rotX(-0.3));
-      final Color cover = _shade(bodyColor, -0.28);
-      final Xf l = bk * Xf.about(const V3(0, 0, fz), M3.rotY(0.25));
-      final Xf rr = bk * Xf.about(const V3(0, 0, fz), M3.rotY(-0.25));
-      sc.box(
-        l,
-        const V3(-1.25, _base + 0.15, fz),
-        const V3(0, _base + 1.65, fz + 0.1),
-        cover,
-      );
-      sc.box(
-        rr,
-        const V3(0, _base + 0.15, fz),
-        const V3(1.25, _base + 1.65, fz + 0.1),
-        cover,
-      );
-      Decal lines() => (Canvas c, UvMap uv) {
-        final Paint ink = Paint()
-          ..isAntiAlias = true
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = 0.9
-          ..color = const Color(0xFF9A93A8);
-        for (int k = 0; k < 4; k++) {
-          uvLine(c, uv, <Offset>[
-            Offset(0.15, 0.22 + k * 0.17),
-            Offset(0.85, 0.22 + k * 0.17),
-          ], ink);
-        }
-      };
-      sc.box(
-        l,
-        const V3(-1.15, _base + 0.22, fz + 0.1),
-        const V3(0, _base + 1.58, fz + 0.18),
-        const Color(0xFFFBF8F1),
-        decals: <String, Decal>{'front': lines()},
-      );
-      sc.box(
-        rr,
-        const V3(0, _base + 0.22, fz + 0.1),
-        const V3(1.15, _base + 1.58, fz + 0.18),
-        const Color(0xFFFBF8F1),
-        decals: <String, Decal>{'front': lines()},
-      );
-      final double a = -0.25 + math.pi * Curves.easeInOut.transform(r.propT);
-      sc.face(
-        bk * Xf.about(const V3(0, 0, fz + 0.19), M3.rotY(-a)),
-        const <V3>[
-          V3(0, _base + 0.24, fz + 0.19),
-          V3(1.1, _base + 0.24, fz + 0.19),
-          V3(1.1, _base + 1.56, fz + 0.19),
-          V3(0, _base + 1.56, fz + 0.19),
-        ],
-        const Color(0xFFF2EEE4),
-        twoSided: true,
-      );
+      // Drawn with its own arms by buildCube and buildRound.
+      break;
     case AvatarProp.palette:
+      // Position props at the wrists but keep their orientation independent
+      // of the arm swing, so the colours face out and the brush stays upright.
+      final Xf palette =
+          body *
+          Xf.move(-2.16, 1.94, 2.18) *
+          Xf(M3.rotY(-0.3) * M3.rotX(-0.22) * M3.rotZ(-0.16));
       sc.box(
-        arms[0],
-        const V3(-_h - 1.0, _base + 0.75, 0.2),
-        const V3(-_h + 0.1, _base + 0.9, 1.3),
-        const Color(0xFFD9B48A),
+        palette,
+        const V3(-0.83, -0.51, -0.10),
+        const V3(0.83, 0.51, 0.10),
+        const Color(0xFFEAC28F),
         decals: <String, Decal>{
-          'top': (Canvas c, UvMap uv) {
+          'front': (Canvas c, UvMap uv) {
             const List<Color> dots = <Color>[
               Color(0xFFE5484D),
-              Color(0xFFFFC94D),
-              Color(0xFF4DD4FF),
+              Color(0xFFFFC423),
+              Color(0xFF1787FF),
             ];
             for (int k = 0; k < 3; k++) {
-              uvOval(c, uv, 0.25 + k * 0.25, 0.5, 0.1, 0.12, dots[k]);
+              uvOval(
+                c,
+                uv,
+                0.2 + k * 0.3,
+                k == 1 ? 0.35 : 0.58,
+                0.125,
+                0.20,
+                dots[k],
+              );
             }
           },
         },
       );
-      final double wave = math.sin(r.propT * 2 * math.pi * 8) * 0.5;
-      final Xf brush =
-          arms[1] *
-          Xf.about(
-            const V3(_h + 0.4, _base + 1.0, 0),
-            M3.rotX(-0.9 + wave * 0.4) * M3.rotZ(wave * 0.3),
-          );
-      sc.box(
+      final double wave = math.sin(r.propT * 2 * math.pi * 8);
+      final V3 wrist = arms[1].apply(const V3(_h + 0.4, _base + 0.75, 0));
+      final V3 grip = V3(2.32, wrist.y - 0.28, 2.46);
+      final Xf brush = Xf(M3.rotZ(wave * 0.12), grip);
+      sc.cube(
         brush,
-        const V3(_h + 0.32, _base + 1.0, -0.08),
-        const V3(_h + 0.48, _base + 2.4, 0.08),
-        const Color(0xFF8A5A3B),
+        const V3(0, 0, -0.22),
+        const V3(0.52, 0.54, 0.65),
+        _shade(bodyColor, -0.1),
       );
       sc.cube(
         brush,
-        const V3(_h + 0.4, _base + 2.55, 0),
-        const V3(0.26, 0.32, 0.26),
-        accent,
+        const V3(0, 0.4, 0),
+        const V3(0.20, 1.66, 0.20),
+        const Color(0xFFEAC28F),
+      );
+      sc.cube(
+        brush,
+        const V3(0, 1.23, 0),
+        const V3(0.34, 0.35, 0.34),
+        const Color(0xFFEDEDF4),
+      );
+      sc.cube(
+        brush,
+        const V3(0, 1.59, 0),
+        const V3(0.36, 0.4, 0.36),
+        const Color(0xFFE5484D),
       );
     case AvatarProp.binoculars:
       const double ey = _base + 2 * _h * 0.55;
@@ -341,6 +385,10 @@ void buildCube(Scene sc, RigPose r, Color accent) {
       'top': _grid(),
     },
   );
+  if (r.prop == AvatarProp.book) {
+    _book(sc, b, body, r.propT, round: false);
+    return;
+  }
   final List<Xf> arms = <Xf>[];
   for (final bool left in <bool>[true, false]) {
     final double sx = left ? -_h : _h;
@@ -398,6 +446,10 @@ void buildRound(Scene sc, RigPose r, Color accent) {
     seg: 16,
     rings: 11,
   );
+  if (r.prop == AvatarProp.book) {
+    _book(sc, b, body, r.propT, round: true);
+    return;
+  }
   final List<Xf> arms = <Xf>[];
   for (final bool left in <bool>[true, false]) {
     final double sx = left ? -_rr * 0.98 : _rr * 0.98;
