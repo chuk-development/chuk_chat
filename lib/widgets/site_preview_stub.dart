@@ -9,10 +9,14 @@ class SitePreview extends StatelessWidget {
     super.key,
     required this.chatId,
     required this.request,
+    this.onNavigate,
+    this.restoredUrl,
     required this.onClose,
   });
   final String chatId;
   final PreviewOpen? request;
+  final ValueChanged<Uri>? onNavigate;
+  final Uri? restoredUrl;
   final VoidCallback onClose;
 
   @override

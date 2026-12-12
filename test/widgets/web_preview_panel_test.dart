@@ -119,6 +119,7 @@ void main() {
         Widget render(int version) => app(
           ArtifactPanel(
             previewChatId: 'a',
+            loadHistory: (id, {required bool forceRefresh}) async => [],
             artifact: ArtifactDocument(
               id: 'card',
               chatId: 'a',
@@ -143,12 +144,14 @@ void main() {
           tester.widget<HtmlArtifactView>(find.byType(HtmlArtifactView)).html,
           contains('version 2'),
         );
+        final live = tester.state(find.byType(HtmlArtifactView));
         await tester.tap(find.text('Code').last);
         await tester.pumpAndSettle();
         expect(find.text('Preview'), findsOneWidget);
+        expect(find.byType(HtmlArtifactView), findsNothing);
         expect(
-          find.byType(HtmlArtifactView, skipOffstage: false),
-          findsNothing,
+          tester.state(find.byType(HtmlArtifactView, skipOffstage: false)),
+          same(live),
         );
         expect(
           (await PreviewActions.execute('a', {'action': 'snapshot'}))['ok'],
@@ -156,7 +159,7 @@ void main() {
         );
         await tester.tap(find.text('Preview'));
         await tester.pumpAndSettle();
-        expect(find.byType(HtmlArtifactView), findsOneWidget);
+        expect(tester.state(find.byType(HtmlArtifactView)), same(live));
         expect(tester.takeException(), isNull);
       },
     );

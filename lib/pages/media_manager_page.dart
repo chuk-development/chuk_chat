@@ -33,7 +33,8 @@ const double kMediaFilterBarHeight = 52;
 class MediaManagerPage extends StatefulWidget {
   final bool embedded;
 
-  const MediaManagerPage({super.key, this.embedded = false});
+  const MediaManagerPage({super.key, this.embedded = false, this.onOpenSource});
+  final ValueChanged<ArtifactDocument>? onOpenSource;
 
   @override
   State<MediaManagerPage> createState() => _MediaManagerPageState();
@@ -1010,7 +1011,12 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
   /// Leaves the library and opens [artifact] next to the chat it came from.
   void _openArtifactBesideChat(ArtifactDocument artifact) {
     Navigator.of(context).maybePop();
-    _showArtifactPreview(artifact);
+    final onOpenSource = widget.onOpenSource;
+    if (onOpenSource != null) {
+      onOpenSource(artifact);
+    } else {
+      _showArtifactPreview(artifact);
+    }
   }
 
   void _showArtifactPreview(ArtifactDocument artifact) {

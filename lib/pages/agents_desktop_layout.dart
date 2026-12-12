@@ -82,7 +82,17 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
   /// 'details' | 'rooms' | 'preview' | null — what the right pane shows.
   String? _deskRightPane;
   String? _deskPreviewThread;
-  String? _deskPreviewHtml;
+  late final _deskSessions = PreviewSessions(() {
+    if (!mounted || !kFeatureArtifacts || _selectedThreadKey.isEmpty) return;
+    setState(() {
+      if (_deskTabs.selected == null) {
+        _deskForgetPreview();
+      } else {
+        _deskShowTabs();
+      }
+    });
+  });
+  PreviewTabs get _deskTabs => _deskSessions.forChat(_selectedThreadKey);
   double? _deskPreviewWidth;
 
   /// The agent whose details pane shows its Settings page (the gear);
@@ -115,6 +125,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
   }
 
   void _deskDispose() {
+    _deskSessions.clear();
     if (_deskSaveTimer?.isActive ?? false) {
       _deskSaveTimer!.cancel();
       unawaited(_deskSave());
@@ -190,36 +201,68 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
 
   void _deskForgetPreview() {
     if (_deskRightPane == 'preview') _deskRightPane = null;
+    _deskSessions.lookup(_selectedThreadKey)?.cancelPending();
     _deskPreviewThread = null;
-    _deskPreviewHtml = null;
   }
 
-  void _deskOpenPreview({String? html}) {
+  void _deskShowTabs() {
+    _deskRightPane = 'preview';
+    _deskPreviewThread = _selectedThreadKey;
+    _deskDetailsSettingsFor = null;
+    _deskDetailsSubpage = null;
+  }
+
+  void _deskOpenPreview() {
     if (!kFeatureArtifacts || _selectedThreadKey.isEmpty || !mounted) return;
-    setState(() {
-      _deskRightPane = 'preview';
-      _deskPreviewThread = _selectedThreadKey;
-      _deskPreviewHtml = html;
-      _deskDetailsSettingsFor = null;
-      _deskDetailsSubpage = null;
-    });
+    _deskTabs.sidekick();
+  }
+
+  void _deskTabCommand(AgentPreviewTab command) {
+    if (!kFeatureArtifacts || !_agentsHalfInFront || _selectedThreadKey.isEmpty)
+      return;
+    final tabs = _deskTabs;
+    // The host may address only its own handles, never a reader's tab.
+    final id = 'agent:${command.tabId}';
+    if (command.action == 'switch') {
+      tabs.select(id);
+    } else if (command.action == 'close') {
+      tabs.close(id);
+    } else if (command.kind == 'browser') {
+      tabs.sidekick(id: id);
+    } else if (command.html case final html?) {
+      tabs.html(html, title: command.title, id: id);
+    } else if (command.url case final url?) {
+      final request = PreviewOpen(url, title: command.title);
+      if (command.kind == 'url') {
+        tabs.site(request: request, id: id);
+      } else {
+        tabs.media(
+          url,
+          pdf: command.kind == 'pdf',
+          request: request,
+          title: command.title,
+          id: id,
+        );
+      }
+      final timer = Timer(const Duration(seconds: 90), request.cancel);
+      unawaited(request.result.then((_) => timer.cancel()));
+    }
   }
 
   Widget _buildDeskPreview() {
-    final html = _deskPreviewHtml;
-    if (html != null) {
-      return WebPreviewPanel(
-        chatId: _selectedThreadKey,
-        html: html,
-        onClose: _deskCloseRightPane,
-      );
-    }
-    return AgentWebPreview(
-      key: ValueKey((_selectedThreadKey, _browserPresence)),
+    final tabs = _deskTabs;
+    return PreviewDeck(
+      key: ObjectKey(tabs),
       chatId: _selectedThreadKey,
-      presence: _browserPresence,
-      onExpand: _openAgentScreenOrNull,
-      onClose: _deskCloseRightPane,
+      tabs: tabs,
+      onNew: _deskOpenPreview,
+      sidekick: (close) => AgentWebPreview(
+        key: ValueKey((_selectedThreadKey, _browserPresence)),
+        chatId: _selectedThreadKey,
+        presence: _browserPresence,
+        onExpand: _openAgentScreenOrNull,
+        onClose: close,
+      ),
     );
   }
 
@@ -535,8 +578,9 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
         Positioned.fill(
           child: Offstage(
             offstage: room != null || home,
-            child: WebPreviewScope(
-              openHtml: (html) => _deskOpenPreview(html: html),
+            child: WebPreviewScope.tabs(
+              chatId: _selectedThreadKey,
+              tabs: _deskTabs,
               openBrowser: kFeatureArtifacts ? _deskOpenPreview : null,
               child: _buildThread(
                 openBrowserView: _showFullBrowser,

@@ -579,7 +579,7 @@ class ArtifactStorageService {
       // Opening the panel is reserved for AI-generated artifacts. Create is
       // only reached from the artifact_manager tool / <artifact> tag flow,
       // never from chat load — so popping the panel here is safe.
-      panelOpenNotifier.value = true;
+      if (_activeChatId == doc.chatId) requestOpen(artifactId: doc.id);
       return doc;
     });
   }
@@ -845,7 +845,7 @@ class ArtifactStorageService {
     // Same reasoning as createArtifact: rewrite only runs from AI flows
     // (artifact_manager update/rewrite, <artifact> tag). Panel should pop
     // so the user sees the new version.
-    panelOpenNotifier.value = true;
+    if (_activeChatId == updated.chatId) requestOpen(artifactId: updated.id);
     return updated;
   }
 

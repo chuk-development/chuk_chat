@@ -798,7 +798,9 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.4),
       builder: (_) => ArtifactBottomSheet(
-        onOpenSourceChat: (chatId) => _handleChatSelected(chatId),
+        onOpenSourceChat: artifact.chatId == _selectedChatId
+            ? null
+            : (chatId) => _handleChatSelected(chatId),
       ),
     ).whenComplete(() {
       _artifactSheetOpen = false;

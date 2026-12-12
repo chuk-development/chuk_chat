@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/pages/media_manager_page.dart';
+import 'package:chuk_chat/models/artifact.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 
@@ -21,7 +22,10 @@ import 'package:chuk_chat/widgets/icons/icon_map.dart';
 const double _kRadius = 28;
 
 /// Opens the media library over the current page.
-Future<void> showDesktopMediaModal(BuildContext context) {
+Future<void> showDesktopMediaModal(
+  BuildContext context, {
+  ValueChanged<ArtifactDocument>? onOpenSource,
+}) {
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -30,7 +34,7 @@ Future<void> showDesktopMediaModal(BuildContext context) {
     transitionDuration: const Duration(milliseconds: 180),
     routeSettings: const RouteSettings(name: 'media'),
     pageBuilder: (dialogContext, anim, secondaryAnim) =>
-        const DesktopMediaModal(),
+        DesktopMediaModal(onOpenSource: onOpenSource),
     transitionBuilder: (dialogContext, animation, secondaryAnim, child) {
       final curved = CurvedAnimation(
         parent: animation,
@@ -49,7 +53,8 @@ Future<void> showDesktopMediaModal(BuildContext context) {
 
 /// The panel itself: a header row, then the library.
 class DesktopMediaModal extends StatelessWidget {
-  const DesktopMediaModal({super.key});
+  const DesktopMediaModal({super.key, this.onOpenSource});
+  final ValueChanged<ArtifactDocument>? onOpenSource;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +121,12 @@ class DesktopMediaModal extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Expanded(child: MediaManagerPage(embedded: true)),
+                Expanded(
+                  child: MediaManagerPage(
+                    embedded: true,
+                    onOpenSource: onOpenSource,
+                  ),
+                ),
               ],
             ),
           ),

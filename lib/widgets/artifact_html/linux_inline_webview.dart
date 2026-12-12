@@ -22,6 +22,7 @@ import 'package:webview_all_linux/webview_all_linux.dart';
 import 'package:webview_platform_interface/webview_platform_interface.dart';
 
 import 'package:chuk_chat/widgets/artifact_html/artifact_navigation.dart';
+import 'package:chuk_chat/widgets/artifact_html/linux_preview_surface.dart';
 import 'package:chuk_chat/widgets/artifact_html/artifact_preview_controller.dart';
 
 class LinuxInlineArtifactView extends StatefulWidget {
@@ -140,8 +141,6 @@ class _LinuxInlineArtifactViewState extends State<LinuxInlineArtifactView> {
   Widget build(BuildContext context) {
     final LinuxWebViewController? controller = _controller;
     if (_failed || controller == null) return const SizedBox.expand();
-    return LinuxWebViewWidget(
-      LinuxWebViewWidgetCreationParams(controller: controller),
-    ).build(context);
+    return LinuxPreviewSurface(controller: controller);
   }
 }

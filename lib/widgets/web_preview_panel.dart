@@ -46,24 +46,31 @@ class InteractiveHtml extends StatefulWidget {
     required this.html,
     this.page,
     this.captureKey,
+    this.controller,
   });
   final String chatId;
   final String html;
   final String? page;
   final GlobalKey? captureKey;
+  final ArtifactPreviewController? controller;
 
   @override
   State<InteractiveHtml> createState() => _InteractiveHtmlState();
 }
 
 class _InteractiveHtmlState extends State<InteractiveHtml> {
-  final _preview = ArtifactPreviewController();
+  final _ownPreview = ArtifactPreviewController();
+  ArtifactPreviewController get _preview => widget.controller ?? _ownPreview;
   late VoidCallback _unbind;
 
   @override
   void initState() {
     super.initState();
-    _unbind = PreviewActions.bindPane(widget.chatId, _run);
+    _unbind = PreviewActions.bindPane(
+      widget.chatId,
+      _run,
+      visible: () => mounted && previewInFront(context),
+    );
   }
 
   @override
@@ -71,7 +78,11 @@ class _InteractiveHtmlState extends State<InteractiveHtml> {
     super.didUpdateWidget(oldWidget);
     if (widget.chatId != oldWidget.chatId) {
       _unbind();
-      _unbind = PreviewActions.bindPane(widget.chatId, _run);
+      _unbind = PreviewActions.bindPane(
+        widget.chatId,
+        _run,
+        visible: () => mounted && previewInFront(context),
+      );
     }
   }
 
@@ -98,8 +109,14 @@ class _InteractiveHtmlState extends State<InteractiveHtml> {
     html: widget.html,
     controller: _preview,
     captureKey: widget.captureKey,
-    onElementSelected: (element) =>
-        referenceElement(context, widget.chatId, element, page: widget.page),
+    onElementSelected: widget.controller != null
+        ? null
+        : (element) => referenceElement(
+            context,
+            widget.chatId,
+            element,
+            page: widget.page,
+          ),
   );
 }
 
@@ -111,18 +128,28 @@ class WebPreviewPanel extends StatelessWidget {
     required this.chatId,
     this.html,
     this.request,
+    this.onNavigate,
+    this.restoredUrl,
     required this.onClose,
   });
   final String chatId;
   final String? html;
   final PreviewOpen? request;
+  final ValueChanged<Uri>? onNavigate;
+  final Uri? restoredUrl;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final source = html;
     if (source == null) {
-      return SitePreview(chatId: chatId, request: request, onClose: onClose);
+      return SitePreview(
+        chatId: chatId,
+        request: request,
+        onClose: onClose,
+        restoredUrl: restoredUrl,
+        onNavigate: onNavigate,
+      );
     }
     final de = Localizations.localeOf(context).languageCode == 'de';
     return Column(

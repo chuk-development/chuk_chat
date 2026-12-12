@@ -36,7 +36,9 @@ import 'package:chuk_chat/services/tour_key_registry.dart';
 import 'package:chuk_chat/services/tray_action_bus.dart';
 import 'package:chuk_chat/widgets/top_centre_slot.dart';
 import 'package:chuk_chat/ui/components/sidebar_frame.dart';
-import 'package:chuk_chat/widgets/artifact_panel.dart';
+import 'package:chuk_chat/services/artifacts/media_link.dart';
+import 'package:chuk_chat/services/artifacts/preview_tabs.dart';
+import 'package:chuk_chat/widgets/preview_deck.dart';
 import 'package:chuk_chat/utils/debug_chat_formatter.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:flutter/foundation.dart';
@@ -131,35 +133,73 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
 
   /// 'workspaces' for the full-page workspace list, or null.
   String? _activePanel;
-  ArtifactDocument? _activeArtifact;
-  bool _panelOpen = true;
-  ({Key key, String chatId, String? html, PreviewOpen? request})? _preview;
-  VoidCallback? _unbindBrowser;
+  final List<VoidCallback> _unbindPreview = [];
+  late final _sessions = PreviewSessions(_onTabsChanged);
+  PreviewTabs get _tabs => _sessions.forChat(_selectedChatId ?? '');
 
   bool get _canPreview =>
       kFeatureArtifacts &&
       MediaQuery.sizeOf(context).width >= kCompactModeBreakpoint;
 
-  void _openPreview({String? html, PreviewOpen? request}) {
-    if (!mounted || !_canPreview) {
-      request?.cancel();
-      return;
-    }
+  bool _canControl(String chatId) =>
+      mounted &&
+      _selectedChatId == chatId &&
+      _canPreview &&
+      _activePanel == null &&
+      previewInFront(context);
+
+  void _onTabsChanged() {
+    if (!mounted) return;
     if (_isSidebarExpanded &&
+        _canPreview &&
         MediaQuery.sizeOf(context).width < kDesktopSidebarWidth + 620) {
       _toggleSidebar();
     }
-    ArtifactStorageService.panelOpenNotifier.value = false;
-    _preview?.request?.cancel();
-    setState(() {
-      _activePanel = null;
-      _preview = (
-        key: UniqueKey(),
-        chatId: _selectedChatId ?? '',
-        html: html,
+    setState(() {});
+  }
+
+  bool _openLink(String chatId, PreviewOpen request) {
+    if (!_canControl(chatId)) return false;
+    final kind = request.kind == 'auto'
+        ? MediaLink.fromUrl(request.url)?.name
+        : request.kind;
+    if (kind == 'image' || kind == 'pdf') {
+      _tabs.media(
+        request.url,
+        pdf: kind == 'pdf',
         request: request,
+        title: request.title,
       );
-    });
+    } else {
+      _tabs.site(request: request);
+    }
+    return true;
+  }
+
+  Future<PreviewResult> _handleTabs(
+    String chatId,
+    String action,
+    String? id,
+  ) async {
+    final tabs = _tabs;
+    if (action == 'list_tabs') return tabs.summary();
+    if (id == null) return previewError('Missing tab or page ID.');
+    if (action == 'show_artifact') {
+      final pages = await ArtifactStorageService.loadArtifactsForChat(chatId);
+      final doc = pages
+          .where((page) => page.id == id && page.chatId == chatId)
+          .firstOrNull;
+      if (doc == null || !_canControl(chatId)) {
+        return previewError('That page is unavailable in this chat.');
+      }
+      ArtifactStorageService.activeArtifactNotifier.value = doc;
+      ArtifactStorageService.requestOpen(artifactId: doc.id);
+    } else if (!(action == 'close_tab' ? tabs.close(id) : tabs.select(id))) {
+      return previewError('Tab not found. Use list_tabs.');
+    }
+    // A following DOM command must reach the newly visible pane.
+    await WidgetsBinding.instance.endOfFrame;
+    return _canControl(chatId) ? tabs.summary() : previewError('Chat changed.');
   }
 
   /// User-preferred artifact panel width. Null = default 50%.
@@ -191,24 +231,18 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
     }
     if (kFeatureArtifacts) {
       if (!kIsWeb && !MobileLayout.isTouchPlatform) {
-        _unbindBrowser = PreviewActions.bindBrowser((chatId, request) {
-          if (!mounted ||
-              chatId != _selectedChatId ||
-              !_canPreview ||
-              _activePanel != null ||
-              !previewInFront(context)) {
-            return false;
-          }
-          _openPreview(request: request);
-          return true;
-        });
+        _unbindPreview.add(PreviewActions.bindBrowser(_openLink));
+        _unbindPreview.add(
+          PreviewActions.bindTabs(
+            (chat, action, target) =>
+                _canControl(chat) ? _handleTabs(chat, action, target) : null,
+          ),
+        );
       }
-      _activeArtifact = ArtifactStorageService.activeArtifactNotifier.value;
-      _panelOpen = ArtifactStorageService.panelOpenNotifier.value;
       ArtifactStorageService.activeArtifactNotifier.addListener(
         _onArtifactChanged,
       );
-      ArtifactStorageService.panelOpenNotifier.addListener(_onPanelOpenChanged);
+
       // When the user explicitly requests to open an artifact (inline chat
       // card or media manager tap), yield the side panel slot to the
       // artifact panel — otherwise an open media/projects panel would hide
@@ -265,8 +299,10 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
 
   @override
   void dispose() {
-    _unbindBrowser?.call();
-    _preview?.request?.cancel();
+    for (final unbind in _unbindPreview) {
+      unbind();
+    }
+    _sessions.clear();
     widget.sidebarState?.removeListener(_onSharedSidebarChanged);
     WorkspacesSetting.instance.removeListener(_onWorkspacesSettingChanged);
     if (kFeatureSystemTray) {
@@ -278,9 +314,6 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
       ArtifactStorageService.activeArtifactNotifier.removeListener(
         _onArtifactChanged,
       );
-      ArtifactStorageService.panelOpenNotifier.removeListener(
-        _onPanelOpenChanged,
-      );
       ArtifactStorageService.openRequestNotifier.removeListener(
         _onArtifactOpenRequested,
       );
@@ -289,55 +322,44 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   }
 
   void _onArtifactChanged() {
-    if (!mounted) return;
-    final newArtifact = ArtifactStorageService.activeArtifactNotifier.value;
-    setState(() {
-      _activeArtifact = newArtifact;
-    });
-    // Do NOT auto-open the panel on every notifier change. Opening a chat
-    // that already has artifacts would otherwise force the panel open without
-    // the user asking for it. The panel opens explicitly via requestOpen()
-    // (inline-card taps) and from create/rewrite flows (new AI artifacts).
-  }
-
-  void _onPanelOpenChanged() {
-    if (!mounted) return;
-    setState(() {
-      _panelOpen = ArtifactStorageService.panelOpenNotifier.value;
-      if (_panelOpen && _activeArtifact?.chatId == _selectedChatId) {
-        _preview?.request?.cancel();
-        _preview = null;
-      }
-    });
+    final doc = ArtifactStorageService.activeArtifactNotifier.value;
+    if (!mounted || doc == null || doc.chatId != _selectedChatId) return;
+    // Loading an existing chat must never create a new tab by itself.
+    _sessions.lookup(doc.chatId)?.refresh(doc);
   }
 
   void _onArtifactOpenRequested() {
     if (!mounted) return;
-    _preview?.request?.cancel();
-    setState(() {
-      _activePanel = null;
-      _preview = null;
-    });
+    final doc = ArtifactStorageService.activeArtifactNotifier.value;
+    if (doc == null ||
+        doc.chatId != _selectedChatId ||
+        (ArtifactStorageService.pendingInitialOpen.value?.artifactId ??
+                doc.id) !=
+            doc.id) {
+      return;
+    }
+    _activePanel = null;
+    _tabs.document(doc);
   }
 
   void _closeArtifactPanel() {
-    if (_preview != null) {
-      _preview?.request?.cancel();
-      setState(() => _preview = null);
-    }
-    ArtifactStorageService.panelOpenNotifier.value = false;
+    final tabs = _tabs;
+    final current = tabs.selected;
+    if (current != null) tabs.close(current.id);
   }
 
   // Jump to the chat that produced the currently shown artifact. We close
   // any side panel (media/workspaces) so the chat area becomes visible, and
   // also exit any active workspace scope so the chat lands in its real home.
-  void _openSourceChatForArtifact(String chatId) {
+  void _openSourceChatForArtifact(ArtifactDocument doc) {
+    final chatId = doc.chatId;
     if (ChatStorageService.isLoadingChat) return;
     setState(() {
-      _preview = null;
+      _tabs.cancelPending();
       _activePanel = null;
       _activeProjectId = null;
       ChatStorageService.selectedChatId = chatId;
+      _sessions.forChat(chatId).document(doc);
     });
     if (kFeatureArtifacts) {
       unawaited(
@@ -385,7 +407,8 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
 
   void _startWorkspaceChat(String workspaceId) {
     setState(() {
-      _preview = null;
+      _tabs.cancelPending();
+      _sessions.forget('');
       _activeProjectId = workspaceId;
       _activePanel = null;
       _chatUIKey.currentState?.newChat();
@@ -405,7 +428,9 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   // third column: a wall of thumbnails in a 320 px slot was never a library,
   // and it took its width off the chat for as long as it stayed open.
   void _openMediaPage() {
-    unawaited(showDesktopMediaModal(context));
+    unawaited(
+      showDesktopMediaModal(context, onOpenSource: _openSourceChatForArtifact),
+    );
   }
 
   void _handleChatSelected(String? chatId) {
@@ -461,7 +486,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
       );
     }
     setState(() {
-      if (_preview?.chatId != chatId) _preview = null;
+      if (_selectedChatId != chatId) _tabs.cancelPending();
       ChatStorageService.selectedChatId = chatId;
       // Close workspaces full-page view when a chat is selected
       if (_activePanel == 'workspaces') {
@@ -667,6 +692,8 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
       _activePanel = null;
       _activeProjectId = null;
     });
+    _tabs.cancelPending();
+    _sessions.forget('');
     _chatUIKey.currentState?.newChat();
     if (kFeatureArtifacts) {
       unawaited(ArtifactStorageService.setActiveChat(null, forceRefresh: true));
@@ -675,6 +702,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   }
 
   Future<void> _handleChatDeleted(String deletedChatId) async {
+    _sessions.forget(deletedChatId);
     // deleteChat() clears selectedChatId when the active chat is deleted.
     // If selectedChatId is null here, reset the chat UI to a fresh state.
     final shouldStartFresh = _selectedChatId == null;
@@ -726,12 +754,9 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
     const double minPanelWidth = 320.0;
     final double sidebarWidth = _isSidebarExpanded ? effectiveSidebarWidth : 0;
     final double availableForPanel = screenWidth - sidebarWidth - minChatWidth;
-    final preview = _preview?.chatId == (_selectedChatId ?? '')
-        ? _preview
-        : null;
-    final bool hasArtifact =
-        kFeatureArtifacts &&
-        (preview != null || (_activeArtifact != null && _panelOpen));
+    final chatId = _selectedChatId ?? '';
+    final tabs = _tabs;
+    final bool hasArtifact = kFeatureArtifacts && tabs.selected != null;
     // Artifacts use user-dragged width (default 50%); other panels cap at 400px.
     final double contentWidth = screenWidth - sidebarWidth;
     // The default width does not follow the sidebar: half of the room next
@@ -779,13 +804,10 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
         // Use setState to ensure parent rebuilds with new ID
         setState(() {
           // A first send gives an unsaved conversation its permanent id.
-          if (preview != null && preview.chatId.isEmpty && newId != null) {
-            _preview = (
-              key: preview.key,
-              chatId: newId,
-              html: preview.html,
-              request: preview.request,
-            );
+          if (chatId.isEmpty && newId != null) {
+            _sessions.assignFirstChat(newId);
+          } else if (chatId != newId) {
+            tabs.cancelPending();
           }
           ChatStorageService.selectedChatId = newId;
         });
@@ -862,11 +884,12 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
         content: Offstage(
           offstage: !showContent,
           child: _canPreview
-              ? WebPreviewScope(
-                  openHtml: (html) => _openPreview(html: html),
-                  openBrowser: _unbindBrowser == null
+              ? WebPreviewScope.tabs(
+                  tabs: tabs,
+                  chatId: chatId,
+                  openBrowser: _unbindPreview.isEmpty
                       ? null
-                      : () => _openPreview(),
+                      : () => tabs.site(),
                   child: chatArea,
                 )
               : chatArea,
@@ -920,21 +943,12 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
                 // Artifacts are the only side panel left: the media
                 // library and the workspace list each open as their own
                 // screen now, so nothing else competes for this slot.
-                child: preview != null
-                    ? WebPreviewPanel(
-                        key: preview.key,
-                        chatId: preview.chatId,
-                        html: preview.html,
-                        request: preview.request,
-                        onClose: _closeArtifactPanel,
-                      )
-                    : ArtifactPanel(
-                        artifact: _activeArtifact!,
-                        previewChatId: _selectedChatId,
-                        showHeader: true,
-                        onClose: _closeArtifactPanel,
-                        onOpenSourceChat: _openSourceChatForArtifact,
-                      ),
+                child: PreviewDeck(
+                  key: ObjectKey(tabs),
+                  tabs: tabs,
+                  chatId: chatId,
+                  onNew: _unbindPreview.isEmpty ? null : () => tabs.site(),
+                ),
               ),
             ),
 

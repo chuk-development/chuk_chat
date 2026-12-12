@@ -11,12 +11,18 @@ class ArtifactInspector extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onElementSelected,
-    required this.child,
+    required Widget this.child,
   });
 
   final ArtifactPreviewController controller;
   final ValueChanged<ArtifactElement> onElementSelected;
-  final Widget child;
+  final Widget? child;
+
+  const ArtifactInspector.button({
+    super.key,
+    required this.controller,
+    required this.onElementSelected,
+  }) : child = null;
 
   @override
   State<ArtifactInspector> createState() => _ArtifactInspectorState();
@@ -59,7 +65,11 @@ class _ArtifactInspectorState extends State<ArtifactInspector> {
       _selection = null;
       _selector = element?.selector;
     });
-    if (element != null) widget.onElementSelected(element);
+    if (element != null &&
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.of(context)?.isCurrent ?? true)) {
+      widget.onElementSelected(element);
+    }
   }
 
   @override
@@ -74,22 +84,28 @@ class _ArtifactInspectorState extends State<ArtifactInspector> {
       'fr' => ('Choisir un élément', 'Touchez un élément'),
       _ => ('Select element', 'Tap an element on the page'),
     };
+    final button = TooltipTheme(
+      data: TooltipTheme.of(context).copyWith(preferBelow: false),
+      child: ExpressiveIconButton(
+        hugeIcon: picking ? HugeIcons.cancel01 : HugeIcons.cursor01,
+        size: 36,
+        color: picking ? theme.colorScheme.primary : null,
+        onColor: picking ? theme.colorScheme.onPrimary : null,
+        onTap: _toggle,
+        tooltip: picking
+            ? MaterialLocalizations.of(context).cancelButtonLabel
+            : label,
+      ),
+    );
+    final child = widget.child;
+    if (child == null) return button;
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           child: Row(
             children: [
-              ExpressiveIconButton(
-                hugeIcon: picking ? HugeIcons.cancel01 : HugeIcons.cursor01,
-                size: 36,
-                color: picking ? theme.colorScheme.primary : null,
-                onColor: picking ? theme.colorScheme.onPrimary : null,
-                onTap: _toggle,
-                tooltip: picking
-                    ? MaterialLocalizations.of(context).cancelButtonLabel
-                    : label,
-              ),
+              button,
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -102,7 +118,7 @@ class _ArtifactInspectorState extends State<ArtifactInspector> {
             ],
           ),
         ),
-        Expanded(child: widget.child),
+        Expanded(child: child),
       ],
     );
   }

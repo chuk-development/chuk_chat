@@ -11,6 +11,7 @@ import 'package:webview_platform_interface/webview_platform_interface.dart'
 import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 import 'package:chuk_chat/widgets/app_notification.dart';
 import 'package:chuk_chat/widgets/artifact_html/linux_webkit_check.dart';
+import 'package:chuk_chat/widgets/artifact_html/linux_preview_surface.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/html_artifact_view.dart';
 import 'package:chuk_chat/widgets/pane_header.dart';
@@ -23,10 +24,14 @@ class SitePreview extends StatefulWidget {
     super.key,
     required this.chatId,
     required this.request,
+    this.onNavigate,
+    this.restoredUrl,
     required this.onClose,
   });
   final String chatId;
   final PreviewOpen? request;
+  final ValueChanged<Uri>? onNavigate;
+  final Uri? restoredUrl;
   final VoidCallback onClose;
 
   @override
@@ -58,9 +63,16 @@ class _SitePreviewState extends State<SitePreview> {
   @override
   void initState() {
     super.initState();
-    _unbind = PreviewActions.bindPane(widget.chatId, _run);
+    _unbind = PreviewActions.bindPane(
+      widget.chatId,
+      _run,
+      visible: () => mounted && previewInFront(context),
+    );
     final request = widget.request;
-    if (request != null) {
+    if (widget.restoredUrl case final restored?) {
+      _address.text = restored.toString();
+      // Restoring a chat must not send a new request to a remote server.
+    } else if (request != null) {
       _address.text = request.url.toString();
       unawaited(
         request.result.then((_) {
@@ -75,7 +87,11 @@ class _SitePreviewState extends State<SitePreview> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.chatId != widget.chatId) {
       _unbind();
-      _unbind = PreviewActions.bindPane(widget.chatId, _run);
+      _unbind = PreviewActions.bindPane(
+        widget.chatId,
+        _run,
+        visible: () => mounted && previewInFront(context),
+      );
       _decide(false);
     }
   }
@@ -157,6 +173,7 @@ class _SitePreviewState extends State<SitePreview> {
       if (!_focus.hasFocus) _address.text = url.toString();
       _loading = false;
     });
+    widget.onNavigate?.call(url);
     widget.request?.finish({'ok': true, 'origin': url.origin});
   }
 
@@ -315,17 +332,7 @@ class _SitePreviewState extends State<SitePreview> {
         },
       );
     }
-    return ArtifactInspector(
-      key: ValueKey(epoch),
-      controller: _preview,
-      onElementSelected: (element) => referenceElement(
-        context,
-        widget.chatId,
-        element,
-        page: _current?.origin,
-      ),
-      child: view,
-    );
+    return view;
   }
 
   @override
@@ -335,41 +342,69 @@ class _SitePreviewState extends State<SitePreview> {
     final question = _question;
     final close = MaterialLocalizations.of(context).closeButtonTooltip;
     final pending = request != null && request.pending && url == null;
+    final actions = <Widget>[
+      if (url != null && _available && !_failed) ...[
+        ArtifactInspector.button(
+          key: ValueKey((_epoch, _page)),
+          controller: _preview,
+          onElementSelected: (element) => referenceElement(
+            context,
+            widget.chatId,
+            element,
+            page: _current?.origin,
+          ),
+        ),
+        FloatingHeaderButton(
+          icon: Icons.arrow_back,
+          tooltip: _de ? 'Zurück' : 'Back',
+          onPressed: _back,
+        ),
+        FloatingHeaderButton(
+          icon: Icons.arrow_forward,
+          tooltip: _de ? 'Vor' : 'Forward',
+          onPressed: _forward,
+        ),
+        FloatingHeaderButton(
+          icon: Icons.refresh,
+          tooltip: _de ? 'Neu laden' : 'Reload',
+          onPressed: _reload,
+        ),
+      ],
+      if (_current case final current?)
+        FloatingHeaderButton(
+          icon: Icons.open_in_new,
+          tooltip: _de ? 'Im Browser öffnen' : 'Open in browser',
+          onPressed: () => _external(current),
+        ),
+      FloatingHeaderButton(
+        icon: Icons.close,
+        tooltip: close,
+        onPressed: widget.onClose,
+      ),
+    ];
     return Column(
       children: [
-        PaneHeader.text(
-          icon: Icons.language,
-          text: _de ? 'Webvorschau' : 'Web preview',
-          actions: [
-            if (url != null && _available && !_failed) ...[
-              FloatingHeaderButton(
-                icon: Icons.arrow_back,
-                tooltip: _de ? 'Zurück' : 'Back',
-                onPressed: _back,
-              ),
-              FloatingHeaderButton(
-                icon: Icons.arrow_forward,
-                tooltip: _de ? 'Vor' : 'Forward',
-                onPressed: _forward,
-              ),
-              FloatingHeaderButton(
-                icon: Icons.refresh,
-                tooltip: _de ? 'Neu laden' : 'Reload',
-                onPressed: _reload,
-              ),
-            ],
-            if (_current case final current?)
-              FloatingHeaderButton(
-                icon: Icons.open_in_new,
-                tooltip: _de ? 'Im Browser öffnen' : 'Open in browser',
-                onPressed: () => _external(current),
-              ),
-            FloatingHeaderButton(
-              icon: Icons.close,
-              tooltip: close,
-              onPressed: widget.onClose,
-            ),
-          ],
+        TooltipTheme(
+          data: TooltipTheme.of(context).copyWith(preferBelow: false),
+          child: LayoutBuilder(
+            builder: (_, size) {
+              // Keep the full set of browser controls usable in a narrow split.
+              if (size.maxWidth < 410 && actions.length > 2) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    children: actions,
+                  ),
+                );
+              }
+              return PaneHeader.text(
+                icon: Icons.language,
+                text: _de ? 'Webvorschau' : 'Web preview',
+                actions: actions,
+              );
+            },
+          ),
         ),
         if (!pending)
           Padding(
@@ -572,7 +607,6 @@ class _LinuxSiteState extends State<_LinuxSite> {
   Widget build(BuildContext context) {
     final c = _controller;
     if (c == null) return const SizedBox.expand();
-    return LinuxWebViewWidget(LinuxWebViewWidgetCreationParams(controller: c))
-        .build(context);
+    return LinuxPreviewSurface(controller: c);
   }
 }

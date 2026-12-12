@@ -193,7 +193,10 @@ import 'package:chuk_chat/widgets/agents_desktop/desktop_metrics.dart';
 import 'package:chuk_chat/widgets/agents_desktop/quick_switcher.dart';
 import 'package:chuk_chat/widgets/agents_desktop/web_preview.dart';
 import 'package:chuk_chat/widgets/browser_view_page.dart';
-import 'package:chuk_chat/widgets/web_preview_panel.dart';
+import 'package:chuk_chat/services/agents/agent_preview_tab.dart';
+import 'package:chuk_chat/services/artifacts/preview_actions.dart';
+import 'package:chuk_chat/services/artifacts/preview_tabs.dart';
+import 'package:chuk_chat/widgets/preview_deck.dart';
 import 'package:chuk_chat/widgets/web_preview_scope.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/settings_surface.dart';
@@ -887,6 +890,20 @@ class _MessengerShellState extends State<MessengerShell>
         : BrowserPresence(
             controller,
             currentThread: () => _isPhone ? null : _selectedThreadKey,
+            onPreviewTab: (session, command) {
+              if (!mounted ||
+                  _browserViewVisible ||
+                  _isPhone ||
+                  !_threadIsOnScreen ||
+                  session != _selectedThreadKey ||
+                  _deskRoomId != null ||
+                  _homeInFront ||
+                  (_deskRightPane != null && _deskRightPane != 'preview') ||
+                  !(ModalRoute.of(context)?.isCurrent ?? true)) {
+                return;
+              }
+              _deskTabCommand(command);
+            },
             onLocalPreview: (session) {
               if (!mounted ||
                   _browserViewVisible ||
@@ -957,6 +974,11 @@ class _MessengerShellState extends State<MessengerShell>
     setState(() {
       _selectedAgentId = agentId;
       _selectedThreadKey = threadKey;
+      if (!_isPhone &&
+          _deskSessions.lookup(threadKey)?.selected != null &&
+          _deskRightPane == null) {
+        _deskShowTabs();
+      }
       // A Sidekick picked on a phone takes the group's place in the body.
       _phoneRoomId = null;
     });
