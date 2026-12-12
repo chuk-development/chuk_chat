@@ -7,27 +7,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:chuk_chat/services/local_chat_cache_service.dart';
 
-class _FakePathProvider extends PathProviderPlatform
-    with MockPlatformInterfaceMixin {
-  _FakePathProvider(this.dir);
-
-  final String dir;
-
-  @override
-  Future<String?> getApplicationSupportPath() async => dir;
-
-  @override
-  Future<String?> getApplicationDocumentsPath() async => dir;
-
-  @override
-  Future<String?> getTemporaryPath() async => dir;
-}
+import 'support/kv_cache_test_env.dart';
 
 /// A chat payload of roughly [messages] messages carrying a fat tool
 /// result, mirroring what actually fills the cache in production.
@@ -49,24 +33,15 @@ String _buildPayload({int messages = 6, int resultChars = 20000}) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
 
   late Directory tempDir;
   const userId = 'user-1';
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('chat_cache_test');
-    PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
-    await LocalChatCacheService.debugReset();
+    tempDir = await useTempKvCache();
   });
 
-  tearDown(() async {
-    await LocalChatCacheService.debugReset();
-    if (tempDir.existsSync()) {
-      tempDir.deleteSync(recursive: true);
-    }
-  });
+  tearDown(() => disposeTempKvCache(tempDir));
 
   Map<String, dynamic> row(String id, String payload, {String? title}) {
     return LocalChatCacheService.buildPlaintextRow(

@@ -2,22 +2,16 @@
 // `kv_cache` through LocalChatCacheService — model catalogue cache, MCP
 // connections and the sidebar title list all moved there out of
 // SharedPreferences. Points the cache DB at a throwaway temp dir per test.
-//
-// path_provider_platform_interface and plugin_platform_interface come in
-// transitively with path_provider; they are test-only plumbing, so they are
-// not declared as direct dependencies.
-// ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
 
+import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:chuk_chat/services/local_chat_cache_service.dart';
 
-class _FakePathProvider extends PathProviderPlatform
-    with MockPlatformInterfaceMixin {
+class _FakePathProvider extends PathProviderPlatform {
   _FakePathProvider(this.dir);
 
   final String dir;
@@ -32,6 +26,13 @@ class _FakePathProvider extends PathProviderPlatform
   Future<String?> getTemporaryPath() async => dir;
 }
 
+/// Redirect all paths used by the cache for the lifetime of this test.
+void useCacheDirectory(Directory directory) {
+  final previous = PathProviderPlatform.instance;
+  PathProviderPlatform.instance = _FakePathProvider(directory.absolute.path);
+  addTearDown(() => PathProviderPlatform.instance = previous);
+}
+
 /// Initialise the sqflite FFI backend once. Safe to call repeatedly.
 void initSqfliteFfi() {
   sqfliteFfiInit();
@@ -44,7 +45,7 @@ void initSqfliteFfi() {
 Future<Directory> useTempKvCache() async {
   initSqfliteFfi();
   final tempDir = await Directory.systemTemp.createTemp('kv_cache_test');
-  PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
+  useCacheDirectory(tempDir);
   await LocalChatCacheService.debugReset();
   return tempDir;
 }

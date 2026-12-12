@@ -26,8 +26,6 @@
 // The SQLite cache is the real `LocalChatCacheService` on a file under
 // `_scratch/chat229/`.
 
-// ignore_for_file: depend_on_referenced_packages
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -44,30 +42,13 @@ import 'package:chuk_chat/services/payload_compression.dart';
 import 'package:archive/archive.dart' show Inflate;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/kv_cache_test_env.dart';
 import 'save_digest_bench.dart' show buildChat;
 
 const String userId = 'bench-user-229';
 const String chatId = '0a1b2c3d-0000-4000-8000-00000000c229';
-
-class _FakePathProvider extends PathProviderPlatform
-    with MockPlatformInterfaceMixin {
-  _FakePathProvider(this.dir);
-
-  final String dir;
-
-  @override
-  Future<String?> getApplicationSupportPath() async => dir;
-
-  @override
-  Future<String?> getApplicationDocumentsPath() async => dir;
-
-  @override
-  Future<String?> getTemporaryPath() async => dir;
-}
 
 double median(List<double> xs) {
   final s = [...xs]..sort();
@@ -169,7 +150,7 @@ void main() {
     for (final f in dir.listSync()) {
       f.deleteSync(recursive: true);
     }
-    PathProviderPlatform.instance = _FakePathProvider(dir.absolute.path);
+    useCacheDirectory(dir);
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 

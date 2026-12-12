@@ -4,27 +4,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:chuk_chat/services/local_chat_cache_service.dart';
 
-class _FakePathProvider extends PathProviderPlatform
-    with MockPlatformInterfaceMixin {
-  _FakePathProvider(this.dir);
-
-  final String dir;
-
-  @override
-  Future<String?> getApplicationSupportPath() async => dir;
-
-  @override
-  Future<String?> getApplicationDocumentsPath() async => dir;
-
-  @override
-  Future<String?> getTemporaryPath() async => dir;
-}
+import '../../support/kv_cache_test_env.dart';
 
 Map<String, dynamic> _skillRow(
   String id,
@@ -46,24 +29,15 @@ Map<String, dynamic> _skillRow(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
 
   late Directory tempDir;
   const userId = 'user-1';
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('skills_store_test');
-    PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
-    await LocalChatCacheService.debugReset();
+    tempDir = await useTempKvCache();
   });
 
-  tearDown(() async {
-    await LocalChatCacheService.debugReset();
-    if (tempDir.existsSync()) {
-      tempDir.deleteSync(recursive: true);
-    }
-  });
+  tearDown(() => disposeTempKvCache(tempDir));
 
   test('upsert then read round-trips every column', () async {
     await LocalChatCacheService.upsertSkill(

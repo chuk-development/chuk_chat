@@ -23,27 +23,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:chuk_chat/services/local_chat_cache_service.dart';
 
-class _FakePathProvider extends PathProviderPlatform
-    with MockPlatformInterfaceMixin {
-  _FakePathProvider(this.dir);
-
-  final String dir;
-
-  @override
-  Future<String?> getApplicationSupportPath() async => dir;
-
-  @override
-  Future<String?> getApplicationDocumentsPath() async => dir;
-
-  @override
-  Future<String?> getTemporaryPath() async => dir;
-}
+import '../support/kv_cache_test_env.dart';
 
 const String _userId = 'schema-user';
 
@@ -186,23 +170,16 @@ Map<String, String> _maskTypes(Map<String, String> s) => <String, String>{
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
 
   late Directory tempDir;
   late String dbPath;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('cache_schema_test');
+    tempDir = await useTempKvCache();
     dbPath = p.join(tempDir.path, 'chat_cache.db');
-    PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
-    await LocalChatCacheService.debugReset();
   });
 
-  tearDown(() async {
-    await LocalChatCacheService.debugReset();
-    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-  });
+  tearDown(() => disposeTempKvCache(tempDir));
 
   /// Opens the cache through the service (runs onCreate/onUpgrade), then
   /// closes it so the file can be inspected directly.
