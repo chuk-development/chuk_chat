@@ -47,6 +47,7 @@ PopupMenuItem<T> composerMenuRow<T>({
 Future<T?> showAnchoredComposerMenu<T>({
   required BuildContext anchorContext,
   required List<PopupMenuEntry<T>> items,
+  bool outlined = false,
 }) {
   final theme = Theme.of(anchorContext);
   return showAnchoredMenu<T>(
@@ -54,5 +55,6 @@ Future<T?> showAnchoredComposerMenu<T>({
     items: items,
     color: theme.colorScheme.surfaceContainerLow,
     borderColor: theme.resolvedIconColor.withValues(alpha: 0.3),
+    outlined: outlined,
   );
 }

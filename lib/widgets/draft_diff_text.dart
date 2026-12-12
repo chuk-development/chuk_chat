@@ -61,35 +61,3 @@ List<InlineSpan> draftDiffSpans(
       ),
   ];
 }
-
-/// [after] with the changes against [before] marked.
-class DraftDiffText extends StatelessWidget {
-  const DraftDiffText({
-    super.key,
-    required this.before,
-    required this.after,
-    this.style,
-    this.maxLines,
-  });
-
-  final String before;
-  final String after;
-  final TextStyle? style;
-  final int? maxLines;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    final TextStyle? base =
-        style ??
-        Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    return Text.rich(
-      TextSpan(children: draftDiffSpans(wordDiff(before, after), scheme, base)),
-      maxLines: maxLines,
-      overflow: maxLines == null ? null : TextOverflow.ellipsis,
-      style: base,
-    );
-  }
-}

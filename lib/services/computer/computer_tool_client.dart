@@ -97,12 +97,6 @@ class ComputerFile {
   }
 }
 
-/// Sends a frame to the paired computer. Tests replace it.
-typedef ComputerFrameSender = Future<void> Function(
-  String hostId,
-  Map<String, dynamic> payload,
-);
-
 /// Finds the paired controller of a computer, or null while its link is
 /// down. Tests replace it.
 typedef ComputerLinkLookup = AgentsRelayController? Function(String hostId);

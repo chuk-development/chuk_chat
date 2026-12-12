@@ -1968,53 +1968,6 @@ class SbBrand extends StatelessWidget {
   }
 }
 
-/// Subtle search trigger — rounded icon button with "Search" label.
-/// Opens whatever search experience the caller wires up (focus inline search,
-/// open command palette, etc.).
-class SbSearchTrigger extends StatelessWidget {
-  final VoidCallback onTap;
-  final String label;
-  const SbSearchTrigger({
-    super.key,
-    required this.onTap,
-    this.label = 'Search',
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final t = SidebarTokens.of(context);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: t.hairline),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(Icons.search_rounded, size: 15, color: t.muted),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: t.muted,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Compact accent pill — used for mobile top-right "New chat".
 class SbNewChatPill extends StatelessWidget {
   final VoidCallback onTap;

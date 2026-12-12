@@ -65,6 +65,7 @@ import 'package:chuk_chat/widgets/composer/composer_trigger_sources.dart';
 import 'package:chuk_chat/widgets/composer/composer_bottom_band.dart';
 import 'package:chuk_chat/widgets/composer/queue_dock.dart';
 import 'package:chuk_chat/services/offline_retry_manager.dart';
+import 'package:chuk_chat/platform_specific/chat/composer_menu.dart';
 import 'package:chuk_chat/platform_specific/chat/offline_send_bridge.dart';
 import 'package:chuk_chat/services/mcp/mcp_availability.dart';
 import 'package:chuk_chat/services/chat_runtime_registry.dart';
@@ -2258,37 +2259,38 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     final Color iconFg = Theme.of(context).resolvedIconColor;
     final l10n = AppLocalizations.of(context)!;
 
-    final choice = await _showAnchoredComposerMenu<_AttachChoice>(
+    final choice = await showAnchoredComposerMenu<_AttachChoice>(
       anchorContext: anchorContext,
+      outlined: true,
       items: <PopupMenuEntry<_AttachChoice>>[
-        _composerMenuRow(
+        composerMenuRow(
           value: _AttachChoice.camera,
           iconFg: iconFg,
           icon: Icons.photo_camera_outlined,
           label: l10n.camera,
           isEnabled: supportsImages,
         ),
-        _composerMenuRow(
+        composerMenuRow(
           value: _AttachChoice.photos,
           iconFg: iconFg,
           icon: Icons.photo_library_outlined,
           label: l10n.photos,
           isEnabled: supportsImages,
         ),
-        _composerMenuRow(
+        composerMenuRow(
           value: _AttachChoice.files,
           iconFg: iconFg,
           icon: Icons.attach_file,
           label: l10n.files,
         ),
-        _composerMenuRow(
+        composerMenuRow(
           value: _AttachChoice.chatReference,
           iconFg: iconFg,
           icon: Icons.chat_bubble_outline,
           label: l10n.chatReferenceAction,
         ),
         if (_workspacesEnabled)
-          _composerMenuRow(
+          composerMenuRow(
             value: _AttachChoice.workspace,
             iconFg: iconFg,
             icon: Icons.folder_outlined,
@@ -2327,62 +2329,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         if (!anchorContext.mounted) return;
         await _openWorkspaceMenu(anchorContext);
     }
-  }
-
-  /// One row of a composer menu — same metrics as the mode menu.
-  PopupMenuItem<T> _composerMenuRow<T>({
-    required T value,
-    required Color iconFg,
-    required IconData icon,
-    required String label,
-    bool isEnabled = true,
-    bool isSelected = false,
-  }) {
-    final Color color = isEnabled ? iconFg : iconFg.withValues(alpha: 0.35);
-
-    return PopupMenuItem<T>(
-      value: value,
-      enabled: isEnabled,
-      height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          AppIcon(icon, size: 18, color: color),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
-            ),
-          ),
-          if (isSelected) ...[
-            const SizedBox(width: 12),
-            AppIcon(Icons.check, size: 18, color: color),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// Open a menu anchored to a composer button. It leaves the focus and
-  /// so the keyboard alone.
-  Future<T?> _showAnchoredComposerMenu<T>({
-    required BuildContext anchorContext,
-    required List<PopupMenuEntry<T>> items,
-  }) {
-    final theme = Theme.of(anchorContext);
-    return showAnchoredMenu<T>(
-      anchorContext,
-      items: items,
-      color: theme.colorScheme.surfaceContainerLow,
-      borderColor: theme.resolvedIconColor.withValues(alpha: 0.3),
-      // The attach and workspace menus are read against the chat behind
-      // them, the same as the model picker, so they keep the frame that says
-      // where the list ends.
-      outlined: true,
-    );
   }
 
   /// The workspace in use, shown beside the mode pill — not floating over
@@ -2442,10 +2388,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     final Color iconFg = Theme.of(anchorContext).resolvedIconColor;
     final workspaces = WorkspaceStorageService.activeProjects;
 
-    final choice = await _showAnchoredComposerMenu<_WorkspaceChoice>(
+    final choice = await showAnchoredComposerMenu<_WorkspaceChoice>(
       anchorContext: anchorContext,
+      outlined: true,
       items: <PopupMenuEntry<_WorkspaceChoice>>[
-        _composerMenuRow(
+        composerMenuRow(
           value: const _WorkspaceChoice.pick(null),
           iconFg: iconFg,
           icon: Icons.close,
@@ -2453,14 +2400,14 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
           isSelected: _selectedWorkspaceId == null,
         ),
         for (final workspace in workspaces)
-          _composerMenuRow(
+          composerMenuRow(
             value: _WorkspaceChoice.pick(workspace.id),
             iconFg: iconFg,
             icon: Icons.folder_outlined,
             label: workspace.name,
             isSelected: workspace.id == _selectedWorkspaceId,
           ),
-        _composerMenuRow(
+        composerMenuRow(
           value: const _WorkspaceChoice.create(),
           iconFg: iconFg,
           icon: Icons.add,

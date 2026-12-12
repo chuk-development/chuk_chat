@@ -3,7 +3,7 @@
   "totals": {
     "ignore": 42,
     "as_dynamic": 0,
-    "bang": 1440,
+    "bang": 1430,
     "debug_print": 33
   },
   "files": {
@@ -506,9 +506,6 @@
     "lib/services/google_oauth.dart": {
       "bang": 5
     },
-    "lib/services/local_chat_cache_native.dart": {
-      "bang": 3
-    },
     "lib/services/map_feature_resolver.dart": {
       "bang": 2
     },
@@ -535,9 +532,6 @@
     },
     "lib/services/network_status_service.dart": {
       "bang": 2
-    },
-    "lib/services/notification_service_io.dart": {
-      "bang": 4
     },
     "lib/services/notifications/push_service.dart": {
       "bang": 7
@@ -868,9 +862,6 @@
     "lib/widgets/chuk_table.dart": {
       "bang": 4
     },
-    "lib/widgets/chuk_table_classic.dart": {
-      "bang": 1
-    },
     "lib/widgets/credit_display.dart": {
       "bang": 6
     },
@@ -917,7 +908,7 @@
       "bang": 1
     },
     "lib/widgets/menu_tile_group.dart": {
-      "bang": 6
+      "bang": 5
     },
     "lib/widgets/message_bubble/cards.dart": {
       "bang": 4
@@ -958,9 +949,6 @@
     },
     "lib/widgets/room_thread_page.dart": {
       "bang": 3
-    },
-    "lib/widgets/room_thread_view.dart": {
-      "bang": 1
     },
     "lib/widgets/sandbox_artifact_block.dart": {
       "bang": 1

@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 import 'package:chuk_chat/utils/permission_handler_stub.dart'
     if (dart.library.io) 'package:permission_handler/permission_handler.dart';
 import 'package:chuk_chat/utils/io_helper.dart';
+import 'package:chuk_chat/assistant/assistant_microphone.dart' show pcmToWav;
 import 'package:chuk_chat/platform_specific/chat/chat_api_service.dart';
 import 'package:chuk_chat/services/dictation_tracker.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
@@ -231,7 +232,7 @@ class AudioRecordingHandler {
       _isTranscribingAudio = true;
       onStateChanged?.call();
 
-      final Uint8List wav = _pcmToWav(
+      final Uint8List wav = pcmToWav(
         pcm,
         sampleRate: _sampleRate,
         channels: _channels,
@@ -590,53 +591,6 @@ class AudioRecordingHandler {
       text: text,
       durationMs: durationMs,
     );
-  }
-
-  /// Wrap raw PCM-16 LE mono samples in a minimal WAV (RIFF) container so
-  /// the server's multipart transcription endpoint can decode them.
-  static Uint8List _pcmToWav(
-    Uint8List pcm, {
-    required int sampleRate,
-    required int channels,
-  }) {
-    const int bitsPerSample = 16;
-    final int byteRate = sampleRate * channels * (bitsPerSample ~/ 8);
-    final int blockAlign = channels * (bitsPerSample ~/ 8);
-    final int dataSize = pcm.length;
-    final int riffSize = 36 + dataSize;
-
-    final header = ByteData(44);
-    // RIFF header.
-    header.setUint8(0, 0x52); // 'R'
-    header.setUint8(1, 0x49); // 'I'
-    header.setUint8(2, 0x46); // 'F'
-    header.setUint8(3, 0x46); // 'F'
-    header.setUint32(4, riffSize, Endian.little);
-    _writeAscii(header, 8, 'WAVE');
-    // fmt chunk.
-    _writeAscii(header, 12, 'fmt ');
-    header.setUint32(16, 16, Endian.little);
-    header.setUint16(20, 1, Endian.little); // PCM
-    header.setUint16(22, channels, Endian.little);
-    header.setUint32(24, sampleRate, Endian.little);
-    header.setUint32(28, byteRate, Endian.little);
-    header.setUint16(32, blockAlign, Endian.little);
-    header.setUint16(34, bitsPerSample, Endian.little);
-    // data chunk.
-    _writeAscii(header, 36, 'data');
-    header.setUint32(40, dataSize, Endian.little);
-
-    final out = Uint8List(44 + dataSize);
-    out.setRange(0, 44, header.buffer.asUint8List());
-    out.setRange(44, 44 + dataSize, pcm);
-    return out;
-  }
-
-  static void _writeAscii(ByteData buf, int offset, String value) {
-    final bytes = ascii.encode(value);
-    for (int i = 0; i < bytes.length; i++) {
-      buf.setUint8(offset + i, bytes[i]);
-    }
   }
 
   void _computeAmplitudeFromPcm(Uint8List data) {

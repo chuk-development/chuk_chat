@@ -51,8 +51,6 @@ dependencies:
   # Pinned by flutter_localizations; `any` lets pub pick the matching build.
   intl: any
 
-  cupertino_icons: ^2.0.0
-  flutter_riverpod: ^3.4.2  # State management for chat runtime / streaming (perf re-architecture)
   # Material You / system accent colour (Android 12+, some desktops).
   dynamic_color: ^2.1.0
   # dynamic_color 2.x surfaces its palette as a material_ui ColorScheme; we

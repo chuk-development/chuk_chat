@@ -15,9 +15,6 @@ import 'package:chuk_chat/theme/legacy_pack_font_migration.dart';
 import 'package:chuk_chat/theme/theme_presets.dart';
 import 'package:chuk_chat/utils/color_extensions.dart';
 
-/// Callback type for theme changes
-typedef ThemeChangedCallback = void Function();
-
 /// Service for managing application theme state, persistence, and Supabase sync
 class AppThemeService extends ChangeNotifier {
   AppThemeService._();
