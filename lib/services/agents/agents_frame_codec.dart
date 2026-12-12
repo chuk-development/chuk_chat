@@ -117,9 +117,10 @@ class AgentsFrameSealer {
   Future<AgentsFrame> seal(List<int> plaintext) async {
     final seq = _nextSeq++;
     final ts = _clock().toUtc().millisecondsSinceEpoch;
-    final nonce = Uint8List.fromList(
-      List<int>.generate(kAgentsFrameNonceLength, (_) => _random.nextInt(256)),
-    );
+    final nonce = Uint8List(kAgentsFrameNonceLength);
+    for (var i = 0; i < kAgentsFrameNonceLength; i++) {
+      nonce[i] = _random.nextInt(256);
+    }
 
     // The header is AAD, not payload: it travels in the clear but is bound into
     // the tag, so a ciphertext cannot be lifted onto a different seq/ts/device.
@@ -267,9 +268,15 @@ class AgentsFrameOpener {
       );
     }
 
-    // 2. Signature, before decryption.
+    // 2. Signature, before decryption. Compute headerBytes once so it is
+    //    reused as AAD in step 5.
+    final headerBytes = frame.headerBytes;
     final signatureValid = await AgentsDeviceKeys.algorithm.verify(
-      frame.signedBytes,
+      AgentsFrame.buildSignedBytes(
+        header: headerBytes,
+        nonce: frame.nonce,
+        ciphertext: frame.ciphertext,
+      ),
       signature: Signature(frame.sig, publicKey: publicKey),
     );
     if (!signatureValid) {
@@ -314,7 +321,7 @@ class AgentsFrameOpener {
       cleartext = await _cipher.decrypt(
         secretBox,
         secretKey: _accountKey,
-        aad: frame.headerBytes,
+        aad: headerBytes,
       );
     } on SecretBoxAuthenticationError {
       _logReject(AgentsFrameRejection.decryptionFailed);
@@ -333,7 +340,7 @@ class AgentsFrameOpener {
       _logReject(e.rejection);
       rethrow;
     }
-    return Uint8List.fromList(cleartext);
+    return cleartext is Uint8List ? cleartext : Uint8List.fromList(cleartext);
   }
 
   Future<String> openText(AgentsFrame frame) async =>

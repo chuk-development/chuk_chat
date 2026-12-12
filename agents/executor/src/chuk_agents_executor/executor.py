@@ -4277,6 +4277,18 @@ class Executor:
         wire contract already defines, and a failed read means "no figures",
         never a failed frame.
         """
+        state = getattr(self, "_state", None)
+        if state is not None:
+            try:
+                cursor = state._conn().execute(
+                    "SELECT run_id, state, tokens_spent, started_at, finished_at, model, "
+                    "provider, reasoning_effort FROM runs WHERE session_key=? "
+                    "ORDER BY started_at, rowid",
+                    (session_key,),
+                )
+                return [dict(row) for row in cursor.fetchall()]
+            except sqlite3.Error:
+                return []
         if not self._db_path or not os.path.exists(self._db_path):
             return []
         try:

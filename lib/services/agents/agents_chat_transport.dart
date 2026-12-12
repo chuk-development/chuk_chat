@@ -245,6 +245,18 @@ class AgentsChatTransport {
     /// close — apart from a real user cancel.
     var terminated = false;
     var stopRequested = false;
+    var pendingCleared = false;
+
+    void clearPendingOnce() {
+      if (pendingCleared) return;
+      pendingCleared = true;
+      unawaited(
+        AgentsPendingTasks.clear(
+          sessionKey,
+          wireTaskId,
+        ).catchError((Object _) {}),
+      );
+    }
 
     void emit(ChatStreamEvent event) {
       if (!out.isClosed) out.add(event);
@@ -599,12 +611,7 @@ class AgentsChatTransport {
           // the record would sit there and the task would go out again on the
           // next pairing, on top of a run that is working perfectly.
           ledger.heartbeat(ledgerKey);
-          unawaited(
-            AgentsPendingTasks.clear(
-              sessionKey,
-              wireTaskId,
-            ).catchError((Object _) {}),
-          );
+          clearPendingOnce();
           emit(
             HeartbeatEvent(
               seq: event.seq,
@@ -643,12 +650,7 @@ class AgentsChatTransport {
               taskId: event.taskId,
               runId: event.runId,
             );
-            unawaited(
-              AgentsPendingTasks.clear(
-                sessionKey,
-                event.taskId,
-              ).catchError((Object _) {}),
-            );
+            clearPendingOnce();
             return;
           }
           // Rejected: there is no run and there never will be one for this
@@ -656,12 +658,7 @@ class AgentsChatTransport {
           // failed with the host's own reason.
           terminated = true;
           ledger.taskRejected(ledgerKey, reason: event.reason);
-          unawaited(
-            AgentsPendingTasks.clear(
-              sessionKey,
-              event.taskId,
-            ).catchError((Object _) {}),
-          );
+          clearPendingOnce();
           if (event.isRetryable) {
             // `not_provisioned` is the one rejection the app can act on: the
             // host is up and simply does not have this session's token yet.
@@ -690,12 +687,7 @@ class AgentsChatTransport {
           // would otherwise declare it lost. It is also proof the task
           // arrived, so nothing is left to re-send for this thread.
           ledger.touch(ledgerKey);
-          unawaited(
-            AgentsPendingTasks.clear(
-              sessionKey,
-              wireTaskId,
-            ).catchError((Object _) {}),
-          );
+          clearPendingOnce();
           if (text.isNotEmpty) pendingPass.write(text);
 
         case AgentsRelayReaction(:final emoji, :final replay):
@@ -831,6 +823,7 @@ class AgentsChatTransport {
               // A fresh id: the host refused the first one, nothing ran.
               final String refused = wireTaskId;
               wireTaskId = mintTaskId();
+              pendingCleared = false;
               unawaited(
                 AgentsPendingTasks.clear(
                   sessionKey,

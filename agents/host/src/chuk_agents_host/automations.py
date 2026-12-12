@@ -188,6 +188,7 @@ CREATE TABLE IF NOT EXISTS automations (
     last_error       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_automations_session ON automations(session_key, created_at);
+CREATE INDEX IF NOT EXISTS idx_automations_due ON automations(kind, state, next_fire_at);
 CREATE TABLE IF NOT EXISTS automation_url_state (
     id TEXT PRIMARY KEY, state TEXT NOT NULL
 );
@@ -231,21 +232,46 @@ class AutomationStore:
 
     def __init__(self, path: str) -> None:
         self._path = path
+        self._local = threading.local()
+        self._conns: list[sqlite3.Connection] = []
+        self._conns_lock = threading.Lock()
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
             have = {row[1] for row in conn.execute("PRAGMA table_info(automations)")}
             for name, ddl in _ADDED_COLUMNS:
                 if name not in have:
                     conn.execute(f"ALTER TABLE automations ADD COLUMN {name} {ddl}")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_automations_retry "
+                "ON automations(kind, state, retry_at)"
+            )
 
+    @contextlib.contextmanager
     def _connect(self):
-        """A connection that is CLOSED on exit (a bare sqlite3 connection as a
-        context manager only ends the transaction and keeps the file open)."""
-        conn = sqlite3.connect(self._path, timeout=30.0, isolation_level=None)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=30000")
-        return contextlib.closing(conn)
+        """Yield a thread-local tuned SQLite connection (avoids per-tick
+        connect/PRAGMA/fsync-on-close overhead while remaining thread-safe)."""
+        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self._path, timeout=30.0, isolation_level=None)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=30000")
+            self._local.conn = conn
+            with self._conns_lock:
+                self._conns.append(conn)
+        yield conn
+
+    def close(self) -> None:
+        with self._conns_lock:
+            conns, self._conns = self._conns, []
+        for conn in conns:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+        if hasattr(self._local, "conn"):
+            delattr(self._local, "conn")
 
     @staticmethod
     def _row(row: sqlite3.Row | None) -> dict | None:

@@ -2487,18 +2487,28 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     }
   }
 
+  DateTime? _lastObservedRunActivity;
+
   void _onLedgerChanged() {
     if (!mounted) return;
     _reportRunStates();
     final running = _ledger.isRunning(widget.threadKey);
-    if (running != _running) {
+    final bool runningChanged = running != _running;
+    if (runningChanged) {
       setState(() => _running = running);
       if (!running) {
         _onRunClosed();
         _clearTakeover();
       }
     }
-    widget.onActivity?.call(widget.threadKey, DateTime.now());
+    final DateTime? ownActivity = _ledger
+        .runFor(widget.threadKey)
+        ?.lastActivity;
+    if (runningChanged ||
+        (ownActivity != null && ownActivity != _lastObservedRunActivity)) {
+      _lastObservedRunActivity = ownActivity;
+      widget.onActivity?.call(widget.threadKey, ownActivity ?? DateTime.now());
+    }
     _syncRevision();
   }
 

@@ -856,7 +856,11 @@ class StateStore:
         return written
 
     def get_conversation(
-        self, session_id: int, *, include_events: bool = False
+        self,
+        session_id: int,
+        *,
+        include_events: bool = False,
+        after_id: int = 0,
     ) -> list[Message]:
         """All messages for a session, ordered by autoincrement id — never by a
         timestamp.
@@ -865,13 +869,18 @@ class StateStore:
         ``approval_request`` frame, see :meth:`append_event`) are left out
         unless ``include_events`` is set: they are for the app's replay, never
         for the model's context."""
-        rows = self._conn().execute(
+        sql = (
             "SELECT id, session_id, role, content, created_at "
             "FROM messages WHERE session_id=?"
-            + ("" if include_events else " AND role<>'event'")
-            + " ORDER BY id",
-            (session_id,),
-        ).fetchall()
+        )
+        params: list[Any] = [session_id]
+        if after_id > 0:
+            sql += " AND id>?"
+            params.append(after_id)
+        if not include_events:
+            sql += " AND role<>'event'"
+        sql += " ORDER BY id"
+        rows = self._conn().execute(sql, params).fetchall()
         return [
             Message(
                 id=int(r["id"]),
@@ -946,7 +955,9 @@ class StateStore:
         - a ``tool`` row is folded into its call's event by ``tool_call_id``. It
           is not emitted on its own.
         """
-        thread = self.get_conversation(session_id, include_events=True)
+        thread = self.get_conversation(
+            session_id, include_events=True, after_id=after_id
+        )
         # The turns the model saw; ``event`` rows are handled on their own below
         # so a file that landed mid-turn cannot split a call from its result.
         conversation = [m for m in thread if m.role != "event"]
@@ -954,12 +965,30 @@ class StateStore:
         # An ``event`` row (docs/WIRE_CONTRACT.md, "Persisted subagent / file /
         # approval events") IS the live frame: it replays as itself, marked,
         # with its row id; a ``file`` gets its bytes back from ``event_blobs``.
-        for message in thread:
-            if message.role != "event" or message.id <= after_id:
-                continue
+        # Filter ``before_id`` BEFORE loading blobs and batch-fetch file blobs
+        # in one query instead of N+1 SQLite reads.
+        event_rows = [
+            m
+            for m in thread
+            if m.role == "event"
+            and m.id > after_id
+            and (before_id <= 0 or m.id < before_id)
+        ]
+        file_mids = [
+            m.id for m in event_rows if m.content.get("type") == "file"
+        ]
+        blobs_by_mid: dict[int, bytes] = {}
+        if file_mids:
+            placeholders = ",".join("?" for _ in file_mids)
+            for brow in self._conn().execute(
+                f"SELECT message_id, data FROM event_blobs WHERE message_id IN ({placeholders})",
+                file_mids,
+            ).fetchall():
+                blobs_by_mid[int(brow["message_id"])] = bytes(brow["data"])
+        for message in event_rows:
             event = dict(message.content)
             if event.get("type") == "file":
-                blob = self.event_blob(message.id)
+                blob = blobs_by_mid.get(message.id)
                 if blob is not None:
                     event["data"] = base64.b64encode(blob).decode("ascii")
             event["replay"] = True

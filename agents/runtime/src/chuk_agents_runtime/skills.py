@@ -52,6 +52,7 @@ import hashlib
 import os
 import re
 import sqlite3
+import threading
 import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
@@ -652,6 +653,9 @@ class SkillSettingsStore:
 
     def __init__(self, db_path: str | Path) -> None:
         self._path = str(db_path)
+        self._local = threading.local()
+        self._conns: list[sqlite3.Connection] = []
+        self._conns_lock = threading.Lock()
         with self._connect() as conn:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS skill_settings ("
@@ -671,9 +675,25 @@ class SkillSettingsStore:
             )
 
     def _connect(self) -> sqlite3.Connection:
-        conn = tune_connection(sqlite3.connect(self._path, timeout=5.0))
-        conn.execute("PRAGMA busy_timeout=5000;")
+        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = tune_connection(sqlite3.connect(self._path, timeout=5.0))
+            conn.execute("PRAGMA busy_timeout=5000;")
+            self._local.conn = conn
+            with self._conns_lock:
+                self._conns.append(conn)
         return conn
+
+    def close(self) -> None:
+        with self._conns_lock:
+            conns, self._conns = self._conns, []
+        for conn in conns:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+        if hasattr(self._local, "conn"):
+            delattr(self._local, "conn")
 
     def disabled(self) -> set[str]:
         with self._connect() as conn:

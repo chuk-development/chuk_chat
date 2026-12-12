@@ -297,7 +297,13 @@ class AgentsRun {
   final List<ContentBlock> blocks = <ContentBlock>[];
 
   /// The model's own thinking, accumulated across the run.
-  String modelReasoning = '';
+  final StringBuffer _modelReasoningBuffer = StringBuffer();
+  String get modelReasoning => _modelReasoningBuffer.toString();
+  set modelReasoning(String value) {
+    _modelReasoningBuffer
+      ..clear()
+      ..write(value);
+  }
 
   /// What the run has shown in the chat so far, one entry per message, in
   /// order: each finished pass of the answer and each note the agent sent
@@ -1410,7 +1416,7 @@ class AgentsRunLedger extends ChangeNotifier {
   void reasoning(String sessionKey, String text) {
     if (text.isEmpty) return;
     final run = _live(sessionKey);
-    run.modelReasoning += text;
+    run._modelReasoningBuffer.write(text);
     if (run.running) _signal(run, AgentsRunSignal.thinking);
   }
 

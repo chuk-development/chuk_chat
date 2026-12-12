@@ -457,8 +457,14 @@ class AgentsChatStore {
   ) {
     final documents = <String, Map<String, dynamic>>{};
     for (final message in messages) {
+      final rawBlocks = message.contentBlocks;
+      if (rawBlocks == null ||
+          rawBlocks.isEmpty ||
+          !rawBlocks.contains('"document"')) {
+        continue;
+      }
       try {
-        final blocks = jsonDecode(message.contentBlocks ?? '[]');
+        final blocks = jsonDecode(rawBlocks);
         for (final block in (blocks as List).whereType<Map>()) {
           final raw = block['sandboxArtifact']?['document'];
           if (raw is! Map) continue;
