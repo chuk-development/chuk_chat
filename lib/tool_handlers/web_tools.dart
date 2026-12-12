@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'package:chuk_chat/services/multiplex_tool_proxy.dart';
+import 'package:chuk_chat/tool_handlers/device_web_reader.dart';
 import 'package:chuk_chat/utils/json_helpers.dart';
 import 'package:chuk_chat/utils/untrusted_content.dart';
 
@@ -84,12 +85,21 @@ class _CrawlContext {
 }
 
 Future<_CrawlContext> _crawlForContext({
-  required String baseUrl,
+  required String? baseUrl,
   required Map<String, String> serverHeaders,
   required String url,
   required int maxChars,
+  required PageReader deviceReader,
+  Duration timeout = const Duration(seconds: 45),
 }) async {
   try {
+    final local = await deviceReader(url, maxChars);
+    if (local != null) {
+      return _CrawlContext(url: url, content: local.content, truncated: local.truncated, error: local.error);
+    }
+    if (baseUrl == null || baseUrl.isEmpty) {
+      return _CrawlContext(url:url, content:'', truncated:false, error:'Not connected to server');
+    }
     Map<String, dynamic>? data;
     final mux = await tryToolViaMultiplex(
       tool: 'crawl',
@@ -112,7 +122,7 @@ Future<_CrawlContext> _crawlForContext({
             headers: _buildJsonHeaders(serverHeaders),
             body: jsonEncode({'url': url, 'max_chars': maxChars}),
           )
-          .timeout(const Duration(seconds: 45));
+          .timeout(timeout);
 
       if (response.statusCode != 200) {
         final errorData = tryDecodeJsonObject(response.body);
@@ -192,6 +202,7 @@ Future<String> executeWebSearch({
   required String? serverHttpUrl,
   required Map<String, String> serverHeaders,
   required Map<String, dynamic> args,
+  PageReader deviceReader = readDevicePage,
 }) async {
   final query = args['query'] as String? ?? args['q'] as String? ?? '';
   if (query.isEmpty) {
@@ -352,6 +363,7 @@ Future<String> executeWebSearch({
               serverHeaders: serverHeaders,
               url: url,
               maxChars: crawlMaxChars,
+              deviceReader: deviceReader,
             ),
           ),
         );
@@ -656,78 +668,27 @@ Future<String> executeNewsSearch({
   }
 }
 
-/// Crawl a webpage via server-side crawler and return markdown content.
+/// Read one page with the same device preference as search excerpts.
 Future<String> executeWebCrawl({
   required String? serverHttpUrl,
   required Map<String, String> serverHeaders,
   required Map<String, dynamic> args,
+  PageReader deviceReader = readDevicePage,
 }) async {
-  final url = args['url'] as String? ?? '';
-  if (url.isEmpty) {
-    return 'Error: No URL provided';
-  }
-
-  final baseUrl = serverHttpUrl;
-  if (baseUrl == null || baseUrl.isEmpty) {
-    return 'Error: Not connected to server';
-  }
-
-  try {
-    final body = {'url': url, 'max_chars': 8000};
-
-    Map<String, dynamic>? data;
-    final mux = await tryToolViaMultiplex(tool: 'crawl', payload: body);
-    if (mux.isError) {
-      return 'Crawl error: ${mux.error}';
-    }
-    if (mux.isOk) {
-      data = mux.body;
-    } else {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/v1/tools/crawl'),
-            headers: _buildJsonHeaders(serverHeaders),
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
-
-      if (response.statusCode != 200) {
-        final errorData = tryDecodeJsonObject(response.body);
-        final error = errorData?['error']?.toString();
-        return 'Crawl error: ${error ?? 'HTTP ${response.statusCode}'}';
-      }
-
-      data = tryDecodeJsonObject(response.body);
-    }
-    if (data == null) {
-      return 'Crawl error: Invalid server response';
-    }
-
-    final error = data['error']?.toString();
-    if (error != null && error.isNotEmpty) {
-      return 'Crawl error: $error';
-    }
-
-    final content = data['content']?.toString() ?? '';
-    final truncatedRaw = data['truncated'];
-    final truncated = truncatedRaw is bool
-        ? truncatedRaw
-        : truncatedRaw?.toString().toLowerCase() == 'true';
-
-    if (content.isEmpty) {
-      return 'No content found at: $url';
-    }
-
-    return formatWebCrawlResult(
-      url: url,
-      content: content,
-      truncated: truncated,
-    );
-  } on TimeoutException {
-    return 'Web crawl timed out. Please try again.';
-  } catch (e) {
-    return 'Web crawl failed: $e';
-  }
+  final url = args['url'];
+  if (url is! String || url.isEmpty) return 'Error: No URL provided';
+  final page = await _crawlForContext(
+    baseUrl: serverHttpUrl, serverHeaders: serverHeaders,
+    url: url, maxChars: 8000, deviceReader: deviceReader,
+    timeout: const Duration(seconds: 60),
+  );
+  if (page.error case final error?) return 'Crawl error: $error';
+  if (page.content.isEmpty) return 'No content found at: $url';
+  return formatWebCrawlResult(
+    url: url,
+    content: page.content,
+    truncated: page.truncated,
+  );
 }
 
 /// The text `web_crawl` hands the model. The first line stays

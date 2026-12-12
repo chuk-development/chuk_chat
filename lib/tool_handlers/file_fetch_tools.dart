@@ -6,7 +6,6 @@
 // device. No sandbox and no server round-trip: the download runs here, the
 // result is encrypted and stored like every other chat attachment.
 
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -19,6 +18,7 @@ import 'package:chuk_chat/services/image_storage_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/utils/format_bytes.dart';
 import 'package:chuk_chat/utils/host_lookup.dart';
+import 'package:chuk_chat/utils/public_download.dart';
 import 'package:chuk_chat/utils/non_public_ip.dart';
 import 'package:chuk_chat/utils/untrusted_content.dart';
 
@@ -86,7 +86,7 @@ Future<FetchFilesResult> executeFetchFiles(
   // Without a connection of our own (web) a host name cannot be held to a
   // checked address, and the browser's CORS rules block most file hosts
   // anyway. The tool stays a native feature.
-  final effectiveClient = client ?? publicOnlyHttpClient(_isNonPublic);
+  final effectiveClient = client ?? publicOnlyHttpClient(isNonPublicIp);
   if (effectiveClient == null || (client == null && kIsWeb)) {
     return const FetchFilesResult(
       text: 'Error: fetch_files is not available in the web app.',
@@ -130,7 +130,7 @@ Future<FetchFilesResult> executeFetchFiles(
         continue;
       }
       try {
-        final download = await _download(
+        final download = await downloadPublicUrl(
           effectiveClient,
           uri,
           maxBytes: room < kFetchFilesMaxFileBytes
@@ -152,7 +152,7 @@ Future<FetchFilesResult> executeFetchFiles(
           usedNames,
         );
         fetched.add(_Fetched(name, mime, download.bytes));
-      } on _FetchFailure catch (f) {
+      } on DownloadFailure catch (f) {
         failures.add('${req.url} (${f.reason})');
       } catch (e) {
         failures.add('${req.url} (${_shortError(e)})');
@@ -229,25 +229,10 @@ Future<FetchFilesResult> executeFetchFiles(
   );
 }
 
-class _FetchFailure implements Exception {
-  const _FetchFailure(this.reason);
-  final String reason;
-}
-
-class _Download {
-  const _Download(this.uri, this.bytes, this.contentType, this.disposition);
-  final Uri uri;
-  final Uint8List bytes;
-  final String? contentType;
-  final String? disposition;
-}
-
 /// Stores the file encrypted or not at all: a sign-out during the download
 /// must not leave it as a plain local blob.
 Future<String> _uploadEncryptedOnly(Uint8List bytes) =>
     ImageStorageService.uploadEncryptedBytes(bytes, requireEncryption: true);
-
-const int _maxRedirects = 5;
 
 /// Longest one download may take, redirects and body included.
 const Duration _downloadDeadline = Duration(seconds: 60);
@@ -255,153 +240,6 @@ const Duration _downloadDeadline = Duration(seconds: 60);
 /// Longest the whole call may take. Files not reached by then are reported
 /// as not fetched.
 const Duration _callDeadline = Duration(minutes: 3);
-
-/// Longest pause between two parts of a response.
-const Duration _idleTimeout = Duration(seconds: 30);
-
-/// GETs [start] and reads at most [maxBytes] of the body before [deadline].
-///
-/// Redirects are followed by hand, so every hop goes through
-/// [_checkPublicHost]: the model picks the URLs, and an injected page could
-/// otherwise point the app at the user's router or a local service. The body
-/// is read as a stream and dropped the moment it passes [maxBytes], so an
-/// endless response cannot fill the phone's memory. A response that is not
-/// read is cancelled, not drained.
-Future<_Download> _download(
-  http.Client client,
-  Uri start, {
-  required int maxBytes,
-  required Future<List<String>> Function(String host) lookup,
-  required DateTime deadline,
-}) async {
-  Duration left() {
-    final d = deadline.difference(DateTime.now());
-    if (d <= Duration.zero) throw const _FetchFailure('timed out');
-    return d < _idleTimeout ? d : _idleTimeout;
-  }
-
-  var uri = start;
-  for (var hop = 0; ; hop++) {
-    await _checkPublicHost(uri, lookup, left());
-    final request = http.Request('GET', uri)
-      ..followRedirects = false
-      ..headers.addAll(const {
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64)',
-        'Accept': '*/*',
-      });
-    final response = await client.send(request).timeout(left());
-    final status = response.statusCode;
-    if (status >= 300 && status < 400) {
-      await _discard(response);
-      final location = response.headers['location'];
-      if (location == null || location.isEmpty) {
-        throw _FetchFailure('HTTP $status without a target');
-      }
-      if (hop >= _maxRedirects) throw const _FetchFailure('too many redirects');
-      uri = uri.resolve(location);
-      if (uri.scheme != 'http' && uri.scheme != 'https') {
-        throw const _FetchFailure('redirect to a non-http(s) URL');
-      }
-      continue;
-    }
-    if (status != 200) {
-      await _discard(response);
-      throw _FetchFailure('HTTP $status');
-    }
-    final declared = response.contentLength;
-    if (declared != null && declared > maxBytes) {
-      await _discard(response);
-      throw _FetchFailure('${formatBytes(declared)}, too large');
-    }
-    final builder = BytesBuilder(copy: false);
-    final iterator = StreamIterator(response.stream);
-    try {
-      while (await iterator.moveNext().timeout(left())) {
-        builder.add(iterator.current);
-        if (builder.length > maxBytes) {
-          throw const _FetchFailure('too large');
-        }
-      }
-    } on TimeoutException {
-      throw const _FetchFailure('timed out');
-    } finally {
-      await iterator.cancel();
-    }
-    if (builder.isEmpty) throw const _FetchFailure('empty response');
-    return _Download(
-      uri,
-      builder.takeBytes(),
-      response.headers['content-type'],
-      response.headers['content-disposition'],
-    );
-  }
-}
-
-/// Drops a response body without reading it.
-Future<void> _discard(http.StreamedResponse response) async {
-  try {
-    await response.stream.listen(null).cancel();
-  } catch (_) {}
-}
-
-/// Refuses hosts on the user's own machine or network: loopback, private
-/// ranges, link-local (cloud metadata), carrier-grade NAT (Tailscale) and
-/// names that resolve there. On web there is no DNS access, so only
-/// literal addresses and local names are caught.
-Future<void> _checkPublicHost(
-  Uri uri,
-  Future<List<String>> Function(String host) lookup,
-  Duration timeout,
-) async {
-  final host = uri.host.toLowerCase();
-  if (host.isEmpty) throw const _FetchFailure('no host');
-  if (host == 'localhost' ||
-      host.endsWith('.localhost') ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal')) {
-    throw const _FetchFailure('local address not allowed');
-  }
-  final literal = _parseIp(host);
-  if (literal != null) {
-    if (_isNonPublic(literal)) {
-      throw const _FetchFailure('local address not allowed');
-    }
-    return;
-  }
-  final List<String> addresses;
-  try {
-    addresses = await lookup(host).timeout(timeout);
-  } catch (_) {
-    throw const _FetchFailure('host not found');
-  }
-  for (final a in addresses) {
-    final ip = _parseIp(a);
-    if (ip == null || _isNonPublic(ip)) {
-      throw const _FetchFailure('local address not allowed');
-    }
-  }
-}
-
-/// The address bytes of an IPv4 or IPv6 literal, or null for a name.
-List<int>? _parseIp(String host) {
-  var h = host;
-  if (h.startsWith('[') && h.endsWith(']')) h = h.substring(1, h.length - 1);
-  final zone = h.indexOf('%');
-  if (zone >= 0) h = h.substring(0, zone);
-  try {
-    return Uri.parseIPv4Address(h);
-  } on FormatException {
-    // Not IPv4; try IPv6 below.
-  }
-  if (!h.contains(':')) return null;
-  try {
-    return Uri.parseIPv6Address(h);
-  } on FormatException {
-    return null;
-  }
-}
-
-bool _isNonPublic(List<int> ip) => isNonPublicIp(ip);
 
 class _Request {
   const _Request(this.url, this.name);

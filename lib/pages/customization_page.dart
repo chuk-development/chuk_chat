@@ -14,6 +14,8 @@ import 'package:chuk_chat/widgets/composer/busy_mode_setting.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 
 import 'package:chuk_chat/widgets/app_notification.dart';
+import 'package:chuk_chat/services/settings/device_crawl_setting.dart';
+import 'package:chuk_chat/widgets/device_crawl_switch.dart';
 import 'package:chuk_chat/widgets/settings_list_view.dart';
 import 'package:chuk_chat/constants.dart';
 import 'package:chuk_chat/models/app_shell_config.dart';
@@ -384,6 +386,11 @@ class _CustomizationPageState extends State<CustomizationPage> {
                 ),
           ),
 
+
+          if (DeviceCrawlSetting.supported) ...[
+            ExpressiveSectionHeader(l.toolWebSearch),
+            const ExpressiveGroup(children: [DeviceCrawlSwitch()]),
+          ],
 
           // Workspaces: a setting, off by default (no build flag).
           ExpressiveSectionHeader(l.workspaces),
