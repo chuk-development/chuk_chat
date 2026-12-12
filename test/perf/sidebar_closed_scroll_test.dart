@@ -21,6 +21,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,6 +40,7 @@ import 'package:chuk_chat/services/chat_storage_state.dart';
 import 'package:chuk_chat/services/desktop_sidebar_state.dart';
 import 'package:chuk_chat/services/multiplex_session.dart';
 import 'package:chuk_chat/ui/components/sidebar_frame.dart';
+import 'package:chuk_chat/widgets/agents_thread_view.dart';
 import 'package:chuk_chat/widgets/chat_turn_rail.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
 
@@ -232,6 +234,73 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 10));
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  testWidgets('Sidekick scrolls up across the thread when both panes close', (
+    tester,
+  ) async {
+    silenceUnrelatedPlugins(tester);
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ScrollableState transcript = await mountRealScreenThread(
+      tester,
+      FakeDisk(),
+    );
+    Future<void> shortcut(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    final Finder right = find.byKey(const ValueKey<String>('desk-right-pane'));
+    await shortcut(LogicalKeyboardKey.period);
+    expect(right, findsOneWidget);
+    await shortcut(LogicalKeyboardKey.keyB);
+    await shortcut(LogicalKeyboardKey.period);
+    expect(right, findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('desk-roster-rail')),
+      findsOneWidget,
+    );
+
+    // Measure against the thread, so a list narrowed to the message column
+    // would fail too. The left edge includes the rail and its hover card.
+    final Rect pane = tester.getRect(find.byType(AgentsThreadView));
+    for (final point in <Offset>[
+      pane.center,
+      pane.centerRight - const Offset(24, 0),
+      pane.centerLeft + const Offset(kChatTurnRailColumnCentre, 0),
+    ]) {
+      final double start = transcript.position.pixels;
+      await _wheel(tester, point, 30);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        start - transcript.position.pixels,
+        closeTo(530, 1),
+        reason: 'wheel at $point in $pane',
+      );
+    }
+
+    final Offset card = tester.getCenter(
+      find.byKey(const ValueKey<String>('turn-rail-preview')),
+    );
+    final double before = transcript.position.pixels;
+    final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+    await pad.panZoomStart(card);
+    for (int i = 1; i <= 8; i++) {
+      await pad.panZoomUpdate(card, pan: Offset(0, i * 8.0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await pad.panZoomEnd();
+    expect(before - transcript.position.pixels, closeTo(64, 1));
+
+    await releaseIdleTimers(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 10));
+  });
 
   testWidgets('a squeezed SidebarFrame keeps a right-docked pane in place '
       'while the sidebar folds', (tester) async {
