@@ -1031,12 +1031,9 @@ extension _MessageBubbleLayout on _MessageBubbleState {
               ? const <Widget>[]
               : <Widget>[...rows, const SizedBox(height: _kBlockGap)];
         }(),
-      if (!hasVisibleToolCalls &&
-          !isUserMessage &&
-          _agentsLive == null &&
-          widget.toolCalls != null)
+      if (!hasVisibleToolCalls && !isUserMessage && _agentsLive == null)
         ..._stackArtifactCards(
-          _artifactCardsByCall(widget.toolCalls!).values.toList(),
+          _artifactCardsByCall(widget.toolCalls ?? const []).values.toList(),
         ),
       if (renderImagesInBubble && placeQrImageAboveResponse) ...[
         _buildFramedUserImageGrid(_buildImagesGrid(widget.images!)),
