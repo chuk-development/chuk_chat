@@ -15,6 +15,7 @@ import 'package:chuk_chat/services/settings/verbose_service.dart';
 import 'package:chuk_chat/services/agents/agents_chat_transport.dart';
 import 'package:chuk_chat/services/agents/agent_model.dart';
 import 'package:chuk_chat/services/chat_model_selection_service.dart';
+import 'package:chuk_chat/services/image_storage_service.dart';
 
 import '../support/fake_relay_controller.dart';
 import '../support/relay_test_env.dart';
@@ -89,7 +90,6 @@ void main() {
   Future<List<ChatStreamEvent>> run(
     List<AgentsRelayInbound> events, {
     String? chatId = sessionKey,
-    bool cancelEarly = false,
   }) async {
     final seen = <ChatStreamEvent>[];
     final stream = AgentsChatTransport.sendStreamingChat(
@@ -109,14 +109,16 @@ void main() {
         <String, dynamic>{'name': 'ignored'},
       ],
     );
-    final sub = stream.listen(seen.add);
+    final closed = Completer<void>();
+    final sub = stream.listen(seen.add, onDone: closed.complete);
     await _drain();
     for (final event in events) {
       controller.emit(event);
-      await _drain();
     }
-    if (cancelEarly) {
-      await sub.cancel();
+    if (events.lastOrNull case AgentsRelayDone(replay: false)) {
+      // The transport queues done behind any pending file writes. Draining
+      // microtasks alone can't tell us when the filesystem has finished.
+      await closed.future;
     } else {
       await _drain();
       await sub.cancel();
@@ -393,7 +395,7 @@ void main() {
     // that, and the heartbeat is what tells them apart.
     await run(const <AgentsRelayInbound>[
       AgentsRelayHeartbeat(sessionKey: sessionKey, seq: 1),
-    ], cancelEarly: true);
+    ]);
     final ledgerRun = AgentsRunLedger.instance.runFor(sessionKey)!;
     expect(ledgerRun.probedAt, isNull);
     expect(
@@ -504,22 +506,25 @@ void main() {
   });
 
   test(
-    'a file writes bytes to the blob store before its block exists',
+    'a file is readable when the immediately following done closes the turn',
     () async {
+      final bytes = Uint8List.fromList(<int>[1, 2, 3]);
       final seen = await run(<AgentsRelayInbound>[
         AgentsRelayFile(
           name: 'report.csv',
           mimeType: 'text/csv',
-          declaredSize: 3,
-          bytes: Uint8List.fromList(<int>[1, 2, 3]),
+          declaredSize: bytes.length,
+          bytes: bytes,
         ),
+        const AgentsRelayDone(reason: 'finished'),
       ]);
 
       // A file is never a stream event: it is a block on the finished turn.
-      expect(seen, isEmpty);
+      expect(seen, [isA<MetaEvent>(), isA<DoneEvent>()]);
       final blocks = AgentsRunLedger.instance.runFor(sessionKey)!.blocks;
-      expect(blocks, hasLength(1));
-      expect(blocks.single.sandboxArtifact!.filename, 'report.csv');
+      final artifact = blocks.single.sandboxArtifact!;
+      expect(artifact.filename, 'report.csv');
+      expect(ImageStorageService.getCached(artifact.storagePath), bytes);
     },
   );
 

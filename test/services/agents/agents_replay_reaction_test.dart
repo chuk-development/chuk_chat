@@ -8,7 +8,6 @@ import 'package:chuk_chat/services/agents/agents_relay_client.dart';
 import 'package:chuk_chat/services/agents/agents_relay_link.dart';
 import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
 import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/image_storage_service.dart';
 
 import '../../support/agents_build.dart';
 import '../../support/fake_relay_controller.dart';
@@ -29,7 +28,6 @@ void main() {
     loader.reset();
     AgentsRelayLink.instance.reset();
     AgentsRunLedger.instance.reset();
-    AgentsRunLedger.storeFileBytes = ImageStorageService.uploadLocalBlob;
     await ChatStorageService.reset();
     controller = FakeRelayController();
     AgentsRelayLink.instance.bind(controller);
@@ -41,7 +39,6 @@ void main() {
     loader.reset();
     AgentsRelayLink.instance.reset();
     AgentsRunLedger.instance.reset();
-    AgentsRunLedger.storeFileBytes = ImageStorageService.uploadEncryptedImage;
     await ChatStorageService.reset();
   });
 
