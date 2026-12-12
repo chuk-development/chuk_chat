@@ -11,11 +11,14 @@ import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:flutter_rfb/flutter_rfb.dart';
 
 import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/widgets/app_notification.dart';
 import 'package:chuk_chat/widgets/vnc_local_server.dart';
 import 'package:chuk_chat/widgets/vnc_webview_controls.dart';
 import 'package:chuk_chat/widgets/vnc_webview_screen.dart';
 
 import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/services/agents/browser_inspection.dart';
+import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 
 /// The live browser view (§9.1): watch and control the agent's sandbox
 /// Chromium.
@@ -53,6 +56,7 @@ class BrowserViewPage extends StatefulWidget {
     super.key,
     required this.controller,
     this.sessionKey,
+    this.embedded = false,
   });
 
   final AgentsRelayController controller;
@@ -62,9 +66,10 @@ class BrowserViewPage extends StatefulWidget {
   /// agent that is almost never the right one (bead cowork-5eo6).
   final String? sessionKey;
 
-  /// The one way into the view (Bead cowork-vzm): a full-screen route on every
-  /// form factor, never a side panel. `fullscreenDialog` gives the close
-  /// affordance and the bottom-up transition of a modal surface.
+  /// The desktop preview owns the header. Takeovers still use the full route.
+  final bool embedded;
+
+  /// Full-screen takeover or manual screen access.
   static Future<void> open(
     BuildContext context,
     AgentsRelayController controller, {
@@ -98,6 +103,9 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
   // watch or drive the screen. The client is only handed it once it is known,
   // and it is never logged.
   String? _password;
+  String? _inspectionStream;
+  bool _picking = false;
+  bool _waitingForPick = false;
   bool _started = false;
   // True once the first sealed `browser_data` frame has landed. It is the
   // difference between "the tunnel is quiet" and "the picture is on its way".
@@ -191,6 +199,7 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
     }
     try {
       await widget.controller.startBrowserView(sessionKey: widget.sessionKey);
+      if (_disposed) return;
       if (_useWebView) {
         await _startLocalServer();
       } else {
@@ -239,6 +248,10 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
   Future<void> _startLoopbackSocket() async {
     final ServerSocket server =
         await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    if (_disposed) {
+      await server.close();
+      return;
+    }
     _server = server;
     server.listen(_onRfbClient, onError: (_) {}, cancelOnError: false);
     if (mounted) setState(() => _port = server.port);
@@ -335,12 +348,19 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
         :final message,
         :final password,
         :final reason,
+        :final inspectionStream,
       ):
+        final session = agentsRelayRoute(event).sessionKey;
+        if (session != null && session != widget.sessionKey) return;
         if (mounted) {
           setState(() {
             _status = status;
             _message = message;
             _reason = reason;
+            if (status != 'opened') {
+              _inspectionStream = status == 'started' ? inspectionStream : null;
+              _picking = false;
+            }
             if (status == 'started') {
               // A second `started` is the executor's own recovery: it
               // re-handshakes with the box by itself and rotates the per-view
@@ -405,6 +425,56 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
 
   void _toggleFullscreen() => setState(() => _fullscreen = !_fullscreen);
 
+  Future<void> _pick(Offset local, Size size) async {
+    final controller = widget.controller;
+    final key = widget.sessionKey;
+    final stream = _inspectionStream;
+    if (controller is! AgentsRelayClient ||
+        key == null ||
+        stream == null ||
+        !_picking ||
+        _waitingForPick ||
+        size.isEmpty) {
+      return;
+    }
+    final generation = _generation;
+    setState(() {
+      _picking = false;
+      _waitingForPick = true;
+    });
+    String? selector;
+    try {
+      selector = await inspectBrowserElement(
+        sessionKey: key,
+        stream: stream,
+        x: local.dx / size.width,
+        y: local.dy / size.height,
+        send: controller.sendControlFrame,
+      );
+    } catch (_) {
+      // The session or page may have gone away during the click.
+    } finally {
+      if (mounted) setState(() => _waitingForPick = false);
+    }
+    if (!mounted ||
+        stream != _inspectionStream ||
+        generation != _generation ||
+        widget.sessionKey != key ||
+        !controller.state.value.isPaired) {
+      return;
+    }
+    if (selector != null &&
+        PreviewActions.appendToDraft(key, 'Sidekick · CSS `$selector`')) {
+      return;
+    }
+    AppNotifications.show(
+      context,
+      Localizations.localeOf(context).languageCode == 'de'
+          ? 'Element nicht gefunden. Wähle eine Stelle auf der Webseite.'
+          : 'No element found. Pick a point inside the page.',
+    );
+  }
+
   void _toggleKeyboard() {
     if (_keyFocus.hasFocus) {
       _keyFocus.unfocus();
@@ -421,6 +491,49 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
     final ColorScheme cs = Theme.of(context).colorScheme;
     // Same widget, same element, both modes: see [_frameHost].
     final Widget frame = KeyedSubtree(key: _frameHost, child: _buildFrame());
+    if (widget.embedded) {
+      final de = Localizations.localeOf(context).languageCode == 'de';
+      final canPick =
+          !_useWebView &&
+          _inspectionStream != null &&
+          _hasPicture &&
+          widget.controller is AgentsRelayClient;
+      return Column(
+        children: [
+          Expanded(child: frame),
+          if (_status == 'error' && !_noOwnBrowser)
+            _StatusBanner(status: _status, message: _message),
+          if (canPick)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  FloatingHeaderButton(
+                    icon: Icons.ads_click_rounded,
+                    tooltip: _picking
+                        ? MaterialLocalizations.of(context).cancelButtonLabel
+                        : (de ? 'Element auswählen' : 'Pick element'),
+                    accent: _picking,
+                    busy: _waitingForPick,
+                    onPressed: () => setState(() => _picking = !_picking),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _picking
+                          ? (de
+                                ? 'Klicke auf ein Element für den Chat.'
+                                : 'Click an element to add it to the draft.')
+                          : (de ? 'Element auswählen' : 'Pick element'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
     if (_fullscreen) {
       // Full screen means the stream owns every pixel — it does NOT mean the
       // system bars go away. On a phone the status bar still paints over the
@@ -620,6 +733,7 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
       port: _port!,
       password: _password,
       controller: _rfbController,
+      useFocusedKeyboard: widget.embedded,
       // Desktop has a real mouse; the built-in mapping is the right one.
       enableBuiltInPointerInput: true,
       // Deliberately empty, and deliberately a definite box: this placeholder
@@ -640,7 +754,34 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
     // the RFB widget out under unbounded constraints, so RawImage keeps its
     // native framebuffer size and Flutter inverts the paint transform for
     // hit-testing — clicks land on the right pixel at any scale.
-    return Center(child: FittedBox(fit: BoxFit.contain, child: stream));
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: Stack(
+          children: [
+            stream,
+            // Above the RFB pointer listener, inside its coordinate transform.
+            // A pick must never follow a link, submit a form or focus a field.
+            if (_picking || _waitingForPick)
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => MouseRegion(
+                    cursor: _waitingForPick
+                        ? SystemMouseCursors.wait
+                        : SystemMouseCursors.precise,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) => unawaited(
+                        _pick(details.localPosition, constraints.biggest),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

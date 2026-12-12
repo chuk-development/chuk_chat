@@ -170,6 +170,8 @@ Mobbin | Update payment method | | due Last chance | 18.10. | mobbin.com
   and do not ask in your answer: call `request_takeover` (kind `login`,
   `two_factor`, `captcha` or `other`). The user does that step in the live
   browser view. On `done`, take a fresh `browser_snapshot` and continue.
+- For a private web preview, serve on 127.0.0.1 in the background and use
+  `browser_navigate`.
 - If search or browser tools are unavailable, say what could not be verified.
   Never invent a price, location, source or successful tool result. A transport
   failure or 'No such container' is an environment problem, not a website error;
@@ -275,6 +277,9 @@ def upgrade_research_instructions(prompt: str) -> str:
     prompt = _add_skill_proposals(_add_takeover(_add_deferred_tools(_add_research(prompt))))
     prompt = _add_clock_and_automations(_add_research_depth(_add_language_and_rounds(prompt)))
     prompt = _add_answer_blocks(_add_self_check_and_no_guessing(prompt))
+    preview, anchor = "- For a private web preview,", "- If search or browser tools are unavailable"
+    if preview not in prompt and anchor in prompt:
+        prompt = prompt.replace(anchor, _bullet(preview, anchor) + anchor, 1)
     return _add_untrusted_rule(prompt)
 
 

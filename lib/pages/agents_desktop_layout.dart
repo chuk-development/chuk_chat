@@ -56,6 +56,14 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
   /// Whether the Agents half is in front (not chuk's chats).
   bool get _agentsHalfInFront;
 
+  BrowserPresence? get _browserPresence;
+
+  Future<void> _showFullBrowser(
+    BuildContext target,
+    AgentsRelayController controller,
+    String sessionKey,
+  );
+
   // --- state -------------------------------------------------------------------
 
   /// The roster open or folded: ONE value with chuk's Chats sidebar, which
@@ -71,8 +79,11 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
 
   double _deskDetailsWidth = kDeskDetailsDefault;
 
-  /// 'details' | 'rooms' | null — what the right pane shows.
+  /// 'details' | 'rooms' | 'preview' | null — what the right pane shows.
   String? _deskRightPane;
+  String? _deskPreviewThread;
+  String? _deskPreviewHtml;
+  double? _deskPreviewWidth;
 
   /// The agent whose details pane shows its Settings page (the gear);
   /// null shows the first page (screen and routines). Another agent, or
@@ -169,11 +180,47 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
   /// Opens [pane] on the right, or closes it when it is already there.
   void _deskToggleRightPane(String pane) {
     setState(() {
+      _deskForgetPreview();
       _deskRightPane = _deskRightPane == pane ? null : pane;
       _deskDetailsSettingsFor = null;
       _deskDetailsSubpage = null;
     });
     _deskScheduleSave();
+  }
+
+  void _deskForgetPreview() {
+    if (_deskRightPane == 'preview') _deskRightPane = null;
+    _deskPreviewThread = null;
+    _deskPreviewHtml = null;
+  }
+
+  void _deskOpenPreview({String? html}) {
+    if (!kFeatureArtifacts || _selectedThreadKey.isEmpty || !mounted) return;
+    setState(() {
+      _deskRightPane = 'preview';
+      _deskPreviewThread = _selectedThreadKey;
+      _deskPreviewHtml = html;
+      _deskDetailsSettingsFor = null;
+      _deskDetailsSubpage = null;
+    });
+  }
+
+  Widget _buildDeskPreview() {
+    final html = _deskPreviewHtml;
+    if (html != null) {
+      return WebPreviewPanel(
+        chatId: _selectedThreadKey,
+        html: html,
+        onClose: _deskCloseRightPane,
+      );
+    }
+    return AgentWebPreview(
+      key: ValueKey((_selectedThreadKey, _browserPresence)),
+      chatId: _selectedThreadKey,
+      presence: _browserPresence,
+      onExpand: _openAgentScreenOrNull,
+      onClose: _deskCloseRightPane,
+    );
   }
 
   /// Opens [agent]'s settings ([AgentSettingsView]) in the right pane, the
@@ -202,6 +249,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
     _deskCloseRoom();
     _leaveAgentsHome();
     setState(() {
+      _deskForgetPreview();
       _deskRightPane = 'details';
       _deskDetailsShownFor = agent.id;
       _deskDetailsSettingsFor = agent.id;
@@ -224,6 +272,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
     if (width < kDeskRailWidth + 320 + 240) return false;
     _deskCloseRoom();
     setState(() {
+      _deskForgetPreview();
       _deskRightPane = 'details';
       _deskDetailsShownFor = agent.id;
       _deskDetailsSettingsFor = null;
@@ -236,6 +285,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
   void _deskCloseRightPane() {
     if (_deskRightPane == null) return;
     setState(() {
+      _deskForgetPreview();
       _deskRightPane = null;
       _deskDetailsSettingsFor = null;
       _deskDetailsSubpage = null;
@@ -404,14 +454,22 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
     // The right pane first: it is what the user opened last. With a group
     // open, 'details' shows the group's details.
     final AgentsAgent? detailsAgent = agent;
+    final bool preview =
+        _deskRightPane == 'preview' &&
+        _deskPreviewThread == _selectedThreadKey &&
+        _agentsHalfInFront &&
+        room == null;
     final bool wantsRight =
         !home &&
-        (_deskRightPane == 'rooms' ||
+        (preview ||
+            _deskRightPane == 'rooms' ||
             (_deskRightPane == 'details' &&
                 (detailsAgent != null || room != null)));
-    double rightW = wantsRight
-        ? _deskDetailsWidth.clamp(kDeskDetailsMin, kDeskDetailsMax)
-        : 0;
+    double rightW = !wantsRight
+        ? 0
+        : preview
+        ? (_deskPreviewWidth ?? width * .5).clamp(240, width)
+        : _deskDetailsWidth.clamp(kDeskDetailsMin, kDeskDetailsMax);
 
     // The roster folds to the rail when the user asked, or when roster,
     // thread and right pane cannot share the window.
@@ -477,18 +535,23 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
         Positioned.fill(
           child: Offstage(
             offstage: room != null || home,
-            child: _buildThread(
-              // The agent pill opens the agent's settings on the right.
-              onOpenAgent: agent == null
-                  ? null
-                  : () => _deskOpenAgentSettings(agent, toggle: true),
-              menuActions: _deskMenuActions(agent),
-              // The right counterpart of the menu button: the details pane
-              // with the screen, routines, model, files and actions.
-              onTogglePanel: agent == null
-                  ? null
-                  : () => _deskToggleRightPane('details'),
-              panelOpen: _deskRightPane == 'details',
+            child: WebPreviewScope(
+              openHtml: (html) => _deskOpenPreview(html: html),
+              openBrowser: kFeatureArtifacts ? _deskOpenPreview : null,
+              child: _buildThread(
+                openBrowserView: _showFullBrowser,
+                // The agent pill opens the agent's settings on the right.
+                onOpenAgent: agent == null
+                    ? null
+                    : () => _deskOpenAgentSettings(agent, toggle: true),
+                menuActions: _deskMenuActions(agent),
+                // The right counterpart of the menu button: the details pane
+                // with the screen, routines, model, files and actions.
+                onTogglePanel: agent == null
+                    ? null
+                    : () => _deskToggleRightPane('details'),
+                panelOpen: _deskRightPane == 'details',
+              ),
             ),
           ),
         ),
@@ -520,7 +583,9 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
 
     Widget? right;
     if (showRight) {
-      right = _deskRightPane == 'rooms'
+      right = preview
+          ? _buildDeskPreview()
+          : _deskRightPane == 'rooms'
           ? _buildDeskRoomsPane(context)
           : (room != null
                 ? _buildDeskRoomDetailsPane(context, room)
@@ -586,16 +651,30 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
             top: 0,
             bottom: 0,
             child: PaneResizeHandle(
-              semanticLabel: 'Resize the details pane',
+              semanticLabel: preview
+                  ? 'Resize the web preview'
+                  : 'Resize the details pane',
               lineColor: iconFg.withValues(alpha: 0.15),
-              onDrag: (double dx) => setState(
-                () => _deskDetailsWidth =
+              onDrag: (double dx) => setState(() {
+                if (preview) {
+                  final current = (_deskPreviewWidth ?? rightW).clamp(
+                    240,
+                    roomForRight,
+                  );
+                  _deskPreviewWidth = (current - dx).clamp(240, roomForRight);
+                  return;
+                }
+                _deskDetailsWidth =
                     (_deskDetailsWidth.clamp(kDeskDetailsMin, kDeskDetailsMax) -
                             dx)
-                        .clamp(kDeskDetailsMin, kDeskDetailsMax),
-              ),
+                        .clamp(kDeskDetailsMin, kDeskDetailsMax);
+              }),
               onDragEnd: _deskScheduleSave,
               onDoubleTap: () {
+                if (preview) {
+                  setState(() => _deskPreviewWidth = null);
+                  return;
+                }
                 setState(() => _deskDetailsWidth = kDeskDetailsDefault);
                 _deskScheduleSave();
               },
@@ -706,6 +785,14 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
             // under "Advanced" (CHAT-152).
             onOpenFiles: () => setState(() => _deskDetailsSubpage = 'files'),
             actions: <AgentDetailsAction>[
+              if (kFeatureArtifacts)
+                AgentDetailsAction(
+                  icon: Icons.web_rounded,
+                  label: Localizations.localeOf(context).languageCode == 'de'
+                      ? 'Webvorschau'
+                      : 'Web preview',
+                  onTap: _deskOpenPreview,
+                ),
               AgentDetailsAction(
                 icon: Icons.history,
                 label: AppLocalizations.of(context)?.ckTitle ?? 'Checkpoints',

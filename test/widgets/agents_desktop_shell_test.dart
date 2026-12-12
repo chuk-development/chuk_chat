@@ -27,6 +27,7 @@ import 'package:chuk_chat/widgets/agent_roster_view.dart';
 import 'package:chuk_chat/widgets/agents_desktop/desktop_dialog.dart';
 import 'package:chuk_chat/widgets/agents_desktop/desktop_metrics.dart';
 import 'package:chuk_chat/widgets/agents_desktop/quick_switcher.dart';
+import 'package:chuk_chat/widgets/agents_desktop/web_preview.dart';
 import 'package:chuk_chat/widgets/agents_thread_view.dart';
 import 'package:chuk_chat/widgets/room_create_sheet.dart';
 import 'package:chuk_chat/widgets/agent_template_picker.dart';
@@ -169,6 +170,34 @@ void main() {
   );
 
   group('panes', () {
+    testWidgets('a resizable preview belongs only to its Sidekick thread', (
+      tester,
+    ) async {
+      await pumpDesktop(tester);
+      final session = selectedThread(tester);
+      await shortcut(tester, LogicalKeyboardKey.period);
+      final open = find.byKey(
+        const ValueKey<String>('details-action-Web preview'),
+      );
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AgentWebPreview>(find.byType(AgentWebPreview)).chatId,
+        session,
+      );
+      expect(tester.getSize(rightPane).width, 700);
+      await tester.drag(
+        find.byKey(const ValueKey<String>('desk-details-resize')),
+        const Offset(-60, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(rightPane).width, 760);
+      await shortcut(tester, LogicalKeyboardKey.digit2);
+      expect(selectedThread(tester), isNot(session));
+      expect(find.byType(AgentWebPreview), findsNothing);
+    });
+
     testWidgets('roster, thread and details sit side by side', (tester) async {
       await pumpDesktop(tester);
 

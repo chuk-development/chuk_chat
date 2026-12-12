@@ -37,6 +37,7 @@ class RemoteFrameBufferWidget extends StatefulWidget {
   /// remote input itself. The mobile overlay sets this so touch is owned solely
   /// by its virtual cursor; on desktop it stays true (normal mouse behaviour).
   final bool _enableBuiltInPointerInput;
+  final bool _useFocusedKeyboard;
 
   /// Immediately tries to establish a connection to a remote server at
   /// [hostName]:[port], optionally using [password].
@@ -49,7 +50,10 @@ class RemoteFrameBufferWidget extends StatefulWidget {
     final int port = 5900,
     final RemoteFrameBufferController? controller,
     final bool enableBuiltInPointerInput = true,
-  })  : _connectingWidget = optionOf(connectingWidget),
+    final bool useFocusedKeyboard = false,
+  })  : assert(!useFocusedKeyboard || controller != null),
+        _useFocusedKeyboard = useFocusedKeyboard,
+        _connectingWidget = optionOf(connectingWidget),
         _hostName = hostName,
         _onError = optionOf(onError),
         _password = optionOf(password),
@@ -118,7 +122,9 @@ class RemoteFrameBufferWidgetState extends State<RemoteFrameBufferWidget> {
     // it into the sandbox as an RFB ClientCutText (and wrote the sandbox's
     // clipboard back onto the local one). That both leaked host data across the
     // boundary and crashed on non-latin1 text. See the isolate patch too.
-    RawKeyboard.instance.addListener(_rawKeyEventListener);
+    if (!widget._useFocusedKeyboard) {
+      RawKeyboard.instance.addListener(_rawKeyEventListener);
+    }
     unawaited(_initAsync());
   }
 
@@ -128,17 +134,23 @@ class RemoteFrameBufferWidgetState extends State<RemoteFrameBufferWidget> {
         ),
       );
 
-  SizeTrackingWidget _buildImage({required final Image image}) =>
-      SizeTrackingWidget(
-        sizeValueNotifier: _sizeValueNotifier,
-        // Agents fork: on mobile the trackpad overlay owns all touch input, so
-        // the built-in local-tap and wheel mapping is switched off to avoid a
-        // finger firing an absolute tap AND a cursor move. The framebuffer is
-        // still measured for the overlay's own coordinate maths.
-        child: widget._enableBuiltInPointerInput
-            ? _buildInteractiveImage(image: image)
-            : RawImage(image: image),
-      );
+  Widget _buildImage({required final Image image}) {
+    final Widget content = SizeTrackingWidget(
+      sizeValueNotifier: _sizeValueNotifier,
+      // Agents fork: on mobile the trackpad overlay owns all touch input, so
+      // the built-in local-tap and wheel mapping is switched off to avoid a
+      // finger firing an absolute tap AND a cursor move. The framebuffer is
+      // still measured for the overlay's own coordinate maths.
+      child: widget._enableBuiltInPointerInput
+          ? _buildInteractiveImage(image: image)
+          : RawImage(image: image),
+    );
+    final RemoteFrameBufferController? controller = widget._controller;
+    if (!widget._useFocusedKeyboard || controller == null) {
+      return content;
+    }
+    return RemoteFrameBufferKeyboard(controller: controller, child: content);
+  }
 
   Widget _buildInteractiveImage({required final Image image}) =>
         // Agents fork: mouse-wheel / trackpad scroll. Upstream only forwards
@@ -409,7 +421,8 @@ class RemoteFrameBufferWidgetState extends State<RemoteFrameBufferWidget> {
     // top of this page (a dialog, a sheet with a text field) the page stays
     // mounted and every keystroke typed there would be forwarded into the
     // sandbox as a KeyEvent. Only forward while this route is the current one.
-    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+    if (!mounted || widget._useFocusedKeyboard ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return;
     }
     _forwardKey(rawKeyEvent);
@@ -459,5 +472,80 @@ class RemoteFrameBufferWidgetState extends State<RemoteFrameBufferWidget> {
           }
         },
         (final Object error, final _) => error,
+      );
+}
+
+/// Agents fork: an embedded screen shares a route with local text fields.
+/// Only explicit pointer focus on the picture gives the remote browser keys.
+class RemoteFrameBufferKeyboard extends StatefulWidget {
+  const RemoteFrameBufferKeyboard({
+    super.key,
+    required this.controller,
+    required this.child,
+  });
+
+  final RemoteFrameBufferController controller;
+  final Widget child;
+
+  @override
+  State<RemoteFrameBufferKeyboard> createState() =>
+      _RemoteFrameBufferKeyboardState();
+}
+
+class _RemoteFrameBufferKeyboardState extends State<RemoteFrameBufferKeyboard> {
+  final FocusNode _focus = FocusNode(debugLabel: 'Remote browser');
+  final Set<int> _pressed = <int>{};
+
+  void _releaseKeys() {
+    for (final int key in _pressed) {
+      widget.controller.key(down: false, key: key);
+    }
+    _pressed.clear();
+  }
+
+  @override
+  void dispose() {
+    _releaseKeys();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(final BuildContext context) => TapRegion(
+        onTapOutside: (final PointerDownEvent _) {
+          if (_focus.hasPrimaryFocus) {
+            _focus.unfocus();
+          }
+        },
+        child: Focus(
+          focusNode: _focus,
+          skipTraversal: true,
+          onFocusChange: (final bool focused) {
+            if (!focused) {
+              _releaseKeys();
+            }
+          },
+          onKeyEvent: (final FocusNode node, final KeyEvent event) {
+            if (!node.hasPrimaryFocus ||
+                !(ModalRoute.of(context)?.isCurrent ?? true)) {
+              return KeyEventResult.ignored;
+            }
+            final int key = event.logicalKey.asXWindowSystemKey();
+            if (event is KeyUpEvent) {
+              if (_pressed.remove(key)) {
+                widget.controller.key(down: false, key: key);
+              }
+            } else {
+              _pressed.add(key);
+              widget.controller.key(down: true, key: key);
+            }
+            // Keep the chat's shortcuts from also acting on remote keystrokes.
+            return KeyEventResult.handled;
+          },
+          child: Listener(
+            onPointerDown: (final PointerDownEvent _) => _focus.requestFocus(),
+            child: widget.child,
+          ),
+        ),
       );
 }

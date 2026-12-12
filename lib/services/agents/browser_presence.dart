@@ -32,8 +32,12 @@ const Duration kBrowserPresenceFreshness = Duration(minutes: 5);
 /// going away, or [kBrowserPresenceFreshness] passing without a word.
 /// VNC itself starts only when the user opens the viewer.
 class BrowserPresence extends ValueNotifier<bool> {
-  BrowserPresence(this.controller, {this.freshFor = kBrowserPresenceFreshness})
-    : super(false) {
+  BrowserPresence(
+    this.controller, {
+    this.freshFor = kBrowserPresenceFreshness,
+    this.onLocalPreview,
+    this.currentThread,
+  }) : super(false) {
     final AgentsRelayState state = controller.state.value;
     _wasPaired = state.isPaired;
     _pairedWith = state.peerDeviceId;
@@ -42,6 +46,8 @@ class BrowserPresence extends ValueNotifier<bool> {
   }
 
   final AgentsRelayController controller;
+  final ValueChanged<String>? onLocalPreview;
+  final String? Function()? currentThread;
 
   /// How long one word from the host stays good. Injected by tests.
   final Duration freshFor;
@@ -142,6 +148,7 @@ class BrowserPresence extends ValueNotifier<bool> {
       case 'started':
       case 'live':
         if (!view.vncAvailable) return false;
+        if (reason == 'reconnected') return true;
         if (reason.isEmpty) {
           // An old host: the sentence is all there is.
           return !message.contains('no page open');
@@ -202,6 +209,13 @@ class BrowserPresence extends ValueNotifier<bool> {
     // Reconnection must obtain fresh presence from the host's replay header.
     if (!controller.state.value.isPaired) return;
     if (event is AgentsRelayRunState) _readBrowserTarget(event); // own browser
+    final selected = currentThread?.call();
+    if (selected != null) {
+      final session = event is AgentsRelayRunState
+          ? event.sessionKey
+          : agentsRelayRoute(event).sessionKey;
+      if (session != null && session != selected) return;
+    }
     final bool? next = switch (event) {
       // Tool names cannot distinguish a sandbox browser from user_browser.
       // Only the host's explicit capability may enable the viewer, so a tool
@@ -233,7 +247,34 @@ class BrowserPresence extends ValueNotifier<bool> {
         event is AgentsRelayTool &&
         stateFromTool(event) == true) {
       _keep(light: false);
+      final session = agentsRelayRoute(event).sessionKey;
+      if (value &&
+          session != null &&
+          session.isNotEmpty &&
+          !usesUserBrowserIn(session) &&
+          _opensLocalProject(event)) {
+        onLocalPreview?.call(session);
+      }
     }
+  }
+
+  /// Only a live, successful Playwright navigation to a local dev server
+  /// should open the desktop pane automatically. Normal research stays quiet.
+  static bool _opensLocalProject(AgentsRelayTool tool) {
+    final name = effectiveName(tool);
+    if (name != '${playwrightPrefix}browser_navigate' &&
+        name != 'browser_navigate') {
+      return false;
+    }
+    final args = tool.name == toolCallWrapper
+        ? (tool.argumentMap?['arguments'])
+        : tool.argumentMap;
+    final url = args is Map ? args['url'] : null;
+    final uri = url is String ? Uri.tryParse(url) : null;
+    return uri != null &&
+        (uri.isScheme('http') || uri.isScheme('https')) &&
+        uri.userInfo.isEmpty &&
+        const {'localhost', '127.0.0.1', '::1'}.contains(uri.host);
   }
 
   /// A fresh word from the host: restart the clock, and light the target when

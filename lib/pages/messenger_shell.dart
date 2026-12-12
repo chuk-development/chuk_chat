@@ -191,12 +191,16 @@ import 'package:chuk_chat/widgets/agents_desktop/desktop_controls.dart';
 import 'package:chuk_chat/widgets/agents_desktop/desktop_dialog.dart';
 import 'package:chuk_chat/widgets/agents_desktop/desktop_metrics.dart';
 import 'package:chuk_chat/widgets/agents_desktop/quick_switcher.dart';
+import 'package:chuk_chat/widgets/agents_desktop/web_preview.dart';
 import 'package:chuk_chat/widgets/browser_view_page.dart';
+import 'package:chuk_chat/widgets/web_preview_panel.dart';
+import 'package:chuk_chat/widgets/web_preview_scope.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/floating_page_scaffold.dart';
 import 'package:chuk_chat/widgets/settings_surface.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
-import 'package:chuk_chat/platform_config.dart' show kFeaturePaymentsDirect;
+import 'package:chuk_chat/platform_config.dart'
+    show kFeatureArtifacts, kFeaturePaymentsDirect;
 import 'package:chuk_chat/widgets/agents_cloud_box_panel.dart';
 import 'package:chuk_chat/widgets/agents_cloud_box_billing_sheets.dart'
     show showCloudBoxBookSheet;
@@ -366,6 +370,7 @@ class _MessengerShellState extends State<MessengerShell>
   /// frames (see [BrowserPresence]). Rebuilt on every reconnect; null while
   /// there is no transport. The "Agent's browser" button exists only while
   /// this reads true.
+  @override
   BrowserPresence? _browserPresence;
   bool get _browserOpen => _browserPresence?.value ?? false;
   bool _browserViewVisible = false;
@@ -878,7 +883,25 @@ class _MessengerShellState extends State<MessengerShell>
     final old = _browserPresence;
     if (old != null && old.controller == controller) return;
     old?.dispose();
-    _browserPresence = controller == null ? null : BrowserPresence(controller);
+    _browserPresence = controller == null
+        ? null
+        : BrowserPresence(
+            controller,
+            currentThread: () => _isPhone ? null : _selectedThreadKey,
+            onLocalPreview: (session) {
+              if (!mounted ||
+                  _browserViewVisible ||
+                  _isPhone ||
+                  !_threadIsOnScreen ||
+                  session != _selectedThreadKey ||
+                  _deskRoomId != null ||
+                  _deskRightPane != null ||
+                  !(ModalRoute.of(context)?.isCurrent ?? true)) {
+                return;
+              }
+              _deskOpenPreview();
+            },
+          );
     _browserPresence?.addListener(_onBrowserPresenceChanged);
     if (mounted) setState(() {});
   }
@@ -927,6 +950,10 @@ class _MessengerShellState extends State<MessengerShell>
       unawaited(_readMarks.markOpened(threadKey));
     } else {
       _readMarks.clearUnreadSince(threadKey);
+    }
+    if (!_isPhone && _selectedThreadKey != threadKey) {
+      _browserPresence?.reset();
+      _deskForgetPreview();
     }
     setState(() {
       _selectedAgentId = agentId;
@@ -1015,15 +1042,33 @@ class _MessengerShellState extends State<MessengerShell>
     if (_browserViewVisible || !_browserOpen) return;
     final controller = _pairedControllerOrExplain();
     if (controller == null) return;
+    await _showFullBrowser(context, controller, _selectedThreadKey);
+  }
+
+  @override
+  Future<void> _showFullBrowser(
+    BuildContext target,
+    AgentsRelayController controller,
+    String sessionKey,
+  ) async {
+    if (_browserViewVisible) return;
     _browserViewVisible = true;
     try {
+      // The executor has one live screen. Dispose the pane's viewer before
+      // starting a takeover, so its stop cannot kill the new connection.
+      if (_deskRightPane == 'preview') {
+        _deskCloseRightPane();
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (!mounted ||
+          !target.mounted ||
+          sessionKey != _selectedThreadKey ||
+          !controller.state.value.isPaired) {
+        return;
+      }
       // Which box to look in: the thread on screen. The executor guesses
       // without it (bead cowork-5eo6).
-      await BrowserViewPage.open(
-        context,
-        controller,
-        sessionKey: _selectedThreadKey,
-      );
+      await BrowserViewPage.open(target, controller, sessionKey: sessionKey);
     } finally {
       _browserViewVisible = false;
     }

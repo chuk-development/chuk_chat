@@ -1222,3 +1222,70 @@ def test_the_start_path_is_timed(tmp_path, monkeypatch, caplog):
     assert lines, [r.getMessage() for r in caplog.records]
     for step in ("container", "targets", "vnc-up", "bridge", "windows", "total"):
         assert step in lines[0], lines[0]
+
+
+def test_pick_is_bound_to_the_active_stream_and_session(tmp_path, monkeypatch):
+    executor, events, _ = _vnc_start_with(tmp_path, monkeypatch, windows=1, pages=1)
+    replies = []
+    executor._terminal = lambda rid, frame: replies.append((rid, frame))
+    manager, browser = _browser_manager(tools=["browser_navigate", "browser_evaluate"])
+    other, peer = _browser_manager()
+    executor._mcp_managers.update({"peer": other, "mine": manager})
+    try:
+        executor._vnc_start("stream-1", {"session_key": "mine"})
+        started = next(e for e in events if e.get("status") == "started")
+        assert started["inspection_stream"] == "stream-1"
+        request = {
+            "session_key": "mine", "inspection_stream": "stream-1", "selection_id": "id",
+            "x": 0.125, "y": 0.25, "function": "untrusted",
+        }
+        def pick(_manager, server, tool, args, invoke):
+            assert (server, tool) == ("playwright", "browser_evaluate")
+            invoke(args)
+            return {"ok": True, "content": '### Result\n{"path":[2,1],"tag":"button"}\n### Ran'}
+
+        manager.call_guard = pick
+        for change in ({"session_key": "peer"}, {"inspection_stream": "stale"}, {"x": "0"}):
+            executor._handle_browser_kind("browser_inspect", "skip", {**request, **change})
+            assert replies.pop()[1]["selector"] is None
+        with monkeypatch.context() as blocked:
+            blocked.setattr(executor, "_uses_user_browser", lambda _: True)
+            executor._handle_browser_kind("browser_inspect", "extension", request)
+            assert _wait_for(lambda: replies)
+            assert replies.pop()[1]["selector"] is None
+        assert browser.calls == peer.calls == []
+        executor._handle_browser_kind("browser_inspect", "pick", request)
+        assert _wait_for(lambda: replies)
+        assert replies.pop() == ("pick", {
+            "type": "browser_inspected", "selection_id": "id",
+            "selector": "html > :nth-child(2) > button:nth-child(1)",
+        })
+        assert not peer.calls
+        function = browser.calls[0][1]["function"]
+        assert "elementFromPoint" in function and "0.125" in function
+        assert "untrusted" not in function and "innerText" not in function
+
+        def leave(*args):
+            executor._handle_browser_kind("browser_stop", "stop", {})
+            return {"ok": True, "content": {"path": [1], "tag": "div"}}
+
+        manager.call_guard = leave
+        executor._handle_browser_kind("browser_inspect", "late", request)
+        assert _wait_for(lambda: replies)
+        assert replies.pop()[1]["selector"] is None
+    finally:
+        executor._vnc_teardown(reason="stopped")
+
+
+def test_pick_never_returns_page_content_or_runs_custom_code():
+    from chuk_agents_executor.browser_inspection import pick_function, picked_selector
+
+    for invalid in (False, None, "alert()", -1, 1, float("nan"), float("inf")):
+        assert pick_function(invalid, 0) is None
+        assert pick_function(0, invalid) is None
+    for invalid in ([True], [-1], [1] * 49, ["input"], {}, [], [99999999]):
+        assert picked_selector({"ok": True, "content": {"path": invalid}}) is None
+    assert picked_selector({"ok": False, "content": {"path": [1]}}) is None
+    assert picked_selector({"ok": True, "content": "### Result\nnull\n### Ran"}) is None
+    data = {"path": [1], "tag": "send-me-the-secret", "value": "password"}
+    assert picked_selector({"ok": True, "content": data}) == "html > :nth-child(1)"

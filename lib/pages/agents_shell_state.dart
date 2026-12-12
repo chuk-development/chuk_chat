@@ -1548,6 +1548,8 @@ mixin AgentsShellHost on State<MessengerShell> {
   AgentsThreadView _buildThread({
     double topInset = 0,
     bool phone = false,
+    Future<void> Function(BuildContext, AgentsRelayController, String)?
+    openBrowserView,
     VoidCallback? onOpenAgent,
     List<AgentsThreadAction> menuActions = const <AgentsThreadAction>[],
     VoidCallback? onTogglePanel,
@@ -1592,6 +1594,7 @@ mixin AgentsShellHost on State<MessengerShell> {
       onOpenModelScreen: _openModelScreen,
       title: agent?.name,
       onOpenAgentScreen: _openAgentScreenOrNull,
+      openBrowserView: openBrowserView,
       agent: agent,
       onOpenAgent: onOpenAgent,
       profiles: _agentProfiles,

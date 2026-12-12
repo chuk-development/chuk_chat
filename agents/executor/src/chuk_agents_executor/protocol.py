@@ -1483,7 +1483,7 @@ BROWSER_VIEW_REASONS = (
 
 def browser_view_payload(
     status: str, *, message: str = "", password: str | None = None,
-    vnc_available: bool = False, reason: str = "",
+    vnc_available: bool = False, reason: str = "", inspection_stream: str | None = None,
 ) -> dict[str, Any]:
     """Executor -> app status for the live browser view.
 
@@ -1512,6 +1512,9 @@ def browser_view_payload(
     }
     if password is not None:
         payload["password"] = password
+    # A click belongs to one particular display, even within the same thread.
+    if inspection_stream and status == "started":
+        payload["inspection_stream"] = inspection_stream
     return payload
 
 

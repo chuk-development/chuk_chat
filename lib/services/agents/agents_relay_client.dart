@@ -1729,6 +1729,7 @@ class AgentsRelayBrowserView extends AgentsRelayInbound {
     required this.status,
     this.message = '',
     this.password,
+    this.inspectionStream,
     this.vncAvailable = false,
     this.reason = '',
   });
@@ -1746,6 +1747,9 @@ class AgentsRelayBrowserView extends AgentsRelayInbound {
 
   /// Per-view VNC secret, only on `started` (§9.1 hardening). Never log it.
   final String? password;
+
+  /// New hosts accept a structural element pick for this stream only.
+  final String? inspectionStream;
   final bool vncAvailable;
 }
 
@@ -4562,6 +4566,7 @@ class AgentsRelayClient
             status: '${payload['status'] ?? 'error'}',
             message: '${payload['message'] ?? ''}',
             password: payload['password'] as String?,
+            inspectionStream: payload['inspection_stream'] as String?,
             vncAvailable: payload['vnc_available'] == true,
             reason: payload['reason'] is String
                 ? payload['reason'] as String
@@ -4596,6 +4601,7 @@ class AgentsRelayClient
       case 'thread_forked':
       case 'login_vault':
       case 'attachment_ack':
+      case 'browser_inspected':
         AgentsReplyFrames.instance.add(payload);
       case 'skills_list':
         _addRouted(AgentsRelaySkillsList.fromPayload(payload));

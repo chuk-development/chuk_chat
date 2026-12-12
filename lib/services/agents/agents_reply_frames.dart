@@ -26,6 +26,7 @@ const Set<String> kAgentsReplyFrameTypes = <String>{
   'thread_forked',
   'login_vault',
   'attachment_ack',
+  'browser_inspected',
 };
 
 /// Thrown by [AgentsReplyFrames.request] when no reply came in time.

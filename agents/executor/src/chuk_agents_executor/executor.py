@@ -201,6 +201,7 @@ from .login_vault import LOGIN_VAULT_FRAMES, handle_login_vault_frame
 from .vault_frames import VAULT_FRAMES, handle_vault_frame, vault_guard
 from .shell import JobWakeRouter
 from . import box_browser as _box_browser
+from .browser_inspection import pick_function, picked_selector
 from . import user_browser as _user_browser
 from .box_browser import TOOLS_FILE, BoxBrowser, box_of
 from chuk_agents_runtime.ask_user import (
@@ -2117,6 +2118,7 @@ class Executor:
         # bridge it only registers it if no newer start/stop happened meanwhile.
         self._vnc_generation = 0
         self._vnc_lock = threading.Lock()
+        self._inspection_lock = threading.Lock()
         #: What a dropped pipe needs to dial back in: ``(prefix, container,
         #: request_id, session_key)`` of the live view, or None when no view is
         #: meant to be running. A mobile link drops; the view must come back by
@@ -2129,6 +2131,7 @@ class Executor:
         # opened/closed on every change and carried in every `run_state`, so the
         # app shows its browser button only while there is something to see.
         self._browser_open = False
+        self._browser_last_session: str | None = None
         #: ``{container: (checked_at, present)}`` of the last window probes.
         #: Per box, because one executor can watch several sandboxes and a
         #: single slot would answer for the wrong one.
@@ -2194,6 +2197,7 @@ class Executor:
         self._vnc_teardown(reason="stopped", notify=False)
         # The sandbox goes with us; the next replay's run_state says so.
         self._browser_open = False
+        self._browser_last_session = None
         for run in self._live_runs():
             run.kill.interrupt()
         # The serve and task threads block until there is work (CHAT-249):
@@ -4883,9 +4887,12 @@ class Executor:
         """Record the browser state; on a change, tell the app once
         (``browser_view`` ``opened`` / ``closed`` on the stream that learned it)."""
         with self._vnc_lock:
-            if self._browser_open == open_:
+            # A second agent opening its browser is a new screen offer, even
+            # when the previous agent left its own window open.
+            if self._browser_open == open_ and self._browser_last_session == session_key:
                 return
             self._browser_open = open_
+            self._browser_last_session = session_key
             # The window came or went; the cached probes are about the old world.
             self._browser_window_probe.clear()
         if request_id:
@@ -4896,7 +4903,7 @@ class Executor:
 
     # -- live browser view (§9.1) ----------------------------------------
     def _handle_browser_kind(self, kind: str, request_id: str, payload: dict) -> bool:
-        """Dispatch the three live-view frames. Returns False for other kinds.
+        """Dispatch the live-view frames. Returns False for other kinds.
 
         `browser_start` is handed to its own thread: bringing x11vnc up can take
         seconds and must not stall `stop` and every other frame behind it. The
@@ -4922,7 +4929,55 @@ class Executor:
         if kind == "browser_data":
             self._vnc_feed(payload)
             return True
+        if kind == "browser_inspect":
+            self._inspect_browser(request_id, payload)
+            return True
         return False
+
+    def _inspect_browser(self, request_id: str, payload: dict) -> None:
+        """One paired user's click. Never start a browser or use another thread's."""
+        key = payload.get("session_key")
+        stream = payload.get("inspection_stream")
+        pick = payload.get("selection_id")
+        function = pick_function(payload.get("x"), payload.get("y"))
+        if not isinstance(pick, str) or not 1 <= len(pick) <= 64:
+            return
+
+        def finish(selector: str | None = None) -> None:
+            self._terminal(request_id, {
+                "type": "browser_inspected", "selection_id": pick, "selector": selector,
+            })
+
+        with self._vnc_lock:
+            route, bridge = self._vnc_route, self._vnc
+            generation = self._vnc_generation
+        if (not self._browser_mcp or not function or not isinstance(key, str) or not key
+                or not bridge or not route or route[2:] != (stream, key)
+                or not self._inspection_lock.acquire(blocking=False)):
+            finish()
+            return
+
+        def inspect() -> None:
+            selector = None
+            try:
+                if self._uses_user_browser(key):
+                    return
+                for _, box, manager in self._browser_server_targets(key, route[1], inspect=True):
+                    if box != route[1]:
+                        continue
+                    # The normal MCP call path applies the login vault's guard.
+                    result = manager.call("playwright", "browser_evaluate", {"function": function})
+                    with self._vnc_lock:
+                        if self._vnc is bridge and self._vnc_generation == generation:
+                            selector = picked_selector(result)
+                    break
+            except Exception:  # noqa: BLE001 — no page or tool errors in the draft
+                pass
+            finally:
+                self._inspection_lock.release()
+                finish(selector)
+
+        threading.Thread(target=inspect, name="browser-inspect", daemon=True).start()
 
     def _vnc_exec_prefix(
         self, session_key: str | None = None
@@ -5155,7 +5210,7 @@ class Executor:
     BROWSER_MCP_LAUNCHER = "agents-browser-mcp"
 
     def _browser_server_targets(
-        self, session_key: str | None, container: str
+        self, session_key: str | None, container: str, *, inspect: bool = False
     ) -> list[tuple[list[str], str, MCPManager]]:
         """The connected sandbox browser servers of THIS session, as
         ``(prefix, box, manager)``.
@@ -5184,6 +5239,8 @@ class Executor:
             envs = dict(self._box_envs)
         found: list[tuple[list[str], str, MCPManager]] = []
         for manager in managers:
+            if inspect and manager is not exact:
+                continue
             try:
                 names = set(browser_servers(manager))
                 if not names:
@@ -5191,6 +5248,11 @@ class Executor:
                 for config in manager.configs:
                     if config.name not in names or not config.command:
                         continue
+                    if inspect:
+                        connection = manager.connections[config.name]
+                        if (config.name != "playwright" or not getattr(connection, "launched", True)
+                                or not any(tool.name == "browser_evaluate" for tool in connection.tools)):
+                            continue
                     args = list(config.args or [])
                     # `docker exec -i [-u <user>] <box> agents-browser-mcp`.
                     # Anything else is the user's own browser over the
@@ -5409,6 +5471,7 @@ class Executor:
             browser_view_payload(
                 "started", message=message, password=secret, reason=reason,
                 vnc_available=self._vnc_available(session_key),
+                inspection_stream=request_id if session_key else None,
             ),
         )
         logger.info("live browser view start path: %s", watch.report())
@@ -5589,6 +5652,7 @@ class Executor:
                     password=secret,
                     reason="reconnected",
                     vnc_available=self._vnc_available(session_key),
+                    inspection_stream=request_id if session_key else None,
                 ),
             )
             return
