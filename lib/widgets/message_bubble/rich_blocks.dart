@@ -10,6 +10,39 @@
 
 part of '../message_bubble.dart';
 
+/// A JavaScript example or an HTML image map can contain literal rich tags.
+/// Preserve them inside code fences and still render real cards alongside.
+final RegExp _messageFence = RegExp(
+  r'^ {0,3}(`{3,}|~{3,})(.*)$',
+  multiLine: true,
+);
+
+Iterable<RegExpMatch> _outsideCodeFences(
+  String text,
+  List<RegExpMatch> matches,
+) sync* {
+  if (matches.isEmpty || (!text.contains('```') && !text.contains('~~~'))) {
+    yield* matches;
+    return;
+  }
+  final lines = _messageFence.allMatches(text).iterator;
+  bool more = lines.moveNext();
+  String? open;
+  for (final match in matches) {
+    while (more && lines.current.start <= match.start) {
+      final String marker = lines.current.group(1) ?? '';
+      final String info = lines.current.group(2) ?? '';
+      if (open == null) {
+        if (!marker.startsWith('`') || !info.contains('`')) open = marker;
+      } else if (marker.startsWith(open) && info.trim().isEmpty) {
+        open = null;
+      }
+      more = lines.moveNext();
+    }
+    if (open == null) yield match;
+  }
+}
+
 extension _MessageBubbleRichBlocks on _MessageBubbleState {
   bool _hasVisualBlocks(String content) {
     return _visualStartScan.hasMatch(content) ||
@@ -94,21 +127,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
         );
         continue;
       }
-      widgets.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: MarkdownMessage(
-            text: text,
-            textColor: textColor,
-            backgroundColor: bgColor,
-            wrapWithSelectionArea: !widget.useSharedSelectionArea,
-            fontFamily: _chatFontFamily,
-            paragraphFontSize: _chatFontSize,
-            onFollowUp: widget.onOpenUiMessage,
-            mentions: widget.mentionHandles,
-          ),
-        ),
-      );
+      widgets.add(_replyMarkdown(text, textColor, bgColor));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,7 +157,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
   /// / `<weather>` / `<news>` / `<image>` blocks. Returns ONE Column —
   /// no external margin. The `Padding(symmetric(vertical: 4))` on each
   /// inner MarkdownMessage is internal breathing room, not a layout
-  /// gap (see `_buildBlockText`). Callers control gaps to neighbouring
+  /// gap (see `_replyMarkdown`). Callers control gaps to neighbouring
   /// blocks via `_kBlockGap`.
   Widget _buildVisualContent({
     required String content,
@@ -157,24 +176,13 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
     final widgets = <Widget>[];
     var lastEnd = 0;
 
-    for (final match in _richBlockScan.allMatches(content)) {
+    for (final match in _outsideCodeFences(
+      content,
+      _richBlockScan.allMatches(content),
+    )) {
       final textBefore = content.substring(lastEnd, match.start).trim();
       if (textBefore.isNotEmpty) {
-        widgets.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: MarkdownMessage(
-              text: textBefore,
-              textColor: textColor,
-              backgroundColor: bgColor,
-              wrapWithSelectionArea: !widget.useSharedSelectionArea,
-              fontFamily: _chatFontFamily,
-              paragraphFontSize: _chatFontSize,
-              onFollowUp: widget.onOpenUiMessage,
-              mentions: widget.mentionHandles,
-            ),
-          ),
-        );
+        widgets.add(_replyMarkdown(textBefore, textColor, bgColor));
       }
 
       final blockType = match.group(1)!.toLowerCase();
@@ -246,39 +254,11 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
 
     final textAfter = content.substring(lastEnd).trim();
     if (textAfter.isNotEmpty) {
-      widgets.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: MarkdownMessage(
-            text: textAfter,
-            textColor: textColor,
-            backgroundColor: bgColor,
-            wrapWithSelectionArea: !widget.useSharedSelectionArea,
-            fontFamily: _chatFontFamily,
-            paragraphFontSize: _chatFontSize,
-            onFollowUp: widget.onOpenUiMessage,
-            mentions: widget.mentionHandles,
-          ),
-        ),
-      );
+      widgets.add(_replyMarkdown(textAfter, textColor, bgColor));
     }
 
     if (widgets.isEmpty) {
-      widgets.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: MarkdownMessage(
-            text: content,
-            textColor: textColor,
-            backgroundColor: bgColor,
-            wrapWithSelectionArea: !widget.useSharedSelectionArea,
-            fontFamily: _chatFontFamily,
-            paragraphFontSize: _chatFontSize,
-            onFollowUp: widget.onOpenUiMessage,
-            mentions: widget.mentionHandles,
-          ),
-        ),
-      );
+      widgets.add(_replyMarkdown(content, textColor, bgColor));
     }
 
     return Column(
@@ -522,22 +502,14 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
   /// against the bubble background and acts as part of the block's own
   /// presentation, NOT as a between-blocks layout gap. Callers still
   /// add `_kBlockGap` between text and other blocks.
-  Widget _buildBlockText(String text, Color textColor, Color bgColor) {
-    // Check for embedded visual blocks (<chart>/<map>/<email>/<weather>/<news>/<image>)
-    if (_hasVisualBlocks(text)) {
-      return _buildVisualContent(
-        content: text,
-        textColor: textColor,
-        bgColor: bgColor,
-      );
-    }
-
+  Widget _replyMarkdown(String text, Color textColor, Color bgColor) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: MarkdownMessage(
         text: text,
         textColor: textColor,
         backgroundColor: bgColor,
+        allowWebPreviews: !widget.isStreamingMessage,
         wrapWithSelectionArea: !widget.useSharedSelectionArea,
         fontFamily: _chatFontFamily,
         paragraphFontSize: _chatFontSize,
@@ -555,6 +527,9 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
     final String trimmed = text.trim();
     if (trimmed.isEmpty) {
       return const <Widget>[];
+    }
+    if (isHtmlReply(trimmed)) {
+      return <Widget>[_replyMarkdown(trimmed, textColor, bgColor)];
     }
 
     // While the stream types a fence line at the end, the OpenUI split drops
@@ -578,21 +553,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
             ),
           ];
         }
-        return <Widget>[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: MarkdownMessage(
-              text: shown,
-              textColor: textColor,
-              backgroundColor: bgColor,
-              wrapWithSelectionArea: !widget.useSharedSelectionArea,
-              fontFamily: _chatFontFamily,
-              paragraphFontSize: _chatFontSize,
-              onFollowUp: widget.onOpenUiMessage,
-              mentions: widget.mentionHandles,
-            ),
-          ),
-        ];
+        return <Widget>[_replyMarkdown(shown, textColor, bgColor)];
       }
     }
 
@@ -606,6 +567,6 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
       ];
     }
 
-    return <Widget>[_buildBlockText(trimmed, textColor, bgColor)];
+    return <Widget>[_replyMarkdown(trimmed, textColor, bgColor)];
   }
 }

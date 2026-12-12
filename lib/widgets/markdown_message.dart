@@ -19,7 +19,11 @@ import 'package:markdown/markdown.dart' as m;
 import 'package:markdown_widget/markdown_widget.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:chuk_chat/services/artifacts/preview_document.dart';
 import 'package:chuk_chat/services/current_user.dart';
+import 'package:chuk_chat/ui/expressive/connected_group.dart';
+import 'package:chuk_chat/ui/expressive/expressive_screen.dart';
+import 'package:chuk_chat/ui/expressive/motion.dart';
 import 'package:chuk_chat/utils/answer_blocks_parser.dart';
 import 'package:chuk_chat/utils/host_lookup.dart';
 import 'package:chuk_chat/utils/input_validator.dart';
@@ -36,11 +40,15 @@ import 'package:chuk_chat/widgets/link_preview_card.dart';
 import 'package:chuk_chat/utils/favicon.dart';
 import 'package:chuk_chat/widgets/icons/huge_icon.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
-import 'package:chuk_chat/constants.dart' show kRadiusSm, innerRadius;
+import 'package:chuk_chat/constants.dart'
+    show kRadiusLg, kRadiusSm, innerRadius;
 import 'package:chuk_chat/widgets/display_size_image.dart';
+import 'package:chuk_chat/widgets/html_artifact_view.dart';
 import 'package:chuk_chat/widgets/mention_text.dart';
+import 'package:chuk_chat/widgets/web_preview_scope.dart';
 
 part 'answer_blocks.dart';
+part 'markdown_code_preview.dart';
 part 'visual_answer_blocks.dart';
 part 'visual_answer_blocks_more.dart';
 
@@ -671,6 +679,7 @@ class MarkdownMessage extends StatefulWidget {
     required this.textColor,
     required this.backgroundColor,
     this.wrapWithSelectionArea = true,
+    this.allowWebPreviews = true,
     this.paragraphFontSize,
     this.paragraphHeight,
     this.paragraphFontWeight,
@@ -718,6 +727,10 @@ class MarkdownMessage extends StatefulWidget {
   final Color textColor;
   final Color backgroundColor;
   final bool wrapWithSelectionArea;
+
+  /// Off while a reply is streaming and in an artifact's own code tab.
+  /// Enabling the switch never runs a script until the reader asks.
+  final bool allowWebPreviews;
   final double? paragraphFontSize;
   final double? paragraphHeight;
 
@@ -774,6 +787,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
   void didUpdateWidget(covariant MarkdownMessage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.text != oldWidget.text ||
+        widget.allowWebPreviews != oldWidget.allowWebPreviews ||
         widget.textColor != oldWidget.textColor ||
         widget.backgroundColor != oldWidget.backgroundColor ||
         widget.paragraphFontSize != oldWidget.paragraphFontSize ||
@@ -786,6 +800,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
         // parent build for callers that pass a fresh closure.
         (widget.onFollowUp == null) != (oldWidget.onFollowUp == null)) {
       final bool onlyText =
+          widget.allowWebPreviews == oldWidget.allowWebPreviews &&
           widget.textColor == oldWidget.textColor &&
           widget.backgroundColor == oldWidget.backgroundColor &&
           widget.paragraphFontSize == oldWidget.paragraphFontSize &&
@@ -813,6 +828,10 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
   /// order are the ones the whole text gives.
   bool _updateIncremental(String oldText) {
     if (MarkdownMessage.debugDisableIncremental) return false;
+    if (widget.allowWebPreviews &&
+        (isHtmlReply(widget.text) || isHtmlReply(oldText))) {
+      return false;
+    }
     final Stopwatch? clock = kDebugMode ? (Stopwatch()..start()) : null;
     try {
       return _updateIncrementalTimed(oldText);
@@ -1086,6 +1105,17 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
     if (kDebugMode) MarkdownMessage.debugFullRenders++;
     _inc = null;
     final _MdEnv env = _env = _makeEnv();
+    _lastBrightness = env.theme.brightness;
+    _lastAccent = env.theme.colorScheme.primary;
+    if (widget.allowWebPreviews && isHtmlReply(widget.text)) {
+      // Hand over the exact source. Synthetic fences would break on a
+      // closing fence in a script, and phone linkification can change JS.
+      final code = env.config.pre.builder;
+      if (code != null) {
+        _cachedContent = <Widget>[code(widget.text, 'html')];
+        return;
+      }
+    }
     final List<Widget> builtWidgets =
         _buildSegmentWidgets(
           env,
@@ -1094,8 +1124,6 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
         ) ??
         const <Widget>[];
     _cachedContent = builtWidgets.isEmpty ? _emptyFallback(env) : builtWidgets;
-    _lastBrightness = env.theme.brightness;
-    _lastAccent = env.theme.colorScheme.primary;
   }
 
   /// The markdown setup for the current theme and widget: styles, the
@@ -1267,6 +1295,9 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
           builder: (code, language) => _AsyncCodeBlock(
             code: code,
             language: language,
+            previewLanguage: widget.allowWebPreviews
+                ? webPreviewLanguage(language, code)
+                : null,
             textStyle: codeTextStyle,
             backgroundColor: codeBackground,
             borderColor: codeBorderColor,
@@ -1782,6 +1813,7 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
 class _AsyncCodeBlock extends StatefulWidget {
   final String code;
   final String? language;
+  final String? previewLanguage;
   final TextStyle textStyle;
   final Color backgroundColor;
   final Color borderColor;
@@ -1791,6 +1823,7 @@ class _AsyncCodeBlock extends StatefulWidget {
   const _AsyncCodeBlock({
     required this.code,
     this.language,
+    required this.previewLanguage,
     required this.textStyle,
     required this.backgroundColor,
     required this.borderColor,
@@ -1945,9 +1978,11 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
   /// block is shown as plain text without a parse.
   Map<String, dynamic>? _parseArgs(String code) {
     if (code.trim().isEmpty || _isMostlyNonAscii(code)) return null;
-    final String normalizedLanguage = (widget.language ?? '')
-        .trim()
-        .toLowerCase();
+    final String language = (widget.language ?? '').trim().toLowerCase();
+    // XML is the registry's HTML grammar, including nested CSS and JS.
+    final String normalizedLanguage = language == 'html' || language == 'htm'
+        ? 'xml'
+        : language;
     // Only a language from our registry is highlighted; anything else would
     // fall back to the highlight package's auto-detection and its
     // "get language error" spam.
@@ -1994,6 +2029,7 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
         widget.language != oldWidget.language ||
         widget.theme != oldWidget.theme) {
       _displayedCode = null;
+      _highlightedSpans = null;
       _debounceTimer?.cancel();
       if (widget.code != oldWidget.code) _keepHighlight = false;
       if (_applyParsedFromCache(rebuild: false)) return;
@@ -2065,7 +2101,11 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
       if (_keepHighlight) {
         _keepParsed(code, language, nodes, generation: generation);
       }
-      if (!mounted) return;
+      if (!mounted ||
+          code != _codeForDisplay() ||
+          language != widget.language) {
+        return;
+      }
 
       // Convert nodes to TextSpans on the main thread (fast)
       final List<InlineSpan> spans = _convertNodesSafely(
@@ -2094,7 +2134,7 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
         }
       }
       // Fallback to plain text
-      if (mounted) {
+      if (mounted && code == _codeForDisplay() && language == widget.language) {
         setState(() {
           _highlightedSpans = [TextSpan(text: code, style: widget.textStyle)];
         });
@@ -2136,7 +2176,25 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
     final List<InlineSpan> content =
         _highlightedSpans ??
         [TextSpan(text: displayCode, style: widget.textStyle)];
+    final Widget source = Padding(
+      padding: const EdgeInsets.all(12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Text.rich(TextSpan(children: content), style: widget.textStyle),
+      ),
+    );
 
+    final String? language = widget.previewLanguage;
+    if (language != null) {
+      return _WebCodePreview(
+        language: language,
+        code: widget.code,
+        backgroundColor: widget.backgroundColor,
+        textColor: widget.textColor,
+        borderColor: widget.borderColor,
+        source: source,
+      );
+    }
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
@@ -2175,17 +2233,7 @@ class _AsyncCodeBlockState extends State<_AsyncCodeBlock> {
               ],
             ),
           ),
-          // Code content
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Text.rich(
-                TextSpan(children: content),
-                style: widget.textStyle,
-              ),
-            ),
-          ),
+          source,
         ],
       ),
     );
@@ -2592,8 +2640,13 @@ class LatexNode extends SpanNode {
 class _CopyButton extends StatefulWidget {
   final String code;
   final Color textColor;
+  final bool compact;
 
-  const _CopyButton({required this.code, required this.textColor});
+  const _CopyButton({
+    required this.code,
+    required this.textColor,
+    this.compact = false,
+  });
 
   @override
   State<_CopyButton> createState() => _CopyButtonState();
@@ -2604,6 +2657,7 @@ class _CopyButtonState extends State<_CopyButton> {
 
   Future<void> _copyToClipboard() async {
     await Clipboard.setData(ClipboardData(text: widget.code));
+    if (!mounted) return;
     setState(() {
       _copied = true;
     });
@@ -2620,6 +2674,15 @@ class _CopyButtonState extends State<_CopyButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.compact) {
+      return ExpressiveIconButton(
+        hugeIcon: _copied ? HugeIcons.tick02 : HugeIcons.copy01,
+        tooltip: _copied
+            ? 'Copied!'
+            : MaterialLocalizations.of(context).copyButtonLabel,
+        onTap: _copyToClipboard,
+      );
+    }
     return InkWell(
       onTap: _copyToClipboard,
       borderRadius: BorderRadius.circular(4),
@@ -2731,11 +2794,12 @@ class _SafeCodeBlockNode extends ElementNode {
       return '';
     }
 
-    final int dashIndex = classValue.lastIndexOf('-');
-    final String language =
-        (dashIndex >= 0 ? classValue.substring(dashIndex + 1) : classValue)
-            .trim();
-    return language;
+    // A name like "escaped-html" must never opt into an HTML preview.
+    const String prefix = 'language-';
+    return (classValue.startsWith(prefix)
+            ? classValue.substring(prefix.length)
+            : classValue)
+        .trim();
   }
 }
 
