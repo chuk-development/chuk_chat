@@ -108,12 +108,13 @@ class ChatStorageSidebar {
     }
   }
 
-  /// Sync titles from network (public API for ChatSyncService)
-  /// Call this after initial cache load to get updates from server.
-  static Future<void> syncTitlesFromNetwork() async {
+  /// Sync titles from network (public API for ChatSyncService).
+  /// Returns the fetched `id -> updated_at` map so the first sync cycle can
+  /// reuse it instead of querying `encrypted_chats` a second time.
+  static Future<Map<String, DateTime>?> syncTitlesFromNetwork() async {
     final user = SupabaseService.auth.currentUser;
-    if (user == null) return;
-    await _syncTitlesFromNetwork(user.id);
+    if (user == null) return null;
+    return _syncTitlesFromNetwork(user.id);
   }
 
   /// Load titles from the local kv_cache (instant, no network, no decryption).
@@ -190,11 +191,11 @@ class ChatStorageSidebar {
         );
       }
       // Debug: show sample of cached updatedAt values
-      final sample = ChatStorageState.chatsById.values
-          .take(3)
-          .map((c) => '${c.id.substring(0, 8)}: updatedAt=${c.updatedAt}')
-          .join(', ');
       if (kDebugMode) {
+        final sample = ChatStorageState.chatsById.values
+            .take(3)
+            .map((c) => '${c.id.substring(0, 8)}: updatedAt=${c.updatedAt}')
+            .join(', ');
         debugPrint('📦 [ChatStorage] Sample cache timestamps: $sample');
       }
     } catch (e) {
@@ -230,7 +231,9 @@ class ChatStorageSidebar {
   /// Sync titles from network and update cache (runs in background)
   /// Only notifies UI if there are actual changes to prevent unnecessary rebuilds.
   /// Optimized: Only decrypts titles that are new or changed (based on updated_at).
-  static Future<void> _syncTitlesFromNetwork(String userId) async {
+  static Future<Map<String, DateTime>?> _syncTitlesFromNetwork(
+    String userId,
+  ) async {
     final stopwatch = Stopwatch()..start();
     bool hasChanges = false;
 
@@ -254,6 +257,16 @@ class ChatStorageSidebar {
         );
       }
 
+      final cloudTimestamps = <String, DateTime>{};
+      for (final row in rows) {
+        final id = row['id'] as String?;
+        final updatedAtRaw = row['updated_at'] as String?;
+        if (id != null && updatedAtRaw != null) {
+          final parsed = DateTime.tryParse(updatedAtRaw);
+          if (parsed != null) cloudTimestamps[id] = parsed;
+        }
+      }
+
       if (rows.isEmpty) {
         final gone = idsGoneFromServer(
           ChatStorageState.chatsById.keys,
@@ -268,7 +281,7 @@ class ChatStorageSidebar {
           userId,
           ChatStorageState.chatsById.values.toList(),
         );
-        return;
+        return cloudTimestamps;
       }
 
       // Track existing IDs for deletion detection
@@ -418,10 +431,12 @@ class ChatStorageSidebar {
           '✅ [ChatStorage] Network sync complete (${stopwatch.elapsedMilliseconds}ms)',
         );
       }
+      return cloudTimestamps;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('⚠️ [ChatStorage] Network sync failed: $e');
       }
+      return null;
     }
   }
 

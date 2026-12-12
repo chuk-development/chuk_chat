@@ -261,13 +261,14 @@ class ChatSyncService {
 
       // On first sync after startup, sync titles from network
       // This ensures we have the latest titles without full payload fetch
+      Map<String, DateTime>? prefetchedCloudState;
       if (!_hasCompletedFirstSync) {
         if (kDebugMode) {
           debugPrint(
             '🔄 [ChatSync] First sync - syncing titles from network...',
           );
         }
-        await ChatStorageService.syncTitlesFromNetwork();
+        prefetchedCloudState = await ChatStorageService.syncTitlesFromNetwork();
         _hasCompletedFirstSync = true;
         if (_firstSyncCompleter != null && !_firstSyncCompleter!.isCompleted) {
           _firstSyncCompleter!.complete();
@@ -278,22 +279,30 @@ class ChatSyncService {
           unawaited(ChatPreloadService.startBackgroundPreload());
         }
       }
-      // Step 1: Fetch lightweight metadata from cloud (id + updated_at only)
-      final cloudChats = await SupabaseService.client
-          .from('encrypted_chats')
-          .select('id, updated_at')
-          .eq('user_id', user.id)
-          .timeout(const Duration(seconds: 15));
+
+      // Step 1: Fetch lightweight metadata from cloud (id + updated_at only),
+      // reusing the rows already fetched by syncTitlesFromNetwork on first sync.
+      final Map<String, DateTime> cloudState;
+      if (prefetchedCloudState != null) {
+        cloudState = prefetchedCloudState;
+      } else {
+        final cloudChats = await SupabaseService.client
+            .from('encrypted_chats')
+            .select('id, updated_at')
+            .eq('user_id', user.id)
+            .timeout(const Duration(seconds: 15));
+
+        if (!_isEnabled) return; // Check if stopped during await
+
+        cloudState = <String, DateTime>{};
+        for (final row in cloudChats) {
+          final id = row['id'] as String;
+          final updatedAt = DateTime.parse(row['updated_at'] as String);
+          cloudState[id] = updatedAt;
+        }
+      }
 
       if (!_isEnabled) return; // Check if stopped during await
-
-      // Build cloud state map: id -> updated_at
-      final Map<String, DateTime> cloudState = {};
-      for (final row in cloudChats) {
-        final id = row['id'] as String;
-        final updatedAt = DateTime.parse(row['updated_at'] as String);
-        cloudState[id] = updatedAt;
-      }
 
       // Get local state
       final localChats = ChatStorageService.savedChats;
@@ -361,9 +370,7 @@ class ChatSyncService {
             '🗑️ [ChatSync] Removing ${deletedChatIds.length} deleted chats',
           );
         }
-        for (final id in deletedChatIds) {
-          ChatStorageService.removeChatLocally(id);
-        }
+        ChatStorageService.removeChatsLocally(deletedChatIds);
       }
 
       if (idsToFetch.isNotEmpty || deletedChatIds.isNotEmpty) {

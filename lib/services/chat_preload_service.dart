@@ -303,13 +303,14 @@ class ChatPreloadService {
       encryptedPayloads,
     );
 
-    // Deserialize and update state
+    // Build plaintext cache rows without deserializing messages when the
+    // sidebar already holds a title, and commit the whole batch in one write.
+    final rowsToUpsert = <Map<String, dynamic>>[];
     for (int j = 0; j < validRows.length; j++) {
       final decrypted = decryptedList[j];
       if (decrypted == null) continue;
 
       try {
-        final chatPayload = await deserializePayloadAsync(decrypted);
         final row = validRows[j];
         final chatId = row['id'] as String;
         // The cache row of a dirty chat is newer than the cloud row.
@@ -317,16 +318,18 @@ class ChatPreloadService {
 
         // Preserve the sidebar entry's title if we already have one.
         final existing = ChatStorageState.chatsById[chatId];
+        String title = existing?.title ?? '';
+        if (title.isEmpty) {
+          final chatPayload = await deserializePayloadAsync(decrypted);
+          title = chatTitleFromMessages(chatPayload.messages);
+        }
 
         // Write the plaintext cache row (not the encrypted Supabase row).
         // The decoded messages are deliberately NOT put into
         // `chatsById`: holding every chat's message list in memory is what
         // made a large history cost hundreds of megabytes. The chat is
         // hydrated from this cache row when the user opens it.
-        final title =
-            existing?.title ?? chatTitleFromMessages(chatPayload.messages);
-        await LocalChatCacheService.upsert(
-          userId,
+        rowsToUpsert.add(
           LocalChatCacheService.buildPlaintextRow(
             id: chatId,
             payload: await toChatPayloadV3Async(decrypted),
@@ -342,10 +345,10 @@ class ChatPreloadService {
           debugPrint('⚠️ [Preload] Failed to deserialize chat: $e');
         }
       }
+    }
 
-      if (j > 0 && j % 2 == 1) {
-        await Future<void>.delayed(Duration.zero);
-      }
+    if (rowsToUpsert.isNotEmpty) {
+      await LocalChatCacheService.upsertBatch(userId, rowsToUpsert);
     }
   }
 

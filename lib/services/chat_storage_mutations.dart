@@ -289,8 +289,8 @@ Future<void> saveTitlesToCache(String userId, List<StoredChat> chats) async {
       ? await compute(_encodeTitles, data)
       : jsonEncode(data);
   await LocalChatCacheService.kvSet(cacheKey, encoded);
-  final withTimestamp = chats.where((c) => c.updatedAt != null).length;
   if (kDebugMode) {
+    final withTimestamp = chats.where((c) => c.updatedAt != null).length;
     debugPrint(
       '💾 [ChatStorage] Saved ${chats.length} titles to cache ($withTimestamp with updatedAt)',
     );

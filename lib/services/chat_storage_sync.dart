@@ -402,7 +402,25 @@ class ChatStorageSync {
         payloads,
       );
 
+      // Batch deserialize all non-null payloads in a single isolate instead of
+      // spawning one isolate per chat.
+      final decryptedPayloads = <String>[];
+      final decryptedIndices = <int>[];
+      for (int i = 0; i < validRows.length; i++) {
+        final decrypted = decryptedList[i];
+        if (decrypted != null) {
+          decryptedPayloads.add(decrypted);
+          decryptedIndices.add(i);
+        }
+      }
+      final parsedBatch = await deserializePayloadBatchAsync(decryptedPayloads);
+      final parsedByRowIndex = <int, ChatPayload>{
+        for (int k = 0; k < decryptedIndices.length; k++)
+          decryptedIndices[k]: ?parsedBatch[k],
+      };
+
       final user = SupabaseService.auth.currentUser;
+      final cacheRowsToUpsert = <Map<String, dynamic>>[];
       int addedCount = 0;
       int updatedCount = 0;
 
@@ -439,8 +457,10 @@ class ChatStorageSync {
           continue;
         }
 
+        final chatPayload = parsedByRowIndex[i];
+        if (chatPayload == null) continue;
+
         try {
-          final chatPayload = await deserializePayloadAsync(decrypted);
           final chat = StoredChat.fromRow(
             row,
             chatPayload.messages,
@@ -448,6 +468,7 @@ class ChatStorageSync {
           );
 
           final existingChat = ChatStorageState.chatsById[chatId];
+          final bool shouldCache;
 
           if (existingChat != null) {
             final existingUpdatedAt =
@@ -456,32 +477,30 @@ class ChatStorageSync {
 
             if (syncedUpdatedAt.isAfter(existingUpdatedAt)) {
               ChatStorageState.chatsById[chatId] = chat;
-              if (user != null) {
-                unawaited(
-                  _upsertPlaintextCache(
-                    user.id,
-                    chatId,
-                    row,
-                    chatPayload,
-                    chat,
-                  ),
-                );
-              }
               updatedCount++;
+              shouldCache = true;
+            } else {
+              shouldCache = false;
             }
           } else {
             ChatStorageState.chatsById[chatId] = chat;
-            if (user != null) {
-              unawaited(
-                _upsertPlaintextCache(user.id, chatId, row, chatPayload, chat),
-              );
-            }
             addedCount++;
+            shouldCache = true;
           }
 
-          // Yield to UI thread periodically to prevent jank
-          if (i % 10 == 0) {
-            await Future.delayed(Duration.zero);
+          if (shouldCache && user != null) {
+            final title =
+                chat.title ?? chatTitleFromMessages(chatPayload.messages);
+            cacheRowsToUpsert.add(
+              LocalChatCacheService.buildPlaintextRow(
+                id: chatId,
+                payload: await toChatPayloadV3Async(decrypted),
+                createdAt: row['created_at'] as String,
+                isStarred: (row['is_starred'] as bool?) ?? false,
+                updatedAt: row['updated_at'] as String?,
+                title: title.isNotEmpty ? title : null,
+              ),
+            );
           }
         } catch (e) {
           if (kDebugMode) {
@@ -490,6 +509,12 @@ class ChatStorageSync {
             );
           }
         }
+      }
+
+      if (user != null && cacheRowsToUpsert.isNotEmpty) {
+        unawaited(
+          LocalChatCacheService.upsertBatch(user.id, cacheRowsToUpsert),
+        );
       }
 
       // Single notification after all chats processed
@@ -518,31 +543,43 @@ class ChatStorageSync {
   /// A dirty chat is kept: the cloud may not hold it yet, or not its newest
   /// messages, and the next flush writes it.
   static void removeChatLocally(String chatId) {
-    if (!ChatStorageState.chatsById.containsKey(chatId)) return;
-    if (ChatDirtyStore.isDirty(chatId)) return;
+    removeChatsLocally(<String>[chatId]);
+  }
 
-    if (kDebugMode) {
-      debugPrint('🗑️ [ChatStorage] Removing locally deleted chat: $chatId');
+  /// Batch variant of [removeChatLocally]: removes every non-dirty chat in
+  /// [chatIds], sends one cache delete batch, and writes the title cache once.
+  static void removeChatsLocally(Iterable<String> chatIds) {
+    final removed = <String>[];
+    for (final chatId in chatIds) {
+      if (!ChatStorageState.chatsById.containsKey(chatId)) continue;
+      if (ChatDirtyStore.isDirty(chatId)) continue;
+
+      if (kDebugMode) {
+        debugPrint('🗑️ [ChatStorage] Removing locally deleted chat: $chatId');
+      }
+
+      ChatStorageState.markDeleted(chatId);
+      ChatStorageState.chatsById.remove(chatId);
+      ChatStorageState.savingChats.remove(chatId);
+      ChatStorageState.pendingSaves.remove(chatId);
+
+      if (ChatStorageState.selectedChatId == chatId) {
+        ChatStorageState.selectedChatId = null;
+      }
+      removed.add(chatId);
     }
 
-    // Mark as recently deleted to prevent re-addition during sync
-    ChatStorageState.markDeleted(chatId);
+    if (removed.isEmpty) return;
 
-    ChatStorageState.chatsById.remove(chatId);
-    ChatStorageState.savingChats.remove(chatId);
-    ChatStorageState.pendingSaves.remove(chatId);
-
-    // Clear selection if the deleted chat was selected
-    if (ChatStorageState.selectedChatId == chatId) {
-      ChatStorageState.selectedChatId = null;
+    if (removed.length == 1) {
+      ChatStorageState.notifyChanges(removed.first);
+    } else {
+      ChatStorageState.notifyChanges();
     }
 
-    ChatStorageState.notifyChanges(chatId);
-
-    // Also remove from local cache and update title cache
     final user = SupabaseService.auth.currentUser;
     if (user != null) {
-      unawaited(LocalChatCacheService.delete(user.id, chatId));
+      unawaited(LocalChatCacheService.deleteBatch(user.id, removed));
       unawaited(
         saveTitlesToCache(user.id, ChatStorageState.chatsById.values.toList()),
       );

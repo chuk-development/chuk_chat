@@ -246,7 +246,7 @@ class ChatStorageService {
   }
 
   /// Sync titles from network (public API for ChatSyncService)
-  static Future<void> syncTitlesFromNetwork() =>
+  static Future<Map<String, DateTime>?> syncTitlesFromNetwork() =>
       ChatStorageSidebar.syncTitlesFromNetwork();
 
   // ============================================================================
@@ -343,13 +343,28 @@ class ChatStorageService {
   /// never has its row; the thread is kept. A dirty one also gets its
   /// outbox flushed.
   static void removeChatLocally(String chatId) {
-    if (ChatOrigin.isAgentsThread(chatId)) {
-      if (AgentsChatStore.isDirty(chatId)) {
-        unawaited(AgentsChatStore.flushOutbox());
+    removeChatsLocally(<String>[chatId]);
+  }
+
+  /// Batch variant of [removeChatLocally] used by [ChatSyncService].
+  static void removeChatsLocally(Iterable<String> chatIds) {
+    var shouldFlushAgentsOutbox = false;
+    final regularIds = <String>[];
+    for (final chatId in chatIds) {
+      if (ChatOrigin.isAgentsThread(chatId)) {
+        if (AgentsChatStore.isDirty(chatId)) {
+          shouldFlushAgentsOutbox = true;
+        }
+      } else {
+        regularIds.add(chatId);
       }
-      return;
     }
-    ChatStorageSync.removeChatLocally(chatId);
+    if (shouldFlushAgentsOutbox) {
+      unawaited(AgentsChatStore.flushOutbox());
+    }
+    if (regularIds.isNotEmpty) {
+      ChatStorageSync.removeChatsLocally(regularIds);
+    }
   }
 
   static bool _isAgentsRow(Map<String, dynamic> row) {

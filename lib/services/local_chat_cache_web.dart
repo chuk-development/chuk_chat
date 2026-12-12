@@ -166,10 +166,50 @@ class LocalChatCacheService {
     await _persist(userId, chats);
   }
 
+  static Future<void> upsertBatch(
+    String userId,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (rows.isEmpty) return;
+    final chats = await _loadChats(userId);
+    final byId = <String, int>{
+      for (var i = 0; i < chats.length; i++)
+        if (chats[i]['id'] is String) chats[i]['id'] as String: i,
+    };
+    var changed = false;
+    for (final row in rows) {
+      final sanitized = _sanitizeRow(row);
+      if (sanitized == null) continue;
+      final id = sanitized['id'] as String;
+      final idx = byId[id];
+      if (idx != null) {
+        chats[idx] = sanitized;
+      } else {
+        byId[id] = chats.length;
+        chats.add(sanitized);
+      }
+      changed = true;
+    }
+    if (changed) await _persist(userId, chats);
+  }
+
   static Future<void> delete(String userId, String chatId) async {
     final chats = await _loadChats(userId);
     final before = chats.length;
     chats.removeWhere((e) => e['id'] == chatId);
+    if (chats.length == before) return;
+    await _persist(userId, chats);
+  }
+
+  static Future<void> deleteBatch(
+    String userId,
+    Iterable<String> chatIds,
+  ) async {
+    final ids = chatIds.toSet();
+    if (ids.isEmpty) return;
+    final chats = await _loadChats(userId);
+    final before = chats.length;
+    chats.removeWhere((e) => ids.contains(e['id']));
     if (chats.length == before) return;
     await _persist(userId, chats);
   }

@@ -253,8 +253,36 @@ class ChatStorageCrud {
     StoredChat? existing,
   ) async {
     try {
+      // A local copy ahead of the cloud is newer whatever the clocks say.
+      if (ChatDirtyStore.isDirty(chatId)) return;
+
       final isOnline = await ChatStorageState.checkNetworkStatus();
       if (!isOnline) return;
+
+      // Fast path: when we already have a local timestamp, check updated_at
+      // first so unchanged chats skip downloading, decrypting, and parsing
+      // the full encrypted_payload.
+      final localBefore = ChatStorageState.chatsById[chatId] ?? existing;
+      if (localBefore != null) {
+        final metaRows = await SupabaseService.client
+            .from('encrypted_chats')
+            .select('created_at, updated_at')
+            .eq('id', chatId)
+            .eq('user_id', userId)
+            .limit(1)
+            .timeout(const Duration(seconds: 10));
+        if (metaRows.isEmpty) return;
+        final meta = metaRows.first;
+        final remoteStampRaw =
+            (meta['updated_at'] ?? meta['created_at']) as String?;
+        final remoteUpdated = remoteStampRaw != null
+            ? DateTime.tryParse(remoteStampRaw)
+            : null;
+        final localUpdated = localBefore.updatedAt ?? localBefore.createdAt;
+        if (remoteUpdated != null && !remoteUpdated.isAfter(localUpdated)) {
+          return;
+        }
+      }
 
       final rows = await SupabaseService.client
           .from('encrypted_chats')
@@ -269,6 +297,23 @@ class ChatStorageCrud {
       if (rows.isEmpty) return;
 
       final row = rows.first;
+      if (ChatDirtyStore.isDirty(chatId)) return;
+
+      // Check timestamp again before decrypting in case we skipped the meta check.
+      final currentBeforeDecrypt = ChatStorageState.chatsById[chatId];
+      if (currentBeforeDecrypt != null) {
+        final remoteStampRaw =
+            (row['updated_at'] ?? row['created_at']) as String?;
+        final remoteUpdated = remoteStampRaw != null
+            ? DateTime.tryParse(remoteStampRaw)
+            : null;
+        final currentUpdated =
+            currentBeforeDecrypt.updatedAt ?? currentBeforeDecrypt.createdAt;
+        if (remoteUpdated != null && !remoteUpdated.isAfter(currentUpdated)) {
+          return;
+        }
+      }
+
       final encryptedPayload = row['encrypted_payload'] as String?;
       if (encryptedPayload == null || encryptedPayload.isEmpty) return;
 
@@ -616,16 +661,26 @@ class ChatStorageCrud {
       encryptedPayloads,
     );
 
-    // Deserialize and create StoredChat objects
+    // Batch deserialize all decrypted payloads in a single isolate
     final results = List<StoredChat?>.filled(rows.length, null);
-
+    final decryptedPayloads = <String>[];
+    final decryptedRowIndices = <int>[];
     for (int j = 0; j < validIndices.length; j++) {
-      final i = validIndices[j];
       final decrypted = decryptedList[j];
-      if (decrypted == null) continue;
+      if (decrypted != null) {
+        decryptedPayloads.add(decrypted);
+        decryptedRowIndices.add(validIndices[j]);
+      }
+    }
 
+    final parsedPayloads = await deserializePayloadBatchAsync(
+      decryptedPayloads,
+    );
+    for (int k = 0; k < decryptedRowIndices.length; k++) {
+      final chatPayload = parsedPayloads[k];
+      if (chatPayload == null) continue;
+      final i = decryptedRowIndices[k];
       try {
-        final chatPayload = await deserializePayloadAsync(decrypted);
         final resolvedTitle = _resolveStoredTitle(
           messages: chatPayload.messages,
           customName: chatPayload.customName,
@@ -832,12 +887,10 @@ class ChatStorageCrud {
       }
 
       // Log all loaded chats for debugging
-      if (ChatStorageState.chatsById.isNotEmpty) {
-        if (kDebugMode) {
-          debugPrint(
-            '📋 [ChatStorage] Current chats in memory (${ChatStorageState.chatsById.length}):',
-          );
-        }
+      if (kDebugMode && ChatStorageState.chatsById.isNotEmpty) {
+        debugPrint(
+          '📋 [ChatStorage] Current chats in memory (${ChatStorageState.chatsById.length}):',
+        );
         for (final entry in ChatStorageState.chatsById.entries) {
           final chat = entry.value;
           // Sidebar entries carry no messages — reading `messages` on one
@@ -850,12 +903,10 @@ class ChatStorageCrud {
           final title = (firstUserMsg?.text.length ?? 0) > 40
               ? '${firstUserMsg!.text.substring(0, 40)}...'
               : (firstUserMsg?.text ?? 'No user message');
-          if (kDebugMode) {
-            debugPrint(
-              '   - ${entry.key.substring(0, 8)}... : "$title" '
-              '(${loadedMessages.length} msgs)',
-            );
-          }
+          debugPrint(
+            '   - ${entry.key.substring(0, 8)}... : "$title" '
+            '(${loadedMessages.length} msgs)',
+          );
         }
       }
 

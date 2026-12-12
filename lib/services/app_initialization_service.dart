@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:chuk_chat/platform_config.dart';
 import 'package:chuk_chat/utils/startup_trace.dart';
 import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/services/chat_payload_migration_service.dart';
@@ -32,8 +33,10 @@ class AppInitializationService {
 
   bool _isInitializing = false;
   bool _isSupabaseReady = false;
-  bool get _isLinuxDesktop =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+  bool get _deferLinuxKeyringLoad =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.linux &&
+      kFeatureLinuxKeyring;
 
   static const Duration _linuxDeferredKeySyncDelay = Duration(seconds: 3);
   static const Duration _linuxInitialKeyPreloadDelay = Duration(seconds: 2);
@@ -75,9 +78,9 @@ class AppInitializationService {
       // Full session init (chat loading, sync, model prefetch) is handled
       // by SessionManagerService once it receives the auth state event.
       if (SupabaseService.auth.currentSession != null) {
-        if (_isLinuxDesktop) {
-          // Linux secure storage can briefly stall startup. Keep this deferred
-          // so first interaction is not blocked.
+        if (_deferLinuxKeyringLoad) {
+          // Linux libsecret keyring can briefly stall startup. Keep this
+          // deferred so first interaction is not blocked.
           unawaited(
             Future<void>.delayed(_linuxInitialKeyPreloadDelay, () async {
               if (SupabaseService.auth.currentSession == null) return;
@@ -167,13 +170,13 @@ class AppInitializationService {
       await _loadUserData(stopwatch, startSync: false);
       StartupTrace.mark('user_data_loaded');
 
-      if (_isLinuxDesktop) {
+      if (_deferLinuxKeyringLoad) {
         final hasKey = EncryptionService.hasKey;
         _startSyncAfterSidebarLoad(stopwatch, keyReady: hasKey);
         if (hasKey) {
           unawaited(ChatSyncService.syncNow());
         } else {
-          // Keep key probing away from first interactions; Linux secure storage
+          // Keep key probing away from first interactions; Linux libsecret
           // can stall the GTK main thread even with async Dart code.
           unawaited(_startSyncWhenKeyReady(stopwatch));
         }
@@ -347,9 +350,6 @@ class AppInitializationService {
     ChatSyncService.start(immediate: ChatStorageService.savedChats.isEmpty);
     _afterKeyReady();
 
-    // Delay preload to keep startup/input smooth, then run in background.
-    _startDeferredPreload();
-
     unawaited(
       DiagnosticsLogService.timing(
         'startup',
@@ -370,7 +370,6 @@ class AppInitializationService {
     // Start sync timer immediately after sidebar cache is ready on Linux.
     ChatSyncService.start(immediate: ChatStorageService.savedChats.isEmpty);
     if (keyReady) _afterKeyReady();
-    _startDeferredPreload();
 
     unawaited(
       DiagnosticsLogService.timing(
@@ -432,15 +431,6 @@ class AppInitializationService {
         );
       }),
     );
-  }
-
-  void _startDeferredPreload() {
-    // No automatic preload at startup. Individual chats load instantly from
-    // plaintext cache when tapped (cache-first loadFullChat). Full preload
-    // only runs on-demand when the user triggers search or export.
-    if (kDebugMode) {
-      debugPrint('⏭️ [AppInit] Preload is on-demand only (search/export)');
-    }
   }
 
   /// Wait for Supabase to be initialized

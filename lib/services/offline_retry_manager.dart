@@ -256,6 +256,7 @@ class OfflineRetryManager with WidgetsBindingObserver {
       await OfflineQueueService.instance.recoverInterrupted();
     } catch (_) {}
     await refreshRows();
+    if (rows.value.isEmpty) return;
     var tries = 0;
     _boot?.cancel();
     _boot = Timer.periodic(const Duration(seconds: 2), (t) {

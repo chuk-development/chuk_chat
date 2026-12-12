@@ -48,13 +48,26 @@ class LocalChatCacheService {
   const LocalChatCacheService._();
 
   static Database? _db;
+  static Future<Database>? _dbFuture;
   static bool _ffiInitialized = false;
+  static final Set<String> _prefsCleanedUsers = <String>{};
 
   // ─── DB lifecycle ─────────────────────────────────────────────────────
 
-  static Future<Database> _getDb() async {
-    if (_db != null) return _db!;
+  static Future<Database> _getDb() {
+    final existing = _db;
+    if (existing != null) return Future<Database>.value(existing);
+    final inFlight = _dbFuture;
+    if (inFlight != null) return inFlight;
+    final future = _openDb().catchError((Object error, StackTrace stack) {
+      _dbFuture = null;
+      Error.throwWithStackTrace(error, stack);
+    });
+    _dbFuture = future;
+    return future;
+  }
 
+  static Future<Database> _openDb() async {
     // Initialize FFI for Linux/Windows desktop.
     if (!_ffiInitialized) {
       if (Platform.isLinux || Platform.isWindows) {
@@ -73,7 +86,7 @@ class LocalChatCacheService {
 
     bool needsVacuum = false;
 
-    _db = await openDatabase(
+    final db = await openDatabase(
       dbPath,
       version: _dbVersion,
       onCreate: (db, version) async {
@@ -141,7 +154,7 @@ class LocalChatCacheService {
     // pages. VACUUM has to run outside the upgrade transaction.
     if (needsVacuum) {
       try {
-        await _db!.execute('VACUUM');
+        await db.execute('VACUUM');
       } catch (e) {
         if (kDebugMode) {
           debugPrint('⚠️ [CacheService] VACUUM after upgrade failed: $e');
@@ -149,7 +162,8 @@ class LocalChatCacheService {
       }
     }
 
-    return _db!;
+    _db = db;
+    return db;
   }
 
   /// Rewrite every legacy plaintext payload as gzip and fill `search_text`.
@@ -222,9 +236,17 @@ class LocalChatCacheService {
   /// every later write would hit a deleted file.
   @visibleForTesting
   static Future<void> debugReset() async {
+    final openFuture = _dbFuture;
+    _dbFuture = null;
+    if (_db == null && openFuture != null) {
+      try {
+        await openFuture;
+      } catch (_) {}
+    }
     await _db?.close();
     _db = null;
     _migrationChecked.clear();
+    _prefsCleanedUsers.clear();
   }
 
   // ─── Generic KV cache (for projects, etc.) ─────────────────────────────
@@ -257,17 +279,11 @@ class LocalChatCacheService {
   /// overwritten — which is what a one-time migration of an old copy needs.
   static Future<bool> kvSetIfAbsent(String key, String value) async {
     final db = await _getDb();
-    return db.transaction((txn) async {
-      final rows = await txn.query(
-        'kv_cache',
-        columns: ['key'],
-        where: 'key = ?',
-        whereArgs: [key],
-      );
-      if (rows.isNotEmpty) return false;
-      await txn.insert('kv_cache', {'key': key, 'value': value});
-      return true;
-    });
+    final inserted = await db.rawInsert(
+      'INSERT OR IGNORE INTO kv_cache (key, value) VALUES (?, ?)',
+      [key, value],
+    );
+    return inserted != 0;
   }
 
   /// Delete a cached value by key.
@@ -415,6 +431,30 @@ class LocalChatCacheService {
     );
   }
 
+  /// Upsert multiple plaintext chat rows in a single encode pass and one
+  /// SQLite batch transaction.
+  static Future<void> upsertBatch(
+    String userId,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (rows.isEmpty) return;
+    final sanitized = <Map<String, dynamic>>[
+      for (final row in rows) ?_sanitizeRow(row),
+    ];
+    if (sanitized.isEmpty) return;
+    final dbRows = await _toDbRows(userId, sanitized);
+    final db = await _getDb();
+    final batch = db.batch();
+    for (final dbRow in dbRows) {
+      batch.insert(
+        'chat_cache',
+        dbRow,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   /// Replace the payload of one row with [payload], but only while the row
   /// is still the one the caller read: same `updated_at`, same stored size.
   /// Returns whether it was written. For the background upgrade of old rows
@@ -490,6 +530,7 @@ class LocalChatCacheService {
     }
     await _db?.close();
     _db = null;
+    _dbFuture = null;
     _migrationChecked.clear();
     final dbPath = await _dbPath();
     for (final suffix in const ['-wal', '-shm', '-journal']) {
@@ -577,6 +618,25 @@ class LocalChatCacheService {
     );
   }
 
+  /// Delete multiple cached chats for [userId] in one SQLite batch.
+  static Future<void> deleteBatch(
+    String userId,
+    Iterable<String> chatIds,
+  ) async {
+    final ids = chatIds.toList(growable: false);
+    if (ids.isEmpty) return;
+    final db = await _getDb();
+    final batch = db.batch();
+    for (final chatId in ids) {
+      batch.delete(
+        'chat_cache',
+        where: 'user_id = ? AND id = ?',
+        whereArgs: [userId, chatId],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   static Future<void> updateStarred(
     String userId,
     String chatId,
@@ -617,7 +677,7 @@ class LocalChatCacheService {
     final db = await _getDb();
     final rows = await db.rawQuery(
       'SELECT $_metaColumns FROM chat_cache WHERE user_id = ? '
-      'ORDER BY created_at DESC',
+      'ORDER BY updated_at DESC, created_at DESC',
       [userId],
     );
 
@@ -787,6 +847,7 @@ class LocalChatCacheService {
   /// This is critical for fixing the Linux startup freeze regardless of
   /// whether SQLite migration succeeds.
   static Future<void> _cleanupOldPrefsData(String userId) async {
+    if (!_prefsCleanedUsers.add(userId)) return;
     try {
       final prefs = await SharedPreferences.getInstance();
 

@@ -68,20 +68,43 @@ Future<String> sealChatPayload({
   });
 }
 
+Future<List<int>> _decryptAesGcmBytes({
+  required List<int> keyBytes,
+  required List<int> nonce,
+  required List<int> cipherText,
+  required List<int> macBytes,
+}) async {
+  if (AesGcmFast.isSupported) {
+    try {
+      return AesGcmFast.decrypt(
+        key: keyBytes,
+        nonce: nonce is Uint8List ? nonce : Uint8List.fromList(nonce),
+        cipherText: cipherText is Uint8List
+            ? cipherText
+            : Uint8List.fromList(cipherText),
+        mac: macBytes is Uint8List ? macBytes : Uint8List.fromList(macBytes),
+      );
+    } on AesGcmAuthError {
+      throw SecretBoxAuthenticationError();
+    }
+  }
+  return AesGcm.with256bits().decrypt(
+    SecretBox(cipherText, nonce: nonce, mac: Mac(macBytes)),
+    secretKey: SecretKey(keyBytes),
+  );
+}
+
 /// Decrypt an envelope of either version to its text. Pure, see
 /// [sealChatPayload].
 Future<String> openEnvelopeText(String encrypted, List<int> keyBytes) async {
   final Map<String, dynamic> payload = jsonDecode(encrypted);
   final version = payload['v'];
   _checkEnvelopeVersion(version);
-  final secretBox = SecretBox(
-    base64Decode(payload['ciphertext'] as String),
+  final cleartext = await _decryptAesGcmBytes(
+    keyBytes: keyBytes,
     nonce: base64Decode(payload['nonce'] as String),
-    mac: Mac(base64Decode(payload['mac'] as String)),
-  );
-  final cleartext = await AesGcm.with256bits().decrypt(
-    secretBox,
-    secretKey: SecretKey(keyBytes),
+    cipherText: base64Decode(payload['ciphertext'] as String),
+    macBytes: base64Decode(payload['mac'] as String),
   );
   return _cleartextToString(cleartext, version);
 }
@@ -262,23 +285,22 @@ Future<String> _encryptBytesInBackground(_EncryptionParams params) async {
 
 /// Top-level function for background decryption
 Future<Uint8List> _decryptBytesInBackground(_DecryptionParams params) async {
-  final cipher = AesGcm.with256bits();
-  final secretKey = SecretKey(params.keyBytes);
-
   final Map<String, dynamic> payload = jsonDecode(params.encrypted);
   final version = payload['v'];
   if (version != params.payloadVersion) {
     throw StateError('Unsupported ciphertext version: $version');
   }
 
-  final nonce = base64Decode(payload['nonce'] as String);
-  final cipherText = base64Decode(payload['ciphertext'] as String);
-  final mac = Mac(base64Decode(payload['mac'] as String));
-  final secretBox = SecretBox(cipherText, nonce: nonce, mac: mac);
+  final cleartextBytes = await _decryptAesGcmBytes(
+    keyBytes: params.keyBytes,
+    nonce: base64Decode(payload['nonce'] as String),
+    cipherText: base64Decode(payload['ciphertext'] as String),
+    macBytes: base64Decode(payload['mac'] as String),
+  );
 
-  final cleartextBytes = await cipher.decrypt(secretBox, secretKey: secretKey);
-
-  return Uint8List.fromList(cleartextBytes);
+  return cleartextBytes is Uint8List
+      ? cleartextBytes
+      : Uint8List.fromList(cleartextBytes);
 }
 
 /// Parameters for [_openEnvelopeBytesInBackground].
@@ -371,54 +393,19 @@ Future<Uint8List> _encryptCompactInBackground(_EncryptionParams params) async {
 }
 
 /// Top-level function for background string decryption (for chat text)
-Future<String> _decryptStringInBackground(_DecryptionParams params) async {
-  final cipher = AesGcm.with256bits();
-  final secretKey = SecretKey(params.keyBytes);
-
-  final Map<String, dynamic> payload = jsonDecode(params.encrypted);
-  final version = payload['v'];
-  _checkEnvelopeVersion(version);
-
-  final nonce = base64Decode(payload['nonce'] as String);
-  final cipherText = base64Decode(payload['ciphertext'] as String);
-  final mac = Mac(base64Decode(payload['mac'] as String));
-  final secretBox = SecretBox(cipherText, nonce: nonce, mac: mac);
-
-  final cleartextBytes = await cipher.decrypt(secretBox, secretKey: secretKey);
-
-  return _cleartextToString(cleartextBytes, version);
-}
+Future<String> _decryptStringInBackground(_DecryptionParams params) =>
+    openEnvelopeText(params.encrypted, params.keyBytes);
 
 /// Top-level function for batch background decryption
 /// Decrypts multiple strings in a single isolate for better performance
 Future<List<String?>> _decryptBatchInBackground(
   _BatchDecryptionParams params,
 ) async {
-  final cipher = AesGcm.with256bits();
-  final secretKey = SecretKey(params.keyBytes);
   final results = <String?>[];
 
   for (final encrypted in params.encryptedList) {
     try {
-      final Map<String, dynamic> payload = jsonDecode(encrypted);
-      final version = payload['v'];
-      if (version != kPlainEnvelopeVersion &&
-          version != kCompressedEnvelopeVersion) {
-        results.add(null);
-        continue;
-      }
-
-      final nonce = base64Decode(payload['nonce'] as String);
-      final cipherText = base64Decode(payload['ciphertext'] as String);
-      final mac = Mac(base64Decode(payload['mac'] as String));
-      final secretBox = SecretBox(cipherText, nonce: nonce, mac: mac);
-
-      final cleartextBytes = await cipher.decrypt(
-        secretBox,
-        secretKey: secretKey,
-      );
-
-      results.add(_cleartextToString(cleartextBytes, version));
+      results.add(await openEnvelopeText(encrypted, params.keyBytes));
     } catch (_) {
       results.add(null);
     }
@@ -916,18 +903,8 @@ class EncryptionService {
 
   static Future<String> decrypt(String encrypted) async {
     final secretKey = await _ensureKey();
-    final Map<String, dynamic> payload = jsonDecode(encrypted);
-    final version = payload['v'];
-    _checkEnvelopeVersion(version);
-    final nonce = base64Decode(payload['nonce'] as String);
-    final cipherText = base64Decode(payload['ciphertext'] as String);
-    final mac = Mac(base64Decode(payload['mac'] as String));
-    final secretBox = SecretBox(cipherText, nonce: nonce, mac: mac);
-    final cleartextBytes = await _cipher.decrypt(
-      secretBox,
-      secretKey: secretKey,
-    );
-    return _cleartextToString(cleartextBytes, version);
+    final keyBytes = await secretKey.extractBytes();
+    return openEnvelopeText(encrypted, keyBytes);
   }
 
   /// Payloads up to this many characters are sealed on the calling isolate.

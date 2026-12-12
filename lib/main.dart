@@ -23,7 +23,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:dynamic_color/dynamic_color.dart';
 // dynamic_color 2.x hands its DynamicColorBuilder callback a ColorScheme from
@@ -244,6 +243,7 @@ Future<void> _main(List<String> args) async {
   // It still lands before the SessionManager subscribes (see _initializeApp).
   try {
     await AppThemeService.instance.loadFromPrefs();
+    await _migrateLegacyThemeMode();
   } catch (error) {
     if (kDebugMode) {
       debugPrint('⚠️ [Main] Theme prefs load failed: $error');
@@ -256,14 +256,13 @@ Future<void> _main(List<String> args) async {
   // and upstream's main has no such call.
   if (agentsChatCore) AgentsChatStorageBootstrap.start();
 
-  // Load the verbose-view flag once at startup, so the first frame shows the
-  // right view. The service is safe to read before this, but an early load
-  // avoids a flip on the first paint.
-  await VerboseService.instance.load();
-  // The "Tool detail" mode, for the same reason.
-  await ToolDetailService.instance.load();
-  // Workspaces on/off (a setting, default off), before the first frame.
-  await WorkspacesSetting.instance.load();
+  // Load startup preference flags in parallel before the first frame so the
+  // initial paint has the right state without a post-frame flip.
+  await Future.wait<void>(<Future<void>>[
+    VerboseService.instance.load(),
+    ToolDetailService.instance.load(),
+    WorkspacesSetting.instance.load(),
+  ]);
   StartupTrace.mark('settings_loaded');
 
   // Persistent offline queue + retry manager. Opening its database starts
@@ -335,12 +334,38 @@ Future<void> _main(List<String> args) async {
     StartupTrace.mark('chats_awaited');
   }
 
-  // The theme is loaded (above). ProviderScope hosts the Riverpod container
-  // for the chat runtime / streaming state introduced by the chat-UI
-  // performance re-architecture.
   StartupTrace.mark('run_app');
-  runApp(const ProviderScope(child: AgentsApp()));
+  runApp(const AgentsApp());
   StartupTrace.watchFirstFrame();
+}
+
+/// One-shot migration off Agents's own `theme_mode_v1` preference.
+///
+/// The old key holds a [ThemeMode] name (`system` / `light` / `dark`).
+/// [AppThemeService] stores a [Brightness], so `system` is resolved once
+/// against the platform brightness at migration time. The key is deleted
+/// afterwards so the migration never runs twice.
+Future<void> _migrateLegacyThemeMode() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    const legacyKey = 'theme_mode_v1';
+    final raw = prefs.getString(legacyKey);
+    if (raw == null) return;
+
+    final Brightness resolved;
+    switch (raw) {
+      case 'light':
+        resolved = Brightness.light;
+      case 'dark':
+        resolved = Brightness.dark;
+      default:
+        resolved = PlatformDispatcher.instance.platformBrightness;
+    }
+    AppThemeService.instance.setThemeMode(resolved);
+    await prefs.remove(legacyKey);
+  } catch (_) {
+    // A failed migration just leaves the imported default in place.
+  }
 }
 
 /// The longest main() waits for the local chat list before the first frame.
@@ -540,35 +565,6 @@ class _AgentsAppState extends State<AgentsApp> {
     _themeService.setThemeMode(brightness);
   }
 
-  /// One-shot migration off Agents's own `theme_mode_v1` preference.
-  ///
-  /// The old key holds a [ThemeMode] name (`system` / `light` / `dark`).
-  /// [AppThemeService] stores a [Brightness], so `system` is resolved once
-  /// against the platform brightness at migration time. The key is deleted
-  /// afterwards so the migration never runs twice.
-  Future<void> _migrateLegacyThemeMode() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      const legacyKey = 'theme_mode_v1';
-      final raw = prefs.getString(legacyKey);
-      if (raw == null) return;
-
-      final Brightness resolved;
-      switch (raw) {
-        case 'light':
-          resolved = Brightness.light;
-        case 'dark':
-          resolved = Brightness.dark;
-        default:
-          resolved = PlatformDispatcher.instance.platformBrightness;
-      }
-      _themeService.setThemeMode(resolved);
-      await prefs.remove(legacyKey);
-    } catch (_) {
-      // A failed migration just leaves the imported default in place.
-    }
-  }
-
   void _onPasswordMismatch() {
     if (mounted) {
       // UI will automatically update via AuthGate
@@ -619,19 +615,6 @@ class _AgentsAppState extends State<AgentsApp> {
     );
   }
 
-  void _scheduleStartupSettingsSync() {
-    unawaited(
-      Future<void>.delayed(const Duration(seconds: 12), () async {
-        if (!mounted) return;
-        await SettingsSyncService.syncAllFromSupabase(forceRefresh: false);
-      }).catchError((error) {
-        if (kDebugMode) {
-          debugPrint('⚠️ [Main] Startup settings sync failed: $error');
-        }
-      }),
-    );
-  }
-
   void _initializeNotificationsInBackground() {
     // Content shared into the app from the Android share sheet. A plain
     // build has no agents: it clears Direct Share contacts an Agents build
@@ -665,32 +648,20 @@ class _AgentsAppState extends State<AgentsApp> {
   }
 
   Future<void> _initializeApp() async {
-    // Wait for Supabase to be ready
-    await _initService.waitForSupabase();
-    if (!mounted) return;
+    if (!SupabaseService.isInitialized) {
+      await _initService.waitForSupabase();
+    }
+    if (!mounted || !SupabaseService.isInitialized) return;
 
-    // The local theme is loaded in main(), before runApp (CHAT-227). It must
-    // complete BEFORE SessionManager subscribes to auth events, because the
-    // initial auth event fires synchronously and triggers
-    // loadFromSupabaseAsync() — which would race with loadFromPrefs().
-    // Agents's one-shot `theme_mode_v1` migration rides here, in the same
-    // window: after the prefs are in, before anything cross-device lands.
-    await _migrateLegacyThemeMode();
-    if (!mounted) return;
     _pushServiceIntoController();
 
     // Initialize session manager now that Supabase is ready and local
     // theme is loaded. This subscribes to onAuthStateChange and handles
     // user session initialization (chat loading, sync, theme from Supabase).
-    // Its auth event is what pulls the cross-device theme; Agents called
-    // `loadFromSupabaseAsync()` here itself, which would now be a second,
-    // racing pull of the same values.
     _sessionManager.initialize(onPasswordMismatch: _onPasswordMismatch);
 
     // Defer non-critical startup work so first interaction stays responsive.
-    _scheduleStartupSettingsSync();
     _initializeNotificationsInBackground();
-    if (mounted) setState(() {});
   }
 
   @override
