@@ -7,7 +7,7 @@ import 'package:chuk_chat/pages/otp_verification_page.dart';
 import 'package:chuk_chat/pages/set_new_password_page.dart';
 import 'package:chuk_chat/services/auth_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
-import 'package:chuk_chat/utils/color_extensions.dart';
+import 'package:chuk_chat/widgets/auth_form.dart';
 import 'package:chuk_chat/utils/input_validator.dart';
 
 /// Page for requesting a password reset code, then verifying it and setting
@@ -38,7 +38,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   }
 
   Future<void> _handleSendResetCode() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSubmitting || _formKey.currentState?.validate() != true) return;
 
     setState(() {
       _isSubmitting = true;
@@ -48,7 +48,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     final email = _emailCtrl.text.trim();
     try {
       await SupabaseService.auth.resetPasswordForEmail(email);
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _errorMessage = 'Failed to send reset code. Please try again.';
@@ -59,7 +59,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
     if (!mounted) return;
     setState(() => _isSubmitting = false);
-    await _openRecoveryOtpVerification(email);
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      await _openRecoveryOtpVerification(email);
+    }
   }
 
   /// Pushes the OTP code-entry page. On a valid code the user holds a
@@ -73,12 +75,15 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
     await navigator.push(
       MaterialPageRoute<void>(
-        builder: (_) => OtpVerificationPage(
+        builder: (otpContext) => OtpVerificationPage(
           email: email,
           body: l.verifyRecoveryBody(email),
           onSubmit: (code) async {
             await _authService.verifyRecoveryOtp(email: email, token: code);
-            if (!navigator.mounted) return;
+            if (!otpContext.mounted ||
+                ModalRoute.of(otpContext)?.isCurrent != true) {
+              return;
+            }
             // Replace the OTP page with the set-new-password page. Not awaited:
             // pushReplacement's Future only completes when that page is popped.
             unawaited(
@@ -103,105 +108,68 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scaffoldBg = theme.scaffoldBackgroundColor;
     final iconFg = theme.iconTheme.color ?? Colors.white;
 
-    return Scaffold(
-      backgroundColor: scaffoldBg,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Card(
-            color: scaffoldBg.lighten(0.05),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: iconFg.withValues(alpha: 0.2)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: _buildFormView(theme, iconFg),
-            ),
-          ),
+    return AuthFormPage(
+      formKey: _formKey,
+      children: [
+        Text(
+          'Reset your password',
+          style: theme.textTheme.headlineSmall?.copyWith(color: iconFg),
+          textAlign: TextAlign.center,
         ),
-      ),
-    );
-  }
-
-  Widget _buildFormView(ThemeData theme, Color iconFg) {
-    return Form(
-      key: _formKey,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Reset your password',
-            style: theme.textTheme.headlineSmall?.copyWith(color: iconFg),
-            textAlign: TextAlign.center,
+        const SizedBox(height: 8),
+        Text(
+          'Enter your email address and we\'ll send you a 6-digit code to '
+          'reset your password.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: iconFg.withValues(alpha: 0.7),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Enter your email address and we\'ll send you a 6-digit code to '
-            'reset your password.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: iconFg.withValues(alpha: 0.7),
-            ),
-            textAlign: TextAlign.center,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'After resetting your password, your old chats will still be '
+          'available but locked. You can unlock them by entering your '
+          'old password in Settings.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: iconFg.withValues(alpha: 0.5),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'After resetting your password, your old chats will still be '
-            'available but locked. You can unlock them by entering your '
-            'old password in Settings.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: iconFg.withValues(alpha: 0.5),
-            ),
-            textAlign: TextAlign.center,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 24),
+        TextFormField(
+          controller: _emailCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Email',
+            hintText: 'you@example.com',
           ),
-          const SizedBox(height: 24),
-          TextFormField(
-            controller: _emailCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Email',
-              hintText: 'you@example.com',
-            ),
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) {
-              if (!_isSubmitting) _handleSendResetCode();
-            },
-            validator: (value) => InputValidator.validateEmail(value),
-          ),
-          if (_errorMessage != null) ...[
-            const SizedBox(height: 16),
-            Text(
-              _errorMessage!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: Colors.redAccent,
-              ),
-            ),
-          ],
-          const SizedBox(height: 24),
-          SizedBox(
-            height: 48,
-            child: ElevatedButton(
-              onPressed: _isSubmitting ? null : _handleSendResetCode,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Send reset code'),
-            ),
-          ),
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) {
+            if (!_isSubmitting) _handleSendResetCode();
+          },
+          validator: (value) => InputValidator.validateEmail(value),
+        ),
+        if (_errorMessage != null) ...[
           const SizedBox(height: 16),
-          TextButton(
-            onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-            child: const Text('Back to sign in'),
+          Text(
+            _errorMessage!,
+            style: theme.textTheme.bodySmall?.copyWith(color: Colors.redAccent),
           ),
         ],
-      ),
+        const SizedBox(height: 24),
+        AuthSubmitButton(
+          busy: _isSubmitting,
+          onPressed: _handleSendResetCode,
+          label: 'Send reset code',
+        ),
+        const SizedBox(height: 16),
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Back to sign in'),
+        ),
+      ],
     );
   }
 }

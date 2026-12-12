@@ -9,7 +9,7 @@ import 'package:chuk_chat/services/password_revision_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/utils/client_platform.dart';
-import 'package:chuk_chat/utils/color_extensions.dart';
+import 'package:chuk_chat/widgets/auth_form.dart';
 import 'package:chuk_chat/utils/input_validator.dart';
 import 'package:chuk_chat/widgets/password_strength_meter.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
@@ -54,7 +54,7 @@ class _SetNewPasswordPageState extends State<SetNewPasswordPage> {
   }
 
   Future<void> _handleSetPassword() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSubmitting || _formKey.currentState?.validate() != true) return;
     final l = AppLocalizations.of(context)!;
 
     setState(() {
@@ -113,7 +113,7 @@ class _SetNewPasswordPageState extends State<SetNewPasswordPage> {
       widget.onComplete?.call();
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('Error setting new password: $e');
+        debugPrint('Error setting new password: ${e.runtimeType}');
       }
       if (!mounted) return;
       setState(() {
@@ -129,140 +129,92 @@ class _SetNewPasswordPageState extends State<SetNewPasswordPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scaffoldBg = theme.scaffoldBackgroundColor;
     final iconFg = theme.iconTheme.color ?? Colors.white;
     final l = AppLocalizations.of(context)!;
 
-    return Scaffold(
-      backgroundColor: scaffoldBg,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Card(
-            color: scaffoldBg.lighten(0.05),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: iconFg.withValues(alpha: 0.2)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AppIcon(
-                      Icons.lock_reset,
-                      size: 48,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      l.setNewPassword,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: iconFg,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      l.setNewPasswordInfo,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: iconFg.withValues(alpha: 0.6),
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-                    TextFormField(
-                      controller: _passwordCtrl,
-                      decoration: InputDecoration(
-                        labelText: l.newPassword,
-                        suffixIcon: IconButton(
-                          icon: AppIcon(
-                            _obscurePassword
-                                ? Icons.visibility_off
-                                : Icons.visibility,
-                          ),
-                          onPressed: () {
-                            setState(
-                              () => _obscurePassword = !_obscurePassword,
-                            );
-                          },
-                        ),
-                      ),
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.next,
-                      validator: (value) =>
-                          InputValidator.validatePassword(value),
-                    ),
-                    if (_currentPassword.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      PasswordStrengthMeter(password: _currentPassword),
-                    ],
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _confirmCtrl,
-                      decoration: InputDecoration(
-                        labelText: l.confirmNewPassword,
-                        suffixIcon: IconButton(
-                          icon: AppIcon(
-                            _obscureConfirm
-                                ? Icons.visibility_off
-                                : Icons.visibility,
-                          ),
-                          onPressed: () {
-                            setState(() => _obscureConfirm = !_obscureConfirm);
-                          },
-                        ),
-                      ),
-                      obscureText: _obscureConfirm,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) {
-                        if (!_isSubmitting) _handleSetPassword();
-                      },
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return l.pleaseConfirmPassword;
-                        }
-                        if (value.trim() != _passwordCtrl.text.trim()) {
-                          return l.passwordsDoNotMatch;
-                        }
-                        return null;
-                      },
-                    ),
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        _errorMessage!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.redAccent,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    SizedBox(
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: _isSubmitting ? null : _handleSetPassword,
-                        child: _isSubmitting
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Text(l.setNewPasswordButton),
-                      ),
-                    ),
-                  ],
-                ),
+    return AuthFormPage(
+      formKey: _formKey,
+      children: [
+        AppIcon(Icons.lock_reset, size: 48, color: theme.colorScheme.primary),
+        const SizedBox(height: 16),
+        Text(
+          l.setNewPassword,
+          style: theme.textTheme.headlineSmall?.copyWith(color: iconFg),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l.setNewPasswordInfo,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: iconFg.withValues(alpha: 0.6),
+          ),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 24),
+        TextFormField(
+          controller: _passwordCtrl,
+          decoration: InputDecoration(
+            labelText: l.newPassword,
+            suffixIcon: IconButton(
+              icon: AppIcon(
+                _obscurePassword ? Icons.visibility_off : Icons.visibility,
               ),
+              onPressed: () {
+                setState(() => _obscurePassword = !_obscurePassword);
+              },
             ),
           ),
+          obscureText: _obscurePassword,
+          textInputAction: TextInputAction.next,
+          validator: (value) => InputValidator.validatePassword(value),
         ),
-      ),
+        if (_currentPassword.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          PasswordStrengthMeter(password: _currentPassword),
+        ],
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _confirmCtrl,
+          decoration: InputDecoration(
+            labelText: l.confirmNewPassword,
+            suffixIcon: IconButton(
+              icon: AppIcon(
+                _obscureConfirm ? Icons.visibility_off : Icons.visibility,
+              ),
+              onPressed: () {
+                setState(() => _obscureConfirm = !_obscureConfirm);
+              },
+            ),
+          ),
+          obscureText: _obscureConfirm,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) {
+            if (!_isSubmitting) _handleSetPassword();
+          },
+          validator: (value) {
+            if (value == null || value.isEmpty) {
+              return l.pleaseConfirmPassword;
+            }
+            if (value.trim() != _passwordCtrl.text.trim()) {
+              return l.passwordsDoNotMatch;
+            }
+            return null;
+          },
+        ),
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 16),
+          Text(
+            _errorMessage!,
+            style: theme.textTheme.bodySmall?.copyWith(color: Colors.redAccent),
+          ),
+        ],
+        const SizedBox(height: 24),
+        AuthSubmitButton(
+          busy: _isSubmitting,
+          onPressed: _handleSetPassword,
+          label: l.setNewPasswordButton,
+        ),
+      ],
     );
   }
 }

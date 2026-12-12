@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/services/auth_service.dart';
-import 'package:chuk_chat/utils/color_extensions.dart';
+import 'package:chuk_chat/widgets/auth_form.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 
 /// Reusable page for entering a 6-digit email verification code.
@@ -110,7 +110,12 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
   }
 
   Future<void> _handleVerify() async {
-    if (!_formKey.currentState!.validate()) return;
+    // Keyboard submit and rapid taps can precede the next build.
+    if (_isSubmitting ||
+        _isResending ||
+        _formKey.currentState?.validate() != true) {
+      return;
+    }
     final l = AppLocalizations.of(context)!;
 
     setState(() {
@@ -134,7 +139,7 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
   }
 
   Future<void> _handleResend() async {
-    if (_resendSecondsLeft > 0 || _isResending) return;
+    if (_isSubmitting || _isResending || _resendSecondsLeft > 0) return;
     final l = AppLocalizations.of(context)!;
 
     setState(() {
@@ -145,7 +150,8 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
     try {
       await widget.onResend();
       if (!mounted) return;
-      _startCooldown();AppNotifications.show(context, l.codeResent);
+      _startCooldown();
+      AppNotifications.show(context, l.codeResent);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -161,130 +167,89 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scaffoldBg = theme.scaffoldBackgroundColor;
     final iconFg = theme.iconTheme.color ?? Colors.white;
     final l = AppLocalizations.of(context)!;
 
-    return Scaffold(
-      backgroundColor: scaffoldBg,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Card(
-            color: scaffoldBg.lighten(0.05),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: iconFg.withValues(alpha: 0.2)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AppIcon(
-                      Icons.mark_email_read_outlined,
-                      size: 48,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      l.verifyEmailTitle,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: iconFg,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      widget.body,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: iconFg.withValues(alpha: 0.7),
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-                    TextFormField(
-                      controller: _codeCtrl,
-                      autofocus: true,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      maxLength: 6,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                      ],
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: iconFg,
-                        letterSpacing: 8,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: l.verificationCode,
-                        hintText: l.verificationCodeHint,
-                        counterText: '',
-                      ),
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) {
-                        if (!_isSubmitting) _handleVerify();
-                      },
-                      validator: (value) {
-                        if (value == null || value.trim().length != 6) {
-                          return l.enterVerificationCode;
-                        }
-                        return null;
-                      },
-                    ),
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _errorMessage!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.redAccent,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    SizedBox(
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: _isSubmitting ? null : _handleVerify,
-                        child: _isSubmitting
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Text(l.verifyButton),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: (_resendSecondsLeft > 0 || _isResending)
-                          ? null
-                          : _handleResend,
-                      child: Text(
-                        _resendSecondsLeft > 0
-                            ? l.resendCodeIn('$_resendSecondsLeft')
-                            : l.resendCode,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: _isSubmitting
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      child: Text(l.changeEmailAddress),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    return AuthFormPage(
+      formKey: _formKey,
+      children: [
+        AppIcon(
+          Icons.mark_email_read_outlined,
+          size: 48,
+          color: theme.colorScheme.primary,
+        ),
+        const SizedBox(height: 16),
+        Text(
+          l.verifyEmailTitle,
+          style: theme.textTheme.headlineSmall?.copyWith(color: iconFg),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          widget.body,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: iconFg.withValues(alpha: 0.7),
+          ),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 24),
+        TextFormField(
+          controller: _codeCtrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          maxLength: 6,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: theme.textTheme.headlineSmall?.copyWith(
+            color: iconFg,
+            letterSpacing: 8,
+          ),
+          decoration: InputDecoration(
+            labelText: l.verificationCode,
+            hintText: l.verificationCodeHint,
+            counterText: '',
+          ),
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) {
+            if (!_isSubmitting) _handleVerify();
+          },
+          validator: (value) {
+            if (value == null || value.trim().length != 6) {
+              return l.enterVerificationCode;
+            }
+            return null;
+          },
+        ),
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _errorMessage!,
+            style: theme.textTheme.bodySmall?.copyWith(color: Colors.redAccent),
+            textAlign: TextAlign.center,
+          ),
+        ],
+        const SizedBox(height: 24),
+        AuthSubmitButton(
+          busy: _isSubmitting,
+          onPressed: _handleVerify,
+          label: l.verifyButton,
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: (_resendSecondsLeft > 0 || _isResending)
+              ? null
+              : _handleResend,
+          child: Text(
+            _resendSecondsLeft > 0
+                ? l.resendCodeIn('$_resendSecondsLeft')
+                : l.resendCode,
           ),
         ),
-      ),
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+          child: Text(l.changeEmailAddress),
+        ),
+      ],
     );
   }
 }
