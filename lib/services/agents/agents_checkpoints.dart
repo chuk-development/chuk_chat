@@ -375,11 +375,10 @@ String _errorOf(Map<String, dynamic> reply) {
 /// Sends the three requests and reads their replies.
 class AgentsCheckpoints {
   AgentsCheckpoints({
-    AgentsFrameSender? send,
+    this._send,
     AgentsReplyFrames? replies,
     this.timeout = const Duration(seconds: 30),
-  }) : _send = send,
-       _replies = replies ?? AgentsReplyFrames.instance;
+  }) : _replies = replies ?? AgentsReplyFrames.instance;
 
   static AgentsCheckpoints instance = AgentsCheckpoints();
 

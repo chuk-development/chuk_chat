@@ -578,8 +578,9 @@ class UserPreferencesService {
         await ModelCacheService.saveProviderPreferences(userId, preferences);
         // The user changed while the request was in flight — abort rather than
         // return the previous user's preferences.
-        if (!CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+        if (!CurrentUser.stillOwns(userId, _cacheOwnerUserId)) {
           return <String, String>{};
+        }
         _cachedProviderPreferences = preferences;
         _providerPrefsFetchedAt = DateTime.now();
         return Map<String, String>.from(preferences);
@@ -595,8 +596,9 @@ class UserPreferencesService {
                 'Loaded ${cached.length} cached provider preferences for offline use',
               );
             }
-            if (!CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+            if (!CurrentUser.stillOwns(userId, _cacheOwnerUserId)) {
               return <String, String>{};
+            }
             _cachedProviderPreferences = cached;
             _providerPrefsFetchedAt = DateTime.now();
             return Map<String, String>.from(cached);
@@ -788,8 +790,9 @@ class UserPreferencesService {
         } catch (_) {
           // Non-critical — caching is best-effort.
         }
-        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId)) {
           _systemPromptMemCache = systemPrompt;
+        }
         if (kDebugMode) {
           debugPrint('Successfully saved encrypted system prompt');
         }
@@ -881,8 +884,9 @@ class UserPreferencesService {
         // re-hit the network on every send for users without a custom prompt.
         // `''` (loaded, none set) is deliberately distinct from null (not
         // loaded); only write it while this user still owns the cache.
-        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId)) {
           _systemPromptMemCache = '';
+        }
         if (kDebugMode) {
           debugPrint('No system prompt found for user');
         }
@@ -924,8 +928,9 @@ class UserPreferencesService {
           await _dropLegacySystemPromptCache(prefs);
           await prefs.remove(_systemPromptCacheKey(userId));
         } catch (_) {}
-        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId))
+        if (CurrentUser.stillOwns(userId, _cacheOwnerUserId)) {
           _systemPromptMemCache = '';
+        }
         if (kDebugMode) {
           debugPrint('Successfully cleared system prompt');
         }

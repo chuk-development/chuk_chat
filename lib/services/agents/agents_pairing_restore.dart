@@ -79,27 +79,19 @@ enum AgentsPairingRestoreReason {
 /// can.
 class AgentsPairingRestore {
   AgentsPairingRestore({
-    required AgentsPairingStore store,
-    required AccountSessionSource sessionSource,
-    required Future<void> Function() onRestored,
-    Stream<AuthState>? authChanges,
+    required this._store,
+    required this._sessionSource,
+    required this._onRestored,
+    this._authChanges,
     bool Function()? hasEncryptionKey,
     Future<bool> Function()? loadEncryptionKey,
-    Future<void> Function(Duration delay)? sleep,
-    List<Duration> backoff = kDefaultBackoff,
-    Duration heartbeat = const Duration(seconds: 1),
-    Duration cloudMergeEvery = const Duration(minutes: 2),
+    this._sleep,
+    this._backoff = kDefaultBackoff,
+    this._heartbeat = const Duration(seconds: 1),
+    this._cloudMergeEvery = const Duration(minutes: 2),
     DateTime Function()? now,
-  }) : _store = store,
-       _sessionSource = sessionSource,
-       _onRestored = onRestored,
-       _authChanges = authChanges,
-       _hasEncryptionKey = hasEncryptionKey ?? _defaultHasKey,
+  }) : _hasEncryptionKey = hasEncryptionKey ?? _defaultHasKey,
        _loadEncryptionKey = loadEncryptionKey ?? _defaultLoadKey,
-       _sleep = sleep,
-       _backoff = backoff,
-       _heartbeat = heartbeat,
-       _cloudMergeEvery = cloudMergeEvery,
        _now = now ?? DateTime.now;
 
   /// Fast at first — the two blockers that resolve in the first seconds of a

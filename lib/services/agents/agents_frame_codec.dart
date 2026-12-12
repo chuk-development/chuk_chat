@@ -47,18 +47,14 @@ const int kAgentsChannelKeyLength = 32;
 /// pair a new key with a stale version and mislabel `kv`.
 class AgentsFrameSealer {
   AgentsFrameSealer({
-    required SecretKey accountKey,
-    required int accountKeyVersion,
-    required String deviceId,
-    required SimpleKeyPair signingKeyPair,
+    required this._accountKey,
+    required this._accountKeyVersion,
+    required this._deviceId,
+    required this._signingKeyPair,
     int nextSeq = 0,
     DateTime Function()? clock,
     Random? random,
-  }) : _accountKey = accountKey,
-       _accountKeyVersion = accountKeyVersion,
-       _deviceId = deviceId,
-       _signingKeyPair = signingKeyPair,
-       _nextSeq = nextSeq,
+  }) : _nextSeq = nextSeq,
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure() {
     // Not an assert: nextSeq is restored from storage, and asserts are stripped
@@ -184,16 +180,13 @@ class AgentsFrameSealer {
 /// signing key is not in [approvedDevices], and no overload that skips it.
 class AgentsFrameOpener {
   AgentsFrameOpener({
-    required SecretKey accountKey,
-    required int accountKeyVersion,
-    required AgentsApprovedDevices approvedDevices,
+    required this._accountKey,
+    required this._accountKeyVersion,
+    required this._approvedDevices,
     Duration replayWindow = const Duration(seconds: 60),
     DateTime Function()? clock,
     Map<String, int>? lastSeqByDevice,
-  }) : _accountKey = accountKey,
-       _accountKeyVersion = accountKeyVersion,
-       _approvedDevices = approvedDevices,
-       _replayWindow = replayWindow,
+  }) : _replayWindow = replayWindow,
        _clock = clock ?? DateTime.now,
        _guards = <String, AgentsReplayGuard>{
          for (final entry in (lastSeqByDevice ?? const <String, int>{}).entries)

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/platform_specific/chat/chat_scroll_mixin.dart';

@@ -21,12 +21,11 @@ import 'package:chuk_chat/services/skills/skill_settings_sync.dart';
 /// host database). After that every reply is written back to the mirror, so
 /// the account always holds what the host holds.
 class SkillsSource extends ChangeNotifier {
-  SkillsSource._({SkillSettingsMirror mirror = const SkillSettingsSync()})
-    : _mirror = mirror;
+  SkillsSource._();
 
   static SkillsSource instance = SkillsSource._();
 
-  SkillSettingsMirror _mirror;
+  SkillSettingsMirror _mirror = const SkillSettingsSync();
   List<AgentsSkill> _skills = const <AgentsSkill>[];
   List<String> _errors = const <String>[];
   StreamSubscription<AgentsRelayInbound>? _sub;

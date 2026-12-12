@@ -17,9 +17,8 @@ class AgentsReplayGuard {
   AgentsReplayGuard({
     this.window = const Duration(seconds: 60),
     DateTime Function()? clock,
-    int? lastSeq,
-  }) : _clock = clock ?? DateTime.now,
-       _lastSeq = lastSeq;
+    this._lastSeq,
+  }) : _clock = clock ?? DateTime.now;
 
   /// How far `ts` may sit from local time in either direction.
   ///

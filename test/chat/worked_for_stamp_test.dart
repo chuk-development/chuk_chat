@@ -12,8 +12,8 @@ import 'package:chuk_chat/platform_specific/chat/handlers/chat_persistence_handl
 Map<String, String> _assistant({String? startedAt, String? generationMs}) => {
   'sender': 'ai',
   'text': 'the answer',
-  if (startedAt != null) 'startedAt': startedAt,
-  if (generationMs != null) 'generationMs': generationMs,
+  'startedAt': ?startedAt,
+  'generationMs': ?generationMs,
 };
 
 void main() {

@@ -1842,8 +1842,9 @@ class ToolCallHandler {
         final key = toolCallIdentityKey(prior.name, prior.arguments);
         final n = (running[key] ?? 0) + 1;
         running[key] = n;
-        if (identical(uiCallsById[prior.id], prior))
+        if (identical(uiCallsById[prior.id], prior)) {
           identicalCount[prior.id] = n;
+        }
       }
     }
 

@@ -31,16 +31,12 @@ import 'package:chuk_chat/services/account_session.dart';
 ///     through gotrue, which emits the new session.
 class SessionRefreshScheduler with WidgetsBindingObserver {
   SessionRefreshScheduler({
-    AccountSessionSource source = const SupabaseAccountSession(),
+    this._source = const SupabaseAccountSession(),
     DateTime Function()? now,
-    Duration tick = defaultTick,
-    Duration headroom = SupabaseAccountSession.refreshHeadroom,
-    Duration reconnectGrace = defaultReconnectGrace,
-  }) : _source = source,
-       _now = now ?? DateTime.now,
-       _tick = tick,
-       _headroom = headroom,
-       _reconnectGrace = reconnectGrace;
+    this._tick = defaultTick,
+    this._headroom = SupabaseAccountSession.refreshHeadroom,
+    this._reconnectGrace = defaultReconnectGrace,
+  }) : _now = now ?? DateTime.now;
 
   /// The app-wide scheduler, started by `SupabaseService.initialize`.
   static final SessionRefreshScheduler instance = SessionRefreshScheduler();

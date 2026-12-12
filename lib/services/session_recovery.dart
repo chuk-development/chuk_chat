@@ -282,11 +282,7 @@ abstract interface class RecoveryLink {
 /// [RecoveryLink] over a real [AgentsRelayClient] built from the app's stored
 /// device identity.
 class AgentsRelayRecoveryLink implements RecoveryLink {
-  AgentsRelayRecoveryLink({
-    required AgentsPairingStore store,
-    required AgentsStoredPairing pairing,
-  }) : _store = store,
-       _pairing = pairing;
+  AgentsRelayRecoveryLink({required this._store, required this._pairing});
 
   final AgentsPairingStore _store;
   final AgentsStoredPairing _pairing;
@@ -350,18 +346,13 @@ class SessionRecovery {
 
   SessionRecovery({
     required this.stash,
-    required RecoveryLink? link,
-    Session? Function()? currentSession,
-    Future<Session?> Function(String refreshToken)? refreshFromToken,
-    Duration hostTimeout = const Duration(seconds: 15),
-    Duration adoptionGrace = const Duration(seconds: 5),
+    required this._link,
+    this._currentSession,
+    this._refreshFromToken,
+    this._hostTimeout = const Duration(seconds: 15),
+    this._adoptionGrace = const Duration(seconds: 5),
     Duration pollInterval = const Duration(milliseconds: 100),
-  }) : _link = link,
-       _currentSession = currentSession,
-       _refreshFromToken = refreshFromToken,
-       _hostTimeout = hostTimeout,
-       _adoptionGrace = adoptionGrace,
-       _poll = pollInterval;
+  }) : _poll = pollInterval;
 
   final SessionStash stash;
 

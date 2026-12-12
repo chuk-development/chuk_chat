@@ -8,7 +8,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:uuid/uuid.dart';
 
 import 'package:chuk_chat/platform_specific/chat/chat_scroll_mixin.dart';

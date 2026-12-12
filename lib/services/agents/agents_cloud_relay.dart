@@ -350,13 +350,11 @@ RelaySocketConnector agentsCloudRelayConnector({
 /// relay upward.
 class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
   AgentsCloudRelaySocket._({
-    required RelaySocket transport,
-    required String deviceId,
+    required this._transport,
+    required this._deviceId,
     required this.address,
-    AgentsRelayLiveness liveness = const AgentsRelayLiveness(),
-  }) : _transport = transport,
-       _deviceId = deviceId,
-       _liveness = liveness;
+    this._liveness = const AgentsRelayLiveness(),
+  });
 
   final AgentsRelayLiveness _liveness;
 

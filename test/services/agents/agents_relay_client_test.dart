@@ -203,9 +203,7 @@ class FakeExecutorHost {
 /// A session source the test scripts: what `current()` returns and what a
 /// `refresh()` mints, plus how often a refresh was asked for.
 class _SessionSource implements AccountSessionSource {
-  _SessionSource({required AccountSession current, AccountSession? refreshed})
-    : _current = current,
-      _refreshed = refreshed;
+  _SessionSource({required this._current, this._refreshed});
 
   AccountSession _current;
   final AccountSession? _refreshed;

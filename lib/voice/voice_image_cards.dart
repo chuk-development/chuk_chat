@@ -104,10 +104,7 @@ List<VoiceCard> voiceCardsFromToolCallsJson(String? raw, {DateTime? at}) {
           kind: 'image',
           title: caption ?? 'Image',
           at: when,
-          data: <String, dynamic>{
-            'url': url,
-            if (caption != null) 'caption': caption,
-          },
+          data: <String, dynamic>{'url': url, 'caption': ?caption},
         ),
       );
       continue;

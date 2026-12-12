@@ -75,15 +75,11 @@ abstract interface class AccountSessionSource {
 /// Supabase; the const default reads the live client.
 class SupabaseAccountSession implements AccountSessionSource {
   const SupabaseAccountSession({
-    Session? Function()? currentSession,
-    Future<Session?> Function()? refreshSession,
-    Future<Session?> Function(String refreshToken, String accessToken)?
-    restoreSession,
-    DateTime Function()? now,
-  }) : _currentSession = currentSession,
-       _refreshSession = refreshSession,
-       _restoreSession = restoreSession,
-       _now = now;
+    this._currentSession,
+    this._refreshSession,
+    this._restoreSession,
+    this._now,
+  });
 
   /// How much life the access token must still have for a host request to be
   /// answered with the current pair instead of a refresh. Above gotrue's own

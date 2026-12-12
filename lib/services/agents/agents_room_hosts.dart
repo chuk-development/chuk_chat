@@ -182,10 +182,9 @@ abstract final class AgentsRoomHosts {
 /// controller lookup is its seam.
 class AgentsRoomFrames {
   AgentsRoomFrames({
-    required AgentsRelayController? Function(String? hostId) controllerFor,
-    required String? Function() primaryHostId,
-  }) : _controllerFor = controllerFor,
-       _primaryHostId = primaryHostId;
+    required this._controllerFor,
+    required this._primaryHostId,
+  });
 
   final AgentsRelayController? Function(String? hostId) _controllerFor;
   final String? Function() _primaryHostId;

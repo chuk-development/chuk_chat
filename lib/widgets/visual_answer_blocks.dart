@@ -341,8 +341,9 @@ Future<void> _openBlockUrl(BuildContext context, String url) async {
 /// filter is the cheap first gate.
 bool _isPublicImageUrl(String url) {
   final Uri? uri = Uri.tryParse(url);
-  if (uri == null || !uri.scheme.toLowerCase().startsWith('https'))
+  if (uri == null || !uri.scheme.toLowerCase().startsWith('https')) {
     return false;
+  }
   final String host = uri.host.toLowerCase();
   // No dot: a half-typed streaming URL or a name on the local network.
   if (!host.contains('.')) return false;

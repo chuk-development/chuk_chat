@@ -386,7 +386,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   bool _takeoverContinuing = false;
 
   /// CHAT-197: the site of a login takeover the user just finished, offered
-  /// for the login vault ("Save login for <site>") until saved or dismissed.
+  /// for the login vault (`Save login for <site>`) until saved or dismissed.
   String? _saveLoginOrigin;
 
   // ── F1: approvals + cost ──

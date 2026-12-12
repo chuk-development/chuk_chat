@@ -52,18 +52,13 @@ enum AgentsInstallPhase {
 
 class AgentsInstallFlow extends ChangeNotifier {
   AgentsInstallFlow({
-    required AgentsInstallTicketStore store,
-    required AccountSessionSource sessionSource,
-    required AgentsInstallClaimWaiter claimWaiter,
-    required AgentsInstallPairer pair,
+    required this._store,
+    required this._sessionSource,
+    required this._claimWaiter,
+    required this._pair,
     DateTime Function()? now,
-    Random? random,
-  }) : _store = store,
-       _sessionSource = sessionSource,
-       _claimWaiter = claimWaiter,
-       _pair = pair,
-       _now = now ?? DateTime.now,
-       _random = random;
+    this._random,
+  }) : _now = now ?? DateTime.now;
 
   final AgentsInstallTicketStore _store;
   final AccountSessionSource _sessionSource;

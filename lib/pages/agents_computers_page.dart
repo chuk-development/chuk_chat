@@ -25,7 +25,6 @@ import 'package:chuk_chat/widgets/agent_name_dialog.dart';
 import 'package:chuk_chat/widgets/agents_host_update_banner.dart';
 import 'package:chuk_chat/widgets/expressive_settings.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
-import 'package:chuk_chat/widgets/floating_page_scaffold.dart';
 import 'package:chuk_chat/widgets/icons/huge_icon.dart';
 import 'package:chuk_chat/widgets/settings_list_view.dart';
 

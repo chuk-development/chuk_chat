@@ -1,7 +1,6 @@
 // lib/platform_specific/chat/chat_ui_desktop.dart
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 // Used from the part file desktop_send_logic.dart, not from this one.
 import 'package:chuk_chat/widgets/app_notification.dart';

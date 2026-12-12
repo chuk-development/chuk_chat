@@ -52,8 +52,8 @@ class ScheduleSpec {
     required this.source,
     this.interval,
     this.at,
-    _CronSchedule? cronSchedule,
-  }) : _cronSchedule = cronSchedule;
+    this._cronSchedule,
+  });
 
   /// Which shape this schedule has.
   final ScheduleKind kind;

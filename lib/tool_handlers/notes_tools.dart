@@ -650,7 +650,7 @@ Future<String> executeNotes(Map<String, dynamic> args) async {
   }
 }
 
-/// Builds a <diff> visual block showing what changed.
+/// Builds a `<diff>` visual block showing what changed.
 String _buildDiffResult(
   String type,
   String title,

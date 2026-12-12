@@ -196,7 +196,6 @@ import 'package:chuk_chat/widgets/browser_view_page.dart';
 import 'package:chuk_chat/widgets/web_preview_panel.dart';
 import 'package:chuk_chat/widgets/web_preview_scope.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
-import 'package:chuk_chat/widgets/floating_page_scaffold.dart';
 import 'package:chuk_chat/widgets/settings_surface.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:chuk_chat/platform_config.dart'

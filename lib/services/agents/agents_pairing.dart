@@ -270,30 +270,19 @@ class AgentsPairingCrypto {
 /// directly.
 class AgentsPairing {
   AgentsPairing._({
-    required AgentsPairingRole role,
-    required String deviceId,
-    required SimpleKeyPair deviceKeyPair,
-    required SimplePublicKey devicePublicKey,
-    required SimpleKeyPair ephemeralKeyPair,
-    required List<int> ephemeralPublic,
-    required String channelId,
-    required String pairingCode,
-    required int sasDigits,
-    required int expiresAtMs,
-    required int Function() nowMs,
+    required this._role,
+    required this._deviceId,
+    required this._deviceKeyPair,
+    required this._devicePublicKey,
+    required this._ephemeralKeyPair,
+    required this._ephemeralPublic,
+    required this._channelId,
+    required this._pairingCode,
+    required this._sasDigits,
+    required this._expiresAtMs,
+    required this._nowMs,
     required AgentsApprovedDevices approvedDevices,
-  }) : _role = role,
-       _deviceId = deviceId,
-       _deviceKeyPair = deviceKeyPair,
-       _devicePublicKey = devicePublicKey,
-       _ephemeralKeyPair = ephemeralKeyPair,
-       _ephemeralPublic = ephemeralPublic,
-       _channelId = channelId,
-       _pairingCode = pairingCode,
-       _sasDigits = sasDigits,
-       _expiresAtMs = expiresAtMs,
-       _nowMs = nowMs,
-       _approved = approvedDevices;
+  }) : _approved = approvedDevices;
 
   final AgentsPairingRole _role;
   final String _deviceId;

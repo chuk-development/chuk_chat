@@ -95,27 +95,21 @@ typedef AgentsCloudBoxPlanGate = bool? Function();
 
 class AgentsCloudBoxFlow extends ChangeNotifier {
   AgentsCloudBoxFlow({
-    required AgentsCloudBoxApi api,
-    required AgentsInstallTicketStore store,
-    required AccountSessionSource sessionSource,
-    required AgentsInstallClaimWaiter claimWaiter,
-    required AgentsInstallPairer pair,
+    required this._api,
+    required this._store,
+    required this._sessionSource,
+    required this._claimWaiter,
+    required this._pair,
     AgentsCloudBoxPlanGate? planIncludesBox,
     bool Function()? hasComputer,
     this.slowAfter = const Duration(minutes: 2),
     this.maxTokens = 3,
     this.minGap = const Duration(seconds: 10),
     DateTime Function()? now,
-    Random? random,
-  }) : _api = api,
-       _store = store,
-       _sessionSource = sessionSource,
-       _claimWaiter = claimWaiter,
-       _pair = pair,
-       _planIncludesBox = planIncludesBox ?? _unknownPlan,
+    this._random,
+  }) : _planIncludesBox = planIncludesBox ?? _unknownPlan,
        _hasComputer = hasComputer ?? _noComputer,
-       _now = now ?? DateTime.now,
-       _random = random;
+       _now = now ?? DateTime.now;
 
   static bool? _unknownPlan() => null;
   static bool _noComputer() => false;

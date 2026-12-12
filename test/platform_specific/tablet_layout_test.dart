@@ -267,7 +267,7 @@ void main() {
       ('chats_phone_landscape', _phoneLandscape),
     ]) {
       testWidgets(
-        '$name',
+        name,
         (tester) async {
           await _withoutBackend(() async {
             silenceUnrelatedPlugins(tester);

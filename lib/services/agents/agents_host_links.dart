@@ -33,15 +33,12 @@ import 'package:chuk_chat/services/agents/agents_relay_link.dart';
 
 class AgentsHostLinks {
   AgentsHostLinks({
-    required AgentsPairingStore store,
-    required Future<AgentsRelayController> Function() build,
+    required this._store,
+    required this._build,
     required AccountSessionSource sessionSource,
     AgentsRelayLinks? links,
-    Duration interval = const Duration(seconds: 15),
-    // CHAT-220: capped low. An offline computer costs no redials (the cloud
-    // socket waits for it), so a failed dial is the network or the relay,
-    // and the link must be back within seconds when they return.
-    List<Duration> backoff = const <Duration>[
+    this._interval = const Duration(seconds: 15),
+    this._backoff = const <Duration>[
       Duration(milliseconds: 250),
       Duration(milliseconds: 500),
       Duration(seconds: 1),
@@ -49,12 +46,8 @@ class AgentsHostLinks {
       Duration(seconds: 4),
     ],
     DateTime Function()? now,
-  }) : _store = store,
-       _build = build,
-       _session = sessionSource,
+  }) : _session = sessionSource,
        _links = links ?? AgentsRelayLinks.instance,
-       _interval = interval,
-       _backoff = backoff,
        _now = now ?? DateTime.now;
 
   /// The supervisor the shell started, or null (no Agents shell mounted).

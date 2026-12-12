@@ -263,11 +263,10 @@ class ComputerAttachment {
 /// Runs `computer_*` calls. One shared instance; tests make their own.
 class ComputerToolRunner {
   ComputerToolRunner({
-    ComputerToolClient? client,
+    this._client,
     ComputerUpload? upload,
     Future<List<ComputerAttachment>> Function(String chatId)? attachments,
-  }) : _client = client,
-       _upload = upload ?? _uploadEncryptedOnly,
+  }) : _upload = upload ?? _uploadEncryptedOnly,
        _attachments = attachments ?? chatAttachments;
 
   static ComputerToolRunner instance = ComputerToolRunner();

@@ -39,13 +39,11 @@ class SidekickImportController extends ChangeNotifier {
     this.threadKey,
     ExportFileParser? parseFile,
     DistillModelCall Function(DistillModel model)? modelCall,
-    Future<DistillModel> Function()? resolveModel,
-    SidekickMemoryTransfer? transfer,
+    this._resolveModel,
+    this._transfer,
     this.plan = const DistillPlan(),
   }) : _parseFile = parseFile ?? _defaultParse,
-       _modelCall = modelCall ?? hostedModelCall,
-       _resolveModel = resolveModel,
-       _transfer = transfer;
+       _modelCall = modelCall ?? hostedModelCall;
 
   final String agentId;
   final String agentName;

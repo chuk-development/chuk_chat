@@ -138,20 +138,14 @@ class AgentsReconnectCrypto {
 /// [authenticated] is true.
 class AgentsReconnect {
   AgentsReconnect._({
-    required AgentsReconnectRole role,
-    required String deviceId,
-    required SimpleKeyPair deviceKeyPair,
-    required String peerDeviceId,
-    required SimplePublicKey peerPublicKey,
-    required String channelId,
-    required List<int> nonce,
-  }) : _role = role,
-       _deviceId = deviceId,
-       _deviceKeyPair = deviceKeyPair,
-       _peerDeviceId = peerDeviceId,
-       _peerPublicKey = peerPublicKey,
-       _channelId = channelId,
-       _nonce = nonce;
+    required this._role,
+    required this._deviceId,
+    required this._deviceKeyPair,
+    required this._peerDeviceId,
+    required this._peerPublicKey,
+    required this._channelId,
+    required this._nonce,
+  });
 
   final AgentsReconnectRole _role;
   final String _deviceId;

@@ -668,8 +668,7 @@ class _HeightCap extends SingleChildRenderObjectWidget {
 }
 
 class _RenderHeightCap extends RenderProxyBox {
-  _RenderHeightCap({required double maxHeight, required this.onOverflow})
-    : _maxHeight = maxHeight;
+  _RenderHeightCap({required this._maxHeight, required this.onOverflow});
 
   double _maxHeight;
   ValueChanged<bool> onOverflow;

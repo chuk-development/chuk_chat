@@ -81,23 +81,17 @@ class AgentsHostPeerStatus {
 
 class AgentsHostPeering extends ChangeNotifier {
   AgentsHostPeering({
-    required AgentsPairingStore store,
+    required this._store,
     AgentsRelayLinks? links,
-    AgentsHostPeersControl? Function(String hostId)? controlFor,
+    this._controlFor,
     Random? random,
-    Duration interval = const Duration(minutes: 2),
-    Duration listMaxAge = const Duration(minutes: 2),
-    Duration retryAfterFailure = const Duration(minutes: 1),
-    Duration requestTimeout = const Duration(seconds: 20),
+    this._interval = const Duration(minutes: 2),
+    this._listMaxAge = const Duration(minutes: 2),
+    this._retryAfterFailure = const Duration(minutes: 1),
+    this._requestTimeout = const Duration(seconds: 20),
     DateTime Function()? now,
-  }) : _store = store,
-       _links = links ?? AgentsRelayLinks.instance,
-       _controlFor = controlFor,
+  }) : _links = links ?? AgentsRelayLinks.instance,
        _random = random ?? Random.secure(),
-       _interval = interval,
-       _listMaxAge = listMaxAge,
-       _retryAfterFailure = retryAfterFailure,
-       _requestTimeout = requestTimeout,
        _now = now ?? DateTime.now;
 
   /// The service the shell started, or null (no Agents shell mounted).

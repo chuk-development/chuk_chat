@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -40,8 +39,9 @@ class VoiceSounds {
         ], gain: 0.22);
         await player.play(BytesSource(sound, mimeType: 'audio/wav'));
       } catch (e) {
-        if (kDebugMode)
+        if (kDebugMode) {
           debugPrint('[VoiceCall] hang-up sound: ${e.runtimeType}');
+        }
       }
     }());
   }
