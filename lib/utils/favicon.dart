@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 
@@ -30,6 +30,8 @@ class FaviconImage extends StatefulWidget {
     required this.fallbackColor,
     this.borderRadius = 5,
     this.fallbackIcon = Icons.public_rounded,
+    this.requestSize,
+    this.onResolved,
   });
 
   final String host;
@@ -38,25 +40,50 @@ class FaviconImage extends StatefulWidget {
   final double borderRadius;
   final IconData fallbackIcon;
 
+  /// Use the same image cache key across differently sized displays.
+  final int? requestSize;
+
+  /// Reports a decoded image or the failure of every provider after the frame.
+  final ValueChanged<bool>? onResolved;
+
+  int get _pixelSize => requestSize ?? size.round() * 2;
+
   @override
   State<FaviconImage> createState() => _FaviconImageState();
 }
 
 class _FaviconImageState extends State<FaviconImage> {
   int _attempt = 0;
+  bool _reported = false;
 
   @override
   void didUpdateWidget(FaviconImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.host != widget.host) _attempt = 0;
+    if (oldWidget.host != widget.host ||
+        oldWidget._pixelSize != widget._pixelSize) {
+      _attempt = 0;
+      _reported = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<String> urls = faviconUrls(
-      widget.host,
-      size: widget.size.round() * 2,
-    );
+    final host = widget.host;
+    final pixelSize = widget._pixelSize;
+    final attempt = _attempt;
+    final urls = faviconUrls(host, size: pixelSize);
+
+    void afterFrame(VoidCallback callback) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.host == host &&
+            widget._pixelSize == pixelSize &&
+            _attempt == attempt) {
+          callback();
+        }
+      });
+    }
+
     final Widget fallback = Center(
       child: AppIcon(
         widget.fallbackIcon,
@@ -70,25 +97,30 @@ class _FaviconImageState extends State<FaviconImage> {
       child: SizedBox(
         width: widget.size,
         height: widget.size,
-        child: _attempt >= urls.length
+        child: attempt >= urls.length
             ? fallback
             : Image.network(
-                urls[_attempt],
+                urls[attempt],
                 width: widget.size,
                 height: widget.size,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) {
-                  // Try the next service on the next frame; setState during
-                  // build is not allowed.
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted && _attempt < urls.length) {
-                      setState(() => _attempt++);
-                    }
+                  // Rebuilding an error widget twice in one frame must not
+                  // skip a provider or reject a replacement host.
+                  afterFrame(() {
+                    setState(() => _attempt++);
+                    if (_attempt == urls.length) widget.onResolved?.call(false);
                   });
                   return fallback;
                 },
-                loadingBuilder: (context, child, progress) =>
-                    progress == null ? child : fallback,
+                frameBuilder: (_, child, frame, _) {
+                  if (frame == null) return fallback;
+                  if (!_reported && widget.onResolved != null) {
+                    _reported = true;
+                    afterFrame(() => widget.onResolved?.call(true));
+                  }
+                  return child;
+                },
               ),
       ),
     );

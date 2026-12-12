@@ -10,6 +10,13 @@ part of '../message_bubble.dart';
 /// The widest the sources popover gets on a wide screen.
 const double _kSourcesPopoverMaxWidth = 420;
 
+String _sourceCountLabel(BuildContext context, int count) {
+  if (Localizations.localeOf(context).languageCode == 'de') {
+    return count == 1 ? '1 Quelle' : '$count Quellen';
+  }
+  return count == 1 ? '1 source' : '$count sources';
+}
+
 extension _MessageBubbleChrome on _MessageBubbleState {
   /// Bottom bar for AI messages: action buttons (left) + a sources pill
   /// (bottom-right). The pill gathers every page the whole turn brought in
@@ -182,74 +189,11 @@ extension _MessageBubbleChrome on _MessageBubbleState {
     List<AgentActivitySource> sources, {
     int maxIcons = 5,
   }) {
-    final int iconCount = sources.length < maxIcons ? sources.length : maxIcons;
-    final colorScheme = Theme.of(context).colorScheme;
-    final Color bgColor = Theme.of(context).scaffoldBackgroundColor;
-    return Builder(
-      builder: (BuildContext anchorContext) =>
-          _sourcesPill(anchorContext, sources, iconCount, colorScheme, bgColor),
-    );
-  }
-
-  Widget _sourcesPill(
-    BuildContext anchorContext,
-    List<AgentActivitySource> sources,
-    int iconCount,
-    ColorScheme colorScheme,
-    Color bgColor,
-  ) {
-    return InkWell(
-      key: const ValueKey<String>('sources-pill'),
-      onTap: () => _showSourcesSheet(anchorContext, sources),
-      borderRadius: BorderRadius.circular(100),
-      child: Container(
-        height: kPlatformMobile ? _kMobileBottomBarHeight : null,
-        decoration: BoxDecoration(
-          color: bgColor.lighten(0.05),
-          borderRadius: BorderRadius.circular(100),
-          border: Border.all(
-            color: colorScheme.onSurface.withValues(alpha: 0.15),
-            width: 1,
-          ),
-        ),
-        padding: EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: kPlatformMobile ? 0 : 6,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (int i = 0; i < iconCount; i++)
-              Padding(
-                padding: EdgeInsets.only(right: i < iconCount - 1 ? 4.0 : 0),
-                child: _buildFavicon(
-                  sources[i].host,
-                  colorScheme,
-                  kPlatformMobile ? 21 : 16,
-                ),
-              ),
-            const SizedBox(width: 6),
-            Text(
-              '${sources.length} source${sources.length == 1 ? '' : 's'}',
-              style: TextStyle(
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w500,
-                fontSize: kPlatformMobile ? 15 : 12,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFavicon(String host, ColorScheme colorScheme, double size) {
-    return FaviconImage(
-      host: host,
-      size: size,
-      fallbackColor: colorScheme.onSurfaceVariant,
-      borderRadius: 4,
-      fallbackIcon: Icons.public,
+    return _SourcesPill(
+      sources: sources,
+      maxIcons: maxIcons,
+      showSources: (anchor, onLoaded) =>
+          _showSourcesSheet(anchor, sources, onLoaded),
     );
   }
 
@@ -264,10 +208,10 @@ extension _MessageBubbleChrome on _MessageBubbleState {
   void _showSourcesSheet(
     BuildContext anchorContext,
     List<AgentActivitySource> sources,
+    ValueChanged<String> onLoaded,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
-    final String label =
-        '${sources.length} source${sources.length == 1 ? '' : 's'}';
+    final String label = _sourceCountLabel(context, sources.length);
     List<Widget> rows({required bool popover}) => <Widget>[
       for (final AgentActivitySource source in sources)
         Builder(
@@ -278,7 +222,14 @@ extension _MessageBubbleChrome on _MessageBubbleState {
               label: labels.title,
               maxLines: 1,
               subtitle: labels.subtitle,
-              leading: _buildFavicon(source.host, colorScheme, 20),
+              leading: _sourceFavicon(
+                source.host,
+                colorScheme,
+                20,
+                onResolved: (loaded) {
+                  if (loaded) onLoaded(source.host);
+                },
+              ),
               trailing: AppIcon(
                 Icons.open_in_new,
                 size: 18,
@@ -299,6 +250,7 @@ extension _MessageBubbleChrome on _MessageBubbleState {
           anchorContext,
           items: rows(popover: true),
           color: colorScheme.surfaceContainerHigh,
+          alignRight: true,
           minWidth: 280,
           maxWidth: _kSourcesPopoverMaxWidth,
         ),
@@ -438,4 +390,127 @@ extension _MessageBubbleChrome on _MessageBubbleState {
     lastError: widget.lastError,
     onRetryFallback: widget.onRetryPending,
   );
+}
+
+/// Share both provider URLs with the 20 dp dropdown rows, including the
+/// size-specific fallback, so an icon loaded there is cached here too.
+Widget _sourceFavicon(
+  String host,
+  ColorScheme colorScheme,
+  double size, {
+  required ValueChanged<bool> onResolved,
+}) => FaviconImage(
+  key: ValueKey(host),
+  host: host,
+  size: size,
+  requestSize: 40,
+  fallbackColor: colorScheme.onSurfaceVariant,
+  borderRadius: 4,
+  fallbackIcon: Icons.public,
+  onResolved: onResolved,
+);
+
+/// One icon per site, in first-page order. Only start another request when
+/// a slot opens up. The dropdown and count still include every distinct page.
+class _SourcesPill extends StatefulWidget {
+  const _SourcesPill({
+    required this.sources,
+    required this.maxIcons,
+    required this.showSources,
+  });
+
+  final List<AgentActivitySource> sources;
+  final int maxIcons;
+  final void Function(BuildContext, ValueChanged<String>) showSources;
+
+  @override
+  State<_SourcesPill> createState() => _SourcesPillState();
+}
+
+class _SourcesPillState extends State<_SourcesPill> {
+  final _unavailable = <String>{};
+
+  @override
+  void didUpdateWidget(_SourcesPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_unavailable.isNotEmpty) {
+      _unavailable.retainAll(widget.sources.map((source) => source.host));
+    }
+  }
+
+  // A transient failure in the pill can succeed when the menu is opened.
+  void _onMenuIconLoaded(String host) {
+    if (mounted && _unavailable.contains(host)) {
+      setState(() => _unavailable.remove(host));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sources = widget.sources;
+    final colorScheme = Theme.of(context).colorScheme;
+    final bgColor = Theme.of(context).scaffoldBackgroundColor;
+    final double size = kPlatformMobile ? 21 : 16;
+    final hosts = {
+      for (final source in sources)
+        if (source.host.isNotEmpty && !_unavailable.contains(source.host))
+          source.host,
+    }.take(widget.maxIcons);
+    return InkWell(
+      key: const ValueKey<String>('sources-pill'),
+      onTap: () => widget.showSources(context, _onMenuIconLoaded),
+      borderRadius: BorderRadius.circular(100),
+      child: Container(
+        height: kPlatformMobile ? _kMobileBottomBarHeight : null,
+        decoration: BoxDecoration(
+          color: bgColor.lighten(0.05),
+          borderRadius: BorderRadius.circular(100),
+          border: Border.all(
+            color: colorScheme.onSurface.withValues(alpha: 0.15),
+            width: 1,
+          ),
+        ),
+        padding: EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: kPlatformMobile ? 0 : 6,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (hosts.isEmpty)
+              AppIcon(
+                Icons.public,
+                size: size,
+                color: colorScheme.onSurfaceVariant,
+              )
+            else
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  for (final host in hosts)
+                    _sourceFavicon(
+                      host,
+                      colorScheme,
+                      size,
+                      onResolved: (loaded) {
+                        if (!loaded) setState(() => _unavailable.add(host));
+                      },
+                    ),
+                ],
+              ),
+            const SizedBox(width: 6),
+            Text(
+              _sourceCountLabel(context, sources.length),
+              style: TextStyle(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+                fontSize: kPlatformMobile ? 15 : 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
