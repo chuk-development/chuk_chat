@@ -600,6 +600,10 @@ Management API query endpoint; the steps are in `docs/DATABASE.md`
 
 ## Launch videos (HyperFrames, not Remotion)
 
+**Read `marketing/PLAN.md` first** (owner, 2026-12-12): we sell a feeling
+(your life is yours, quiet premium privacy), not the product. No more app-UI
+demo films or ciphertext animations; human footage (archive film), few words.
+
 The light "warm paper" launch/feature films are HyperFrames projects (HTML,
 code-generated) under `marketing/videos/`: `chuk-01-introducing` (60 s launch
 film), `chuk-06-features` (65 s feature list), plus `chuk-02`…`05`,

@@ -37,7 +37,13 @@ always with a privacy point, and publish them steadily for volume.
 | 13 | connectors | s1-summer-bells-45s | Connector sign-in runs between your device and the service; tokens stay in your device's secure storage. (Notion, Linear, Todoist only, never GitHub.) | Connect Notion: browser sign-in, back in the app, "Connected". Cut: "Stored in your device keychain". "Your logins stay with you." |
 | 14 | just-an-email | s2-sky-falling-45s | An email and a password. No phone number. No tracking SDK in the app. Delete your account any time. | Real sign-up form, only email + password, typed. "No phone number. No ads, no tracking SDK in the app." Then account deletion dialog. "Leave whenever you want." |
 
-## Wave 2 (from 2026-12-11): the hero film and "Who holds the key?"
+## Wave 2 (2026-12-11): REJECTED by the owner on 2026-12-12
+
+Product demo films drive no engagement. Folders removed from the repo (git
+history has them, commits db1bfca and fd68c9d). Do not rebuild. See
+`marketing/PLAN.md` for what we make instead.
+
+### The rejected spec (history)
 
 Source: `marketing/PLAN.md`. Same fixed rules as above (look of 08, claims, 45 s,
 both formats, `--quality high --gpu -w 4` under `flock _shared/.render.lock`). Language

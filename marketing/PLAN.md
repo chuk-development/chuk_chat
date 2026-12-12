@@ -1,108 +1,67 @@
-# Marketing-Plan Chuk Chat (ab 2026-12-10)
+# Marketing: what we sell (owner decision, 2026-12-12)
 
-Vorlage: Reel von @paulmomentum, „Adventskalender Türchen 8/24: Anthropic“
-(https://www.instagram.com/reel/DguGrMMx0DY/). Der Besitzer hat es als
-Marketing-Plan gesetzt. Hier ist das Muster auf Chuk Chat übertragen.
-Alle Aussagen nur aus `marketing/_shared/PRIVACY_CLAIMS.md` („may say").
-Look der Videos: Serie 08 (`marketing/_shared/SERIES-PRIVACY.md`).
+Read this before you make any ad, reel, post or film for Chuk Chat.
 
-## Das Muster aus dem Reel
+## The rule
 
-1. **Drei Probleme benennen.** Anthropic: ChatGPT ist der Standard (44 % vs.
-   6 %), die Werbung ist zu abstrakt, und die Leute haben Angst vor KI.
-   Lösung der Angst: wer KI täglich nutzt, hat weniger Angst. Also zur
-   Nutzung bringen, nicht erklären.
-2. **Marke wie eine Sportmarke führen, nicht wie Tech.** Beim Warum
-   anfangen, das Produkt kommt zuletzt. Leitfrage: *Für wen klatscht die
-   Marke?* (Nike: just do it. Apple: think different.)
-3. **Ein Heldenfilm** mit „You didn't have … so you waited. What are you
-   waiting for now?“ Die Marke traut dem Zuschauer etwas zu
-   (Pygmalion-Effekt: wem man etwas zutraut, der wächst daran).
-4. **B2C ist das beste B2B.** Ein Satz für Leute, die noch nicht
-   angefangen haben, und für die, die nicht wissen, welche KI.
-5. **Eine Serie mit Merksatz.** 10 Videos, Alltagschaos vorher, perfekt
-   nachher, immer dieselbe Frage („Who did it?“), immer dieselbe Antwort.
-   Eins davon mit Spitze gegen den Marktführer.
-6. **Ein klarer CTA** („hol dir Claude Code“).
+**We do not sell the product. We sell a feeling.**
 
-## Übertragen auf Chuk Chat
+- Nobody cares how the UI looks. Nobody watches a screen recording of a
+  chat app, an animated envelope or a ciphertext table. Anybody can copy
+  the product tomorrow. A feeling is hard to copy.
+- The feeling is: **your life is yours.** You live your normal life:
+  you love, you worry, you have secrets, you ask stupid questions at 2 am.
+  That privacy is yours, and it is a quiet luxury. Premium, calm, human.
+- Show people, not software. Real faces, real moments, real film grain.
+  The product shows up at the end, if at all: logo, one line, `chuk.chat`.
+- Make it move people. If it does not give you a feeling in the first
+  three seconds, nobody keeps watching and nobody shares it.
+- Encryption is the reason the feeling is true. It is not the story. No
+  explainer animations about keys, envelopes or AES.
 
-### Die drei Probleme
-- **ChatGPT ist der Standard.** Wer KI sagt, meint ChatGPT.
-- **„Privat und sicher“ ist abstrakt.** Verschlüsselung, AES, Schlüssel:
-  das versteht die breite Masse nicht.
-- **Die Angst: Was passiert mit dem, was ich eintippe?** Die Leute stellen
-  die wichtigen Fragen gar nicht (Gesundheit, Geld, Beziehung, Firma).
-  Ausweg wie im Reel: Sie sollen genau diese Fragen stellen. Das Gefühl
-  „meins“ kommt durch Nutzung, nicht durch Technik-Erklärung.
+## Why (what the big players do)
 
-### Für wen klatscht Chuk Chat?
-**Für die, die ihre Sachen für sich behalten.** Wer einen Gedanken hat,
-den er noch niemandem sagt, hat bei Chuk Chat einen Ort dafür.
-Beleg (erlaubte Aussage): Chats werden auf dem Gerät verschlüsselt, bevor
-sie gespeichert werden; der Schlüssel verlässt das Gerät nie.
+OpenAI and Anthropic made the same move in their first brand campaigns
+(autumn 2025):
 
-### Heldenfilm (45 s, Serie-08-Look)
-> You had questions you never typed.
-> About your health. Your money. Your marriage. Your company.
-> So you kept them. And kept them. And kept them.
-> What are you waiting for now?
-> You hold the key.
-> Endkarte: Logo + Wordmark, `chuk.chat`, „Private and Secure. Always.“
+- **OpenAI, ChatGPT** (Isle of Any, director Miles Jay): 30-second films
+  shot on 35 mm. Everyday moments: a recipe for a date night, a road trip,
+  a workout. The emotional beat comes like the end of a movie. ChatGPT
+  appears only at that moment.
+- **Anthropic, Claude "Keep thinking"** (Mother London, director Daniel
+  Wolfe): shot fully on physical film. People who think, make and solve.
+  A brand idea, not a feature list. The follow-up "Hard Questions" starts
+  from the fear of AI and answers it with people.
 
-„You hold the key“ ist durch PRIVACY_CLAIMS gedeckt („Your key never leaves
-your device“). Nicht sagen: „niemand liest mit“ oder „Ende-zu-Ende“ (die
-Anfrage an das Modell läuft im Klartext).
+Both sell a human idea. Neither shows the product UI as the main thing.
 
-### Der Merksatz (Serie)
-Statt „Who did it? Claude.“:
-**„Wer hat den Schlüssel?“ – „Du.“**
+## How we do it without a film crew
 
-Format pro Video: vorher eine Lage, in der jemand etwas sehr Privates mit
-KI lösen muss, nachher ist es gelöst. Jemand fragt: „Und wer hat das jetzt
-alles?“ Antwort: „Nur ich hab den Schlüssel.“ Schnitt auf die gespeicherte
-Zeile: nur Ciphertext.
+- **Archive film instead of a shoot.** Public-domain home movies and
+  everyday films from the Internet Archive (Prelinger Archives, many as HD
+  scans, 1440x1080). Real families, couples, kids, birthdays, letters,
+  kitchens, beaches. That is the 35 mm look the big players pay for.
+- Pull and cut the footage **on dps**, never over the home line (low
+  bandwidth). Bring home only contact sheets and the finished film.
+- Few words on screen, large serif type, one thought per line. Music
+  carries the feeling.
+- One version with music for X, one version without music for Instagram,
+  so a trending sound can be added in the app.
 
-Zehn Folgen (jede mit einer erlaubten Aussage, Look Serie 08):
-1. Arztbefund fotografiert, „was heißt dieser Wert?“ (Dateien
-   verschlüsselt gespeichert)
-2. Gehaltsverhandlung vorbereiten (Chats verschlüsselt)
-3. Steuererklärung als Selbstständiger, Workspace „Steuer“ mit Memory
-   (Memory verschlüsselt)
-4. Kündigung an den Chef formulieren
-5. Schulden ordnen, Plan zum Abzahlen
-6. Hochzeitsrede, die die Braut nicht vorher sehen darf
-7. Businessidee, die noch keiner kennen soll
-8. Streit mit dem Vermieter, alte Chats suchen (Suche auf dem Gerät)
-9. Brief an einen Menschen, mit dem man lange nicht gesprochen hat
-10. **Spitze:** Großraumbüro, alle tippen ihre Firmeninterna in ein
-    „großes bekanntes“ Chatfenster (kein Name, kein Logo). Nur der
-    Praktikant fragt: „Und wer hat jetzt den Schlüssel?“ Stille. Er zeigt
-    Chuk Chat. „Ich.“
+## Claims (money risk)
 
-### B2C ist das beste B2B
-- Für alle: **„Wenn es privat ist: Chuk.“**
-- Für Firmen dasselbe in anderer Farbe: **„Firmeninterna gehören in
-  Chuk.“** Dazu die harten Punkte: aus Deutschland, EU-Recht, nur E-Mail
-  und Passwort, App-Quellcode öffentlich auf GitHub.
+Feeling lines need no technical claim. When a film names a fact, it may
+only use the "may say" column of `marketing/_shared/PRIVACY_CLAIMS.md`.
+Never "end-to-end encrypted", "nobody can read it", "not even we": the
+model gets the messages in plain text to answer, so those lines are false
+and an Abmahnung waiting to happen.
+Archive footage: use only items in the public domain (Prelinger Archives,
+or `licenseurl` publicdomain / CC0). Note the item id of every clip in
+the film's `SOURCES.md`.
 
-### CTA
-Analog zu „hol dir Claude Code“: **„Hol dir Chuk Chat.“** Für Power-User
-später: Agents (der Agent auf dem eigenen Rechner, vom Handy gesteuert).
+## Rejected
 
-## Geschäftsrisiken (kosten Geld)
-- **Vergleichende Werbung (UWG § 6):** ChatGPT/OpenAI nie mit Namen,
-  Logo oder echter Oberfläche zeigen. Sonst Abmahnung. Folge 10 nur mit
-  neutralem Chatfenster.
-- **Irreführung (UWG § 5):** Jede Aussage muss in PRIVACY_CLAIMS „may say“
-  stehen. „Niemand liest mit“, „nie fürs Training“, „Ende-zu-Ende“ sind
-  verboten. Das ist der schnellste Weg zur Abmahnung durch Mitbewerber
-  oder Verbraucherzentrale.
-
-## Nächste Schritte
-1. Heldenfilm als HyperFrames-Projekt `marketing/videos/chuk-15-hold-the-key`
-   (16:9 + 9:16).
-2. Serie „Wer hat den Schlüssel?“ als Folgen 16–25 in
-   `SERIES-PRIVACY.md` eintragen, gleiche Regeln wie 09–14.
-3. Reihenfolge der Veröffentlichung: Heldenfilm zuerst, dann eine Folge
-   alle 2–3 Tage, Folge 10 (Spitze) als Abschluss der ersten Welle.
+- Product demo films with the app UI and ciphertext views
+  (privacy series 08-14 look, hero film 15, series 16-25 "Who holds the
+  key?"). Owner verdict 2026-12-12: nobody watches that, it drives no
+  engagement. Do not make more of them.
