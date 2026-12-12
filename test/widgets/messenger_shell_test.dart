@@ -674,15 +674,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(live, findsOneWidget);
 
-      // The host closing the browser is what takes it away.
-      controller.emit(
-        const AgentsRelayRunState(
-          sessionKey: 'default',
+      // Only a close for the selected thread can park its screen.
+      void closeBrowser(String sessionKey) => controller.emit(
+        AgentsRelayRunState(
+          sessionKey: sessionKey,
           state: 'idle',
           browserOpen: false,
           vncAvailable: false,
         ),
       );
+      closeBrowser('another-thread');
+      await tester.pumpAndSettle();
+      expect(live, findsOneWidget);
+
+      closeBrowser(roster.agents.single.threads.single.key);
       await tester.pumpAndSettle();
       expect(live, findsNothing);
       expect(parked, findsOneWidget);
