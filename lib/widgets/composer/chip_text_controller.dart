@@ -13,7 +13,16 @@
 import 'package:flutter/material.dart';
 
 /// What a chip stands for. Drives its glyph.
-enum ComposerChipKind { skill, mode, file, agent, workspace, chat, command }
+enum ComposerChipKind {
+  skill,
+  mode,
+  file,
+  agent,
+  workspace,
+  chat,
+  command,
+  element,
+}
 
 /// One chip: the range [start, end) of the controller's text.
 @immutable
@@ -61,6 +70,24 @@ class ChipTextEditingController extends TextEditingController {
   /// Whether [offset] lies in a chip, its first character included.
   bool isInChip(int offset) =>
       _chips.any((ComposerChip c) => offset >= c.start && offset < c.end);
+
+  /// Keep the full reference for sending and inspection, while the field
+  /// shows the most specific part of the selected element's CSS path.
+  void appendElementReference(String reference, String selector) {
+    if (text.isNotEmpty && !text.endsWith('\n')) {
+      replaceRangePlain(text.length, text.length, '\n');
+    }
+    final label = selector.characters.length > 32
+        ? '…${selector.characters.takeLast(31)}'
+        : selector;
+    insertChip(
+      start: text.length,
+      end: text.length,
+      literal: reference,
+      label: label,
+      kind: ComposerChipKind.element,
+    );
+  }
 
   /// Replaces [start, end) with [literal] plus one space and makes
   /// [literal] a chip drawn as [label]. The caret goes after the space.
@@ -224,7 +251,12 @@ class ChipTextEditingController extends TextEditingController {
       children.add(
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
-          child: ComposerChipPill(chip: c, textStyle: style),
+          child: c.kind == ComposerChipKind.element
+              ? Tooltip(
+                  message: t.substring(c.start, c.end),
+                  child: ComposerChipPill(chip: c, textStyle: style),
+                )
+              : ComposerChipPill(chip: c, textStyle: style),
         ),
       );
       if (c.length > 1) {

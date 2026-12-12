@@ -24,7 +24,11 @@ void referenceElement(
   final reference = page == null
       ? element.promptText
       : 'Page [$page] ${element.promptText}';
-  if (!PreviewActions.appendToDraft(chatId, reference)) {
+  if (!PreviewActions.appendToDraft(
+    chatId,
+    reference,
+    selector: element.selector,
+  )) {
     AppNotifications.show(
       context,
       Localizations.localeOf(context).languageCode == 'de'

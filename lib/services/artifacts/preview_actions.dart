@@ -5,7 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:chuk_chat/services/headless_turn_scope.dart';
 
 typedef PreviewResult = Map<String, dynamic>;
-typedef DraftTarget = bool Function(String chatId, String text);
+typedef DraftTarget = bool Function(
+  String chatId,
+  String text, {
+  String? selector,
+});
 typedef PreviewTarget = Future<PreviewResult> Function(
   String action, {
   String? selector,
@@ -93,9 +97,11 @@ abstract final class PreviewActions {
     };
   }
 
-  static bool appendToDraft(String chatId, String text) =>
+  static bool appendToDraft(String chatId, String text, {String? selector}) =>
       text.trim().isNotEmpty &&
-      _drafts.reversed.toList().any((target) => target(chatId, text));
+      _drafts.reversed.toList().any(
+        (target) => target(chatId, text, selector: selector),
+      );
 
   static Future<PreviewResult> execute(
     String? chatId,

@@ -758,18 +758,22 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     persistenceHandler = ChatPersistenceHandler()
       ..onShowSnackBar = showSnackBar
       ..onChatIdAssigned = _adoptAssignedChatId;
-    _unbindPreviewDraft = PreviewActions.bindDraft((id, reference) {
+    _unbindPreviewDraft = PreviewActions.bindDraft((id, reference, {selector}) {
       if (!mounted ||
           (_activeChatId ?? widget.selectedChatId ?? '') != id ||
           !TickerMode.valuesOf(context).enabled) {
         return false;
       }
-      final draft = composerController.text;
-      final next = draft.isEmpty ? reference : '$draft\n$reference';
-      composerController.value = TextEditingValue(
-        text: next,
-        selection: TextSelection.collapsed(offset: next.length),
-      );
+      if (selector != null) {
+        composerController.appendElementReference(reference, selector);
+      } else {
+        final draft = composerController.text;
+        final next = draft.isEmpty ? reference : '$draft\n$reference';
+        composerController.value = TextEditingValue(
+          text: next,
+          selection: TextSelection.collapsed(offset: next.length),
+        );
+      }
       composerFocusNode.requestFocus();
       return true;
     });

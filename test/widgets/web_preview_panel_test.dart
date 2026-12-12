@@ -5,6 +5,7 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/models/artifact.dart';
 import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 import 'package:chuk_chat/widgets/artifact_panel.dart';
+import 'package:chuk_chat/widgets/composer/chip_text_controller.dart';
 import 'package:chuk_chat/widgets/html_artifact_view.dart';
 import 'package:chuk_chat/widgets/web_preview_panel.dart';
 
@@ -53,11 +54,12 @@ void main() {
   testWidgets(
     'a selected element is appended only to its own draft and never sent',
     (tester) async {
-      final drafts = <String, String>{'a': 'Keep this'};
+      final draft = ChipTextEditingController(text: 'Keep this');
+      addTearDown(draft.dispose);
       addTearDown(
-        PreviewActions.bindDraft((id, text) {
+        PreviewActions.bindDraft((id, text, {selector}) {
           if (id != 'a') return false;
-          drafts[id] = '${drafts[id]}\n$text';
+          draft.appendElementReference(text, selector!);
           return true;
         }),
       );
@@ -81,8 +83,17 @@ void main() {
       });
       if (element == null) fail('Expected valid element');
       view.onElementSelected?.call(element);
-      expect(drafts['a'], startsWith('Keep this\nPage [card]'));
-      expect(drafts['a'], contains('"selector":"#x"'));
+      expect(draft.text, startsWith('Keep this\nPage [card]'));
+      expect(draft.text, contains('"selector":"#x"'));
+      expect(draft.chips.single.label, '#x');
+      await tester.pumpWidget(app(TextField(controller: draft)));
+      await tester.pump();
+      expect(find.text('#x'), findsOneWidget);
+      expect(
+        find.byTooltip(draft.text.substring('Keep this\n'.length).trim()),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
       expect(PreviewActions.appendToDraft('b', 'wrong'), isFalse);
     },
   );

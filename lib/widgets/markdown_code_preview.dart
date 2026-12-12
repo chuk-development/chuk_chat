@@ -26,6 +26,8 @@ class _WebCodePreview extends StatefulWidget {
 class _WebCodePreviewState extends State<_WebCodePreview> {
   String? _document;
 
+  bool get _de => Localizations.localeOf(context).languageCode == 'de';
+
   @override
   void didUpdateWidget(_WebCodePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -57,10 +59,11 @@ class _WebCodePreviewState extends State<_WebCodePreview> {
       pane.openHtml(html);
       return;
     }
+    final title = _de ? 'Vorschau' : 'Preview';
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => ExpressiveScreen(
-          title: 'Preview',
+          title: title,
           builder: (_) => SafeArea(child: HtmlArtifactView(html: html)),
         ),
       ),
@@ -71,7 +74,7 @@ class _WebCodePreviewState extends State<_WebCodePreview> {
   Widget build(BuildContext context) {
     final WebPreviewScope? pane = WebPreviewScope.maybeOf(context);
     final Widget tabs = ConnectedGroup(
-      labels: const ['Preview', 'Code'],
+      labels: [_de ? 'Vorschau' : 'Preview', 'Code'],
       selected: _document == null ? 1 : 0,
       onSelected: _select,
       margin: EdgeInsets.zero,
@@ -99,7 +102,9 @@ class _WebCodePreviewState extends State<_WebCodePreview> {
         hugeIcon: pane == null
             ? HugeIcons.maximize01
             : HugeIcons.arrowUpRight01,
-        tooltip: pane == null ? 'Full screen' : 'Open in panel',
+        tooltip: pane == null
+            ? (_de ? 'Vollbild' : 'Full screen')
+            : (_de ? 'Im Seitenbereich öffnen' : 'Open in panel'),
         onTap: () => _expand(pane),
       ),
     ];

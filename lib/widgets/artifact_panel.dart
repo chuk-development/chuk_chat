@@ -651,7 +651,15 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
           onSelect: _switchActiveArtifact,
         ),
         actions: [
-          _TypeBadge(type: _effectiveType),
+          _TypeBadge(
+            label: _effectiveType == ArtifactType.code && _hasDualView
+                ? switch (webPreviewLanguage(_codeLanguageHint, _effectiveContent)) {
+                    'javascript' => 'JS',
+                    'css' => 'CSS',
+                    _ => 'HTML',
+                  }
+                : _effectiveType.displayLabel,
+          ),
           const SizedBox(width: 8),
           if (_hasDualView)
             Padding(
@@ -862,9 +870,9 @@ class ArtifactBottomSheet extends StatelessWidget {
 }
 
 class _TypeBadge extends StatelessWidget {
-  const _TypeBadge({required this.type});
+  const _TypeBadge({required this.label});
 
-  final ArtifactType type;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -876,7 +884,7 @@ class _TypeBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        type.displayLabel,
+        label,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
@@ -1859,7 +1867,10 @@ class _ViewModeToggle extends StatelessWidget {
     // width (it shares the row with the title and the buttons); on mobile it
     // takes the row.
     final Widget group = ConnectedGroup(
-      labels: const <String>['Preview', 'Code'],
+      labels: <String>[
+        Localizations.localeOf(context).languageCode == 'de' ? 'Vorschau' : 'Preview',
+        'Code',
+      ],
       selected: mode == _ArtifactViewMode.preview ? 0 : 1,
       onSelected: (int i) => onChanged(
         i == 0 ? _ArtifactViewMode.preview : _ArtifactViewMode.code,

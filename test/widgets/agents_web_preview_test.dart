@@ -43,7 +43,7 @@ void main() {
       ..set(const AgentsRelayState(phase: AgentsRelayPhase.paired));
     presence = BrowserPresence(controller);
     drafts = [];
-    unbind = PreviewActions.bindDraft((key, text) {
+    unbind = PreviewActions.bindDraft((key, text, {selector}) {
       drafts.add((key, text));
       return true;
     });

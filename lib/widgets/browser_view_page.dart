@@ -464,7 +464,11 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
       return;
     }
     if (selector != null &&
-        PreviewActions.appendToDraft(key, 'Sidekick · CSS `$selector`')) {
+        PreviewActions.appendToDraft(
+          key,
+          'Sidekick · CSS `$selector`',
+          selector: selector,
+        )) {
       return;
     }
     AppNotifications.show(
