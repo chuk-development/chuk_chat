@@ -83,40 +83,42 @@ Future<void> main(List<String> args) async {
   }
   if (workers < 1) workers = 1;
 
-  final Set<String> listed = readIsolated(File(kIsolatedList));
-  final Set<String> learned = readIsolated(File(kLearnedList));
-  final Set<String> isolated = <String>{...listed, ...learned};
-  final List<File> all = <File>[
-    for (final File f in testFiles(Directory('test')))
-      if (only.isEmpty || relPath(f).startsWith(only)) f,
-  ];
-  final List<File> bundled = <File>[
-    for (final File f in all)
-      if (!isolated.contains(relPath(f))) f,
-  ];
-  final List<List<String>> chunks = <List<String>>[
-    for (final List<File> g in balance(bundled, workers))
-      if (g.isNotEmpty) <String>[for (final File f in g) relPath(f)],
-  ];
-  final Directory dir = Directory(kBundleDir);
-  if (dir.existsSync()) dir.deleteSync(recursive: true);
-  dir.createSync(recursive: true);
-  stdout.writeln(
-    'fast_test: ${bundled.length} files in ${chunks.length} bundles, '
-    '${all.length - bundled.length} on their own '
-    '(${learned.length} learned), $workers workers',
-  );
-  if (dryRun) {
-    for (int i = 0; i < chunks.length; i++) {
-      writeBundle('$kBundleDir/b$i.dart', chunks[i]);
-    }
-    return;
-  }
-
+  // Even a dry run replaces the active bundles. Wait before reading the
+  // isolation list or touching files another run might still be loading.
   final RandomAccessFile lock = await takeLock();
   clock.start();
   final Ticker ticker = Ticker();
   try {
+    final Set<String> listed = readIsolated(File(kIsolatedList));
+    final Set<String> learned = readIsolated(File(kLearnedList));
+    final Set<String> isolated = <String>{...listed, ...learned};
+    final List<File> all = <File>[
+      for (final File f in testFiles(Directory('test')))
+        if (only.isEmpty || relPath(f).startsWith(only)) f,
+    ];
+    final List<File> bundled = <File>[
+      for (final File f in all)
+        if (!isolated.contains(relPath(f))) f,
+    ];
+    final List<List<String>> chunks = <List<String>>[
+      for (final List<File> g in balance(bundled, workers))
+        if (g.isNotEmpty) <String>[for (final File f in g) relPath(f)],
+    ];
+    final Directory dir = Directory(kBundleDir);
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+    dir.createSync(recursive: true);
+    stdout.writeln(
+      'fast_test: ${bundled.length} files in ${chunks.length} bundles, '
+      '${all.length - bundled.length} on their own '
+      '(${learned.length} learned), $workers workers',
+    );
+    if (dryRun) {
+      for (int i = 0; i < chunks.length; i++) {
+        writeBundle('$kBundleDir/b$i.dart', chunks[i]);
+      }
+      return;
+    }
+
     // ---- Pass 1: bundles ----------------------------------------------
     final Map<String, FileResult> bundleResults = <String, FileResult>{};
     final Set<String> alone = <String>{

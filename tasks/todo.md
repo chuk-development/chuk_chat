@@ -79,6 +79,7 @@ Those are not part of this migration.
 - [x] Compare the affected screens against their pre-refactor renderings.
 - [x] Fix confirmed defects and add focused regression coverage.
 - [x] Check the resulting diff, static analysis and the full suite before delivery.
+- [x] Reproduce the CI file-write race and check concurrent test runs.
 
 ### Review of the code quality changes
 
@@ -93,6 +94,12 @@ Those are not part of this migration.
   Python runtime, host and executor suites passed 4,342 tests. Live cases
   were excluded. The known image parity check remains an expected failure.
 - Static analysis found no errors or warnings. The documentation checks passed.
+- A delayed write reproduced the intermittent relay failure. The test now
+  waits for the response stream to close and reads back the attachment bytes.
+  The same 150 ms delay passed after the fix, as did all 84 related tests.
+- A second test process could replace a running suite's bundles before
+  waiting for the lock. A concurrent dry run now leaves them intact until
+  the first process releases the lock.
 
 ## Interactive web previews and coding tools
 
