@@ -78,6 +78,10 @@ class AgentsToolCallHandler implements ToolCallHandler {
     );
   }
 
+  /// The paired host owns the turn context, including its preview tabs.
+  @override
+  String? browserTabsNote(ToolLoopSession session) => null;
+
   /// The host owns the system prompt.
   @override
   Future<String> buildInitialSystemPrompt(ToolLoopSession session) async => '';
