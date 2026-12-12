@@ -11,6 +11,9 @@ services:
       - no-new-privileges:true
       - seccomp=${FIRECRAWL_SECCOMP:?Run service.sh}
     cap_drop: [ALL]
+    # The Playwright profile only permits the Chromium zygote's chroot
+    # inside its user namespace when SYS_CHROOT is in the bounding set.
+    cap_add: [SYS_CHROOT]
     cpus: 2
     mem_limit: 3g
     shm_size: 512m

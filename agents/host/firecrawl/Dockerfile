@@ -3,7 +3,10 @@
 FROM rust:1.100.1-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-dev cmake \
     && rm -rf /var/lib/apt/lists/*
-RUN cargo install --locked --jobs 2 --root /out --version '=0.1.1' firecrawl-local
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/firecrawl,sharing=locked \
+    CARGO_TARGET_DIR=/build/firecrawl \
+    cargo install --locked --jobs 2 --root /out --version '=0.1.1' firecrawl-local
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
