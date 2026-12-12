@@ -146,7 +146,7 @@ jobs:
 
       - name: Select the newest Xcode
         run: |
-          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          XC=$(printf '%s\n' /Applications/Xcode_*.app | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
 
@@ -161,9 +161,11 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         # Swift packages (WebRTC) download from GitHub releases; a 502 there
         # must not fail the test, so the build gets three tries.
+        # The Intel build can outlast the display's idle timeout. Accessibility
+        # still reports frames on a sleeping screen, but CGEvent clicks can fail.
         run: |
           for try in 1 2 3; do
-            flutter build macos --release \
+            /usr/bin/caffeinate -di flutter build macos --release \
               --dart-define="SUPABASE_URL=$SUPABASE_URL" \
               --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" \
               --dart-define=PLATFORM_DESKTOP=true \
@@ -197,7 +199,9 @@ jobs:
           done
 
       - name: Tray menu E2E
-        run: python3 scripts/tray_menu_e2e_macos.py "build/macos/Build/Products/Release/Chuk Chat.app" tray-e2e-macos
+        run: |
+          /usr/bin/pmset -g assertions
+          /usr/bin/caffeinate -diu python3 scripts/tray_menu_e2e_macos.py "build/macos/Build/Products/Release/Chuk Chat.app" tray-e2e-macos
 
       - name: Upload screenshots and logs
         if: always()
