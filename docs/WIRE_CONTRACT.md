@@ -4118,7 +4118,7 @@ agent tool.
 ## Cost per run and weekly budget (bead chuk_chat-qcbv)
 
 Host side IMPLEMENTED 2026-10-05. App side IMPLEMENTED 2026-10-05
-(`lib/services/agents/agents_run_cost.dart`, `lib/widgets/agents_run_cost_meta.dart`,
+(`lib/services/agents/agents_run_cost.dart`,
 `lib/widgets/agents_budget_notice.dart`, `WeeklyBudgetField` in
 `lib/widgets/agent_control_panel.dart`). Additive: an older app ignores the new fields, and an older host
 never sends them. Research: docs/research/AGENT_COMPETITORS_2026-10.md,

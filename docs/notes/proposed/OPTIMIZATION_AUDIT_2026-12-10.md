@@ -122,7 +122,6 @@ M (a day or two), L (more). Risk: low / med / high.
   - markdown and web images in answers:
     `lib/widgets/markdown_message.dart:2712`,
     `lib/widgets/message_bubble/rich_blocks.dart:444`;
-  - Agents run image, max 320 high: `lib/widgets/agent_run_views.dart:300`;
   - product card images: `lib/widgets/visual_answer_blocks.dart:2081`.
 - **Why it is waste:** a 4000x3000 photo costs about 48 MB of decoded memory
   for a 40 px chip. Other sites already pass `cacheWidth`

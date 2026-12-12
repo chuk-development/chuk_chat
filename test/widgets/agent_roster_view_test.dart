@@ -15,7 +15,6 @@ import 'package:chuk_chat/services/agents/agents_relay_client.dart'
     show AgentsHostAgentName;
 import 'package:chuk_chat/services/agents/schedule_spec.dart';
 import 'package:chuk_chat/services/agents/thread_preview_store.dart';
-import 'package:chuk_chat/widgets/agent_avatar.dart';
 import 'package:chuk_chat/widgets/agent_roster_view.dart';
 import 'package:chuk_chat/ui/expressive/motion.dart';
 import 'package:chuk_chat/ui/expressive/working_dots.dart';
@@ -1022,28 +1021,6 @@ void main() {
       source.markRunning(a.id, false);
       await tester.pumpAndSettle();
       expect(tileOf(tester, a.id).streaming, isFalse);
-    });
-  });
-
-  group('AgentAvatar (§16.1)', () {
-    test('the colour is stable for a seed and the monogram is the initial', () {
-      expect(
-        AgentAvatar.hueOf('host:cowork-host'),
-        AgentAvatar.hueOf('host:cowork-host'),
-      );
-      expect(AgentAvatar.monogramOf('amber-otter'), 'A');
-      expect(AgentAvatar.monogramOf('  '), '?');
-      expect(AgentAvatar.monogramOf(''), '?');
-    });
-
-    test('different seeds generally differ in hue', () {
-      final hues = {
-        for (final s in ['a', 'b', 'c', 'amber-otter', 'cobalt-lynx'])
-          AgentAvatar.hueOf(s),
-      };
-      // Not a guarantee of no collision ever, but five distinct short seeds
-      // must not all fold to one hue.
-      expect(hues.length, greaterThan(1));
     });
   });
 

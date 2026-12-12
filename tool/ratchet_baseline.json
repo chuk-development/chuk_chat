@@ -3,8 +3,8 @@
   "totals": {
     "ignore": 42,
     "as_dynamic": 0,
-    "bang": 1419,
-    "debug_print": 33
+    "bang": 1405,
+    "debug_print": 31
   },
   "files": {
     "lib/assistant/assistant_cards.dart": {
@@ -19,9 +19,6 @@
     "lib/constants.dart": {
       "ignore": 2,
       "bang": 8
-    },
-    "lib/demo/shared_widgets.dart": {
-      "bang": 3
     },
     "lib/dev/answer_replay_main.dart": {
       "bang": 3
@@ -287,9 +284,6 @@
       "bang": 4
     },
     "lib/platform_specific/chat/voice/chat_voice_call_button.dart": {
-      "bang": 1
-    },
-    "lib/platform_specific/chat/voice/voice_chat_widgets.dart": {
       "bang": 1
     },
     "lib/platform_specific/chat/widgets/chat_message_list_item.dart": {
@@ -694,9 +688,6 @@
     "lib/utils/secure_token_handler.dart": {
       "debug_print": 13
     },
-    "lib/utils/service_error_handler.dart": {
-      "debug_print": 2
-    },
     "lib/utils/theme_extensions.dart": {
       "bang": 21
     },
@@ -777,9 +768,6 @@
     },
     "lib/widgets/agent_roster_view.dart": {
       "bang": 9
-    },
-    "lib/widgets/agent_run_views.dart": {
-      "bang": 10
     },
     "lib/widgets/agents_action_approval_card.dart": {
       "bang": 2

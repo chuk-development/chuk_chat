@@ -34,7 +34,6 @@ Put imports in this sequence. Put one blank line between the groups.
 3. `package:chuk_chat/` project imports.
 
 Do not use relative imports. Use `package:chuk_chat/...` for all project files.
-(The demo files in `lib/demo/variants/` are an old exception. Do not copy them.)
 
 ## Names
 
@@ -62,9 +61,6 @@ Do not use relative imports. Use `package:chuk_chat/...` for all project files.
 ## Errors
 
 - Catch specific exception types: `on AuthException`, `on DioException`.
-- Use the static methods of `ServiceErrorHandler`
-  (`lib/utils/service_error_handler.dart`): `handleDioException()`,
-  `tryAsync()`, `isNetworkError()`.
 - Throw `StateError` for a business-logic error. Give it a message that the
   user can read.
 - Use `catch (_)` only for a background failure that is not important.
