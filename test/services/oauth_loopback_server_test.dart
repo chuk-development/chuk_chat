@@ -21,6 +21,15 @@ OAuthLoopbackServer _server(int port) => OAuthLoopbackServer(
   theme: _theme,
 );
 
+/// A port that is free right now. Fixed ports clash when CI runs test
+/// files in parallel on one runner ("Address already in use").
+Future<int> _freePort() async {
+  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final port = socket.port;
+  await socket.close();
+  return port;
+}
+
 /// Status code and body of one callback request.
 typedef _Response = ({int status, String body});
 
@@ -51,7 +60,7 @@ void main() {
   });
 
   test('a matching callback completes with the code', () async {
-    final server = _server(45002);
+    final server = _server(await _freePort());
     await server.start(expectedState: 'abc');
     addTearDown(server.stop);
 
@@ -65,7 +74,7 @@ void main() {
   });
 
   test('a mismatched state fails the code future', () async {
-    final server = _server(45003);
+    final server = _server(await _freePort());
     await server.start(expectedState: 'abc');
     addTearDown(server.stop);
 
@@ -79,7 +88,7 @@ void main() {
   });
 
   test('a provider error fails the code future', () async {
-    final server = _server(45004);
+    final server = _server(await _freePort());
     await server.start(expectedState: 'abc');
     addTearDown(server.stop);
 
@@ -93,7 +102,7 @@ void main() {
   });
 
   test('a callback without a code answers 400 and keeps waiting', () async {
-    final server = _server(45005);
+    final server = _server(await _freePort());
     await server.start(expectedState: 'abc');
     addTearDown(server.stop);
 
@@ -106,7 +115,7 @@ void main() {
   });
 
   test('start twice rebinds the same port', () async {
-    final server = _server(45006);
+    final server = _server(await _freePort());
     await server.start(expectedState: 'one');
     await server.start(expectedState: 'two');
     addTearDown(server.stop);
