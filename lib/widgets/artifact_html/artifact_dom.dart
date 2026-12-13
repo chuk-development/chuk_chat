@@ -132,20 +132,62 @@ const String artifactDomOperation = r'''
     }
     if (command.action === 'pick') {
       window.__chukEndSelection?.();
+      // Keep page styles and layout out of the inspector. In particular,
+      // a transform on body must not move this viewport-relative overlay.
+      const layer = document.createElement('div');
+      layer.setAttribute('aria-hidden', 'true');
+      layer.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;'+
+        'overflow:hidden!important;pointer-events:none!important;z-index:2147483647!important';
       const mark = document.createElement('div');
-      mark.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;'+
-        'outline:2px solid #337af0;background:rgba(51,122,240,.12);display:none';
-      document.body.append(mark);
-      const hover = e => {
-        if (!(e.target instanceof Element)) return;
-        const r = e.target.getBoundingClientRect();
-        Object.assign(mark.style,{display:'block',left:r.x+'px',top:r.y+'px',
-          width:r.width+'px',height:r.height+'px'});
+      mark.style.cssText = 'position:absolute;display:none;outline:2px solid #3899ef;outline-offset:-2px';
+      const tag = document.createElement('span');
+      tag.style.cssText = 'position:absolute;box-sizing:border-box;width:max-content;max-width:100vw;padding:0 6px;'+
+        'font:500 11px/20px system-ui,sans-serif;white-space:nowrap;overflow:hidden;'+
+        'text-overflow:ellipsis;background:#3899ef;color:white';
+      mark.append(tag);
+      layer.attachShadow({mode:'closed'}).append(mark);
+      document.documentElement.append(layer);
+      let point, frame;
+      const hide = () => {
+        if (frame != null) cancelAnimationFrame(frame);
+        frame = point = null;
+        mark.style.display = 'none';
       };
+      const draw = () => {
+        frame = null;
+        // Scrolling can put a different element under a stationary mouse.
+        const el = document.elementFromPoint(point.x, point.y);
+        if (!el || el === layer) return hide();
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return hide();
+        const name = el.localName.slice(0,64);
+        if (tag.textContent !== name) tag.textContent = name;
+        mark.style.display = 'block';
+        const x = Math.max(0, Math.min(r.left, layer.clientWidth - tag.offsetWidth));
+        const h = tag.offsetHeight;
+        const above = r.top >= h;
+        // Keep the label near the top edge of large sections. A short
+        // control at the top of the viewport gets its label underneath.
+        const below = r.height <= 2*h && r.bottom + h <= layer.clientHeight;
+        const y = above ? r.top - h : below ? r.bottom : Math.max(0, r.top);
+        Object.assign(mark.style,{left:r.left+'px',top:r.top+'px',
+          width:r.width+'px',height:r.height+'px'});
+        Object.assign(tag.style,{left:(x-r.left)+'px',top:(y-r.top)+'px',
+          borderRadius:above ? '3px 3px 0 0' : '0 0 3px 3px'});
+      };
+      const redraw = () => {
+        if (point && frame == null) frame = requestAnimationFrame(draw);
+      };
+      const hover = e => {
+        point = {x:e.clientX, y:e.clientY};
+        redraw();
+      };
+      const leave = e => { if (!e.relatedTarget) hide(); };
       const stop = e => e.stopImmediatePropagation();
       const end = el => {
         clearTimeout(timeout);
-        mark.remove();
+        hide();
+        layer.remove();
         delete window.__chukEndSelection;
         for (const [name,handler] of listeners) removeEventListener(name,handler,true);
         if (!el || sensitive(el)) return fail('cancelled');
@@ -161,7 +203,9 @@ const String artifactDomOperation = r'''
       const escape = e => {
         if (e.key === 'Escape') { e.preventDefault(); stop(e); end(); }
       };
-      const listeners = [['pointermove',hover],['click',select],['keydown',escape],
+      const listeners = [['pointerover',hover],['pointermove',hover],['pointerout',leave],
+        ['pointercancel',hide],['blur',hide],['scroll',redraw],['resize',redraw],
+        ['click',select],['keydown',escape],
         ['pointerdown',stop],['pointerup',stop],['mousedown',stop],['mouseup',stop]];
       for (const [name,handler] of listeners) addEventListener(name,handler,true);
       window.__chukEndSelection = () => end();
