@@ -6,6 +6,7 @@ import 'package:chuk_chat/models/artifact.dart';
 import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 import 'package:chuk_chat/widgets/artifact_panel.dart';
 import 'package:chuk_chat/widgets/composer/chip_text_controller.dart';
+import 'package:chuk_chat/widgets/element_inspect_icon.dart';
 import 'package:chuk_chat/widgets/html_artifact_view.dart';
 import 'package:chuk_chat/widgets/web_preview_panel.dart';
 
@@ -83,16 +84,30 @@ void main() {
       });
       if (element == null) fail('Expected valid element');
       view.onElementSelected?.call(element);
-      expect(draft.text, startsWith('Keep this\nPage [card]'));
-      expect(draft.text, contains('"selector":"#x"'));
-      expect(draft.chips.single.label, '#x');
-      await tester.pumpWidget(app(TextField(controller: draft)));
-      await tester.pump();
-      expect(find.text('#x'), findsOneWidget);
+      expect(draft.text, 'Keep this\nPage [card] ${element.promptText} ');
+      expect(draft.chips.single.label, '<div>');
+      final other = ArtifactElement.fromJson({
+        'tag': 'textarea',
+        'selector': '#another',
+      });
+      if (other == null) fail('Expected another valid element');
+      view.onElementSelected?.call(other);
       expect(
-        find.byTooltip(draft.text.substring('Keep this\n'.length).trim()),
-        findsOneWidget,
+        draft.text,
+        'Keep this\nPage [card] ${element.promptText} Page [card] ${other.promptText} ',
       );
+      expect(draft.selection.baseOffset, draft.text.length);
+      await tester.pumpWidget(
+        app(TextField(controller: draft, maxLines: null)),
+      );
+      await tester.pump();
+      expect(find.byType(ElementInspectIcon), findsNWidgets(2));
+      expect(
+        tester.getCenter(find.text('<div>')).dy,
+        tester.getCenter(find.text('<textarea>')).dy,
+      );
+      expect(find.byTooltip('#x'), findsOneWidget);
+      expect(find.byTooltip('#another'), findsOneWidget);
       expect(tester.takeException(), isNull);
       expect(PreviewActions.appendToDraft('b', 'wrong'), isFalse);
     },

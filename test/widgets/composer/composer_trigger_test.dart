@@ -93,6 +93,40 @@ void main() {
   });
 
   group('ChipTextEditingController', () {
+    test('Sidekick picks retain the CSS path across edits and deletion', () {
+      const path = 'html > body:nth-child(2) > button:nth-child(10)';
+      const ref = 'Sidekick · CSS `$path`';
+      final c = ChipTextEditingController();
+      addTearDown(c.dispose);
+      c.appendElementReference(ref, path);
+      c.replaceRangePlain(0, 0, 'Here ');
+      final button = c.chips.single;
+      expect(button.label, '<button>');
+      expect(button.selector, path);
+      expect(c.text.substring(button.start, button.end), ref);
+      c.selection = TextSelection.collapsed(offset: c.text.length);
+      c.selection = TextSelection.collapsed(offset: button.end - 1);
+      expect(c.selection.baseOffset, button.start);
+      c.selection = TextSelection.collapsed(offset: button.end);
+      c.value = _at(
+        c.text.replaceRange(button.end - 1, button.end, ''),
+        button.end - 1,
+      );
+      expect(c.selection.textInside(c.text), ref);
+      c.value = _at('Here  ', button.start);
+      expect(c.chips, isEmpty);
+      expect(c.text, 'Here  ');
+    });
+
+    test('an invalid tag never becomes markup in a draft chip', () {
+      final c = ChipTextEditingController();
+      addTearDown(c.dispose);
+      const ref = '{"tag":"not > a tag","selector":"#header"}';
+      c.appendElementReference(ref, '#header');
+      expect(c.chips.single.label, '#header');
+      expect(c.text, '$ref ');
+    });
+
     test('a chip keeps its text; Backspace selects it, then deletes it', () {
       final c = ChipTextEditingController(text: 'see /de');
       c.selection = const TextSelection.collapsed(offset: 7);

@@ -10,7 +10,12 @@
 // * the first Backspace at the end of a chip selects it, the second deletes
 //   it (Delete before a chip does the same from the other side);
 // * an edit that cuts into a chip turns it back into plain text.
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
+import 'package:chuk_chat/constants.dart' show kRadiusXs;
+import 'package:chuk_chat/widgets/element_inspect_icon.dart';
 
 /// What a chip stands for. Drives its glyph.
 enum ComposerChipKind {
@@ -32,12 +37,14 @@ class ComposerChip {
     required this.end,
     required this.label,
     this.kind = ComposerChipKind.file,
+    this.selector,
   });
 
   final int start;
   final int end;
   final String label;
   final ComposerChipKind kind;
+  final String? selector;
 
   int get length => end - start;
 
@@ -46,6 +53,7 @@ class ComposerChip {
     end: end + delta,
     label: label,
     kind: kind,
+    selector: selector,
   );
 
   bool containsInside(int offset) => offset > start && offset < end;
@@ -71,22 +79,52 @@ class ChipTextEditingController extends TextEditingController {
   bool isInChip(int offset) =>
       _chips.any((ComposerChip c) => offset >= c.start && offset < c.end);
 
-  /// Keep the full reference for sending and inspection, while the field
-  /// shows the most specific part of the selected element's CSS path.
+  /// Consecutive picks share one line. Each chip still owns its complete
+  /// page reference in [text] and its own selector for inspection.
   void appendElementReference(String reference, String selector) {
-    if (text.isNotEmpty && !text.endsWith('\n')) {
+    final previous = _chips.lastOrNull;
+    if (previous != null &&
+        previous.kind == ComposerChipKind.element &&
+        text.substring(previous.end).trim().isEmpty) {
+      if (previous.end == text.length) {
+        replaceRangePlain(text.length, text.length, ' ');
+      }
+    } else if (text.isNotEmpty && !text.endsWith('\n')) {
       replaceRangePlain(text.length, text.length, '\n');
     }
-    final label = selector.characters.length > 32
-        ? '…${selector.characters.takeLast(31)}'
-        : selector;
     insertChip(
       start: text.length,
       end: text.length,
       literal: reference,
-      label: label,
+      label: _elementLabel(reference, selector),
       kind: ComposerChipKind.element,
+      selector: selector,
     );
+  }
+
+  // An ID like #search doesn't reveal the tag. Read it once from the
+  // page pick, never from arbitrary text typed or pasted into the field.
+  static String _elementLabel(String reference, String selector) {
+    final start = reference.indexOf('{');
+    if (start >= 0) {
+      try {
+        final data = jsonDecode(reference.substring(start));
+        if (data is Map && data['selector'] == selector) {
+          final tag = data['tag'];
+          if (tag is String && RegExp(r'^[a-zA-Z][\w-]{0,63}$').hasMatch(tag)) {
+            return '<${tag.toLowerCase()}>';
+          }
+        }
+      } on FormatException {
+        // A Sidekick browser sends a CSS path alone.
+      }
+    }
+    final leaf = selector.split(' > ').last;
+    final tag = RegExp(r'^[a-zA-Z][\w-]*(?=[:.#\[]|$)').stringMatch(leaf);
+    if (tag != null) return '<${tag.toLowerCase()}>';
+    return leaf.characters.length > 24
+        ? '…${leaf.characters.takeLast(23)}'
+        : leaf;
   }
 
   /// Replaces [start, end) with [literal] plus one space and makes
@@ -97,6 +135,7 @@ class ChipTextEditingController extends TextEditingController {
     required String literal,
     required String label,
     ComposerChipKind kind = ComposerChipKind.file,
+    String? selector,
   }) {
     final String old = text;
     final int s = start.clamp(0, old.length);
@@ -107,7 +146,13 @@ class ChipTextEditingController extends TextEditingController {
     final List<ComposerChip> kept = <ComposerChip>[
       for (final ComposerChip c in _chips)
         if (c.end <= s) c else if (c.start >= e) c.shift(delta),
-      ComposerChip(start: s, end: s + literal.length, label: label, kind: kind),
+      ComposerChip(
+        start: s,
+        end: s + literal.length,
+        label: label,
+        kind: kind,
+        selector: selector,
+      ),
     ]..sort((ComposerChip a, ComposerChip b) => a.start.compareTo(b.start));
     _chips = kept;
     super.value = TextEditingValue(
@@ -252,9 +297,10 @@ class ChipTextEditingController extends TextEditingController {
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
           child: c.kind == ComposerChipKind.element
-              ? Tooltip(
-                  message: t.substring(c.start, c.end),
-                  child: ComposerChipPill(chip: c, textStyle: style),
+              ? _ElementChip(
+                  chip: c,
+                  selected:
+                      selection.start <= c.start && selection.end >= c.end,
                 )
               : ComposerChipPill(chip: c, textStyle: style),
         ),
@@ -263,6 +309,7 @@ class ChipTextEditingController extends TextEditingController {
         children.add(
           TextSpan(
             text: t.substring(c.start + 1, c.end),
+            semanticsLabel: c.kind == ComposerChipKind.element ? c.label : null,
             style: const TextStyle(
               fontSize: 0.01,
               letterSpacing: 0,
@@ -275,6 +322,61 @@ class ChipTextEditingController extends TextEditingController {
     }
     plain(at, t.length);
     return TextSpan(style: style, children: children);
+  }
+}
+
+class _ElementChip extends StatelessWidget {
+  const _ElementChip({required this.chip, required this.selected});
+
+  final ComposerChip chip;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? const Color(0xFF93C5FD) : const Color(0xFF175EAE);
+    return Tooltip(
+      message: chip.selector ?? chip.label,
+      constraints: const BoxConstraints(maxWidth: 320),
+      preferBelow: false,
+      child: Container(
+        key: ValueKey<String>('composer-chip-${chip.start}'),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: BoxDecoration(
+          color: ink.withValues(alpha: dark ? .19 : .10),
+          borderRadius: BorderRadius.circular(kRadiusXs),
+        ),
+        foregroundDecoration: selected
+            ? BoxDecoration(
+                border: Border.all(color: ink),
+                borderRadius: BorderRadius.circular(kRadiusXs),
+              )
+            : null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          textDirection: TextDirection.ltr,
+          children: [
+            ElementInspectIcon(color: ink, size: 13),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                chip.label,
+                textDirection: TextDirection.ltr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  height: 1.25,
+                  letterSpacing: 0,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
