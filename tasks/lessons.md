@@ -153,3 +153,9 @@ Use StateSurface for clickable tabs. Run the UI library check when adding
 a surface and exercise both typed media requests and fallback site links.
 When changing the tool handler interface, compile the Sidekick implementation
 too. Its turn context comes from the paired host.
+
+## Film references · 2026-12-13
+
+Listen to the complete reference before cutting. Map the first voice, the
+changes in musical dynamics, location sound and final silence to the picture.
+Use the rhythm to tell an original Chuk Chat story with its own sound.

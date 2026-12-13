@@ -263,3 +263,16 @@ builds. Tab selection now uses the shared state surface.
 
 The shared checkout passed 8,196 Flutter tests across 712 files, including
 the source list, both toolbars, the UI component check and media requests.
+
+## Unter uns · Chuk Chat orchestral film
+
+- [x] Review the full minute of the supplied Claude film with audio.
+- [x] Build an original German voice opening, a timed orchestral edit and a quiet phone call.
+- [x] Check the camera sources, grade, lettering, music cue, stereo mix and final Full HD encode.
+
+### Unter uns review
+
+Inspected both crops at the cuts and the voice entry against the phone close-up.
+Replaced the draft voice with the German Piper Thorsten high voice. Both mixes
+decoded in both orientations, each with 1,300 frames and 52 seconds of stereo
+audio. The orchestral mix measured −14.8 LUFS. The archive passed its CRC check.
