@@ -292,3 +292,12 @@ next word after the action ran. The runner now returns keyboard focus to
 Flutter when the page passes through Ctrl+N or Ctrl+K. The full suite
 passed. All eight checks on the laptop's private display passed, including
 typing straight into the new chat without a click.
+
+### Keyboard integration check
+
+- [x] Locate the desktop screenshot test that still matched the old tooltip.
+- [x] Use the localized shortcut label and verify the full offline screen walk.
+
+The desktop test now reads the localized shortcut tooltip. The six screens
+on the private display showed sign-in, the empty chat, an answer, the list
+after starting a new chat, the reopened answer and settings.

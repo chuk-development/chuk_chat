@@ -19,6 +19,7 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/main.dart' as app;
 import 'package:chuk_chat/services/api_config_base.dart'
     show getAgentsRelayBaseUrl, getApiBaseUrl;
+import 'package:chuk_chat/services/shortcut_registry.dart';
 import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart'
     show debugSbChatTimeOfDayOverride;
 import 'package:chuk_chat/widgets/icons/icon_map.dart' show AppIcon;
@@ -164,7 +165,8 @@ void main() {
     await takeShot(tester, '03_chat_answer');
 
     // 4. New chat, then open the sidebar: the sent chat is in the chat list.
-    await tester.tap(find.byTooltip(l.newChat).first);
+    final newChat = AppShortcuts.tooltip(l.newChat, AppShortcuts.newChat);
+    await tester.tap(find.byTooltip(newChat).hitTestable());
     await _settle(tester);
     await _openSidebar(tester);
     final Finder listEntry = find.textContaining(_message);
