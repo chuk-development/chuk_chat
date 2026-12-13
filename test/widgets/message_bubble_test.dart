@@ -5,11 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:chuk_chat/services/agents/agents_chat_core.dart';
 
 import '../support/icon_finder.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/models/chat_message.dart' show ChatMessageStatus;
 import 'package:chuk_chat/utils/automation_message.dart';
+import 'package:chuk_chat/widgets/artifact_html/artifact_preview_controller.dart';
+import 'package:chuk_chat/widgets/composer/chip_text_controller.dart';
+import 'package:chuk_chat/widgets/linkified_text.dart';
+import 'package:chuk_chat/widgets/masked_secret_text.dart';
 import 'package:chuk_chat/widgets/message_bubble.dart';
 
 /// The exact text the host submits when an automation fires, header +
@@ -38,6 +43,114 @@ Widget _wrap(Widget child) => MaterialApp(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  group('selected page elements', () {
+    const first =
+        'Page [sample] ${ArtifactElement.promptPrefix}'
+        '{"selector":"#search","tag":"textarea"}';
+    const second =
+        '${ArtifactElement.promptPrefix}'
+        r'{"selector":"#go","tag":"button","text":"Press \"}\" https://inside.test","attributes":{"id":"go"}}';
+    const text = 'Try https://outside.test\n$first $second then edit it';
+
+    testWidgets(
+      'a user bubble keeps both picks, the outer link and the original',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            const MessageBubble(
+              message: text,
+              isUser: true,
+              maxWidth: 400,
+              chatId: _chukChatId,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ElementChip), findsNWidgets(2));
+        expect(find.byTooltip('#search'), findsOneWidget);
+        expect(find.byTooltip('#go'), findsOneWidget);
+        TextSpan body() {
+          final label = find.descendant(
+            of: find.byType(LinkifiedText),
+            matching: find.byType(Text),
+          );
+          return tester.widget<Text>(label.first).textSpan as TextSpan;
+        }
+
+        expect(
+          body().toPlainText(includePlaceholders: false),
+          'Try https://outside.test\n  then edit it',
+        );
+        await tester.tap(find.text('<button>'));
+        await tester.pumpAndSettle();
+        expect(body().toPlainText(), contains(second));
+        expect(body().toPlainText(), isNot(contains(first)));
+        expect(
+          body().children
+              ?.whereType<TextSpan>()
+              .where((s) => s.recognizer != null)
+              .map((s) => s.text),
+          ['https://outside.test'],
+        );
+        await tester.tap(find.text('<button>'));
+        await tester.pumpAndSettle();
+        expect(
+          body().toPlainText(),
+          isNot(contains(ArtifactElement.promptPrefix)),
+        );
+        expect(
+          tester.widget<MessageBubble>(find.byType(MessageBubble)).message,
+          text,
+        );
+      },
+    );
+
+    testWidgets('secret masking still takes precedence over page elements', (
+      tester,
+    ) async {
+      const credential = 'sk-proj-0123456789abcdefghijklm';
+      await tester.pumpWidget(
+        _wrap(
+          const MessageBubble(
+            message: '$first $credential',
+            isUser: true,
+            maxWidth: 400,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MaskedSecretText), findsOneWidget);
+      expect(find.textContaining(credential, findRichText: true), findsNothing);
+    });
+
+    test('only restoring canonical references creates editable chips', () {
+      final draft = ChipTextEditingController();
+      addTearDown(draft.dispose);
+      draft.text = text;
+      expect(draft.chips, isEmpty);
+      draft.restoreText(text);
+      expect(draft.text, text);
+      expect(draft.selection.baseOffset, text.length);
+      expect(draft.chips.map((c) => c.label), ['<textarea>', '<button>']);
+      expect(draft.chips.map((c) => text.substring(c.start, c.end)), [
+        first,
+        second,
+      ]);
+      for (final ordinary in [
+        'Quoted $first',
+        '```\n$first\n```',
+        '$first-extra',
+        first.substring(0, first.length - 1),
+        first.replaceFirst('}', ',"extra":"leave me visible"}'),
+        'Sidekick · CSS `div`',
+      ]) {
+        draft.restoreText(ordinary);
+        expect(draft.text, ordinary);
+        expect(draft.chips, isEmpty);
+      }
+    });
+  });
 
   group('automation wake', () {
     // Agents threads only: with FEATURE_AGENTS off, and for a chuk_chat chat

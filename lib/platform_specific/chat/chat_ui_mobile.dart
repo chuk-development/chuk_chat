@@ -667,10 +667,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       return;
     }
     if (composerController.text.isNotEmpty) return;
-    composerController.value = TextEditingValue(
-      text: draft,
-      selection: TextSelection.collapsed(offset: draft.length),
-    );
+    composerController.restoreText(draft);
   }
 
   /// Whether the messenger listeners were attached in [initState].

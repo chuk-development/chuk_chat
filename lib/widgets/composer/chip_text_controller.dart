@@ -10,11 +10,13 @@
 // * the first Backspace at the end of a chip selects it, the second deletes
 //   it (Delete before a chip does the same from the other side);
 // * an edit that cuts into a chip turns it back into plain text.
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/constants.dart' show kRadiusXs;
+import 'package:chuk_chat/utils/json_helpers.dart' show tryDecodeJsonObject;
+import 'package:chuk_chat/utils/tool_parser.dart' show extractBalancedObject;
+import 'package:chuk_chat/widgets/artifact_html/artifact_preview_controller.dart'
+    show ArtifactElement;
 import 'package:chuk_chat/widgets/element_inspect_icon.dart';
 
 /// What a chip stands for. Drives its glyph.
@@ -57,6 +59,53 @@ class ComposerChip {
   );
 
   bool containsInside(int offset) => offset > start && offset < end;
+
+  static final _page = RegExp(r'Page \[[a-zA-Z0-9_.:/-]{1,256}\] ');
+
+  /// Stored drafts and messages contain the send text alone. Recognize only
+  /// exact picks emitted by the preview, at a line start or after a pick.
+  /// A quoted example, an extra JSON key or a malformed pick stays visible.
+  static List<ComposerChip> pageElements(String text) {
+    if (!text.contains(ArtifactElement.promptPrefix)) return const [];
+    final chips = <ComposerChip>[];
+    int start = 0;
+    bool fenced = false;
+    while (start < text.length) {
+      if (text.startsWith('```', start)) fenced = !fenced;
+      final pick = fenced ? null : _pageElementAt(text, start);
+      if (pick != null) {
+        chips.add(pick);
+        start = pick.end + 1;
+        continue;
+      }
+      final line = text.indexOf('\n', start);
+      if (line < 0) break;
+      start = line + 1;
+    }
+    return chips;
+  }
+
+  static ComposerChip? _pageElementAt(String text, int start) {
+    final marker = _page.matchAsPrefix(text, start)?.end ?? start;
+    if (!text.startsWith(ArtifactElement.promptPrefix, marker)) return null;
+    final offset = marker + ArtifactElement.promptPrefix.length;
+    // Includes room for JSON escaping in all of the bounded page fields.
+    final raw = extractBalancedObject(text, offset, maxLength: 8192);
+    if (raw == null) return null;
+    final end = offset + raw.length;
+    if (end < text.length && text[end] != ' ' && text[end] != '\n') return null;
+    final element = ArtifactElement.fromJson(tryDecodeJsonObject(raw));
+    if (element == null || element.promptText != text.substring(marker, end)) {
+      return null;
+    }
+    return ComposerChip(
+      start: start,
+      end: end,
+      label: '<${element.tag.toLowerCase()}>',
+      kind: ComposerChipKind.element,
+      selector: element.selector,
+    );
+  }
 }
 
 class ChipTextEditingController extends TextEditingController {
@@ -66,6 +115,15 @@ class ChipTextEditingController extends TextEditingController {
 
   /// The chips, ordered by position.
   List<ComposerChip> get chips => List<ComposerChip>.unmodifiable(_chips);
+
+  /// Only for opening a saved draft or an edit. Pasting remains plain text.
+  void restoreText(String saved) {
+    _chips = ComposerChip.pageElements(saved);
+    super.value = TextEditingValue(
+      text: saved,
+      selection: TextSelection.collapsed(offset: saved.length),
+    );
+  }
 
   /// The chip that covers [offset] strictly inside, or null.
   ComposerChip? chipInside(int offset) {
@@ -105,20 +163,9 @@ class ChipTextEditingController extends TextEditingController {
   // An ID like #search doesn't reveal the tag. Read it once from the
   // page pick, never from arbitrary text typed or pasted into the field.
   static String _elementLabel(String reference, String selector) {
-    final start = reference.indexOf('{');
-    if (start >= 0) {
-      try {
-        final data = jsonDecode(reference.substring(start));
-        if (data is Map && data['selector'] == selector) {
-          final tag = data['tag'];
-          if (tag is String && RegExp(r'^[a-zA-Z][\w-]{0,63}$').hasMatch(tag)) {
-            return '<${tag.toLowerCase()}>';
-          }
-        }
-      } on FormatException {
-        // A Sidekick browser sends a CSS path alone.
-      }
-    }
+    final pick = ComposerChip._pageElementAt(reference, 0);
+    if (pick != null && pick.selector == selector) return pick.label;
+    // A Sidekick browser sends a CSS path alone.
     final leaf = selector.split(' > ').last;
     final tag = RegExp(r'^[a-zA-Z][\w-]*(?=[:.#\[]|$)').stringMatch(leaf);
     if (tag != null) return '<${tag.toLowerCase()}>';
@@ -297,7 +344,7 @@ class ChipTextEditingController extends TextEditingController {
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
           child: c.kind == ComposerChipKind.element
-              ? _ElementChip(
+              ? ElementChip(
                   chip: c,
                   selected:
                       selection.start <= c.start && selection.end >= c.end,
@@ -325,8 +372,8 @@ class ChipTextEditingController extends TextEditingController {
   }
 }
 
-class _ElementChip extends StatelessWidget {
-  const _ElementChip({required this.chip, required this.selected});
+class ElementChip extends StatelessWidget {
+  const ElementChip({super.key, required this.chip, required this.selected});
 
   final ComposerChip chip;
   final bool selected;

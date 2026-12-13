@@ -32,6 +32,7 @@ import 'package:chuk_chat/services/chat_runtime.dart';
 import 'package:chuk_chat/services/dictation_tracker.dart';
 import 'package:chuk_chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/utils/secret_mask.dart';
+import 'package:chuk_chat/widgets/composer/chip_text_controller.dart';
 import 'package:chuk_chat/widgets/composer/secret_send_guard.dart';
 
 mixin ChatMessageEditMixin<W extends StatefulWidget>
@@ -54,7 +55,7 @@ mixin ChatMessageEditMixin<W extends StatefulWidget>
   ChatPersistenceHandler get persistenceHandler;
 
   /// The composer's text field controller and focus node.
-  TextEditingController get composerController;
+  ChipTextEditingController get composerController;
   FocusNode get composerFocusNode;
 
   /// IDs of attachments restored into the composer when an edit started. These
@@ -139,10 +140,7 @@ mixin ChatMessageEditMixin<W extends StatefulWidget>
     if (text.isEmpty && attached.isEmpty) return;
     setState(() {
       messageActionsHandler.startEdit(index);
-      composerController.text = text;
-      composerController.selection = TextSelection.fromPosition(
-        TextPosition(offset: text.length),
-      );
+      composerController.restoreText(text);
       restoredAttachmentIds
         ..clear()
         ..addAll(attached.map((f) => f.id));

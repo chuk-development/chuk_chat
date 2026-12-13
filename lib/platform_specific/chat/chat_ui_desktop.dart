@@ -302,10 +302,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
       return;
     }
     if (composerController.text.isNotEmpty) return;
-    composerController.value = TextEditingValue(
-      text: draft,
-      selection: TextSelection.collapsed(offset: draft.length),
-    );
+    composerController.restoreText(draft);
   }
 
   // RENAMED STATE

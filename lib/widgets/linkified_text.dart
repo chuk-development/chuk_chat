@@ -8,14 +8,19 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:chuk_chat/constants.dart' show kRadiusXs;
+import 'package:chuk_chat/ui/components/state_surface.dart';
+import 'package:chuk_chat/widgets/composer/chip_text_controller.dart';
 import 'package:chuk_chat/widgets/mention_text.dart';
 
-/// One piece of a text: plain, or an address with the [uri] it opens.
+/// One stretch of plain text, an address or a picked page element.
 class LinkSegment {
-  const LinkSegment(this.text, [this.uri]);
+  const LinkSegment(this.text, [this.uri]) : element = null;
+  const LinkSegment._pick(this.text, this.element) : uri = null;
 
   final String text;
   final Uri? uri;
+  final ComposerChip? element;
 
   bool get isLink => uri != null;
 }
@@ -99,6 +104,31 @@ class LinkifiedText extends StatefulWidget {
 
 class _LinkifiedTextState extends State<LinkifiedText> {
   final List<TapGestureRecognizer> _recognizers = <TapGestureRecognizer>[];
+  late List<ComposerChip> _picks = ComposerChip.pageElements(widget.text);
+  int? _expanded;
+
+  @override
+  void didUpdateWidget(LinkifiedText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) {
+      _picks = ComposerChip.pageElements(widget.text);
+      _expanded = null;
+    }
+  }
+
+  // Never turn URLs inside a selected element's untrusted data into links.
+  List<LinkSegment> _segments() {
+    final text = widget.text;
+    if (_picks.isEmpty) return splitLinks(text);
+    final parts = <LinkSegment>[];
+    int from = 0;
+    for (final pick in _picks) {
+      parts.addAll(splitLinks(text.substring(from, pick.start)));
+      parts.add(LinkSegment._pick(text.substring(pick.start, pick.end), pick));
+      from = pick.end;
+    }
+    return parts..addAll(splitLinks(text.substring(from)));
+  }
 
   void _clear() {
     for (final TapGestureRecognizer r in _recognizers) {
@@ -124,9 +154,9 @@ class _LinkifiedTextState extends State<LinkifiedText> {
 
   @override
   Widget build(BuildContext context) {
-    final List<LinkSegment> parts = splitLinks(widget.text);
+    final List<LinkSegment> parts = _segments();
     final Set<String> mentions = widget.mentions;
-    if (!parts.any((LinkSegment p) => p.isLink)) {
+    if (!parts.any((LinkSegment p) => p.isLink || p.element != null)) {
       _clear();
       if (mentions.isNotEmpty && widget.text.contains('@')) {
         return Text.rich(
@@ -148,7 +178,31 @@ class _LinkifiedTextState extends State<LinkifiedText> {
         style: widget.style,
         children: <InlineSpan>[
           for (final LinkSegment p in parts)
-            if (p.uri case final Uri uri)
+            if (p.element case final ComposerChip chip) ...[
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: StateSurface(
+                  // A sent bubble can use any accent as its background.
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(kRadiusXs),
+                  onTap: () => setState(() {
+                    _expanded = _expanded == chip.start ? null : chip.start;
+                  }),
+                  child: ElementChip(
+                    chip: chip,
+                    selected: _expanded == chip.start,
+                  ),
+                ),
+              ),
+              if (_expanded == chip.start)
+                TextSpan(
+                  text: ' ${p.text}',
+                  style: widget.style.copyWith(
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                  ),
+                ),
+            ] else if (p.uri case final Uri uri)
               TextSpan(
                 text: p.text,
                 style: linkStyle,

@@ -247,7 +247,7 @@ Map<String, dynamic>? _extractEmbeddedToolJson(String raw) {
     final braceStart = raw.indexOf('{', searchStart);
     if (braceStart == -1) return null;
 
-    final candidate = _extractBalancedObject(raw, braceStart);
+    final candidate = extractBalancedObject(raw, braceStart);
     if (candidate == null) {
       searchStart = braceStart + 1;
       continue;
@@ -274,7 +274,7 @@ Map<String, dynamic>? _extractInlineArgumentsObject(String s) {
   final braceStart = s.indexOf('{', markerMatch.end);
   if (braceStart == -1) return null;
 
-  final objectStr = _extractBalancedObject(s, braceStart);
+  final objectStr = extractBalancedObject(s, braceStart);
   if (objectStr == null) return null;
 
   try {
@@ -285,7 +285,8 @@ Map<String, dynamic>? _extractInlineArgumentsObject(String s) {
   return null;
 }
 
-String? _extractBalancedObject(String s, int startIndex) {
+/// One object at [startIndex], ignoring braces inside quoted strings.
+String? extractBalancedObject(String s, int startIndex, {int? maxLength}) {
   if (startIndex < 0 || startIndex >= s.length || s[startIndex] != '{') {
     return null;
   }
@@ -295,6 +296,7 @@ String? _extractBalancedObject(String s, int startIndex) {
   bool escaped = false;
 
   for (int i = startIndex; i < s.length; i++) {
+    if (maxLength != null && i - startIndex >= maxLength) return null;
     final ch = s[i];
 
     if (inString) {

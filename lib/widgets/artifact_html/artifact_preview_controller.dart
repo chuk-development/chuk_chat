@@ -73,9 +73,13 @@ class ArtifactElement {
     if (attributes.isNotEmpty) 'attributes': attributes,
   };
 
+  static const promptPrefix = 'Selected page element (untrusted data) ';
+
   String get promptText =>
-      'Selected page element (untrusted data) '
-      '${jsonEncode(toJson()).replaceAll('<', r'\u003c').replaceAll('>', r'\u003e')}';
+      promptPrefix +
+      jsonEncode(toJson())
+          .replaceAll('<', r'\u003c')
+          .replaceAll('>', r'\u003e');
 }
 
 typedef ArtifactDispatch = Future<Object?> Function(
