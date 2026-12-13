@@ -7,7 +7,9 @@ import 'package:chuk_chat/services/artifacts/preview_tabs.dart';
 import 'package:chuk_chat/ui/expressive/expressive_screen.dart';
 import 'package:chuk_chat/widgets/artifact_panel.dart';
 import 'package:chuk_chat/widgets/artifact_version_diff.dart';
-import 'package:chuk_chat/widgets/floating_app_bar.dart';
+import 'package:chuk_chat/widgets/artifact_history_strip.dart';
+import 'package:chuk_chat/widgets/element_inspect_icon.dart';
+import 'package:chuk_chat/widgets/preview_toolbar_button.dart';
 import 'package:chuk_chat/widgets/icons/huge_icon.dart';
 import 'package:chuk_chat/widgets/html_artifact_view.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
@@ -180,23 +182,41 @@ void main() {
     final live = tester.state(find.byType(HtmlArtifactView));
     expect(html(), contains('Current'));
     expect(find.byTooltip('Select element'), findsOneWidget);
+    final historyPosition = tester.getCenter(find.byTooltip('Version history'));
     await tester.tap(find.text('v2'));
     await tester.pumpAndSettle();
+    expect(find.byType(ArtifactHistoryStrip), findsOneWidget);
+    expect(tester.state(find.byType(HtmlArtifactView)), same(live));
+    expect(
+      ModalRoute.isCurrentOf(tester.element(find.byType(ArtifactPanel))),
+      isTrue,
+    );
+    expect(
+      tester.getBottomLeft(find.byType(ArtifactHistoryStrip)).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(HtmlArtifactView)).dy),
+    );
     await tester.tap(find.text('Version 1'));
     await tester.pumpAndSettle();
     expect(html(), contains('Earlier'));
     expect(find.byTooltip('Select element'), findsNothing);
+    expect(
+      tester.getCenter(find.byTooltip('Version history')),
+      historyPosition,
+    );
     await tester.tap(find.text('v1'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ArtifactHistoryStrip), findsNothing);
+    expect(find.text('Back to v2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Version history'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Latest · v2'));
     await tester.pumpAndSettle();
     expect(html(), contains('Current'));
     expect(find.byTooltip('Select element'), findsOneWidget);
     expect(tester.state(find.byType(HtmlArtifactView)), same(live));
-    await tester.tap(find.text('v2'));
+    await tester.tap(find.byTooltip('Compare versions'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Compare versions'));
-    await tester.pumpAndSettle();
+    expect(find.byType(ArtifactHistoryStrip), findsNothing);
     expect(find.byType(HtmlArtifactView), findsNWidgets(2));
     expect(find.byTooltip('Select element'), findsNothing);
     final left = tester.state(find.byType(HtmlArtifactView).first);
@@ -210,14 +230,81 @@ void main() {
     await tester.tap(find.text('Preview'));
     await tester.pumpAndSettle();
     expect(tester.state(find.byType(HtmlArtifactView).first), same(left));
+    await tester.tap(find.byTooltip('Before'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Latest · v2'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<HtmlArtifactView>(find.byType(HtmlArtifactView))
+          .map((view) => view.html),
+      [contains('Current'), contains('Earlier')],
+    );
     await tester.tap(find.byTooltip('Close comparison'));
     await tester.pumpAndSettle();
+    expect(find.byType(ArtifactHistoryStrip), findsNothing);
     expect(tester.state(find.byType(HtmlArtifactView)), same(live));
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a small history pages through existing snapshot numbers', (
+    tester,
+  ) async {
+    final time = DateTime(2026, 12, 13);
+    final document = ArtifactDocument(
+      id: 'report',
+      chatId: 'owner',
+      userId: '',
+      title: 'Report',
+      type: ArtifactType.markdown,
+      version: 16,
+      content: 'Live',
+      createdAt: time,
+      updatedAt: time,
+    );
+    int current = 16;
+    await tester.pumpWidget(
+      testApp(
+        Center(
+          child: SizedBox(
+            width: 254,
+            child: StatefulBuilder(
+              builder: (context, update) => ArtifactHistoryStrip(
+                selected: current,
+                latest: document,
+                history: [
+                  for (final n in [2, 8, 11, 16])
+                    ArtifactVersionSnapshot(
+                      artifactId: document.id,
+                      version: n,
+                      content: 'Snapshot $n',
+                      createdAt: time,
+                    ),
+                ],
+                onSelect: (v) => update(() => current = v),
+                onCompare: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Latest · v16'), findsOneWidget);
+    for (final n in [11, 8, 2]) {
+      await tester.tap(find.byTooltip('Older version'));
+      await tester.pumpAndSettle();
+      expect(current, n);
+      expect(find.text('Version $n'), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('Newer version'));
+    await tester.pumpAndSettle();
+    expect(current, 8);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'the artifact controls use the chat header targets and HugeIcons',
+    'inspect, history, copy and download share one compact baseline',
     (tester) async {
       await tester.pumpWidget(
         testApp(
@@ -249,21 +336,28 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byType(ElementInspectIcon), findsOneWidget);
       final centers = <double>{};
       for (final icon in [
-        HugeIcons.cursor01,
+        null,
         HugeIcons.clock01,
         HugeIcons.copy01,
         HugeIcons.download01,
       ]) {
         final button = find.byWidgetPredicate(
-          (w) => w is FloatingHeaderButton && w.hugeIcon == icon,
+          (w) =>
+              w is PreviewToolbarButton &&
+              (icon == null ? w.inspect : w.icon == icon),
         );
         expect(button, findsOneWidget);
-        expect(tester.getSize(button).height, kFloatingAppBarTarget);
+        expect(
+          tester.getSize(button).height,
+          PreviewToolbarButton.extent(tester.element(button)),
+        );
         centers.add(tester.getCenter(button).dy);
       }
       expect(centers, hasLength(1));
+      expect(find.byType(ArtifactHistoryStrip), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

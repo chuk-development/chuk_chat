@@ -166,3 +166,10 @@ A shortcut can reach Flutter while WebKit still owns GTK keyboard focus.
 Type a word immediately after triggering the command on a private display.
 Check the text in both the chat field and the page. Counting callbacks
 alone misses typing that lands in the wrong field.
+
+## 2026-12-13 · Browser context in the composer
+
+Follow the selected element from the page into the draft. The short tag
+and inspect symbol should match the page indicator. Keep the full selector
+available for disambiguation and retain the original data for the model.
+Keep history controls in the layout so the native page never covers them.

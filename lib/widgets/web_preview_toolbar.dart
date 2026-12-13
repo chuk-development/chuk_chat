@@ -8,7 +8,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/utils/theme_extensions.dart';
-import 'package:chuk_chat/widgets/floating_app_bar.dart';
+import 'package:chuk_chat/widgets/icons/huge_icon.dart';
+import 'package:chuk_chat/widgets/preview_toolbar_button.dart';
 
 /// Below this width the address field moves under the buttons.
 const double kWebPreviewToolbarSplitWidth = 440;
@@ -63,18 +64,18 @@ class WebPreviewToolbar extends StatelessWidget {
     final theme = Theme.of(context);
     final nav = <Widget>[
       if (navigation) ...[
-        FloatingHeaderButton(
-          icon: Icons.arrow_back,
+        PreviewToolbarButton(
+          icon: HugeIcons.arrowLeft02,
           tooltip: de ? 'Zurück' : 'Back',
           onPressed: onBack,
         ),
-        FloatingHeaderButton(
-          icon: Icons.arrow_forward,
+        PreviewToolbarButton(
+          icon: HugeIcons.arrowRight01,
           tooltip: de ? 'Vor' : 'Forward',
           onPressed: onForward,
         ),
-        FloatingHeaderButton(
-          icon: Icons.refresh,
+        PreviewToolbarButton(
+          icon: HugeIcons.refresh,
           tooltip: de ? 'Neu laden' : 'Reload',
           onPressed: onReload,
         ),
@@ -83,13 +84,13 @@ class WebPreviewToolbar extends StatelessWidget {
     final actions = <Widget>[
       ?picker,
       if (onExternal != null)
-        FloatingHeaderButton(
-          icon: Icons.open_in_new,
+        PreviewToolbarButton(
+          icon: HugeIcons.linkSquare02,
           tooltip: de ? 'Im Browser öffnen' : 'Open in browser',
           onPressed: onExternal,
         ),
-      FloatingHeaderButton(
-        icon: Icons.close,
+      PreviewToolbarButton(
+        icon: HugeIcons.cancel01,
         tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
         onPressed: onClose,
       ),
@@ -109,12 +110,12 @@ class WebPreviewToolbar extends StatelessWidget {
               baseOffset: 0,
               extentOffset: address.text.length,
             ),
-            style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5),
+            style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13),
             decoration: InputDecoration(
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 11,
+                horizontal: 10,
+                vertical: 8,
               ),
               hintText: de
                   ? 'Webadresse oder localhost:3000'
@@ -125,9 +126,9 @@ class WebPreviewToolbar extends StatelessWidget {
                         : 'Enter an HTTP or HTTPS address')
                   : null,
               filled: true,
-              fillColor: theme.colorScheme.surfaceContainerHigh,
+              fillColor: theme.colorScheme.onSurface.withValues(alpha: .05),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(8),
                 borderSide: BorderSide.none,
               ),
             ),
@@ -145,7 +146,7 @@ class WebPreviewToolbar extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           child: LayoutBuilder(
             builder: (_, size) {
               if (field == null) {

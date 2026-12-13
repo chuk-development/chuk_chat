@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/widgets/artifact_html/artifact_dom.dart';
@@ -218,6 +219,18 @@ void main() {
     await tester.tap(find.byTooltip('Cancel'));
     pending.complete(_selected());
     await tester.pumpAndSettle();
+    expect(selected.length, 1);
+    final escaped = Completer<String>();
+    controller.attach(
+      (request) async =>
+          request['action'] == 'pick' ? escaped.future : '{"ok":true}',
+    );
+    await tester.tap(find.byTooltip('Select element'));
+    await tester.pumpAndSettle();
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.escape), isTrue);
+    escaped.complete(_selected());
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Select element'), findsOneWidget);
     expect(selected.length, 1);
     expect(tester.takeException(), isNull);
   });

@@ -301,3 +301,18 @@ typing straight into the new chat without a click.
 The desktop test now reads the localized shortcut tooltip. The six screens
 on the private display showed sign-in, the empty chat, an answer, the list
 after starting a new chat, the reopened answer and settings.
+
+## 2026-12-13 · Element selection and artifact history
+
+- [x] Use a matching inspect glyph on the page controls and composer references.
+- [x] Highlight page elements with a fine blue outline and a tag label.
+- [x] Replace the version dropdown with inline history and keep preview state.
+- [x] Test real pointer and keyboard input, narrow widths, comparison and release builds.
+
+### Review
+
+A click on a text field in the page initially kept keyboard focus in WebKit.
+After returning focus to Flutter, typing went straight into the chat on both
+Linux machines. The private display also covered light and dark themes, a
+340 px panel, version comparison and returning to the live page with its
+counter and typed text intact.

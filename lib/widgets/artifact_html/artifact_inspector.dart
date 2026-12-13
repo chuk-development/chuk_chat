@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import 'package:chuk_chat/widgets/floating_app_bar.dart';
 import 'package:chuk_chat/widgets/artifact_html/artifact_preview_controller.dart';
-import 'package:chuk_chat/widgets/icons/huge_icon.dart';
+import 'package:chuk_chat/widgets/preview_toolbar_button.dart';
 
 /// Keep the action outside the viewport. A native GTK view is painted
 /// above Flutter overlays, including menus and floating buttons.
@@ -32,26 +32,45 @@ class _ArtifactInspectorState extends State<ArtifactInspector> {
   Object? _selection;
   String? _selector;
 
+  // Starting inspection in Flutter and moving over WebKit does not
+  // necessarily move keyboard focus to the page. Handle Escape in either.
+  KeyEventResult _escape(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        _selection == null ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return KeyEventResult.ignored;
+    }
+    setState(() => _cancel(widget.controller));
+    return KeyEventResult.handled;
+  }
+
+  void _cancel(ArtifactPreviewController controller) {
+    if (_selection == null) return;
+    FocusManager.instance.removeEarlyKeyEventHandler(_escape);
+    _selection = null;
+    controller.cancelPick();
+  }
+
   @override
   void didUpdateWidget(ArtifactInspector oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      if (_selection != null) oldWidget.controller.cancelPick();
-      _selection = null;
+      _cancel(oldWidget.controller);
       _selector = null;
     }
   }
 
   @override
   void dispose() {
-    if (_selection != null) widget.controller.cancelPick();
+    _cancel(widget.controller);
     super.dispose();
   }
 
   Future<void> _toggle() async {
     if (_selection != null) {
-      widget.controller.cancelPick();
-      setState(() => _selection = null);
+      setState(() => _cancel(widget.controller));
       return;
     }
     final selection = Object();
@@ -59,8 +78,10 @@ class _ArtifactInspectorState extends State<ArtifactInspector> {
       _selection = selection;
       _selector = null;
     });
+    FocusManager.instance.addEarlyKeyEventHandler(_escape);
     final element = await widget.controller.pick();
     if (!mounted || _selection != selection) return;
+    FocusManager.instance.removeEarlyKeyEventHandler(_escape);
     setState(() {
       _selection = null;
       _selector = element?.selector;
@@ -84,16 +105,13 @@ class _ArtifactInspectorState extends State<ArtifactInspector> {
       'fr' => ('Choisir un élément', 'Touchez un élément'),
       _ => ('Select element', 'Tap an element on the page'),
     };
-    final button = TooltipTheme(
-      data: TooltipTheme.of(context).copyWith(preferBelow: false),
-      child: FloatingHeaderButton(
-        hugeIcon: picking ? HugeIcons.cancel01 : HugeIcons.cursor01,
-        accent: picking,
-        onPressed: _toggle,
-        tooltip: picking
-            ? MaterialLocalizations.of(context).cancelButtonLabel
-            : label,
-      ),
+    final button = PreviewToolbarButton(
+      inspect: true,
+      selected: picking,
+      onPressed: _toggle,
+      tooltip: picking
+          ? MaterialLocalizations.of(context).cancelButtonLabel
+          : label,
     );
     final child = widget.child;
     if (child == null) return button;
