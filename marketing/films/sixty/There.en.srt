@@ -1,0 +1,11 @@
+1
+00:00:00,080 --> 00:00:02,160
+Does this sound like an apology?
+
+2
+00:00:10,040 --> 00:00:11,120
+I’m sorry.
+
+3
+00:00:12,000 --> 00:00:13,640
+I should have been there.

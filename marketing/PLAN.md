@@ -1,6 +1,19 @@
-# Marketing: what we sell (owner decision, 2026-12-12)
+# Marketing: what we sell (owner decision, 2026-12-13)
 
 Read this before you make any ad, reel, post or film for Chuk Chat.
+
+## International campaign
+
+- English only. Write the spoken lines, type and captions in English.
+- Use the existing ElevenLabs voice. Listen to the complete mix and cut
+  around pauses. Keep the key and raw recordings outside Git.
+- Keep people, faces and hands out of frame. Tell the story through
+  objects, movement, words and sound. Review both crops.
+- Centre the original CC mark above the Chuk Chat wordmark. Centre
+  **Private. Secure. Always.** underneath. Align all three by visible ink.
+- The [reference film](https://youtu.be/oYTDHC3gqug) guides pacing.
+  Compose a new question, a useful answer and an emotional turn.
+  See [Sixty and There](films/sixty/README.md).
 
 ## The rule
 
@@ -12,13 +25,11 @@ Read this before you make any ad, reel, post or film for Chuk Chat.
 - The feeling is: **your life is yours.** You live your normal life:
   you love, you worry, you have secrets, you ask stupid questions at 2 am.
   That privacy is yours, and it is a quiet luxury. Premium, calm, human.
-- Give the person a specific private question. Show what they can do
-  with the answer. A second approach is to let the viewer feel why their
-  own AI history is personal, then show how Chuk Chat protects it.
+- Start with a specific private question. Show what the answer changes.
+  Let viewers feel why their AI history is personal, then show how
+  Chuk Chat protects it.
 - Test the film with the last frame covered. Can someone tell what a
   private AI chat has to do with this moment? Cut any shot that only adds mood.
-- Use the original CC mark beside the frozen wordmark. Keep their optical
-  centres aligned and check the whole lockup on a phone.
 - Make it move people. If it does not give you a feeling in the first
   three seconds, nobody keeps watching and nobody shares it.
 - Encryption is the reason the feeling is true. It is not the story. No
@@ -45,12 +56,10 @@ Both sell a human idea. Neither shows the product UI as the main thing.
 What OpenAI and Anthropic actually post, and the three concepts that follow
 from it: `marketing/RESEARCH_YOUTUBE_2026-12.md`. Start there.
 
-- **Real people or real voices.** Own footage (a phone in 4K is enough for
-  Reels) or free 4K stock (Pexels / Pixabay: free commercial use). Never SD
-  archive footage: the archive film "Yours" (`films/yours/`) looked cheap
-  next to the big brands (owner verdict 2026-12-12).
+- Prefer original UHD footage or licensed 4K stock. Record the sources
+  and review the exact frames in both Full HD exports.
 - Pull and cut big footage **on dps**, never over the home line (low
-  bandwidth). Bring home only contact sheets and small previews.
+  bandwidth). Bring back review sheets and finished exports.
 - Few words on screen, large serif type, one thought per line. Music
   carries the feeling.
 - One version with music for X, one version without music for Instagram,
@@ -76,8 +85,8 @@ and note every item in the film's `SOURCES.md`.
 
 - The dance cut and the lifestyle montage in `films/room/`. The owner
   found no link to Chuk Chat. Retire this direction, including the small
-  symbol stacked over a left-aligned name. See the revised German spots
-  in that folder for the replacement.
+  symbol stacked over a left-aligned name. The German films in that
+  folder and `films/unter-uns/` are retired.
 
 - SD archive footage (film "Yours", `films/yours/`): resolution too low.
 - Product demo films with the app UI and ciphertext views

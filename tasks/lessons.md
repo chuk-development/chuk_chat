@@ -173,3 +173,10 @@ Follow the selected element from the page into the draft. The short tag
 and inspect symbol should match the page indicator. Keep the full selector
 available for disambiguation and retain the original data for the model.
 Keep history controls in the layout so the native page never covers them.
+
+## International films · 2026-12-13
+
+Owner correction. Use English for every market, including speech, typography
+and subtitles. Read a reference for its editing and sound. Avoid scenes of
+people, including faces and hands. Use ElevenLabs for the voice and align
+the CC mark, Chuk Chat and Private. Secure. Always. on one vertical axis.

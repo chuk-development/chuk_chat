@@ -316,3 +316,16 @@ After returning focus to Flutter, typing went straight into the chat on both
 Linux machines. The private display also covered light and dark themes, a
 340 px panel, version comparison and returning to the live page with its
 counter and typed text intact.
+
+## Sixty and There · English international campaign
+
+- [x] Check the existing marketing voice with ElevenLabs. Confirm the centered brand treatment.
+- [x] Cut objects, architecture and macro details to an original English question and answer.
+- [x] Check the artwork, every selected shot, voice timing, mix and both Full HD exports.
+
+### Review
+
+Checked both English edits in landscape and portrait. Listened to the full
+mixes, decoded all eight exports, compared the transferred files by SHA-256
+and verified the ten entries in the final archive. Confirm commercial
+voice rights before publication because the key cannot read the plan.
