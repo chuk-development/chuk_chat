@@ -83,6 +83,6 @@ void main() {
     final List<String> ids = <String>[
       for (final ShortcutEntry e in filterShortcuts('ctrl+k')) e.id,
     ];
-    expect(ids, <String>[AppShortcuts.quickSwitcher]);
+    expect(ids, <String>[AppShortcuts.searchChats, AppShortcuts.quickSwitcher]);
   });
 }

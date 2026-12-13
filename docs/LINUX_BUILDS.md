@@ -46,8 +46,11 @@ from the app bundle at runtime. Only the plugin links `libwebkit2gtk-4.1.so.0`.
   selected the page; WebKit drew that inactive selection as grey boxes
   behind every text. `linux/runner/webview_focus.cc` (an emission hook on
   `button-press-event`) gives focus back to FlView on every press on the
-  Flutter surface. Check it with `scripts/web_preview_probe.sh` (private
-  Xvfb, xdotool; build `tool/web_preview_probe.dart` first).
+  Flutter surface. When WebKit passes Ctrl+N or Ctrl+K up to FlView, the
+  runner also moves keyboard focus to Flutter. Otherwise the next letters
+  can go into the page while the chat field shows a caret. Build
+  `tool/web_preview_probe.dart` first, then run `scripts/web_preview_probe.sh`
+  on its private Xvfb display. The check types again without a mouse click.
 
 ### The `-full` CEF variant is retired
 

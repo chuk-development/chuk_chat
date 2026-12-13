@@ -8,12 +8,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/services/artifacts/preview_actions.dart';
+import 'package:chuk_chat/widgets/desktop_chat_shortcuts.dart';
 import 'package:chuk_chat/widgets/site_preview_io.dart';
 
 void main() {
   // PROBE_URL opens that page at start, as an agent request does.
   final url = Platform.environment['PROBE_URL'];
   final composer = TextEditingController();
+  final focus = FocusNode();
   composer.addListener(() {
     stdout.writeln('CHUK_PROBE_COMPOSER ${composer.text}');
   });
@@ -21,31 +23,41 @@ void main() {
     MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
-      home: Scaffold(
-        body: Row(
-          children: [
-            Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: TextField(
-                    controller: composer,
-                    decoration: const InputDecoration(
-                      hintText: 'Ask me anything',
+      home: DesktopChatShortcuts(
+        onNewChat: () {
+          stdout.writeln('CHUK_PROBE_NEW_CHAT');
+          composer.clear();
+          focus.requestFocus();
+        },
+        onSearch: () => stdout.writeln('CHUK_PROBE_SEARCH'),
+        onToggleSidebar: () => stdout.writeln('CHUK_PROBE_SIDEBAR'),
+        child: Scaffold(
+          body: Row(
+            children: [
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: TextField(
+                      controller: composer,
+                      focusNode: focus,
+                      decoration: const InputDecoration(
+                        hintText: 'Ask me anything',
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            SizedBox(
-              width: 900,
-              child: SitePreview(
-                chatId: 'probe',
-                request: url == null ? null : PreviewOpen(Uri.parse(url)),
-                onClose: () {},
+              SizedBox(
+                width: 900,
+                child: SitePreview(
+                  chatId: 'probe',
+                  request: url == null ? null : PreviewOpen(Uri.parse(url)),
+                  onClose: () {},
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

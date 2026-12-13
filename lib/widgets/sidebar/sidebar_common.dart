@@ -133,6 +133,7 @@ List<Widget> buildSidebarNavigationCards({
   /// there starts at Media. The desktop keeps the row because its collapsed
   /// rail is built from these same rows.
   bool showNewChat = true,
+  Widget? newChatTrailing,
 
   /// The Agents build's "Add your computer" entry. Null, as in chuk_chat and
   /// on any device that already has a computer, draws no row.
@@ -145,6 +146,7 @@ List<Widget> buildSidebarNavigationCards({
         icon: Icons.edit_square,
         label: l?.newChat ?? 'New chat',
         onTap: onNewChatTapped,
+        trailing: newChatTrailing,
       ),
     if (workspacesEnabled && showWorkspaces)
       SbNavCard(

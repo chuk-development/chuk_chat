@@ -18,6 +18,7 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/chat_sync_service.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
+import 'package:chuk_chat/services/shortcut_registry.dart';
 import 'package:chuk_chat/services/streaming_manager.dart';
 import 'package:chuk_chat/services/tour_key_registry.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
@@ -70,10 +71,10 @@ class SidebarDesktop extends StatefulWidget {
   });
 
   @override
-  State<SidebarDesktop> createState() => _SidebarDesktopState();
+  State<SidebarDesktop> createState() => SidebarDesktopState();
 }
 
-class _SidebarDesktopState extends State<SidebarDesktop>
+class SidebarDesktopState extends State<SidebarDesktop>
     with SidebarStateCommon<SidebarDesktop> {
   /// True while the Search row shows the field instead of the nav card.
   bool _searchActive = false;
@@ -126,7 +127,7 @@ class _SidebarDesktopState extends State<SidebarDesktop>
   /// Opens the search row and puts the caret in it. The row folds back into
   /// the plain nav card once the field is empty and no longer focused, so an
   /// abandoned search does not sit there forever.
-  void _focusDesktopSearch() {
+  void focusSearch() {
     setState(() => _searchActive = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) searchFocus.requestFocus();
@@ -415,6 +416,13 @@ class _SidebarDesktopState extends State<SidebarDesktop>
   /// The navigation block. The Search row is the field itself once it is
   /// open, so the sidebar never holds two places to type a query.
   List<Widget> _buildDesktopNavigationCards() {
+    final theme = Theme.of(context);
+    Widget hint(String id) => Text(
+      AppShortcuts.label(id),
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
     final Widget searchEntry = _searchActive
         ? SbCard(
             // Its own, even corners rather than the block's: a ring that
@@ -434,7 +442,8 @@ class _SidebarDesktopState extends State<SidebarDesktop>
         : SbNavCard(
             icon: Icons.search_rounded,
             label: AppLocalizations.of(context)?.search ?? 'Search',
-            onTap: _focusDesktopSearch,
+            onTap: focusSearch,
+            trailing: hint(AppShortcuts.searchChats),
           );
     return buildSidebarNavigationCards(
       context: context,
@@ -442,6 +451,7 @@ class _SidebarDesktopState extends State<SidebarDesktop>
       onWorkspacesTapped: widget.onWorkspacesTapped,
       onMediaTapped: widget.onMediaTapped,
       onNewChatTapped: widget.onNewChatTapped,
+      newChatTrailing: hint(AppShortcuts.newChat),
       searchEntry: searchEntry,
       onAddComputerTapped: widget.onAddComputerTapped,
     );

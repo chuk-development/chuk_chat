@@ -276,3 +276,19 @@ Inspected both crops at the cuts and the voice entry against the phone close-up.
 Replaced the draft voice with the German Piper Thorsten high voice. Both mixes
 decoded in both orientations, each with 1,300 frames and 52 seconds of stereo
 audio. The orchestral mix measured −14.8 LUFS. The archive passed its CRC check.
+
+## 2026-12-13 · Desktop new chat shortcut
+
+- [x] Check the existing chat and Sidekick bindings and how the focused control receives keys.
+- [x] Route Ctrl+N and macOS Command+N through the same action as the new chat button. Use K for search and B for the sidebar with the same modifier.
+- [x] Check composer focus, inactive panes, modal dialogs and the Linux web preview.
+- [x] Run the full suite and check the release shortcuts on the laptop.
+
+### Keyboard review
+
+The desktop handled Ctrl+N in Sidekicks only. Chats now uses the same
+action as the new chat button. On Linux, WebKit could still receive the
+next word after the action ran. The runner now returns keyboard focus to
+Flutter when the page passes through Ctrl+N or Ctrl+K. The full suite
+passed. All eight checks on the laptop's private display passed, including
+typing straight into the new chat without a click.

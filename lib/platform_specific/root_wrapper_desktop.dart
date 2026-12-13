@@ -21,6 +21,8 @@ import 'package:chuk_chat/widgets/web_preview_scope.dart';
 import 'package:chuk_chat/services/artifact_storage_service.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/desktop_sidebar_state.dart';
+import 'package:chuk_chat/services/shortcut_registry.dart';
+import 'package:chuk_chat/widgets/desktop_chat_shortcuts.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_ui_desktop.dart';
 import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
 import 'package:chuk_chat/platform_specific/sidebar_desktop.dart';
@@ -206,6 +208,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
   double? _userArtifactPanelWidth;
 
   final GlobalKey<ChukChatUIDesktopState> _chatUIKey = GlobalKey();
+  final GlobalKey<SidebarDesktopState> _sidebarKey = GlobalKey();
 
   /// The chat in view (see [RootWrapperDesktop.selectedChatIdReader]).
   String? get _selectedChatId {
@@ -510,7 +513,26 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
     // if (_isSidebarExpanded) _toggleSidebar();
   }
 
+  void _searchChats() {
+    if (_isSidebarExpanded) {
+      _sidebarKey.currentState?.focusSearch();
+      return;
+    }
+    // SidebarFrame mounts its panel lazily on the first open.
+    _toggleSidebar();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _isSidebarExpanded && previewInFront(context)) {
+        _sidebarKey.currentState?.focusSearch();
+      }
+    });
+  }
+
   void _toggleSidebar() {
+    // An offstage search field can still accept text after Ctrl+B.
+    if (_isSidebarExpanded &&
+        _sidebarKey.currentState?.searchFocus.hasFocus == true) {
+      _chatUIKey.currentState?.composerFocusNode.requestFocus();
+    }
     // Allow opening sidebar even while streaming - streams continue in background
     final DesktopSidebarState? shared = widget.sidebarState;
     if (shared != null) {
@@ -567,7 +589,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
     items.add(
       railIcon(
         icon: Icons.edit_square,
-        tooltip: l.newChat,
+        tooltip: AppShortcuts.tooltip(l.newChat, AppShortcuts.newChat),
         onPressed: _handleNewChatFromSidebar,
       ),
     );
@@ -906,6 +928,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
         expandedInset: isCompactMode ? collapsedLeft : effectiveSidebarWidth,
         contentRight: showPanel ? panelWidth : 0,
         panel: SidebarDesktop(
+          key: _sidebarKey,
           onChatSelected: _handleChatSelected,
           onSettingsTapped: _openSettingsPage,
           onWorkspacesTapped: _openWorkspacesPage,
@@ -1016,6 +1039,10 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
                     width: kMenuButtonHeight,
                     height: kButtonVisualHeight,
                     child: IconButton(
+                      tooltip: AppShortcuts.tooltip(
+                        AppShortcuts.describe(AppShortcuts.toggleSidebar, l),
+                        AppShortcuts.toggleSidebar,
+                      ),
                       icon: AppIcon(
                         Icons.menu_rounded,
                         color: iconFg,
@@ -1090,7 +1117,12 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
             ],
       ),
     );
-    return _tabletBack(showPanel: showPanel, child: window);
+    return DesktopChatShortcuts(
+      onNewChat: _handleNewChatFromSidebar,
+      onSearch: _searchChats,
+      onToggleSidebar: _toggleSidebar,
+      child: _tabletBack(showPanel: showPanel, child: window),
+    );
   }
 
   /// A tablet (the wide layout on a touch device) has a system back:

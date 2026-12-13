@@ -111,7 +111,7 @@ void main() {
     expect(gear, findsOneWidget);
     expect(find.byTooltip('Settings'), findsOneWidget);
     final Rect settings = tester.getRect(gear);
-    final Rect newChat = tester.getRect(find.byTooltip('New chat'));
+    final Rect newChat = tester.getRect(find.byTooltip('New chat (Ctrl+N)'));
     expect(settings.center.dx, closeTo(newChat.center.dx, 0.01));
     expect(settings.center.dx, closeTo(kSbNavIconCentre, 0.01));
     expect(settings.size, newChat.size);

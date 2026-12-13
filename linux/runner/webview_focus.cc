@@ -17,6 +17,24 @@ gboolean inside_webkit(GtkWidget* widget, GtkWidget* view) {
   return FALSE;
 }
 
+// WebKit gets the first chance to handle keys in the page. If it passes
+// a new-chat or search shortcut up to FlView, the next keystroke belongs
+// in Flutter's text field. A Dart FocusNode alone cannot move GTK focus.
+gboolean on_view_key_press(GtkWidget* view, GdkEventKey* event, gpointer) {
+  if ((event->state & gtk_accelerator_get_default_mod_mask()) !=
+      GDK_CONTROL_MASK) {
+    return FALSE;
+  }
+  const guint key = gdk_keyval_to_lower(event->keyval);
+  if (key != GDK_KEY_n && key != GDK_KEY_k) return FALSE;
+  GtkWidget* window = gtk_widget_get_toplevel(view);
+  if (GTK_IS_WINDOW(window) &&
+      inside_webkit(gtk_window_get_focus(GTK_WINDOW(window)), view)) {
+    gtk_widget_grab_focus(view);
+  }
+  return FALSE;  // Let Flutter dispatch the shortcut once.
+}
+
 // True only for the widget that receives Flutter's own pointer input. A
 // press WebKit leaves unhandled also bubbles to its GtkLayout and the
 // overlay; those must not take focus away from the page.
@@ -58,6 +76,8 @@ void remove_hook(GtkWidget*, gpointer data) {
 }  // namespace
 
 void webview_focus_install(FlView* view) {
+  g_signal_connect(view, "key-press-event", G_CALLBACK(on_view_key_press),
+                   nullptr);
   const guint signal = g_signal_lookup("button-press-event", GTK_TYPE_WIDGET);
   if (signal == 0) return;
   Hook* hook = g_new0(Hook, 1);

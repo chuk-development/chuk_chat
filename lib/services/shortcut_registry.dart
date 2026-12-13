@@ -51,6 +51,9 @@ class ShortcutEntry {
 
 /// The registry. Static: there is one set of shortcuts per app.
 abstract final class AppShortcuts {
+  static const String newChat = 'chat.newChat';
+  static const String searchChats = 'chat.search';
+  static const String toggleSidebar = 'chat.toggleSidebar';
   static const String send = 'chat.send';
   static const String newline = 'chat.newline';
   static const String cancelEdit = 'chat.cancelEdit';
@@ -67,6 +70,24 @@ abstract final class AppShortcuts {
 
   /// Every shortcut, in the order the dialog lists them.
   static const List<ShortcutEntry> entries = <ShortcutEntry>[
+    ShortcutEntry(
+      id: newChat,
+      keys: 'Ctrl+N',
+      descriptionKey: 'newChat',
+      scope: ShortcutScope.chat,
+    ),
+    ShortcutEntry(
+      id: searchChats,
+      keys: 'Ctrl+K',
+      descriptionKey: 'searchChatsHint',
+      scope: ShortcutScope.chat,
+    ),
+    ShortcutEntry(
+      id: toggleSidebar,
+      keys: 'Ctrl+B',
+      descriptionKey: 'shortcutToggleRoster',
+      scope: ShortcutScope.chat,
+    ),
     ShortcutEntry(
       id: send,
       keys: 'Enter',

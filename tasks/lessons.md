@@ -159,3 +159,10 @@ too. Its turn context comes from the paired host.
 Listen to the complete reference before cutting. Map the first voice, the
 changes in musical dynamics, location sound and final silence to the picture.
 Use the rhythm to tell an original Chuk Chat story with its own sound.
+
+## 2026-12-13 · Check the next keystroke after a shortcut
+
+A shortcut can reach Flutter while WebKit still owns GTK keyboard focus.
+Type a word immediately after triggering the command on a private display.
+Check the text in both the chat field and the page. Counting callbacks
+alone misses typing that lands in the wrong field.

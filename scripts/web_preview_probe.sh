@@ -6,7 +6,8 @@
 # --url only opens URL and saves <shot-prefix>_page.png (rendering check).
 # Steps: open a local page with a big text field in the preview, type into
 # it, click the Flutter text field on the left, type again, click back into
-# the page, type again. Pass = each text went to the field that was clicked.
+# the page, type again. Then start a chat from the page with Ctrl+N and
+# type into the composer without a mouse click.
 set -euo pipefail
 url=
 if [[ ${1:-} == --url ]]; then url=$2; shift 2; fi
@@ -14,7 +15,17 @@ app=$(realpath "${1:-build/linux/x64/release/bundle}/chuk_chat")
 shot=${2:-}
 [[ -x "$app" ]] || { echo "Build tool/web_preview_probe.dart first." >&2; exit 2; }
 root=$(mktemp -d)
-trap 'rm -rf -- "$root"' EXIT
+cleanup() {
+  # The private D-Bus session can exit just before its FUSE mounts go away.
+  for _ in {1..30}; do
+    if ! mountpoint -q "$root/run/doc" && ! mountpoint -q "$root/run/gvfs"; then
+      break
+    fi
+    sleep .1
+  done
+  rm -rf --one-file-system -- "$root"
+}
+trap cleanup EXIT
 mkdir -m 700 "$root"/{home,run,tmp}
 # A private home: none of the live session's data, sockets or settings.
 # Copy only the GTK theme settings, so WebKit draws with the same theme.
@@ -127,6 +138,24 @@ try:
         print(f"{'PASS' if ok else 'FAIL'} after typing {text!r} into {target}: "
               f"page={got_page!r} composer={got_composer!r}")
     snap('end')
+    xdo('key', 'ctrl+b', 'ctrl+k')
+    time.sleep(.5)
+    xdo('mousemove', '1050', '450', 'click', '1')
+    time.sleep(.5)
+    xdo('key', 'ctrl+n')
+    time.sleep(.5)
+    xdo('type', '--delay', '40', 'fresh')
+    time.sleep(.7)
+    log.seek(0)
+    output = log.read()
+    for action in ('SIDEBAR', 'SEARCH', 'NEW_CHAT'):
+        count = output.count('CHUK_PROBE_' + action)
+        failed |= count != 1
+        print(f"{'PASS' if count == 1 else 'FAIL'} {action} fired {count} time(s)")
+    ok = composer() == 'fresh' and page_values[-1] == got_page
+    failed |= not ok
+    print(f"{'PASS' if ok else 'FAIL'} Ctrl+N from WebKit returns typing to Flutter")
+    snap('new_chat')
 finally:
     proc.terminate()
     try:
