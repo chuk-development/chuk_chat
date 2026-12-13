@@ -16,6 +16,13 @@ void main() {
   final url = Platform.environment['PROBE_URL'];
   final composer = TextEditingController();
   final focus = FocusNode();
+  PreviewActions.bindDraft((chat, reference, {selector}) {
+    if (chat != 'probe' || selector != '#q') return false;
+    stdout.writeln('CHUK_PROBE_PICKED');
+    composer.clear();
+    focus.requestFocus();
+    return true;
+  });
   composer.addListener(() {
     stdout.writeln('CHUK_PROBE_COMPOSER ${composer.text}');
   });

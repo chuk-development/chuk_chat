@@ -156,6 +156,37 @@ try:
     failed |= not ok
     print(f"{'PASS' if ok else 'FAIL'} Ctrl+N from WebKit returns typing to Flutter")
     snap('new_chat')
+    # Give a real page input focus before picking it. A Flutter caret alone
+    # is no proof GTK stopped delivering keys to that input.
+    xdo('mousemove', '1050', '450', 'click', '1')
+    time.sleep(.3)
+    # Hover alone leaves focus on the Flutter side. Escape must disarm the
+    # tool, so the following click on the toolbar starts a fresh selection.
+    xdo('mousemove', '1410', '21', 'click', '1')
+    time.sleep(.6)
+    xdo('mousemove', '1050', '450')
+    time.sleep(.3)
+    xdo('key', 'Escape')
+    time.sleep(.5)
+    xdo('mousemove', '1410', '21', 'click', '1')
+    time.sleep(.6)
+    xdo('mousemove', '1050', '450')
+    time.sleep(.3)
+    snap('inspect')
+    xdo('click', '1')
+    for _ in range(50):
+        time.sleep(.1)
+        log.seek(0)
+        if 'CHUK_PROBE_PICKED' in log.read():
+            break
+    xdo('type', '--delay', '40', 'picked')
+    time.sleep(.7)
+    log.seek(0)
+    ok = (log.read().count('CHUK_PROBE_PICKED') == 1 and
+          composer() == 'picked' and page_values[-1] == got_page)
+    failed |= not ok
+    print(f"{'PASS' if ok else 'FAIL'} Escape cancels, picking an input returns typing to Flutter")
+    snap('picked')
 finally:
     proc.terminate()
     try:

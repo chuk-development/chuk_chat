@@ -8,7 +8,8 @@
 // then clicks Flutter UI, so every key kept going to the page (CHAT-296).
 // Install once, after the view is in its window: a press on the Flutter
 // surface gives GTK focus back to the view. A press inside a page never
-// reaches the Flutter surface, so WebKit keeps focus there.
+// reaches the Flutter surface, so WebKit keeps focus there. After a successful
+// element pick the composer explicitly takes focus back over the method channel.
 void webview_focus_install(FlView* view);
 
 #endif  // RUNNER_WEBVIEW_FOCUS_H_

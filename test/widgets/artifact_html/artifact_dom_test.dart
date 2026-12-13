@@ -77,6 +77,9 @@ pick();
 const layer = document.documentElement.child;
 const mark = layer.child;
 const tag = mark.child;
+let prevented = false;
+fire('mousedown', {preventDefault(){ prevented = true; }});
+assert.equal(prevented, true);
 const position = () => [
   parseFloat(mark.style.left) + parseFloat(tag.style.left),
   parseFloat(mark.style.top) + parseFloat(tag.style.top)

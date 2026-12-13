@@ -47,8 +47,9 @@ from the app bundle at runtime. Only the plugin links `libwebkit2gtk-4.1.so.0`.
   behind every text. `linux/runner/webview_focus.cc` (an emission hook on
   `button-press-event`) gives focus back to FlView on every press on the
   Flutter surface. When WebKit passes Ctrl+N or Ctrl+K up to FlView, the
-  runner also moves keyboard focus to Flutter. Otherwise the next letters
-  can go into the page while the chat field shows a caret. Build
+  runner also moves keyboard focus to Flutter. The element picker requests
+  the same handoff when a chat accepts a reference. Picking a textarea must
+  leave the next word in the chat. The focus request contains no page data. Build
   `tool/web_preview_probe.dart` first, then run `scripts/web_preview_probe.sh`
   on its private Xvfb display. The check types again without a mouse click.
 

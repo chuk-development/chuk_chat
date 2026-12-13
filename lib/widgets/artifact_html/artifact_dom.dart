@@ -184,6 +184,9 @@ const String artifactDomOperation = r'''
       };
       const leave = e => { if (!e.relatedTarget) hide(); };
       const stop = e => e.stopImmediatePropagation();
+      // Selecting a form control should not put a caret in it or open a
+      // native select popup before the click reaches the inspector.
+      const press = e => { e.preventDefault(); stop(e); };
       const end = el => {
         clearTimeout(timeout);
         hide();
@@ -206,7 +209,7 @@ const String artifactDomOperation = r'''
       const listeners = [['pointerover',hover],['pointermove',hover],['pointerout',leave],
         ['pointercancel',hide],['blur',hide],['scroll',redraw],['resize',redraw],
         ['click',select],['keydown',escape],
-        ['pointerdown',stop],['pointerup',stop],['mousedown',stop],['mouseup',stop]];
+        ['pointerdown',stop],['pointerup',stop],['mousedown',press],['mouseup',stop]];
       for (const [name,handler] of listeners) addEventListener(name,handler,true);
       window.__chukEndSelection = () => end();
       const timeout = setTimeout(window.__chukEndSelection, 60000);

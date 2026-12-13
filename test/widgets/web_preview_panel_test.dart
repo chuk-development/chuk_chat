@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
@@ -55,6 +56,14 @@ void main() {
   testWidgets(
     'a selected element is appended only to its own draft and never sent',
     (tester) async {
+      const channel = MethodChannel('dev.chuk.chat/webview_focus');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       final draft = ChipTextEditingController(text: 'Keep this');
       addTearDown(draft.dispose);
       addTearDown(
@@ -110,7 +119,13 @@ void main() {
       expect(find.byTooltip('#another'), findsOneWidget);
       expect(tester.takeException(), isNull);
       expect(PreviewActions.appendToDraft('b', 'wrong'), isFalse);
+      expect(calls.map((call) => call.method), [
+        'focusComposer',
+        'focusComposer',
+      ]);
+      expect(calls.every((call) => call.arguments == null), isTrue);
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
   testWidgets('a hidden preview cannot be operated by a model', (tester) async {
     await tester.pumpWidget(

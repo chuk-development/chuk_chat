@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:chuk_chat/services/artifacts/preview_actions.dart';
 import 'package:chuk_chat/widgets/app_notification.dart';
@@ -24,18 +28,25 @@ void referenceElement(
   final reference = page == null
       ? element.promptText
       : 'Page [$page] ${element.promptText}';
-  if (!PreviewActions.appendToDraft(
+  if (PreviewActions.appendToDraft(
     chatId,
     reference,
     selector: element.selector,
   )) {
-    AppNotifications.show(
-      context,
-      Localizations.localeOf(context).languageCode == 'de'
-          ? 'Öffne den zugehörigen Chat, um dieses Element zu markieren.'
-          : 'Open the associated chat to reference this element.',
-    );
+    // A native WebKit input can still own GTK focus after the Flutter
+    // composer has requested it. Never send page data across this channel.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
+      const channel = OptionalMethodChannel('dev.chuk.chat/webview_focus');
+      unawaited(channel.invokeMethod<void>('focusComposer'));
+    }
+    return;
   }
+  AppNotifications.show(
+    context,
+    Localizations.localeOf(context).languageCode == 'de'
+        ? 'Öffne den zugehörigen Chat, um dieses Element zu markieren.'
+        : 'Open the associated chat to reference this element.',
+  );
 }
 
 /// One sandboxed preview, bound to its chat only while the panel is present.
