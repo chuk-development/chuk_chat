@@ -733,14 +733,23 @@ final List<ClientTool> builtinTools = [
   ClientTool(
     name: 'web_crawl',
     description:
-        'Fetch and extract readable content from a single URL. Use this when '
-        'you need full page text, often after web_search.',
+        'Fetch a single URL and return its content as Markdown. Use this '
+        'when you need full page text, often after web_search. One call '
+        'returns about 5000 characters; a longer page ends with a note that '
+        'gives the offset of the next part. Call again with that offset to '
+        'read on, only when you need the rest.',
     parameters: {
       'type': 'object',
       'properties': {
         'url': {
           'type': 'string',
           'description': 'string (required: the URL to crawl)',
+        },
+        'offset': {
+          'type': 'integer',
+          'description':
+              'integer (optional: first character to read, default 0; use '
+              'the offset the previous part gave)',
         },
       },
       'required': ['url'],

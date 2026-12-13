@@ -3,6 +3,12 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'package:chuk_chat/services/prompt_cache/prompt_context.dart'
+    show
+        capToolResultForModel,
+        kToolResultHeadCodePoints,
+        kToolResultPrunedMarker,
+        kToolResultTailCodePoints;
 import 'package:chuk_chat/services/multiplex_tool_proxy.dart';
 import 'package:chuk_chat/tool_handlers/device_web_reader.dart';
 import 'package:chuk_chat/utils/json_helpers.dart';
@@ -76,12 +82,24 @@ class _CrawlContext {
     required this.content,
     required this.truncated,
     this.error,
+    this.offset = 0,
+    this.totalChars,
+    this.nextOffset,
   });
 
   final String url;
   final String content;
   final bool truncated;
   final String? error;
+
+  /// First character of [content] in the whole page.
+  final int offset;
+
+  /// Length of the whole page, when the source knows it.
+  final int? totalChars;
+
+  /// Where the next part starts, while text is left.
+  final int? nextOffset;
 }
 
 Future<_CrawlContext> _crawlForContext({
@@ -91,15 +109,30 @@ Future<_CrawlContext> _crawlForContext({
   required int maxChars,
   required PageReader deviceReader,
   Duration timeout = const Duration(seconds: 45),
+  int offset = 0,
 }) async {
   try {
-    final local = await deviceReader(url, maxChars);
+    // The device reader has no paging: read up to the end of the wanted
+    // part and cut the part out.
+    final local = await deviceReader(url, offset + maxChars);
     if (local != null) {
+      if (local.error != null) {
+        return _CrawlContext(
+          url: url,
+          content: '',
+          truncated: false,
+          error: local.error,
+        );
+      }
+      final start = offset.clamp(0, local.content.length);
+      final part = local.content.substring(start);
       return _CrawlContext(
         url: url,
-        content: local.content,
+        content: part,
         truncated: local.truncated,
-        error: local.error,
+        offset: start,
+        totalChars: local.truncated ? null : local.content.length,
+        nextOffset: local.truncated ? start + part.length : null,
       );
     }
     if (baseUrl == null || baseUrl.isEmpty) {
@@ -113,7 +146,7 @@ Future<_CrawlContext> _crawlForContext({
     Map<String, dynamic>? data;
     final mux = await tryToolViaMultiplex(
       tool: 'crawl',
-      payload: {'url': url, 'max_chars': maxChars},
+      payload: {'url': url, 'max_chars': maxChars, 'offset': offset},
     );
     if (mux.isError) {
       return _CrawlContext(
@@ -130,7 +163,11 @@ Future<_CrawlContext> _crawlForContext({
           .post(
             Uri.parse('$baseUrl/v1/tools/crawl'),
             headers: _buildJsonHeaders(serverHeaders),
-            body: jsonEncode({'url': url, 'max_chars': maxChars}),
+            body: jsonEncode({
+              'url': url,
+              'max_chars': maxChars,
+              'offset': offset,
+            }),
           )
           .timeout(timeout);
 
@@ -172,11 +209,16 @@ Future<_CrawlContext> _crawlForContext({
         ? truncatedRaw
         : truncatedRaw?.toString().toLowerCase() == 'true';
 
+    final nextOffset = (data['next_offset'] as num?)?.toInt();
     return _CrawlContext(
       url: url,
       content: content,
       truncated: truncated,
       error: null,
+      offset: (data['offset'] as num?)?.toInt() ?? offset,
+      totalChars: (data['total_chars'] as num?)?.toInt(),
+      // An older server has no paging: it always sends the first part.
+      nextOffset: data.containsKey('offset') ? nextOffset : null,
     );
   } on TimeoutException {
     return _CrawlContext(
@@ -693,32 +735,89 @@ Future<String> executeWebCrawl({
 }) async {
   final url = args['url'];
   if (url is! String || url.isEmpty) return 'Error: No URL provided';
+  final rawOffset = args['offset'];
+  final offset = switch (rawOffset) {
+    final num n => n.toInt(),
+    final String s => int.tryParse(s.trim()) ?? 0,
+    _ => 0,
+  };
   final page = await _crawlForContext(
     baseUrl: serverHttpUrl,
     serverHeaders: serverHeaders,
     url: url,
-    maxChars: 8000,
+    maxChars: webCrawlPartChars(url),
     deviceReader: deviceReader,
     timeout: const Duration(seconds: 60),
+    offset: offset < 0 ? 0 : offset,
   );
   if (page.error case final error?) return 'Crawl error: $error';
-  if (page.content.isEmpty) return 'No content found at: $url';
+  if (page.content.isEmpty) {
+    return page.offset > 0
+        ? 'No more content at $url after character ${page.offset}.'
+        : 'No content found at: $url';
+  }
   return formatWebCrawlResult(
     url: url,
     content: page.content,
     truncated: page.truncated,
+    offset: page.offset,
+    totalChars: page.totalChars,
+    nextOffset: page.nextOffset,
   );
+}
+
+/// Characters of a page one `web_crawl` call returns for [url]. A longer
+/// page is read in parts with `offset`.
+///
+/// Every tool result is cut to head + tail before the model sees it
+/// ([capToolResultForModel], same numbers in the api_server). A part that
+/// was bigger lost its middle: of the old 8000 characters the model saw the
+/// first 4096 and the last 1024. A part therefore fills the cap exactly,
+/// minus the header and the paging note around it.
+int webCrawlPartChars(String url) {
+  final cap =
+      kToolResultHeadCodePoints +
+      kToolResultPrunedMarker.runes.length +
+      kToolResultTailCodePoints;
+  final frame = formatWebCrawlResult(
+    url: url,
+    content: '',
+    truncated: true,
+    offset: 9999999,
+    totalChars: 9999999,
+    nextOffset: 9999999,
+  ).runes.length;
+  // Margin for characters outside the Basic Multilingual Plane, which the
+  // device reader counts twice.
+  return (cap - frame - 64).clamp(1000, cap);
 }
 
 /// The text `web_crawl` hands the model. The first line stays
 /// `Content from <url>` (the source chips parse it); the fetched page is
-/// marked as untrusted data before it starts.
+/// marked as untrusted data before it starts. A part of a longer page ends
+/// with the offset of the next part, so the model can read on.
 String formatWebCrawlResult({
   required String url,
   required String content,
   required bool truncated,
+  int offset = 0,
+  int? totalChars,
+  int? nextOffset,
 }) {
-  final truncNote = truncated ? '\n\n[Content truncated]' : '';
+  final end = offset + content.length;
+  final of = totalChars == null ? '' : ' of $totalChars';
+  final String note;
+  if (truncated && nextOffset != null) {
+    note =
+        '\n\n[Part: characters $offset-$end$of. More text follows. To read '
+        'it, call web_crawl again with the same url and offset: $nextOffset.]';
+  } else if (truncated) {
+    note = '\n\n[Content truncated]';
+  } else if (offset > 0) {
+    note = '\n\n[Part: characters $offset-$end$of. End of page.]';
+  } else {
+    note = '';
+  }
   return 'Content from $url\n$kUntrustedWebContentNotice\n\n'
-      '$content$truncNote';
+      '$content$note';
 }

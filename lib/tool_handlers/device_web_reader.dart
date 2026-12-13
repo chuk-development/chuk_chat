@@ -49,6 +49,7 @@ Future<DevicePage?> readDevicePage(
       bytes: response.bytes,
       html: mime == 'text/html' || mime == 'application/xhtml+xml',
       limit: maxChars,
+      baseUrl: response.uri,
     ));
   } on DownloadFailure catch (e) {
     return _failed(e.reason);
@@ -64,7 +65,9 @@ DevicePage _failed(String error) =>
 
 /// Parse inert markup off the UI isolate. Never execute scripts or request
 /// subresources. A script-only shell can still be rendered on the server.
-DevicePage? extractDevicePage(({Uint8List bytes, bool html, int limit}) input) {
+DevicePage? extractDevicePage(
+  ({Uint8List bytes, bool html, int limit, Uri? baseUrl}) input,
+) {
   final raw = utf8.decode(input.bytes, allowMalformed: true);
   String text = raw.trim();
   if (input.html) {
@@ -106,9 +109,31 @@ DevicePage? extractDevicePage(({Uint8List bytes, bool html, int limit}) input) {
             'blockquote',
           }.contains(node.localName);
       if (block) buffer.writeln();
+      // Light Markdown, like the server's crawl: headings, list items and
+      // links keep their shape.
+      final name = node is dom.Element ? node.localName : null;
+      final level = switch (name) {
+        'h1' => 1,
+        'h2' => 2,
+        'h3' => 3,
+        'h4' => 4,
+        'h5' => 5,
+        'h6' => 6,
+        _ => 0,
+      };
+      if (level > 0) buffer.write('${'#' * level} ');
+      if (name == 'li') buffer.write('- ');
+      final href = name == 'a'
+          ? (node as dom.Element).attributes['href']
+          : null;
+      final link = href == null || (node.text ?? '').trim().isEmpty
+          ? null
+          : _absoluteLink(input.baseUrl, href);
+      if (link != null) buffer.write('[');
       for (final child in node.nodes) {
         visit(child, depth + 1);
       }
+      if (link != null) buffer.write(']($link)');
       if (block) buffer.writeln();
     }
 
@@ -129,10 +154,23 @@ DevicePage? extractDevicePage(({Uint8List bytes, bool html, int limit}) input) {
     if (hasScripts && text.length < 200) return null;
   }
   if (text.isEmpty) return _failed('No readable text');
-  final limit = input.limit.clamp(1, 8000);
+  // Callers ask for up to offset + one part (web_crawl paging).
+  final limit = input.limit.clamp(1, 200000);
   return (
     content: text.substring(0, text.length.clamp(0, limit)),
     truncated: text.length > limit,
     error: null,
   );
+}
+
+/// [href] as an absolute http(s) link, or null for anchors, scripts and
+/// other schemes (the text is kept, the link is dropped).
+String? _absoluteLink(Uri? base, String href) {
+  final raw = href.trim();
+  if (raw.isEmpty || raw.startsWith('#')) return null;
+  final parsed = Uri.tryParse(raw);
+  if (parsed == null) return null;
+  final resolved = base == null ? parsed : base.resolveUri(parsed);
+  if (resolved.scheme != 'http' && resolved.scheme != 'https') return null;
+  return resolved.toString();
 }

@@ -115,7 +115,7 @@ void main() {
         result,
         startsWith('Content from $page\n$kUntrustedWebContentNotice'),
       );
-      expect(result, contains('Schöne Bäume & Pflanzen\nLots of words.'));
+      expect(result, contains('# Schöne Bäume & Pflanzen\nLots of words.'));
       for (final unwanted in [
         'Menu',
         'bad',
