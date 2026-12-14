@@ -131,11 +131,15 @@ class ErrorEvent extends ChatStreamEvent {
     this.retryAfterSeconds,
   });
 
-  /// Whether this error means the user is out of credits or free messages:
-  /// the server's `billing` code, or the `quota` class. The UI then shows
-  /// the upgrade dialog instead of an error line.
-  bool get isPaymentRequired =>
-      code == StreamErrorCodes.billing || errorClass == 'quota';
+  /// Whether this error means the user is out of credits or free messages.
+  /// Only the server's `billing` code says that; the UI then shows the
+  /// upgrade dialog instead of an error line.
+  ///
+  /// The `quota` class is NOT enough: it marks any upstream 402 or "out of
+  /// credits" body, and that is usually the operator's provider account
+  /// (e.g. an empty OpenRouter balance, code `provider_unavailable`). A
+  /// paying user then saw "Free Messages Used" and a subscribe button.
+  bool get isPaymentRequired => code == StreamErrorCodes.billing;
 }
 
 /// Proof of life: the host says the run behind this stream is still running.

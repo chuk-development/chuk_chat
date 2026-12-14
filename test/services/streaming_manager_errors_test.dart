@@ -56,13 +56,21 @@ void main() {
       expect(StreamErrorCodes.retryable, isNot(contains('billing')));
     });
 
-    test('class quota maps to the payment-required error', () async {
-      final run = await start('billing-class');
+    test('an upstream quota is not the user out of credits', () async {
+      // The operator's OpenRouter balance is empty: the server sends
+      // provider_unavailable with class quota. The user has paid, so the
+      // text must show, never the upgrade dialog.
+      final run = await start('provider-quota');
       run.controller.add(
-        const ErrorEvent('Out of quota.', code: 'x', errorClass: 'quota'),
+        const ErrorEvent(
+          'This model cannot run right now.',
+          code: 'provider_unavailable',
+          errorClass: 'quota',
+        ),
       );
       await settle();
-      expect(run.errors, [kPaymentRequiredError]);
+      expect(run.errors, ['This model cannot run right now.']);
+      expect(run.codes, ['provider_unavailable']);
     });
 
     test('other errors keep their text and code', () async {
