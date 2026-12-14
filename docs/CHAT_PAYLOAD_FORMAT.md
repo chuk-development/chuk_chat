@@ -58,6 +58,11 @@ an older payload loads without them):
   `model`). The newest one replaces every message before it in the request
   history (docs/GOTCHAS.md, "Chat compaction"). The messages stay in the
   payload and on screen.
+- `voiceCall` (assistant): a finished voice call, `VoiceCallRecord` JSON
+  (turns, cards, `summary`, `open_tasks`, `summary_state`, `takeover`).
+  Stored as real JSON in v3 (a `_jsonFields` entry). The row draws as the
+  call card; its `text` is the summary the chat model reads, never the
+  transcript (docs/VOICE_CALL_LAYER.md). An older app shows `text`.
 
 The encoder decodes every message again and falls back to the plain v2 form of
 that message if it does not come back byte-identical. A payload with a version

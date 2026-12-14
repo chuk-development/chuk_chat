@@ -42,6 +42,31 @@ typedef VoiceTurnSend =
 const String kVoiceTaskOffline =
     'Offline: the message waits and goes out when the connection is back.';
 
+/// Why a task failed when its chat was not on screen.
+const String kVoiceTaskNotOpen = 'That chat is no longer open.';
+
+/// Why a task failed when the chat stayed busy for [VoiceTurnQueue.maxWait].
+const String kVoiceTaskBusy = 'The chat stayed busy too long.';
+
+/// Why a task failed when the send did not start.
+const String kVoiceTaskNotSent = 'The message could not be sent.';
+
+/// Why a task that had not started failed when the queue was closed.
+const String kVoiceTaskQueueClosed = 'The chat was closed before it started.';
+
+/// True when [outcome] says its message never went out. A message parked
+/// offline did go out (it waits in the chat's queue); a turn that started
+/// and then failed went out too.
+bool voiceOutcomeNeverStarted(VoiceTurnOutcome outcome) =>
+    !outcome.ok &&
+    const <String>{
+      kVoiceTaskNotOpen,
+      kVoiceTaskBusy,
+      kVoiceTaskNotSent,
+      kVoiceTaskQueueClosed,
+      'The chat is closed.',
+    }.contains(outcome.text);
+
 class VoiceTurnQueue {
   VoiceTurnQueue({
     required this.send,
@@ -142,11 +167,12 @@ class VoiceTurnQueue {
     if (_disposed) return;
     _disposed = true;
     for (final _Pending p in _pending) {
-      p.finish(const VoiceTurnOutcome.failed('The chat was closed.'));
+      p.finish(const VoiceTurnOutcome.failed(kVoiceTaskQueueClosed));
     }
     _pending.clear();
     for (final Completer<VoiceTurnOutcome> turn in _running.values) {
       if (!turn.isCompleted) {
+        // Started: the message went out, only its answer is lost.
         turn.complete(const VoiceTurnOutcome.failed('The chat was closed.'));
       }
     }
@@ -164,7 +190,7 @@ class VoiceTurnQueue {
         if (currentChatId() != head.chatId) {
           _pending.remove(head);
           head.finish(
-            const VoiceTurnOutcome.failed('That chat is no longer open.'),
+            const VoiceTurnOutcome.failed(kVoiceTaskNotOpen),
           );
           continue;
         }
@@ -172,7 +198,7 @@ class VoiceTurnQueue {
           if (DateTime.now().difference(head.enqueuedAt) > maxWait) {
             _pending.remove(head);
             head.finish(
-              const VoiceTurnOutcome.failed('The chat stayed busy too long.'),
+              const VoiceTurnOutcome.failed(kVoiceTaskBusy),
             );
             continue;
           }
@@ -224,7 +250,7 @@ class VoiceTurnQueue {
           }
           _pending.remove(head);
           head.finish(
-            const VoiceTurnOutcome.failed('The message could not be sent.'),
+            const VoiceTurnOutcome.failed(kVoiceTaskNotSent),
           );
           continue;
         }

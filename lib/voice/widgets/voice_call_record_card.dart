@@ -1,8 +1,10 @@
 // lib/voice/widgets/voice_call_record_card.dart
 //
 // A finished call inside the chat history. Collapsed it is one line —
-// "Voice call · 3 min · 12 turns" and the time; a tap opens the full
-// transcript. docs/DESIGN.md: card corner 18, flat fill, reading measure 720.
+// "Voice call · 3 min · 12 turns" and the time — with the call's summary
+// and the requests it left open under it; a tap opens the full transcript.
+// docs/VOICE_CALL_LAYER.md. docs/DESIGN.md: card corner 18, flat fill,
+// reading measure 720.
 
 import 'package:flutter/material.dart';
 
@@ -18,6 +20,7 @@ class VoiceCallRecordCard extends StatefulWidget {
     super.key,
     this.assistantLabel,
     this.initiallyExpanded = false,
+    this.onTakeOver,
   });
 
   final VoiceCallRecord record;
@@ -26,6 +29,10 @@ class VoiceCallRecordCard extends StatefulWidget {
   /// "Assistant" in a chat.
   final String? assistantLabel;
   final bool initiallyExpanded;
+
+  /// Hands the open requests to the chat model ("Hand to chat"). Shown
+  /// while they were not sent; null hides the button.
+  final VoidCallback? onTakeOver;
 
   @override
   State<VoiceCallRecordCard> createState() => _VoiceCallRecordCardState();
@@ -116,6 +123,7 @@ class _VoiceCallRecordCardState extends State<VoiceCallRecordCard> {
                       ],
                     ),
                   ),
+                  ..._summary(theme, record),
                   if (_expanded) ...<Widget>[
                     const SizedBox(height: 10),
                     for (int i = 0; i < timeline.length; i++)
@@ -138,6 +146,62 @@ class _VoiceCallRecordCardState extends State<VoiceCallRecordCard> {
         ),
       ),
     );
+  }
+
+  List<Widget> _summary(ThemeData theme, VoiceCallRecord record) {
+    final ColorScheme scheme = theme.colorScheme;
+    final TextStyle? quiet = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final String? summary = record.summary?.trim();
+    final String? note = switch (record.summaryState) {
+      VoiceSummaryState.pending => 'Summarizing the call…',
+      VoiceSummaryState.failed => 'No summary.',
+      _ => null,
+    };
+    final bool canHandOver =
+        record.takeover == VoiceTakeoverState.pending &&
+        record.openTasks.isNotEmpty &&
+        widget.onTakeOver != null;
+    return <Widget>[
+      if (summary != null && summary.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 8),
+        Text(
+          summary,
+          style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
+        ),
+      ] else if (note != null) ...<Widget>[
+        const SizedBox(height: 6),
+        Text(note, style: quiet),
+      ],
+      if (record.openTasks.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 8),
+        Text(
+          record.takeover == VoiceTakeoverState.sent
+              ? 'Handed to the chat:'
+              : 'Still open:',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        for (final String task in record.openTasks)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('• $task', style: theme.textTheme.bodySmall),
+          ),
+      ],
+      if (canHandOver) ...<Widget>[
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonal(
+            onPressed: widget.onTakeOver,
+            child: const Text('Hand to chat'),
+          ),
+        ),
+      ],
+    ];
   }
 }
 

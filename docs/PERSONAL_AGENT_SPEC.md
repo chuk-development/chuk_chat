@@ -228,7 +228,10 @@ worker's own per-user JSON memory (`new-voicemode/server/memory.py`) is
   - the `kFeatureVoiceMode` button (replace "Coming soon").
 - The voice screen uses `ExpressiveScreen`. It shows a live transcript, the
   agent's `ui.card`s, mute, speaker/headset output select, hang up.
-- Text and voice share one thread. What is said is stored as normal messages.
+- Text and voice share one thread, but the call is a layer over the chat
+  (2026-12-14, CHAT-300): the call leaves ONE call row with a summary, the
+  spoken turns never enter the chat history, and the chat model takes over
+  the requests the call left open. See `docs/VOICE_CALL_LAYER.md`.
 - New api_server endpoint **`POST /v1/voice/token`**: checks the Supabase JWT
   (`auth/ws_auth.py` pattern), mints a room token with minimal grants, dispatches
   the worker with metadata. It replaces the open `new-voicemode/server/token_server.py`.

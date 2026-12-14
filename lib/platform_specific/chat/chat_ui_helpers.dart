@@ -644,6 +644,11 @@ class ChatUiHelpers {
     if (agentReaction != null && agentReaction.isNotEmpty) {
       map['agentReaction'] = agentReaction;
     }
+    // A finished voice call keeps its card across reload.
+    final String? voiceCall = message.voiceCall;
+    if (voiceCall != null && voiceCall.isNotEmpty) {
+      map['voiceCall'] = voiceCall;
+    }
     return map;
   }
 

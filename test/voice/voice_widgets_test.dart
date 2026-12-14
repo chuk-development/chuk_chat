@@ -167,6 +167,47 @@ void main() {
       cards: _cards(),
     );
 
+    testWidgets('shows the call summary and hands open requests over', (
+      WidgetTester tester,
+    ) async {
+      int taps = 0;
+      final VoiceCallRecord withSummary = record().copyWith(
+        summary: 'We planned dinner.',
+        openTasks: <String>['Book Luigi for two'],
+        summaryState: VoiceSummaryState.done,
+        takeover: VoiceTakeoverState.pending,
+      );
+      await tester.pumpWidget(
+        _host(VoiceCallRecordCard(withSummary, onTakeOver: () => taps++)),
+      );
+      expect(find.text('We planned dinner.'), findsOneWidget);
+      expect(find.text('• Book Luigi for two'), findsOneWidget);
+      await tester.tap(find.text('Hand to chat'));
+      expect(taps, 1);
+
+      await tester.pumpWidget(
+        _host(
+          VoiceCallRecordCard(
+            withSummary.copyWith(takeover: VoiceTakeoverState.sent),
+            onTakeOver: () => taps++,
+          ),
+        ),
+      );
+      expect(find.text('Hand to chat'), findsNothing);
+      expect(find.text('Handed to the chat:'), findsOneWidget);
+    });
+
+    testWidgets('a pending summary says so', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        _host(
+          VoiceCallRecordCard(
+            record().copyWith(summaryState: VoiceSummaryState.pending),
+          ),
+        ),
+      );
+      expect(find.text('Summarizing the call…'), findsOneWidget);
+    });
+
     testWidgets('collapsed shows the summary, a tap opens the transcript', (
       WidgetTester tester,
     ) async {

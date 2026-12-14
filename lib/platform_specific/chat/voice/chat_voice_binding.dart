@@ -6,7 +6,10 @@
 //    agent's name and the last messages as context;
 //  * hands the call a delegate that sends spoken tasks through the screen's
 //    own send path (voice_task_delegates.dart);
-//  * writes finalized voice turns into the chat's ordinary message history;
+//  * when the call ends, leaves ONE call row in the chat, has it summarized
+//    and hands the requests left open to the chat model
+//    (voice_call_aftercare.dart, docs/VOICE_CALL_LAYER.md). Spoken turns
+//    never enter the chat history;
 //  * in an Agents thread, puts each file the host sends during the call
 //    (a render, a zip) on the call stage at once, and tells the worker
 //    which ones a task produced.
@@ -15,12 +18,12 @@
 // With the flag off nothing here is built, listened to or registered.
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/agents_agent.dart';
 import 'package:chuk_chat/models/content_block.dart';
+import 'package:chuk_chat/platform_specific/chat/voice/voice_call_aftercare.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/voice_call_context.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/voice_task_delegates.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
@@ -28,6 +31,7 @@ import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/network_status_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
+import 'package:chuk_chat/services/voice_call_summary_service.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/tool_handlers/notes_tools.dart';
 import 'package:chuk_chat/voice/voice_call_controller.dart';
@@ -78,7 +82,7 @@ class ChatVoiceBinding {
     required bool Function() isBusy,
     required VoiceTurnSend send,
     required this.onRecordsChanged,
-    this.onVoiceTurns,
+    this.onVoiceCallRow,
     this.agentName,
     this.systemPrompt,
     this.ensureChatId,
@@ -87,7 +91,9 @@ class ChatVoiceBinding {
     VoiceCallController? controller,
     Listenable? liveFiles,
     Iterable<SandboxArtifactPayload> Function(String chatId)? liveFilesOf,
+    VoiceCallAftercare? aftercare,
   }) : controller = controller ?? VoiceCallController.instance,
+       aftercare = aftercare ?? sharedVoiceCallAftercare,
        _liveFiles =
            liveFiles ?? (isAgentsScreen ? AgentsRunLedger.instance : null),
        _liveFilesOf = liveFilesOf ?? (isAgentsScreen ? _ledgerFilesOf : null) {
@@ -108,6 +114,9 @@ class ChatVoiceBinding {
 
   final VoiceCallController controller;
 
+  /// Records, summarizes and hands over a call once it ended.
+  final VoiceCallAftercare aftercare;
+
   /// The chat on screen right now; null for a new chat that has no id yet.
   final String? Function() currentChatId;
 
@@ -120,9 +129,11 @@ class ChatVoiceBinding {
   /// Called when the records of the chat on screen changed.
   final VoidCallback onRecordsChanged;
 
-  /// Appends finalized voice turns as ordinary chat rows. The screen owns
-  /// persistence so voice and typed messages share the same encrypted store.
-  final void Function(List<VoiceTurn> turns)? onVoiceTurns;
+  /// Inserts or replaces (by `messageId`) the call row of [chatId] in the
+  /// chat on screen and persists it. Returns false when that chat is not on
+  /// screen; the row then goes to the store directly. The screen owns
+  /// persistence, so the row shares the encrypted store with typed messages.
+  final bool Function(String chatId, Map<String, String> row)? onVoiceCallRow;
 
   /// The agent this screen talks to, when the screen knows it (the
   /// desktop Agents thread is handed the agent's name). A call started
@@ -168,13 +179,13 @@ class ChatVoiceBinding {
   /// The id [ensureChatId] made for a call, until that call is over.
   String? _onDemandChatId;
 
-  /// The call in [_onDemandChatId] added turns to the chat history.
+  /// The call in [_onDemandChatId] left a record in the chat.
   bool _onDemandRecorded = false;
   bool _onDemandSettling = false;
 
+  /// The chat whose call this binding adopted; its end is handled here even
+  /// after the screen moved on.
   String? _transcriptChatId;
-  final Map<String, String> _appendedVoiceTurns = <String, String>{};
-  Future<void> _backgroundPersistence = Future<void>.value();
 
   // ── Call state ──────────────────────────────────────────────────────
 
@@ -229,7 +240,6 @@ class ChatVoiceBinding {
       if (controller.isActive) await controller.end();
       _endCallTasks();
       final VoiceTurnDelegate delegate = _adopt(chatId, mode);
-      _appendedVoiceTurns.clear();
       _resetLiveFiles(chatId);
       final String? title = storedChatTitle(chatId);
       final String? name = mode == VoiceCallMode.agents
@@ -367,8 +377,25 @@ class ChatVoiceBinding {
   /// exactly the tasks of that call that have not started.
   VoiceTurnDelegate _adopt(String chatId, VoiceCallMode mode) {
     late final VoiceTurnDelegate delegate;
-    Future<VoiceTurnOutcome> send(String text) =>
-        _queue.enqueue(chatId, text, tag: delegate);
+    aftercare.beginCall(chatId);
+    Future<VoiceTurnOutcome> send(String text) {
+      final Future<VoiceTurnOutcome> outcome = _queue.enqueue(
+        chatId,
+        text,
+        tag: delegate,
+      );
+      // The summary after the call says what was handed over and how it
+      // ended.
+      aftercare.logTask(
+        chatId,
+        text.startsWith(kVoiceTaskMarker)
+            ? text.substring(kVoiceTaskMarker.length)
+            : text,
+        outcome.then((VoiceTurnOutcome o) => (o.ok, o.text)),
+      );
+      return outcome;
+    }
+
     delegate = mode == VoiceCallMode.agents
         ? AgentsVoiceDelegate(send)
         : ChatVoiceDelegate(send);
@@ -395,7 +422,6 @@ class ChatVoiceBinding {
 
   void _onController() {
     if (_starting) return;
-    _appendFinalVoiceTurns(controller.turns);
     _settleOnDemandChat();
     if (_disposed && !controller.isActive) {
       unawaited(Future<void>.delayed(Duration.zero, _stopTranscriptListening));
@@ -404,70 +430,6 @@ class ChatVoiceBinding {
     final bool ours =
         controller.chatId == _delegateChatId && controller.isActive;
     if (!ours) _endCallTasks();
-  }
-
-  void _appendFinalVoiceTurns(List<VoiceTurn> turns, {String? chatId}) {
-    final String? owner = chatId ?? controller.chatId;
-    if (owner == null) return;
-    final ChatVoiceBinding? visible = ChatVoiceSessions.instance.forChat(owner);
-    // Only the latest screen for this chat writes it. Other mounted chats
-    // must never receive transcript rows from the app-wide controller.
-    final bool onScreen =
-        !_disposed && currentChatId() == owner && visible == this;
-    final bool adopted = _transcriptChatId == owner || _onDemandChatId == owner;
-    if (!onScreen && (!adopted || visible != null)) return;
-    final List<VoiceTurn> pending = <VoiceTurn>[];
-    for (final VoiceTurn turn in turns) {
-      if (!turn.isFinal ||
-          (turn.text.trim().isEmpty &&
-              (turn.intendedText?.trim().isEmpty ?? true))) {
-        continue;
-      }
-      final String identity = voiceTurnMessageId(turn);
-      final fingerprint = jsonEncode([turn.text, turn.playbackMetadata]);
-      if (_appendedVoiceTurns[identity] == fingerprint) continue;
-      _appendedVoiceTurns[identity] = fingerprint;
-      pending.add(turn);
-    }
-    if (pending.isEmpty) return;
-    if (owner == _onDemandChatId) _onDemandRecorded = true;
-    if (onScreen && onVoiceTurns != null) {
-      onVoiceTurns!(pending);
-      return;
-    }
-    // Navigating to another chat during a call does not move its messages.
-    // Serialize writes through the same encrypted store as ordinary chat.
-    _backgroundPersistence = _backgroundPersistence
-        .then((_) async {
-          final chat = await ChatStorageService.loadFullChat(owner);
-          if (chat == null) return;
-          final rows = <Map<String, dynamic>>[
-            for (final message in chat.messages) message.toJson(),
-          ];
-          for (final turn in pending) {
-            final id = voiceTurnMessageId(turn);
-            final index = rows.indexWhere((row) => row['messageId'] == id);
-            final row = <String, dynamic>{
-              'role': turn.role,
-              'text': turn.text,
-              if (turn.playbackMetadata != null)
-                'voicePlayback': turn.playbackMetadata,
-              'messageId': id,
-              'sentAt': turn.at.toUtc().toIso8601String(),
-            };
-            if (index < 0) {
-              rows.add(row);
-            } else {
-              rows[index] = {...rows[index], ...row};
-            }
-          }
-          await ChatStorageService.updateChat(owner, rows);
-        })
-        .catchError((Object error) {
-          if (kDebugMode) {
-            debugPrint('[ChatVoice] transcript save: ${error.runtimeType}');
-          }
-        });
   }
 
   /// The call of [_delegate] is over (hung up, dropped, failed, or replaced
@@ -584,22 +546,43 @@ class ChatVoiceBinding {
     _queue.fail(chatId, index, 'The answer was interrupted.');
   }
 
-  // ── Voice turns ──────────────────────────────────────────────────────
+  // ── The end of a call ───────────────────────────────────────────────
+
   void _onCallEnded(VoiceCallRecord record) {
     if (record.chatId == _onDemandChatId) _onDemandRecorded = true;
-    if (record.chatId != _transcriptChatId &&
-        record.chatId != _onDemandChatId) {
-      return;
-    }
-    _appendFinalVoiceTurns(record.turns, chatId: record.chatId);
+    final bool ours =
+        record.chatId == _transcriptChatId ||
+        record.chatId == _onDemandChatId ||
+        (!_disposed && currentChatId() == record.chatId);
+    if (ours) unawaited(aftercare.handle(record));
     if (_disposed) _stopTranscriptListening();
   }
+
+  /// Sends [text] into [chatId] through this screen's send path, after the
+  /// turn running there. True when it went out (or waits offline); false
+  /// when this screen does not show [chatId] or the send did not start.
+  Future<bool> sendIntoChat(String chatId, String text) async {
+    if (_disposed || currentChatId() != chatId) return false;
+    final VoiceTurnOutcome outcome = await _queue.enqueue(chatId, text);
+    return !voiceOutcomeNeverStarted(outcome);
+  }
+
+  /// The card's "Hand to chat": sends the open requests of [record] now.
+  Future<bool> takeOverCall(VoiceCallRecord record) =>
+      aftercare.sendTakeover(record, sender: sendIntoChat);
 
   void _stopTranscriptListening() {
     _liveFiles?.removeListener(_onLiveFiles);
     controller.removeListener(_onController);
     unawaited(_endedSub?.cancel());
     _endedSub = null;
+  }
+
+  /// Writes a call row: into the screen that shows [chatId], else into the
+  /// store.
+  bool _writeOnScreen(String chatId, Map<String, String> row) {
+    if (_disposed || currentChatId() != chatId) return false;
+    return onVoiceCallRow?.call(chatId, row) ?? false;
   }
 
   /// The screen goes away. A call that is still running keeps going, but
@@ -774,3 +757,55 @@ void Function(VoiceCallStartProbe probe)? debugOnVoiceCallStart;
 /// Stable identity also preserved by the ordinary encrypted message model.
 String voiceTurnMessageId(VoiceTurn turn) =>
     'voice:${turn.role}:${turn.segmentId ?? turn.at.microsecondsSinceEpoch}';
+
+/// The app's one [VoiceCallAftercare]: writes into the screen that shows the
+/// chat, else into the encrypted store; summarizes with the small model;
+/// hands over through the screen that shows the chat.
+final VoiceCallAftercare sharedVoiceCallAftercare = VoiceCallAftercare(
+  writeRow: _writeVoiceCallRow,
+  summarize: VoiceCallSummaryService.summarize,
+  takeOver: (String chatId, String text) async {
+    final ChatVoiceBinding? screen = ChatVoiceSessions.instance.forChat(chatId);
+    return screen == null ? false : screen.sendIntoChat(chatId, text);
+  },
+);
+
+Future<void> _storeWrites = Future<void>.value();
+
+Future<void> _writeVoiceCallRow(String chatId, Map<String, String> row) {
+  final ChatVoiceBinding? screen = ChatVoiceSessions.instance.forChat(chatId);
+  if (screen != null && screen._writeOnScreen(chatId, row)) {
+    return Future<void>.value();
+  }
+  // No screen shows the chat: write through the same encrypted store as an
+  // ordinary save, one write at a time.
+  final Future<void> write = _storeWrites.then((_) async {
+    final StoredChat? chat = await ChatStorageService.loadFullChat(chatId);
+    if (chat == null) return;
+    final List<Map<String, dynamic>> rows = <Map<String, dynamic>>[
+      for (final ChatMessage message in chat.messages) message.toJson(),
+    ];
+    final Map<String, dynamic> stored = <String, dynamic>{
+      'role': 'assistant',
+      'text': row['text'] ?? '',
+      'voiceCall': row['voiceCall'],
+      'messageId': row['messageId'],
+      'sentAt': row['sentAt'],
+    };
+    final int index = rows.indexWhere(
+      (Map<String, dynamic> r) => r['messageId'] == row['messageId'],
+    );
+    if (index < 0) {
+      rows.add(stored);
+    } else {
+      rows[index] = <String, dynamic>{...rows[index], ...stored};
+    }
+    await ChatStorageService.updateChat(chatId, rows);
+  });
+  _storeWrites = write.catchError((Object error) {
+    if (kDebugMode) {
+      debugPrint('[ChatVoice] call record save: ${error.runtimeType}');
+    }
+  });
+  return _storeWrites;
+}

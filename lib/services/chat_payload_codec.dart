@@ -59,6 +59,7 @@ const List<String> _jsonFields = <String>[
   'attachedFilesJson',
   'variants',
   'signedReasoning',
+  'voiceCall',
 ];
 
 const String _refKey = '_ref';
@@ -268,6 +269,7 @@ const List<String> _canonicalStringKeys = <String>[
   'compactSummary',
   'hostMid', // checkpoints
   'agentReaction', // CHAT-288
+  'voiceCall',
 ];
 
 // ─── v3 message encoding ────────────────────────────────────────────────

@@ -26,6 +26,11 @@ import 'package:chuk_chat/widgets/message_bubble.dart';
 import 'package:chuk_chat/widgets/message_fly_in.dart';
 import 'package:chuk_chat/widgets/message_time_label.dart';
 import 'package:chuk_chat/utils/automation_message.dart';
+import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_binding.dart'
+    show ChatVoiceSessions;
+import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/voice/voice_call_summary.dart';
+import 'package:chuk_chat/voice/widgets/voice_call_record_card.dart';
 
 /// One message row shared by the desktop and mobile chat lists.
 ///
@@ -129,6 +134,28 @@ class ChatMessageListItem extends StatelessWidget {
     if ((rowSource != null && _hidesSourceRow(rowSource)) ||
         _isHiddenWake(messages[index])) {
       return _rowBoundary(const SizedBox.shrink());
+    }
+    // A finished voice call is one row: the call card (summary on top,
+    // transcript on tap). docs/VOICE_CALL_LAYER.md.
+    final VoiceCallRecord? call = data.isUser
+        ? null
+        : voiceCallRecordOfRow(messages[index]);
+    if (call != null) {
+      final String? chatId = activeChatId;
+      return _row(
+        Align(
+          alignment: Alignment.centerLeft,
+          child: VoiceCallRecordCard(
+            call,
+            key: ValueKey<String>(uiKey),
+            onTakeOver: chatId == null
+                ? null
+                : () => ChatVoiceSessions.instance
+                      .forChat(chatId)
+                      ?.takeOverCall(call),
+          ),
+        ),
+      );
     }
     if (rowSource != null) {
       return _row(

@@ -11,8 +11,6 @@ import 'package:chuk_chat/platform_specific/chat/chat_scroll_mixin.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
 import 'package:chuk_chat/platform_specific/chat/manual_compaction.dart';
 import 'package:chuk_chat/platform_specific/chat/turn_continuation.dart';
-import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_binding.dart'
-    show voiceTurnMessageId;
 import 'package:chuk_chat/services/agents/agents_thread_modes.dart'
     show AgentsQuestionRequest;
 import 'package:chuk_chat/services/chat_compaction.dart';
@@ -23,7 +21,6 @@ import 'package:chuk_chat/services/model_capabilities_service.dart';
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 import 'package:chuk_chat/services/tour_key_registry.dart';
 import 'package:chuk_chat/services/tts_audio_service.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
 import 'package:chuk_chat/voice/voice_transcript_migration.dart';
 import 'package:chuk_chat/widgets/chat_mode_selector.dart';
 import 'package:chuk_chat/widgets/composer/chat_question_seat.dart';
@@ -257,32 +254,26 @@ mixin ChatScreenCommonMixin<T extends StatefulWidget>
     );
   }
 
-  void appendVoiceTurns(List<VoiceTurn> turns) {
-    final String? chatId = commonActiveChatId;
-    if (!mounted || turns.isEmpty || chatId == null) return;
+  /// Inserts or replaces (by `messageId`) the one row a finished voice call
+  /// leaves in [chatId] (docs/VOICE_CALL_LAYER.md) and persists the chat.
+  /// False when [chatId] is not the chat on screen.
+  bool upsertVoiceCallRow(String chatId, Map<String, String> row) {
+    if (!mounted || commonActiveChatId != chatId) return false;
+    final String? id = row['messageId'];
+    final int existing = id == null
+        ? -1
+        : commonMessages.indexWhere((r) => r['messageId'] == id);
     setState(() {
-      for (final VoiceTurn turn in turns) {
-        final String id = voiceTurnMessageId(turn);
-        final int existing = commonMessages.indexWhere(
-          (row) => row['messageId'] == id,
-        );
-        final row = <String, String>{
-          'sender': turn.isUser ? 'user' : 'ai',
-          'text': turn.text,
-          'voicePlayback': ?turn.playbackMetadata,
-          'messageId': id,
-          'sentAt': turn.at.toUtc().toIso8601String(),
-        };
-        if (existing < 0) {
-          commonMessages.add(row);
-        } else {
-          commonMessages[existing] = {...commonMessages[existing], ...row};
-        }
+      if (existing < 0) {
+        commonMessages.add(row);
+      } else {
+        commonMessages[existing] = {...commonMessages[existing], ...row};
       }
     });
     commonClearVoiceChatLink(chatId);
-    scrollChatToBottom(force: true);
+    if (existing < 0) scrollChatToBottom(force: true);
     unawaited(commonPersistChat());
+    return true;
   }
 
   // ── Manual compaction ─────────────────────────────────────────────────

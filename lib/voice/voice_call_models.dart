@@ -127,9 +127,34 @@ class VoiceTurn {
   );
 }
 
-/// What a finished call leaves behind in its chat: when it ran and what was
-/// said. New calls are persisted as ordinary encrypted chat messages; old
-/// `VoiceCallStore` records are retained only until their transcript migrates.
+/// Where the summary of a finished call is (docs/VOICE_CALL_LAYER.md).
+enum VoiceSummaryState {
+  /// No summary is made: an old record, or a call without a user turn.
+  none,
+
+  /// The small model is writing it.
+  pending,
+  done,
+  failed,
+}
+
+/// Whether the chat model was asked to take over the open requests.
+enum VoiceTakeoverState {
+  /// Nothing is open, or there is no summary yet.
+  none,
+
+  /// Requests are open and were not sent: the card offers to send them.
+  pending,
+  sent,
+}
+
+/// What a finished call leaves behind in its chat: when it ran, what was
+/// said, and (after the call) its summary and the requests left open.
+///
+/// A new call is ONE chat row (`voiceCall`, see [voiceCallMessageId]); the
+/// chat model reads its summary, never the transcript
+/// (docs/VOICE_CALL_LAYER.md). Old `VoiceCallStore` records are retained
+/// only until their transcript migrates.
 class VoiceCallRecord {
   VoiceCallRecord({
     required this.chatId,
@@ -138,8 +163,13 @@ class VoiceCallRecord {
     required this.endedAt,
     required List<VoiceTurn> turns,
     List<VoiceCard> cards = const <VoiceCard>[],
+    this.summary,
+    List<String> openTasks = const <String>[],
+    this.summaryState = VoiceSummaryState.none,
+    this.takeover = VoiceTakeoverState.none,
   }) : turns = List<VoiceTurn>.unmodifiable(turns),
-       cards = List<VoiceCard>.unmodifiable(cards);
+       cards = List<VoiceCard>.unmodifiable(cards),
+       openTasks = List<String>.unmodifiable(openTasks);
 
   factory VoiceCallRecord.fromJson(Map<String, dynamic> json) {
     final Object? rawTurns = json['turns'];
@@ -161,6 +191,20 @@ class VoiceCallRecord {
           for (final Object? card in rawCards)
             if (card is Map) VoiceCard.fromJson(card.cast<String, dynamic>()),
       ],
+      summary: _string(json['summary']),
+      openTasks: <String>[
+        if (json['open_tasks'] case final List<Object?> tasks)
+          for (final Object? task in tasks)
+            if (task is String && task.trim().isNotEmpty) task,
+      ],
+      summaryState: VoiceSummaryState.values.firstWhere(
+        (VoiceSummaryState s) => s.name == json['summary_state'],
+        orElse: () => VoiceSummaryState.none,
+      ),
+      takeover: VoiceTakeoverState.values.firstWhere(
+        (VoiceTakeoverState s) => s.name == json['takeover'],
+        orElse: () => VoiceTakeoverState.none,
+      ),
     );
   }
 
@@ -179,9 +223,35 @@ class VoiceCallRecord {
     return d.isNegative ? Duration.zero : d;
   }
 
+  /// The small model's summary of the call, once it is written.
+  final String? summary;
+
+  /// Requests the user made that the call did not finish or hand over.
+  final List<String> openTasks;
+  final VoiceSummaryState summaryState;
+  final VoiceTakeoverState takeover;
+
   /// The number of turns that finished (partials cut off by the hang-up are
   /// kept in [turns] but not counted here).
   int get finalTurnCount => turns.where((VoiceTurn t) => t.isFinal).length;
+
+  VoiceCallRecord copyWith({
+    String? summary,
+    List<String>? openTasks,
+    VoiceSummaryState? summaryState,
+    VoiceTakeoverState? takeover,
+  }) => VoiceCallRecord(
+    chatId: chatId,
+    mode: mode,
+    startedAt: startedAt,
+    endedAt: endedAt,
+    turns: turns,
+    cards: cards,
+    summary: summary ?? this.summary,
+    openTasks: openTasks ?? this.openTasks,
+    summaryState: summaryState ?? this.summaryState,
+    takeover: takeover ?? this.takeover,
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'chat_id': chatId,
@@ -194,8 +264,17 @@ class VoiceCallRecord {
     'cards': <Map<String, dynamic>>[
       for (final VoiceCard card in cards) card.toJson(),
     ],
+    if (summary case final String s when s.isNotEmpty) 'summary': s,
+    if (openTasks.isNotEmpty) 'open_tasks': openTasks,
+    if (summaryState != VoiceSummaryState.none)
+      'summary_state': summaryState.name,
+    if (takeover != VoiceTakeoverState.none) 'takeover': takeover.name,
   };
 }
+
+/// The id of the one chat row a call leaves in its chat.
+String voiceCallMessageId(VoiceCallRecord record) =>
+    'voicecall:${record.startedAt.microsecondsSinceEpoch}';
 
 /// A rich payload the agent pushed to the screen during a call (`ui.card`
 /// data topic): the forecast, the sources, the chart that speech cannot

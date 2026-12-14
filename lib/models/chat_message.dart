@@ -84,6 +84,7 @@ class ChatMessage {
     this.compactSummary,
     this.hostMid, // checkpoints
     this.agentReaction, // CHAT-288
+    this.voiceCall,
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
@@ -119,6 +120,7 @@ class ChatMessage {
       compactSummary: json['compactSummary'] as String?,
       hostMid: json['hostMid']?.toString(), // checkpoints
       agentReaction: json['agentReaction']?.toString(), // CHAT-288
+      voiceCall: json['voiceCall'] as String?,
     );
   }
 
@@ -248,6 +250,13 @@ class ChatMessage {
   /// `react` tool (docs/REACTIONS.md, CHAT-288). Null for every other row.
   final String? agentReaction;
 
+  /// A finished voice call: the `VoiceCallRecord` JSON (turns, cards,
+  /// summary, open requests). The row draws as the call card; its [text]
+  /// is the summary the chat model reads, never the transcript
+  /// (docs/VOICE_CALL_LAYER.md). An older app ignores the field and shows
+  /// [text] as an answer.
+  final String? voiceCall;
+
   /// [generationMs] as a duration, or null when it was never recorded or
   /// cannot be read.
   Duration? get workedFor {
@@ -299,6 +308,7 @@ class ChatMessage {
     String? compactSummary,
     String? hostMid,
     String? agentReaction,
+    String? voiceCall,
   }) {
     return ChatMessage(
       role: role ?? this.role,
@@ -332,6 +342,7 @@ class ChatMessage {
       compactSummary: compactSummary ?? this.compactSummary,
       hostMid: hostMid ?? this.hostMid,
       agentReaction: agentReaction ?? this.agentReaction,
+      voiceCall: voiceCall ?? this.voiceCall,
     );
   }
 
@@ -379,5 +390,6 @@ class ChatMessage {
       'compactSummary': c,
     if (hostMid case final String m when m.isNotEmpty) 'hostMid': m,
     if (agentReaction case final String r when r.isNotEmpty) 'agentReaction': r,
+    if (voiceCall case final String v when v.isNotEmpty) 'voiceCall': v,
   };
 }

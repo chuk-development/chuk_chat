@@ -1712,6 +1712,10 @@ class VoiceCallController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Reports [record] on [onCallEnded], as a finished call does.
+  @visibleForTesting
+  void debugEmitCallEnded(VoiceCallRecord record) => _ended.add(record);
+
   /// Runs the `chuk.delegate` handler the room registers.
   @visibleForTesting
   Future<String> debugHandleDelegateRpc(String payload) =>

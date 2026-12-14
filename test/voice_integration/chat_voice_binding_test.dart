@@ -4,6 +4,7 @@ import 'package:chuk_chat/platform_specific/chat/voice/voice_task_delegates.dart
 import 'package:chuk_chat/services/storage/chat_origin.dart';
 
 import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_binding.dart';
+import 'package:chuk_chat/platform_specific/chat/voice/voice_call_aftercare.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
 import 'package:chuk_chat/voice/voice_call_controller.dart';
 import 'package:chuk_chat/voice/voice_call_models.dart';
@@ -17,7 +18,8 @@ ChatVoiceBinding _binding({
   List<String>? sent,
   bool Function()? busy,
   String? Function()? agentName,
-  void Function(List<VoiceTurn>)? onVoiceTurns,
+  bool Function(String, Map<String, String>)? onVoiceCallRow,
+  VoiceCallAftercare? aftercare,
 }) => ChatVoiceBinding(
   controller: controller,
   currentChatId: chatId,
@@ -32,30 +34,41 @@ ChatVoiceBinding _binding({
     sent?.add(text);
   },
   onRecordsChanged: () {},
-  onVoiceTurns: onVoiceTurns,
+  onVoiceCallRow: onVoiceCallRow,
+  aftercare: aftercare,
 );
+
+/// Aftercare that writes rows into [rows] (by chat) and never summarizes.
+VoiceCallAftercare _aftercare(Map<String, List<Map<String, String>>> rows) =>
+    VoiceCallAftercare(
+      writeRow: (String chatId, Map<String, String> row) async {
+        (rows[chatId] ??= <Map<String, String>>[]).add(row);
+      },
+      summarize: (_, _) async => null,
+      takeOver: (_, _) async => false,
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'only the visible owner receives finalized ordinary transcript rows',
-    () {
+    'spoken turns never enter the chat; the ended call is one row',
+    () async {
       final controller = VoiceCallController.forTesting();
-      final firstRows = <VoiceTurn>[];
-      final secondRows = <VoiceTurn>[];
+      final rows = <String, List<Map<String, String>>>{};
+      final aftercare = _aftercare(rows);
       final first = _binding(
         controller: controller,
         chatId: () => 'chat-a',
-        onVoiceTurns: firstRows.addAll,
+        aftercare: aftercare,
       );
       final second = _binding(
         controller: controller,
         chatId: () => 'chat-b',
-        onVoiceTurns: secondRows.addAll,
+        aftercare: aftercare,
       );
       final turn = VoiceTurn(
-        role: 'assistant',
+        role: 'user',
         text: 'Hello',
         at: DateTime.utc(2026),
         isFinal: true,
@@ -65,56 +78,56 @@ void main() {
         chatId: 'chat-a',
         turns: [turn],
       );
-      controller.debugSetState(
-        phase: VoiceCallPhase.live,
-        chatId: 'chat-a',
-        turns: [turn],
+      // Live turns stay in the call panel; nothing reaches the chat.
+      await Future<void>.delayed(Duration.zero);
+      expect(rows, isEmpty);
+      controller.debugEmitCallEnded(
+        VoiceCallRecord(
+          chatId: 'chat-a',
+          mode: VoiceCallMode.chat,
+          startedAt: DateTime.utc(2026),
+          endedAt: DateTime.utc(2026, 1, 1, 0, 2),
+          turns: [turn],
+        ),
       );
-      expect(firstRows, [turn]);
-      expect(secondRows, isEmpty);
-      final revised = turn.copyWith(text: 'Hello there');
-      controller.debugSetState(
-        phase: VoiceCallPhase.live,
-        chatId: 'chat-a',
-        turns: [revised],
-      );
-      expect(firstRows, [turn, revised]);
-      expect(voiceTurnMessageId(turn), voiceTurnMessageId(revised));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final written = rows['chat-a']!;
+      // Two writes of the same row: "summary pending", then "no summary".
+      expect(written, hasLength(2));
+      expect(written.map((r) => r['messageId']).toSet(), hasLength(1));
+      expect(written.first['voiceCall'], contains('Hello'));
+      expect(written.last['text'], isNot(contains('Hello')));
+      expect(rows['chat-b'], isNull);
       first.dispose();
       second.dispose();
     },
   );
 
-  test('a relayout gives transcript ownership to the newest screen only', () {
-    final controller = VoiceCallController.forTesting();
-    final oldRows = <VoiceTurn>[];
-    final newRows = <VoiceTurn>[];
-    final oldScreen = _binding(
-      controller: controller,
-      chatId: () => 'chat-a',
-      onVoiceTurns: oldRows.addAll,
-    );
-    final newScreen = _binding(
-      controller: controller,
-      chatId: () => 'chat-a',
-      onVoiceTurns: newRows.addAll,
-    );
-    final turn = VoiceTurn(
-      role: 'user',
-      text: 'Hi',
-      at: DateTime.utc(2026),
-      isFinal: true,
-    );
-    controller.debugSetState(
-      phase: VoiceCallPhase.live,
-      chatId: 'chat-a',
-      turns: [turn],
-    );
-    expect(oldRows, isEmpty);
-    expect(newRows, [turn]);
-    oldScreen.dispose();
-    newScreen.dispose();
-  });
+  test(
+    'the shared writer puts a call row into the screen of its chat',
+    () async {
+      final controller = VoiceCallController.forTesting();
+      final shown = <String, List<Map<String, String>>>{};
+      ChatVoiceBinding screen(String id) => _binding(
+        controller: controller,
+        chatId: () => id,
+        onVoiceCallRow: (String chatId, Map<String, String> row) {
+          (shown[chatId] ??= <Map<String, String>>[]).add(row);
+          return true;
+        },
+      );
+      final a = screen('chat-a');
+      final b = screen('chat-b');
+      await sharedVoiceCallAftercare.writeRow('chat-a', <String, String>{
+        'messageId': 'voicecall:1',
+        'text': 'x',
+      });
+      expect(shown['chat-a'], hasLength(1));
+      expect(shown['chat-b'], isNull);
+      a.dispose();
+      b.dispose();
+    },
+  );
 
   test('the registry finds a screen by role and by its open chat', () {
     final VoiceCallController controller = VoiceCallController.forTesting();
