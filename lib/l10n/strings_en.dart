@@ -2164,4 +2164,18 @@ const Map<String, String> stringsEn = {
   'automationsShowFinished': 'Show {count} finished',
   'takeoverSaveLoginNotNow': 'Not now',
   // ── end CHAT-197..199 ──
+  // ── CHAT-299: in-chat voice call dock ──
+  'voiceDockListening': 'Listening',
+  'voiceDockSpeaking': 'Speaking',
+  'voiceDockThinking': 'Thinking',
+  'voiceDockConnecting': 'Connecting…',
+  'voiceDockEnding': 'Ending call…',
+  'voiceDockMuted': 'Muted',
+  'voiceDockFailed': 'Call failed',
+  'voiceDockMute': 'Mute',
+  'voiceDockUnmute': 'Unmute',
+  'voiceDockExpand': 'Full screen',
+  'voiceDockEndCall': 'End call',
+  'voiceDockClose': 'Close',
+  // ── end CHAT-299 ──
 };

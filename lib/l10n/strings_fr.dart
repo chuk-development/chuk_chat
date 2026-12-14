@@ -624,4 +624,18 @@ const Map<String, String> stringsFr = {
   'trayHideWindow': 'Masquer la fenêtre',
   'trayQuit': 'Quitter Chuk Chat',
   // ── end tray menu ──
+  // ── CHAT-299: in-chat voice call dock ──
+  'voiceDockListening': 'Écoute',
+  'voiceDockSpeaking': 'Parle',
+  'voiceDockThinking': 'Réfléchit',
+  'voiceDockConnecting': 'Connexion…',
+  'voiceDockEnding': 'Fin de l’appel…',
+  'voiceDockMuted': 'Muet',
+  'voiceDockFailed': 'Échec de l’appel',
+  'voiceDockMute': 'Couper le micro',
+  'voiceDockUnmute': 'Réactiver le micro',
+  'voiceDockExpand': 'Plein écran',
+  'voiceDockEndCall': 'Raccrocher',
+  'voiceDockClose': 'Fermer',
+  // ── end CHAT-299 ──
 };

@@ -132,6 +132,7 @@ import 'package:chuk_chat/platform_specific/chat/widgets/composer_send_button.da
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_binding.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_call_button.dart';
+import 'package:chuk_chat/voice/widgets/voice_call_dock.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
 import 'package:chuk_chat/services/shortcut_registry.dart';
 import 'package:chuk_chat/widgets/shortcuts_dialog.dart';
@@ -671,6 +672,10 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   /// (`voiceCallUiEnabled`): with the flag off nothing is built or listened to.
   ChatVoiceBinding? _voice;
 
+  /// Whether the call orb sits over this chat; makes room for it when it
+  /// comes or goes. Null when the build offers no calls.
+  VoiceCallDockPresence? _voiceDock;
+
   /// The id [_ensureChatIdForVoice] made for a call from a new chat, until
   /// the chat gets its first message or the id is given back.
   String? _voiceChatId;
@@ -705,6 +710,9 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   static const double _kHorizontalPaddingLarge = 16.0;
   static const double _kHorizontalPaddingSmall = 8.0;
   static const double _kMessageListBottomLift = 40.0;
+
+  /// The gap between the composer and the call orb above it (CHAT-299).
+  static const double _kVoiceDockGap = 12.0;
 
   Widget _buildComposerContextMenu(
     BuildContext context,
@@ -882,7 +890,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
         // The agent's name (agents_thread_view hands it in as the title).
         agentName: () => widget.agentsThread ? widget.agentsTitle : null,
         messages: () => _messages,
-        onVoiceTurns: appendVoiceTurns,
+        onVoiceCallRow: upsertVoiceCallRow,
         systemPrompt: _resolveSystemPromptForSend,
         isBusy: () =>
             _isSending || _isStreaming || _activeSendOperationId != null,
@@ -893,6 +901,14 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
         },
         ensureChatId: _ensureChatIdForVoice,
         discardChat: _discardVoiceChat,
+      );
+    }
+    if (voiceCallUiEnabled) {
+      _voiceDock = VoiceCallDockPresence(
+        chatId: () => _activeChatId,
+        onChanged: () {
+          if (mounted) setState(() {});
+        },
       );
     }
     // AGENTS: "Run anyway" on a budget refusal sends the refused prompt
@@ -1191,6 +1207,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
       _modelSelectionListener,
     );
     _voice?.dispose();
+    _voiceDock?.dispose();
     super.dispose();
   }
 
@@ -2626,6 +2643,12 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     double inputAreaTotalHeight = composerHeight > 0
         ? composerHeight + effectiveHorizontalPadding + 8
         : inputAreaEstimate;
+    // The call orb over the chat (CHAT-299): the transcript makes room for
+    // it, so the last message can scroll clear of it.
+    final bool voiceDockShown = _voiceDock?.shown ?? false;
+    final double voiceDockSpace = voiceDockShown
+        ? VoiceCallDock.height + _kVoiceDockGap
+        : 0;
 
     // Determine if the chat is currently empty (the chat history, not the
     // text input). A transcript footer (the takeover card) is content too:
@@ -2684,7 +2707,9 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                   // its rounded corners, and the padding still lets every
                   // message scroll clear of it.
                   final double messageListBottomPadding =
-                      inputAreaTotalHeight + _kMessageListBottomLift;
+                      inputAreaTotalHeight +
+                      voiceDockSpace +
+                      _kMessageListBottomLift;
 
                   return Stack(
                     children: [
@@ -2870,6 +2895,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                           height:
                               inputAreaTotalHeight -
                               8 +
+                              voiceDockSpace +
                               ComposerBottomBand.fadeHeight,
                           child: ComposerBottomBand(color: bg),
                         ),
@@ -2899,7 +2925,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                       // screen in the middle of a scroll (ChatScrollMixin).
                       if (!isChatEmpty)
                         Positioned(
-                          bottom: inputAreaTotalHeight + 12,
+                          bottom: inputAreaTotalHeight + voiceDockSpace + 12,
                           left: 0,
                           right: 0,
                           child: ChatScrollToBottomButton(
@@ -2908,6 +2934,26 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                               'desktop-chat-scroll-to-bottom',
                             ),
                             onTap: () => scrollChatToBottom(force: true),
+                          ),
+                        ),
+                      // The call orb, centred just above the composer
+                      // (CHAT-299). Only there while this chat's call runs.
+                      if (_voiceDock != null)
+                        Positioned(
+                          key: const ValueKey<String>('desktop-voice-dock'),
+                          left: 0,
+                          right: 0,
+                          bottom:
+                              (showInputAreaCentered
+                                  ? (screenHeight / 2 -
+                                        (inputAreaVisualHeight / 2))
+                                  : effectiveHorizontalPadding) +
+                              (composerHeight > 0
+                                  ? composerHeight
+                                  : inputAreaVisualHeight) +
+                              _kVoiceDockGap,
+                          child: Center(
+                            child: VoiceCallDockSlot(chatId: _activeChatId),
                           ),
                         ),
                       Positioned(

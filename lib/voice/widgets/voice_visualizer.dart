@@ -4,7 +4,18 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import 'package:chuk_chat/voice/voice_call_controller.dart';
+import 'package:chuk_chat/voice/voice_call_models.dart';
 import 'package:chuk_chat/voice/widgets/voice_bars.dart' show VoiceBarsState;
+
+/// What the visualizer of a call shows now: a connecting call thinks, then
+/// the agent's own state.
+VoiceBarsState voiceBarsStateOf(VoiceCallController c) {
+  if (c.phase == VoiceCallPhase.connecting) return VoiceBarsState.thinking;
+  if (c.agentSpeaking) return VoiceBarsState.speaking;
+  if (c.agentThinking) return VoiceBarsState.thinking;
+  return VoiceBarsState.listening;
+}
 
 /// The agent visualizer of LiveKit's Flutter agent sample
 /// (`livekit_components` `AudioVisualizerWidget`, Apache-2.0), ported onto

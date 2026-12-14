@@ -37,15 +37,19 @@ bool chatVoiceReady(ChatVoiceBinding? binding) {
   return (chatId != null && chatId.isNotEmpty) || binding.ensureChatId != null;
 }
 
-/// Starts the call of [binding] (unless one is live for its chat) and opens
-/// the call page. The one tap behaviour of every voice target.
+/// Starts the call of [binding] unless one is live for its chat. The call
+/// shows as the orb over the chat ([VoiceCallDockSlot]); the chat stays on
+/// screen. A tap while the call runs opens the full call page.
 void openChatVoiceCall(
   BuildContext context,
   ChatVoiceBinding binding, {
   String? agentName,
 }) {
   final bool live = binding.isLiveFor(binding.currentChatId());
-  if (!live) unawaited(binding.startCall(agentName: agentName));
+  if (!live) {
+    unawaited(binding.startCall(agentName: agentName));
+    return;
+  }
   unawaited(
     VoiceCallFullscreenPage.show(
       context,

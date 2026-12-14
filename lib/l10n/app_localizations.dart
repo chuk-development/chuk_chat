@@ -2144,6 +2144,19 @@ class AppLocalizations {
   // ── end CHAT-197..199 ──
   // ── feedback ──
   // ── end feedback ──
+  // ── CHAT-299: in-chat voice call dock ──
+  String get voiceDockListening => _get('voiceDockListening');
+  String get voiceDockSpeaking => _get('voiceDockSpeaking');
+  String get voiceDockThinking => _get('voiceDockThinking');
+  String get voiceDockConnecting => _get('voiceDockConnecting');
+  String get voiceDockEnding => _get('voiceDockEnding');
+  String get voiceDockMuted => _get('voiceDockMuted');
+  String get voiceDockFailed => _get('voiceDockFailed');
+  String get voiceDockMute => _get('voiceDockMute');
+  String get voiceDockUnmute => _get('voiceDockUnmute');
+  String get voiceDockExpand => _get('voiceDockExpand');
+  String get voiceDockEndCall => _get('voiceDockEndCall');
+  String get voiceDockClose => _get('voiceDockClose');
 }
 
 class _AppLocalizationsDelegate

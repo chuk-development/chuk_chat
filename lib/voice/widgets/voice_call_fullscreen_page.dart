@@ -7,7 +7,6 @@ import 'package:chuk_chat/voice/voice_audio_output.dart';
 import 'package:chuk_chat/voice/voice_call_controller.dart';
 import 'package:chuk_chat/voice/voice_call_models.dart';
 import 'package:chuk_chat/voice/voice_protocol.dart';
-import 'package:chuk_chat/voice/widgets/voice_bars.dart';
 import 'package:chuk_chat/voice/widgets/voice_call_buttons.dart';
 import 'package:chuk_chat/voice/widgets/voice_call_controls.dart';
 import 'package:chuk_chat/voice/widgets/voice_call_stage.dart';
@@ -50,9 +49,6 @@ class VoiceCallFullscreenPage extends StatefulWidget {
       _VoiceCallFullscreenPageState();
 }
 
-/// Where the call sound goes, as the route button and its menu show it.
-enum _Route { earpiece, speaker, wired, bluetooth }
-
 class _VoiceCallFullscreenPageState extends State<VoiceCallFullscreenPage> {
   VoiceCallController get c =>
       widget.controller ?? VoiceCallController.instance;
@@ -90,164 +86,8 @@ class _VoiceCallFullscreenPageState extends State<VoiceCallFullscreenPage> {
     super.dispose();
   }
 
-  Future<void> _action(Future<void> Function() action) async {
-    try {
-      await action();
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not update the call. Please try again.'),
-          ),
-        );
-      }
-    }
-  }
-
-  _Route? get _route {
-    switch (c.outputRoute) {
-      case 'wired':
-        return _Route.wired;
-      case 'bluetooth':
-        return _Route.bluetooth;
-      case 'speaker':
-        return _Route.speaker;
-      case 'earpiece':
-        return _Route.earpiece;
-    }
-    if (!c.canSwitchSpeaker) return null;
-    return c.speakerOn ? _Route.speaker : _Route.earpiece;
-  }
-
-  static HugeIconData _routeGlyph(_Route route) => switch (route) {
-    _Route.earpiece => HugeIcons.smartPhone01,
-    _Route.speaker => HugeIcons.volumeHigh,
-    _Route.wired => HugeIcons.headphones,
-    _Route.bluetooth => HugeIcons.bluetooth,
-  };
-
-  static String _routeLabel(_Route route) => switch (route) {
-    _Route.earpiece => 'Phone',
-    _Route.speaker => 'Speaker',
-    _Route.wired => 'Headphones',
-    _Route.bluetooth => 'Bluetooth',
-  };
-
-  static _Route? _routeOf(String route) => switch (route) {
-    'earpiece' => _Route.earpiece,
-    'speaker' => _Route.speaker,
-    'wired' => _Route.wired,
-    'bluetooth' => _Route.bluetooth,
-    _ => null,
-  };
-
-  /// The menu label: a Bluetooth headset by its own name.
-  String _deviceLabel(_Route route) {
-    if (route == _Route.bluetooth) {
-      for (final VoiceOutputDevice d in c.outputDevices) {
-        if (d.route == 'bluetooth' && d.name.trim().isNotEmpty) {
-          return d.name.trim();
-        }
-      }
-    }
-    return _routeLabel(route);
-  }
-
-  /// Every output the phone offers now; without a device list (older native
-  /// shell, desktop) the old earpiece/speaker pair.
-  List<_Route> _routes(_Route current) {
-    final List<_Route> listed = <_Route>[
-      for (final VoiceOutputDevice d in c.outputDevices)
-        if (_routeOf(d.route) case final _Route r) r,
-    ];
-    if (listed.isNotEmpty) {
-      return <_Route>[
-        for (final _Route r in const <_Route>[
-          _Route.bluetooth,
-          _Route.wired,
-          _Route.earpiece,
-          _Route.speaker,
-        ])
-          if (listed.contains(r)) r,
-      ];
-    }
-    return <_Route>[
-      if (current == _Route.wired || current == _Route.bluetooth) current,
-      if (c.canSwitchSpeaker) ...<_Route>[_Route.earpiece, _Route.speaker],
-    ];
-  }
-
-  /// The route menu: one framed list over the button. A plugged-in headset
-  /// always wins, so it is listed but cannot be left from here.
-  Future<void> _pickRoute(BuildContext buttonContext, _Route current) async {
-    final ThemeData theme = Theme.of(context);
-    final Color ink = theme.colorScheme.onSurface;
-    final List<_Route> routes = _routes(current);
-    final _Route? picked = await showAnchoredMenu<_Route>(
-      buttonContext,
-      color: theme.colorScheme.surfaceContainerLow,
-      borderColor: ink.withValues(alpha: 0.3),
-      outlined: true,
-      preferAbove: true,
-      minWidth: 220,
-      items: <Widget>[
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            for (final _Route route in routes)
-              PopupMenuItem<_Route>(
-                value: route,
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: <Widget>[
-                    HugeIcon(_routeGlyph(route), size: 18, color: ink),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _deviceLabel(route),
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: route == current
-                              ? ink
-                              : ink.withValues(alpha: 0.8),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    if (route == current) ...<Widget>[
-                      const SizedBox(width: 12),
-                      HugeIcon(HugeIcons.check, size: 18, color: ink),
-                    ],
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-    if (picked == null || picked == current || !mounted) return;
-    if (c.outputDevices.isNotEmpty) {
-      await _action(
-        () => c.setOutputRoute(switch (picked) {
-          _Route.earpiece => 'earpiece',
-          _Route.speaker => 'speaker',
-          _Route.wired => 'wired',
-          _Route.bluetooth => 'bluetooth',
-        }),
-      );
-    } else if (picked == _Route.speaker || picked == _Route.earpiece) {
-      await _action(() => c.setSpeakerOn(picked == _Route.speaker));
-    }
-  }
-
-  VoiceBarsState get _barsState {
-    if (c.phase == VoiceCallPhase.connecting) return VoiceBarsState.thinking;
-    if (c.agentSpeaking) return VoiceBarsState.speaking;
-    if (c.agentThinking) return VoiceBarsState.thinking;
-    return VoiceBarsState.listening;
-  }
+  Future<void> _action(Future<void> Function() action) =>
+      runVoiceCallAction(context, action);
 
   VoiceCard? get _stageCard {
     for (final VoiceCard card in c.cards.reversed) {
@@ -317,7 +157,7 @@ class _VoiceCallFullscreenPageState extends State<VoiceCallFullscreenPage> {
                   padding: EdgeInsets.symmetric(horizontal: raised ? 0 : 50),
                   child: VoiceVisualizer(
                     key: const ValueKey('voice-visualization'),
-                    state: _barsState,
+                    state: voiceBarsStateOf(c),
                     track: c.agentAudioTrack,
                     muted: c.micMuted,
                     maxBarWidth: raised ? 16 : 56,
@@ -477,10 +317,7 @@ class _VoiceCallFullscreenPageState extends State<VoiceCallFullscreenPage> {
   }
 
   Widget _controls(BuildContext context, ColorScheme scheme, bool failed) {
-    final _Route? route = _route;
-    final bool headset = route == _Route.wired || route == _Route.bluetooth;
-    final bool showRoute =
-        c.canSwitchSpeaker || headset || c.outputDevices.length > 1;
+    final VoiceOutputRoute? route = voiceOutputRouteOf(c);
     final (Color mutedFill, _) = VoiceButtonGroup.colorsFor(
       scheme,
       VoiceButtonTone.muted,
@@ -521,21 +358,21 @@ class _VoiceCallFullscreenPageState extends State<VoiceCallFullscreenPage> {
               gapColor: c.micMuted ? mutedFill : plainFill,
             ),
           ),
-          if (showRoute && route != null)
+          if (route != null && voiceOutputRouteShown(c, route))
             VoiceButtonItem(
               semanticsId: 'voice-call-speaker',
-              tooltip: c.changingSpeaker ? 'Switching…' : _routeLabel(route),
-              tone: switch (route) {
-                _Route.earpiece => VoiceButtonTone.plain,
-                _Route.speaker => VoiceButtonTone.selected,
-                _Route.wired || _Route.bluetooth => VoiceButtonTone.headset,
-              },
-              opened: route != _Route.earpiece,
+              tooltip: c.changingSpeaker
+                  ? 'Switching…'
+                  : voiceOutputRouteLabel(route),
+              tone: voiceOutputRouteTone(route),
+              opened: route != VoiceOutputRoute.earpiece,
               onPressed: failed || c.changingSpeaker
                   ? null
-                  : (BuildContext buttonContext) =>
-                        unawaited(_pickRoute(buttonContext, route)),
-              icon: (Color ink) => HugeIcon(_routeGlyph(route), color: ink),
+                  : (BuildContext buttonContext) => unawaited(
+                      pickVoiceOutputRoute(buttonContext, c, route),
+                    ),
+              icon: (Color ink) =>
+                  HugeIcon(voiceOutputRouteGlyph(route), color: ink),
             ),
           VoiceButtonItem(
             semanticsId: 'voice-call-hang-up',
@@ -693,6 +530,194 @@ class VoiceTurnCaption extends StatelessWidget {
       semanticsLabel: showDraft
           ? '${turn.isUser ? 'You' : name}: ${turn.text}. Interrupted. Unspoken: ${samePrefix ? intended.substring(turn.text.length) : intended}'
           : null,
+    );
+  }
+}
+
+// ── Shared call actions (the fullscreen page and the in-chat dock) ─────
+
+/// Runs [action] and shows a short note when it fails.
+Future<void> runVoiceCallAction(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  try {
+    await action();
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Could not update the call. Please try again.'),
+        ),
+      );
+    }
+  }
+}
+
+/// Where the call sound goes, as the route button and its menu show it.
+enum VoiceOutputRoute { earpiece, speaker, wired, bluetooth }
+
+/// The route of [c] now. Null when the call cannot say and cannot switch.
+VoiceOutputRoute? voiceOutputRouteOf(VoiceCallController c) {
+  if (_voiceRouteFrom(c.outputRoute ?? '') case final VoiceOutputRoute r) {
+    return r;
+  }
+  if (!c.canSwitchSpeaker) return null;
+  return c.speakerOn ? VoiceOutputRoute.speaker : VoiceOutputRoute.earpiece;
+}
+
+/// Whether the route button belongs on screen: the sound can be moved, or a
+/// headset carries it.
+bool voiceOutputRouteShown(VoiceCallController c, VoiceOutputRoute route) =>
+    c.canSwitchSpeaker ||
+    route == VoiceOutputRoute.wired ||
+    route == VoiceOutputRoute.bluetooth ||
+    c.outputDevices.length > 1;
+
+HugeIconData voiceOutputRouteGlyph(VoiceOutputRoute route) => switch (route) {
+  VoiceOutputRoute.earpiece => HugeIcons.smartPhone01,
+  VoiceOutputRoute.speaker => HugeIcons.volumeHigh,
+  VoiceOutputRoute.wired => HugeIcons.headphones,
+  VoiceOutputRoute.bluetooth => HugeIcons.bluetooth,
+};
+
+String voiceOutputRouteLabel(VoiceOutputRoute route) => switch (route) {
+  VoiceOutputRoute.earpiece => 'Phone',
+  VoiceOutputRoute.speaker => 'Speaker',
+  VoiceOutputRoute.wired => 'Headphones',
+  VoiceOutputRoute.bluetooth => 'Bluetooth',
+};
+
+/// The fill of the route button.
+VoiceButtonTone voiceOutputRouteTone(VoiceOutputRoute route) => switch (route) {
+  VoiceOutputRoute.earpiece => VoiceButtonTone.plain,
+  VoiceOutputRoute.speaker => VoiceButtonTone.selected,
+  VoiceOutputRoute.wired ||
+  VoiceOutputRoute.bluetooth => VoiceButtonTone.headset,
+};
+
+VoiceOutputRoute? _voiceRouteFrom(String route) => switch (route) {
+  'earpiece' => VoiceOutputRoute.earpiece,
+  'speaker' => VoiceOutputRoute.speaker,
+  'wired' => VoiceOutputRoute.wired,
+  'bluetooth' => VoiceOutputRoute.bluetooth,
+  _ => null,
+};
+
+/// The menu label: a Bluetooth headset by its own name.
+String _voiceDeviceLabel(VoiceCallController c, VoiceOutputRoute route) {
+  if (route == VoiceOutputRoute.bluetooth) {
+    for (final VoiceOutputDevice d in c.outputDevices) {
+      if (d.route == 'bluetooth' && d.name.trim().isNotEmpty) {
+        return d.name.trim();
+      }
+    }
+  }
+  return voiceOutputRouteLabel(route);
+}
+
+/// Every output the phone offers now; without a device list (older native
+/// shell, desktop) the old earpiece/speaker pair.
+List<VoiceOutputRoute> _voiceRoutes(
+  VoiceCallController c,
+  VoiceOutputRoute current,
+) {
+  final List<VoiceOutputRoute> listed = <VoiceOutputRoute>[
+    for (final VoiceOutputDevice d in c.outputDevices)
+      if (_voiceRouteFrom(d.route) case final VoiceOutputRoute r) r,
+  ];
+  if (listed.isNotEmpty) {
+    return <VoiceOutputRoute>[
+      for (final VoiceOutputRoute r in const <VoiceOutputRoute>[
+        VoiceOutputRoute.bluetooth,
+        VoiceOutputRoute.wired,
+        VoiceOutputRoute.earpiece,
+        VoiceOutputRoute.speaker,
+      ])
+        if (listed.contains(r)) r,
+    ];
+  }
+  return <VoiceOutputRoute>[
+    if (current == VoiceOutputRoute.wired ||
+        current == VoiceOutputRoute.bluetooth)
+      current,
+    if (c.canSwitchSpeaker) ...<VoiceOutputRoute>[
+      VoiceOutputRoute.earpiece,
+      VoiceOutputRoute.speaker,
+    ],
+  ];
+}
+
+/// The route menu: one framed list over the button. A plugged-in headset
+/// always wins, so it is listed but cannot be left from here.
+Future<void> pickVoiceOutputRoute(
+  BuildContext buttonContext,
+  VoiceCallController c,
+  VoiceOutputRoute current,
+) async {
+  final ThemeData theme = Theme.of(buttonContext);
+  final Color ink = theme.colorScheme.onSurface;
+  final List<VoiceOutputRoute> routes = _voiceRoutes(c, current);
+  final VoiceOutputRoute? picked = await showAnchoredMenu<VoiceOutputRoute>(
+    buttonContext,
+    color: theme.colorScheme.surfaceContainerLow,
+    borderColor: ink.withValues(alpha: 0.3),
+    outlined: true,
+    preferAbove: true,
+    minWidth: 220,
+    items: <Widget>[
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final VoiceOutputRoute route in routes)
+            PopupMenuItem<VoiceOutputRoute>(
+              value: route,
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: <Widget>[
+                  HugeIcon(voiceOutputRouteGlyph(route), size: 18, color: ink),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _voiceDeviceLabel(c, route),
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: route == current
+                            ? ink
+                            : ink.withValues(alpha: 0.8),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (route == current) ...<Widget>[
+                    const SizedBox(width: 12),
+                    HugeIcon(HugeIcons.check, size: 18, color: ink),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
+  if (picked == null || picked == current || !buttonContext.mounted) return;
+  if (c.outputDevices.isNotEmpty) {
+    await runVoiceCallAction(
+      buttonContext,
+      () => c.setOutputRoute(switch (picked) {
+        VoiceOutputRoute.earpiece => 'earpiece',
+        VoiceOutputRoute.speaker => 'speaker',
+        VoiceOutputRoute.wired => 'wired',
+        VoiceOutputRoute.bluetooth => 'bluetooth',
+      }),
+    );
+  } else if (picked == VoiceOutputRoute.speaker ||
+      picked == VoiceOutputRoute.earpiece) {
+    await runVoiceCallAction(
+      buttonContext,
+      () => c.setSpeakerOn(picked == VoiceOutputRoute.speaker),
     );
   }
 }

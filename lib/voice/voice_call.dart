@@ -7,6 +7,7 @@
 //
 //   if (VoiceCallService.isAvailable) VoiceCallButton(onPressed: ...)
 //   VoiceCallController.instance.start(chatId: ..., mode: VoiceCallMode.chat)
+//   VoiceCallDockSlot(chatId: ...)        // the call as an orb over the chat
 //   VoiceCallFullscreenPage.show(context) // live call + compact transcript
 //   VoiceCallController.instance.onCallEnded.listen(...) // ordinary chat rows
 //   VoiceCallStore.forChat(chatId)        // legacy records pending migration
@@ -22,3 +23,5 @@ export 'widgets/voice_call_panel.dart'
 export 'widgets/voice_agent_card.dart' show VoiceAgentCard;
 export 'widgets/voice_call_record_card.dart'
     show VoiceCallRecordCard, describeVoiceCall, voiceCallTimeline;
+export 'widgets/voice_call_dock.dart'
+    show VoiceCallDock, VoiceCallDockSlot, VoiceCallDockPresence;

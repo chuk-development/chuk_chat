@@ -141,6 +141,7 @@ import 'package:chuk_chat/platform_specific/chat/chat_metrics_observer.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_binding.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_call_button.dart';
+import 'package:chuk_chat/voice/widgets/voice_call_dock.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
 import 'package:chuk_chat/services/settings/workspaces_setting.dart';
 
@@ -524,6 +525,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// (`voiceCallUiEnabled`): with the flag off nothing is built or listened to.
   ChatVoiceBinding? _voice;
 
+  /// Whether the call orb sits over this chat; makes room for it when it
+  /// comes or goes. Null when the build offers no calls.
+  VoiceCallDockPresence? _voiceDock;
+
   /// The id [_ensureChatIdForVoice] made for a call from a new chat, until
   /// the chat gets its first message or the id is given back.
   String? _voiceChatId;
@@ -726,6 +731,9 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   static const double _kMaxChatContentWidth = 760.0;
   static const double _kHorizontalPaddingSmall = 8.0;
 
+  /// The gap between the composer and the call orb above it (CHAT-299).
+  static const double _kVoiceDockGap = 12.0;
+
   void _onWorkspacesSettingChanged() {
     if (mounted) setState(() {});
   }
@@ -749,7 +757,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         // The agent's name (agents_thread_view hands it in as the title).
         agentName: () => widget.messengerMode ? widget.agentsTitle : null,
         messages: () => _messages,
-        onVoiceTurns: appendVoiceTurns,
+        onVoiceCallRow: upsertVoiceCallRow,
         systemPrompt: _resolveSystemPromptForSend,
         isBusy: () => _isSendingMessage || _isCurrentChatStreaming,
         send: (String text, VoiceTurnStarted onStarted) => _sendComposerOrVoice(
@@ -761,6 +769,14 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         },
         ensureChatId: _ensureChatIdForVoice,
         discardChat: _discardVoiceChat,
+      );
+    }
+    if (voiceCallUiEnabled) {
+      _voiceDock = VoiceCallDockPresence(
+        chatId: () => _activeChatId,
+        onChanged: () {
+          if (mounted) setState(() {});
+        },
       );
     }
     // AGENTS: "Run anyway" on a budget refusal sends the refused prompt
@@ -1711,6 +1727,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     _audioHandler.onLevelsChanged = null;
     _audioHandler.dispose();
     _voice?.dispose();
+    _voiceDock?.dispose();
     super.dispose();
   }
 
@@ -4641,11 +4658,20 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // that lifts it above the gesture bar sits outside MeasureSize, so its
     // inset has to be added here. Without it the last card of a message
     // ends up behind the input box.
-    final double composerReservedSpace =
+    // The top of the composer, measured from the bottom edge.
+    final double composerTop =
         effectiveHorizontalPadding +
         (composerHeight > 0
             ? composerHeight + bottomPadding
-            : composerEstimate) +
+            : composerEstimate);
+    // The call orb over the chat (CHAT-299): the transcript makes room for
+    // it, so the last message can scroll clear of it.
+    final double voiceDockSpace = (_voiceDock?.shown ?? false)
+        ? VoiceCallDock.height + _kVoiceDockGap
+        : 0;
+    final double composerReservedSpace =
+        composerTop +
+        voiceDockSpace +
         ComposerMetrics.transcriptGap +
         // Room for the pinned question to reach the top. Zero when nothing
         // is pinned, and dropped again once the reader has read to the end.
@@ -4773,10 +4799,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                       right: 0,
                       bottom: 0,
                       height:
-                          effectiveHorizontalPadding +
-                          (composerHeight > 0
-                              ? composerHeight + bottomPadding
-                              : composerEstimate) +
+                          composerTop +
+                          voiceDockSpace +
                           ComposerBottomBand.fadeHeight,
                       child: ComposerBottomBand(color: bg),
                     ),
@@ -4791,6 +4815,18 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                       child: ChatScrollToBottomButton(
                         visible: scrollToBottomVisible,
                         onTap: () => scrollChatToBottom(force: true),
+                      ),
+                    ),
+                  // The call orb, centred just above the composer
+                  // (CHAT-299). Only there while this chat's call runs.
+                  if (_voiceDock != null)
+                    Positioned(
+                      key: const ValueKey<String>('mobile-voice-dock'),
+                      left: 0,
+                      right: 0,
+                      bottom: composerTop + _kVoiceDockGap,
+                      child: Center(
+                        child: VoiceCallDockSlot(chatId: _activeChatId),
                       ),
                     ),
                   Positioned(
