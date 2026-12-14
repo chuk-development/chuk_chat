@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="40" viewBox="0 0 36 40">
+  <defs>
+    <linearGradient id="porcelain" x2="0.8" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#edf0f5"/>
+    </linearGradient>
+    <path id="pointer" d="M4 5.3C4 2.8 6.4 1.8 8.3 3.4L25 18.1C27.1 20 26.4 23 23.6 23.3L17.6 23.8C15.9 24 14.5 24.7 13.3 26L9.3 30.1C7.2 32.3 4 31.1 4 28.1Z"/>
+  </defs>
+  <g xmlns:xlink="http://www.w3.org/1999/xlink">
+    <use xlink:href="#pointer" transform="translate(4 5)" opacity=".07" stroke="black" stroke-width="6"/>
+    <use xlink:href="#pointer" transform="translate(2 3)" opacity=".14" stroke="black" stroke-width="4"/>
+    <use xlink:href="#pointer" fill="url(#porcelain)" stroke="#101115" stroke-width="2.3" stroke-linejoin="round"/>
+  </g>
+</svg>

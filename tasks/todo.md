@@ -329,3 +329,18 @@ Checked both English edits in landscape and portrait. Listened to the full
 mixes, decoded all eight exports, compared the transferred files by SHA-256
 and verified the ten entries in the final archive. Confirm commercial
 voice rights before publication because the key cannot read the plan.
+
+## Desktop assistant overlay and X11 lab
+
+- [x] Inspect the reference and identify the Wayland host.
+- [x] Verify isolated Plasma and Xfce desktops through loopback VNC.
+- [x] Exercise the top-centre assistant UI and input regions on Linux.
+- [x] Record platform limits and run the project checks.
+
+### Review
+
+Verified the SVG pointer on dwl with two monitors. Checked focus and
+pointer pass-through in Xvfb. Ran the click and movement test in Plasma
+and Xfce at 1920 × 1080 and opened both desktops through SSH and Remmina.
+Windows and mixed-DPI displays still need hardware validation.
+The full Flutter suite passed all 8,245 tests. Ruff and ShellCheck passed.
