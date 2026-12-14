@@ -33,8 +33,8 @@ the owner says CoWork, he means Agents. Code, flags and docs use "Agents".
   executor, manager, sandbox, shared packages) is under `agents/`. The old
   separate `cowork` repository and its `agents` branch are history only.
 - **One build flag:** `FEATURE_AGENTS` (`lib/platform_config.dart`,
-  `kFeatureAgents`). Off (default) = the app is plain chuk_chat, byte for
-  byte in behaviour. On = one app with two halves: `MessengerShell`
+  `kFeatureAgents`). Off (default) = the app is plain chuk_chat.
+  On = one app with two halves: `MessengerShell`
   (`lib/main.dart`) holds chuk's `RootWrapperMobile`/`RootWrapperDesktop`
   ("Chat") and the Agents inbox/desktop ("Agents"), switched at runtime by
   the **Chat | Agents** switch (`lib/services/app_mode_service.dart`,
