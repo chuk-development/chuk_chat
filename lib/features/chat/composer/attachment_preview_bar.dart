@@ -134,6 +134,124 @@ class _AttachmentPreviewBarState extends State<AttachmentPreviewBar> {
 // Image attachment card — large thumbnail with overlay controls
 // ---------------------------------------------------------------------------
 
+class _AttachmentCard extends StatelessWidget {
+  const _AttachmentCard({
+    required this.file,
+    required this.onOpen,
+    required this.onRemove,
+    required this.child,
+    this.tooltip,
+  });
+  final AttachedFile file;
+  final VoidCallback onOpen;
+  final AttachmentRemoveCallback onRemove;
+  final String? tooltip;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ColorScheme cs = theme.colorScheme;
+    final bool isUploading = file.isUploading;
+    final accent = cs.primary;
+    const double innerSize = _kImageCardSize - _kImageCardBorderWidth * 2;
+    final BorderRadius outerRadius = BorderRadius.circular(16);
+    final BorderRadius innerRadius = BorderRadius.circular(14);
+
+    final card = Container(
+      width: _kImageCardSize,
+      height: _kImageCardSize,
+      padding: const EdgeInsets.all(_kImageCardBorderWidth),
+      decoration: BoxDecoration(
+        borderRadius: outerRadius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: 0.6),
+            accent.withValues(alpha: 0.1),
+          ],
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: innerRadius,
+        child: SizedBox(
+          width: innerSize,
+          height: innerSize,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Thumbnail image
+              child,
+
+              // Upload progress overlay
+              if (isUploading)
+                Container(
+                  color: cs.scrim.withValues(alpha: 0.5),
+                  child: Center(
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        valueColor: AlwaysStoppedAnimation(accent),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // Size badge (bottom-left)
+              if (!isUploading)
+                if (file.fileSizeBytes case final size?)
+                  Positioned(
+                    left: 4,
+                    bottom: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.scrim.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(kRadiusXs),
+                      ),
+                      child: Text(
+                        formatBytes(size),
+                        style: TextStyle(
+                          color: cs.onInverseSurface,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+
+              // Remove button (top-right)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: _RemoveButton(
+                  // Also while uploading: removing it cancels the upload.
+                  onTap: () => onRemove(file.id),
+                  tooltip: AppLocalizations.of(context)!
+                      .removeFile(file.fileName),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final label = tooltip;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: GestureDetector(
+        onTap: isUploading ? null : onOpen,
+        child: label == null ? card : Tooltip(message: label, child: card),
+      ),
+    );
+  }
+}
+
 class _ImageAttachmentCard extends StatelessWidget {
   const _ImageAttachmentCard({required this.file, required this.onRemove});
 
@@ -146,101 +264,11 @@ class _ImageAttachmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-    final bool isUploading = file.isUploading;
-    final accent = cs.primary;
-    const double innerSize = _kImageCardSize - _kImageCardBorderWidth * 2;
-    final BorderRadius outerRadius = BorderRadius.circular(16);
-    final BorderRadius innerRadius = BorderRadius.circular(14);
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: GestureDetector(
-        onTap: isUploading ? null : () => _openImageViewer(context),
-        child: Container(
-          width: _kImageCardSize,
-          height: _kImageCardSize,
-          padding: const EdgeInsets.all(_kImageCardBorderWidth),
-          decoration: BoxDecoration(
-            borderRadius: outerRadius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                accent.withValues(alpha: 0.6),
-                accent.withValues(alpha: 0.1),
-              ],
-            ),
-          ),
-          child: ClipRRect(
-            borderRadius: innerRadius,
-            child: SizedBox(
-              width: innerSize,
-              height: innerSize,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Thumbnail image
-                  _buildThumbnail(theme),
-
-                  // Upload progress overlay
-                  if (isUploading)
-                    Container(
-                      color: cs.scrim.withValues(alpha: 0.5),
-                      child: Center(
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation(accent),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // Size badge (bottom-left)
-                  if (!isUploading && file.fileSizeBytes != null)
-                    Positioned(
-                      left: 4,
-                      bottom: 4,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: cs.scrim.withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(kRadiusXs),
-                        ),
-                        child: Text(
-                          formatBytes(file.fileSizeBytes!),
-                          style: TextStyle(
-                            color: cs.onInverseSurface,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // Remove button (top-right)
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: _RemoveButton(
-                      // Also while uploading: removing it cancels the upload.
-                      onTap: () => onRemove(file.id),
-                      tooltip: AppLocalizations.of(context)!
-                          .removeFile(file.fileName),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return _AttachmentCard(
+      file: file,
+      onRemove: onRemove,
+      onOpen: () => _openImageViewer(context),
+      child: _buildThumbnail(theme),
     );
   }
 
@@ -412,119 +440,26 @@ class _DocumentAttachmentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ColorScheme cs = Theme.of(context).colorScheme;
-    final bool isUploading = file.isUploading;
-    const double innerSize = _kImageCardSize - _kImageCardBorderWidth * 2;
-    final BorderRadius outerRadius = BorderRadius.circular(16);
-    final BorderRadius innerRadius = BorderRadius.circular(14);
-    final String extLabel = _extensionLabel(file.fileName);
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: GestureDetector(
-        onTap: isUploading
-            ? null
-            : () => _showDocumentPreview(
-                context,
-                file,
-                textColor,
-                onContentChanged: onContentChanged,
-              ),
-        child: Tooltip(
-          message: file.fileName,
-          child: Container(
-            width: _kImageCardSize,
-            height: _kImageCardSize,
-            padding: const EdgeInsets.all(_kImageCardBorderWidth),
-            decoration: BoxDecoration(
-              borderRadius: outerRadius,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  accentColor.withValues(alpha: 0.6),
-                  accentColor.withValues(alpha: 0.1),
-                ],
-              ),
-            ),
-            child: ClipRRect(
-              borderRadius: innerRadius,
-              child: SizedBox(
-                width: innerSize,
-                height: innerSize,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Background with extension label
-                    Container(
-                      color: cardColor,
-                      child: Center(
-                        child: Text(
-                          extLabel.isNotEmpty ? extLabel : '?',
-                          style: TextStyle(
-                            color: accentColor,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Upload progress overlay
-                    if (isUploading)
-                      Container(
-                        color: cs.scrim.withValues(alpha: 0.5),
-                        child: Center(
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              valueColor: AlwaysStoppedAnimation(accentColor),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Size badge (bottom-left)
-                    if (!isUploading && file.fileSizeBytes != null)
-                      Positioned(
-                        left: 4,
-                        bottom: 4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.scrim.withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(kRadiusXs),
-                          ),
-                          child: Text(
-                            formatBytes(file.fileSizeBytes!),
-                            style: TextStyle(
-                              color: cs.onInverseSurface,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Remove button (top-right)
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: _RemoveButton(
-                        // Also while uploading: removing it cancels the upload.
-                        onTap: () => onRemove(file.id),
-                        tooltip: AppLocalizations.of(context)!
-                            .removeFile(file.fileName),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+    final extLabel = _extensionLabel(file.fileName);
+    return _AttachmentCard(
+      file: file,
+      onRemove: onRemove,
+      tooltip: file.fileName,
+      onOpen: () => _showDocumentPreview(
+        context,
+        file,
+        textColor,
+        onContentChanged: onContentChanged,
+      ),
+      child: ColoredBox(
+        color: cardColor,
+        child: Center(
+          child: Text(
+            extLabel.isNotEmpty ? extLabel : '?',
+            style: TextStyle(
+              color: accentColor,
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
             ),
           ),
         ),

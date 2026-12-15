@@ -21,6 +21,7 @@ import 'package:chuk_chat/features/chat/composer/composer_draft_carry.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/settings/services/workspaces_setting.dart';
 import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
+import 'package:chuk_chat/features/chat/messages/unread_rows.dart';
 import 'package:chuk_chat/features/chat/controllers/chat_turn_rows.dart';
 import 'package:chuk_chat/features/chat/controllers/turn_prompt.dart';
 import 'package:chuk_chat/features/chat/composer/chat_export.dart';
@@ -231,6 +232,26 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
     );
     if (call == null || commonSkippedQuestionIds.contains(call.id)) return null;
     return askUserRequestFor(call);
+  }
+
+  final GlobalKey firstUnreadKey = GlobalKey(debugLabel: 'first unread row');
+
+  /// The [ChatScreen.unreadSince] whose first new row was on screen.
+  DateTime? _unreadSeenFor;
+
+  bool get _unreadActive =>
+      widget.unreadSince != null && _unreadSeenFor != widget.unreadSince;
+
+  int get firstUnreadMessageIndex =>
+      _unreadActive ? firstUnreadRowIndex(messages, widget.unreadSince) : -1;
+
+  int get unreadPillCount =>
+      _unreadActive ? unreadRowCount(messages, widget.unreadSince) : 0;
+
+  void markUnreadSeen() {
+    if (!mounted) return;
+    setState(() => _unreadSeenFor = widget.unreadSince);
+    widget.onUnreadSeen?.call();
   }
 
   AppLocalizations get chatStrings =>

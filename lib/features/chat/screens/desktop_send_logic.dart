@@ -488,19 +488,14 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
             passRequestId ??
             ClientRequestIds.forPass(requestBase, currentPass + 1);
 
-        final requestPayload = <String, dynamic>{
-          'pass': currentPass + 1,
-          'message': message,
-          'history_count': history.length,
-          'history': history,
-          if (passSystemPrompt != null && passSystemPrompt.trim().isNotEmpty)
-            'system_prompt': passSystemPrompt,
-          if (passImages != null && passImages.isNotEmpty) 'images': passImages,
-        };
-        _appendDebugRequestForMessage(
-          placeholderIndex,
-          jsonEncode(requestPayload),
+        _recordStreamPass(
           chatIdForStream,
+          placeholderIndex,
+          pass: currentPass + 1,
+          message: message,
+          history: history,
+          systemPrompt: passSystemPrompt,
+          images: passImages,
         );
 
         final eventStream = WebSocketChatService.sendStreamingChat(
@@ -569,94 +564,25 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
           onComplete: (finalContent, finalReasoning, tps) {
             unawaited(
               (() async {
-                final turnSignals = ToolTurnSignals.fromMeta(
-                  _streamingManager.getLatestMeta(chatIdForStream),
+                final loopResult = await _processStreamPass(
+                  chatIdForStream,
+                  placeholderIndex,
+                  handler: toolCallHandler,
+                  session: toolSession,
+                  content: finalContent,
+                  reasoning: finalReasoning,
                 );
-                final loopResult = await toolCallHandler
-                    .processAssistantResponse(
-                      session: toolSession,
-                      content: finalContent,
-                      reasoning: finalReasoning,
-                      turnSignals: turnSignals,
-                      // Native tool calls assembled server-side this pass;
-                      // empty for a plain text turn / prompt-based fallback.
-                      nativeToolCalls: _streamingManager.getNativeToolCalls(
-                        chatIdForStream,
-                      ),
-                      onToolCallsUpdated: (toolCalls) {
-                        _updateToolCallsForMessage(
-                          placeholderIndex,
-                          toolCalls,
-                          chatIdForStream,
-                        );
-                      },
-                    );
 
                 if (loopResult.shouldContinue && loopResult.nextStep != null) {
-                  final interimText = loopResult.interimContent?.trim() ?? '';
-
-                  // Build content blocks for this completed pass.
-                  final allToolCalls = loopResult.toolCalls;
-                  final newToolCalls =
-                      allToolCalls.length > previousToolCallCount
-                      ? allToolCalls.sublist(previousToolCallCount)
-                      : <ToolCall>[];
-                  previousToolCallCount = allToolCalls.length;
-
-                  final roundResult = RoundContentBlockService.buildRoundBlocks(
-                    interimText: interimText,
-                    providerReasoning: finalReasoning,
-                    newToolCalls: newToolCalls,
-                    interimBeforeToolCalls: loopResult.interimBeforeToolCalls,
-                    // Never fold content into reasoning: reasoning is a
-                    // toggleable channel, so folded prose vanishes when the user
-                    // hides reasoning. The content channel is the answer and is
-                    // always shown verbatim.
+                  previousToolCallCount = _persistInterimPass(
+                    chatIdForStream,
+                    placeholderIndex,
+                    result: loopResult,
+                    blocks: contentBlocks,
+                    priorCalls: previousToolCallCount,
+                    text: accumulatedText.toString(),
+                    reasoning: finalReasoning,
                   );
-                  contentBlocks.addAll(roundResult.blocks);
-
-                  // Append side-effect blocks produced by tools this round
-                  // (e.g. a places lookup -> `<map>` block).
-                  if (loopResult.producedBlocks.isNotEmpty) {
-                    contentBlocks.addAll(loopResult.producedBlocks);
-                  }
-
-                  // Interim text is folded into reasoning above, so it must
-                  // not accumulate into the answer field.
-
-                  final contentBlocksJson = jsonEncode(
-                    contentBlocks.map((b) => b.toJson()).toList(),
-                  );
-
-                  if (_activeChatId == chatIdForStream) {
-                    final persistedInterim = accumulatedText.toString();
-                    if (placeholderIndex >= 0 &&
-                        placeholderIndex < _messages.length) {
-                      _messages[placeholderIndex]['text'] = persistedInterim;
-                      _messages[placeholderIndex]['reasoning'] = finalReasoning;
-                      _messages[placeholderIndex]['contentBlocks'] =
-                          contentBlocksJson;
-                    }
-                    if (mounted) {
-                      setState(() {});
-                    }
-                    _persistChatWithId(chatIdForStream, commit: false);
-                  } else {
-                    _persistBackgroundAssistant(
-                      chatIdForStream,
-                      placeholderIndex,
-                      {
-                        'text': accumulatedText.toString(),
-                        'reasoning': finalReasoning,
-                        'contentBlocks': contentBlocksJson,
-                      },
-                      commit: false,
-                    );
-                  }
-
-                  // Persist this pass's images before the loop moves on:
-                  // the next pass builds its own tool-call list, so an image
-                  // generated here would otherwise never reach storage.
                   await _processToolImages(
                     loopResult.toolCalls,
                     placeholderIndex,
@@ -1993,19 +1919,14 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
             passRequestId ??
             ClientRequestIds.forPass(requestBase, currentPass + 1);
 
-        final requestPayload = <String, dynamic>{
-          'pass': currentPass + 1,
-          'message': message,
-          'history_count': history.length,
-          'history': history,
-          if (passSystemPrompt != null && passSystemPrompt.trim().isNotEmpty)
-            'system_prompt': passSystemPrompt,
-          if (passImages != null && passImages.isNotEmpty) 'images': passImages,
-        };
-        _appendDebugRequestForMessage(
-          placeholderIndex,
-          jsonEncode(requestPayload),
+        _recordStreamPass(
           chatIdForStream,
+          placeholderIndex,
+          pass: currentPass + 1,
+          message: message,
+          history: history,
+          systemPrompt: passSystemPrompt,
+          images: passImages,
         );
 
         final stream = WebSocketChatService.sendStreamingChat(
@@ -2072,93 +1993,26 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                 }
 
                 try {
-                  final turnSignals = ToolTurnSignals.fromMeta(
-                    _streamingManager.getLatestMeta(chatIdForStream),
+                  final loopResult = await _processStreamPass(
+                    chatIdForStream,
+                    placeholderIndex,
+                    handler: toolCallHandler,
+                    session: toolSession,
+                    content: finalContent,
+                    reasoning: finalReasoning,
                   );
-                  final loopResult = await toolCallHandler
-                      .processAssistantResponse(
-                        session: toolSession,
-                        content: finalContent,
-                        reasoning: finalReasoning,
-                        turnSignals: turnSignals,
-                        // Native tool calls assembled server-side this pass;
-                        // empty for a plain text turn / prompt-based fallback.
-                        nativeToolCalls: _streamingManager.getNativeToolCalls(
-                          chatIdForStream,
-                        ),
-                        onToolCallsUpdated: (toolCalls) {
-                          _updateToolCallsForMessage(
-                            placeholderIndex,
-                            toolCalls,
-                            chatIdForStream,
-                          );
-                        },
-                      );
 
                   if (loopResult.shouldContinue &&
                       loopResult.nextStep != null) {
-                    final interimText = loopResult.interimContent?.trim() ?? '';
-
-                    // Build content blocks for this completed pass.
-                    final allToolCalls = loopResult.toolCalls;
-                    final newToolCalls =
-                        allToolCalls.length > previousToolCallCount2
-                        ? allToolCalls.sublist(previousToolCallCount2)
-                        : <ToolCall>[];
-                    previousToolCallCount2 = allToolCalls.length;
-
-                    final roundResult =
-                        RoundContentBlockService.buildRoundBlocks(
-                          interimText: interimText,
-                          providerReasoning: finalReasoning,
-                          newToolCalls: newToolCalls,
-                          interimBeforeToolCalls:
-                              loopResult.interimBeforeToolCalls,
-                          // Never fold content into reasoning; see site above.
-                        );
-                    contentBlocks2.addAll(roundResult.blocks);
-
-                    // Append side-effect blocks (e.g. a `<map>` block)
-                    // produced by tools this round.
-                    if (loopResult.producedBlocks.isNotEmpty) {
-                      contentBlocks2.addAll(loopResult.producedBlocks);
-                    }
-
-                    // Interim text folded into reasoning — do not accumulate
-                    // it into the answer field.
-
-                    final contentBlocksJson = jsonEncode(
-                      contentBlocks2.map((b) => b.toJson()).toList(),
+                    previousToolCallCount2 = _persistInterimPass(
+                      chatIdForStream,
+                      placeholderIndex,
+                      result: loopResult,
+                      blocks: contentBlocks2,
+                      priorCalls: previousToolCallCount2,
+                      text: '',
+                      reasoning: finalReasoning,
                     );
-
-                    if (_activeChatId == chatIdForStream) {
-                      if (placeholderIndex >= 0 &&
-                          placeholderIndex < _messages.length) {
-                        _messages[placeholderIndex]['text'] = '';
-                        _messages[placeholderIndex]['reasoning'] =
-                            finalReasoning;
-                        _messages[placeholderIndex]['contentBlocks'] =
-                            contentBlocksJson;
-                      }
-                      if (mounted) {
-                        setState(() {});
-                      }
-                      _persistChatWithId(chatIdForStream, commit: false);
-                    } else {
-                      _persistBackgroundAssistant(
-                        chatIdForStream,
-                        placeholderIndex,
-                        {
-                          'text': '',
-                          'reasoning': finalReasoning,
-                          'contentBlocks': contentBlocksJson,
-                        },
-                        commit: false,
-                      );
-                    }
-
-                    // Same as the pass above: images are written to
-                    // storage per pass, not only at the end of the turn.
                     await _processToolImages(
                       loopResult.toolCalls,
                       placeholderIndex,
@@ -2622,8 +2476,6 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     includeToolResults: widget.includeToolResultsInHistory,
   );
 
-  /// Resolve image storage paths from a JSON-encoded list to Base64 data URLs
-
   void _updateToolCallsForMessage(
     int index,
     List<ToolCall> toolCalls,
@@ -2663,6 +2515,89 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
       _persistChatWithIdAndMessages(chatId, backgroundMsgs, commit: false);
       _voice?.noteTurnTools(chatId, toolCallsJson);
     }
+  }
+
+  void _recordStreamPass(
+    String chatId,
+    int index, {
+    required int pass,
+    required String message,
+    required List<Map<String, dynamic>> history,
+    required String? systemPrompt,
+    required List<String>? images,
+  }) {
+    _appendDebugRequestForMessage(
+      index,
+      jsonEncode({
+        'pass': pass,
+        'message': message,
+        'history_count': history.length,
+        'history': history,
+        if (systemPrompt != null && systemPrompt.trim().isNotEmpty)
+          'system_prompt': systemPrompt,
+        if (images != null && images.isNotEmpty) 'images': images,
+      }),
+      chatId,
+    );
+  }
+
+  Future<ToolLoopResult> _processStreamPass(
+    String chatId,
+    int index, {
+    required ToolCallHandler handler,
+    required ToolLoopSession session,
+    required String content,
+    required String reasoning,
+  }) => handler.processAssistantResponse(
+    session: session,
+    content: content,
+    reasoning: reasoning,
+    turnSignals: ToolTurnSignals.fromMeta(
+      _streamingManager.getLatestMeta(chatId),
+    ),
+    nativeToolCalls: _streamingManager.getNativeToolCalls(chatId),
+    onToolCallsUpdated: (calls) =>
+        _updateToolCallsForMessage(index, calls, chatId),
+  );
+
+  /// Keep earlier tool blocks in order and save this pass to its originating
+  /// conversation, even if the user has switched away during the tool call.
+  int _persistInterimPass(
+    String chatId,
+    int index, {
+    required ToolLoopResult result,
+    required List<ContentBlock> blocks,
+    required int priorCalls,
+    required String text,
+    required String reasoning,
+  }) {
+    final calls = result.toolCalls;
+    final round = RoundContentBlockService.buildRoundBlocks(
+      interimText: result.interimContent?.trim() ?? '',
+      providerReasoning: reasoning,
+      newToolCalls: calls.length > priorCalls
+          ? calls.sublist(priorCalls)
+          : <ToolCall>[],
+      interimBeforeToolCalls: result.interimBeforeToolCalls,
+    );
+    blocks
+      ..addAll(round.blocks)
+      ..addAll(result.producedBlocks);
+    final fields = {
+      'text': text,
+      'reasoning': reasoning,
+      'contentBlocks': jsonEncode(blocks.map((b) => b.toJson()).toList()),
+    };
+    if (_activeChatId == chatId) {
+      if (index >= 0 && index < _messages.length) {
+        _messages[index].addAll(fields);
+      }
+      if (mounted) setState(() {});
+      _persistChatWithId(chatId, commit: false);
+    } else {
+      _persistBackgroundAssistant(chatId, index, fields, commit: false);
+    }
+    return calls.length;
   }
 
   void _appendDebugRequestForMessage(

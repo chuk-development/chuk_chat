@@ -67,7 +67,6 @@ import 'package:chuk_chat/features/agents/activity/agents_live_status.dart'
 import 'package:chuk_chat/features/chat/messages/messenger_typing_indicator.dart';
 import 'package:chuk_chat/shared/text/selection_copy_area.dart';
 import 'package:chuk_chat/features/chat/controllers/chat_scroll_mixin.dart';
-import 'package:chuk_chat/features/chat/messages/unread_rows.dart';
 import 'package:chuk_chat/features/chat/messages/unread_jump_pill.dart';
 import 'package:chuk_chat/features/chat/controllers/chat_message_edit_mixin.dart';
 import 'package:chuk_chat/features/chat/offline/outbox_screen_turn.dart';
@@ -1665,28 +1664,6 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   /// The turn rail's row keys (wide windows).
   final ChatTurnRailController _turnRail = ChatTurnRailController();
 
-  // ── unread pill (bead chuk_chat-f5wd) ──
-  final GlobalKey _firstUnreadKey = GlobalKey(debugLabel: 'first unread row');
-
-  /// The [ChukChatUIDesktop.unreadSince] whose first new row was on screen.
-  DateTime? _unreadSeenFor;
-
-  bool get _unreadActive =>
-      widget.unreadSince != null && _unreadSeenFor != widget.unreadSince;
-
-  int get _firstUnreadIndex =>
-      _unreadActive ? firstUnreadRowIndex(_messages, widget.unreadSince) : -1;
-
-  int get _unreadPillCount =>
-      _unreadActive ? unreadRowCount(_messages, widget.unreadSince) : 0;
-
-  void _onUnreadSeen() {
-    if (!mounted) return;
-    setState(() => _unreadSeenFor = widget.unreadSince);
-    widget.onUnreadSeen?.call();
-  }
-  // ── end unread pill ──
-
   /// The message list: the bottom-anchored transcript
   /// ([ChatScrollMixin.buildAnchoredTranscript]), which opens a chat at its
   /// bottom without laying out the rows above.
@@ -1722,7 +1699,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     final bool showHostTyping = _showsHostTyping;
     final int footerIndex = _messages.length + (showHostTyping ? 1 : 0);
     final int itemCount = footerIndex + (footer != null ? 1 : 0);
-    final int firstUnreadIndex = _firstUnreadIndex;
+    final int firstUnreadIndex = firstUnreadMessageIndex;
     rowMemo.trimTo(_messages.length);
     Widget rowBuilder(BuildContext _, int i) {
       if (footer != null && i == footerIndex) {
@@ -1833,7 +1810,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
           : measured;
       // The first row the reader has not seen carries the unread pill's key.
       final Widget row = i == firstUnreadIndex
-          ? KeyedSubtree(key: _firstUnreadKey, child: railed)
+          ? KeyedSubtree(key: firstUnreadKey, child: railed)
           : railed;
       rowMemo.store(i, raw, rowInputs, row);
       return row;
@@ -2169,7 +2146,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                         ),
                       // "N new": jumps to the first unread row (bead
                       // chuk_chat-f5wd).
-                      if (_unreadPillCount > 0)
+                      if (unreadPillCount > 0)
                         Positioned(
                           top: widget.topInset + 8,
                           left: 0,
@@ -2180,11 +2157,11 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                                 'unread-pill-${widget.selectedChatId}',
                               ),
                               controller: scrollController,
-                              targetKey: _firstUnreadKey,
-                              count: _unreadPillCount,
+                              targetKey: firstUnreadKey,
+                              count: unreadPillCount,
                               topInset: widget.topInset,
                               dense: true,
-                              onSeen: _onUnreadSeen,
+                              onSeen: markUnreadSeen,
                             ),
                           ),
                         ),
