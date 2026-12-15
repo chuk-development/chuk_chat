@@ -94,38 +94,27 @@ void main() {
     expect(log, isEmpty);
   });
 
-  group('outbox flush', _flushTests);
-}
+  testWidgets(
+    'sign-in flushes immediately and at each interval until sign-out',
+    (tester) async {
+      var flushes = 0;
+      user = 'u1';
+      AgentsChatStorageBootstrap.flushHook = () async => flushes++;
+      // Use the binding's clock. A busy runner can coalesce real timer ticks.
+      final interval = AgentsChatStorageBootstrap.flushInterval;
+      AgentsChatStorageBootstrap.start();
+      await tester.pump();
+      expect(flushes, 1);
+      await tester.pump(interval);
+      expect(flushes, 2);
+      await tester.pump(interval);
+      expect(flushes, 3);
 
-void _flushTests() {
-  test('sign-in flushes the outbox at once and then every interval', () async {
-    var flushes = 0;
-    final auth = StreamController<AuthState>.broadcast();
-    var user = 'u1';
-    AgentsChatStorageBootstrap.authStream = auth.stream;
-    AgentsChatStorageBootstrap.currentUserId = () => user;
-    AgentsChatStorageBootstrap.onSignedInHook = () async {};
-    AgentsChatStorageBootstrap.onSignedOutHook = () async {};
-    AgentsChatStorageBootstrap.flushHook = () async => flushes++;
-    // A real timer with a short period: FakeAsync is not exported here, and
-    // 40 ms is plenty for the assertion below.
-    AgentsChatStorageBootstrap.flushInterval = const Duration(milliseconds: 40);
-
-    AgentsChatStorageBootstrap.start();
-    await Future<void>.delayed(Duration.zero);
-    expect(flushes, 1);
-
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(flushes, greaterThanOrEqualTo(3));
-
-    user = '';
-    auth.add(const AuthState(AuthChangeEvent.signedOut, null));
-    await Future<void>.delayed(Duration.zero);
-    final atSignOut = flushes;
-    await Future<void>.delayed(const Duration(milliseconds: 120));
-    expect(flushes, atSignOut);
-
-    await AgentsChatStorageBootstrap.reset();
-    await auth.close();
-  });
+      user = null;
+      auth.add(const AuthState(AuthChangeEvent.signedOut, null));
+      await tester.pump();
+      await tester.pump(interval * 3);
+      expect(flushes, 3);
+    },
+  );
 }
