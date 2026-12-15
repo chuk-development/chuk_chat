@@ -446,39 +446,38 @@ void main() {
     });
   });
 
-  test(
-    'our notification is posted again after callkit posts its own',
-    () async {
-      await service.dispose();
-      service = IncomingCallService(
-        hostFrames: frames.stream,
-        callkit: callkit,
-        sender: sender,
-        ui: ui,
-        call: call,
-        starter: starter.start,
-        openChat: (String chatId, VoiceCallMode? mode) {},
-        mic: mic,
-        now: () => now,
-        newCallKey: () => 'user-call-1',
-        repostDelays: const <Duration>[Duration(milliseconds: 5)],
-      )..start();
-      call.begin(chatId: thread, mode: VoiceCallMode.agents);
-      call.goLive();
-      await settle();
-      final int before = ui.shown.length;
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      expect(ui.shown.length, greaterThan(before));
-      expect(ui.shown.last, ui.shown[before - 1]);
+  testWidgets('our notification is posted again after callkit posts its own', (
+    tester,
+  ) async {
+    await tester.runAsync(service.dispose);
+    service = IncomingCallService(
+      hostFrames: frames.stream,
+      callkit: callkit,
+      sender: sender,
+      ui: ui,
+      call: call,
+      starter: starter.start,
+      openChat: (String chatId, VoiceCallMode? mode) {},
+      mic: mic,
+      now: () => now,
+      newCallKey: () => 'user-call-1',
+      repostDelays: const <Duration>[Duration(milliseconds: 5)],
+    )..start();
+    call.begin(chatId: thread, mode: VoiceCallMode.agents);
+    call.goLive();
+    await tester.pump();
+    final int before = ui.shown.length;
+    await tester.pump(const Duration(milliseconds: 5));
+    expect(ui.shown.length, before + 1);
+    expect(ui.shown.last, ui.shown[before - 1]);
 
-      // No repost for a call that is over.
-      call.finish();
-      await settle();
-      final int after = ui.shown.length;
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      expect(ui.shown.length, after);
-    },
-  );
+    // No repost for a call that is over.
+    call.finish();
+    await tester.pump();
+    final int after = ui.shown.length;
+    await tester.pump(const Duration(milliseconds: 5));
+    expect(ui.shown.length, after);
+  });
 
   group('a call the user started', () {
     test(

@@ -104,6 +104,15 @@ class VoiceCallController extends ChangeNotifier {
   Timer? _outputRouteTimer;
   bool _readingOutputRoute = false;
   int _fullscreenRequest = 0;
+  int _dockReset = 0;
+  int get dockReset => _dockReset;
+
+  /// Bring a moved pill back above the composer without opening a route.
+  void resetDock() {
+    _dockReset++;
+    notifyListeners();
+  }
+
   bool _agentSpeaking = false;
   bool _agentThinking = false;
   bool _agentPresent = false;
@@ -329,6 +338,9 @@ class VoiceCallController extends ChangeNotifier {
     _speechSnapshots = false;
     _settledSpeechThroughMs = 0;
     _startedAt = DateTime.now();
+    // An outgoing call with a chat screen already has its dock. Incoming
+    // calls and calls without a mounted thread need a route of their own.
+    _fullscreenRequest = initiatedByAgent || delegate == null ? 1 : 0;
     _transcript.clear();
     _turns = const <VoiceTurn>[];
     _cardList.clear();

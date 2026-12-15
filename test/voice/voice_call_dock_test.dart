@@ -18,45 +18,29 @@ String _status(WidgetTester tester) => tester
     .data!;
 
 void main() {
-  testWidgets('the state line follows the call', (tester) async {
-    final c = VoiceCallController.forTesting();
-    c.debugSetState(phase: VoiceCallPhase.connecting, chatId: 'a');
-    await tester.pumpWidget(_host(VoiceCallDock(controller: c)));
-    expect(_status(tester), 'Connecting…');
-
-    c.debugSetState(phase: VoiceCallPhase.live, chatId: 'a');
-    await tester.pump();
-    expect(_status(tester), 'Listening');
-
-    c.debugSetState(
-      phase: VoiceCallPhase.live,
-      chatId: 'a',
-      agentThinking: true,
-    );
-    await tester.pump();
-    expect(_status(tester), 'Thinking');
-
-    c.debugSetState(
-      phase: VoiceCallPhase.live,
-      chatId: 'a',
-      agentSpeaking: true,
-    );
-    await tester.pump();
-    expect(_status(tester), 'Speaking');
-
-    c.debugSetState(phase: VoiceCallPhase.live, chatId: 'a', micMuted: true);
-    await tester.pump();
-    expect(_status(tester), 'Muted');
-
-    c.debugSetState(phase: VoiceCallPhase.ending, chatId: 'a');
-    await tester.pump();
-    expect(_status(tester), 'Ending call…');
-    expect(
-      find.byKey(const ValueKey<String>('voice-dock-visualization')),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'live controls show the meter without a timer or expanded route',
+    (tester) async {
+      final c = VoiceCallController.forTesting();
+      c.debugSetState(phase: VoiceCallPhase.connecting, chatId: 'a');
+      await tester.pumpWidget(_host(VoiceCallDock(controller: c)));
+      expect(_status(tester), 'Connecting…');
+      c.debugSetState(phase: VoiceCallPhase.live, chatId: 'a');
+      await tester.pump();
+      final meter = find.byKey(
+        const ValueKey<String>('voice-dock-visualization'),
+      );
+      expect(meter, findsOneWidget);
+      expect(find.byType(Text), findsNothing);
+      expect(find.byTooltip('Full screen'), findsNothing);
+      await tester.tap(meter);
+      await tester.pump();
+      expect(find.byType(VoiceCallFullscreenPage), findsNothing);
+      c.debugSetState(phase: VoiceCallPhase.ending, chatId: 'a');
+      await tester.pump();
+      expect(_status(tester), 'Ending call…');
+    },
+  );
 
   testWidgets('mute toggles the controller microphone', (tester) async {
     final c = VoiceCallController.forTesting();
@@ -87,34 +71,43 @@ void main() {
     expect(c.isActive, isFalse);
   });
 
-  testWidgets('expand and the orb open the full page', (tester) async {
-    final c = VoiceCallController.forTesting();
-    c.debugSetState(phase: VoiceCallPhase.live, chatId: 'a');
-    var expanded = 0;
-    await tester.pumpWidget(
-      _host(VoiceCallDock(controller: c, onExpand: () => expanded++)),
-    );
-    await tester.tap(find.byTooltip('Full screen'));
-    await tester.pump();
-    expect(expanded, 1);
-    await tester.tap(
-      find.byKey(const ValueKey<String>('voice-dock-visualization')),
-    );
-    await tester.pump();
-    expect(expanded, 2);
-  });
-
-  testWidgets('without onExpand the expand button pushes the call page', (
-    tester,
-  ) async {
-    final c = VoiceCallController.forTesting();
-    c.debugSetState(phase: VoiceCallPhase.live, chatId: 'a');
-    await tester.pumpWidget(_host(VoiceCallDock(controller: c)));
-    await tester.tap(find.byTooltip('Full screen'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(find.byType(VoiceCallFullscreenPage), findsOneWidget);
-  });
+  testWidgets(
+    'the pill moves within the chat and passes outside taps through',
+    (tester) async {
+      final c = VoiceCallController.forTesting();
+      c.debugSetState(phase: VoiceCallPhase.live, chatId: 'a');
+      var taps = 0;
+      await tester.pumpWidget(
+        _host(
+          Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => taps++,
+              ),
+              VoiceCallDockSlot(chatId: 'a', controller: c),
+            ],
+          ),
+        ),
+      );
+      final dock = find.byKey(const ValueKey<String>('voice-call-dock'));
+      expect(tester.getBottomLeft(dock).dy, 600);
+      await tester.tapAt(const Offset(15, 570));
+      expect(taps, 1);
+      await tester.drag(dock, const Offset(-900, -900));
+      await tester.pump();
+      expect(tester.getTopLeft(dock), Offset.zero);
+      await tester.tap(find.byTooltip('Mute'));
+      await tester.pump();
+      expect(c.micMuted, isTrue);
+      expect(tester.getTopLeft(dock), Offset.zero);
+      c.resetDock();
+      await tester.pump();
+      expect(tester.getBottomLeft(dock).dy, 600);
+      expect(tester.getCenter(dock).dx, 400);
+    },
+  );
 
   testWidgets('a failed call shows why and closes', (tester) async {
     final c = VoiceCallController.forTesting();
@@ -131,29 +124,6 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await tester.pump();
     expect(c.phase, VoiceCallPhase.idle);
-  });
-
-  testWidgets('the route button shows only when the sound can move', (
-    tester,
-  ) async {
-    final c = VoiceCallController.forTesting();
-    c.debugSetState(
-      phase: VoiceCallPhase.live,
-      chatId: 'a',
-      canSwitchSpeaker: false,
-    );
-    await tester.pumpWidget(_host(VoiceCallDock(controller: c)));
-    expect(find.byTooltip('Speaker'), findsNothing);
-
-    c.debugSetState(
-      phase: VoiceCallPhase.live,
-      chatId: 'a',
-      canSwitchSpeaker: true,
-      speakerOn: true,
-      outputRoute: 'speaker',
-    );
-    await tester.pump();
-    expect(find.byTooltip('Speaker'), findsOneWidget);
   });
 
   testWidgets('the slot shows the dock only for its own chat', (tester) async {

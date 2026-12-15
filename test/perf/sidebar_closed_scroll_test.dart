@@ -239,7 +239,7 @@ void main() {
     tester,
   ) async {
     silenceUnrelatedPlugins(tester);
-    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.physicalSize = const Size(2560, 1080);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final ScrollableState transcript = await mountRealScreenThread(
@@ -296,6 +296,19 @@ void main() {
     }
     await pad.panZoomEnd();
     expect(before - transcript.position.pixels, closeTo(64, 1));
+
+    // Folding both sidebars puts the floating controls under the pointer
+    // on a wide monitor. The controls must not swallow a wheel notch.
+    for (final key in [
+      'desktop-chat-input-area',
+      'desktop-chat-scroll-to-bottom',
+    ]) {
+      final point = tester.getCenter(find.byKey(ValueKey<String>(key)));
+      final start = transcript.position.pixels;
+      await _wheel(tester, point, 1);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(start - transcript.position.pixels, closeTo(53, 1), reason: key);
+    }
 
     await releaseIdleTimers(tester);
     await tester.pumpWidget(const SizedBox.shrink());

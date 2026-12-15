@@ -2,6 +2,14 @@
 // Portuguese (Brazilian) UI strings.
 
 const Map<String, String> stringsPt = {
+  'voiceDockRecenter': 'Centralizar a barra de chamada',
+  'voiceCallSummary': 'Resumo',
+  'voiceCallSummarizing': 'Resumindo a chamada…',
+  'voiceCallSummaryFailed': 'Resumo indisponível.',
+  'voiceCallSent': 'Enviado ao chat:',
+  'voiceCallPending': 'Pendente:',
+  'voiceCallHandOver': 'Enviar ao chat',
+  'voiceCallYou': 'Você',
   // ── Settings page ──────────────────────────────────────────
   'settings': 'Configurações',
   'settingsAdvanced': 'Avançado',

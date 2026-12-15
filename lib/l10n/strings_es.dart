@@ -2,6 +2,14 @@
 // Spanish UI strings.
 
 const Map<String, String> stringsEs = {
+  'voiceDockRecenter': 'Centrar la barra de llamada',
+  'voiceCallSummary': 'Resumen',
+  'voiceCallSummarizing': 'Resumiendo la llamada…',
+  'voiceCallSummaryFailed': 'No hay resumen.',
+  'voiceCallSent': 'Enviado al chat:',
+  'voiceCallPending': 'Pendiente:',
+  'voiceCallHandOver': 'Enviar al chat',
+  'voiceCallYou': 'Tú',
   // ── Settings page ──────────────────────────────────────────
   'settings': 'Ajustes',
   'settingsAdvanced': 'Avanzado',

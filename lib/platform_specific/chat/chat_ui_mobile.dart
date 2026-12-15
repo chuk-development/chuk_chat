@@ -525,7 +525,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// (`voiceCallUiEnabled`): with the flag off nothing is built or listened to.
   ChatVoiceBinding? _voice;
 
-  /// Whether the call orb sits over this chat; makes room for it when it
+  /// Whether the call pill sits over this chat; makes room for it when it
   /// comes or goes. Null when the build offers no calls.
   VoiceCallDockPresence? _voiceDock;
 
@@ -731,7 +731,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   static const double _kMaxChatContentWidth = 760.0;
   static const double _kHorizontalPaddingSmall = 8.0;
 
-  /// The gap between the composer and the call orb above it (CHAT-299).
+  /// The gap between the composer and the call pill above it (CHAT-299).
   static const double _kVoiceDockGap = 12.0;
 
   void _onWorkspacesSettingChanged() {
@@ -4664,7 +4664,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         (composerHeight > 0
             ? composerHeight + bottomPadding
             : composerEstimate);
-    // The call orb over the chat (CHAT-299): the transcript makes room for
+    // The call pill over the chat (CHAT-299): the transcript makes room for
     // it, so the last message can scroll clear of it.
     final double voiceDockSpace = (_voiceDock?.shown ?? false)
         ? VoiceCallDock.height + _kVoiceDockGap
@@ -4798,10 +4798,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      height:
-                          composerTop +
-                          voiceDockSpace +
-                          ComposerBottomBand.fadeHeight,
+                      height: composerTop + ComposerBottomBand.fadeHeight,
                       child: ComposerBottomBand(color: bg),
                     ),
                   // Scroll-to-bottom button (centered above input). It
@@ -4817,17 +4814,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                         onTap: () => scrollChatToBottom(force: true),
                       ),
                     ),
-                  // The call orb, centred just above the composer
+                  // The call pill, centred just above the composer
                   // (CHAT-299). Only there while this chat's call runs.
                   if (_voiceDock != null)
                     Positioned(
                       key: const ValueKey<String>('mobile-voice-dock'),
+                      top: MediaQuery.paddingOf(context).top + 8,
                       left: 0,
                       right: 0,
                       bottom: composerTop + _kVoiceDockGap,
-                      child: Center(
-                        child: VoiceCallDockSlot(chatId: _activeChatId),
-                      ),
+                      child: VoiceCallDockSlot(chatId: _activeChatId),
                     ),
                   Positioned(
                     left: effectiveHorizontalPadding,

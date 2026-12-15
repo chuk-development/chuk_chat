@@ -77,7 +77,13 @@ class _AttachmentPreviewBarState extends State<AttachmentPreviewBar> {
         0.0,
         _scrollController.position.maxScrollExtent,
       );
-      _scrollController.jumpTo(target);
+      if (target == _scrollController.offset) return;
+      // Claim the wheel only if the strip can move. Otherwise the desktop
+      // chat behind the composer can use it.
+      GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+        _scrollController.jumpTo(target);
+        event.respond(allowPlatformDefault: false);
+      });
     }
   }
 

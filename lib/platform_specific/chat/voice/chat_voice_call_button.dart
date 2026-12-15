@@ -14,6 +14,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_binding.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
 import 'package:chuk_chat/voice/voice_call.dart';
@@ -38,24 +39,19 @@ bool chatVoiceReady(ChatVoiceBinding? binding) {
 }
 
 /// Starts the call of [binding] unless one is live for its chat. The call
-/// shows as the orb over the chat ([VoiceCallDockSlot]); the chat stays on
-/// screen. A tap while the call runs opens the full call page.
+/// shows as a pill over the chat ([VoiceCallDockSlot]); the chat stays on
+/// screen. A second tap brings a moved pill back above the composer.
 void openChatVoiceCall(
   BuildContext context,
   ChatVoiceBinding binding, {
   String? agentName,
 }) {
   final bool live = binding.isLiveFor(binding.currentChatId());
-  if (!live) {
+  if (live) {
+    binding.controller.resetDock();
+  } else {
     unawaited(binding.startCall(agentName: agentName));
-    return;
   }
-  unawaited(
-    VoiceCallFullscreenPage.show(
-      context,
-      controller: VoiceCallController.instance,
-    ),
-  );
 }
 
 /// The composer's voice action for [binding]. Null when the build or the
@@ -117,7 +113,10 @@ class ChatVoiceCallButton extends StatelessWidget {
         // it one.
         final bool ready = chatVoiceReady(b);
         final bool live = ready && b!.isLiveFor(b.currentChatId());
-        final String tooltip = live ? 'Open voice call' : 'Voice call';
+        final String tooltip = live
+            ? (AppLocalizations.of(context)?.voiceDockRecenter ??
+                  'Recenter voice call')
+            : 'Voice call';
         void onTap() {
           if (b == null) return;
           openChatVoiceCall(context, b, agentName: agentName);

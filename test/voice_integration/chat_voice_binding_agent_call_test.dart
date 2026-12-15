@@ -63,6 +63,7 @@ void main() {
       expect(p.hasDelegate, isTrue);
       // The controller got it too (no token server in tests: it then fails).
       expect(controller.callId, '3f2a9c1d0b7e4a55');
+      expect(controller.fullscreenRequest, 1);
       binding.dispose();
     },
   );
@@ -77,6 +78,7 @@ void main() {
     expect(p.initiatedByAgent, isFalse);
     expect(p.hasDelegate, isTrue);
     expect(controller.callId, isNull);
+    expect(controller.fullscreenRequest, 0);
     binding.dispose();
   });
 
@@ -122,6 +124,26 @@ void main() {
     expect(p.initiatedByAgent, isTrue);
     expect(controller.callId, 'c2');
   });
+
+  test(
+    'a fallback call opens fullscreen, the next thread call stays docked',
+    () async {
+      final controller = VoiceCallController.forTesting();
+      await startAgentsThreadVoiceCall(
+        threadKey: _thread,
+        controller: controller,
+        enabled: true,
+      );
+      expect(controller.fullscreenRequest, 1);
+      final binding = _binding(controller, _thread);
+      addTearDown(binding.dispose);
+      await binding.startCall();
+      expect(controller.fullscreenRequest, 0);
+      controller.debugSetState(phase: VoiceCallPhase.live, chatId: _thread);
+      controller.requestFullscreen();
+      expect(controller.fullscreenRequest, 1);
+    },
+  );
 
   test('with voice calls off nothing starts', () async {
     final VoiceCallController controller = VoiceCallController.forTesting();

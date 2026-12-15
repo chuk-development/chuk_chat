@@ -7,7 +7,7 @@
 //
 //   if (VoiceCallService.isAvailable) VoiceCallButton(onPressed: ...)
 //   VoiceCallController.instance.start(chatId: ..., mode: VoiceCallMode.chat)
-//   VoiceCallDockSlot(chatId: ...)        // the call as an orb over the chat
+//   VoiceCallDockSlot(chatId: ...)        // the call as a pill over the chat
 //   VoiceCallFullscreenPage.show(context) // live call + compact transcript
 //   VoiceCallController.instance.onCallEnded.listen(...) // ordinary chat rows
 //   VoiceCallStore.forChat(chatId)        // legacy records pending migration

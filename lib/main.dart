@@ -512,8 +512,7 @@ class _AgentsAppState extends State<AgentsApp> {
     unawaited(_initializeDesktopTrayInBackground());
   }
 
-  /// Incoming calls, profile actions and chat actions share one root route.
-  /// Returning to chat does not reopen it on every subsequent speech update.
+  /// Only open a route when requested. A chat call starts in its dock.
   void _showStartedVoiceCall() {
     final controller = VoiceCallController.instance;
     final startedAt = controller.startedAt;
@@ -521,6 +520,7 @@ class _AgentsAppState extends State<AgentsApp> {
         !controller.isActive ||
         controller.phase == VoiceCallPhase.ending ||
         startedAt == null ||
+        controller.fullscreenRequest == 0 ||
         (startedAt == _shownVoiceCallAt &&
             controller.fullscreenRequest == _shownVoiceFullscreenRequest)) {
       return;

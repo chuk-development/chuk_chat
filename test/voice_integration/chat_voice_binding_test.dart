@@ -170,6 +170,7 @@ void main() {
       await binding.startCall();
       // No token server in tests: the call fails, and says so in its panel.
       expect(controller.chatId, 'chat-a');
+      expect(controller.fullscreenRequest, 0);
       expect(controller.mode, VoiceCallMode.chat);
       expect(controller.phase, VoiceCallPhase.failed);
       expect(binding.isLiveFor('chat-a'), isFalse);

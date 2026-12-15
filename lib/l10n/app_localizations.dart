@@ -2166,7 +2166,14 @@ class AppLocalizations {
   String get voiceDockFailed => _get('voiceDockFailed');
   String get voiceDockMute => _get('voiceDockMute');
   String get voiceDockUnmute => _get('voiceDockUnmute');
-  String get voiceDockExpand => _get('voiceDockExpand');
+  String get voiceDockRecenter => _get('voiceDockRecenter');
+  String get voiceCallSummary => _get('voiceCallSummary');
+  String get voiceCallSummarizing => _get('voiceCallSummarizing');
+  String get voiceCallSummaryFailed => _get('voiceCallSummaryFailed');
+  String get voiceCallSent => _get('voiceCallSent');
+  String get voiceCallPending => _get('voiceCallPending');
+  String get voiceCallHandOver => _get('voiceCallHandOver');
+  String get voiceCallYou => _get('voiceCallYou');
   String get voiceDockEndCall => _get('voiceDockEndCall');
   String get voiceDockClose => _get('voiceDockClose');
   // ── CHAT-303: create sidekicks ──

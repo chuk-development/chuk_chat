@@ -1,5 +1,6 @@
 // lib/platform_specific/chat/chat_ui_desktop.dart
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 // Used from the part file desktop_send_logic.dart, not from this one.
@@ -672,7 +673,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   /// (`voiceCallUiEnabled`): with the flag off nothing is built or listened to.
   ChatVoiceBinding? _voice;
 
-  /// Whether the call orb sits over this chat; makes room for it when it
+  /// Whether the call pill sits over this chat; makes room for it when it
   /// comes or goes. Null when the build offers no calls.
   VoiceCallDockPresence? _voiceDock;
 
@@ -711,7 +712,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   static const double _kHorizontalPaddingSmall = 8.0;
   static const double _kMessageListBottomLift = 40.0;
 
-  /// The gap between the composer and the call orb above it (CHAT-299).
+  /// The gap between the composer and the call pill above it (CHAT-299).
   static const double _kVoiceDockGap = 12.0;
 
   Widget _buildComposerContextMenu(
@@ -2643,7 +2644,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     double inputAreaTotalHeight = composerHeight > 0
         ? composerHeight + effectiveHorizontalPadding + 8
         : inputAreaEstimate;
-    // The call orb over the chat (CHAT-299): the transcript makes room for
+    // The call pill over the chat (CHAT-299): the transcript makes room for
     // it, so the last message can scroll clear of it.
     final bool voiceDockShown = _voiceDock?.shown ?? false;
     final double voiceDockSpace = voiceDockShown
@@ -2656,7 +2657,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     final bool isChatEmpty =
         _messages.isEmpty && widget.transcriptFooter == null;
     // On desktop, it centers when empty.
-    final bool showInputAreaCentered = isChatEmpty;
+    final bool showInputAreaCentered = isChatEmpty && !voiceDockShown;
 
     // Determine the target width for the input area
     final double targetInputWidth = showInputAreaCentered
@@ -2711,7 +2712,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                       voiceDockSpace +
                       _kMessageListBottomLift;
 
-                  return Stack(
+                  final pane = Stack(
                     children: [
                       // Visual feedback when dragging files
                       if (_isDraggingFiles)
@@ -2895,7 +2896,6 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                           height:
                               inputAreaTotalHeight -
                               8 +
-                              voiceDockSpace +
                               ComposerBottomBand.fadeHeight,
                           child: ComposerBottomBand(color: bg),
                         ),
@@ -2936,11 +2936,12 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                             onTap: () => scrollChatToBottom(force: true),
                           ),
                         ),
-                      // The call orb, centred just above the composer
+                      // The call pill, centred just above the composer
                       // (CHAT-299). Only there while this chat's call runs.
                       if (_voiceDock != null)
                         Positioned(
                           key: const ValueKey<String>('desktop-voice-dock'),
+                          top: widget.topInset + 8,
                           left: 0,
                           right: 0,
                           bottom:
@@ -2952,9 +2953,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                                   ? composerHeight
                                   : inputAreaVisualHeight) +
                               _kVoiceDockGap,
-                          child: Center(
-                            child: VoiceCallDockSlot(chatId: _activeChatId),
-                          ),
+                          child: VoiceCallDockSlot(chatId: _activeChatId),
                         ),
                       Positioned(
                         key: const ValueKey<String>('desktop-chat-input-area'),
@@ -2998,6 +2997,14 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                       ),
                     ],
                   );
+                  // A centered composer, the jump button and the voice dock
+                  // sit above the list. A wheel over one of them misses the
+                  // list entirely. Let nested scrollables claim the signal
+                  // first, then pass any unused vertical motion to the chat.
+                  return Listener(
+                    onPointerSignal: _onTranscriptWheel,
+                    child: pane,
+                  );
                 },
               ),
             ),
@@ -3011,6 +3018,21 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
         ],
       ),
     );
+  }
+
+  void _onTranscriptWheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent ||
+        event.scrollDelta.dy == 0 ||
+        !scrollController.hasClients ||
+        HardwareKeyboard.instance.isShiftPressed) {
+      return;
+    }
+    final position = scrollController.position;
+    if (!position.physics.shouldAcceptUserOffset(position)) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      position.pointerScroll(event.scrollDelta.dy);
+      event.respond(allowPlatformDefault: false);
+    });
   }
 
   // NEW: Extracted Attachment Bar Widget
