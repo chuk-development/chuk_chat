@@ -592,6 +592,8 @@ def build_system_prompt(
     mcp_servers: Sequence[str] | None = None,
     naming: str | None = None,
     progress: str | None = None,
+    sidekicks: str | None = None,
+    appearance: str | None = None,
 ) -> str:
     """Compose the full system prompt: behaviour + the workspace + the skill
     catalogue + the connected MCP server names + the memory snapshot + the
@@ -654,6 +656,13 @@ def build_system_prompt(
     # agent_message.py). Fixed text: the cached prefix stays the same.
     if progress and progress.strip():
         parts.append(progress.strip())
+    # "Sidekick = bot = agent" and the one-call rule of ``create_sidekicks``
+    # (CHAT-303, sidekick_create.py). Fixed text, like the one above.
+    if sidekicks and sidekicks.strip():
+        parts.append(sidekicks.strip())
+    # ``set_appearance`` (CHAT-303, agent_appearance.py). Fixed text.
+    if appearance and appearance.strip():
+        parts.append(appearance.strip())
     if memory and memory.strip():
         parts.append(memory.strip())
     if persona and persona.strip():

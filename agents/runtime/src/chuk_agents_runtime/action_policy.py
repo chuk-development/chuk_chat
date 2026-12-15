@@ -199,8 +199,12 @@ PAYMENT = "payment"
 ACTION_CLASSES: tuple[str, ...] = (
     PUBLISH, SEND_EXTERNAL, MCP_DESTRUCTIVE, BROWSER_ACT, LOCAL_ACTIONS, PAYMENT
 )
+#: New agents of the user's own (``create_sidekicks``, CHAT-303). Not a
+#: policy class the user sets per agent (not in :data:`ACTION_CLASSES`): every
+#: batch asks once, with "yes, create all" or "no".
+CREATE_AGENTS = "create_agents"
 #: Classes that can never be set to ``allow`` or remembered.
-ALWAYS_ASK_CLASSES = frozenset({PAYMENT})
+ALWAYS_ASK_CLASSES = frozenset({PAYMENT, CREATE_AGENTS})
 
 #: The tools of :data:`LOCAL_ACTIONS`.
 #: ``run_tool_script`` (codemode, CHAT-186) runs a script like ``python``.
@@ -898,6 +902,7 @@ __all__ = [
     "ACTION_APPROVAL",
     "ACTION_CLASSES",
     "ALWAYS_ASK_CLASSES",
+    "CREATE_AGENTS",
     "PAYMENT",
     "BROWSER_ACT",
     "BROWSER_ACT_TOOLS",

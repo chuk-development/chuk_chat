@@ -38,6 +38,7 @@ import 'package:chuk_chat/services/chat_reaction_service.dart';
 import 'package:chuk_chat/services/automations/agents_automation.dart';
 import 'package:chuk_chat/services/skills/agents_skill.dart';
 import 'package:chuk_chat/services/skills/skill_proposal.dart'; // skill proposals
+import 'package:chuk_chat/services/agents/agent_appearance.dart'; // CHAT-303
 import 'package:chuk_chat/services/agents/agents_approved_devices.dart';
 import 'package:chuk_chat/services/agents/agents_frame.dart';
 import 'package:chuk_chat/services/agents/agents_frame_codec.dart';
@@ -2460,6 +2461,12 @@ class AgentsRelayClient
   /// sets it; null drops the frame.
   static void Function(Map<String, dynamic> payload)? memoryTransferSink;
 
+  /// Where an `agent_appearance` push goes (CHAT-303, docs/WIRE_CONTRACT.md,
+  /// "Agent appearance"): into the profile store. A seam for tests.
+  @visibleForTesting
+  static Future<bool> Function(Map<String, dynamic> payload)
+  agentAppearanceSink = applyAgentAppearanceFrame;
+
   // ── F2: automations + cost totals ──
   /// Where the host's `automation_saved` answer goes (the reply to an
   /// `automation_create` / `automation_update`). `AutomationsSource` sets it;
@@ -4610,6 +4617,9 @@ class AgentsRelayClient
         agentPermissionsSink?.call(payload);
       case 'memory_transfer':
         memoryTransferSink?.call(payload);
+      case 'agent_appearance':
+        // CHAT-303: the agent changed its own figure or picture.
+        unawaited(agentAppearanceSink(payload));
       // ── own browser ──
       case 'user_browser_status':
         userBrowserStatusSink?.call(payload);

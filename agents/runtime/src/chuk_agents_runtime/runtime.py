@@ -67,6 +67,10 @@ from .agent_mail import MailBinding, register_agent_mail_tools
 from .agent_message import PROMPT_SECTION as PROGRESS_PROMPT_SECTION
 from .agent_message import AgentMessageBackend, make_interim_writer, register_message_tools
 from .reactions import AgentReactionBackend, reaction_context_rows, register_reaction_tools
+from .sidekick_create import PROMPT_SECTION as SIDEKICK_PROMPT_SECTION
+from .sidekick_create import SidekickBackend, register_sidekick_tools
+from .agent_appearance import PROMPT_SECTION as APPEARANCE_PROMPT_SECTION
+from .agent_appearance import AppearanceBackend, register_appearance_tools
 from .agent_naming import AgentNamingBackend, naming_prompt_section, register_naming_tools
 from .room_handoff import HandoffBackend, register_handoff_tools
 from .peer_tools import PeerToolsBackend, register_peer_tools
@@ -546,6 +550,8 @@ def build_runtime(
     run_mode: Any = None,
     reaction_feedback: Sequence[dict] | None = None,
     agent_reaction: AgentReactionBackend | None = None,
+    sidekicks: SidekickBackend | None = None,
+    agent_appearance: AppearanceBackend | None = None,
 ) -> AgentLoop:
     """Assemble the loop. ``system_prompt`` is the operator *persona*: the
     behaviour contract is prepended from :mod:`chuk_agents_runtime.prompt` and the live
@@ -788,6 +794,17 @@ def build_runtime(
     # Reactions (CHAT-288, docs/REACTIONS.md): ``react`` puts one emoji on
     # the user's message of this run. Same binding rule as ``send_message``.
     register_reaction_tools(registry, agent_reaction)
+
+    # New sidekicks on the user's word (CHAT-303, docs/WIRE_CONTRACT.md,
+    # "Create sidekicks"): ``create_sidekicks``, one confirmation for the
+    # whole batch. ``None`` (no host roster, not an agent's own thread)
+    # registers nothing.
+    register_sidekick_tools(registry, sidekicks)
+
+    # The agent's own look (CHAT-303, docs/WIRE_CONTRACT.md, "Agent
+    # appearance"): ``set_appearance``, bound to THIS agent's id like
+    # ``rename_self``. ``None`` registers nothing.
+    register_appearance_tools(registry, agent_appearance)
 
     # A group lead's hand-off (§16.1, lead mode): ``hand_off_tasks``, bound by
     # the executor to the running group exchange. ``None`` (every other run)
@@ -1135,6 +1152,12 @@ def build_runtime(
             ),
             progress=(
                 PROGRESS_PROMPT_SECTION if registry.has("send_message") else None
+            ),
+            sidekicks=(
+                SIDEKICK_PROMPT_SECTION if registry.has("create_sidekicks") else None
+            ),
+            appearance=(
+                APPEARANCE_PROMPT_SECTION if registry.has("set_appearance") else None
             ),
             # Names only (§9): lets the model answer "what integrations do you
             # have" truthfully now that tool schemas no longer live in the prompt.

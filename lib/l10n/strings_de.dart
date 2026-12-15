@@ -2217,4 +2217,13 @@ const Map<String, String> stringsDe = {
   'voiceDockEndCall': 'Anruf beenden',
   'voiceDockClose': 'Schließen',
   // ── end CHAT-299 ──
+  // ── CHAT-303: create sidekicks ──
+  'approvalCreateAgentsTitle': '{count} Sidekicks erstellen?',
+  'approvalCreateAgentsTitleOne': 'Diesen Sidekick erstellen?',
+  'approvalCreateAgentsAll': 'Ja, alle {count} erstellen',
+  'approvalCreateAgentsOne': 'Ja, erstellen',
+  'approvalCreateAgentsNo': 'Jetzt nicht',
+  'approvalCreateAgentsFirstTask': 'Erste Aufgabe',
+  'approvalCreateAgentsConfirmed': 'Bestätigt',
+  // ── end CHAT-303 ──
 };

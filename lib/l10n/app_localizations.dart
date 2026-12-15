@@ -2169,6 +2169,20 @@ class AppLocalizations {
   String get voiceDockExpand => _get('voiceDockExpand');
   String get voiceDockEndCall => _get('voiceDockEndCall');
   String get voiceDockClose => _get('voiceDockClose');
+  // ── CHAT-303: create sidekicks ──
+  String approvalCreateAgentsTitle(int count) =>
+      _get('approvalCreateAgentsTitle').replaceAll('{count}', '$count');
+  String get approvalCreateAgentsTitleOne =>
+      _get('approvalCreateAgentsTitleOne');
+  String approvalCreateAgentsAll(int count) =>
+      _get('approvalCreateAgentsAll').replaceAll('{count}', '$count');
+  String get approvalCreateAgentsOne => _get('approvalCreateAgentsOne');
+  String get approvalCreateAgentsNo => _get('approvalCreateAgentsNo');
+  String get approvalCreateAgentsFirstTask =>
+      _get('approvalCreateAgentsFirstTask');
+  String get approvalCreateAgentsConfirmed =>
+      _get('approvalCreateAgentsConfirmed');
+  // ── end CHAT-303 ──
 }
 
 class _AppLocalizationsDelegate

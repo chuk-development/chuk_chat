@@ -32,10 +32,12 @@ RENAME_SELF_SCHEMA = {
     "type": "object",
     "description": (
         "Change your own display name, the name the user sees for you in the "
-        "agent list on every device. Call it ONLY after the user agreed to the "
-        "name you proposed, or when the user told you to take a name. Never "
-        "rename yourself on your own. Use a short name that says what you do, "
-        "e.g. 'Mail', 'Price Watch', 'Wahlradar'."
+        "agent list on every device. Call it when the user tells you to take "
+        "a name ('call yourself X', 'nenn dich X'): that order IS the user's "
+        "agreement, so call it at once without asking back. Otherwise only "
+        "after the user agreed to a name you proposed. Never rename yourself "
+        "on your own. Use a short name that says what you do, e.g. 'Mail', "
+        "'Price Watch', 'Wahlradar'."
     ),
     "properties": {
         "name": {
@@ -93,9 +95,11 @@ def naming_prompt_section(current_name: str | None) -> str:
             "what you do, and ask the user if it is OK. Ask only once."
         )
     lines += [
-        "- Rename yourself with `rename_self` only after the user agreed to "
-        "the name, or when the user tells you to take a name. Never rename "
-        "yourself silently.",
+        "- When the user tells you to take a name (\"call yourself X\", "
+        "\"nenn dich X\"), that is the user's agreement: call `rename_self` "
+        "with that name at once, do not ask back.",
+        "- Otherwise rename yourself only after the user agreed to a name you "
+        "proposed. Never rename yourself silently.",
         "- If your job later changes clearly, you may suggest a new name once "
         "and ask first. If the user says no, keep the name.",
     ]

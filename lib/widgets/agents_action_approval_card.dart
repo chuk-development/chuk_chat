@@ -223,6 +223,26 @@ class AgentsActionApprovalCard extends StatelessWidget {
 
     if (_isEscalation) return _escalationDetails(theme, l, d);
     switch (request.actionClass) {
+      case 'create_agents':
+        // CHAT-303: why, then each new sidekick (name, role, first task).
+        field('', _text(d['reason']));
+        for (final Map<String, dynamic> bot in _sidekicks) {
+          final String? name = _text(bot['name']);
+          if (name == null) continue;
+          rows.add(_Field(label: name, value: _text(bot['role']) ?? ''));
+          final String? task = _text(bot['first_task']);
+          if (task != null) {
+            rows.add(
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: _Field(
+                  label: l?.approvalCreateAgentsFirstTask ?? 'First task',
+                  value: task,
+                ),
+              ),
+            );
+          }
+        }
       case 'local_actions':
         rows.addAll(_localActionRows(theme, l, d));
       case 'send_external':
@@ -418,7 +438,9 @@ class AgentsActionApprovalCard extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            picked == _Req.scopeAlwaysPrefix
+            _isCreateAgents && picked != _Req.scopeDeny
+                ? (l?.approvalCreateAgentsConfirmed ?? 'Confirmed')
+                : picked == _Req.scopeAlwaysPrefix
                 ? (l?.approvalDecidedAlwaysPrefix(
                         approvalCommandPrefix(request) ?? '',
                       ) ??
@@ -479,6 +501,18 @@ class AgentsActionApprovalCard extends StatelessWidget {
   /// The button text of one option, as the contract words it.
   String optionLabel(AppLocalizations? l, String option, String name) {
     final String site = request.site ?? (l?.approvalThisSite ?? 'this site');
+    if (_isCreateAgents) {
+      // CHAT-303: "Yes, create all five" / "Not now".
+      final int count = _sidekickCount;
+      if (option == _Req.scopeOnce) {
+        return count == 1
+            ? (l?.approvalCreateAgentsOne ?? 'Yes, create it')
+            : (l?.approvalCreateAgentsAll(count) ?? 'Yes, create all $count');
+      }
+      if (option == _Req.scopeDeny) {
+        return l?.approvalCreateAgentsNo ?? 'Not now';
+      }
+    }
     return switch (option) {
       _Req.scopeOnce => l?.approvalAllowOnce ?? 'Allow once',
       _Req.scopeAlwaysAgent =>
@@ -542,9 +576,36 @@ class AgentsActionApprovalCard extends StatelessWidget {
   /// listed.
   bool get _onceOrDenyOnly => _isEscalation || _isAutoReview;
 
+  // ── create sidekicks (CHAT-303) ──
+  bool get _isCreateAgents => request.actionClass == 'create_agents';
+
+  /// The new sidekicks the host listed, in its order.
+  List<Map<String, dynamic>> get _sidekicks {
+    final Object? raw = request.details?['sidekicks'];
+    return <Map<String, dynamic>>[
+      if (raw is List)
+        for (final Object? item in raw)
+          if (item is Map) Map<String, dynamic>.from(item),
+    ];
+  }
+
+  int get _sidekickCount {
+    final int listed = _sidekicks.length;
+    if (listed > 0) return listed;
+    final Object? count = request.details?['count'];
+    return count is int && count > 0 ? count : 1;
+  }
+  // ── end create sidekicks ──
+
   String _title(AppLocalizations? l) {
     if (_isEscalation) {
       return l?.escTitle ?? 'Run one command with more permissions';
+    }
+    if (_isCreateAgents) {
+      final int count = _sidekickCount;
+      return count == 1
+          ? (l?.approvalCreateAgentsTitleOne ?? 'Create this sidekick?')
+          : (l?.approvalCreateAgentsTitle(count) ?? 'Create $count sidekicks?');
     }
     final String? summary = request.summary;
     if (summary != null) return summary;
@@ -740,6 +801,7 @@ class AgentsActionApprovalCard extends StatelessWidget {
     'browser_act' => HugeIcons.globe02,
     'publish' => HugeIcons.share08,
     'local_actions' => HugeIcons.terminal,
+    'create_agents' => HugeIcons.userAdd01,
     _ => HugeIcons.alertCircle,
   };
 

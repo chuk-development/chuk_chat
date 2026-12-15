@@ -89,6 +89,7 @@ NEVER_TOOLS = frozenset(
         "mail_archive",
         "herenow_publish",
         "send_message",
+        "create_sidekicks",
         "send_file_to_user",
         "preview_tab",
         "ask_user",

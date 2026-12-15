@@ -121,6 +121,7 @@ from chuk_agents_runtime.action_policy import (
     ActionDecision,
     ActionPolicy,
     ActionRequest,
+    CREATE_AGENTS,
     PAYMENT,
     SCOPE_CHAT,
     SCOPE_PREFIX,
@@ -1709,6 +1710,66 @@ class _AgentNaming:
 
     def rename(self, name: str) -> dict:
         return self._executor._apply_self_rename(self._session_key, name)
+
+
+class _SidekickCreator:
+    """The ``create_sidekicks`` backend of one run (CHAT-303): one approval
+    card for the whole batch, then the agents through the host's name hook
+    (docs/WIRE_CONTRACT.md, "Create sidekicks")."""
+
+    def __init__(self, executor: "Executor", request_id: str, kill: KillSwitch, session_key: str) -> None:
+        self._executor = executor
+        self._request_id = request_id
+        self._kill = kill
+        self._session_key = session_key
+
+    def create(self, sidekicks: list[dict[str, str]], reason: str) -> dict:
+        return self._executor._create_sidekicks(
+            self._request_id, self._kill, self._session_key, sidekicks, reason
+        )
+
+
+class _AgentAppearance:
+    """The ``set_appearance`` backend of one agent (CHAT-303,
+    chuk_agents_runtime.agent_appearance): bound to the run's own agent id,
+    so a model can only ever change its own look."""
+
+    def __init__(self, executor: "Executor", session_key: str) -> None:
+        self._executor = executor
+        self._session_key = session_key
+
+    def resolve(self, path: str) -> Path | None:
+        return self._executor._workspace_file(self._session_key, path)
+
+    def apply(self, *, round: bool | None, picture: Any, clear_picture: bool) -> dict:
+        return self._executor._push_appearance(
+            self._session_key, round=round, picture=picture, clear_picture=clear_picture
+        )
+
+
+#: The ``template.id`` a sidekick's persona is seeded under (the host's log
+#: line and the soul.md marker; ``coworker_templates``).
+SIDEKICK_TEMPLATE_ID = "sidekick"
+#: Names the card title spells out before "and N more".
+SIDEKICK_SUMMARY_NAMES = 5
+
+
+def sidekick_summary(sidekicks: list[dict[str, str]]) -> str:
+    """The card's one line: "Create 5 sidekicks: QA, Concept Art, ..."."""
+    names = [str(s.get("name") or "") for s in sidekicks if s.get("name")]
+    count = len(sidekicks)
+    head = "Create 1 sidekick" if count == 1 else f"Create {count} sidekicks"
+    shown = ", ".join(names[:SIDEKICK_SUMMARY_NAMES])
+    more = len(names) - SIDEKICK_SUMMARY_NAMES
+    if more > 0:
+        shown += f" and {more} more"
+    return f"{head}: {shown}" if shown else head
+
+
+def mint_agent_id(name: str, index: int) -> str:
+    """A new agent id in the app's own shape (``local:<name>:<n>:<random>``,
+    ``AgentRosterSource.addAgent``), so the app treats it like one it made."""
+    return f"local:{name.strip()}:{index}:{secrets.randbelow(1 << 30)}"
 
 
 class Executor:
@@ -3701,6 +3762,170 @@ class Executor:
             except Exception as exc:  # noqa: BLE001 — the name is stored anyway
                 logger.info("agent_list push failed: %s", type(exc).__name__)
         return {"ok": True, "name": name, "pushed": pushed}
+
+    def _appearance_backend(self, session_key: str):
+        """``set_appearance`` for the agent of ``session_key`` (CHAT-303), or
+        ``None``: same rule as ``rename_self`` (an agent's own thread on a
+        host that keeps agent names)."""
+        if self._on_agent_frame is None or not is_agent_session_key(session_key):
+            return None
+        return _AgentAppearance(self, session_key)
+
+    def _workspace_file(self, session_key: str, path: str) -> Path | None:
+        """The host path of ``path`` in the agent's workspace, or ``None``
+        when it points outside. ``path`` may be relative or use the path the
+        agent's tools see (a container's mount point)."""
+        root_text = self._workspace_for(session_key)
+        if not root_text or not isinstance(path, str) or not path.strip():
+            return None
+        root = Path(root_text).resolve()
+        text = path.strip()
+        try:
+            seen = getattr(self._environment_for(session_key), "prompt_workspace", None)
+        except Exception:  # noqa: BLE001 — without it only host paths map
+            seen = None
+        for prefix in (seen, root_text, str(root)):
+            if isinstance(prefix, str) and prefix and (text == prefix or text.startswith(prefix.rstrip("/") + "/")):
+                text = text[len(prefix.rstrip("/")):].lstrip("/")
+                break
+        candidate = (root / text).resolve()
+        if candidate != root and root not in candidate.parents:
+            return None
+        return candidate
+
+    def _push_appearance(
+        self, session_key: str, *, round: bool | None, picture: Any, clear_picture: bool
+    ) -> dict:
+        """Push one ``agent_appearance`` frame (docs/WIRE_CONTRACT.md, "Agent
+        appearance") to every attached app. Only the keys that change are
+        on it; ``picture: null`` clears the picture."""
+        payload: dict[str, Any] = {"type": "agent_appearance", "agent_id": session_key}
+        if round is not None:
+            payload["round"] = bool(round)
+        if picture is not None:
+            mime, data = picture
+            payload["picture"] = {"mime": mime, "data": base64.b64encode(data).decode("ascii")}
+        elif clear_picture:
+            payload["picture"] = None
+        with self._codec_lock:
+            sealer = self._sealer
+        if sealer is None:
+            return {"ok": True, "pushed": False}
+        try:
+            pushed = self.emit_host_payload(payload, sealer)
+        except Exception as exc:  # noqa: BLE001 — a look never breaks a run
+            return {"ok": False, "error": f"could not send: {type(exc).__name__}"}
+        return {"ok": True, "pushed": bool(pushed)}
+
+    def _sidekick_backend(self, run: "_Run", request_id: str, session_key: str):
+        """``create_sidekicks`` for this run (CHAT-303), or ``None``: only an
+        agent's own thread on a host that keeps agent names, never a
+        restricted mail run, never where no one can answer the card."""
+        if (
+            self._on_agent_frame is None
+            or self._approvals_unattended
+            or not is_agent_session_key(session_key)
+            or run.profile == PROFILE_MAIL_UNTRUSTED
+        ):
+            return None
+        return _SidekickCreator(self, request_id, run.kill, session_key)
+
+    def _create_sidekicks(
+        self,
+        request_id: str,
+        kill: KillSwitch,
+        session_key: str,
+        sidekicks: list[dict[str, str]],
+        reason: str,
+    ) -> dict:
+        """Ask once, then register every agent with the host (an
+        ``agent_create`` with the persona as its template, exactly what the
+        app sends), push the new ``agent_list`` and start each first task in
+        the new agent's own thread (docs/WIRE_CONTRACT.md, "Create
+        sidekicks")."""
+        hook = self._on_agent_frame
+        if hook is None:
+            return {"ok": False, "error": "this host keeps no agents"}
+        details: dict[str, Any] = {
+            # Everything the user approves, whole: the app shows name, role
+            # and first task; the persona rides along for "show all".
+            "sidekicks": [
+                {
+                    "name": s["name"],
+                    "role": s["role"],
+                    "persona": s["persona"],
+                    **({"first_task": s["first_task"]} if s.get("first_task") else {}),
+                }
+                for s in sidekicks
+            ],
+            "count": len(sidekicks),
+        }
+        if reason:
+            details["reason"] = reason
+        request = ActionRequest(
+            CREATE_AGENTS, "create_sidekicks", sidekick_summary(sidekicks), details
+        )
+        decision = self._make_approval_gate(request_id, kill, session_key)(request)
+        if not decision:
+            return {"ok": False, "denied": True}
+        created: list[dict[str, Any]] = []
+        failed: list[dict[str, str]] = []
+        answer: dict[str, Any] | None = None
+        try:
+            known = len(_as_agent_list(hook({"type": "agent_list"})).get("agents", []))
+        except Exception:  # noqa: BLE001 — the index only makes the id readable
+            known = 0
+        for offset, sidekick in enumerate(sidekicks):
+            agent_id = mint_agent_id(sidekick["name"], known + offset)
+            try:
+                rows = hook({
+                    "type": "agent_create",
+                    "agent_id": agent_id,
+                    "name": sidekick["name"],
+                    "template": {"id": SIDEKICK_TEMPLATE_ID, "persona": sidekick["persona"]},
+                })
+            except Exception as exc:  # noqa: BLE001 — the others are still made
+                failed.append({"name": sidekick["name"], "error": type(exc).__name__})
+                continue
+            answer = _as_agent_list(rows)
+            if not any(
+                isinstance(row, dict) and row.get("agent_id") == agent_id
+                for row in answer.get("agents", [])
+            ):
+                failed.append({"name": sidekick["name"], "error": "the host did not keep it"})
+                continue
+            created.append({"agent_id": agent_id, "name": sidekick["name"]})
+        if answer is not None:
+            # Every attached app adds the new agents to its roster at once.
+            with self._codec_lock:
+                sealer = self._sealer
+            if sealer is not None:
+                try:
+                    self.emit_host_payload(answer, sealer)
+                except Exception as exc:  # noqa: BLE001 — the agents exist anyway
+                    logger.info("agent_list push failed: %s", type(exc).__name__)
+        tasks = {s["name"]: s.get("first_task") for s in sidekicks}
+        for entry in created:
+            task = tasks.get(entry["name"])
+            if not task:
+                continue
+            try:
+                self.submit_task(entry["agent_id"], task, {"origin": "automation"})
+                entry["first_task_started"] = True
+            except Exception as exc:  # noqa: BLE001 — the agent exists without it
+                logger.info("sidekick first task failed: %s", type(exc).__name__)
+                entry["first_task_started"] = False
+        result: dict[str, Any] = {"ok": bool(created), "created": created}
+        if failed:
+            result["failed"] = failed
+        if created:
+            result["note"] = (
+                "They are in the user's roster now, each with its own chat. "
+                "Tell the user in one or two sentences."
+            )
+        else:
+            result["error"] = "no sidekick could be created"
+        return result
 
     def _handle_permissions_frame(self, request_id: str, payload: dict) -> None:
         """Hand ``agent_permissions_get`` / ``_set`` to the host's agent hook
@@ -7331,6 +7556,12 @@ class Executor:
             # ``send_message`` (CHAT-79): a chat message while the work goes
             # on. Only an agent's own thread with a reader; never a restricted
             # mail run.
+            # ``create_sidekicks`` (CHAT-303): new agents on the user's word,
+            # one card for the whole batch.
+            sidekicks=self._sidekick_backend(run, request_id, session_key),
+            # ``set_appearance`` (CHAT-303): round/square figure and picture,
+            # bound to this agent's id like ``rename_self``.
+            agent_appearance=self._appearance_backend(session_key),
             agent_message=(
                 _AgentMessage(self, request_id, session_key, run.run_id)
                 if is_agent_session_key(session_key)

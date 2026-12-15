@@ -267,36 +267,66 @@ class AgentProfileStore extends ChangeNotifier {
   Future<String?> setPhotoFromFile(String agentId, String sourcePath) async {
     if (kIsWeb) return null;
     try {
-      final Directory dir = await getApplicationSupportDirectory();
-      final Directory faces = Directory(p.join(dir.path, 'agent_faces'));
-      if (!faces.existsSync()) await faces.create(recursive: true);
+      // Read + write rather than File.copy: the web stub has no copy, and this
+      // path is the same on every platform that does have a file system.
+      final Uint8List bytes = await File(sourcePath).readAsBytes();
       final String ext = p.extension(sourcePath).isEmpty
           ? '.png'
           : p.extension(sourcePath);
+      return await setPhotoFromBytes(agentId, bytes, ext);
+    } catch (error) {
+      debugPrint('⚠️ [AgentProfileStore] setPhotoFromFile failed: $error');
+      return null;
+    }
+  }
+
+  /// Writes [bytes] into the app's support directory and stores them as
+  /// [agentId]'s picture ([ext] like `.png`). The agent's own
+  /// `set_appearance` lands here (CHAT-303, `agent_appearance`). Returns the
+  /// stored path, or null when the write fails or there is no file system.
+  Future<String?> setPhotoFromBytes(
+    String agentId,
+    Uint8List bytes,
+    String ext,
+  ) async {
+    if (kIsWeb) return null;
+    try {
+      final Directory dir = await getApplicationSupportDirectory();
+      final Directory faces = Directory(p.join(dir.path, 'agent_faces'));
+      if (!faces.existsSync()) await faces.create(recursive: true);
       final String safeId = agentId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
       final String target = p.join(
         faces.path,
         '$safeId-${DateTime.now().millisecondsSinceEpoch}$ext',
       );
-      // Read + write rather than File.copy: the web stub has no copy, and this
-      // path is the same on every platform that does have a file system.
-      final Uint8List bytes = await File(sourcePath).readAsBytes();
       await File(target).writeAsBytes(bytes, flush: true);
       // Drop the previous picture so the directory does not grow forever.
-      final String? old = profileOf(agentId).photoPath;
-      if (old != null && old != target) {
-        try {
-          final File oldFile = File(old);
-          if (oldFile.existsSync()) await oldFile.delete();
-        } catch (_) {
-          // A picture we cannot delete is not worth failing the update over.
-        }
-      }
+      await _deletePhotoFile(profileOf(agentId).photoPath, keep: target);
       await update(agentId, photoPath: target);
       return target;
     } catch (error) {
-      debugPrint('⚠️ [AgentProfileStore] setPhotoFromFile failed: $error');
+      if (kDebugMode) {
+        debugPrint('⚠️ [AgentProfileStore] setPhotoFromBytes failed: $error');
+      }
       return null;
+    }
+  }
+
+  /// Removes [agentId]'s picture (file and entry): the figure shows again.
+  Future<void> clearPhoto(String agentId) async {
+    final String? old = profileOf(agentId).photoPath;
+    if (old == null) return;
+    await _deletePhotoFile(old);
+    await update(agentId, clearPhoto: true);
+  }
+
+  Future<void> _deletePhotoFile(String? path, {String? keep}) async {
+    if (kIsWeb || path == null || path == keep) return;
+    try {
+      final File file = File(path);
+      if (file.existsSync()) await file.delete();
+    } catch (_) {
+      // A picture we cannot delete is not worth failing the update over.
     }
   }
 

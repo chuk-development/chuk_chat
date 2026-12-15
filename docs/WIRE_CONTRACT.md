@@ -2594,7 +2594,9 @@ Additive.
   live. The prompt section "# Your name" tells the agent its name: an agent
   with a placeholder name (random codename, "Your computer") proposes one
   name and asks; later it may suggest a new name once when its job clearly
-  changed. It calls the tool only after the user agreed or asked.
+  changed. It calls the tool only after the user agreed or asked. A direct
+  order ("call yourself X", "nenn dich X") counts as agreement: the agent
+  renames itself at once, without asking back (CHAT-303).
 
 ### Implemented
 
@@ -2623,6 +2625,57 @@ and an `error`. The app sends it when an agent is created, renamed or gets a
 new photo, and once per agent after pairing. Contract:
 `docs/agents/NOTIFICATIONS.md`. Host: `chuk_agents_host/avatars.py`, through
 the executor's `on_agent_frame` hook.
+
+### Create sidekicks (CHAT-303)
+
+Additive. Sidekick, bot and agent are the same thing. The runtime tool
+`create_sidekicks(sidekicks: [{name, role, persona, first_task?}], reason?)`
+(`chuk_agents_runtime/sidekick_create.py`, 1..10 entries, names unique in the
+batch) creates the whole batch after ONE confirmation. The executor binds it
+only to an agent's own thread (`local:` / `host:`) on a host with a name
+store, never to a restricted mail run or an unattended executor.
+
+1. Host -> app: one `approval_request` with `action: action_approval`,
+   `action_class: create_agents`, `options: ["once", "deny"]`, `tool:
+   create_sidekicks`, `summary` ("Create 5 sidekicks: QA, ...") and
+   `details`: `{"sidekicks": [{"name", "role", "persona", "first_task"?}],
+   "count": n, "reason"?}`. `create_agents` is not a policy class (not in
+   `agent_permissions`): it always asks and nothing is remembered. The app
+   draws "Create 5 sidekicks?", the list (name, role, first task) and the
+   buttons "Yes, create all 5" (`once`) and "Not now" (`deny`). An older app
+   shows the generic card with the summary; its "Allow once" is the same yes.
+2. On yes, per entry: a new id `local:<name>:<n>:<random>` (the app's own
+   shape) and an `agent_create` with `template: {"id": "sidekick", "persona":
+   ...}` through the host's agent hook, exactly as if the app had sent it
+   (name store, persona into soul.md, see "Agent templates").
+3. Then one host -> app `agent_list` push (the same frame as the answer); the
+   app adds the new agents to its roster (`applyHostNames`).
+4. Each `first_task` starts as a task (origin `automation`) in the new
+   agent's own thread; its end is notified like a schedule's.
+5. On no, nothing is created and the tool tells the model the user said no.
+
+### Agent appearance (CHAT-303)
+
+Additive. The runtime tool `set_appearance(style?: "round"|"square",
+picture_path?, clear_picture?)` (`chuk_agents_runtime/agent_appearance.py`)
+lets an agent change its OWN look; the executor binds it to the run's agent
+id with the same rule as `rename_self`. The picture is a PNG or JPEG file in
+the agent's workspace (checked by its bytes, at most 20 MB read, scaled to
+512 px / 512 KB with Pillow). Host -> app push, no request id:
+
+```json
+{"type": "agent_appearance", "agent_id": "local:...",
+ "round": true,
+ "picture": {"mime": "image/png", "data": "<base64>"}}
+```
+
+Only the keys that change are present. `round`: `true` = the round figure,
+`false` = the cube (`AgentProfile.round`). `picture`: an object = the face
+that replaces the figure, `null` = back to the figure. The app writes both
+into `AgentProfileStore` (`lib/services/agents/agent_appearance.dart`), so
+the roster and the open chat redraw at once; it accepts only PNG/JPEG bytes
+up to 1 MB. When no app is attached the tool changes nothing and says so.
+An older app ignores the frame; an older host never sends it.
 
 ## Agent templates (bead chuk_chat-dsh0)
 

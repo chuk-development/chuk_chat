@@ -172,3 +172,38 @@ def test_a_bad_name_registers_nothing_and_seeds_nothing(tmp_path):
     finally:
         host._roster.close()
         host._coworker_names.close()
+
+
+def test_create_sidekicks_makes_real_agents_on_the_host(tmp_path):
+    """CHAT-303: the executor's ``create_sidekicks`` goes through this same
+    hook. Each new id is an own agent with its persona in its soul.md."""
+    import threading
+    from types import SimpleNamespace
+
+    from chuk_agents_executor import Executor
+
+    host = _host(tmp_path)
+    tasks: list[tuple[str, str]] = []
+    fake = SimpleNamespace(
+        _on_agent_frame=host._on_agent_frame,
+        _make_approval_gate=lambda *args: (lambda request: True),
+        _codec_lock=threading.RLock(),
+        _sealer=None,
+        submit_task=lambda key, prompt, meta=None: tasks.append((key, prompt)) or "run",
+    )
+    batch = [
+        {"name": "QA", "role": "Finds bugs", "persona": "You are a QA tester.", "first_task": "Plan it"},
+        {"name": "Sound", "role": "Sounds", "persona": "You are a sound designer."},
+    ]
+    try:
+        result = Executor._create_sidekicks(fake, "r", None, "local:lead:0:1", batch, "")
+        created = result["created"]
+        assert result["ok"] is True and [c["name"] for c in created] == ["QA", "Sound"]
+        for entry, sidekick in zip(created, batch):
+            assert host._is_own_coworker(entry["agent_id"])
+            soul = Path(host._workspace_for_agent(entry["agent_id"])) / SOUL_RELATIVE
+            assert sidekick["persona"] in soul.read_text(encoding="utf-8")
+        assert tasks == [(created[0]["agent_id"], "Plan it")]
+    finally:
+        host._roster.close()
+        host._coworker_names.close()
