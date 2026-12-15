@@ -121,7 +121,9 @@ INTERIM_PROMPT = (
     "tools: {tools}.\n"
     "Write ONE short sentence (at most 15 words) to the user that says what "
     "the assistant is doing now, e.g. 'Ich schaue gerade in deine Mails.' "
-    "Write it in the language of the user's message. No greeting, no result, "
+    "Write it in the language of the user's message. The user types fast and "
+    "uses speech input: write names of brands, products and places in their "
+    "correct spelling, not the user's typo. No greeting, no result, "
     "no question, no quotes. Only the sentence.\n\n"
     "User's message:\n{message}"
 )

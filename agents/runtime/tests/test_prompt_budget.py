@@ -68,7 +68,11 @@ DEFAULT_PERSONA = "You are an Agents agent running on the user's own machine."
 #: 4,250 -> 4,400 (CHAT-279, ~130): the Hermes memory model. New soul.md and
 #: agents.md seeds, the `memory` / `skill_manage` rules. The per-turn note
 #: extraction call is gone, which costs more than this.
-SYSTEM_PROMPT_BUDGET = 4_400
+#: 4,400 -> 4,600 (CHAT-302, ~170): the `# The best result` rules (read the
+#: request as meant, no filler, a steered message does not end the task) and
+#: the `shopping` skill in the catalogue. Eval: the "große Merci Packungen in
+#: Kiel" task went from 250 g filler in 45 s to the 675 g at CITTI with sources.
+SYSTEM_PROMPT_BUDGET = 4_600
 DECLARED_TOOLS_BUDGET = 3_000
 DECLARED_TOOLS_MAX = 20
 
@@ -241,7 +245,8 @@ def test_baseline_request_for_hi_stays_under_budget(coworker):
     # The measured value was ~5.2k; the old baseline was ~12.7k.
     # CHAT-279: +~350 for the core `memory` tool (Hermes: MEMORY.md / USER.md
     # writes are always at hand) and the new seeds.
-    assert total < 7_150
+    # CHAT-302: +~170 for `# The best result` and the `shopping` skill.
+    assert total < 7_350
 
 
 def test_the_prompt_head_is_stable_across_seeds(coworker):

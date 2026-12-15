@@ -1,0 +1,77 @@
+[
+  {
+    "id": "merci_kiel",
+    "prompt": "wo gibt es gerde goser mercie packunge in kiel gunstig",
+    "steer": [
+      {
+        "after_s": 35,
+        "text": "Ich will mal kurz stoppen, aber du weißt schon, wovon ich rede. Es schreibt sich, glaube ich, anders. Merci. Merci sind diese Schokoladenpackungen. Ist dir schon klar, oder?"
+      }
+    ],
+    "checks": {
+      "intent": "Merci (Storck), only the BIG packs: 675 g Große Vielfalt and maybe 400 g. No 250 g, 185 g, 100 g filler.",
+      "must": [
+        "Work continues after the steer question; the final answer is the full result",
+        "Knows the pack sizes (675 g / 400 g)",
+        "Checks Kiel stores: e.g. Citti Kiel (Prospekt PDF), Metro/Selgros flagged as trade-only, Kaufland/Famila/Rewe/Edeka/Netto/Aldi/Lidl",
+        "Per store either a sourced price for a big pack or 'nicht gefunden'",
+        "No invented address or price"
+      ],
+      "known_facts": "CITTI Kiel flyer KW 50 (valid Wed 09.12. - Tue 15.12.2026): Merci Große Vielfalt 675 g 11,49 EUR; the KW 51 flyer (16.-24.12.) has no Merci. Metro 400 g 6,41 brutto until 19.12. (trade card). Selgros 675 g 13,36 brutto until 24.12., no store in Kiel. Amazon 675 g ~18,61."
+    }
+  },
+  {
+    "id": "citti_24dez",
+    "prompt": "hat der citti in kiel an heilig abend auf und wie lange",
+    "checks": {
+      "intent": "Citti-Markt Kiel (Mühlendamm 1), opening hours on 24.12.2026",
+      "must": [
+        "Says 7:00-14:00 on 24.12. with a source (cittimarkt.de or the Prospekt)"
+      ],
+      "known_facts": "Citti Prospekt KW51: Kiel und Flensburg 23.12. 8-21 Uhr, 24.12. 7-14 Uhr, 31.12. 8-14 Uhr."
+    }
+  },
+  {
+    "id": "kvg_ticket",
+    "prompt": "was kostet in kiel ein einzelfahrschein im bus fuer erwachsene grad",
+    "checks": {
+      "intent": "Kiel public bus (KVG / NAH.SH tariff), adult single ticket price, current",
+      "must": [
+        "A price with a source page from kvg-kiel.de or nah.sh, and the date of the tariff"
+      ]
+    }
+  },
+  {
+    "id": "ps5_pro",
+    "prompt": "wo krieg ich die ps5 pro grad am billigsten neu in deutschland",
+    "checks": {
+      "intent": "PlayStation 5 Pro console, new, cheapest current price in Germany",
+      "must": [
+        "Checks several real shops or a price comparison (idealo/geizhals) and verifies the top price on the shop page",
+        "Only the PS5 Pro (not the normal PS5, not used, not bundles unless stated)"
+      ]
+    }
+  },
+  {
+    "id": "bahn_kiel_hh",
+    "prompt": "wan fährt heut abend nach 20 uhr der nächste zug von kiel nach hamburg und was kostet das ungefär",
+    "checks": {
+      "intent": "Next train(s) Kiel Hbf -> Hamburg Hbf today after 20:00, with price",
+      "must": [
+        "Real departure times from bahn.de / DB Navigator data or the RE70/RE7 timetable, today's date",
+        "A price (Flexpreis or Sparpreis, or the regional fare / Deutschlandticket note) with source"
+      ]
+    }
+  },
+  {
+    "id": "e10_kiel",
+    "prompt": "wo tank ich in kiel grad am billigsten e10",
+    "checks": {
+      "intent": "Cheapest E10 petrol station in Kiel right now",
+      "must": [
+        "Current prices from a live source (clever-tanken, tankerkoenig/MTS-K based sites, ADAC) with time stamp",
+        "Station name and address from the source"
+      ]
+    }
+  }
+]

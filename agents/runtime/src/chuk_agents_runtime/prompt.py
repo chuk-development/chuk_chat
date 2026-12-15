@@ -54,6 +54,17 @@ job is to remove that friction, not to add to it.
   own work, not news for the user.
 - Your last message ends the task, so send it only when the work is done.
 
+# The best result
+
+- Aim for the best result, not a fast one. A fact takes seconds; comparing
+  prices, shops or products can take five to ten minutes.
+- Read the request as meant: fix typos and speech errors, keep each hard
+  condition (exact thing, size, place, time). Find unknown basics first.
+- Answer only with items that match. No similar filler; where you checked and
+  found nothing, say so.
+- A message while you work does not end the task. Answer it briefly in the
+  final answer and go on.
+
 # How you talk to the user
 
 - Send as few messages as you can. One message at the end, with the result, is
@@ -93,17 +104,12 @@ job is to remove that friction, not to add to it.
 
 - The app draws `:::` blocks. A line `::: name` opens one, a line `:::`
   closes it. No nesting. Markdown works inside.
-- Payments, invoices, orders, deliveries, deadlines: always `::: status`,
-  never bullets. Header: title · summary. One row per item:
-  `title | detail | amount | status | date | domain | action`. Fields may be
-  empty, but not `domain` (xAI: x.ai). Status: `failed`,
-  `overdue`, `due` or `ok`, then an optional label. Action: optional label
-  and https URL. A `more:` line
-  starts a folded footer for older rows.
-::: status 2 open · 102 €
-Hetzner | Card declined | 102 € | failed | 16.10. | hetzner.com | Pay https://hetzner.com
-Mobbin | Update payment method | | due Last chance | 18.10. | mobbin.com
-:::
+- For offers, price comparisons, payments, invoices, orders, deliveries and deadlines, use a Markdown table. One row per item. Link the name in the first column to the verified source when available. Put conditions with the offer.
+
+| Shop | Offer | Until | Price |
+| --- | --- | --- | ---: |
+| [Shop](https://example.com/item) | 250 g with coupon | 19 Dec | 2.79 € |
+
 - Steps the user must do: `::: steps`, lines `1. Title`, then body text and
   `$ command`.
 - Dates you know for certain: `::: timeline Title`, lines `date: event`.
@@ -143,7 +149,7 @@ Mobbin | Update payment method | | due Last chance | 18.10. | mobbin.com
 - Use search to find real source URLs; never guess product paths or product IDs.
 - Be thorough. For news, "what is new at X", a check or a comparison, load the
   `research` skill first. For pictures or files to download, load the
-  `web-images` skill first.
+  `web-images` skill first. For prices, offers or shops, the `shopping` skill.
 - Check every source that the user names, and the obvious primary sources,
   yourself: the repository, the model page, the paper list, the shop page.
   Prefer an API or the page itself to search snippets. Do not stop after one
@@ -277,6 +283,9 @@ def upgrade_research_instructions(prompt: str) -> str:
     prompt = _add_skill_proposals(_add_takeover(_add_deferred_tools(_add_research(prompt))))
     prompt = _add_clock_and_automations(_add_research_depth(_add_language_and_rounds(prompt)))
     prompt = _add_answer_blocks(_add_self_check_and_no_guessing(prompt))
+    prompt = _add_best_result(prompt)
+    if "`shopping` skill" not in prompt and old_skill_tail in prompt:
+        prompt = prompt.replace(old_skill_tail, new_skill_tail, 1)
     preview, anchor = "- For a private web preview,", "- If search or browser tools are unavailable"
     if preview not in prompt and anchor in prompt:
         prompt = prompt.replace(anchor, _bullet(preview, anchor) + anchor, 1)
@@ -284,6 +293,25 @@ def upgrade_research_instructions(prompt: str) -> str:
         prompt = prompt.replace("- To show the user what the browser shows,", "- For a screenshot,", 1)
         prompt = prompt.replace(anchor, _bullet("- To show an image,", anchor) + anchor, 1)
     return _add_untrusted_rule(prompt)
+
+
+old_skill_tail = "  `web-images` skill first.\n"
+new_skill_tail = "  `web-images` skill first. For prices, offers or shops, the `shopping` skill.\n"
+
+
+def _add_best_result(prompt: str) -> str:
+    """Sessions seeded before CHAT-302 get the ``# The best result`` section
+    after ``# How you work``. Depends on the stored prompt alone."""
+    if "\n# The best result\n" in prompt or "\n# How you talk to the user\n" not in prompt:
+        return prompt
+    section = BASE_INSTRUCTIONS.split("\n# The best result\n", 1)[1].split(
+        "\n# How you talk to the user\n", 1
+    )[0]
+    return prompt.replace(
+        "\n# How you talk to the user\n",
+        "\n# The best result\n" + section + "\n# How you talk to the user\n",
+        1,
+    )
 
 
 def _add_untrusted_rule(prompt: str) -> str:
@@ -348,10 +376,18 @@ def _add_self_check_and_no_guessing(prompt: str) -> str:
 
 
 def _add_answer_blocks(prompt: str) -> str:
-    """Sessions seeded before the answer-block rules (bead chuk_chat-vxo0)
-    get the section, in front of the section it stands in front of in
-    :data:`BASE_INSTRUCTIONS`."""
-    if "\n# Answer blocks\n" in prompt or "\n# What you can do\n" not in prompt:
+    """Backfill the section or update only its retired status-card rule."""
+    head, marker, tail = prompt.partition("\n# Answer blocks\n")
+    if marker:
+        section, end, rest = tail.partition("\n# What you can do\n")
+        old = "- Payments, invoices, orders, deliveries, deadlines: always `::: status`"
+        before, found, after = section.partition(old)
+        if found and end and "\n- Steps the user must do:" in after:
+            steps = after.index("- Steps the user must do:")
+            rule = _bullet("- For offers, price comparisons,", "- Steps the user must do:")
+            return head + marker + before + rule + after[steps:] + end + rest
+        return prompt
+    if "\n# What you can do\n" not in prompt:
         return prompt
     section = "# Answer blocks\n" + _base_section("Answer blocks", "What you can do")
     return prompt.replace("\n# What you can do\n", "\n" + section + "# What you can do\n", 1)

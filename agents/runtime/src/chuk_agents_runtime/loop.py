@@ -65,7 +65,8 @@ from .model_retry import (
 )
 from .registry import ToolRegistry
 from .tool_search import relevance_search
-from .sources import REPLAYED_CONTEXT_SOURCES, is_steered, tag_row, valid_source
+from .answer_check import is_web_task, nudge_text
+from .sources import REPLAYED_CONTEXT_SOURCES, SOURCE_REVIEW, is_steered, tag_row, valid_source
 from .state import UNKNOWN_OUTCOME_RESULT, StateStore
 from .tool_events import tool_event_fields, tool_status
 from .tools import FINISH_TOOL
@@ -605,6 +606,11 @@ class _DriveState:
     passes: list[str] = field(default_factory=list)
 
 
+class _AnswerCheckContinue(Exception):
+    """Leaves the Pydantic AI run after the answer check refused the draft
+    (CHAT-302): the run goes on from the store, with the check's row."""
+
+
 class _RetryModelCall(Exception):
     """Leaves the Pydantic AI run so the failed model call is asked again
     from the store (:mod:`chuk_agents_runtime.model_retry`)."""
@@ -656,6 +662,8 @@ class _ActiveRun:
     #: such a run gets the automatic interim message (CHAT-89).
     user_message: str = ""
     interactive: bool = False
+    #: When the run started (``time.monotonic``), for the answer check.
+    started_mono: float = field(default_factory=time.monotonic)
     #: A person started this run (typed it or pressed Retry) and is waiting.
     attended: bool = False
     #: Set once the run told the user what it is doing (the model's own
@@ -750,6 +758,10 @@ def _run_blocking(coro: Coroutine[Any, Any, Any]) -> Any:
 
 class AgentLoop:
     """The agent loop: one task per :meth:`run`, driven on Pydantic AI."""
+
+    #: CHAT-302: reads the draft of a web task before it goes out
+    #: (:mod:`chuk_agents_runtime.answer_check`). Set by ``build_runtime``.
+    answer_check: Any = None
 
     def __init__(
         self,
@@ -1284,6 +1296,8 @@ class AgentLoop:
         active.user_message = user_message or ""
         active.interactive = not valid_source(source) and not regenerate
         active.attended = not valid_source(source)
+        if getattr(self, "answer_check", None) is not None:
+            self.answer_check.reset()
         # The first request's tools are built before its history (Pydantic AI
         # prepares the tools first), so the found set is read once here.
         if self._registry.deferred_names():
@@ -1589,7 +1603,13 @@ class AgentLoop:
                                             break
                                         # This turn's text is the last pass (taken
                                         # above); the text of the earlier passes stays.
-                                        state.final_answer = _join_passes(state.passes)
+                                        draft = _join_passes(state.passes)
+                                        if await self._answer_check_refuses(active, draft, tools_used):
+                                            # The user did not get the draft: the
+                                            # next answer is written from the start.
+                                            state.passes = []
+                                            raise _AnswerCheckContinue()
+                                        state.final_answer = draft
                                         state.reason = StopReason.FINISHED
                                         break
                                     finish_summary = _finish_summary(calls, response)
@@ -1608,9 +1628,13 @@ class AgentLoop:
                                         state.reason = StopReason.INTERRUPTED
                                         break
                                     if finish_summary is not None:
-                                        state.final_answer = _finish_answer(
+                                        draft = _finish_answer(
                                             state.passes, response, finish_summary
                                         )
+                                        if await self._answer_check_refuses(active, draft, tools_used):
+                                            state.passes = []
+                                            raise _AnswerCheckContinue()
+                                        state.final_answer = draft
                                         state.reason = StopReason.FINISHED
                                         break
                                     if self._drain_context(active.session_id):
@@ -1620,6 +1644,8 @@ class AgentLoop:
 
                                 # UserPromptNode (and any node we do not inspect).
                                 node = await run.next(node)
+                except _AnswerCheckContinue:
+                    continue
                 except _RetryModelCall as retry:
                     if await self._wait_retry(retry, tracker):
                         continue
@@ -2311,6 +2337,62 @@ class AgentLoop:
             observer(phase, tool)
         except Exception:  # noqa: BLE001 — a UI sink error must not abort a run
             pass
+
+    async def _answer_check_refuses(
+        self, active: _ActiveRun, draft: str, tools_used: list[str]
+    ) -> bool:
+        """CHAT-302: the answer check reads the draft of a web task before it
+        goes out. True when it refused: its row is stored and the run goes
+        on. Fails open, never raises."""
+        check = getattr(self, "answer_check", None)
+        if check is None or not draft.strip() or self._kill.interrupted():
+            logger.info("answer check skipped: %s", "off" if check is None else "no draft/stop")
+            return False
+        if not active.interactive or not is_web_task(tools_used):
+            logger.info(
+                "answer check skipped: interactive=%s web=%s", active.interactive, is_web_task(tools_used)
+            )
+            return False
+        elapsed = time.monotonic() - active.started_mono
+        try:
+            steps_left = int(self._budget.remaining)
+        except Exception:  # noqa: BLE001
+            steps_left = 0
+        if not check.may_refuse(steps_left=steps_left, elapsed_s=elapsed):
+            logger.info(
+                "answer check skipped: rounds=%d steps_left=%d elapsed=%.0f s",
+                check.rounds, steps_left, elapsed,
+            )
+            return False
+        try:
+            rows = self._stored_rows(active.session_id)
+            verdict = await asyncio.to_thread(check.check, rows, draft, elapsed_s=elapsed)
+        except Exception:  # noqa: BLE001 — the check never fails a run
+            logger.warning("answer check crashed", exc_info=True)
+            return False
+        tracer = get_tracer()
+        if tracer.enabled:
+            tracer.emit(
+                "answer_check",
+                verdict=verdict.verdict,
+                round=verdict.round,
+                reason=tracer.text(verdict.reason),
+                intent=tracer.text(verdict.intent),
+                elapsed_ms=round(elapsed * 1000, 3),
+            )
+        if not verdict.refuses:
+            return False
+        check.rounds += 1
+        self._append(
+            active.session_id,
+            "context",
+            {
+                "role": "user",
+                "source": SOURCE_REVIEW,
+                "content": nudge_text(verdict, check.rounds, check.max_rounds),
+            },
+        )
+        return True
 
     def _drain_context(self, session_id: int) -> bool:
         """Append what the context providers hand over. True when one of the

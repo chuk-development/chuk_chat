@@ -1318,6 +1318,12 @@ def build_runtime(
     if subagents is not None and subagents.supervisor is not None:
         # ``fork=true`` copies the history of the run that calls it.
         subagents.supervisor.history_provider = lambda: loop_history(loop)
+    # CHAT-302: the answer check reads the draft of a web task (aux model).
+    from .answer_check import make_answer_check
+
+    loop.answer_check = make_answer_check(
+        interim_factory if callable(interim_factory) else aux_model
+    )
     if goal is not None:
         # CHAT-183: the goal judge checks a ``complete`` on the cheap aux
         # model (a fresh client per check when the aux client can clone).
