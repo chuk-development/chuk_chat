@@ -1,8 +1,9 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+
+import 'package:chuk_chat/features/chat/messages/answer_blocks/chart_axes.dart';
 
 /// Default color palette for charts when the AI doesn't specify colors.
 const List<Color> _defaultColors = [
@@ -173,10 +174,10 @@ class ChartRenderer extends StatelessWidget {
               ),
             ),
           SizedBox(height: height, child: _buildChart(type, context)),
-          if (type == 'pie')
-            _buildPieLegend(context)
-          else
-            _buildDatasetLegend(context),
+          _ChartLegend(
+            items: type == 'pie' ? _pieItemsOf(data) : _datasetsOf(data),
+            isPie: type == 'pie',
+          ),
           _buildFooter(context),
         ],
       ),
@@ -222,28 +223,6 @@ class ChartRenderer extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  /// Pick a "nice" axis interval covering the given range with ~targetTicks
-  /// labels — avoids fl_chart drawing crowded labels like 14 / 14.5 next to
-  /// each other when the data range is small.
-  static double _niceInterval(double range, {int targetTicks = 5}) {
-    if (range <= 0 || !range.isFinite) return 1;
-    final raw = range / targetTicks;
-    final exponent = (math.log(raw) / math.ln10).floor();
-    final pow10 = math.pow(10, exponent).toDouble();
-    final mantissa = raw / pow10;
-    double nice;
-    if (mantissa < 1.5) {
-      nice = 1;
-    } else if (mantissa < 3) {
-      nice = 2;
-    } else if (mantissa < 7) {
-      nice = 5;
-    } else {
-      nice = 10;
-    }
-    return nice * pow10;
   }
 
   /// A finite numeric option, or null. Bounds, heights and radii arrive as
@@ -320,34 +299,15 @@ class ChartRenderer extends StatelessWidget {
     return false;
   }
 
-  /// Largest numeric value across every dataset's `data` list.
-  /// Returns 0 if no datasets/values are present.
-  static double _maxYFromDatasets(List<dynamic> datasets) {
-    double m = 0;
-    for (final ds in datasets) {
-      if (ds is! Map) continue;
-      final values = ds['data'];
-      if (values is! List) continue;
-      for (final v in values) {
-        final d = _chartNumber(v)?.toDouble();
-        if (d != null && d > m) m = d;
+  /// Parse each series once, even when a bar chart visits it for every label.
+  static double _maxY(List<List<num?>> series) {
+    double result = 0;
+    for (final values in series) {
+      for (final value in values) {
+        if (value != null && value > result) result = value.toDouble();
       }
     }
-    return m;
-  }
-
-  /// Format axis values compactly: 1500 -> "1.5K", 2000000 -> "2M", etc.
-  static String _formatAxisValue(double value) {
-    if (value == 0) return '0';
-    final abs = value.abs();
-    if (abs >= 1e12) return '${(value / 1e12).toStringAsFixed(1)}T';
-    if (abs >= 1e9) return '${(value / 1e9).toStringAsFixed(1)}B';
-    if (abs >= 1e6) return '${(value / 1e6).toStringAsFixed(1)}M';
-    if (abs >= 1e4) return '${(value / 1e3).toStringAsFixed(1)}K';
-    if (value % 1 == 0) return value.toInt().toString();
-    if (abs >= 100) return value.toStringAsFixed(0);
-    if (abs >= 10) return value.toStringAsFixed(1);
-    return value.toStringAsFixed(2);
+    return result;
   }
 
   Widget _buildChart(String type, BuildContext context) {
@@ -378,9 +338,15 @@ class ChartRenderer extends StatelessWidget {
   Widget _buildBarChart(BuildContext context) {
     final labels = _labelsOf(data);
     final datasets = _datasetsOf(data);
+    final series = datasets.map(_valuesOf).toList(growable: false);
+    final colors = [
+      for (final (i, ds) in datasets.indexed) _seriesColor(ds, i),
+    ];
     final providedMaxY = _numField(data, 'max_y');
-    final double dataMaxY = _maxYFromDatasets(datasets);
-    final double yInterval = _niceInterval((providedMaxY ?? dataMaxY).abs());
+    final double dataMaxY = _maxY(series);
+    final double yInterval = ChartAxes.niceInterval(
+      (providedMaxY ?? dataMaxY).abs(),
+    );
     // Round up to a multiple of yInterval so fl_chart doesn't add a stray
     // label one tick above the highest bar (e.g. "21" sitting on top of
     // "20" when the data tops out at 20.7).
@@ -400,7 +366,7 @@ class ChartRenderer extends StatelessWidget {
       final sources = <int>[];
       for (var ds = 0; ds < datasets.length; ds++) {
         final dsMap = datasets[ds];
-        final values = _valuesOf(dsMap);
+        final values = series[ds];
         // `colors` gives every bar its own color (one row = one party); a
         // single `color` paints the whole series. Missing entries fall back
         // to the series color, then to the palette.
@@ -408,10 +374,7 @@ class ChartRenderer extends StatelessWidget {
         final barColor = (perBar is List && i < perBar.length)
             ? perBar[i]
             : null;
-        final color =
-            _tryParseColor(barColor) ??
-            _tryParseColor(dsMap['color']) ??
-            _colorAt(ds);
+        final color = _tryParseColor(barColor) ?? colors[ds];
         final value = i < values.length ? values[i] : null;
         if (value != null) {
           sources.add(ds);
@@ -431,67 +394,16 @@ class ChartRenderer extends StatelessWidget {
       groups.add(BarChartGroupData(x: i, barRods: rods));
     }
 
-    final double barLabelInterval;
-    if (labels.length <= 12) {
-      barLabelInterval = 1;
-    } else {
-      barLabelInterval = (labels.length / 10).ceilToDouble();
-    }
-
     return BarChart(
       BarChartData(
         maxY: computedMaxY,
         barGroups: groups,
         gridData: const FlGridData(show: true, drawVerticalLine: false),
         borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          rightTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              interval: barLabelInterval,
-              reservedSize: labels.length > 20 ? 32 : 24,
-              getTitlesWidget: (value, _) {
-                final idx = value.toInt();
-                if (idx >= 0 && idx < labels.length) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Transform.rotate(
-                      angle: labels.length > 20 ? -0.5 : 0,
-                      child: Text(
-                        labels[idx],
-                        style: TextStyle(
-                          fontSize: labels.length > 50 ? 8 : 10,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              interval: yInterval,
-              reservedSize: 48,
-              getTitlesWidget: (value, _) => Text(
-                _formatAxisValue(value),
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
+        titlesData: ChartAxes.categories(
+          Theme.of(context).colorScheme.onSurfaceVariant,
+          labels,
+          yInterval: yInterval,
         ),
         barTouchData: BarTouchData(
           touchTooltipData: BarTouchTooltipData(
@@ -504,7 +416,7 @@ class ChartRenderer extends StatelessWidget {
               final dsLabel = dsIdx >= 0 && dsIdx < datasets.length
                   ? '${datasets[dsIdx]['label'] ?? ''}'.trim()
                   : '';
-              final valueText = _formatAxisValue(rod.toY);
+              final valueText = ChartAxes.formatValue(rod.toY);
               final body = dsLabel.isEmpty ? valueText : '$dsLabel: $valueText';
               return BarTooltipItem(
                 '$label\n$body',
@@ -527,19 +439,20 @@ class ChartRenderer extends StatelessWidget {
   Widget _buildLineChart(BuildContext context) {
     final labels = _labelsOf(data);
     final datasets = _datasetsOf(data);
+    final series = datasets.map(_valuesOf).toList(growable: false);
     final maxY = _numField(data, 'max_y');
     final minY = _numField(data, 'min_y');
-    final double yInterval = _niceInterval(
-      ((maxY ?? _maxYFromDatasets(datasets)) - (minY ?? 0)).abs(),
+    final double yInterval = ChartAxes.niceInterval(
+      ((maxY ?? _maxY(series)) - (minY ?? 0)).abs(),
     );
 
     int maxDataLen = 0;
     final lines = <LineChartBarData>[];
     for (var ds = 0; ds < datasets.length; ds++) {
       final dsMap = datasets[ds];
-      final values = _valuesOf(dsMap);
+      final values = series[ds];
       if (values.length > maxDataLen) maxDataLen = values.length;
-      final color = _tryParseColor(dsMap['color']) ?? _colorAt(ds);
+      final color = _seriesColor(dsMap, ds);
       final curved = dsMap['curved'] as bool? ?? true;
 
       final spots = <FlSpot>[];
@@ -570,14 +483,6 @@ class ChartRenderer extends StatelessWidget {
       );
     }
 
-    final labelCount = labels.isNotEmpty ? labels.length : maxDataLen;
-    final double labelInterval;
-    if (labelCount <= 12) {
-      labelInterval = 1;
-    } else {
-      labelInterval = (labelCount / 10).ceilToDouble();
-    }
-
     return LineChart(
       LineChartData(
         maxY: maxY,
@@ -585,54 +490,11 @@ class ChartRenderer extends StatelessWidget {
         lineBarsData: lines,
         gridData: const FlGridData(show: true, drawVerticalLine: false),
         borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          rightTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: labels.isNotEmpty,
-              interval: labelInterval,
-              reservedSize: labelCount > 20 ? 32 : 24,
-              getTitlesWidget: (value, _) {
-                final idx = value.toInt();
-                if (idx >= 0 && idx < labels.length) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Transform.rotate(
-                      angle: labelCount > 20 ? -0.5 : 0,
-                      child: Text(
-                        labels[idx],
-                        style: TextStyle(
-                          fontSize: labelCount > 50 ? 8 : 10,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              interval: yInterval,
-              reservedSize: 48,
-              getTitlesWidget: (value, _) => Text(
-                _formatAxisValue(value),
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
+        titlesData: ChartAxes.categories(
+          Theme.of(context).colorScheme.onSurfaceVariant,
+          labels,
+          yInterval: yInterval,
+          unlabeledPointCount: maxDataLen,
         ),
         lineTouchData: LineTouchData(
           touchTooltipData: LineTouchTooltipData(
@@ -641,7 +503,7 @@ class ChartRenderer extends StatelessWidget {
             getTooltipItems: (spots) => spots.map((spot) {
               final dsIdx = spot.barIndex;
               final dsLabel = dsIdx < datasets.length
-                  ? (datasets[dsIdx] as Map)['label'] ?? ''
+                  ? datasets[dsIdx]['label'] ?? ''
                   : '';
               final idx = spot.x.toInt();
               final xLabel = (idx >= 0 && idx < labels.length)
@@ -675,7 +537,7 @@ class ChartRenderer extends StatelessWidget {
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
       final value = (item['value'] as num).toDouble();
-      final color = _tryParseColor(item['color']) ?? _colorAt(i);
+      final color = _seriesColor(item, i);
 
       sections.add(
         PieChartSectionData(
@@ -703,92 +565,6 @@ class ChartRenderer extends StatelessWidget {
     );
   }
 
-  /// Generic legend for bar/line/scatter/radar charts with named datasets.
-  /// Shown only when at least one dataset has a non-empty `label`.
-  Widget _buildDatasetLegend(BuildContext context) {
-    final datasets = _datasetsOf(data);
-    if (datasets.length < 2) return const SizedBox.shrink();
-
-    final entries = <(String, Color)>[];
-    for (var i = 0; i < datasets.length; i++) {
-      final ds = datasets[i];
-      final label = (ds['label'] as String?)?.trim() ?? '';
-      if (label.isEmpty) continue;
-      final color = _tryParseColor(ds['color']) ?? _colorAt(i);
-      entries.add((label, color));
-    }
-    if (entries.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 4,
-        children: [
-          for (final entry in entries)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: entry.$2,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  entry.$1,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPieLegend(BuildContext context) {
-    final items = _pieItemsOf(data);
-    if (items.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 4,
-        children: [
-          for (var i = 0; i < items.length; i++)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: _tryParseColor(items[i]['color']) ?? _colorAt(i),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '${items[i]['label'] ?? ''}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
   // ---------------------------------------------------------------------------
   // SCATTER CHART
   // ---------------------------------------------------------------------------
@@ -804,7 +580,7 @@ class ChartRenderer extends StatelessWidget {
       final dsMap = datasets[ds];
       final points = dsMap['data'];
       if (points is! List) continue;
-      final color = _tryParseColor(dsMap['color']) ?? _colorAt(ds);
+      final color = _seriesColor(dsMap, ds);
       final radius = _numField(dsMap, 'radius') ?? 6;
 
       for (final pt in points) {
@@ -831,43 +607,8 @@ class ChartRenderer extends StatelessWidget {
         maxY: maxY,
         gridData: const FlGridData(show: true),
         borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          rightTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 30,
-              getTitlesWidget: (value, _) => Text(
-                value % 1 == 0
-                    ? value.toInt().toString()
-                    : value.toStringAsFixed(1),
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 40,
-              getTitlesWidget: (value, _) => Text(
-                value % 1 == 0
-                    ? value.toInt().toString()
-                    : value.toStringAsFixed(1),
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
+        titlesData: ChartAxes.scatter(
+          Theme.of(context).colorScheme.onSurfaceVariant,
         ),
         scatterTouchData: ScatterTouchData(
           touchTooltipData: ScatterTouchTooltipData(
@@ -901,7 +642,7 @@ class ChartRenderer extends StatelessWidget {
       // A radar ring is one closed shape: a missing value would either shift
       // every following spoke or invent a zero. Skip the whole series instead.
       if (values.isEmpty || values.any((v) => v == null)) continue;
-      final color = _tryParseColor(dsMap['color']) ?? _colorAt(ds);
+      final color = _seriesColor(dsMap, ds);
 
       dataSets.add(
         RadarDataSet(
@@ -944,6 +685,59 @@ class ChartRenderer extends StatelessWidget {
           return const RadarChartTitle(text: '');
         },
         titlePositionPercentageOffset: 0.2,
+      ),
+    );
+  }
+}
+
+Color _seriesColor(Map<String, dynamic> item, int index) =>
+    _tryParseColor(item['color']) ?? _colorAt(index);
+
+/// Pies show all slices. Other charts only name non-empty series in a group.
+class _ChartLegend extends StatelessWidget {
+  const _ChartLegend({required this.items, required this.isPie});
+
+  final List<Map<String, dynamic>> items;
+  final bool isPie;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isPie && items.length < 2) return const SizedBox.shrink();
+    final entries = <(String, Color)>[];
+    for (final (i, item) in items.indexed) {
+      final label = '${item['label'] ?? ''}';
+      if (!isPie && label.trim().isEmpty) continue;
+      entries.add((isPie ? label : label.trim(), _seriesColor(item, i)));
+    }
+    if (entries.isEmpty) return const SizedBox.shrink();
+    final style = TextStyle(
+      fontSize: 11,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 4,
+        children: [
+          for (final (label, color) in entries)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: isPie ? BoxShape.circle : BoxShape.rectangle,
+                    borderRadius: isPie ? null : BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(label, style: style),
+              ],
+            ),
+        ],
       ),
     );
   }
