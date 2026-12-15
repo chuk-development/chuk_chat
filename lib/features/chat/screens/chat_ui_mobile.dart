@@ -3042,25 +3042,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       removeFollowingAssistant: removeFollowingAssistant,
     );
 
-    final editedMessagesSnapshot = _messages
-        .map(Map<String, String>.from)
-        .toList(growable: false);
-
-    await discarded.rollback();
-
-    // Artifact rollback can outlive this State or a chat switch. Never append
-    // the replacement assistant row to whichever conversation is visible now.
-    if (!mounted || _activeChatId != chatIdAtStart) {
-      if (chatIdAtStart != null) {
-        await persistenceHandler.persistChat(
-          messages: editedMessagesSnapshot,
-          chatId: chatIdAtStart,
-          waitForCompletion: true,
-          isOffline: _isOffline,
-          silent: true,
-        );
-      }
-      return;
+    if (discarded.needsRollback) {
+      final target = EditTarget(chatIdAtStart, index, _messages);
+      await rollbackEdit(target, discarded, isOffline: _isOffline);
+      if (!mounted || !target.stillCurrent(_activeChatId, _messages)) return;
     }
 
     // Resend with new text

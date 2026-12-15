@@ -53,7 +53,7 @@ import 'package:chuk_chat/core/diagnostics/debug_trace_service.dart';
 import 'package:chuk_chat/features/chat/composer/dictation_tracker.dart';
 import 'package:chuk_chat/core/diagnostics/diagnostics_log_service.dart';
 import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
-import 'package:chuk_chat/features/artifacts/services/artifact_tag_processor.dart';
+import 'package:chuk_chat/features/chat/streaming/desktop_answer.dart';
 import 'package:chuk_chat/features/chat/composer/message_composition_service.dart';
 import 'package:chuk_chat/core/network/multiplex_session.dart';
 import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';

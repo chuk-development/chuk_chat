@@ -79,6 +79,8 @@ class DiscardedTurns {
     rows.removeRange(start, end);
   }
 
+  bool get needsRollback => messageIds.isNotEmpty || artifactIds.isNotEmpty;
+
   /// Restore version history first, then prune legacy artifacts. Await
   /// both operations before the next prompt reads the artifact cache.
   Future<void> rollback() async {
@@ -89,4 +91,25 @@ class DiscardedTurns {
       await ArtifactStorageService.deleteArtifactsByIds(artifactIds);
     }
   }
+}
+
+/// A replacement answer can only be appended to the edit that started it.
+/// The same chat can have been reloaded or edited again during an await.
+class EditTarget {
+  EditTarget(this.chatId, this.index, List<Map<String, String>> rows)
+    : _row = rows[index],
+      _text = rows[index]['text'],
+      _length = rows.length;
+
+  final String? chatId;
+  final int index;
+  final Map<String, String> _row;
+  final String? _text;
+  final int _length;
+
+  bool stillCurrent(String? currentChatId, List<Map<String, String>> rows) =>
+      currentChatId == chatId &&
+      rows.length == _length &&
+      identical(rows[index], _row) &&
+      rows[index]['text'] == _text;
 }

@@ -102,8 +102,6 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
         clearMessagesBelow: clearMessagesBelow,
         removeFollowingAssistant: removeFollowingAssistant,
       );
-      await discarded.rollback();
-
       // Reflect the (possibly reduced) attachment set chosen during editing so
       // the saved bubble, the resend payload (images/attachedFilesJson are read
       // back below), and any future edit all match what the user kept. Must run
@@ -113,6 +111,12 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
           _messages[index],
           attachedFilesOverride,
         );
+      }
+
+      final target = EditTarget(_activeChatId, index, _messages);
+      if (discarded.needsRollback) {
+        await rollbackEdit(target, discarded);
+        if (!mounted || !target.stillCurrent(_activeChatId, _messages)) return;
       }
 
       unawaited(persistChat(commit: false));
@@ -189,6 +193,9 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
           }
         }
       }
+
+      // Decrypting an image also yields to chat navigation.
+      if (!mounted || !target.stillCurrent(_activeChatId, _messages)) return;
 
       // Reconstruct attached files from stored JSON for resend.
       final attachedFilesForResend = reconstructAttachedFilesForResend(index);
@@ -728,74 +735,22 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                   return;
                 }
 
-                final rawContent =
-                    resolvedContent.isEmpty &&
-                        loopResult.inlineArtifacts.isEmpty
-                    ? 'The model returned an empty response. Tap resend on your last message to continue.'
-                    : resolvedContent;
-
-                // Prepend accumulated text from previous passes so nothing is lost.
-                final effectiveContent = accumulatedText.isEmpty
-                    ? rawContent
-                    : '$accumulatedText$rawContent';
-
-                // Defensive: finalize any tool calls that are still
-                // running/pending (e.g. due to background race conditions).
-                final finalToolCalls = loopResult.toolCalls.toList();
-                finalizeStaleToolCalls(finalToolCalls);
-
-                // Also finalize stale tool calls inside content blocks.
-                for (final block in contentBlocks) {
-                  if (block.type == ContentBlockType.toolCalls &&
-                      block.toolCalls != null) {
-                    finalizeStaleToolCalls(block.toolCalls!);
-                  }
-                }
-
-                // Process inline <artifact> tags emitted in assistant text.
-                // Each tag becomes a synthetic artifact_manager ToolCall so
-                // the existing inline-card render path picks it up, and the
-                // tag is persisted via ArtifactStorageService (create or
-                // rewrite) for version history.
-                final syntheticArtifactCalls =
-                    await ArtifactTagProcessor.processTags(
-                      inlineArtifacts: loopResult.inlineArtifacts,
-                      priorCalls: finalToolCalls,
-                      chatId: chatIdForStream,
-                    );
-                if (syntheticArtifactCalls.isNotEmpty) {
-                  finalToolCalls.addAll(syntheticArtifactCalls);
-                }
-
-                // Notify UI with finalized tool calls.
-                if (finalToolCalls.isNotEmpty) {
+                final completed = await completeDesktopAnswer(
+                  chatId: chatIdForStream,
+                  result: loopResult,
+                  content: resolvedContent,
+                  prefix: accumulatedText.toString(),
+                  blocks: contentBlocks,
+                );
+                final effectiveContent = completed.text;
+                final contentBlocksJson = completed.blocksJson;
+                if (completed.calls.isNotEmpty) {
                   _updateToolCallsForMessage(
                     placeholderIndex,
-                    finalToolCalls,
+                    completed.calls,
                     chatIdForStream,
                   );
                 }
-
-                // Append side-effect blocks (e.g. a `<map>` block) produced
-                // in the final-answer pass.
-                if (loopResult.producedBlocks.isNotEmpty) {
-                  contentBlocks.addAll(loopResult.producedBlocks);
-                }
-
-                // Build final content blocks.
-                if (contentBlocks.isNotEmpty) {
-                  // Only use the final pass's text for the text block —
-                  // interim text from earlier passes is already in content
-                  // blocks.
-                  final finalText = stripToolCallBlocksForDisplay(rawContent)
-                      .trim();
-                  if (finalText.isNotEmpty) {
-                    contentBlocks.add(ContentBlock.text(finalText));
-                  }
-                }
-                final contentBlocksJson = contentBlocks.isNotEmpty
-                    ? jsonEncode(contentBlocks.map((b) => b.toJson()).toList())
-                    : null;
 
                 // Persist tool-generated images to encrypted storage
                 await _processToolImages(
@@ -2296,72 +2251,22 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                     return;
                   }
 
-                  final rawContent =
-                      resolvedContent.isEmpty &&
-                          loopResult.inlineArtifacts.isEmpty
-                      ? 'The model returned an empty response. Tap resend on your last message to continue.'
-                      : resolvedContent;
-
-                  // Prepend accumulated text from previous passes so nothing is lost.
-                  final effectiveContent = accumulatedText2.isEmpty
-                      ? rawContent
-                      : '$accumulatedText2$rawContent';
-
-                  // Defensive: finalize stale tool calls.
-                  final finalToolCalls = loopResult.toolCalls.toList();
-                  finalizeStaleToolCalls(finalToolCalls);
-                  for (final block in contentBlocks2) {
-                    if (block.type == ContentBlockType.toolCalls &&
-                        block.toolCalls != null) {
-                      finalizeStaleToolCalls(block.toolCalls!);
-                    }
-                  }
-
-                  // Process inline <artifact> tags emitted in assistant text.
-                  // Each tag becomes a synthetic artifact_manager ToolCall so
-                  // the existing inline-card render path picks it up, and
-                  // the tag is persisted via ArtifactStorageService (create
-                  // or rewrite) for version history.
-                  final syntheticArtifactCalls =
-                      await ArtifactTagProcessor.processTags(
-                        inlineArtifacts: loopResult.inlineArtifacts,
-                        priorCalls: finalToolCalls,
-                        chatId: chatIdForStream,
-                      );
-                  if (syntheticArtifactCalls.isNotEmpty) {
-                    finalToolCalls.addAll(syntheticArtifactCalls);
-                  }
-
-                  if (finalToolCalls.isNotEmpty) {
+                  final completed = await completeDesktopAnswer(
+                    chatId: chatIdForStream,
+                    result: loopResult,
+                    content: resolvedContent,
+                    prefix: accumulatedText2.toString(),
+                    blocks: contentBlocks2,
+                  );
+                  final effectiveContent = completed.text;
+                  final contentBlocksJson = completed.blocksJson;
+                  if (completed.calls.isNotEmpty) {
                     _updateToolCallsForMessage(
                       placeholderIndex,
-                      finalToolCalls,
+                      completed.calls,
                       chatIdForStream,
                     );
                   }
-
-                  // Append side-effect blocks (e.g. a `<map>` block) produced
-                  // in the final-answer pass.
-                  if (loopResult.producedBlocks.isNotEmpty) {
-                    contentBlocks2.addAll(loopResult.producedBlocks);
-                  }
-
-                  // Build final content blocks.
-                  if (contentBlocks2.isNotEmpty) {
-                    // Only use the final pass's text for the text block —
-                    // interim text from earlier passes is already in content
-                    // blocks.
-                    final finalText = stripToolCallBlocksForDisplay(rawContent)
-                        .trim();
-                    if (finalText.isNotEmpty) {
-                      contentBlocks2.add(ContentBlock.text(finalText));
-                    }
-                  }
-                  final contentBlocksJson = contentBlocks2.isNotEmpty
-                      ? jsonEncode(
-                          contentBlocks2.map((b) => b.toJson()).toList(),
-                        )
-                      : null;
 
                   // Persist tool-generated images to encrypted storage
                   await _processToolImages(

@@ -21,9 +21,8 @@ import 'package:chuk_chat/features/chat/composer/composer_draft_carry.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/settings/services/workspaces_setting.dart';
 import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
-import 'package:chuk_chat/features/artifacts/services/artifact_context_service.dart';
-import 'package:chuk_chat/features/workspaces/services/workspace_message_service.dart';
-import 'package:chuk_chat/app/config/platform_config.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_turn_rows.dart';
+import 'package:chuk_chat/features/chat/controllers/turn_prompt.dart';
 import 'package:chuk_chat/features/chat/composer/chat_export.dart';
 import 'package:chuk_chat/features/chat/composer/composer_trigger_sources.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
@@ -327,65 +326,39 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
     }
   }
 
-  /// Capture context before the first await: switching chats while the
-  /// preferences load must not inject the next chat's documents or artifacts.
+  /// Evaluate both IDs before any async work. A late preference lookup
+  /// must not pick up a different chat's workspace or artifacts.
   Future<String?> resolveChatPrompt({
     String? overridePrompt,
     required String? workspaceId,
+  }) => resolveTurnPrompt(
+    chatId: activeChatId ?? ChatStorageService.selectedChatId,
+    workspaceId: workspaceId,
+    overridePrompt: overridePrompt,
+    cachedPrompt: systemPrompt,
+    onLoaded: (value) => systemPrompt = value,
+  );
+
+  /// Rollback may outlive this screen. Save the original edit silently
+  /// on navigation, but never overwrite a newer edit in the same chat.
+  Future<void> rollbackEdit(
+    EditTarget target,
+    DiscardedTurns discarded, {
+    bool isOffline = false,
   }) async {
-    final chatId = activeChatId ?? ChatStorageService.selectedChatId;
-    var resolvedPrompt = overridePrompt;
-    if (resolvedPrompt == null) {
-      try {
-        resolvedPrompt = await UserPreferencesService.loadSystemPrompt();
-        systemPrompt = resolvedPrompt;
-      } catch (_) {
-        resolvedPrompt = systemPrompt;
-      }
-    }
-    // If a workspace is active, prepend workspace context
-    if (workspaceId != null) {
-      try {
-        final projectContext =
-            await WorkspaceMessageService.buildProjectSystemMessage(
-              workspaceId,
-            );
-        // Combine workspace context with user's system prompt
-        if (resolvedPrompt != null && resolvedPrompt.isNotEmpty) {
-          resolvedPrompt =
-              '$projectContext\n\n---\n\nAdditional User Instructions:\n$resolvedPrompt';
-        } else {
-          resolvedPrompt = projectContext;
-        }
-      } catch (error) {
-        if (kDebugMode) {
-          debugPrint('Error building workspace system message: $error');
-        }
-        // Fall back to base prompt if workspace context fails
-      }
-    }
-
-    if (kFeatureArtifacts) {
-      if (chatId != null && chatId.isNotEmpty) {
-        try {
-          final artifactContext =
-              await ArtifactContextService.buildArtifactsSystemMessage(chatId);
-          if (artifactContext != null && artifactContext.isNotEmpty) {
-            if (resolvedPrompt != null && resolvedPrompt.isNotEmpty) {
-              resolvedPrompt = '$artifactContext\n\n---\n\n$resolvedPrompt';
-            } else {
-              resolvedPrompt = artifactContext;
-            }
-          }
-        } catch (error) {
-          if (kDebugMode) {
-            debugPrint('Error building artifact system message: $error');
-          }
-        }
-      }
-    }
-
-    return resolvedPrompt;
+    final snapshot = messages
+        .map(Map<String, String>.from)
+        .toList(growable: false);
+    await discarded.rollback();
+    final id = target.chatId;
+    if (id == null || (mounted && activeChatId == id)) return;
+    await persistenceHandler.persistChat(
+      messages: snapshot,
+      chatId: id,
+      waitForCompletion: true,
+      silent: true,
+      isOffline: isOffline,
+    );
   }
 
   // ── Shared listenables ────────────────────────────────────────────────

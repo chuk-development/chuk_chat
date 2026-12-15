@@ -130,6 +130,47 @@ void main() {
     }
   });
 
+  test('a stale edit never resumes in a different or reloaded chat', () {
+    final row = {'sender': 'user', 'text': 'question'};
+    final rows = [row];
+    final edit = EditTarget('A', 0, rows);
+    expect(edit.stillCurrent('A', rows), isTrue);
+    expect(edit.stillCurrent('B', rows), isFalse);
+    expect(edit.stillCurrent('A', []), isFalse);
+    expect(edit.stillCurrent('A', [Map.of(row)]), isFalse);
+    expect(
+      edit.stillCurrent('A', [
+        row,
+        {'sender': 'ai'},
+      ]),
+      isFalse,
+    );
+    row['text'] = 'newer edit';
+    expect(edit.stillCurrent('A', rows), isFalse);
+  });
+
+  test('only turns with persisted messages or artifacts need rollback', () {
+    bool needsRollback(Map<String, String> answer) => DiscardedTurns.cut(
+      [
+        {'sender': 'user'},
+        answer,
+      ],
+      0,
+      clearMessagesBelow: true,
+      removeFollowingAssistant: true,
+    ).needsRollback;
+    expect(needsRollback({'sender': 'ai'}), isFalse);
+    expect(needsRollback({'sender': 'ai', 'messageId': 'answer'}), isTrue);
+    expect(
+      needsRollback({
+        'sender': 'ai',
+        'toolCalls':
+            '[{"name":"artifact_manager","arguments":{"artifact_id":"page"}}]',
+      }),
+      isTrue,
+    );
+  });
+
   test('cancel preserves partial answers and never marks a user row', () {
     for (final text in ['Thinking...', 'partial']) {
       final rows = [
