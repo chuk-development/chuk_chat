@@ -488,7 +488,15 @@ abstract class StreamingManagerBase {
       onError: onError,
     );
 
-    if (event is ContentEvent) {
+    if (event is FinalContentEvent) {
+      // The final answer replaces every partial delta. Publish immediately
+      // before DoneEvent can clear the live notifier on either platform.
+      activeStream.contentBuffer
+        ..clear()
+        ..write(event.text);
+      activeStream.cancelUiThrottle();
+      onUpdate(event.text, activeStream.reasoningBuffer.toString());
+    } else if (event is ContentEvent) {
       activeStream.contentBuffer.write(event.text);
       deliverUpdate(activeStream, onUpdate);
     } else if (event is ReasoningEvent) {
