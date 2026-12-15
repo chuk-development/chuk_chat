@@ -42,6 +42,51 @@ void main() {
     AgentsRunLedger.instance.reset();
   });
 
+  test(
+    'the first tool pass echoed as a note appears once while running',
+    () async {
+      final List<ChatStreamEvent> seen = <ChatStreamEvent>[];
+      final sub = AgentsChatTransport.sendStreamingChat(
+        accessToken: 'token',
+        message: 'save it',
+        modelId: 'm',
+        providerSlug: 'p',
+        chatId: sessionKey,
+      ).listen(seen.add);
+      addTearDown(sub.cancel);
+      await _drain();
+      for (final event in const <AgentsRelayInbound>[
+        AgentsRelayDelta('I will save '),
+        AgentsRelayDelta('the file.  '),
+        AgentsRelayMessage('I will save the file.'),
+        AgentsRelayTool('write_file', exitCode: 0),
+      ]) {
+        controller.emit(event);
+        await _drain();
+      }
+
+      final run = AgentsRunLedger.instance.runFor(sessionKey)!;
+      expect(run.running, isTrue);
+      expect(run.liveMessages, ['I will save the file.\n\n']);
+      expect(
+        seen.whereType<ContentEvent>().map((e) => e.text),
+        run.liveMessages,
+      );
+
+      // A later pass and a different note are both real messages.
+      controller.emit(const AgentsRelayDelta('I will save the file.'));
+      controller.emit(const AgentsRelayMessage('Checking the result.'));
+      await _drain();
+      expect(run.liveMessages, [
+        'I will save the file.\n\n',
+        'I will save the file.',
+        'Checking the result.\n\n',
+      ]);
+      controller.emit(const AgentsRelayDone(reason: 'finished'));
+      await _drain();
+    },
+  );
+
   test('two notes and a pass: three messages, and the text splits into '
       'them', () async {
     final List<ChatStreamEvent> seen = <ChatStreamEvent>[];

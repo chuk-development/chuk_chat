@@ -589,6 +589,14 @@ class AgentsChatTransport {
       }
 
       DebugTrace.agentsFrame(sessionKey, event); // CHAT-258 debug panel
+      // Before the first tool, the runtime's _send_interim can send the
+      // streamed pass again as a persisted note. Keep the note (as replay
+      // does) and discard only its still-buffered copy before publishing.
+      if (event is AgentsRelayMessage &&
+          pendingPass.isNotEmpty &&
+          pendingPass.toString().trim() == event.text.trim()) {
+        pendingPass.clear();
+      }
       // A pass is over when anything but its own tokens arrives.
       if (event is! AgentsRelayDelta &&
           event is! AgentsRelayHeartbeat &&
