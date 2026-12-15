@@ -410,17 +410,10 @@ check: `docs/RELEASES.md`.
 
 **Repo is public** — only one release on `chuk-development/chuk_chat`. No second repo needed.
 
-**Release notes = changelog only.** Write what changed (from git commits), grouped by category. NEVER include download instructions, architecture explanations, platform lists, or "build artifacts" notices.
+**Every release must have release notes containing only the changelog.** Never include download, install or platform instructions, architecture explanations, platform lists or "build artifacts" notices.
 
-**Release notes are mandatory for every new release** (no exceptions):
-
-- Always summarize **all commits since the previous release**, not just changes from the current session. Merge commits are the one exception — they carry no content of their own.
-- Scope must be: `last_release_tag..new_release_tag` (example: `v1.0.92..v1.0.93`).
-- Build notes from commit messages and group by category (for example: New Features, Bug Fixes, Performance, Refactors, Dependencies, Maintenance).
-- Keep notes as changelog text only (no download/install/platform instructions).
-- Include both:
-  - hash-linked commit list (`[abc1234](.../commit/<full_sha>)`)
-  - compare link (`.../compare/<last_tag>...<new_tag>`) and explicit commit range hashes.
+- Summarize **every non-merge commit** in `last_release_tag..new_release_tag` (e.g. `v1.0.92..v1.0.93`) from its commit message, grouped by category.
+- Include a hash-linked commit list (`[abc1234](.../commit/<full_sha>)`), compare link (`.../compare/<last_tag>...<new_tag>`) and explicit commit range hashes.
 - Update the release body directly with `gh release edit` after generating notes from the full tag range.
 - **Generate the notes with `scripts/release_notes.py`** — it reads the git
   history, groups the commits by conventional-commit type, hash-links every
