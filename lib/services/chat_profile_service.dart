@@ -103,7 +103,7 @@ class ChatProfileService {
 
   /// The model Standard runs before the app has heard from the server. Kept
   /// in step with the server's built-in default (`model_info/profiles.py`).
-  static const String builtinModelId = 'deepseek/deepseek-v4.1-flash-1017';
+  static const String builtinModelId = 'deepseek/deepseek-v4.1-flash-1214';
 
   static const String _prefsKey = 'chat_profile_standard_v1';
   static const Duration _httpTimeout = Duration(seconds: 4);

@@ -32,7 +32,7 @@ class _HostState extends State<_Host> with ModelProviderResolutionMixin<_Host> {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-const String _model = 'deepseek/deepseek-v4.1-flash-1017';
+const String _model = ChatProfileService.builtinModelId;
 const String _modeProvider = ChatProfileService.standardMarker;
 const String _storedProvider = 'wafer';
 

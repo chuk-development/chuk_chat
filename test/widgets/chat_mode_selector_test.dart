@@ -176,14 +176,11 @@ void main() {
         tester,
         mode: ChatMode.standard,
         onOpenModelScreen: () {},
-        standardDetail: 'DeepSeek V4.1 Flash · Wafer → Ionstream',
+        standardDetail: 'DeepSeek V4.1 Flash',
       );
       await tester.tap(find.text('Standard'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('DeepSeek V4.1 Flash · Wafer → Ionstream'),
-        findsOneWidget,
-      );
+      expect(find.text('DeepSeek V4.1 Flash'), findsOneWidget);
     });
 
     testWidgets('has no detail line without standardDetail', (tester) async {

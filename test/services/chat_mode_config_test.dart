@@ -17,7 +17,7 @@ void main() {
       ChatProfileService.resetForTest();
       final standard = ChatModeService.defaultConfig(ChatMode.standard);
       expect(standard.modelId, ChatProfileService.standardModelId);
-      expect(standard.modelId, 'deepseek/deepseek-v4.1-flash-1017');
+      expect(standard.modelId, 'deepseek/deepseek-v4.1-flash-1214');
       expect(standard.providerSlug, ChatProfileService.standardMarker);
       expect(standard.providerSlug, 'profile:standard');
       expect(standard.reasoningEffort, 'low');

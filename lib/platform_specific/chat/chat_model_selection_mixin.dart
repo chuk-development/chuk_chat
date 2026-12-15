@@ -68,15 +68,15 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
   /// Null until Custom has been used at least once.
   String? customModelName;
 
-  /// What Standard runs now, for the line under Standard in the mode menu:
-  /// `DeepSeek V4.1 Flash 1017 · Wafer → inference.net → Ionstream`. Null
-  /// until the server's profile is known.
+  /// What Standard runs now, for the short line under Standard in the mode
+  /// menu: `DeepSeek V4.1 Flash`, without the release suffix (`1214`) and
+  /// without the providers (those are on the model screen). Null until the
+  /// server's profile is known.
   String? get standardDetail {
     final ChatProfile? profile = ChatProfileService.standard.value;
     if (profile == null) return null;
-    final String model = ChatModeSelector.stripLabPrefix(profile.modelName);
-    final String chain = profile.providerChainLabel;
-    return chain.isEmpty ? model : '$model · $chain';
+    return ChatModeSelector.stripLabPrefix(profile.modelName)
+        .replaceFirst(RegExp(r'\s+\d{4}$'), '');
   }
 
   // --- Hooks the host State may override ---------------------------------

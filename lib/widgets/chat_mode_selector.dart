@@ -40,7 +40,7 @@ class ChatModeSelector extends StatelessWidget {
     this.standardDetail,
   });
 
-  /// What Standard runs now, e.g. `DeepSeek V4.1 Flash · Wafer → inference.net`.
+  /// What Standard runs now, e.g. `DeepSeek V4.1 Flash`.
   /// Shown under the Standard row; the server picks it, so it is not a control.
   final String? standardDetail;
 
@@ -367,8 +367,8 @@ class ChatModeSelector extends StatelessWidget {
 
   // ─── Shared menu look ─────────────────────────────────────────────────
 
-  /// A non-interactive line of small text under a row, indented to the
-  /// row's label: what Standard runs right now.
+  /// A non-interactive line of small text under a row, aligned with the
+  /// row's icon: what Standard runs right now. One short line.
   PopupMenuItem<T> _detailRow<T>({
     required Color iconFg,
     required String text,
@@ -376,10 +376,10 @@ class ChatModeSelector extends StatelessWidget {
     return PopupMenuItem<T>(
       enabled: false,
       height: 24,
-      padding: const EdgeInsets.fromLTRB(16 + kMenuRowInset + 28, 0, 16, 6),
+      padding: const EdgeInsets.fromLTRB(kMenuRowInset + 12, 0, 16, 6),
       child: Text(
         text,
-        maxLines: 2,
+        maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: iconFg.withValues(alpha: 0.6),
