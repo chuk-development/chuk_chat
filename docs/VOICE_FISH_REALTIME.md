@@ -1,9 +1,11 @@
 # Voice mode on Fish Audio Realtime1-Mini (handover, 2026-12-15)
 
-Owner request 2026-12-15: replace the current voice mode in the Flutter app with
-Fish Audio **Realtime1-Mini**, through the Fish API. Another agent works on the
-voice stack now. This file is the handover: what the model is, what is tested,
-where the key is, and what to research before it goes live.
+Owner decision 2026-12-15: **remove the whole LiveKit voice stack** (`api_server/voice/`,
+`lib/voice/` LiveKit parts, the old `FEATURE_VOICE_MODE` placeholder) and replace it with
+Fish Audio **Realtime1-Mini** through the Fish API. Live launch only after Fish grants
+zero data retention (§5). A new UI is in progress at the same time. This file is the
+handover for the agent that builds it: what the model is, what is tested, where the key
+is, the target design, and what to research before it goes live.
 
 The owner tested it in the browser demo: "extremely good, speaks German extremely
 well". Open points from his test: it sometimes says things twice, and the voice
@@ -70,20 +72,56 @@ pay-as-you-go API credit.
 to our server or the LiveKit worker; only the server holds the key. Fish has no
 ephemeral client tokens that we know of: research this (§5).
 
-## 4. Integration plan
+## 4. Target design (replaces LiveKit)
 
-The voice worker already has a realtime engine: `api_server/voice/inworld_s2s.py`
-(`ENGINE_INWORLD_S2S` in `call_config.py`). It bridges LiveKit room audio to an
-OpenAI-Realtime-style WebSocket. Fish uses the same protocol, so:
+**Split of work.** Realtime1-Mini is the voice in front: the user talks to it live. It does
+not do the real work. For anything bigger it calls a tool that hands a task to a
+background model (the normal chat model or the Agents host), then speaks a short result.
+This is the same idea as `delegate_task` in `docs/VOICE_CALL_LAYER.md`, but without LiveKit.
 
-1. Add `ENGINE_FISH_REALTIME = "fish_realtime"` in `voice/call_config.py` and accept it in `parse_metadata`.
-2. New `voice/fish_realtime.py`, copied from `inworld_s2s.py`: URL and auth as in §1, `fish.language` from `cfg.stt_language`, voice from `cfg.voice_id` (Fish IDs), 24 kHz PCM both ways.
-3. Unlike Inworld S2S, Fish supports tools: pass the worker's tools (`tools.py`) and `delegate_task` (`delegation.py`), so the "voice talks, chat works" model of `docs/VOICE_CALL_LAYER.md` stays.
-4. Billing: Fish bills per session second. Report session seconds to `UsageReporter`; token `usage` in `response.done` is for information only.
-5. Interruption: on `speech_started` clear the published audio track buffer at once.
-6. `voice/docker-compose.yml`: add `FISH_API_KEY: "${FISH_API_KEY:?Set FISH_API_KEY}"`.
-7. App: make the voice call use `engine=fish_realtime` by default and remove the old voice mode path (`FEATURE_VOICE_MODE` placeholder). Keep the pipeline engine as fallback.
-8. Alternative to step 2, try first: LiveKit Agents `openai.realtime.RealtimeModel(base_url="https://api.fish.audio/v1", model="realtime-1-mini", api_key=FISH_API_KEY)`. Fish says LiveKit Agents works. Check that the plugin can send the `fish.*` session fields and a hex voice ID.
+**No images.** Realtime1-Mini is audio-text only (Hugging Face: Audio-Text-to-Text). The
+Realtime API has no image input (`input_image` is not in the client events). Camera or
+image questions go through a tool to a vision model in the background; the result comes
+back as text in the `function_call_output`.
+
+**Data path.**
+
+```
+Flutter app (mic, AEC, playback)
+   ⇅ WebSocket, app auth (Supabase JWT), PCM 24 kHz base64 in OpenAI Realtime events
+api_server: /voice/realtime relay
+   - holds FISH_API_KEY, sends session.update (prompt, tools, voice, fish.language=de)
+   - runs server tools; delegate_task → background model → function_call_output
+   - meters session seconds for credits; ends the call on no credit
+   ⇅ wss://api.fish.audio/v1/realtime?model=realtime-1-mini
+Fish Audio
+```
+
+Why a relay and not app → Fish direct: the key must stay on the server, Fish has no
+documented short-lived client token, and billing plus tools must be server side.
+The demo relay (`/home/user/git/fish-realtime-demo/server.py`, about 60 lines) is the
+working pattern; the page `static/index.html` shows the client side (mic worklet,
+jitter buffer, drop playback on `speech_started`, tool round trip).
+
+**Tools for the voice agent (first set).**
+- `delegate_task(task)`: hand work to the background model. Return at once with an id, or
+  wait up to about 20 s; Fish allows 120 s per result. The model fills the gap itself.
+- `task_result(id)`: read a finished task.
+- `look_at_image()` / `look_at_screen()`: send the last camera frame or upload to a vision model, return a text description.
+- `web_search(query)`, `weather`, `time`: quick answers without delegation.
+- `end_call()`: hang up after the goodbye.
+
+**Client (Flutter).** Record 24 kHz mono PCM with echo cancellation on (speakerphone!),
+send 20 to 100 ms chunks. Play deltas through a 40 to 100 ms jitter buffer. On
+`input_audio_buffer.speech_started` drop all buffered audio. Show the agent text from
+`response.output_audio_transcript.delta` and user text from
+`conversation.item.input_audio_transcription.completed`.
+
+**What to remove.** `api_server/voice/` (LiveKit worker, Inworld STT/TTS, `inworld_s2s.py`,
+`duplex.py` filler, `backchannel.py`), the LiveKit server in the Dokploy stack, `VOICE_TOKEN_URL`,
+and the LiveKit client code in `lib/voice/`. Keep `VoiceCallAftercare` (call row + summary
+at the end) and the delegates in `lib/platform_specific/chat/voice/` if the new UI still
+needs them. Check `docs/VOICE_CALL_LAYER.md` before you delete.
 
 ## 5. Research before live
 

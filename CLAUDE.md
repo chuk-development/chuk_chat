@@ -583,7 +583,7 @@ Management API query endpoint; the steps are in `docs/DATABASE.md`
 | `docs/STANDARD_MODE.md` | Standard mode |
 | `docs/AGENT_AVATAR.md` | Agent avatar: states, focus, cost, Linux MSAA |
 | `docs/OFFLINE_SEND.md` | Offline outbox: text, image, voice kept and sent later; states, triggers, encryption, failure cases |
-| `docs/VOICE_FISH_REALTIME.md` | Plan: voice mode on Fish Audio Realtime1-Mini (full duplex, tools); key `FISH_API_KEY`, test results, open items before live (ZDR!) |
+| `docs/VOICE_FISH_REALTIME.md` | Plan: replace the LiveKit voice stack with Fish Audio Realtime1-Mini (full duplex, tools, no images); key `FISH_API_KEY`, design, open items before live (ZDR!) |
 | `docs/CHAT_PAYLOAD_FORMAT.md` | Chat payload v3 (no duplicates), compression frame, envelope `v:"2"`, old-client behaviour, the one-time migration behind the blocking maintenance screen |
 | `docs/LINUX_BUILDS.md` | Fastlane packaging (DEB, RPM, AppImage, Flatpak) |
 | `docs/REMOTE_DEV_SETUP.md` | Agent on `claudecode`, app on the laptop: `flutter-remote` / `flutter-hotd` |
