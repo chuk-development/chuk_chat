@@ -132,7 +132,7 @@ enum VoiceSummaryState {
   /// No summary is made: an old record, or a call without a user turn.
   none,
 
-  /// The small model is writing it.
+  /// The call summary is being generated.
   pending,
   done,
   failed,
@@ -223,7 +223,7 @@ class VoiceCallRecord {
     return d.isNegative ? Duration.zero : d;
   }
 
-  /// The small model's summary of the call, once it is written.
+  /// The summary of the call, once it is written.
   final String? summary;
 
   /// Requests the user made that the call did not finish or hand over.

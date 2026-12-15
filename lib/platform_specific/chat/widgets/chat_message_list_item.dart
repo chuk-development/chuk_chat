@@ -5,6 +5,8 @@ import 'package:chuk_chat/services/agents/agents_attachment_store.dart';
 import 'package:chuk_chat/services/agents/agents_attachments.dart'
     show AgentsAttachmentInfo;
 import 'package:chuk_chat/widgets/agents_attachment_chips.dart';
+import 'package:chuk_chat/ui/expressive/bubble_shape.dart'
+    show userMessageMargin;
 import 'package:chuk_chat/models/chat_message.dart' show ChatMessageStatus;
 import 'package:chuk_chat/models/tool_call.dart';
 import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
@@ -135,18 +137,16 @@ class ChatMessageListItem extends StatelessWidget {
         _isHiddenWake(messages[index])) {
       return _rowBoundary(const SizedBox.shrink());
     }
-    // A finished voice call is one row: the call card (summary on top,
-    // transcript on tap). docs/VOICE_CALL_LAYER.md.
-    final VoiceCallRecord? call = data.isUser
-        ? null
-        : voiceCallRecordOfRow(messages[index]);
+    // A finished call is a user message, including older assistant-side rows.
+    final VoiceCallRecord? call = voiceCallRecordOfRow(messages[index]);
     if (call != null) {
       final String? chatId = activeChatId;
       return _row(
-        Align(
-          alignment: Alignment.centerLeft,
+        Padding(
+          padding: userMessageMargin(index == 0 || !previousIsUser),
           child: VoiceCallRecordCard(
             call,
+            agents: _agentsThread,
             key: ValueKey<String>(uiKey),
             onTakeOver: chatId == null
                 ? null

@@ -397,3 +397,33 @@ The comparison launcher and preview entrypoint have been removed.
 Tool and status frames no longer display draft text. The 51 focused tests
 passed. The full suite passed after running the two timing-sensitive files
 separately. The installed Linux process loaded the rebuilt library.
+
+## CHAT-299 · Keep the voice dock visible on desktop
+
+- [x] Check automatic fullscreen navigation for chat and Sidekick calls.
+- [x] Keep incoming calls and notification returns working. Recenter the dock on a second tap.
+- [x] Test the routing decision, reinstall the desktop app and verify the running build.
+
+## Desktop chat files and scroll
+
+- [x] Verify desktop scrolling when both sidebars are closed.
+- [x] Open a document over the entire area beside the roster, without transitions.
+- [x] Compact the file cards and separate user attachments from message text.
+- [x] Test, reinstall and verify the desktop build.
+
+## Voice controls and history
+
+- [x] Replace the orb with a draggable Plauder meter, mute and end, over transparent chat.
+- [x] Collapse call history to a voice message and show the summary after the transcript.
+- [x] Use DeepSeek for the summary, checking open requests and test calls.
+- [x] Share user message colours and spacing across calls, text and attachments.
+
+### Review
+
+The in-chat controls use the Plauder level meter. The app-level navigator
+only presents a separate route when requested. A finished call is a user
+row and resolves its colours from the same function as a normal message.
+Four Sidekick accents and the theme fallback are covered. The desktop
+scroll test moved at all 104 positions after fixing wheel handling over
+the composer and floating controls. The desktop file reader retains the
+chat behind it and closes on Escape or a conversation change.

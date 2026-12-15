@@ -1,21 +1,30 @@
 // lib/services/voice_call_summary_service.dart
 //
-// Summarizes a finished voice call with the small model titles use
-// (TitleGenerationService.smallModel, provider from the model cache). The
-// request is hosted and carries no chat id, so it never claims the chat's
+// Summarizes a finished call with the built-in DeepSeek chat model.
+// The request is hosted and carries no chat id, so it never claims the chat's
 // stream slot and never goes to an Agents host. docs/VOICE_CALL_LAYER.md.
 
 import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/services/chat_profile_service.dart';
+import 'package:chuk_chat/services/provider_resolution_service.dart';
 import 'package:chuk_chat/services/supabase_service.dart';
-import 'package:chuk_chat/services/title_generation_service.dart';
 import 'package:chuk_chat/services/websocket_chat_service.dart';
 import 'package:chuk_chat/voice/voice_call_models.dart';
 import 'package:chuk_chat/voice/voice_call_summary.dart';
 
 class VoiceCallSummaryService {
   VoiceCallSummaryService._();
+
+  /// Use Auto for the built-in chat model even when this conversation
+  /// normally uses a different model or runs on a Sidekick host.
+  @visibleForTesting
+  static Future<({String modelId, String providerSlug})?> summaryRoute() async {
+    const modelId = ChatProfileService.builtinModelId;
+    final provider = await ProviderResolutionService.cheapestSlugFor(modelId);
+    return provider == null ? null : (modelId: modelId, providerSlug: provider);
+  }
 
   /// Null when there is no session, the request failed or the answer had
   /// nothing to use. Never throws.
@@ -28,21 +37,19 @@ class VoiceCallSummaryService {
           ? SupabaseService.auth.currentSession
           : null;
       if (session == null) return null;
-      final String provider =
-          await TitleGenerationService.resolveSmallModelProvider();
+      final route = await summaryRoute();
+      if (route == null) return null;
       final StringBuffer answer = StringBuffer();
       await for (final ChatStreamEvent event
           in WebSocketChatService.sendStreamingChat(
             accessToken: session.accessToken,
             message: buildVoiceSummaryRequest(record, tasks),
-            modelId: TitleGenerationService.smallModel,
-            providerSlug: provider,
+            modelId: route.modelId,
+            providerSlug: route.providerSlug,
             systemPrompt: kVoiceSummarySystemPrompt,
-            // Advisory today (the backend does not forward it); room for
-            // the mandatory reasoning of the gpt-oss endpoint plus the JSON.
-            maxTokens: 1500,
+            maxTokens: 2048,
             temperature: 0.2,
-            reasoningEffort: 'low',
+            reasoningEffort: 'none',
             chatId: null,
             requestPurpose: 'voice_summary',
           )) {

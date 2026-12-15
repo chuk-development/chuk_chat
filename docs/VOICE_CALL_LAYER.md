@@ -24,29 +24,30 @@ Agents threads (sidekicks).
 (`lib/platform_specific/chat/voice/voice_call_aftercare.dart`), once per
 call:
 
-1. **One call row.** An assistant row with `voiceCall` = the
+1. **One call row.** A user row with `voiceCall` = the
    `VoiceCallRecord` JSON (turns, cards, summary state) and
    `messageId` = `voicecall:<start µs>`. It draws as
-   `VoiceCallRecordCard`: one line, the summary under it, the transcript
-   on tap. The row's `text` is `voiceCallHistoryText`: the summary (or
-   "[Voice call, 3 min. Summary pending.]"). The history builder reads
-   only `text`, so the chat model sees the summary and never the
-   transcript.
+   `VoiceCallRecordCard`, a compact pill. Tap it to read the scrollable
+   transcript, cards, open requests and summary. Tap the header to collapse.
+   `voiceCallHistoryText` puts the summary or a pending note in the row's
+   `text`. The history builder reads only that field. The transcript stays
+   out of subsequent chat requests.
 2. **Summary.** Only when the user said something. It first waits (up to
    3 min) for the tasks the call handed over, so their results are in it.
-   Model: `TitleGenerationService.smallModel` (`openai/gpt-oss-20b`), the
-   provider resolved from the model cache like a title request, hosted,
-   no chat id, purpose `voice_summary`
-   (`lib/services/voice_call_summary_service.dart`). The answer is JSON
-   `{summary, open_tasks}`, read defensively by `parseVoiceCallSummary`:
-   prose without JSON becomes a summary with no open tasks, so a broken
-   answer never hands work over.
+   `VoiceCallSummaryService` uses the built-in DeepSeek chat model
+   (`ChatProfileService.builtinModelId`, Flash 1214) with Auto provider
+   selection. The hosted request carries purpose `voice_summary` and no
+   chat id, so it leaves the chat stream free. DeepSeek returns JSON
+   `{summary, open_tasks}`. Prose without JSON becomes a summary only.
 3. **Takeover.** When `open_tasks` is not empty, one message
    (`voiceTakeoverMessageText`: 🎙 marker, summary, open requests) goes
    through the chat's own send path (the delegates' queue), after any turn
-   still running. No open tasks: nothing is sent. For an Agents thread
-   the message goes to the host; the host never sees the local call row,
-   so the summary rides in the message.
+   still running. A spoken promise to do something after the call leaves
+   the request open. Small talk, audio checks, cancelled requests and
+   completed or running tasks need no new turn. The app also filters common
+   test phrases and exact repeats of running or completed tasks locally.
+   For an Agents thread the message includes the summary because the host
+   cannot see the local call row.
 
 Every write goes into the screen that shows the chat
 (`upsertVoiceCallRow`, chat_screen_common_mixin.dart), else straight into
@@ -64,8 +65,8 @@ send path (model, tools, workspace).
 
 ## Limits
 
-- An Agents call summary goes to the hosted small model, not the host.
-  The call itself already ran through the hosted voice worker.
+- DeepSeek receives the transcript for the summary, including for Agents
+  calls. The call itself already ran through the hosted voice worker.
 - Old `VoiceCallStore` records still migrate as single turn rows
   (`voice_transcript_migration.dart`); rows written before CHAT-300 stay
   as they are.

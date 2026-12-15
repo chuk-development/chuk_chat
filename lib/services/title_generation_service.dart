@@ -466,13 +466,6 @@ Rules:
     return '';
   }
 
-  /// The small, cheap model titles use. Other short side requests (the
-  /// voice call summary) use it too.
-  static const String smallModel = _titleModel;
-
-  /// The provider slug for [smallModel], resolved like a title request's.
-  static Future<String> resolveSmallModelProvider() => _resolveTitleProvider();
-
   /// Check if using custom system prompt
   static Future<bool> hasCustomSystemPrompt() async {
     final prompt = await getSystemPrompt();

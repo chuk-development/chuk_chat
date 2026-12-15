@@ -8,23 +8,27 @@ import 'package:chuk_chat/voice/voice_call_summary.dart';
 
 final DateTime _t0 = DateTime.utc(2026, 12, 14, 10);
 
-VoiceCallRecord _record({bool userSpoke = true, String chatId = 'chat-1'}) =>
-    VoiceCallRecord(
-      chatId: chatId,
-      mode: VoiceCallMode.chat,
-      startedAt: _t0,
-      endedAt: _t0.add(const Duration(minutes: 2)),
-      turns: <VoiceTurn>[
-        VoiceTurn(role: 'assistant', text: 'Hi', at: _t0, isFinal: true),
-        if (userSpoke)
-          VoiceTurn(
-            role: 'user',
-            text: 'Remind me to call Anna',
-            at: _t0.add(const Duration(seconds: 3)),
-            isFinal: true,
-          ),
-      ],
-    );
+VoiceCallRecord _record({
+  bool userSpoke = true,
+  String chatId = 'chat-1',
+  String request = 'Remind me to call Anna',
+  VoiceCallMode mode = VoiceCallMode.chat,
+}) => VoiceCallRecord(
+  chatId: chatId,
+  mode: mode,
+  startedAt: _t0,
+  endedAt: _t0.add(const Duration(minutes: 2)),
+  turns: <VoiceTurn>[
+    VoiceTurn(role: 'assistant', text: 'Hi', at: _t0, isFinal: true),
+    if (userSpoke)
+      VoiceTurn(
+        role: 'user',
+        text: request,
+        at: _t0.add(const Duration(seconds: 3)),
+        isFinal: true,
+      ),
+  ],
+);
 
 class _Harness {
   _Harness({this.summary, this.sendOk = true}) {
@@ -83,6 +87,76 @@ void main() {
     },
   );
 
+  test('a greeting or microphone check never triggers a follow-up', () async {
+    for (final request in [
+      'Hallo!',
+      'Hallo, hörst du mich? Das ist nur ein Test.',
+      'Hi. Can you hear me?',
+    ]) {
+      final h = _Harness(
+        summary: const VoiceCallSummary(
+          summary: 'Test',
+          openTasks: ['Check the microphone'],
+        ),
+      );
+      await h.aftercare.handle(_record(request: request));
+      expect(h.sent, isEmpty, reason: request);
+      expect(h.writes.last.summary, 'Test');
+      expect(h.writes.last.openTasks, isEmpty);
+      expect(h.writes.last.takeover, VoiceTakeoverState.none);
+    }
+  });
+
+  test(
+    'a real request after a greeting goes to the Sidekick immediately',
+    () async {
+      final h = _Harness(
+        summary: const VoiceCallSummary(
+          summary: 'Reise nach Berlin',
+          openTasks: ['Suche Züge nach Berlin.'],
+        ),
+      );
+      await h.aftercare.handle(
+        _record(
+          mode: VoiceCallMode.agents,
+          request: 'Hallo, suche Züge nach Berlin.',
+        ),
+      );
+      expect(h.sent.single, contains('Suche Züge nach Berlin.'));
+      expect(h.writes.last.takeover, VoiceTakeoverState.sent);
+      expect(
+        h.writes.any((row) => row.takeover == VoiceTakeoverState.pending),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'a completed delegation is not repeated, a failed one can be retried',
+    () async {
+      final h = _Harness(
+        summary: const VoiceCallSummary(
+          summary: 'Two requests',
+          openTasks: ['find a flight', 'Find a hotel'],
+        ),
+      );
+      h.aftercare.beginCall('chat-1');
+      h.aftercare.logTask(
+        'chat-1',
+        'Find a flight',
+        Future.value((true, 'LH 123')),
+      );
+      h.aftercare.logTask(
+        'chat-1',
+        'Find a hotel',
+        Future.value((false, 'Failed')),
+      );
+      await h.aftercare.handle(_record(request: 'Find a flight and a hotel'));
+      expect(h.writes.last.openTasks, ['Find a hotel']);
+      expect(h.sent.single, isNot(contains('find a flight')));
+    },
+  );
+
   test('no open requests: nothing is sent', () async {
     final h = _Harness(summary: const VoiceCallSummary(summary: 'Small talk.'));
     await h.aftercare.handle(_record());
@@ -122,8 +196,9 @@ void main() {
 
       // The card's button sends it later, through the screen.
       final List<String> later = <String>[];
+      final pending = h.writes.last;
       final bool ok = await h.aftercare.sendTakeover(
-        h.writes.last,
+        pending,
         sender: (String chatId, String text) async {
           later.add(text);
           return true;
@@ -134,6 +209,8 @@ void main() {
       expect(h.writes.last.takeover, VoiceTakeoverState.sent);
       // Already sent: a second tap does nothing.
       expect(await h.aftercare.sendTakeover(h.writes.last), isFalse);
+      expect(await h.aftercare.sendTakeover(pending), isFalse);
+      expect(h.sent, hasLength(1));
     },
   );
 

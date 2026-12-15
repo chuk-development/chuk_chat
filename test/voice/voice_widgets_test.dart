@@ -110,17 +110,17 @@ void main() {
       ],
     );
 
-    test('minutes and turns', () {
+    test('minutes and seconds without turn counts', () {
       expect(
         describeVoiceCall(rec(const Duration(minutes: 3, seconds: 10), 12)),
-        'Voice call · 3 min · 12 turns',
+        'Voice Call · 03:10',
       );
     });
 
     test('under a minute in seconds, one turn singular', () {
       expect(
         describeVoiceCall(rec(const Duration(seconds: 45), 1)),
-        'Voice call · 45 s · 1 turn',
+        'Voice Call · 00:45',
       );
     });
   });
@@ -180,7 +180,12 @@ void main() {
       await tester.pumpWidget(
         _host(VoiceCallRecordCard(withSummary, onTakeOver: () => taps++)),
       );
+      expect(find.text('We planned dinner.'), findsNothing);
+      await tester.tap(find.text('Voice Call · 03:00'));
+      await tester.pumpAndSettle();
       expect(find.text('We planned dinner.'), findsOneWidget);
+      await tester.ensureVisible(find.text('Hand to chat'));
+      await tester.pumpAndSettle();
       expect(find.text('• Book Luigi for two'), findsOneWidget);
       await tester.tap(find.text('Hand to chat'));
       expect(taps, 1);
@@ -205,18 +210,21 @@ void main() {
           ),
         ),
       );
+      expect(find.text('Summarizing the call…'), findsNothing);
+      await tester.tap(find.text('Voice Call · 03:00'));
+      await tester.pump();
       expect(find.text('Summarizing the call…'), findsOneWidget);
     });
 
-    testWidgets('collapsed shows the summary, a tap opens the transcript', (
+    testWidgets('collapsed shows only duration, a tap opens the transcript', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(_host(VoiceCallRecordCard(record())));
-      expect(find.text('Voice call · 3 min · 3 turns'), findsOneWidget);
+      expect(find.text('Voice Call · 03:00'), findsOneWidget);
       expect(find.byType(VoiceTurnLine), findsNothing);
       expect(find.byType(VoiceAgentCard), findsNothing);
 
-      await tester.tap(find.text('Voice call · 3 min · 3 turns'));
+      await tester.tap(find.text('Voice Call · 03:00'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(VoiceTurnLine), findsNWidgets(3));
@@ -228,7 +236,7 @@ void main() {
       // Agents mode labels the agent's lines "Agent".
       expect(find.textContaining('Agent', findRichText: true), findsWidgets);
 
-      await tester.tap(find.text('Voice call · 3 min · 3 turns'));
+      await tester.tap(find.text('Voice Call · 03:00'));
       await tester.pumpAndSettle();
       expect(find.byType(VoiceTurnLine), findsNothing);
     });

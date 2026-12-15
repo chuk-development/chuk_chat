@@ -1,15 +1,10 @@
-// lib/voice/widgets/voice_call_record_card.dart
-//
-// A finished call inside the chat history. Collapsed it is one line —
-// "Voice call · 3 min · 12 turns" and the time — with the call's summary
-// and the requests it left open under it; a tap opens the full transcript.
-// docs/VOICE_CALL_LAYER.md. docs/DESIGN.md: card corner 18, flat fill,
-// reading measure 720.
-
+// A finished call: a compact voice message with a scrollable transcript.
+// The header remains reachable even at the end of a long call.
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
-import 'package:chuk_chat/ui/expressive/motion.dart';
+import 'package:chuk_chat/widgets/agent_thread_accent.dart';
 import 'package:chuk_chat/voice/voice_call_models.dart';
 import 'package:chuk_chat/voice/widgets/voice_agent_card.dart';
 import 'package:chuk_chat/voice/widgets/voice_call_panel.dart';
@@ -19,6 +14,7 @@ class VoiceCallRecordCard extends StatefulWidget {
     this.record, {
     super.key,
     this.assistantLabel,
+    this.agents,
     this.initiallyExpanded = false,
     this.onTakeOver,
   });
@@ -28,6 +24,7 @@ class VoiceCallRecordCard extends StatefulWidget {
   /// The name on the agent's lines. Null: "Agent" in an Agents thread,
   /// "Assistant" in a chat.
   final String? assistantLabel;
+  final bool? agents;
   final bool initiallyExpanded;
 
   /// Hands the open requests to the chat model ("Hand to chat"). Shown
@@ -44,119 +41,149 @@ class _VoiceCallRecordCardState extends State<VoiceCallRecordCard> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final l10n =
+        AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
     final ColorScheme scheme = theme.colorScheme;
     final VoiceCallRecord record = widget.record;
     final String assistant =
         widget.assistantLabel ??
         (record.mode == VoiceCallMode.agents ? 'Agent' : 'Assistant');
-    final MaterialLocalizations l10n = MaterialLocalizations.of(context);
-    final String time = l10n.formatTimeOfDay(
-      TimeOfDay.fromDateTime(record.startedAt),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    final colors = userMessageColors(
+      context,
+      agents: widget.agents ?? (record.mode == VoiceCallMode.agents),
     );
-    final BorderRadius radius = BorderRadius.circular(18);
-    final bool hasContent = record.turns.isNotEmpty || record.cards.isNotEmpty;
-    final List<Object> timeline = voiceCallTimeline(record);
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 720),
-      child: Material(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: hasContent
-              ? () => setState(() => _expanded = !_expanded)
-              : null,
-          child: AnimatedSize(
-            duration: kExpressiveShort,
-            curve: kExpressiveDecelerate,
-            alignment: Alignment.topCenter,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Semantics(
-                    button: hasContent,
-                    expanded: hasContent ? _expanded : null,
+    final ink = colors.ink;
+    final hasContent =
+        record.turns.isNotEmpty ||
+        record.cards.isNotEmpty ||
+        record.summaryState != VoiceSummaryState.none ||
+        record.summary != null ||
+        record.openTasks.isNotEmpty;
+    final expanded = _expanded && hasContent;
+    final timeline = expanded ? voiceCallTimeline(record) : const <Object>[];
+    return Align(
+      alignment: Alignment.centerRight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: expanded ? 620 : 260),
+        child: Material(
+          color: colors.fill,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: switch (colors.border) {
+              final color? => BorderSide(color: color),
+              null => BorderSide.none,
+            },
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                button: hasContent,
+                expanded: hasContent ? expanded : null,
+                child: InkWell(
+                  onTap: hasContent
+                      ? () => setState(() => _expanded = !expanded)
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
                     child: Row(
-                      children: <Widget>[
-                        HugeIcon(
-                          HugeIcons.call02,
-                          size: 18,
-                          color: scheme.onSurfaceVariant,
+                      mainAxisSize: expanded
+                          ? MainAxisSize.max
+                          : MainAxisSize.min,
+                      children: [
+                        CircleAvatar(
+                          radius: 17,
+                          backgroundColor: ink.withValues(alpha: 0.12),
+                          child: HugeIcon(
+                            HugeIcons.call02,
+                            size: 17,
+                            color: ink,
+                          ),
                         ),
                         const SizedBox(width: 10),
-                        Expanded(
+                        Flexible(
+                          fit: expanded ? FlexFit.tight : FlexFit.loose,
                           child: Text(
                             describeVoiceCall(record),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
+                              color: ink,
                               fontWeight: FontWeight.w600,
-                              color: scheme.onSurface,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          time,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        if (hasContent) ...<Widget>[
-                          const SizedBox(width: 4),
-                          AnimatedRotation(
-                            turns: _expanded ? 0.5 : 0,
-                            duration: kExpressiveShort,
-                            curve: kExpressiveDecelerate,
+                        if (hasContent) ...[
+                          const SizedBox(width: 10),
+                          RotatedBox(
+                            quarterTurns: expanded ? 2 : 0,
                             child: HugeIcon(
                               HugeIcons.arrowDown01,
-                              size: 18,
-                              color: scheme.onSurfaceVariant,
+                              size: 16,
+                              color: ink,
                             ),
                           ),
                         ],
                       ],
                     ),
                   ),
-                  ..._summary(theme, record),
-                  if (_expanded) ...<Widget>[
-                    const SizedBox(height: 10),
-                    for (int i = 0; i < timeline.length; i++)
-                      Padding(
-                        padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-                        child: switch (timeline[i]) {
-                          final VoiceTurn turn => VoiceTurnLine(
-                            turn: turn,
-                            assistantLabel: assistant,
-                          ),
-                          final VoiceCard card => VoiceAgentCard(card: card),
-                          _ => const SizedBox.shrink(),
-                        },
-                      ),
-                  ],
-                ],
+                ),
               ),
-            ),
+              if (expanded)
+                Material(
+                  color: scheme.surfaceContainerHigh,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.48,
+                    ),
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final item in timeline)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: switch (item) {
+                                final VoiceTurn turn => VoiceTurnLine(
+                                  turn: turn,
+                                  userLabel: l10n.voiceCallYou,
+                                  assistantLabel: assistant,
+                                ),
+                                final VoiceCard card => VoiceAgentCard(
+                                  card: card,
+                                ),
+                                _ => const SizedBox.shrink(),
+                              },
+                            ),
+                          ..._summary(theme, record, l10n),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  List<Widget> _summary(ThemeData theme, VoiceCallRecord record) {
+  List<Widget> _summary(
+    ThemeData theme,
+    VoiceCallRecord record,
+    AppLocalizations l10n,
+  ) {
     final ColorScheme scheme = theme.colorScheme;
     final TextStyle? quiet = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
     final String? summary = record.summary?.trim();
     final String? note = switch (record.summaryState) {
-      VoiceSummaryState.pending => 'Summarizing the call…',
-      VoiceSummaryState.failed => 'No summary.',
+      VoiceSummaryState.pending => l10n.voiceCallSummarizing,
+      VoiceSummaryState.failed => l10n.voiceCallSummaryFailed,
       _ => null,
     };
     final bool canHandOver =
@@ -164,22 +191,12 @@ class _VoiceCallRecordCardState extends State<VoiceCallRecordCard> {
         record.openTasks.isNotEmpty &&
         widget.onTakeOver != null;
     return <Widget>[
-      if (summary != null && summary.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 8),
-        Text(
-          summary,
-          style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
-        ),
-      ] else if (note != null) ...<Widget>[
-        const SizedBox(height: 6),
-        Text(note, style: quiet),
-      ],
       if (record.openTasks.isNotEmpty) ...<Widget>[
         const SizedBox(height: 8),
         Text(
           record.takeover == VoiceTakeoverState.sent
-              ? 'Handed to the chat:'
-              : 'Still open:',
+              ? l10n.voiceCallSent
+              : l10n.voiceCallPending,
           style: theme.textTheme.labelMedium?.copyWith(
             color: scheme.onSurfaceVariant,
             fontWeight: FontWeight.w600,
@@ -197,9 +214,21 @@ class _VoiceCallRecordCardState extends State<VoiceCallRecordCard> {
           alignment: Alignment.centerLeft,
           child: FilledButton.tonal(
             onPressed: widget.onTakeOver,
-            child: const Text('Hand to chat'),
+            child: Text(l10n.voiceCallHandOver),
           ),
         ),
+      ],
+      if (summary != null && summary.isNotEmpty) ...<Widget>[
+        const Divider(height: 24),
+        Text(l10n.voiceCallSummary, style: theme.textTheme.labelLarge),
+        const SizedBox(height: 4),
+        Text(
+          summary,
+          style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
+        ),
+      ] else if (note != null) ...<Widget>[
+        const SizedBox(height: 6),
+        Text(note, style: quiet),
       ],
     ];
   }
@@ -227,13 +256,6 @@ List<Object> voiceCallTimeline(VoiceCallRecord record) {
   return <Object>[for (final (DateTime, int, Object) i in sorted) i.$3];
 }
 
-/// "Voice call · 3 min · 12 turns" — the collapsed line of a record.
-String describeVoiceCall(VoiceCallRecord record) {
-  final int seconds = record.duration.inSeconds;
-  final String length = seconds < 60
-      ? '$seconds s'
-      : '${(seconds / 60).round()} min';
-  final int count = record.turns.length;
-  final String turns = count == 1 ? '1 turn' : '$count turns';
-  return 'Voice call · $length · $turns';
-}
+/// Keep seconds visible even on longer calls.
+String describeVoiceCall(VoiceCallRecord record) =>
+    'Voice Call · ${formatVoiceCallClock(record.duration)}';

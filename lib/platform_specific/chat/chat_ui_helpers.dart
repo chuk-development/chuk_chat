@@ -536,7 +536,10 @@ class ChatUiHelpers {
   /// Convert a [ChatMessage] to a raw `Map<String, String>`.
   static Map<String, String> messageToRawMap(ChatMessage message) {
     final map = <String, String>{
-      'sender': message.sender,
+      // Older versions stored call records on the assistant side.
+      'sender': (message.voiceCall?.isNotEmpty ?? false)
+          ? 'user'
+          : message.sender,
       'text': message.text,
       'reasoning': message.reasoning ?? '',
     };

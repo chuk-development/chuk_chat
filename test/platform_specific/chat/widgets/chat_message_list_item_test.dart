@@ -7,11 +7,123 @@ import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
 import 'package:chuk_chat/platform_specific/chat/widgets/chat_message_list_item.dart';
 import 'package:chuk_chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/widgets/agent_thread_accent.dart';
+import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/ui/expressive/agent_face.dart';
+import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/voice/voice_call_summary.dart';
+import 'package:chuk_chat/voice/widgets/voice_call_record_card.dart';
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
+
+  testWidgets(
+    'consecutive calls have the user gap, theme fill and right edge',
+    (tester) async {
+      final rows = [
+        for (int i = 0; i < 2; i++)
+          voiceCallRow(
+            VoiceCallRecord(
+              chatId: 'c',
+              mode: VoiceCallMode.chat,
+              startedAt: DateTime.utc(2026, 12, 15, 10, i),
+              endedAt: DateTime.utc(2026, 12, 15, 10, i, 11),
+              turns: const [],
+            ),
+          ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int i = 0; i < rows.length; i++)
+                  ChatMessageListItem(
+                    messages: rows,
+                    index: i,
+                    data: const MessageRenderData(
+                      sender: 'user',
+                      displayText: '',
+                      reasoning: '',
+                      isReasoningStreaming: false,
+                    ),
+                    uuid: const Uuid(),
+                    maxWidth: 500,
+                    activeChatId: null,
+                    flyInKey: null,
+                    showToolCalls: false,
+                    showReasoningTokens: false,
+                    showModelInfo: false,
+                    showTps: false,
+                    isEditing: false,
+                    actions: const [],
+                    userMessageActions: const [],
+                    onSwitchVariant: (_) {},
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final cards = find.byType(VoiceCallRecordCard);
+      expect(cards, findsNWidgets(2));
+      final first = tester.getRect(cards.first);
+      final second = tester.getRect(cards.last);
+      expect(second.top - first.bottom, 4);
+      final expected = Theme.of(tester.element(cards.first)).m3.userBubble;
+      final fill = find
+          .descendant(
+            of: cards.first,
+            matching: find.byWidgetPredicate(
+              (w) => w is Material && w.color == expected,
+            ),
+          )
+          .first;
+      expect(tester.getRect(fill).right, 800);
+      expect(tester.getSize(fill).width, lessThan(300));
+    },
+  );
+
+  testWidgets(
+    'voice call follows the active Sidekick accent and its contrast',
+    (tester) async {
+      final record = VoiceCallRecord(
+        chatId: 'c',
+        mode: VoiceCallMode.agents,
+        startedAt: DateTime.utc(2026),
+        endedAt: DateTime.utc(2026, 1, 1, 0, 0, 11),
+        turns: const [],
+      );
+      final fills = <Color>{};
+      for (final id in ['chief', 'assistant', 'research', 'writer']) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AgentThreadAccent(
+                agentId: id,
+                child: VoiceCallRecordCard(record),
+              ),
+            ),
+          ),
+        );
+        final label = find.text('Voice Call · 00:11');
+        final color = agentAccent(tester.element(label), id);
+        fills.add(color);
+        final material = find
+            .ancestor(of: label, matching: find.byType(Material))
+            .first;
+        expect(tester.widget<Material>(material).color, color);
+        expect(
+          tester.widget<Text>(label).style?.color,
+          readableOnFill(color, Colors.white),
+        );
+      }
+      expect(fills.length, greaterThan(1));
+    },
+  );
 
   testWidgets('maps shared row data, grouping, and variant navigation', (
     tester,

@@ -5,7 +5,7 @@
 //  1. The call becomes ONE row in its chat (the call card). The spoken
 //     turns never enter the chat history; the chat model reads the row's
 //     text, which is the summary, not the transcript.
-//  2. When the user said anything, the small model summarizes the call
+//  2. When the user said anything, DeepSeek summarizes the call
 //     (what was said, what was done or handed over, what is still open).
 //     It waits for the tasks the call handed over first, so their results
 //     are in the summary.
@@ -72,6 +72,7 @@ class VoiceCallAftercare {
   final Map<String, List<VoiceTaskLogEntry>> _tasks =
       <String, List<VoiceTaskLogEntry>>{};
   final Set<String> _handled = <String>{};
+  final Set<String> _takeovers = <String>{};
 
   /// A call for [chatId] starts: its task log starts empty.
   void beginCall(String chatId) => _tasks[chatId] = <VoiceTaskLogEntry>[];
@@ -113,19 +114,32 @@ class VoiceCallAftercare {
       } catch (e) {
         if (kDebugMode) debugPrint('[VoiceAftercare] ${e.runtimeType}');
       }
+      // Even if the model invents work for a mic check, keep only the
+      // summary. Never repeat a delegated task that is running or done.
+      final delegated = {
+        for (final entry in tasks)
+          if (entry.snapshot.ok != false) entry.task.trim().toLowerCase(),
+      };
+      final open = summary == null || voiceCallIsCheckOnly(record)
+          ? const <String>[]
+          : summary.openTasks
+                .where((task) => !delegated.contains(task.trim().toLowerCase()))
+                .toList();
       current = summary == null
           ? current.copyWith(summaryState: VoiceSummaryState.failed)
           : current.copyWith(
               summaryState: VoiceSummaryState.done,
               summary: summary.summary,
-              openTasks: summary.openTasks,
-              takeover: summary.openTasks.isEmpty
+              openTasks: open,
+              takeover: open.isEmpty
                   ? VoiceTakeoverState.none
                   : VoiceTakeoverState.pending,
             );
-      await _write(current);
       if (current.takeover == VoiceTakeoverState.pending) {
+        // Do not briefly expose a manual action before the automatic send.
         await sendTakeover(current);
+      } else {
+        await _write(current);
       }
     } catch (e) {
       if (kDebugMode) debugPrint('[VoiceAftercare] failed: ${e.runtimeType}');
@@ -144,18 +158,19 @@ class VoiceCallAftercare {
     if (text == null || record.takeover == VoiceTakeoverState.sent) {
       return false;
     }
-    final VoiceCallRecord sent = record.copyWith(
-      takeover: VoiceTakeoverState.sent,
-    );
-    await _write(sent);
+    // A card can still hold the old pending record until the next frame.
+    final key = '${record.chatId}|${voiceCallMessageId(record)}';
+    if (!_takeovers.add(key)) return false;
     bool ok = false;
     try {
+      await _write(record.copyWith(takeover: VoiceTakeoverState.sent));
       ok = await (sender ?? takeOver)(record.chatId, text);
     } catch (e) {
       if (kDebugMode) debugPrint('[VoiceAftercare] send: ${e.runtimeType}');
     }
     if (!ok) {
-      await _write(sent.copyWith(takeover: VoiceTakeoverState.pending));
+      _takeovers.remove(key);
+      await _write(record.copyWith(takeover: VoiceTakeoverState.pending));
     }
     return ok;
   }

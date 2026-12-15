@@ -1140,7 +1140,7 @@ class ChatStorageCrud {
           ? m['agentReaction']?.toString()
           : null,
       // A finished voice call: one row, drawn as the call card.
-      voiceCall: role == 'user' ? null : m['voiceCall']?.toString(),
+      voiceCall: m['voiceCall']?.toString(),
     );
   }
 

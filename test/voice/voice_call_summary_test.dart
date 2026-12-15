@@ -3,8 +3,12 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/models/chat_message.dart';
+import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
 import 'package:chuk_chat/services/chat_history_builder.dart';
 import 'package:chuk_chat/services/chat_payload_codec.dart';
+import 'package:chuk_chat/services/chat_profile_service.dart';
+import 'package:chuk_chat/services/provider_resolution_service.dart';
+import 'package:chuk_chat/services/voice_call_summary_service.dart';
 import 'package:chuk_chat/voice/voice_call_models.dart';
 import 'package:chuk_chat/voice/voice_call_summary.dart';
 
@@ -42,6 +46,30 @@ VoiceCallRecord _record({
 );
 
 void main() {
+  test('summaries use Auto for the built-in DeepSeek model', () async {
+    addTearDown(ProviderResolutionService.resetForTesting);
+    ProviderResolutionService.loadCatalogue = () async => [
+      {
+        'id': ChatProfileService.builtinModelId,
+        'providers': [
+          {
+            'slug': 'slow',
+            'pricing': {'prompt': 2, 'completion': 2},
+          },
+          {
+            'slug': 'auto-choice',
+            'pricing': {'prompt': 1, 'completion': 1},
+          },
+        ],
+      },
+    ];
+    ProviderResolutionService.refreshCatalogue = () async =>
+        fail('unexpected refresh');
+    final route = await VoiceCallSummaryService.summaryRoute();
+    expect(route?.modelId, ChatProfileService.builtinModelId);
+    expect(route?.providerSlug, 'auto-choice');
+  });
+
   group('parseVoiceCallSummary', () {
     test('reads plain JSON', () {
       final VoiceCallSummary s = parseVoiceCallSummary(
@@ -74,6 +102,7 @@ void main() {
             '  ',
             'a',
             7,
+            <String, int>{'task': 42},
             <String, String>{'task': 'b'},
             for (int i = 0; i < 20; i++) 'n$i',
           ],
@@ -178,7 +207,7 @@ void main() {
         state: VoiceSummaryState.done,
       ).copyWith(takeover: VoiceTakeoverState.pending);
       final Map<String, String> row = voiceCallRow(rec);
-      expect(row['sender'], 'ai');
+      expect(row['sender'], 'user');
       expect(row['messageId'], voiceCallMessageId(rec));
       final VoiceCallRecord back = voiceCallRecordOfRow(row)!;
       expect(back.summary, 'S');
@@ -200,6 +229,7 @@ void main() {
         'messageId': row['messageId'],
       });
       expect(message.voiceCall, row['voiceCall']);
+      expect(ChatUiHelpers.messageToRawMap(message)['sender'], 'user');
       final DecodedChatPayload decoded = decodeChatPayload(
         encodeChatPayload(<Map<String, dynamic>>[message.toJson()]),
       );
@@ -226,7 +256,7 @@ void main() {
       expect(all, contains('Dinner plans.'));
       expect(all, isNot(contains('Secret transcript line')));
       expect(all, isNot(contains('Book a table for two')));
-      expect(history.last['role'], 'assistant');
+      expect(history.last['role'], 'user');
     });
   });
 }

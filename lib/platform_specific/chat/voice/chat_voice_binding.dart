@@ -759,7 +759,7 @@ String voiceTurnMessageId(VoiceTurn turn) =>
     'voice:${turn.role}:${turn.segmentId ?? turn.at.microsecondsSinceEpoch}';
 
 /// The app's one [VoiceCallAftercare]: writes into the screen that shows the
-/// chat, else into the encrypted store; summarizes with the small model;
+/// chat, else into the encrypted store; summarizes with DeepSeek;
 /// hands over through the screen that shows the chat.
 final VoiceCallAftercare sharedVoiceCallAftercare = VoiceCallAftercare(
   writeRow: _writeVoiceCallRow,
@@ -786,7 +786,7 @@ Future<void> _writeVoiceCallRow(String chatId, Map<String, String> row) {
       for (final ChatMessage message in chat.messages) message.toJson(),
     ];
     final Map<String, dynamic> stored = <String, dynamic>{
-      'role': 'assistant',
+      'role': 'user',
       'text': row['text'] ?? '',
       'voiceCall': row['voiceCall'],
       'messageId': row['messageId'],

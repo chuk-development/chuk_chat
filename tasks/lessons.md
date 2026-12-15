@@ -191,3 +191,21 @@ or provide a second price-first view.
 The owner wants complete messages. A tool call or status update does not
 confirm the draft. Wait for the run result and keep explicit, complete
 messages separate from draft text.
+
+### Voice call navigation
+Check the app-level navigator as well as the chat widget when testing a
+call. A correctly rendered dock can still be hidden by an automatic route.
+Verify the running desktop bundle on the target machine.
+
+### Call controls
+Use the Plauder pill with live levels for in-chat calls. Keep the area behind
+it clear. Leave transcripts and the summary inside the expanded history row.
+
+### Call ownership and spacing
+Treat a completed call as a user message, including after reload. Share the
+user row margins with calls and attachment-only messages. Test consecutive rows.
+
+### Match user colours
+A colour named from an example is a reference to the current user's message
+theme. Resolve both foreground and fill with the shared chat palette, including
+the active Sidekick. Verify different accents instead of asserting a fixed hex.
