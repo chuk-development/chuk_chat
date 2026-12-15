@@ -428,9 +428,26 @@ scroll test moved at all 104 positions after fixing wheel handling over
 the composer and floating controls. The desktop file reader retains the
 chat behind it and closes on Escape or a conversation change.
 
-## CHAT-306 to CHAT-310 · Feature-first Flutter layout
+## CHAT-306 to CHAT-318 · Feature-first Flutter layout
 
 - [x] Map every tracked Dart library to its owner. Keep main and l10n stable.
 - [x] Move sources and update imports, tests, generators, builds and active docs.
-- [ ] Share chat behavior across layouts and extract independent Agents components.
-- [ ] Check paths, run the full suite, analyze and verify builds and CI.
+- [x] Share chat behavior across layouts and extract independent Agents components.
+- [x] Check source layout, documentation paths, analysis and UI baselines.
+- [x] Verify the full test suite and local Linux and Android release builds.
+
+### Review
+
+The five top-level areas and the feature entry points are in `docs/FILE_MAP.md`.
+Both chat layouts share outbox subscriptions, transcript restore, dictation,
+prompt assembly, unread tracking, attachments and send controls. Platform
+layout, keyboard handling and navigation remain separate. The UI baseline
+still allows 131 ink surfaces. With the larger scan limit, jscpd 4.3.0
+found 1,979 repeated lines across 152 matches, down from 3,007 across 203.
+The remaining matches include similar layouts and platform adapters.
+
+
+The final single-worker run reported 8,328 passing tests. The OpenUI
+citation test passed on its automatic isolated rerun. Two timer tests now
+use the Flutter test clock. The agent-switch median remained below the
+unchanged threshold when measured without parallel builds.

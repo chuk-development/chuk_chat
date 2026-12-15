@@ -167,7 +167,7 @@
             android:resource="@drawable/ic_notification" />
         <!-- Colour behind that icon, and the channel a background push lands
              in. The id must stay equal to kAgentsNotificationChannelId in
-             lib/services/notifications/local_notifications.dart, which is what
+             lib/core/notifications/local_notifications.dart, which is what
              creates the channel. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"

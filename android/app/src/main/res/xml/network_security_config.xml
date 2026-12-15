@@ -4,7 +4,7 @@
         Network Security Configuration for chuk.chat
 
         This provides OS-level security in addition to Dio certificate pinning.
-        Certificate pinning is handled in Dart code (lib/utils/certificate_pinning.dart)
+        Certificate pinning is handled in Dart code (lib/core/network/certificate_pinning.dart)
     -->
 
     <!-- Base config: Block all cleartext (HTTP) traffic, only allow HTTPS -->
@@ -18,7 +18,7 @@
     <!--
       Loopback exception. Android blocks cleartext HTTP from targetSdk 28 on,
       and the WebView obeys that policy. The agent's-screen viewer is served by
-      a loopback server inside this very process (lib/widgets/vnc_local_server.dart),
+      a loopback server inside this very process (lib/features/agents/browser/vnc_local_server.dart),
       so its page load and its RFB WebSocket are plain http:// and ws:// to
       127.0.0.1. Without this the WebView shows a blank page and the socket
       never opens.

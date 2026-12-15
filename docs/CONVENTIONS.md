@@ -88,9 +88,8 @@ Bloc). It uses:
 
 ## Platforms
 
-- A UI feature must work on desktop and on mobile. Make the change in
-  `chat_ui_desktop.dart` and in `chat_ui_mobile.dart`
-  (`lib/features/chat/`).
+- Test both layouts. Share behavior inside the feature. Keep keyboard, mouse
+  and touch differences in the respective screens (`lib/features/chat/screens/`).
 - The feature flags and their default values are in `CLAUDE.md`
   ("Feature Flags").
 

@@ -3,10 +3,257 @@
   "totals": {
     "ignore": 42,
     "as_dynamic": 0,
-    "bang": 1391,
+    "bang": 1326,
     "debug_print": 18
   },
   "files": {
+    "lib/app/bootstrap/onboarding_tour_controller.dart": {
+      "bang": 2
+    },
+    "lib/app/bootstrap/update_check_service.dart": {
+      "bang": 1
+    },
+    "lib/app/dev/answer_replay_main.dart": {
+      "bang": 3
+    },
+    "lib/app/shell/agents_desktop_layout.dart": {
+      "bang": 3
+    },
+    "lib/app/shell/agents_shell_state.dart": {
+      "bang": 5
+    },
+    "lib/app/shell/messenger_shell.dart": {
+      "bang": 1
+    },
+    "lib/app/shell/mobile/mobile_container_transform.dart": {
+      "bang": 4
+    },
+    "lib/app/shell/root_wrapper_desktop.dart": {
+      "bang": 1
+    },
+    "lib/app/shell/root_wrapper_mobile.dart": {
+      "bang": 4
+    },
+    "lib/core/data/lru_byte_cache.dart": {
+      "bang": 1
+    },
+    "lib/core/database/supabase_service.dart": {
+      "bang": 3
+    },
+    "lib/core/diagnostics/diagnostics_log_service_io.dart": {
+      "bang": 4
+    },
+    "lib/core/encryption/encryption_service.dart": {
+      "bang": 3
+    },
+    "lib/core/encryption/secret_mask.dart": {
+      "bang": 1
+    },
+    "lib/core/network/api_rate_limiter.dart": {
+      "debug_print": 7
+    },
+    "lib/core/network/certificate_pinning.dart": {
+      "bang": 1
+    },
+    "lib/core/network/certificate_pinning_io.dart": {
+      "bang": 1
+    },
+    "lib/core/network/multiplex_connection.dart": {
+      "bang": 1
+    },
+    "lib/core/network/network_status_service.dart": {
+      "bang": 2
+    },
+    "lib/core/notifications/push_service.dart": {
+      "bang": 7
+    },
+    "lib/core/platform/device_services.dart": {
+      "bang": 3
+    },
+    "lib/features/agents/activity/agent_activity_model.dart": {
+      "bang": 4
+    },
+    "lib/features/agents/activity/agent_activity_timeline.dart": {
+      "bang": 3
+    },
+    "lib/features/agents/activity/agents_live_status.dart": {
+      "ignore": 3
+    },
+    "lib/features/agents/activity/min_duration_hold.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/activity/tool_activity_category.dart": {
+      "bang": 3
+    },
+    "lib/features/agents/activity/turn_status.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/approvals/agents_action_approval_card.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/approvals/agents_plan_review_card.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/approvals/agents_question_card.dart": {
+      "bang": 10
+    },
+    "lib/features/agents/approvals/agents_skill_proposal_card.dart": {
+      "bang": 4
+    },
+    "lib/features/agents/browser/agents_user_browser.dart": {
+      "bang": 4
+    },
+    "lib/features/agents/files/media_index.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/mail/agent_mail_service.dart": {
+      "ignore": 3
+    },
+    "lib/features/agents/mobile/mobile_agent_list.dart": {
+      "bang": 5
+    },
+    "lib/features/agents/pairing/agents_device_keys.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/pairing/agents_pairing.dart": {
+      "bang": 8
+    },
+    "lib/features/agents/permissions/agent_permissions_section.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/relay/agents_cloud_relay.dart": {
+      "bang": 7
+    },
+    "lib/features/agents/relay/agents_frame_codec.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/relay/agents_frame_fragments.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/relay/agents_reconnect.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/relay/agents_relay_client.dart": {
+      "bang": 5
+    },
+    "lib/features/agents/relay/agents_replay_loader.dart": {
+      "bang": 6
+    },
+    "lib/features/agents/relay/agents_resume_trace.dart": {
+      "debug_print": 2
+    },
+    "lib/features/agents/rooms/room_mention_picker.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/rooms/room_thread_page.dart": {
+      "bang": 3
+    },
+    "lib/features/agents/roster/agent_control_source.dart": {
+      "bang": 5
+    },
+    "lib/features/agents/roster/agent_model.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/roster/agent_profile_store.dart": {
+      "bang": 1,
+      "debug_print": 3
+    },
+    "lib/features/agents/roster/agent_roster_store.dart": {
+      "bang": 2,
+      "debug_print": 2
+    },
+    "lib/features/agents/screens/agent_mail_contacts_page.dart": {
+      "bang": 6
+    },
+    "lib/features/agents/screens/agent_mail_detail_page.dart": {
+      "bang": 15
+    },
+    "lib/features/agents/screens/agent_mailbox_page.dart": {
+      "bang": 8
+    },
+    "lib/features/agents/screens/agent_model_page.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/screens/agent_profile_edit_page.dart": {
+      "bang": 1,
+      "debug_print": 1
+    },
+    "lib/features/agents/screens/agents_pairing_page.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/screens/mobile_agents_settings_page.dart": {
+      "bang": 5
+    },
+    "lib/features/agents/services/agents_approval_grants.dart": {
+      "ignore": 1,
+      "bang": 5
+    },
+    "lib/features/agents/services/agents_controller_session.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/services/agents_permissions_service.dart": {
+      "bang": 3
+    },
+    "lib/features/agents/services/schedule_spec.dart": {
+      "bang": 6
+    },
+    "lib/features/agents/storage/agents_run_cost.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/storage/agents_run_ledger.dart": {
+      "bang": 4
+    },
+    "lib/features/agents/storage/agents_task_outbox.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/thread/agent_read_marks.dart": {
+      "debug_print": 2
+    },
+    "lib/features/agents/thread/agents_derived_threads.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/thread/agents_status_panel.dart": {
+      "bang": 3
+    },
+    "lib/features/agents/thread/agents_thread_header.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/thread/agents_thread_modes.dart": {
+      "bang": 5
+    },
+    "lib/features/agents/thread/agents_thread_view.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/thread/agents_tool_call_handler.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/thread/chat_debug_export.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/thread/thread_preview_store.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/widgets/agent_control_panel.dart": {
+      "bang": 3
+    },
+    "lib/features/agents/widgets/agent_mail_widgets.dart": {
+      "bang": 2
+    },
+    "lib/features/agents/widgets/agent_model_tile.dart": {
+      "bang": 1
+    },
+    "lib/features/agents/widgets/agent_roster_view.dart": {
+      "bang": 9
+    },
+    "lib/features/artifacts/services/artifact_storage_service.dart": {
+      "bang": 5
+    },
+    "lib/features/artifacts/widgets/artifact_panel.dart": {
+      "bang": 6
+    },
+    "lib/features/artifacts/widgets/diff_widget.dart": {
+      "bang": 3
+    },
     "lib/features/assistant/assistant_cards.dart": {
       "bang": 3
     },
@@ -16,18 +263,144 @@
     "lib/features/assistant/assistant_session.dart": {
       "bang": 1
     },
-    "lib/shared/theme/constants.dart": {
-      "ignore": 2,
-      "bang": 8
+    "lib/features/authentication/screens/forgot_password_page.dart": {
+      "bang": 2
     },
-    "lib/app/dev/answer_replay_main.dart": {
+    "lib/features/authentication/screens/login_page.dart": {
+      "bang": 5
+    },
+    "lib/features/authentication/screens/otp_verification_page.dart": {
+      "bang": 5
+    },
+    "lib/features/authentication/screens/recover_chats_page.dart": {
+      "bang": 7
+    },
+    "lib/features/authentication/screens/set_new_password_page.dart": {
       "bang": 3
     },
-    "lib/main.dart": {
+    "lib/features/authentication/services/account_session.dart": {
       "bang": 1
     },
-    "lib/features/model_selection/screens/model_selector_page.dart": {
+    "lib/features/authentication/services/auth_service.dart": {
+      "bang": 3
+    },
+    "lib/features/authentication/services/auth_trace.dart": {
+      "debug_print": 1
+    },
+    "lib/features/authentication/services/password_revision_service.dart": {
+      "bang": 1
+    },
+    "lib/features/authentication/services/session_manager_service.dart": {
+      "bang": 1
+    },
+    "lib/features/authentication/widgets/auth_gate.dart": {
+      "bang": 4
+    },
+    "lib/features/automations/services/agents_automation.dart": {
+      "bang": 6
+    },
+    "lib/features/automations/services/automation_message.dart": {
+      "bang": 2
+    },
+    "lib/features/automations/services/simple_schedule.dart": {
+      "bang": 3
+    },
+    "lib/features/automations/widgets/automation_card.dart": {
+      "bang": 6
+    },
+    "lib/features/automations/widgets/automation_editor_sheet.dart": {
+      "bang": 5
+    },
+    "lib/features/automations/widgets/schedule_picker.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/composer/attachment_preview_bar.dart": {
       "bang": 9
+    },
+    "lib/features/chat/composer/audio_recording_handler.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/composer/chat_composer_box.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/composer/follow_up_dispatcher.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/composer/message_composition_service.dart": {
+      "bang": 8
+    },
+    "lib/features/chat/controllers/chat_message_edit_mixin.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/controllers/chat_model_selection_mixin.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/controllers/model_provider_resolution_mixin.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/documents/chat_documents_panel.dart": {
+      "bang": 5
+    },
+    "lib/features/chat/messages/answer_blocks/answer_blocks_parser.dart": {
+      "bang": 23
+    },
+    "lib/features/chat/messages/answer_blocks/ask_user_card.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/messages/answer_blocks/chart_widget.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/messages/answer_blocks/email_draft_card.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/messages/answer_blocks/terminal_block.dart": {
+      "bang": 3
+    },
+    "lib/features/chat/messages/answer_blocks/visual_answer_blocks.dart": {
+      "bang": 3
+    },
+    "lib/features/chat/messages/bubble/cards.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/messages/bubble/chrome.dart": {
+      "ignore": 1
+    },
+    "lib/features/chat/messages/bubble/images.dart": {
+      "ignore": 1,
+      "bang": 7
+    },
+    "lib/features/chat/messages/bubble/layout.dart": {
+      "ignore": 1,
+      "bang": 31
+    },
+    "lib/features/chat/messages/bubble/models.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/messages/bubble/rich_blocks.dart": {
+      "ignore": 1,
+      "bang": 2
+    },
+    "lib/features/chat/messages/bubble/tools.dart": {
+      "ignore": 2,
+      "bang": 18
+    },
+    "lib/features/chat/messages/bubble/web_search_sources.dart": {
+      "bang": 4
+    },
+    "lib/features/chat/messages/charts/chart_painter.dart": {
+      "bang": 5
+    },
+    "lib/features/chat/messages/charts/chuk_chart.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/messages/chat_message_list_item.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/messages/markdown/chuk_table.dart": {
+      "bang": 3
+    },
+    "lib/features/chat/messages/markdown/markdown_message.dart": {
+      "bang": 2
     },
     "lib/features/chat/models/chat_message.dart": {
       "bang": 22
@@ -38,11 +411,246 @@
     "lib/features/chat/models/stored_chat.dart": {
       "bang": 3
     },
-    "lib/features/tools/models/tool_call.dart": {
+    "lib/features/chat/offline/offline_file_sweeper.dart": {
       "bang": 1
     },
-    "lib/features/workspaces/models/workspace_model.dart": {
+    "lib/features/chat/offline/offline_image_preparer.dart": {
+      "bang": 4
+    },
+    "lib/features/chat/offline/offline_queue_service_native.dart": {
+      "bang": 3
+    },
+    "lib/features/chat/offline/offline_queue_service_web.dart": {
+      "ignore": 2
+    },
+    "lib/features/chat/offline/offline_retry_manager.dart": {
+      "bang": 4
+    },
+    "lib/features/chat/offline/offline_send_coordinator.dart": {
+      "bang": 5
+    },
+    "lib/features/chat/offline/offline_send_executor.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/offline/outbox_screen_turn.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/prompt_cache/prompt_context.dart": {
+      "bang": 20
+    },
+    "lib/features/chat/screens/chat_title_strip.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/screens/chat_ui_desktop.dart": {
+      "bang": 13
+    },
+    "lib/features/chat/screens/chat_ui_helpers.dart": {
+      "bang": 46
+    },
+    "lib/features/chat/screens/chat_ui_mobile.dart": {
+      "bang": 18
+    },
+    "lib/features/chat/screens/desktop_send_logic.dart": {
+      "ignore": 1,
+      "bang": 26
+    },
+    "lib/features/chat/screens/mobile_chat_widgets.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/screens/swipe_chat_pager.dart": {
+      "bang": 3
+    },
+    "lib/features/chat/services/chat_history_builder.dart": {
+      "bang": 9
+    },
+    "lib/features/chat/services/chat_model_selection_service.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/services/chat_reaction_service.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/services/round_content_block_service.dart": {
+      "bang": 5
+    },
+    "lib/features/chat/services/title_generation_service.dart": {
+      "bang": 4
+    },
+    "lib/features/chat/sidebar/sidebar_chrome.dart": {
+      "bang": 10
+    },
+    "lib/features/chat/sidebar/sidebar_mobile.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/storage/agents_chat_storage_bootstrap.dart": {
+      "ignore": 1,
+      "bang": 1
+    },
+    "lib/features/chat/storage/agents_chat_store.dart": {
+      "bang": 7
+    },
+    "lib/features/chat/storage/chat_origin.dart": {
+      "ignore": 2
+    },
+    "lib/features/chat/storage/chat_payload_codec.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/storage/chat_payload_migration_service.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/storage/chat_storage_crud.dart": {
+      "bang": 3
+    },
+    "lib/features/chat/storage/chat_storage_mutations.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/storage/chat_storage_service.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/storage/chat_storage_sidebar.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/storage/chat_storage_state.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/storage/chat_sync_service.dart": {
+      "bang": 7
+    },
+    "lib/features/chat/streaming/streaming_manager_base.dart": {
       "bang": 6
+    },
+    "lib/features/chat/streaming/streaming_manager_io.dart": {
+      "bang": 2
+    },
+    "lib/features/chat/streaming/streaming_message_handler.dart": {
+      "bang": 31
+    },
+    "lib/features/chat/voice/chat_voice_binding.dart": {
+      "bang": 3
+    },
+    "lib/features/chat/voice/chat_voice_call_button.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/widgets/chat_maintenance_gate.dart": {
+      "bang": 1
+    },
+    "lib/features/chat/widgets/chat_mode_selector.dart": {
+      "bang": 7
+    },
+    "lib/features/connectors/auth/github_oauth.dart": {
+      "bang": 3
+    },
+    "lib/features/connectors/auth/google_oauth.dart": {
+      "bang": 5
+    },
+    "lib/features/connectors/auth/oauth_loopback_server.dart": {
+      "bang": 1
+    },
+    "lib/features/connectors/auth/slack_oauth.dart": {
+      "bang": 16
+    },
+    "lib/features/connectors/chukdoo/chukdoo_config.dart": {
+      "bang": 2
+    },
+    "lib/features/connectors/chukdoo/chukdoo_connector.dart": {
+      "bang": 2
+    },
+    "lib/features/connectors/mcp/mcp_client.dart": {
+      "bang": 2
+    },
+    "lib/features/connectors/mcp/mcp_connection.dart": {
+      "bang": 2
+    },
+    "lib/features/connectors/mcp/mcp_oauth.dart": {
+      "bang": 1
+    },
+    "lib/features/connectors/mcp/mcp_service.dart": {
+      "bang": 2
+    },
+    "lib/features/connectors/mcp/mcp_store.dart": {
+      "bang": 1
+    },
+    "lib/features/connectors/screens/chukdoo_connector_page.dart": {
+      "bang": 1
+    },
+    "lib/features/connectors/screens/connector_detail_page.dart": {
+      "bang": 1
+    },
+    "lib/features/connectors/screens/github_connection_page.dart": {
+      "bang": 2
+    },
+    "lib/features/connectors/screens/mcp_connectors_page.dart": {
+      "bang": 13
+    },
+    "lib/features/connectors/secrets/secrets_service.dart": {
+      "bang": 1
+    },
+    "lib/features/connectors/secrets/secrets_store.dart": {
+      "bang": 1
+    },
+    "lib/features/connectors/widgets/mcp_connect_card.dart": {
+      "bang": 1
+    },
+    "lib/features/dashboard/services/dashboard_model.dart": {
+      "ignore": 1,
+      "bang": 8
+    },
+    "lib/features/dashboard/widgets/agenda_tile.dart": {
+      "bang": 1
+    },
+    "lib/features/dashboard/widgets/chart_tile.dart": {
+      "bang": 1
+    },
+    "lib/features/dashboard/widgets/dashboard_card.dart": {
+      "bang": 1
+    },
+    "lib/features/dashboard/widgets/dashboard_page.dart": {
+      "bang": 4
+    },
+    "lib/features/dashboard/widgets/weather_tile.dart": {
+      "bang": 9
+    },
+    "lib/features/maps/map_features.dart": {
+      "bang": 13
+    },
+    "lib/features/maps/screens/fullscreen_map_page.dart": {
+      "bang": 33
+    },
+    "lib/features/maps/services/autobahn_traffic_service.dart": {
+      "bang": 14
+    },
+    "lib/features/maps/services/map_feature_resolver.dart": {
+      "bang": 2
+    },
+    "lib/features/maps/services/road_closures_service.dart": {
+      "ignore": 2,
+      "bang": 16
+    },
+    "lib/features/maps/widgets/map_features_block.dart": {
+      "bang": 6
+    },
+    "lib/features/media/screens/desktop_media_modal.dart": {
+      "bang": 1
+    },
+    "lib/features/media/screens/media_manager_page.dart": {
+      "bang": 8
+    },
+    "lib/features/media/widgets/encrypted_image_widget.dart": {
+      "bang": 1
+    },
+    "lib/features/media/widgets/image_viewer.dart": {
+      "bang": 9
+    },
+    "lib/features/model_selection/screens/model_selector_page.dart": {
+      "bang": 9
+    },
+    "lib/features/model_selection/services/per_model_system_prompt_service.dart": {
+      "bang": 11
+    },
+    "lib/features/model_selection/widgets/model_selection_dropdown.dart": {
+      "bang": 4
+    },
+    "lib/features/model_selection/widgets/per_model_system_prompt_sheet.dart": {
+      "bang": 4
     },
     "lib/features/openui/components/content_layout.dart": {
       "ignore": 1
@@ -108,6 +716,9 @@
     "lib/features/openui/openui_component.dart": {
       "ignore": 1
     },
+    "lib/features/openui/openui_fence.dart": {
+      "bang": 4
+    },
     "lib/features/openui/openui_icons.dart": {
       "bang": 1
     },
@@ -121,51 +732,26 @@
     "lib/features/openui/openui_view.dart": {
       "ignore": 1
     },
+    "lib/features/payments/screens/pricing_page.dart": {
+      "bang": 4
+    },
+    "lib/features/payments/screens/usage_details_page.dart": {
+      "bang": 12
+    },
+    "lib/features/payments/widgets/credit_display.dart": {
+      "bang": 6
+    },
     "lib/features/settings/screens/about_page.dart": {
       "bang": 8
     },
     "lib/features/settings/screens/account_settings_page.dart": {
       "bang": 13
     },
-    "lib/features/agents/screens/agent_mail_contacts_page.dart": {
-      "bang": 6
-    },
-    "lib/features/agents/screens/agent_mail_detail_page.dart": {
-      "bang": 15
-    },
-    "lib/features/agents/screens/agent_mailbox_page.dart": {
-      "bang": 8
-    },
-    "lib/features/agents/screens/agent_model_page.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/screens/agent_profile_edit_page.dart": {
-      "bang": 1,
-      "debug_print": 1
-    },
-    "lib/app/shell/agents_desktop_layout.dart": {
-      "bang": 3
-    },
-    "lib/features/agents/screens/agents_pairing_page.dart": {
-      "bang": 1
-    },
-    "lib/app/shell/agents_shell_state.dart": {
-      "bang": 5
-    },
-    "lib/features/connectors/screens/chukdoo_connector_page.dart": {
-      "bang": 1
-    },
     "lib/features/settings/screens/coming_soon_page.dart": {
-      "bang": 1
-    },
-    "lib/features/connectors/screens/connector_detail_page.dart": {
       "bang": 1
     },
     "lib/features/settings/screens/customization_page.dart": {
       "bang": 3
-    },
-    "lib/features/media/screens/desktop_media_modal.dart": {
-      "bang": 1
     },
     "lib/features/settings/screens/desktop_settings_modal.dart": {
       "bang": 7
@@ -175,42 +761,6 @@
     },
     "lib/features/settings/screens/download_settings_page.dart": {
       "bang": 2
-    },
-    "lib/features/authentication/screens/forgot_password_page.dart": {
-      "bang": 2
-    },
-    "lib/features/maps/screens/fullscreen_map_page.dart": {
-      "bang": 33
-    },
-    "lib/features/connectors/screens/github_connection_page.dart": {
-      "bang": 2
-    },
-    "lib/features/authentication/screens/login_page.dart": {
-      "bang": 5
-    },
-    "lib/features/connectors/screens/mcp_connectors_page.dart": {
-      "bang": 13
-    },
-    "lib/features/media/screens/media_manager_page.dart": {
-      "bang": 8
-    },
-    "lib/app/shell/messenger_shell.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/screens/mobile_agents_settings_page.dart": {
-      "bang": 5
-    },
-    "lib/features/authentication/screens/otp_verification_page.dart": {
-      "bang": 5
-    },
-    "lib/features/payments/screens/pricing_page.dart": {
-      "bang": 4
-    },
-    "lib/features/authentication/screens/recover_chats_page.dart": {
-      "bang": 7
-    },
-    "lib/features/authentication/screens/set_new_password_page.dart": {
-      "bang": 3
     },
     "lib/features/settings/screens/settings_page.dart": {
       "ignore": 3,
@@ -228,408 +778,20 @@
     "lib/features/settings/screens/tool_calling_settings_page.dart": {
       "bang": 9
     },
-    "lib/features/payments/screens/usage_details_page.dart": {
-      "bang": 12
-    },
-    "lib/features/workspaces/screens/workspace_detail_page.dart": {
-      "bang": 20
-    },
-    "lib/features/workspaces/screens/workspace_files_page.dart": {
-      "bang": 13
-    },
-    "lib/features/workspaces/screens/workspace_instructions_page.dart": {
-      "bang": 3
-    },
-    "lib/features/workspaces/screens/workspace_management_page.dart": {
-      "bang": 25
-    },
-    "lib/features/workspaces/screens/workspace_mobile_detail_page.dart": {
-      "bang": 7
-    },
-    "lib/features/workspaces/screens/workspaces_page.dart": {
-      "bang": 6
-    },
-    "lib/features/chat/controllers/chat_message_edit_mixin.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/controllers/chat_model_selection_mixin.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/screens/chat_ui_desktop.dart": {
-      "bang": 30
-    },
-    "lib/features/chat/screens/chat_ui_helpers.dart": {
-      "bang": 46
-    },
-    "lib/features/chat/screens/chat_ui_mobile.dart": {
-      "bang": 28
-    },
-    "lib/features/chat/screens/desktop_send_logic.dart": {
-      "ignore": 1,
-      "bang": 29
-    },
-    "lib/features/chat/composer/audio_recording_handler.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/streaming/streaming_message_handler.dart": {
-      "bang": 31
-    },
-    "lib/features/chat/controllers/model_provider_resolution_mixin.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/offline/outbox_screen_turn.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/voice/chat_voice_binding.dart": {
-      "bang": 4
-    },
-    "lib/features/chat/voice/chat_voice_call_button.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/messages/chat_message_list_item.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/screens/mobile_chat_widgets.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/screens/chat_title_strip.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/mobile/mobile_agent_list.dart": {
-      "bang": 5
-    },
-    "lib/app/shell/mobile/mobile_container_transform.dart": {
-      "bang": 4
-    },
-    "lib/features/chat/screens/swipe_chat_pager.dart": {
-      "bang": 3
-    },
-    "lib/app/shell/root_wrapper_desktop.dart": {
-      "bang": 2
-    },
-    "lib/app/shell/root_wrapper_mobile.dart": {
-      "bang": 4
-    },
-    "lib/features/chat/sidebar/sidebar_mobile.dart": {
-      "bang": 1
-    },
-    "lib/features/authentication/services/account_session.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/roster/agent_control_source.dart": {
-      "bang": 5
-    },
-    "lib/features/agents/mail/agent_mail_service.dart": {
-      "ignore": 3
-    },
-    "lib/features/agents/roster/agent_model.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/roster/agent_profile_store.dart": {
-      "bang": 1,
-      "debug_print": 3
-    },
-    "lib/features/agents/thread/agent_read_marks.dart": {
-      "debug_print": 2
-    },
-    "lib/features/agents/roster/agent_roster_store.dart": {
-      "bang": 2,
-      "debug_print": 2
-    },
-    "lib/features/agents/services/agents_approval_grants.dart": {
-      "ignore": 1,
-      "bang": 5
-    },
-    "lib/features/agents/relay/agents_cloud_relay.dart": {
-      "bang": 7
-    },
-    "lib/features/agents/services/agents_controller_session.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/thread/agents_derived_threads.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/pairing/agents_device_keys.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/relay/agents_frame_codec.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/relay/agents_frame_fragments.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/pairing/agents_pairing.dart": {
-      "bang": 8
-    },
-    "lib/features/agents/services/agents_permissions_service.dart": {
-      "bang": 3
-    },
-    "lib/features/agents/relay/agents_reconnect.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/relay/agents_relay_client.dart": {
-      "bang": 7
-    },
-    "lib/features/agents/relay/agents_replay_loader.dart": {
-      "bang": 6
-    },
-    "lib/features/agents/relay/agents_resume_trace.dart": {
-      "debug_print": 2
-    },
-    "lib/features/agents/storage/agents_run_cost.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/storage/agents_run_ledger.dart": {
-      "bang": 4
-    },
-    "lib/features/agents/storage/agents_task_outbox.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/thread/agents_thread_modes.dart": {
-      "bang": 5
-    },
-    "lib/features/agents/thread/agents_tool_call_handler.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/thread/chat_debug_export.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/files/media_index.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/services/schedule_spec.dart": {
-      "bang": 6
-    },
-    "lib/features/agents/thread/thread_preview_store.dart": {
-      "bang": 1
-    },
     "lib/features/settings/services/app_theme_service.dart": {
       "bang": 7
-    },
-    "lib/features/artifacts/services/artifact_storage_service.dart": {
-      "bang": 6
-    },
-    "lib/features/authentication/services/auth_service.dart": {
-      "bang": 3
-    },
-    "lib/features/authentication/services/auth_trace.dart": {
-      "debug_print": 1
-    },
-    "lib/features/maps/services/autobahn_traffic_service.dart": {
-      "bang": 14
-    },
-    "lib/features/automations/services/agents_automation.dart": {
-      "bang": 6
-    },
-    "lib/features/automations/services/simple_schedule.dart": {
-      "bang": 3
-    },
-    "lib/features/tools/services/bash_sandbox.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/services/chat_history_builder.dart": {
-      "bang": 9
-    },
-    "lib/features/chat/services/chat_model_selection_service.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/storage/chat_payload_codec.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/storage/chat_payload_migration_service.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/services/chat_reaction_service.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/storage/chat_storage_crud.dart": {
-      "bang": 3
-    },
-    "lib/features/chat/storage/chat_storage_mutations.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/storage/chat_storage_service.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/storage/chat_storage_sidebar.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/storage/chat_storage_state.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/storage/chat_sync_service.dart": {
-      "bang": 7
-    },
-    "lib/features/connectors/chukdoo/chukdoo_config.dart": {
-      "bang": 2
-    },
-    "lib/features/connectors/chukdoo/chukdoo_connector.dart": {
-      "bang": 2
-    },
-    "lib/features/dashboard/services/dashboard_model.dart": {
-      "ignore": 1,
-      "bang": 8
     },
     "lib/features/settings/services/developer_options_service.dart": {
       "bang": 5
     },
-    "lib/core/platform/device_services.dart": {
-      "bang": 3
-    },
-    "lib/core/diagnostics/diagnostics_log_service_io.dart": {
-      "bang": 4
-    },
-    "lib/core/encryption/encryption_service.dart": {
-      "bang": 3
-    },
-    "lib/features/chat/composer/follow_up_dispatcher.dart": {
-      "bang": 1
-    },
-    "lib/features/connectors/auth/github_oauth.dart": {
-      "bang": 3
-    },
-    "lib/features/connectors/auth/google_oauth.dart": {
-      "bang": 5
-    },
-    "lib/features/maps/services/map_feature_resolver.dart": {
-      "bang": 2
-    },
-    "lib/features/connectors/mcp/mcp_client.dart": {
-      "bang": 2
-    },
-    "lib/features/connectors/mcp/mcp_connection.dart": {
-      "bang": 2
-    },
-    "lib/features/connectors/mcp/mcp_oauth.dart": {
-      "bang": 1
-    },
-    "lib/features/connectors/mcp/mcp_service.dart": {
-      "bang": 2
-    },
-    "lib/features/connectors/mcp/mcp_store.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/composer/message_composition_service.dart": {
-      "bang": 8
-    },
-    "lib/core/network/multiplex_connection.dart": {
-      "bang": 1
-    },
-    "lib/core/network/network_status_service.dart": {
-      "bang": 2
-    },
-    "lib/core/notifications/push_service.dart": {
-      "bang": 7
-    },
-    "lib/features/connectors/auth/oauth_loopback_server.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/offline/offline_file_sweeper.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/offline/offline_image_preparer.dart": {
-      "bang": 4
-    },
-    "lib/features/chat/offline/offline_queue_service_native.dart": {
-      "bang": 3
-    },
-    "lib/features/chat/offline/offline_queue_service_web.dart": {
-      "ignore": 2
-    },
-    "lib/features/chat/offline/offline_retry_manager.dart": {
-      "bang": 4
-    },
-    "lib/features/chat/offline/offline_send_coordinator.dart": {
-      "bang": 5
-    },
-    "lib/features/chat/offline/offline_send_executor.dart": {
-      "bang": 1
-    },
-    "lib/app/bootstrap/onboarding_tour_controller.dart": {
-      "bang": 2
-    },
-    "lib/features/authentication/services/password_revision_service.dart": {
-      "bang": 1
-    },
-    "lib/features/model_selection/services/per_model_system_prompt_service.dart": {
-      "bang": 11
-    },
-    "lib/features/chat/prompt_cache/prompt_context.dart": {
-      "bang": 20
-    },
-    "lib/features/maps/services/road_closures_service.dart": {
-      "ignore": 2,
-      "bang": 16
-    },
-    "lib/features/chat/services/round_content_block_service.dart": {
-      "bang": 5
-    },
-    "lib/features/connectors/secrets/secrets_service.dart": {
-      "bang": 1
-    },
-    "lib/features/connectors/secrets/secrets_store.dart": {
-      "bang": 1
-    },
-    "lib/features/authentication/services/session_manager_service.dart": {
-      "bang": 1
-    },
     "lib/features/settings/services/settings_sync_service.dart": {
       "bang": 3
-    },
-    "lib/features/tools/skills/user_skills_service.dart": {
-      "bang": 1
-    },
-    "lib/features/connectors/auth/slack_oauth.dart": {
-      "bang": 16
-    },
-    "lib/features/chat/storage/agents_chat_storage_bootstrap.dart": {
-      "ignore": 1,
-      "bang": 1
-    },
-    "lib/features/chat/storage/agents_chat_store.dart": {
-      "bang": 7
-    },
-    "lib/features/chat/storage/chat_origin.dart": {
-      "ignore": 2
-    },
-    "lib/features/chat/streaming/streaming_manager_base.dart": {
-      "bang": 6
-    },
-    "lib/features/chat/streaming/streaming_manager_io.dart": {
-      "bang": 2
-    },
-    "lib/features/voice/services/streaming_transcription_service.dart": {
-      "bang": 17
-    },
-    "lib/core/database/supabase_service.dart": {
-      "bang": 3
-    },
-    "lib/features/chat/services/title_generation_service.dart": {
-      "bang": 4
-    },
-    "lib/features/tools/services/tool_call_handler.dart": {
-      "bang": 6
-    },
-    "lib/features/tools/services/tool_executor.dart": {
-      "bang": 1
-    },
-    "lib/features/tools/services/tool_result_cache_registry.dart": {
-      "bang": 1
-    },
-    "lib/features/voice/services/tts_audio_service.dart": {
-      "bang": 1
-    },
-    "lib/app/bootstrap/update_check_service.dart": {
-      "bang": 1
     },
     "lib/features/settings/services/user_preferences_service.dart": {
       "bang": 10
     },
-    "lib/features/workspaces/services/workspace_message_service.dart": {
-      "bang": 5
-    },
-    "lib/features/workspaces/services/workspace_storage_service.dart": {
-      "bang": 8
+    "lib/features/settings/widgets/expressive_settings.dart": {
+      "bang": 6
     },
     "lib/features/tools/handlers/calculate_handler.dart": {
       "bang": 1
@@ -643,52 +805,25 @@
     "lib/features/tools/handlers/web_tools.dart": {
       "bang": 1
     },
-    "lib/shared/expressive/agent_status.dart": {
+    "lib/features/tools/models/tool_call.dart": {
       "bang": 1
-    },
-    "lib/shared/expressive/feedback.dart": {
-      "bang": 1
-    },
-    "lib/shared/expressive/motion.dart": {
-      "bang": 3
-    },
-    "lib/shared/text/ansi_sgr.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/messages/answer_blocks/answer_blocks_parser.dart": {
-      "bang": 23
-    },
-    "lib/core/network/api_rate_limiter.dart": {
-      "debug_print": 7
-    },
-    "lib/features/automations/services/automation_message.dart": {
-      "bang": 2
-    },
-    "lib/core/network/certificate_pinning.dart": {
-      "bang": 1
-    },
-    "lib/core/network/certificate_pinning_io.dart": {
-      "bang": 1
-    },
-    "lib/core/data/lru_byte_cache.dart": {
-      "bang": 1
-    },
-    "lib/features/maps/map_features.dart": {
-      "bang": 13
-    },
-    "lib/features/openui/openui_fence.dart": {
-      "bang": 4
-    },
-    "lib/core/encryption/secret_mask.dart": {
-      "bang": 1
-    },
-    "lib/shared/theme/theme_extensions.dart": {
-      "bang": 21
     },
     "lib/features/tools/parsing/tool_parser.dart": {
       "bang": 1
     },
-    "lib/shared/text/word_diff.dart": {
+    "lib/features/tools/services/bash_sandbox.dart": {
+      "bang": 2
+    },
+    "lib/features/tools/services/tool_call_handler.dart": {
+      "bang": 6
+    },
+    "lib/features/tools/services/tool_executor.dart": {
+      "bang": 1
+    },
+    "lib/features/tools/services/tool_result_cache_registry.dart": {
+      "bang": 1
+    },
+    "lib/features/tools/skills/user_skills_service.dart": {
       "bang": 1
     },
     "lib/features/voice/incoming/incoming_call_book.dart": {
@@ -698,6 +833,12 @@
       "bang": 2
     },
     "lib/features/voice/incoming/voice_call_permissions_section.dart": {
+      "bang": 1
+    },
+    "lib/features/voice/services/streaming_transcription_service.dart": {
+      "bang": 17
+    },
+    "lib/features/voice/services/tts_audio_service.dart": {
       "bang": 1
     },
     "lib/features/voice/voice_call_controller.dart": {
@@ -733,221 +874,31 @@
     "lib/features/voice/widgets/voice_playback_caption.dart": {
       "bang": 3
     },
-    "lib/features/agents/activity/agent_activity_model.dart": {
-      "bang": 4
-    },
-    "lib/features/agents/activity/agent_activity_timeline.dart": {
-      "bang": 3
-    },
-    "lib/features/agents/activity/agents_live_status.dart": {
-      "ignore": 3
-    },
-    "lib/features/agents/activity/min_duration_hold.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/activity/tool_activity_category.dart": {
-      "bang": 3
-    },
-    "lib/features/agents/activity/turn_status.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/widgets/agent_control_panel.dart": {
-      "bang": 3
-    },
-    "lib/features/agents/widgets/agent_mail_widgets.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/widgets/agent_model_tile.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/widgets/agent_roster_view.dart": {
-      "bang": 9
-    },
-    "lib/features/agents/approvals/agents_action_approval_card.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/permissions/agent_permissions_section.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/approvals/agents_plan_review_card.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/approvals/agents_question_card.dart": {
-      "bang": 10
-    },
-    "lib/features/agents/approvals/agents_skill_proposal_card.dart": {
-      "bang": 4
-    },
-    "lib/features/agents/thread/agents_status_panel.dart": {
-      "bang": 3
-    },
-    "lib/features/agents/thread/agents_thread_header.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/thread/agents_thread_view.dart": {
-      "bang": 2
-    },
-    "lib/features/agents/browser/agents_user_browser.dart": {
-      "bang": 4
-    },
-    "lib/shared/feedback/app_notification.dart": {
-      "bang": 1
-    },
-    "lib/features/artifacts/widgets/artifact_panel.dart": {
-      "bang": 8
-    },
-    "lib/features/chat/messages/answer_blocks/ask_user_card.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/composer/attachment_preview_bar.dart": {
-      "bang": 12
-    },
-    "lib/features/authentication/widgets/auth_gate.dart": {
-      "bang": 4
-    },
-    "lib/features/automations/widgets/automation_card.dart": {
+    "lib/features/workspaces/models/workspace_model.dart": {
       "bang": 6
     },
-    "lib/features/automations/widgets/automation_editor_sheet.dart": {
-      "bang": 5
+    "lib/features/workspaces/screens/workspace_detail_page.dart": {
+      "bang": 15
     },
-    "lib/shared/browser/browser_view_page.dart": {
+    "lib/features/workspaces/screens/workspace_files_page.dart": {
+      "bang": 13
+    },
+    "lib/features/workspaces/screens/workspace_instructions_page.dart": {
       "bang": 3
     },
-    "lib/features/chat/messages/answer_blocks/chart_widget.dart": {
-      "bang": 1
+    "lib/features/workspaces/screens/workspace_management_page.dart": {
+      "bang": 20
     },
-    "lib/features/chat/messages/charts/chart_painter.dart": {
-      "bang": 5
-    },
-    "lib/features/chat/messages/charts/chuk_chart.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/composer/chat_composer_box.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/documents/chat_documents_panel.dart": {
-      "bang": 5
-    },
-    "lib/features/chat/widgets/chat_maintenance_gate.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/widgets/chat_mode_selector.dart": {
+    "lib/features/workspaces/screens/workspace_mobile_detail_page.dart": {
       "bang": 7
     },
-    "lib/features/chat/messages/markdown/chuk_table.dart": {
-      "bang": 4
-    },
-    "lib/features/payments/widgets/credit_display.dart": {
+    "lib/features/workspaces/screens/workspaces_page.dart": {
       "bang": 6
     },
-    "lib/features/dashboard/widgets/agenda_tile.dart": {
-      "bang": 1
-    },
-    "lib/features/dashboard/widgets/chart_tile.dart": {
-      "bang": 1
-    },
-    "lib/features/dashboard/widgets/dashboard_card.dart": {
-      "bang": 1
-    },
-    "lib/features/dashboard/widgets/dashboard_page.dart": {
-      "bang": 4
-    },
-    "lib/features/dashboard/widgets/weather_tile.dart": {
-      "bang": 9
-    },
-    "lib/features/artifacts/widgets/diff_widget.dart": {
-      "bang": 3
-    },
-    "lib/features/chat/messages/answer_blocks/email_draft_card.dart": {
-      "bang": 1
-    },
-    "lib/features/media/widgets/encrypted_image_widget.dart": {
-      "bang": 1
-    },
-    "lib/features/settings/widgets/expressive_settings.dart": {
-      "bang": 6
-    },
-    "lib/shared/layout/floating_app_bar.dart": {
-      "bang": 2
-    },
-    "lib/features/media/widgets/image_viewer.dart": {
-      "bang": 9
-    },
-    "lib/features/maps/widgets/map_features_block.dart": {
-      "bang": 6
-    },
-    "lib/features/chat/messages/markdown/markdown_message.dart": {
+    "lib/features/workspaces/services/workspace_message_service.dart": {
       "bang": 5
     },
-    "lib/features/connectors/widgets/mcp_connect_card.dart": {
-      "bang": 1
-    },
-    "lib/shared/widgets/menu_tile_group.dart": {
-      "bang": 5
-    },
-    "lib/features/chat/messages/bubble/cards.dart": {
-      "bang": 4
-    },
-    "lib/features/chat/messages/bubble/chrome.dart": {
-      "ignore": 1
-    },
-    "lib/features/chat/messages/bubble/images.dart": {
-      "ignore": 1,
-      "bang": 7
-    },
-    "lib/features/chat/messages/bubble/layout.dart": {
-      "ignore": 1,
-      "bang": 32
-    },
-    "lib/features/chat/messages/bubble/models.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/messages/bubble/rich_blocks.dart": {
-      "ignore": 1,
-      "bang": 2
-    },
-    "lib/features/chat/messages/bubble/tools.dart": {
-      "ignore": 2,
-      "bang": 18
-    },
-    "lib/features/chat/messages/bubble/web_search_sources.dart": {
-      "bang": 4
-    },
-    "lib/features/model_selection/widgets/model_selection_dropdown.dart": {
-      "bang": 4
-    },
-    "lib/features/model_selection/widgets/per_model_system_prompt_sheet.dart": {
-      "bang": 4
-    },
-    "lib/features/agents/rooms/room_mention_picker.dart": {
-      "bang": 1
-    },
-    "lib/features/agents/rooms/room_thread_page.dart": {
-      "bang": 3
-    },
-    "lib/features/artifacts/widgets/sandbox_artifact_block.dart": {
-      "bang": 1
-    },
-    "lib/features/automations/widgets/schedule_picker.dart": {
-      "bang": 1
-    },
-    "lib/shared/widgets/searchable_picker.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/sidebar/sidebar_chrome.dart": {
-      "bang": 10
-    },
-    "lib/features/artifacts/drawing/technical_drawing_widget.dart": {
-      "bang": 2
-    },
-    "lib/features/chat/messages/answer_blocks/terminal_block.dart": {
-      "bang": 3
-    },
-    "lib/shared/feedback/text_shimmer.dart": {
-      "bang": 1
-    },
-    "lib/features/chat/messages/answer_blocks/visual_answer_blocks.dart": {
+    "lib/features/workspaces/services/workspace_storage_service.dart": {
       "bang": 8
     },
     "lib/features/workspaces/widgets/workspace_actions_mixin.dart": {
@@ -958,6 +909,49 @@
     },
     "lib/features/workspaces/widgets/workspace_panel.dart": {
       "bang": 16
+    },
+    "lib/main.dart": {
+      "bang": 1
+    },
+    "lib/shared/browser/browser_view_page.dart": {
+      "bang": 3
+    },
+    "lib/shared/expressive/agent_status.dart": {
+      "bang": 1
+    },
+    "lib/shared/expressive/feedback.dart": {
+      "bang": 1
+    },
+    "lib/shared/expressive/motion.dart": {
+      "bang": 3
+    },
+    "lib/shared/feedback/app_notification.dart": {
+      "bang": 1
+    },
+    "lib/shared/feedback/text_shimmer.dart": {
+      "bang": 1
+    },
+    "lib/shared/layout/floating_app_bar.dart": {
+      "bang": 2
+    },
+    "lib/shared/text/ansi_sgr.dart": {
+      "bang": 2
+    },
+    "lib/shared/text/word_diff.dart": {
+      "bang": 1
+    },
+    "lib/shared/theme/constants.dart": {
+      "ignore": 2,
+      "bang": 8
+    },
+    "lib/shared/theme/theme_extensions.dart": {
+      "bang": 21
+    },
+    "lib/shared/widgets/menu_tile_group.dart": {
+      "bang": 5
+    },
+    "lib/shared/widgets/searchable_picker.dart": {
+      "bang": 1
     }
   }
 }
