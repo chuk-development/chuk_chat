@@ -1,10 +1,4 @@
 // lib/features/artifacts/services/artifact_storage_service.dart
-// MERGE NOTE: the Agents build carried a stub of this file (reads empty, writes
-// throw) because the Agents host delivered files as sandbox artifacts into the
-// local blob store and had no artifact database. Upstream's Supabase-backed
-// artifact store is kept; drop it again deliberately if Agents threads must
-// stop writing artifact rows.
-//
 // Handle and row id. The AI names an artifact with a slug ("todo-app"): the
 // handle. Everything outside this service addresses artifacts by it — UI,
 // prompt context, tool calls, `<artifact>` tags, pending flushers, chat
@@ -26,6 +20,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:chuk_chat/features/artifacts/models/artifact.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_cache.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_pending_edits.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_rollback_lookup.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_row_codec.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_row_lock.dart';
 import 'package:chuk_chat/features/artifacts/services/artifact_diff_engine.dart';
 import 'package:chuk_chat/features/chat/storage/chat_dirty_store.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
@@ -35,30 +34,12 @@ import 'package:chuk_chat/core/encryption/encryption_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/core/data/json_helpers.dart';
 
-/// What the service knows about one `artifacts` row without its content:
-/// enough to resolve a handle to the row and to re-seal the row. [stamp] is
-/// the row's `updated_at` exactly as read with these values (null when
-/// unknown); a re-seal only lands while the row still carries it.
-typedef ArtifactRowRef = ({
-  String rowId,
-  String handle,
-  String chatId,
-  String title,
-  String? language,
-  DateTime updatedAt,
-  String? stamp,
-});
-
 class ArtifactStorageService {
   const ArtifactStorageService._();
 
-  // Pending-flush registry — editors register a "flush" callback keyed by
-  // artifactId so the chat-send / system-prompt-build path can force any
-  // in-memory edits to be persisted before the AI sees the artifact body.
-  // Keeps the data flow simple (no global event bus) and lifecycle-safe:
-  // editors call `unregisterPendingFlusher` from their `dispose`.
-  static final Map<String, Future<void> Function()> _pendingFlushers =
-      <String, Future<void> Function()>{};
+  static final _pending = ArtifactPendingEdits();
+  static final _cache = ArtifactCache();
+  static final _rowLock = ArtifactRowLock();
 
   /// Registers a callback that flushes pending in-memory edits for
   /// [artifactId] to storage. The chat-send pipeline calls
@@ -68,11 +49,7 @@ class ArtifactStorageService {
   static void registerPendingFlusher(
     String artifactId,
     Future<void> Function() flush,
-  ) {
-    final id = artifactId.trim();
-    if (id.isEmpty) return;
-    _pendingFlushers[id] = flush;
-  }
+  ) => _pending.registerPendingFlusher(artifactId, flush);
 
   /// Removes a previously registered flusher. Editors must call this from
   /// `dispose` so we don't hold dead callbacks across chat switches.
@@ -81,59 +58,15 @@ class ArtifactStorageService {
   static void unregisterPendingFlusher(
     String artifactId, [
     Future<void> Function()? expected,
-  ]) {
-    final id = artifactId.trim();
-    if (id.isEmpty) return;
-    if (expected == null) {
-      _pendingFlushers.remove(id);
-      return;
-    }
-    final current = _pendingFlushers[id];
-    if (identical(current, expected)) {
-      _pendingFlushers.remove(id);
-    }
-  }
+  ]) => _pending.unregisterPendingFlusher(artifactId, expected);
 
-  /// Invokes every registered flusher and awaits them all. Used right
-  /// before the chat-send pipeline serializes artifacts into the AI
-  /// request payload so live editor scenes (e.g. excalidraw mid-drag) are
-  /// committed to the latest snapshot. Per-flusher errors are swallowed
-  /// so a stuck editor cannot block the user's send.
-  static Future<void> flushPendingEdits() async {
-    if (_pendingFlushers.isEmpty) return;
-    // Snapshot the values to a list so a flusher that unregisters itself
-    // mid-flight doesn't mutate the iterable we're walking.
-    final flushers = List<Future<void> Function()>.of(_pendingFlushers.values);
-    for (final flush in flushers) {
-      try {
-        // Cap each flusher at 5s — a hung Supabase call (offline, race
-        // with a freshly-created artifact, etc.) must never block the
-        // outgoing chat request. Worst case the AI sees the previous
-        // snapshot instead of the live one; that's recoverable, a
-        // frozen chat is not.
-        await flush().timeout(
-          const Duration(seconds: 5),
-          onTimeout: () {
-            if (kDebugMode) {
-              debugPrint('Pending-flush callback timed out (5s)');
-            }
-          },
-        );
-      } catch (error, stack) {
-        if (kDebugMode) {
-          debugPrint('Pending-flush callback failed: $error\n$stack');
-        }
-      }
-    }
-  }
+  static Future<void> flushPendingEdits() => _pending.flushPendingEdits();
 
-  static const String _artifactsTable = 'artifacts';
   static const String _versionsTable = 'artifact_versions';
   static const String _missingSchemaMessage =
       'Page storage is not configured on this server yet. '
       'Please run the database migrations for artifacts (pages).';
   static const int maxContentBytes = 500 * 1024; // 500 KB
-  static final RegExp _artifactIdPattern = RegExp(r'^[A-Za-z0-9-]+$');
   static const Uuid _uuid = Uuid();
 
   /// Columns the handle index and the re-seal sweep read: enough to resolve
@@ -157,19 +90,6 @@ class ArtifactStorageService {
   /// rebuild only catches a handle created on another device meanwhile, and
   /// a rare duplicate is resolved by the newest row anyway.
   static const Duration _indexMaxAgeOnCreate = Duration(minutes: 5);
-
-  /// How long an operation waits for the row lock before it goes ahead
-  /// anyway, so one hung request cannot freeze every artifact operation.
-  static const Duration _rowLockWait = Duration(seconds: 20);
-
-  /// Selects the rows [resealLegacyRows] must touch: never sealed, or
-  /// holding plaintext an old build wrote after the seal. Only the
-  /// placeholder goes into the filter, never a handle or a title.
-  @visibleForTesting
-  static const String resealCandidateFilter =
-      'encrypted_meta.is.null,'
-      'title.neq.$kEncryptedPlaceholder,'
-      'language.not.is.null';
 
   static final StreamController<void> _changesController =
       StreamController<void>.broadcast();
@@ -227,32 +147,6 @@ class ArtifactStorageService {
   static String? _cacheUserId;
   static bool _artifactStorageAvailable = true;
   static bool _missingSchemaLogged = false;
-  static final Map<String, List<ArtifactDocument>> _cacheByChatId =
-      <String, List<ArtifactDocument>>{};
-
-  /// Documents fetched one by one ([loadArtifactById], create, rewrite) for
-  /// a chat whose list is not cached, keyed by row id. Kept out of
-  /// [_cacheByChatId] so a partial list never stands in for a chat's full
-  /// one: the next [loadArtifactsForChat] still fetches every row.
-  static final Map<String, ArtifactDocument> _looseDocs =
-      <String, ArtifactDocument>{};
-
-  /// Version history, keyed by row id.
-  static final Map<String, List<ArtifactVersionSnapshot>> _versionCache =
-      <String, List<ArtifactVersionSnapshot>>{};
-
-  /// Every active row of the signed-in user, keyed by row id, without
-  /// content. Resolves handles that are not in the document caches. Null
-  /// until first needed; kept current by this device's own writes.
-  static Map<String, ArtifactRowRef>? _indexByRowId;
-
-  /// When [_indexByRowId] was built. Null marks it stale: the next handle
-  /// that misses it rebuilds it.
-  static DateTime? _indexBuiltAt;
-
-  /// Row ids this session moved (legacy id → UUID), so a copy that still
-  /// carries the old one (e.g. the active document) matches its row.
-  static final Map<String, String> _rowIdRemap = <String, String>{};
 
   /// Rows whose `encrypted_meta` could not be opened (e.g. sealed with an
   /// older key after a password change). Never re-sealed and never given
@@ -264,8 +158,6 @@ class ArtifactStorageService {
   static final Map<({String rowId, String envelope}), Map<String, dynamic>>
   _openedMeta = <({String rowId, String envelope}), Map<String, dynamic>>{};
 
-  /// Row ids queued for, or done with, a re-seal in this session.
-  static final Set<String> _resealSeen = <String>{};
   static final List<({String userId, ArtifactRowRef ref})> _resealQueue =
       <({String userId, ArtifactRowRef ref})>[];
   static bool _resealRunning = false;
@@ -273,10 +165,6 @@ class ArtifactStorageService {
   /// Set when the server has no `encrypted_meta` column (migration not
   /// applied). Re-sealing stops for the rest of the session.
   static bool _sealColumnMissing = false;
-
-  static final Object _rowLockZoneKey = Object();
-  static Future<void> _rowLockTail = Future<void>.value();
-  static Object? _rowLockHolder;
 
   static String? get activeChatId => _activeChatId;
 
@@ -317,11 +205,11 @@ class ArtifactStorageService {
     }
     _ensureCacheForUser(user.id);
 
-    return _withRowLock(() async {
+    return _rowLock.run(() async {
       final List response;
       try {
         response = await SupabaseService.client
-            .from(_artifactsTable)
+            .from(ArtifactRowCodec.table)
             .select()
             .eq('user_id', user.id)
             .eq('is_active', true)
@@ -338,7 +226,7 @@ class ArtifactStorageService {
 
       final docs = await _documentsFromRows(response, userId: user.id);
       if (_cacheUserId == user.id) {
-        _indexUpsert(docs);
+        _cache.indexDocuments(docs);
       }
       return docs;
     });
@@ -358,15 +246,16 @@ class ArtifactStorageService {
     }
 
     _ensureCacheForUser(user.id);
-    if (!forceRefresh && _cacheByChatId.containsKey(chatId)) {
-      return List<ArtifactDocument>.from(_cacheByChatId[chatId]!);
+    if (!forceRefresh) {
+      final cached = _cache.chat(chatId);
+      if (cached != null) return cached;
     }
 
-    return _withRowLock(() async {
+    return _rowLock.run(() async {
       final List response;
       try {
         response = await SupabaseService.client
-            .from(_artifactsTable)
+            .from(ArtifactRowCodec.table)
             .select()
             .eq('chat_id', chatId)
             .eq('user_id', user.id)
@@ -387,18 +276,14 @@ class ArtifactStorageService {
         if (kDebugMode) {
           debugPrint('[loadArtifactsForChat] offline: ${error.runtimeType}');
         }
-        return List<ArtifactDocument>.from(
-          _cacheByChatId[chatId] ?? const <ArtifactDocument>[],
-        );
+        return _cache.chat(chatId) ?? <ArtifactDocument>[];
       }
 
       final docs = await _documentsFromRows(response, userId: user.id);
       if (_cacheUserId != user.id) {
         return docs;
       }
-      _cacheByChatId[chatId] = docs;
-      _looseDocs.removeWhere((_, doc) => doc.chatId == chatId);
-      _indexUpsert(docs);
+      _cache.storeChat(chatId, docs);
       return List<ArtifactDocument>.from(docs);
     });
   }
@@ -428,12 +313,12 @@ class ArtifactStorageService {
     if (user == null) return null;
     _ensureCacheForUser(user.id);
 
-    final cached = _findCached(key);
+    final cached = _cache.find(key);
     if (cached != null) return cached;
 
-    return _withRowLock(() async {
+    return _rowLock.run(() async {
       // Another operation may have cached it while this one waited.
-      final waitedFor = _findCached(key);
+      final waitedFor = _cache.find(key);
       if (waitedFor != null) return waitedFor;
 
       final ref = await _findRef(key, user.id);
@@ -465,10 +350,10 @@ class ArtifactStorageService {
 
     final handle = artifactId.trim();
     final user = _requireUser();
-    _validateArtifactId(handle);
+    ArtifactRowCodec.validateArtifactId(handle);
     _validateContentSize(content);
 
-    return _withRowLock(() async {
+    return _rowLock.run(() async {
       // The primary key is a random UUID now, so the database no longer
       // keeps handles unique. The check runs here, per user.
       if (await _handleTaken(handle, user.id)) {
@@ -481,7 +366,7 @@ class ArtifactStorageService {
       final encrypted = await _encryptOrThrow(content);
       final now = DateTime.now().toUtc();
       final insertPayload = await _sealOrThrow(
-        () => buildInsertPayload(
+        () => ArtifactRowCodec.buildInsertPayload(
           rowId: rowId,
           handle: handle,
           chatId: chatId,
@@ -532,7 +417,7 @@ class ArtifactStorageService {
       } catch (error) {
         try {
           await SupabaseService.client
-              .from(_artifactsTable)
+              .from(ArtifactRowCodec.table)
               .delete()
               .eq('id', rowId)
               .eq('user_id', user.id);
@@ -563,9 +448,9 @@ class ArtifactStorageService {
         chatId: chatId,
         userId: user.id,
         messageId: messageId,
-        title: _titleOrHandle(title, handle),
+        title: ArtifactRowCodec.titleOrHandle(title, handle),
         type: type,
-        language: _cleanLanguage(language),
+        language: ArtifactRowCodec.cleanLanguage(language),
         content: content,
         version: 1,
         attachmentPath: attachmentPath,
@@ -574,8 +459,7 @@ class ArtifactStorageService {
         updatedAtStamp: stamp,
       );
 
-      _insertIntoCache(doc);
-      _indexUpsert([doc]);
+      _cache.put(doc);
       _emitChange(doc.chatId, doc);
       // Opening the panel is reserved for AI-generated artifacts. Create is
       // only reached from the artifact_manager tool / <artifact> tag flow,
@@ -595,10 +479,10 @@ class ArtifactStorageService {
     await ChatStorageService.ensureArtifactParent(payload['chat_id'] as String);
     try {
       final inserted = await client
-          .from(_artifactsTable)
+          .from(ArtifactRowCodec.table)
           .insert(payload)
           .select('updated_at');
-      return _stampOf(inserted);
+      return ArtifactRowCodec.stampOf(inserted);
     } on PostgrestException catch (error) {
       if (error.code == '23503' &&
           error.message.contains('artifacts_chat_id_fkey')) {
@@ -639,7 +523,7 @@ class ArtifactStorageService {
       throw StateError(_missingSchemaMessage);
     }
 
-    return _withRowLock(
+    return _rowLock.run(
       () => _rewriteLocked(
         artifactId: artifactId,
         content: content,
@@ -707,7 +591,7 @@ class ArtifactStorageService {
         ? null
         : await _sealOrThrow(
             // Sealed for the id the row carries after this very update.
-            () => sealedMetaColumns(
+            () => ArtifactRowCodec.sealedMetaColumns(
               rowId: targetRowId,
               handle: current.id,
               title: resolvedTitle,
@@ -718,7 +602,7 @@ class ArtifactStorageService {
     final List updateRows;
     try {
       updateRows = await SupabaseService.client
-          .from(_artifactsTable)
+          .from(ArtifactRowCodec.table)
           .update({
             'id': ?newRowId,
             'type': resolvedType.value,
@@ -765,7 +649,7 @@ class ArtifactStorageService {
       );
     }
     if (newRowId != null) {
-      _applyRekey(current.rowId, newRowId);
+      _cache.rekey(current.rowId, newRowId);
     }
 
     try {
@@ -782,14 +666,14 @@ class ArtifactStorageService {
       try {
         final restoredMeta = keepMeta
             ? null
-            : await sealedMetaColumns(
+            : await ArtifactRowCodec.sealedMetaColumns(
                 rowId: targetRowId,
                 handle: current.id,
                 title: current.title,
                 language: current.language,
               );
         await SupabaseService.client
-            .from(_artifactsTable)
+            .from(ArtifactRowCodec.table)
             .update({
               'type': current.type.value,
               'content': previousEncrypted,
@@ -836,12 +720,11 @@ class ArtifactStorageService {
       createdAt: current.createdAt,
       updatedAt: now,
       // The trigger stamped the row; the stamp is the server's, not `now`.
-      updatedAtStamp: _stampOf(updateRows),
+      updatedAtStamp: ArtifactRowCodec.stampOf(updateRows),
     );
 
-    _insertIntoCache(updated);
-    _indexUpsert([updated]);
-    _versionCache.remove(targetRowId);
+    _cache.put(updated);
+    _cache.versionsByRowId.remove(targetRowId);
     _emitChange(updated.chatId, updated);
     // Same reasoning as createArtifact: rewrite only runs from AI flows
     // (artifact_manager update/rewrite, <artifact> tag). Panel should pop
@@ -870,7 +753,7 @@ class ArtifactStorageService {
       throw StateError(_missingSchemaMessage);
     }
 
-    return _withRowLock(
+    return _rowLock.run(
       () => _overwriteLocked(
         artifactId: artifactId,
         content: content,
@@ -897,7 +780,7 @@ class ArtifactStorageService {
     final List updateRows;
     try {
       updateRows = await SupabaseService.client
-          .from(_artifactsTable)
+          .from(ArtifactRowCodec.table)
           .update({'content': encrypted, 'updated_at': now.toIso8601String()})
           .eq('id', current.rowId)
           .eq('user_id', current.userId)
@@ -974,16 +857,18 @@ class ArtifactStorageService {
       rethrow;
     }
 
-    final updated = _stamped(
-      current.copyWith(content: content, updatedAt: now),
-      _stampOf(updateRows),
+    final updated = current.withStoredVersion(
+      content: content,
+      version: current.version,
+      updatedAt: now,
+      attachmentPath: current.attachmentPath,
+      updatedAtStamp: ArtifactRowCodec.stampOf(updateRows),
     );
 
-    _insertIntoCache(updated);
-    _indexUpsert([updated]);
+    _cache.put(updated);
     // Drop cached version history for this artifact — the snapshot row we
     // just rewrote in-place is stale in the cache.
-    _versionCache.remove(updated.rowId);
+    _cache.versionsByRowId.remove(updated.rowId);
     _emitChange(updated.chatId, updated);
     // Intentionally NOT touching panelOpenNotifier — see method doc.
     return updated;
@@ -1003,24 +888,26 @@ class ArtifactStorageService {
     }
     _ensureCacheForUser(user.id);
 
-    final cachedDoc = _findCached(artifactId.trim());
+    final cachedDoc = _cache.find(artifactId.trim());
     if (!forceRefresh &&
         cachedDoc != null &&
-        _versionCache.containsKey(cachedDoc.rowId)) {
+        _cache.versionsByRowId.containsKey(cachedDoc.rowId)) {
       return List<ArtifactVersionSnapshot>.from(
-        _versionCache[cachedDoc.rowId]!,
+        _cache.versionsByRowId[cachedDoc.rowId]!,
       );
     }
 
-    return _withRowLock(() async {
+    return _rowLock.run(() async {
       // Versions are keyed by row id; resolve the handle first. An id that
       // names no row of this user has no history.
       final doc = await loadArtifactById(artifactId);
       if (doc == null) {
         return const <ArtifactVersionSnapshot>[];
       }
-      if (!forceRefresh && _versionCache.containsKey(doc.rowId)) {
-        return List<ArtifactVersionSnapshot>.from(_versionCache[doc.rowId]!);
+      if (!forceRefresh && _cache.versionsByRowId.containsKey(doc.rowId)) {
+        return List<ArtifactVersionSnapshot>.from(
+          _cache.versionsByRowId[doc.rowId]!,
+        );
       }
 
       final List response;
@@ -1058,7 +945,7 @@ class ArtifactStorageService {
         );
       }
 
-      _versionCache[doc.rowId] = versions;
+      _cache.versionsByRowId[doc.rowId] = versions;
       return List<ArtifactVersionSnapshot>.from(versions);
     });
   }
@@ -1085,7 +972,7 @@ class ArtifactStorageService {
     final normalizedId = artifactId.trim();
     if (normalizedId.isEmpty) return 0;
 
-    return _withRowLock(() => _repairVersionChainLocked(normalizedId));
+    return _rowLock.run(() => _repairVersionChainLocked(normalizedId));
   }
 
   static Future<int> _repairVersionChainLocked(String artifactId) async {
@@ -1185,7 +1072,7 @@ class ArtifactStorageService {
     }
 
     if (inserted > 0) {
-      _versionCache.remove(current.rowId);
+      _cache.versionsByRowId.remove(current.rowId);
       _changesController.add(null);
     }
     return inserted;
@@ -1255,7 +1142,7 @@ class ArtifactStorageService {
   /// and the next AI run would stack v5 on top.
   ///
   /// When the direct lookup returns zero rows, the rollback falls back
-  /// to a TIMESTAMP-BASED match. It uses [_artifactsTable]`.message_id`
+  /// to a TIMESTAMP-BASED match. It uses [ArtifactRowCodec.table]`.message_id`
   /// (stamped on every create from day one of the message-id feature) to
   /// translate each discarded message id into a `(chat_id, created_at)`
   /// pair, then for each pair brackets a window from that timestamp up to
@@ -1282,7 +1169,7 @@ class ArtifactStorageService {
     if (user == null) return;
     _ensureCacheForUser(user.id);
 
-    await _withRowLock(() => _rollbackForMessagesLocked(ids, user.id));
+    await _rowLock.run(() => _rollbackForMessagesLocked(ids, user.id));
   }
 
   static Future<void> _rollbackForMessagesLocked(
@@ -1320,20 +1207,18 @@ class ArtifactStorageService {
     }
 
     // 2. Group discarded snapshots by row id.
-    final discardedByArtifact = <String, List<Map<String, dynamic>>>{};
-    for (final row in discardedRows) {
-      final map = Map<String, dynamic>.from(row as Map);
-      final rowId = (map['artifact_id'] as String?)?.trim();
-      if (rowId == null || rowId.isEmpty) continue;
-      discardedByArtifact.putIfAbsent(rowId, () => []).add(map);
-    }
+    final discardedByArtifact = ArtifactRollbackLookup.groupByRow(
+      discardedRows,
+    );
 
     // 2a. If nothing matched by `message_id`, try the timestamp fallback
     //     for legacy / un-stamped snapshots. The fallback only touches
     //     rows whose `message_id IS NULL`, so it cannot harm legitimately
     //     stamped versions from interleaved chats.
     if (discardedByArtifact.isEmpty) {
-      final fallbackMatches = await _findOrphanSnapshotsForMessages(
+      final fallbackMatches = await ArtifactRollbackLookup.findOrphans(
+        onSchemaError: _handleMissingArtifactSchema,
+        versionsTable: _versionsTable,
         messageIds: ids,
         userId: userId,
       );
@@ -1358,7 +1243,7 @@ class ArtifactStorageService {
     final fullyDeleted = <String>{};
     for (final entry in discardedByArtifact.entries) {
       // A row re-keyed since the select above is found under its new id.
-      final rowId = _canonicalRowId(entry.key);
+      final rowId = _cache.canonicalRowId(entry.key);
       final discardedSnapshots = entry.value;
       try {
         final outcome = await _rollbackOneArtifact(
@@ -1390,7 +1275,7 @@ class ArtifactStorageService {
 
     // 4. Drop the cached version history for every touched artifact.
     for (final id in discardedByArtifact.keys) {
-      _versionCache.remove(_canonicalRowId(id));
+      _cache.versionsByRowId.remove(_cache.canonicalRowId(id));
     }
 
     // 5. Fire a single change event so listeners (panel, sidebar) refresh.
@@ -1416,7 +1301,7 @@ class ArtifactStorageService {
   }) async {
     // Load the current artifact so we know which chat it belongs to and
     // whether the active notifier is pointing at it.
-    final current = _findCachedByRowId(rowId) ?? await _fetchRow(rowId, userId);
+    final current = _cache.findByRowId(rowId) ?? await _fetchRow(rowId, userId);
     final chatId =
         current?.chatId ??
         ((discardedSnapshots.first['chat_id'] as String?)?.trim());
@@ -1456,7 +1341,7 @@ class ArtifactStorageService {
       // Delete the row entirely.
       try {
         await SupabaseService.client
-            .from(_artifactsTable)
+            .from(ArtifactRowCodec.table)
             .delete()
             .eq('id', rowId)
             .eq('user_id', userId);
@@ -1470,9 +1355,9 @@ class ArtifactStorageService {
         rethrow;
       }
 
-      _removeArtifactFromCache(rowId);
+      _cache.remove(rowId);
       final active = activeArtifactNotifier.value;
-      if (active != null && _isSameRow(active, rowId)) {
+      if (active != null && _cache.isSameRow(active, rowId)) {
         activeArtifactNotifier.value = null;
         panelOpenNotifier.value = false;
       }
@@ -1495,7 +1380,7 @@ class ArtifactStorageService {
     final List resetRows;
     try {
       resetRows = await SupabaseService.client
-          .from(_artifactsTable)
+          .from(ArtifactRowCodec.table)
           .update({
             'content': raw,
             'version': restoredVersion,
@@ -1517,40 +1402,35 @@ class ArtifactStorageService {
 
     // Decrypt the restored content for the in-memory cache + notifier.
     final decryptedContent = await _decryptMaybe(raw);
-    final known = _indexByRowId?[rowId];
-    final restored = _stamped(
-      (current ??
-              ArtifactDocument(
-                id: known?.handle ?? rowId,
-                rowId: rowId,
-                chatId: chatId ?? '',
-                userId: userId,
-                title: known?.title ?? known?.handle ?? rowId,
-                language: known?.language,
-                type: ArtifactType.markdown,
-                content: decryptedContent,
-                version: restoredVersion,
-                createdAt: restoredCreatedAt,
-                updatedAt: restoredCreatedAt,
-              ))
-          .copyWith(
-            content: decryptedContent,
-            version: restoredVersion,
-            attachmentPath: attachmentPath,
-            updatedAt: restoredCreatedAt,
-          ),
-      _stampOf(resetRows),
-    );
+    final known = _cache.indexByRowId?[rowId];
+    final restored =
+        current?.withStoredVersion(
+          content: decryptedContent,
+          version: restoredVersion,
+          attachmentPath: attachmentPath,
+          updatedAt: restoredCreatedAt,
+          updatedAtStamp: ArtifactRowCodec.stampOf(resetRows),
+        ) ??
+        ArtifactDocument(
+          id: known?.handle ?? rowId,
+          rowId: rowId,
+          chatId: chatId ?? '',
+          userId: userId,
+          title: known?.title ?? known?.handle ?? rowId,
+          language: known?.language,
+          type: ArtifactType.markdown,
+          content: decryptedContent,
+          version: restoredVersion,
+          createdAt: restoredCreatedAt,
+          updatedAt: restoredCreatedAt,
+          attachmentPath: attachmentPath,
+          updatedAtStamp: ArtifactRowCodec.stampOf(resetRows),
+        );
 
-    _insertIntoCache(restored);
-    _indexUpsert([restored]);
+    _cache.put(restored);
     final active = activeArtifactNotifier.value;
-    if (active != null && _isSameRow(active, rowId)) {
+    if (active != null && _cache.isSameRow(active, rowId)) {
       activeArtifactNotifier.value = restored;
-    } else if (_activeChatId == restored.chatId) {
-      // Keep `_emitChange` semantics in sync — the active chat saw an
-      // artifact mutation even if the active notifier was pointed at a
-      // sibling artifact.
     }
     return (deleted: false, affectedChatId: restored.chatId);
   }
@@ -1585,321 +1465,6 @@ class ArtifactStorageService {
     }
   }
 
-  /// Pure helper extracted for testing. Given a sorted-by-version snapshot
-  /// list and the set of versions to discard, returns the latest version
-  /// number that survives the rollback (or `null` if nothing remains).
-  ///
-  /// `snapshots` may be in any order — the helper picks the highest
-  /// non-discarded version. Exposed for unit tests so the rollback's
-  /// "find the latest remaining version" decision stays covered without
-  /// requiring a live Supabase backend.
-  @visibleForTesting
-  static int? latestRemainingVersion({
-    required List<int> snapshotVersions,
-    required Set<int> discardedVersions,
-  }) {
-    int? best;
-    for (final v in snapshotVersions) {
-      if (discardedVersions.contains(v)) continue;
-      if (best == null || v > best) best = v;
-    }
-    return best;
-  }
-
-  /// Pure helper: given a set of stamped artifact rows (each `{chat_id,
-  /// created_at}`) belonging to discarded messages, compute a list of
-  /// `(chatId, start, end?)` bracket windows by pairing each discarded
-  /// stamp with the next chronologically-later stamped event in the same
-  /// chat (drawn from [nextStampedEvents]). When no later event exists,
-  /// the bracket is open-ended (`end == null`, treated as "now" by the
-  /// caller).
-  ///
-  /// Inputs may be in any order. Output windows are de-duplicated by
-  /// `(chatId, start)` so calling with overlapping discarded stamps does
-  /// not produce double work. Exposed for unit tests.
-  ///
-  /// Both [discardedStamps] and [nextStampedEvents] entries must contain
-  /// `chat_id` (String) and `created_at` (ISO-8601 String). Entries with
-  /// missing / malformed fields are skipped.
-  @visibleForTesting
-  static List<({String chatId, DateTime start, DateTime? end})>
-  computeOrphanBrackets({
-    required List<Map<String, dynamic>> discardedStamps,
-    required List<Map<String, dynamic>> nextStampedEvents,
-  }) {
-    // Group next-events by chat for fast "first event strictly after X" lookup.
-    final eventsByChat = <String, List<DateTime>>{};
-    for (final row in nextStampedEvents) {
-      final chatId = (row['chat_id'] as String?)?.trim();
-      final createdAtRaw = row['created_at'] as String?;
-      if (chatId == null || chatId.isEmpty) continue;
-      if (createdAtRaw == null) continue;
-      final createdAt = DateTime.tryParse(createdAtRaw);
-      if (createdAt == null) continue;
-      eventsByChat.putIfAbsent(chatId, () => []).add(createdAt.toUtc());
-    }
-    for (final list in eventsByChat.values) {
-      list.sort();
-    }
-
-    final brackets = <({String chatId, DateTime start, DateTime? end})>[];
-    final seen = <String>{}; // dedupe key: "chatId|start.iso"
-    for (final row in discardedStamps) {
-      final chatId = (row['chat_id'] as String?)?.trim();
-      final createdAtRaw = row['created_at'] as String?;
-      if (chatId == null || chatId.isEmpty) continue;
-      if (createdAtRaw == null) continue;
-      final start = DateTime.tryParse(createdAtRaw)?.toUtc();
-      if (start == null) continue;
-
-      final dedupeKey = '$chatId|${start.toIso8601String()}';
-      if (!seen.add(dedupeKey)) continue;
-
-      // Find the first stamped event in the same chat that is strictly
-      // AFTER `start`. Linear scan — the per-chat lists are small.
-      DateTime? end;
-      final chatEvents = eventsByChat[chatId];
-      if (chatEvents != null) {
-        for (final ts in chatEvents) {
-          if (ts.isAfter(start)) {
-            end = ts;
-            break;
-          }
-        }
-      }
-
-      brackets.add((chatId: chatId, start: start, end: end));
-    }
-    return brackets;
-  }
-
-  /// Pure helper: filters [candidateSnapshots] (each `{message_id,
-  /// chat_id, created_at}`) down to ONLY rows whose `message_id IS NULL`
-  /// AND that fall inside one of the [brackets] for the matching chat.
-  /// A snapshot at `t` is in-window when `bracket.start <= t < bracket.end`
-  /// (or `bracket.start <= t` when `bracket.end == null` — open-ended).
-  ///
-  /// The `message_id IS NULL` guard is the load-bearing safety check:
-  /// the fallback must NEVER roll back a row stamped to a different
-  /// (live) message just because it shares the chat / timestamp range.
-  @visibleForTesting
-  static List<Map<String, dynamic>> filterOrphanSnapshotsInBrackets({
-    required List<Map<String, dynamic>> candidateSnapshots,
-    required List<({String chatId, DateTime start, DateTime? end})> brackets,
-  }) {
-    if (candidateSnapshots.isEmpty || brackets.isEmpty) {
-      return const <Map<String, dynamic>>[];
-    }
-
-    // Index brackets by chat_id.
-    final bracketsByChat = <String, List<({DateTime start, DateTime? end})>>{};
-    for (final b in brackets) {
-      bracketsByChat.putIfAbsent(b.chatId, () => []).add((
-        start: b.start,
-        end: b.end,
-      ));
-    }
-
-    final matched = <Map<String, dynamic>>[];
-    for (final row in candidateSnapshots) {
-      // Safety guard: only un-stamped rows are eligible. A stamped row
-      // belongs to a live message — never roll it back via this path.
-      final stamp = row['message_id'];
-      if (stamp != null && stamp.toString().trim().isNotEmpty) continue;
-
-      final chatId = (row['chat_id'] as String?)?.trim();
-      final createdAtRaw = row['created_at'] as String?;
-      if (chatId == null || chatId.isEmpty) continue;
-      if (createdAtRaw == null) continue;
-      final ts = DateTime.tryParse(createdAtRaw)?.toUtc();
-      if (ts == null) continue;
-
-      final chatBrackets = bracketsByChat[chatId];
-      if (chatBrackets == null) continue;
-
-      bool inWindow = false;
-      for (final b in chatBrackets) {
-        final start = b.start;
-        final end = b.end;
-        final atOrAfterStart = !ts.isBefore(start); // ts >= start
-        if (!atOrAfterStart) continue;
-        if (end == null || ts.isBefore(end)) {
-          inWindow = true;
-          break;
-        }
-      }
-      if (inWindow) matched.add(row);
-    }
-    return matched;
-  }
-
-  /// Looks up legacy / un-stamped `artifact_versions` rows that belong to
-  /// the discarded messages by translating each [messageIds] into a
-  /// `(chat_id, created_at)` bracket via the `artifacts` table (which
-  /// stamps `message_id` on create from day one of the feature), then
-  /// scanning for `message_id IS NULL` snapshot rows in those windows.
-  ///
-  /// Returns a map `artifact_id -> [snapshot rows]` shaped exactly like
-  /// the primary `message_id IN (...)` lookup so the rest of the
-  /// rollback pipeline doesn't have to branch.
-  ///
-  /// Best-effort: any PostgREST failure short-circuits to an empty map
-  /// rather than aborting the resend flow.
-  static Future<Map<String, List<Map<String, dynamic>>>>
-  _findOrphanSnapshotsForMessages({
-    required List<String> messageIds,
-    required String userId,
-  }) async {
-    if (messageIds.isEmpty) return const {};
-
-    // Step 1: look up which artifacts were created by the discarded
-    // messages. `artifacts.message_id` has been populated from day one
-    // of the message-id feature, so even if `artifact_versions.message_id`
-    // is NULL for old snapshots, we can usually still find the parent
-    // artifact's chat + creation time.
-    final List discardedArtifactRows;
-    try {
-      discardedArtifactRows = await SupabaseService.client
-          .from(_artifactsTable)
-          .select('id, chat_id, created_at, message_id')
-          .inFilter('message_id', messageIds)
-          .eq('user_id', userId);
-    } on PostgrestException catch (error) {
-      if (_handleMissingArtifactSchema(
-        error,
-        operation: 'rollbackArtifactsForMessages(fallback artifacts)',
-      )) {
-        return const {};
-      }
-      if (kDebugMode) {
-        debugPrint(
-          '[rollbackArtifactsForMessages] fallback artifacts query failed: '
-          '$error',
-        );
-      }
-      return const {};
-    }
-
-    final discardedStamps = discardedArtifactRows
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList(growable: false);
-    if (discardedStamps.isEmpty) return const {};
-
-    final chatIds = discardedStamps
-        .map((row) => (row['chat_id'] as String?)?.trim())
-        .whereType<String>()
-        .where((id) => id.isNotEmpty)
-        .toSet()
-        .toList(growable: false);
-    if (chatIds.isEmpty) return const {};
-
-    // Step 2: pull the upper bracket bounds — any stamped event in the
-    // same chats whose message_id is OUTSIDE the discarded set. The
-    // earliest such event AFTER a discarded stamp is the bracket end.
-    // We deliberately also pull versions (not just artifact creates) so
-    // a later rewrite by a different message closes the window early.
-    final List stampedEventRows;
-    try {
-      stampedEventRows = await SupabaseService.client
-          .from(_versionsTable)
-          .select('chat_id, created_at, message_id')
-          .inFilter('chat_id', chatIds)
-          .eq('user_id', userId)
-          .not('message_id', 'is', null);
-    } on PostgrestException catch (error) {
-      if (_handleMissingArtifactSchema(
-        error,
-        operation: 'rollbackArtifactsForMessages(fallback events)',
-      )) {
-        return const {};
-      }
-      if (kDebugMode) {
-        debugPrint(
-          '[rollbackArtifactsForMessages] fallback events query failed: '
-          '$error',
-        );
-      }
-      return const {};
-    }
-
-    final discardedSet = messageIds.toSet();
-    final nextStampedEvents = stampedEventRows
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .where((row) {
-          final stamp = (row['message_id'] as String?)?.trim();
-          return stamp != null &&
-              stamp.isNotEmpty &&
-              !discardedSet.contains(stamp);
-        })
-        .toList(growable: false);
-
-    final brackets = computeOrphanBrackets(
-      discardedStamps: discardedStamps,
-      nextStampedEvents: nextStampedEvents,
-    );
-    if (brackets.isEmpty) return const {};
-
-    // Step 3: pull every NULL-stamp snapshot in the affected chats and
-    // filter to those inside a bracket window.
-    final List candidateRows;
-    try {
-      candidateRows = await SupabaseService.client
-          .from(_versionsTable)
-          .select('id, artifact_id, version, chat_id, created_at, message_id')
-          .inFilter('chat_id', chatIds)
-          .eq('user_id', userId)
-          .filter('message_id', 'is', null);
-    } on PostgrestException catch (error) {
-      if (_handleMissingArtifactSchema(
-        error,
-        operation: 'rollbackArtifactsForMessages(fallback candidates)',
-      )) {
-        return const {};
-      }
-      if (kDebugMode) {
-        debugPrint(
-          '[rollbackArtifactsForMessages] fallback candidates query failed: '
-          '$error',
-        );
-      }
-      return const {};
-    }
-
-    final candidateSnapshots = candidateRows
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList(growable: false);
-
-    final orphanMatches = filterOrphanSnapshotsInBrackets(
-      candidateSnapshots: candidateSnapshots,
-      brackets: brackets,
-    );
-    if (orphanMatches.isEmpty) return const {};
-
-    final grouped = <String, List<Map<String, dynamic>>>{};
-    for (final row in orphanMatches) {
-      final artifactId = (row['artifact_id'] as String?)?.trim();
-      if (artifactId == null || artifactId.isEmpty) continue;
-      grouped.putIfAbsent(artifactId, () => []).add(row);
-    }
-    return grouped;
-  }
-
-  /// Drops every cached copy of [rowId]: chat lists, loose documents,
-  /// version history and its index entry. Returns the chats whose cached
-  /// list contained it.
-  static Set<String> _removeArtifactFromCache(String rowId) {
-    final chats = <String>{};
-    for (final entry in _cacheByChatId.entries) {
-      final before = entry.value.length;
-      entry.value.removeWhere((doc) => doc.rowId == rowId);
-      if (entry.value.length != before) chats.add(entry.key);
-    }
-    _looseDocs.remove(rowId);
-    _versionCache.remove(rowId);
-    _indexByRowId?.remove(rowId);
-    return chats;
-  }
-
   /// Hard-deletes the given artifacts (handles or row ids) and their version
   /// history for the current user. Used on resend: removed AI messages must
   /// not leave orphan artifact cards pinned to the chat.
@@ -1920,7 +1485,7 @@ class ArtifactStorageService {
     if (user == null) return;
     _ensureCacheForUser(user.id);
 
-    await _withRowLock(() async {
+    await _rowLock.run(() async {
       // Handles are resolved here; only row ids go to the server.
       final rowIds = await _rowIdsForKeys(ids, user.id);
       if (rowIds.isEmpty) return;
@@ -1933,7 +1498,7 @@ class ArtifactStorageService {
       final missed = rowIds.difference(deleted);
       if (missed.isNotEmpty) {
         for (final rowId in missed) {
-          _forgetRow(rowId);
+          _cache.forget(rowId);
         }
         final again = (await _rowIdsForKeys(
           ids,
@@ -1947,11 +1512,11 @@ class ArtifactStorageService {
 
       final affectedChats = <String>{};
       for (final rowId in deleted) {
-        affectedChats.addAll(_removeArtifactFromCache(rowId));
+        affectedChats.addAll(_cache.remove(rowId));
       }
       final active = activeArtifactNotifier.value;
       if (active != null) {
-        final activeRow = _canonicalRowId(active.rowId);
+        final activeRow = _cache.canonicalRowId(active.rowId);
         if (deleted.contains(activeRow) || missed.contains(activeRow)) {
           activeArtifactNotifier.value = null;
         }
@@ -1988,7 +1553,7 @@ class ArtifactStorageService {
 
     try {
       final List rows = await SupabaseService.client
-          .from(_artifactsTable)
+          .from(ArtifactRowCodec.table)
           .delete()
           .inFilter('id', ids)
           .eq('user_id', userId)
@@ -2038,7 +1603,7 @@ class ArtifactStorageService {
     }
     _ensureCacheForUser(user.id);
 
-    await _withRowLock(() async {
+    await _rowLock.run(() async {
       final doc = await loadArtifactById(artifactId);
       if (doc == null) {
         if (kDebugMode) {
@@ -2053,7 +1618,7 @@ class ArtifactStorageService {
       final List updatedRows;
       try {
         updatedRows = await SupabaseService.client
-            .from(_artifactsTable)
+            .from(ArtifactRowCodec.table)
             .update({'attachment_path': attachmentPath})
             .eq('id', doc.rowId)
             .eq('user_id', user.id)
@@ -2078,14 +1643,16 @@ class ArtifactStorageService {
       }
 
       // Update the in-memory cache so the current session sees the path.
-      final cached = _findCachedByRowId(doc.rowId);
+      final cached = _cache.findByRowId(doc.rowId);
       if (cached == null) return;
-      final updated = _stamped(
-        cached.copyWith(attachmentPath: attachmentPath),
-        _stampOf(updatedRows),
+      final updated = cached.withStoredVersion(
+        content: cached.content,
+        version: cached.version,
+        updatedAt: cached.updatedAt,
+        attachmentPath: attachmentPath,
+        updatedAtStamp: ArtifactRowCodec.stampOf(updatedRows),
       );
-      _insertIntoCache(updated);
-      _indexUpsert([updated]);
+      _cache.put(updated);
       _emitChange(updated.chatId, updated);
       if (kDebugMode) {
         debugPrint(
@@ -2103,57 +1670,6 @@ class ArtifactStorageService {
     _changesController.add(null);
   }
 
-  /// Puts [doc] into its chat's cached list, replacing the copy with the
-  /// same row id. When that list is not loaded, the document is kept on its
-  /// own ([_looseDocs]) so it never stands in for the whole chat.
-  static void _insertIntoCache(ArtifactDocument doc) {
-    final chatDocs = _cacheByChatId[doc.chatId];
-    if (chatDocs == null) {
-      _looseDocs[doc.rowId] = doc;
-      return;
-    }
-    _looseDocs.remove(doc.rowId);
-    final existing = List<ArtifactDocument>.from(chatDocs);
-    existing.removeWhere((item) => item.rowId == doc.rowId);
-    existing.insert(0, doc);
-    existing.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    _cacheByChatId[doc.chatId] = existing;
-  }
-
-  static Iterable<ArtifactDocument> _cachedDocs() sync* {
-    for (final docs in _cacheByChatId.values) {
-      yield* docs;
-    }
-    yield* _looseDocs.values;
-  }
-
-  /// A cached document for [key]: the newest one with that handle, else the
-  /// one with that row id.
-  static ArtifactDocument? _findCached(String key) {
-    if (key.isEmpty) return null;
-    final rowId = _canonicalRowId(key);
-    ArtifactDocument? byHandle;
-    ArtifactDocument? byRowId;
-    for (final doc in _cachedDocs()) {
-      if (doc.id == key) {
-        if (byHandle == null || doc.updatedAt.isAfter(byHandle.updatedAt)) {
-          byHandle = doc;
-        }
-      } else if (doc.rowId == rowId) {
-        byRowId ??= doc;
-      }
-    }
-    return byHandle ?? byRowId;
-  }
-
-  static ArtifactDocument? _findCachedByRowId(String rowId) {
-    final canonical = _canonicalRowId(rowId);
-    for (final doc in _cachedDocs()) {
-      if (doc.rowId == canonical) return doc;
-    }
-    return null;
-  }
-
   /// Fetches one active row by its row id and caches it.
   static Future<ArtifactDocument?> _fetchRow(
     String rowId,
@@ -2162,7 +1678,7 @@ class ArtifactStorageService {
     final Map<String, dynamic>? row;
     try {
       row = await SupabaseService.client
-          .from(_artifactsTable)
+          .from(ArtifactRowCodec.table)
           .select()
           .eq('id', rowId)
           .eq('user_id', userId)
@@ -2179,8 +1695,7 @@ class ArtifactStorageService {
     final docs = await _documentsFromRows([row], userId: userId);
     final doc = docs.single;
     if (_cacheUserId == userId) {
-      _insertIntoCache(doc);
-      _indexUpsert(docs);
+      _cache.put(doc);
     }
     return doc;
   }
@@ -2198,19 +1713,19 @@ class ArtifactStorageService {
       final row = Map<String, dynamic>.from(raw as Map);
       final opened = await _openMeta(row);
       final content = await _decryptMaybe(row['content'] as String? ?? '');
-      final doc = documentFromRow(
+      final doc = ArtifactRowCodec.documentFromRow(
         row,
         decryptedContent: content,
         meta: opened.meta,
         metaUnreadable: opened.unreadable,
       );
       docs.add(doc);
-      if (needsReseal(
+      if (ArtifactRowCodec.needsReseal(
         row,
         meta: opened.meta,
         metaUnreadable: opened.unreadable,
       )) {
-        reseal.add(_refOf(doc));
+        reseal.add(ArtifactRowCodec.refOf(doc));
       }
     }
     _queueReseal(userId, reseal);
@@ -2234,7 +1749,7 @@ class ArtifactStorageService {
       }
     }
 
-    final opened = await decodeRowMeta(envelope, rowId: rowId);
+    final opened = await ArtifactRowCodec.decodeRowMeta(envelope, rowId: rowId);
     if (opened.unreadable) {
       if (_unreadableRowIds.add(rowId)) {
         unawaited(
@@ -2259,68 +1774,13 @@ class ArtifactStorageService {
   // Handle index
   // ---------------------------------------------------------------------
 
-  static ArtifactRowRef _refOf(ArtifactDocument doc) => (
-    rowId: doc.rowId,
-    handle: doc.id,
-    chatId: doc.chatId,
-    title: doc.title,
-    language: doc.language,
-    updatedAt: doc.updatedAt,
-    stamp: doc.updatedAtStamp,
-  );
-
-  /// The raw `updated_at` of the first row a write returned, exactly as the
-  /// server sent it. Null when the write returned no row.
-  static String? _stampOf(List<dynamic> rows) {
-    if (rows.isEmpty) return null;
-    final first = rows.first;
-    final stamp = first is Map ? first['updated_at'] : null;
-    return stamp is String ? stamp : null;
-  }
-
-  /// [doc] with [stamp] as its stamp, also when [stamp] is null: a stamp
-  /// must never outlive the snapshot it came with.
-  static ArtifactDocument _stamped(ArtifactDocument doc, String? stamp) {
-    return ArtifactDocument(
-      id: doc.id,
-      rowId: doc.rowId,
-      chatId: doc.chatId,
-      userId: doc.userId,
-      messageId: doc.messageId,
-      title: doc.title,
-      type: doc.type,
-      language: doc.language,
-      content: doc.content,
-      version: doc.version,
-      attachmentPath: doc.attachmentPath,
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt,
-      updatedAtStamp: stamp,
-    );
-  }
-
-  /// Writes fresh documents into the index, when it exists. A missing index
-  /// is built from the server when first needed.
-  static void _indexUpsert(Iterable<ArtifactDocument> docs) {
-    final index = _indexByRowId;
-    if (index == null) return;
-    for (final doc in docs) {
-      index[doc.rowId] = _refOf(doc);
-    }
-  }
-
-  static bool _indexOlderThan(Duration age) {
-    final builtAt = _indexBuiltAt;
-    return builtAt == null || DateTime.now().difference(builtAt) > age;
-  }
-
   /// The index for [userId]; built on first use, or when [rebuild] is set.
   static Future<Map<String, ArtifactRowRef>> _ensureIndex(
     String userId, {
     bool rebuild = false,
   }) {
-    return _withRowLock(() async {
-      final index = _indexByRowId;
+    return _rowLock.run(() async {
+      final index = _cache.indexByRowId;
       if (index != null && !rebuild) return index;
       return _buildIndex(userId);
     });
@@ -2334,12 +1794,12 @@ class ArtifactStorageService {
     bool rebuild = false,
   }) async {
     final index = await _ensureIndex(userId, rebuild: rebuild);
-    final ref = resolveRowRef(index.values, key);
-    if (ref != null || rebuild || !_indexOlderThan(_indexMaxAgeOnMiss)) {
+    final ref = ArtifactRowCodec.resolveRowRef(index.values, key);
+    if (ref != null || rebuild || !_cache.indexOlderThan(_indexMaxAgeOnMiss)) {
       return ref;
     }
     final fresh = await _ensureIndex(userId, rebuild: true);
-    return resolveRowRef(fresh.values, key);
+    return ArtifactRowCodec.resolveRowRef(fresh.values, key);
   }
 
   /// Every row the given handles or row ids name: per key the document
@@ -2353,13 +1813,13 @@ class ArtifactStorageService {
     final unresolved = <String>[];
     Map<String, ArtifactRowRef>? index;
     for (final key in keys) {
-      final cached = rebuild ? null : _findCached(key);
+      final cached = rebuild ? null : _cache.find(key);
       if (cached != null) {
         rowIds.add(cached.rowId);
         continue;
       }
       index ??= await _ensureIndex(userId, rebuild: rebuild);
-      final ref = resolveRowRef(index.values, key);
+      final ref = ArtifactRowCodec.resolveRowRef(index.values, key);
       if (ref != null) {
         rowIds.add(ref.rowId);
       } else {
@@ -2368,10 +1828,10 @@ class ArtifactStorageService {
     }
     if (unresolved.isNotEmpty &&
         !rebuild &&
-        _indexOlderThan(_indexMaxAgeOnMiss)) {
+        _cache.indexOlderThan(_indexMaxAgeOnMiss)) {
       final fresh = await _ensureIndex(userId, rebuild: true);
       for (final key in unresolved) {
-        final ref = resolveRowRef(fresh.values, key);
+        final ref = ArtifactRowCodec.resolveRowRef(fresh.values, key);
         if (ref != null) rowIds.add(ref.rowId);
       }
     }
@@ -2380,10 +1840,10 @@ class ArtifactStorageService {
 
   /// True when this user already has an active artifact with [handle].
   static Future<bool> _handleTaken(String handle, String userId) async {
-    if (_cachedDocs().any((doc) => doc.id == handle)) return true;
+    if (_cache.documents().any((doc) => doc.id == handle)) return true;
     final index = await _ensureIndex(userId);
     if (index.values.any((ref) => ref.handle == handle)) return true;
-    if (!_indexOlderThan(_indexMaxAgeOnCreate)) return false;
+    if (!_cache.indexOlderThan(_indexMaxAgeOnCreate)) return false;
     final fresh = await _ensureIndex(userId, rebuild: true);
     return fresh.values.any((ref) => ref.handle == handle);
   }
@@ -2410,13 +1870,13 @@ class ArtifactStorageService {
     final reseal = <ArtifactRowRef>[];
     for (final row in rows) {
       final opened = await _openMeta(row);
-      final ref = rowRefFromRow(
+      final ref = ArtifactRowCodec.rowRefFromRow(
         row,
         meta: opened.meta,
         metaUnreadable: opened.unreadable,
       );
       refs[ref.rowId] = ref;
-      if (needsReseal(
+      if (ArtifactRowCodec.needsReseal(
         row,
         meta: opened.meta,
         metaUnreadable: opened.unreadable,
@@ -2426,15 +1886,14 @@ class ArtifactStorageService {
     }
 
     if (_cacheUserId != userId) return refs;
-    _indexByRowId = refs;
-    _indexBuiltAt = DateTime.now();
+    _cache.installIndex(refs);
     _queueReseal(userId, reseal);
     return refs;
   }
 
   static Future<List<dynamic>> _selectIndexPage(String userId, int from) async {
     Future<List<dynamic>> select(String columns) => SupabaseService.client
-        .from(_artifactsTable)
+        .from(ArtifactRowCodec.table)
         .select(columns)
         .eq('user_id', userId)
         .eq('is_active', true)
@@ -2459,19 +1918,10 @@ class ArtifactStorageService {
     String handle,
     String userId,
   ) async {
-    _forgetRow(staleRowId);
+    _cache.forget(staleRowId);
     final ref = await _findRef(handle, userId, rebuild: true);
     if (ref == null || ref.rowId == staleRowId) return null;
     return _fetchRow(ref.rowId, userId);
-  }
-
-  /// Drops a row this device holds stale data about and marks the index
-  /// stale, so the next miss rebuilds it. Returns the chats whose cached
-  /// list held the row.
-  static Set<String> _forgetRow(String rowId) {
-    final chats = _removeArtifactFromCache(rowId);
-    _indexBuiltAt = null;
-    return chats;
   }
 
   // ---------------------------------------------------------------------
@@ -2511,10 +1961,10 @@ class ArtifactStorageService {
       final List response;
       try {
         response = await SupabaseService.client
-            .from(_artifactsTable)
+            .from(ArtifactRowCodec.table)
             .select(_metaColumns)
             .eq('user_id', user.id)
-            .or(resealCandidateFilter)
+            .or(ArtifactRowCodec.resealCandidateFilter)
             .limit(_pageSize);
       } on PostgrestException catch (error) {
         if (_isMissingMetaColumnError(error)) {
@@ -2539,20 +1989,20 @@ class ArtifactStorageService {
         if (_sealColumnMissing || _cacheUserId != user.id) return sealed;
         final row = Map<String, dynamic>.from(raw as Map);
         final opened = await _openMeta(row);
-        if (!needsReseal(
+        if (!ArtifactRowCodec.needsReseal(
           row,
           meta: opened.meta,
           metaUnreadable: opened.unreadable,
         )) {
           continue;
         }
-        final ref = rowRefFromRow(
+        final ref = ArtifactRowCodec.rowRefFromRow(
           row,
           meta: opened.meta,
           metaUnreadable: opened.unreadable,
         );
-        if (!_resealSeen.add(ref.rowId)) continue;
-        if (await _withRowLock(() => _resealOne(user.id, ref))) {
+        if (!_cache.resealSeen.add(ref.rowId)) continue;
+        if (await _rowLock.run(() => _resealOne(user.id, ref))) {
           sealed++;
           sealedThisRound++;
         }
@@ -2571,24 +2021,21 @@ class ArtifactStorageService {
     if (_sealColumnMissing || !EncryptionService.hasKey) return;
     for (final ref in refs) {
       if (_unreadableRowIds.contains(ref.rowId)) continue;
-      if (!_resealSeen.add(ref.rowId)) continue;
+      if (!_cache.resealSeen.add(ref.rowId)) continue;
       _resealQueue.add((userId: userId, ref: ref));
     }
     if (_resealQueue.isEmpty || _resealRunning) return;
     _resealRunning = true;
     // Started outside the caller's lock section: the worker takes the lock
     // per row, so it runs after the load that queued it, one row at a time.
-    runZoned(
-      () => unawaited(_drainResealQueue()),
-      zoneValues: {_rowLockZoneKey: null},
-    );
+    _rowLock.runOutside(() => unawaited(_drainResealQueue()));
   }
 
   static Future<void> _drainResealQueue() async {
     try {
       while (_resealQueue.isNotEmpty && !_sealColumnMissing) {
         final job = _resealQueue.removeAt(0);
-        await _withRowLock(() => _resealOne(job.userId, job.ref));
+        await _rowLock.run(() => _resealOne(job.userId, job.ref));
       }
     } catch (error) {
       _logResealFailure('drain', error.runtimeType.toString());
@@ -2608,7 +2055,7 @@ class ArtifactStorageService {
       return false;
     }
     // Re-keyed meanwhile (e.g. by a rewrite): already sealed.
-    if (_canonicalRowId(queued.rowId) != queued.rowId) return false;
+    if (_cache.canonicalRowId(queued.rowId) != queued.rowId) return false;
     if (_unreadableRowIds.contains(queued.rowId)) return false;
     if (!EncryptionService.hasKey) {
       _releaseReseal(queued.rowId);
@@ -2617,13 +2064,15 @@ class ArtifactStorageService {
 
     // Values and stamp always come from one snapshot: the freshest copy of
     // the row this device holds.
-    final cached = _findCachedByRowId(queued.rowId);
-    final ref = freshestRef([
-      if (cached != null) _refOf(cached),
-      ?_indexByRowId?[queued.rowId],
+    final cached = _cache.findByRowId(queued.rowId);
+    final ref = ArtifactRowCodec.freshestRef([
+      if (cached != null) ArtifactRowCodec.refOf(cached),
+      ?_cache.indexByRowId?[queued.rowId],
       queued,
     ]);
-    final filters = ref == null ? null : resealFilters(ref, userId: userId);
+    final filters = ref == null
+        ? null
+        : ArtifactRowCodec.resealFilters(ref, userId: userId);
     // Without a stamp the write cannot be guarded against a newer edit;
     // leave the row to a later load or sweep.
     if (ref == null || filters == null) {
@@ -2632,9 +2081,11 @@ class ArtifactStorageService {
     }
 
     try {
-      final update = await buildResealUpdate(ref);
+      final update = await ArtifactRowCodec.buildResealUpdate(ref);
       final newRowId = update['id'] as String?;
-      var query = SupabaseService.client.from(_artifactsTable).update(update);
+      var query = SupabaseService.client
+          .from(ArtifactRowCodec.table)
+          .update(update);
       for (final filter in filters.entries) {
         query = query.eq(filter.key, filter.value);
       }
@@ -2644,15 +2095,15 @@ class ArtifactStorageService {
         // device first, or was edited after our copy was read (the stamp
         // moved). Our copy is stale either way. Drop it and let the
         // affected chats load their lists again.
-        final chats = _forgetRow(ref.rowId);
+        final chats = _cache.forget(ref.rowId);
         for (final chatId in chats) {
-          _cacheByChatId.remove(chatId);
+          _cache.forgetChat(chatId);
         }
         if (chats.isNotEmpty) _changesController.add(null);
         return false;
       }
       if (newRowId != null) {
-        _applyRekey(ref.rowId, newRowId);
+        _cache.rekey(ref.rowId, newRowId);
       }
       return true;
     } on PostgrestException catch (error) {
@@ -2678,57 +2129,8 @@ class ArtifactStorageService {
   /// Only for failures the server has not ruled on: a PostgREST error or a
   /// 0-row answer keeps the row marked as done.
   static void _releaseReseal(String rowId) {
-    _resealSeen.remove(rowId);
+    _cache.resealSeen.remove(rowId);
   }
-
-  /// Moves every cached copy of a row to its new id.
-  static void _applyRekey(String oldRowId, String newRowId) {
-    _rowIdRemap[oldRowId] = newRowId;
-    _resealSeen.add(newRowId);
-    for (final docs in _cacheByChatId.values) {
-      for (var i = 0; i < docs.length; i++) {
-        if (docs[i].rowId == oldRowId) {
-          docs[i] = docs[i].copyWith(rowId: newRowId);
-        }
-      }
-    }
-    final loose = _looseDocs.remove(oldRowId);
-    if (loose != null) {
-      _looseDocs[newRowId] = loose.copyWith(rowId: newRowId);
-    }
-    final versions = _versionCache.remove(oldRowId);
-    if (versions != null) {
-      _versionCache[newRowId] = versions;
-    }
-    final index = _indexByRowId;
-    final ref = index?.remove(oldRowId);
-    if (index != null && ref != null) {
-      index[newRowId] = (
-        rowId: newRowId,
-        handle: ref.handle,
-        chatId: ref.chatId,
-        title: ref.title,
-        language: ref.language,
-        updatedAt: ref.updatedAt,
-        // A re-seal keeps the row's stamp (see the migration's trigger).
-        stamp: ref.stamp,
-      );
-    }
-  }
-
-  /// Follows the re-keys of this session, so a stale row id finds its row.
-  static String _canonicalRowId(String rowId) {
-    var current = rowId;
-    for (var hops = 0; hops < 4; hops++) {
-      final next = _rowIdRemap[current];
-      if (next == null) break;
-      current = next;
-    }
-    return current;
-  }
-
-  static bool _isSameRow(ArtifactDocument doc, String rowId) =>
-      _canonicalRowId(doc.rowId) == _canonicalRowId(rowId);
 
   static void _markSealColumnMissing(
     PostgrestException error, {
@@ -2766,319 +2168,6 @@ class ArtifactStorageService {
     }
   }
 
-  // ---------------------------------------------------------------------
-  // Row lock
-  // ---------------------------------------------------------------------
-
-  /// Runs [body] while no other artifact row operation of this device runs.
-  ///
-  /// Re-sealing a legacy row changes its primary key. Every path that
-  /// resolves a row id and then reads or writes by it — loads that fill the
-  /// caches, writes, the re-seal worker — runs under this lock, so none of
-  /// them acts on a row id another one just moved. Re-entrant: a call made
-  /// from inside the section it belongs to runs straight away. A waiter
-  /// gives up waiting after [_rowLockWait] and goes ahead.
-  static Future<T> _withRowLock<T>(Future<T> Function() body) {
-    final holder = _rowLockHolder;
-    if (holder != null && identical(Zone.current[_rowLockZoneKey], holder)) {
-      return body();
-    }
-    final previous = _rowLockTail;
-    final release = Completer<void>();
-    _rowLockTail = release.future;
-    final token = Object();
-    return previous
-        .timeout(_rowLockWait, onTimeout: _onRowLockTimeout)
-        .then((_) {
-          _rowLockHolder = token;
-          return runZoned(body, zoneValues: {_rowLockZoneKey: token});
-        })
-        .whenComplete(() {
-          if (identical(_rowLockHolder, token)) _rowLockHolder = null;
-          release.complete();
-        });
-  }
-
-  static void _onRowLockTimeout() {
-    unawaited(
-      DiagnosticsLogService.warning(
-        'artifact',
-        'Artifact row lock wait timed out; continuing',
-        data: {'waitMs': _rowLockWait.inMilliseconds},
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------
-  // Pure helpers (unit-tested)
-  // ---------------------------------------------------------------------
-
-  /// Opens the `encrypted_meta` value of the `artifacts` row [rowId] (the
-  /// id of the row it was read from). `meta` is null for a legacy row (no
-  /// envelope). `unreadable` is true when the envelope cannot be opened or
-  /// was sealed for another row — the server moved it — and such a row is
-  /// treated like one sealed with another key.
-  @visibleForTesting
-  static Future<({Map<String, dynamic>? meta, bool unreadable})> decodeRowMeta(
-    Object? envelope, {
-    required String rowId,
-  }) async {
-    if (envelope is! String) return (meta: null, unreadable: false);
-    try {
-      final meta = await EncryptedMeta.decode(
-        envelope,
-        table: _artifactsTable,
-        rowId: rowId,
-      );
-      return (meta: meta, unreadable: false);
-    } catch (_) {
-      return (meta: null, unreadable: true);
-    }
-  }
-
-  /// Resolves an `artifacts` row and its opened metadata ([meta] null for a
-  /// legacy row). The handle is the sealed one, else the row id (a legacy
-  /// row). Title and language follow [EncryptedMeta.pick]: real plaintext —
-  /// a legacy row, or an old build that wrote after the seal — wins over
-  /// the sealed value. A row whose metadata cannot be opened
-  /// ([metaUnreadable]) shows its row id as handle and the placeholder as
-  /// title.
-  @visibleForTesting
-  static ArtifactRowRef rowRefFromRow(
-    Map<String, dynamic> row, {
-    required Map<String, dynamic>? meta,
-    bool metaUnreadable = false,
-  }) {
-    final rowId = row['id'] as String;
-    final sealed = metaUnreadable ? null : meta;
-    final sealedHandle = sealed?['handle'];
-    final handle = sealedHandle is String && sealedHandle.trim().isNotEmpty
-        ? sealedHandle.trim()
-        : rowId;
-    final title =
-        EncryptedMeta.pick(row['title'], sealed, 'title') ??
-        (metaUnreadable ? kEncryptedPlaceholder : handle);
-    return (
-      rowId: rowId,
-      handle: handle,
-      chatId: row['chat_id'] as String? ?? '',
-      title: title,
-      language: EncryptedMeta.pick(row['language'], sealed, 'language'),
-      updatedAt: _parseTimestamp(row['updated_at']),
-      stamp: row['updated_at'] is String ? row['updated_at'] as String : null,
-    );
-  }
-
-  /// The document for an `artifacts` row: [ArtifactDocument.id] is the
-  /// handle, [ArtifactDocument.rowId] the primary key. See [rowRefFromRow].
-  @visibleForTesting
-  static ArtifactDocument documentFromRow(
-    Map<String, dynamic> row, {
-    required String decryptedContent,
-    required Map<String, dynamic>? meta,
-    bool metaUnreadable = false,
-  }) {
-    final ref = rowRefFromRow(row, meta: meta, metaUnreadable: metaUnreadable);
-    final attachment = row['attachment_path'] as String?;
-    return ArtifactDocument(
-      id: ref.handle,
-      rowId: ref.rowId,
-      chatId: row['chat_id'] as String,
-      userId: row['user_id'] as String,
-      messageId: row['message_id'] as String?,
-      title: ref.title,
-      type: ArtifactTypeX.fromValue(row['type'] as String? ?? 'markdown'),
-      language: ref.language,
-      content: decryptedContent,
-      version: (row['version'] as num?)?.toInt() ?? 1,
-      attachmentPath: attachment?.trim().isEmpty == true ? null : attachment,
-      createdAt: _parseTimestamp(row['created_at']),
-      updatedAt: ref.updatedAt,
-      updatedAtStamp: ref.stamp,
-    );
-  }
-
-  /// Whether a row still needs a re-seal: never sealed, plaintext in
-  /// `title` / `language` (an old build wrote after the seal), or a sealed
-  /// row whose id still is its handle. Mirrors [resealCandidateFilter].
-  /// Never true for a row whose metadata cannot be opened.
-  @visibleForTesting
-  static bool needsReseal(
-    Map<String, dynamic> row, {
-    required Map<String, dynamic>? meta,
-    bool metaUnreadable = false,
-  }) {
-    if (metaUnreadable) return false;
-    final envelope = row['encrypted_meta'];
-    if (envelope is! String || envelope.trim().isEmpty) return true;
-    if (row['title'] != kEncryptedPlaceholder) return true;
-    if (row['language'] != null) return true;
-    return meta?['handle'] == row['id'];
-  }
-
-  /// The row a handle or row id names: the newest row with that handle
-  /// (an old build can leave two), else the row with that id.
-  @visibleForTesting
-  static ArtifactRowRef? resolveRowRef(
-    Iterable<ArtifactRowRef> refs,
-    String key,
-  ) {
-    ArtifactRowRef? newest;
-    ArtifactRowRef? byRowId;
-    for (final ref in refs) {
-      if (ref.handle == key) {
-        if (newest == null || ref.updatedAt.isAfter(newest.updatedAt)) {
-          newest = ref;
-        }
-      } else if (ref.rowId == key) {
-        byRowId = ref;
-      }
-    }
-    return newest ?? byRowId;
-  }
-
-  /// The snapshot a re-seal works from: of the copies this device holds of
-  /// one row, the one with the newest stamp. Stamps are compared, not
-  /// [ArtifactRowRef.updatedAt], because only the stamp is always the
-  /// server's clock. Values and stamp stay together. On a tie the earlier
-  /// copy wins. Null when no copy has a stamp.
-  @visibleForTesting
-  static ArtifactRowRef? freshestRef(Iterable<ArtifactRowRef> copies) {
-    ArtifactRowRef? best;
-    DateTime? bestAt;
-    for (final copy in copies) {
-      final stamp = copy.stamp;
-      if (stamp == null || stamp.isEmpty) continue;
-      final at = DateTime.tryParse(stamp);
-      if (best == null ||
-          (at != null && (bestAt == null || at.isAfter(bestAt)))) {
-        best = copy;
-        bestAt = at;
-      }
-    }
-    return best;
-  }
-
-  /// The filters of a re-seal update: the row, its owner, and the raw
-  /// `updated_at` read together with the values being sealed. Any newer
-  /// edit (another device, an old build) moves the stamp, so the update
-  /// then matches nothing and that edit survives. A re-seal itself keeps
-  /// the stamp. Null without a stamp. Never a handle, title or envelope.
-  @visibleForTesting
-  static Map<String, String>? resealFilters(
-    ArtifactRowRef ref, {
-    required String userId,
-  }) {
-    final stamp = ref.stamp;
-    if (stamp == null || stamp.isEmpty) return null;
-    return <String, String>{
-      'id': ref.rowId,
-      'user_id': userId,
-      'updated_at': stamp,
-    };
-  }
-
-  /// The metadata columns of a sealed row: the placeholder in `title`,
-  /// null in `language`, and one envelope with handle, title and language,
-  /// bound to [rowId]. [rowId] is the id the row has once the write that
-  /// carries these columns has run (the new id on a re-key).
-  @visibleForTesting
-  static Future<Map<String, dynamic>> sealedMetaColumns({
-    required String rowId,
-    required String handle,
-    required String title,
-    String? language,
-  }) async {
-    return <String, dynamic>{
-      'title': kEncryptedPlaceholder,
-      'language': null,
-      'encrypted_meta': await EncryptedMeta.encode(
-        <String, Object?>{
-          'handle': handle,
-          'title': title,
-          'language': language,
-        },
-        table: _artifactsTable,
-        rowId: rowId,
-      ),
-    };
-  }
-
-  /// The insert for a new artifact: a random row id, the handle only inside
-  /// the envelope. An empty title falls back to the handle.
-  @visibleForTesting
-  static Future<Map<String, dynamic>> buildInsertPayload({
-    required String rowId,
-    required String handle,
-    required String chatId,
-    required String userId,
-    required String title,
-    required ArtifactType type,
-    required String encryptedContent,
-    required DateTime now,
-    String? language,
-    String? messageId,
-    String? attachmentPath,
-  }) async {
-    final timestamp = now.toUtc().toIso8601String();
-    return <String, dynamic>{
-      'id': rowId,
-      'chat_id': chatId,
-      'user_id': userId,
-      'message_id': messageId,
-      'type': type.value,
-      'content': encryptedContent,
-      'version': 1,
-      'is_active': true,
-      'attachment_path': attachmentPath,
-      'created_at': timestamp,
-      'updated_at': timestamp,
-      ...await sealedMetaColumns(
-        rowId: rowId,
-        handle: handle,
-        title: _titleOrHandle(title, handle),
-        language: _cleanLanguage(language),
-      ),
-    };
-  }
-
-  /// The update that re-seals [ref]'s row. A row whose id still is its
-  /// handle (legacy) also gets a random id from [newRowId], and the envelope
-  /// is sealed for that new id in the same update; its versions follow
-  /// through the ON UPDATE CASCADE foreign key.
-  @visibleForTesting
-  static Future<Map<String, dynamic>> buildResealUpdate(
-    ArtifactRowRef ref, {
-    String Function()? newRowId,
-  }) async {
-    final rekeyedTo = ref.rowId == ref.handle ? (newRowId ?? _uuid.v4)() : null;
-    return <String, dynamic>{
-      'id': ?rekeyedTo,
-      ...await sealedMetaColumns(
-        rowId: rekeyedTo ?? ref.rowId,
-        handle: ref.handle,
-        title: ref.title,
-        language: ref.language,
-      ),
-    };
-  }
-
-  /// Whether [id] is a valid handle (the AI-facing artifact id).
-  @visibleForTesting
-  static bool isValidHandle(String id) =>
-      _artifactIdPattern.hasMatch(id.trim());
-
-  static String _titleOrHandle(String title, String handle) =>
-      title.trim().isEmpty ? handle : title.trim();
-
-  static String? _cleanLanguage(String? language) {
-    final trimmed = language?.trim();
-    return trimmed == null || trimmed.isEmpty ? null : trimmed;
-  }
-
-  static DateTime _parseTimestamp(Object? raw) =>
-      DateTime.tryParse(raw is String ? raw : '') ?? DateTime.now().toUtc();
-
   static User _requireUser() {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
@@ -3093,30 +2182,12 @@ class ArtifactStorageService {
       return;
     }
     _cacheUserId = userId;
-    _cacheByChatId.clear();
-    _looseDocs.clear();
-    _versionCache.clear();
-    _indexByRowId = null;
-    _indexBuiltAt = null;
-    _rowIdRemap.clear();
+    _cache.clear();
     _unreadableRowIds.clear();
     _openedMeta.clear();
-    _resealSeen.clear();
     _resealQueue.clear();
     if (activeArtifactNotifier.value?.userId != userId) {
       activeArtifactNotifier.value = null;
-    }
-  }
-
-  static void _validateArtifactId(String id) {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) {
-      throw StateError('artifact_id is required.');
-    }
-    if (!_artifactIdPattern.hasMatch(trimmed)) {
-      throw StateError(
-        'Invalid artifact_id. Use only letters, numbers, and hyphens.',
-      );
     }
   }
 
@@ -3142,11 +2213,7 @@ class ArtifactStorageService {
     if (!_isMissingArtifactSchemaError(error)) return false;
 
     _artifactStorageAvailable = false;
-    _cacheByChatId.clear();
-    _looseDocs.clear();
-    _versionCache.clear();
-    _indexByRowId = null;
-    _indexBuiltAt = null;
+    _cache.clearDocuments();
     if (activeArtifactNotifier.value != null) {
       activeArtifactNotifier.value = null;
     }

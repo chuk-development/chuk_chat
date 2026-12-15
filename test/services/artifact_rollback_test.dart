@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:chuk_chat/features/artifacts/services/artifact_rollback_lookup.dart';
 import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
 
 void main() {
-  group('ArtifactStorageService.latestRemainingVersion', () {
+  group('ArtifactRollbackLookup.latestRemainingVersion', () {
     test('returns null when every version is discarded', () {
-      final result = ArtifactStorageService.latestRemainingVersion(
+      final result = ArtifactRollbackLookup.latestRemainingVersion(
         snapshotVersions: const [1, 2, 3],
         discardedVersions: const {1, 2, 3},
       );
@@ -13,7 +14,7 @@ void main() {
     });
 
     test('returns null when snapshot list is empty', () {
-      final result = ArtifactStorageService.latestRemainingVersion(
+      final result = ArtifactRollbackLookup.latestRemainingVersion(
         snapshotVersions: const [],
         discardedVersions: const {1, 2},
       );
@@ -21,7 +22,7 @@ void main() {
     });
 
     test('returns the highest version when nothing is discarded', () {
-      final result = ArtifactStorageService.latestRemainingVersion(
+      final result = ArtifactRollbackLookup.latestRemainingVersion(
         snapshotVersions: const [1, 2, 3, 4, 5],
         discardedVersions: const {},
       );
@@ -29,7 +30,7 @@ void main() {
     });
 
     test('skips the discarded versions and picks the highest remainder', () {
-      final result = ArtifactStorageService.latestRemainingVersion(
+      final result = ArtifactRollbackLookup.latestRemainingVersion(
         snapshotVersions: const [1, 2, 3, 4, 5],
         discardedVersions: const {4, 5},
       );
@@ -41,7 +42,7 @@ void main() {
     });
 
     test('handles unordered snapshot input (picks max non-discarded)', () {
-      final result = ArtifactStorageService.latestRemainingVersion(
+      final result = ArtifactRollbackLookup.latestRemainingVersion(
         snapshotVersions: const [3, 1, 5, 2, 4],
         discardedVersions: const {5},
       );
@@ -51,7 +52,7 @@ void main() {
     test(
       'discarded versions that are not in the snapshot list are ignored',
       () {
-        final result = ArtifactStorageService.latestRemainingVersion(
+        final result = ArtifactRollbackLookup.latestRemainingVersion(
           snapshotVersions: const [1, 2],
           discardedVersions: const {7, 8, 9},
         );
@@ -63,7 +64,7 @@ void main() {
       // Snapshots 1..10 exist; the user is regenerating two AI turns in
       // the middle that each bumped the artifact. After rollback, the
       // top version must be the latest surviving snapshot.
-      final result = ArtifactStorageService.latestRemainingVersion(
+      final result = ArtifactRollbackLookup.latestRemainingVersion(
         snapshotVersions: const [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
         discardedVersions: const {5, 6},
       );
@@ -135,9 +136,9 @@ void main() {
     });
   });
 
-  group('ArtifactStorageService.computeOrphanBrackets', () {
+  group('ArtifactRollbackLookup.computeOrphanBrackets', () {
     test('returns empty when no discarded stamps', () {
-      final brackets = ArtifactStorageService.computeOrphanBrackets(
+      final brackets = ArtifactRollbackLookup.computeOrphanBrackets(
         discardedStamps: const [],
         nextStampedEvents: const [],
       );
@@ -145,7 +146,7 @@ void main() {
     });
 
     test('open-ended bracket when no next stamped event in the same chat', () {
-      final brackets = ArtifactStorageService.computeOrphanBrackets(
+      final brackets = ArtifactRollbackLookup.computeOrphanBrackets(
         discardedStamps: [
           {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
         ],
@@ -162,7 +163,7 @@ void main() {
     });
 
     test('closes the bracket at the next stamped event in the same chat', () {
-      final brackets = ArtifactStorageService.computeOrphanBrackets(
+      final brackets = ArtifactRollbackLookup.computeOrphanBrackets(
         discardedStamps: [
           {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
         ],
@@ -179,7 +180,7 @@ void main() {
     });
 
     test('ignores stamped events from other chats', () {
-      final brackets = ArtifactStorageService.computeOrphanBrackets(
+      final brackets = ArtifactRollbackLookup.computeOrphanBrackets(
         discardedStamps: [
           {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
         ],
@@ -199,7 +200,7 @@ void main() {
     });
 
     test('picks the earliest stamped event strictly after the start', () {
-      final brackets = ArtifactStorageService.computeOrphanBrackets(
+      final brackets = ArtifactRollbackLookup.computeOrphanBrackets(
         discardedStamps: [
           {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
         ],
@@ -225,7 +226,7 @@ void main() {
     });
 
     test('deduplicates identical (chatId, start) pairs', () {
-      final brackets = ArtifactStorageService.computeOrphanBrackets(
+      final brackets = ArtifactRollbackLookup.computeOrphanBrackets(
         discardedStamps: [
           {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
           {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
@@ -236,7 +237,7 @@ void main() {
     });
 
     test('skips rows with missing or malformed fields', () {
-      final brackets = ArtifactStorageService.computeOrphanBrackets(
+      final brackets = ArtifactRollbackLookup.computeOrphanBrackets(
         discardedStamps: [
           {'chat_id': '', 'created_at': '2026-05-20T10:00:00Z'},
           {'chat_id': 'chat-A', 'created_at': null},
@@ -252,7 +253,7 @@ void main() {
     test(
       'produces one bracket per distinct discarded message in same chat',
       () {
-        final brackets = ArtifactStorageService.computeOrphanBrackets(
+        final brackets = ArtifactRollbackLookup.computeOrphanBrackets(
           discardedStamps: [
             {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
             {'chat_id': 'chat-A', 'created_at': '2026-05-20T12:00:00Z'},
@@ -274,17 +275,17 @@ void main() {
     );
   });
 
-  group('ArtifactStorageService.filterOrphanSnapshotsInBrackets', () {
+  group('ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets', () {
     test('returns empty when no candidates or no brackets', () {
       expect(
-        ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+        ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
           candidateSnapshots: const [],
           brackets: const [],
         ),
         isEmpty,
       );
       expect(
-        ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+        ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
           candidateSnapshots: const [
             {
               'message_id': null,
@@ -299,7 +300,7 @@ void main() {
     });
 
     test('snapshot inside the bracket window is matched', () {
-      final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+      final result = ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
         candidateSnapshots: const [
           {
             'id': 99,
@@ -323,7 +324,7 @@ void main() {
     });
 
     test('snapshot BEFORE the bracket start is NOT matched', () {
-      final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+      final result = ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
         candidateSnapshots: const [
           {
             'artifact_id': 'art-1',
@@ -344,7 +345,7 @@ void main() {
     });
 
     test('snapshot AT OR AFTER the bracket end is NOT matched', () {
-      final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+      final result = ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
         candidateSnapshots: const [
           {
             'artifact_id': 'art-1',
@@ -374,7 +375,7 @@ void main() {
     test(
       'open-ended bracket (end == null) catches everything from start to now',
       () {
-        final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+        final result = ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
           candidateSnapshots: const [
             {
               'artifact_id': 'art-1',
@@ -398,7 +399,7 @@ void main() {
     );
 
     test('safety guard: STAMPED rows are NEVER matched even inside window', () {
-      final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+      final result = ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
         candidateSnapshots: const [
           {
             'artifact_id': 'art-1',
@@ -428,7 +429,7 @@ void main() {
     });
 
     test('cross-chat snapshots in the window are NOT matched', () {
-      final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+      final result = ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
         candidateSnapshots: const [
           {
             'artifact_id': 'art-1',
@@ -449,7 +450,7 @@ void main() {
     });
 
     test('multiple discarded brackets → multiple windows are honored', () {
-      final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+      final result = ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
         candidateSnapshots: const [
           {
             'artifact_id': 'art-1',
@@ -489,7 +490,7 @@ void main() {
     });
 
     test('skips rows with missing chat_id or unparseable created_at', () {
-      final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+      final result = ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
         candidateSnapshots: const [
           {
             'artifact_id': 'art-1',
@@ -527,7 +528,7 @@ void main() {
       // normalizes empty/whitespace stamps to null on write. If a
       // whitespace-only value somehow sneaks in, treat it as an orphan
       // so rollback stays consistent with how the data is written.
-      final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+      final result = ArtifactRollbackLookup.filterOrphanSnapshotsInBrackets(
         candidateSnapshots: const [
           {
             'artifact_id': 'art-1',

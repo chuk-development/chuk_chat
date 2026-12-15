@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:chuk_chat/features/artifacts/models/artifact.dart';
-import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_row_codec.dart';
 import 'package:chuk_chat/core/encryption/encrypted_meta.dart';
 
 // A reversible stand-in for EncryptionService: base64 behind a prefix, so a
@@ -72,11 +72,11 @@ Future<String> _seal(String rowId, Map<String, Object?> fields) =>
     EncryptedMeta.encode(fields, table: 'artifacts', rowId: rowId);
 
 Future<ArtifactDocument> _resolve(Map<String, dynamic> row) async {
-  final opened = await ArtifactStorageService.decodeRowMeta(
+  final opened = await ArtifactRowCodec.decodeRowMeta(
     row['encrypted_meta'],
     rowId: row['id'] as String,
   );
-  return ArtifactStorageService.documentFromRow(
+  return ArtifactRowCodec.documentFromRow(
     row,
     decryptedContent: 'body',
     meta: opened.meta,
@@ -85,11 +85,11 @@ Future<ArtifactDocument> _resolve(Map<String, dynamic> row) async {
 }
 
 Future<bool> _needsReseal(Map<String, dynamic> row) async {
-  final opened = await ArtifactStorageService.decodeRowMeta(
+  final opened = await ArtifactRowCodec.decodeRowMeta(
     row['encrypted_meta'],
     rowId: row['id'] as String,
   );
-  return ArtifactStorageService.needsReseal(
+  return ArtifactRowCodec.needsReseal(
     row,
     meta: opened.meta,
     metaUnreadable: opened.unreadable,
@@ -184,10 +184,10 @@ void main() {
 
       // The re-seal keeps the row id (it is not the handle) and seals the
       // values the reader saw.
-      final update = await ArtifactStorageService.buildResealUpdate(
-        ArtifactStorageService.rowRefFromRow(
+      final update = await ArtifactRowCodec.buildResealUpdate(
+        ArtifactRowCodec.rowRefFromRow(
           row,
-          meta: (await ArtifactStorageService.decodeRowMeta(
+          meta: (await ArtifactRowCodec.decodeRowMeta(
             row['encrypted_meta'],
             rowId: _rowUuid,
           )).meta,
@@ -210,7 +210,7 @@ void main() {
         encryptedMeta: 'sealed-with-an-older-key',
       );
 
-      final opened = await ArtifactStorageService.decodeRowMeta(
+      final opened = await ArtifactRowCodec.decodeRowMeta(
         row['encrypted_meta'],
         rowId: _rowUuid,
       );
@@ -244,7 +244,7 @@ void main() {
       'an envelope that is not a JSON object counts as unreadable',
       () async {
         final envelope = await _fakeSeal('["not", "an", "object"]');
-        final opened = await ArtifactStorageService.decodeRowMeta(
+        final opened = await ArtifactRowCodec.decodeRowMeta(
           envelope,
           rowId: _rowUuid,
         );
@@ -280,7 +280,7 @@ void main() {
         encryptedMeta: sealedForA,
       );
 
-      final opened = await ArtifactStorageService.decodeRowMeta(
+      final opened = await ArtifactRowCodec.decodeRowMeta(
         sealedForA,
         rowId: otherRow,
       );
@@ -297,7 +297,7 @@ void main() {
       );
 
       // On its own row the same envelope still opens.
-      final home = await ArtifactStorageService.decodeRowMeta(
+      final home = await ArtifactRowCodec.decodeRowMeta(
         sealedForA,
         rowId: _rowUuid,
       );
@@ -313,7 +313,7 @@ void main() {
           table: 'projects',
           rowId: _rowUuid,
         );
-        final opened = await ArtifactStorageService.decodeRowMeta(
+        final opened = await ArtifactRowCodec.decodeRowMeta(
           projectEnvelope,
           rowId: _rowUuid,
         );
@@ -322,7 +322,7 @@ void main() {
     );
 
     test('a new row seals for its own new id', () async {
-      final payload = await ArtifactStorageService.buildInsertPayload(
+      final payload = await ArtifactRowCodec.buildInsertPayload(
         rowId: _rowUuid,
         handle: 'todo-app',
         chatId: 'chat-1',
@@ -344,11 +344,11 @@ void main() {
     test(
       'a re-key seals for the new id; a plain re-seal for the same id',
       () async {
-        final legacy = ArtifactStorageService.rowRefFromRow(
+        final legacy = ArtifactRowCodec.rowRefFromRow(
           _row(id: 'todo-app', title: 'Todo App'),
           meta: null,
         );
-        final rekeyed = await ArtifactStorageService.buildResealUpdate(
+        final rekeyed = await ArtifactRowCodec.buildResealUpdate(
           legacy,
           newRowId: () => otherRow,
         );
@@ -366,16 +366,14 @@ void main() {
             'title': 'Todo App',
           }),
         );
-        final sealedRef = ArtifactStorageService.rowRefFromRow(
+        final sealedRef = ArtifactRowCodec.rowRefFromRow(
           sealedRow,
-          meta: (await ArtifactStorageService.decodeRowMeta(
+          meta: (await ArtifactRowCodec.decodeRowMeta(
             sealedRow['encrypted_meta'],
             rowId: _rowUuid,
           )).meta,
         );
-        final update = await ArtifactStorageService.buildResealUpdate(
-          sealedRef,
-        );
+        final update = await ArtifactRowCodec.buildResealUpdate(sealedRef);
         expect(update.containsKey('id'), isFalse);
         expect(
           (await _open(update['encrypted_meta'], _rowUuid))['row'],
@@ -385,7 +383,7 @@ void main() {
     );
 
     test('sealedMetaColumns binds to the id it is given', () async {
-      final columns = await ArtifactStorageService.sealedMetaColumns(
+      final columns = await ArtifactRowCodec.sealedMetaColumns(
         rowId: otherRow,
         handle: 'todo-app',
         title: 'Todo App',
@@ -404,7 +402,7 @@ void main() {
   group('re-seal sweep filter', () {
     test('selects by the placeholder only, never by a name', () {
       expect(
-        ArtifactStorageService.resealCandidateFilter,
+        ArtifactRowCodec.resealCandidateFilter,
         'encrypted_meta.is.null,'
         'title.neq.$kEncryptedPlaceholder,'
         'language.not.is.null',
@@ -473,11 +471,11 @@ void main() {
       ];
 
       expect(
-        ArtifactStorageService.resolveRowRef(refs, 'todo-app')?.rowId,
+        ArtifactRowCodec.resolveRowRef(refs, 'todo-app')?.rowId,
         'row-new',
       );
       expect(
-        ArtifactStorageService.resolveRowRef(refs.reversed, 'todo-app')?.rowId,
+        ArtifactRowCodec.resolveRowRef(refs.reversed, 'todo-app')?.rowId,
         'row-new',
         reason: 'order of the rows must not matter',
       );
@@ -488,7 +486,7 @@ void main() {
         _ref(rowId: _rowUuid, handle: 'todo-app', updatedAt: '2026-09-01'),
       ];
       expect(
-        ArtifactStorageService.resolveRowRef(refs, _rowUuid)?.handle,
+        ArtifactRowCodec.resolveRowRef(refs, _rowUuid)?.handle,
         'todo-app',
       );
     });
@@ -499,7 +497,7 @@ void main() {
         _ref(rowId: 'second-row', handle: 'shared', updatedAt: '2026-09-01'),
       ];
       expect(
-        ArtifactStorageService.resolveRowRef(refs, 'shared')?.rowId,
+        ArtifactRowCodec.resolveRowRef(refs, 'shared')?.rowId,
         'second-row',
       );
     });
@@ -508,9 +506,9 @@ void main() {
       final refs = [
         _ref(rowId: _rowUuid, handle: 'todo-app', updatedAt: '2026-09-01'),
       ];
-      expect(ArtifactStorageService.resolveRowRef(refs, 'missing'), isNull);
+      expect(ArtifactRowCodec.resolveRowRef(refs, 'missing'), isNull);
       expect(
-        ArtifactStorageService.resolveRowRef(const <ArtifactRowRef>[], 'x'),
+        ArtifactRowCodec.resolveRowRef(const <ArtifactRowRef>[], 'x'),
         isNull,
       );
     });
@@ -521,7 +519,7 @@ void main() {
       'insert: random row id, handle and title only inside the envelope',
       () async {
         final rowId = const Uuid().v4();
-        final payload = await ArtifactStorageService.buildInsertPayload(
+        final payload = await ArtifactRowCodec.buildInsertPayload(
           rowId: rowId,
           handle: 'secret-plan',
           chatId: 'chat-1',
@@ -536,10 +534,7 @@ void main() {
 
         expect(payload['id'], rowId);
         expect(payload['id'], isNot('secret-plan'));
-        expect(
-          ArtifactStorageService.isValidHandle(payload['id'] as String),
-          isTrue,
-        );
+        expect(ArtifactRowCodec.isValidHandle(payload['id'] as String), isTrue);
         expect(payload['title'], kEncryptedPlaceholder);
         expect(payload['language'], isNull);
         expect(payload['is_active'], isTrue);
@@ -576,7 +571,7 @@ void main() {
 
     test('insert: an empty title falls back to the handle, a blank language '
         'is dropped', () async {
-      final payload = await ArtifactStorageService.buildInsertPayload(
+      final payload = await ArtifactRowCodec.buildInsertPayload(
         rowId: _rowUuid,
         handle: 'todo-app',
         chatId: 'chat-1',
@@ -596,14 +591,14 @@ void main() {
 
     test('re-seal of a legacy row: new random id, sealed metadata', () async {
       final row = _row(id: 'todo-app', title: 'Todo App', language: 'dart');
-      final ref = ArtifactStorageService.rowRefFromRow(row, meta: null);
+      final ref = ArtifactRowCodec.rowRefFromRow(row, meta: null);
 
-      final update = await ArtifactStorageService.buildResealUpdate(ref);
+      final update = await ArtifactRowCodec.buildResealUpdate(ref);
 
       final newId = update['id'] as String?;
       expect(newId, isNotNull);
       expect(newId, isNot('todo-app'));
-      expect(ArtifactStorageService.isValidHandle(newId!), isTrue);
+      expect(ArtifactRowCodec.isValidHandle(newId!), isTrue);
       expect(update['title'], kEncryptedPlaceholder);
       expect(update['language'], isNull);
       expect(update.keys.toSet(), {
@@ -625,11 +620,11 @@ void main() {
     });
 
     test('re-seal takes the row id from the given generator', () async {
-      final ref = ArtifactStorageService.rowRefFromRow(
+      final ref = ArtifactRowCodec.rowRefFromRow(
         _row(id: 'todo-app', title: 'Todo App'),
         meta: null,
       );
-      final update = await ArtifactStorageService.buildResealUpdate(
+      final update = await ArtifactRowCodec.buildResealUpdate(
         ref,
         newRowId: () => _rowUuid,
       );
@@ -638,7 +633,7 @@ void main() {
 
     test('random row ids pass the artifact id pattern', () {
       for (var i = 0; i < 50; i++) {
-        expect(ArtifactStorageService.isValidHandle(const Uuid().v4()), isTrue);
+        expect(ArtifactRowCodec.isValidHandle(const Uuid().v4()), isTrue);
       }
     });
   });
@@ -648,17 +643,14 @@ void main() {
 
     test('rows carry their updated_at exactly as the server sent it', () async {
       final row = _row(id: 'todo-app', title: 'Todo App', updatedAt: rawStamp);
-      final ref = ArtifactStorageService.rowRefFromRow(row, meta: null);
+      final ref = ArtifactRowCodec.rowRefFromRow(row, meta: null);
       expect(ref.stamp, rawStamp, reason: 'not rebuilt from a DateTime');
       expect((await _resolve(row)).updatedAtStamp, rawStamp);
     });
 
     test('a row without updated_at has no stamp', () {
       final row = _row(id: 'todo-app', title: 'Todo App')..remove('updated_at');
-      expect(
-        ArtifactStorageService.rowRefFromRow(row, meta: null).stamp,
-        isNull,
-      );
+      expect(ArtifactRowCodec.rowRefFromRow(row, meta: null).stamp, isNull);
     });
 
     test('filters: row, owner and the raw stamp, nothing else', () async {
@@ -672,18 +664,15 @@ void main() {
         encryptedMeta: meta,
         updatedAt: rawStamp,
       );
-      final ref = ArtifactStorageService.rowRefFromRow(
+      final ref = ArtifactRowCodec.rowRefFromRow(
         row,
-        meta: (await ArtifactStorageService.decodeRowMeta(
+        meta: (await ArtifactRowCodec.decodeRowMeta(
           meta,
           rowId: _rowUuid,
         )).meta,
       );
 
-      final filters = ArtifactStorageService.resealFilters(
-        ref,
-        userId: 'user-1',
-      );
+      final filters = ArtifactRowCodec.resealFilters(ref, userId: 'user-1');
 
       expect(filters, {
         'id': _rowUuid,
@@ -698,11 +687,11 @@ void main() {
     });
 
     test('a legacy row is filtered by its old id and its stamp', () {
-      final ref = ArtifactStorageService.rowRefFromRow(
+      final ref = ArtifactRowCodec.rowRefFromRow(
         _row(id: 'todo-app', title: 'Todo App', updatedAt: rawStamp),
         meta: null,
       );
-      expect(ArtifactStorageService.resealFilters(ref, userId: 'user-1'), {
+      expect(ArtifactRowCodec.resealFilters(ref, userId: 'user-1'), {
         'id': 'todo-app',
         'user_id': 'user-1',
         'updated_at': rawStamp,
@@ -715,12 +704,9 @@ void main() {
         handle: 'todo-app',
         updatedAt: '2026-09-01',
       );
+      expect(ArtifactRowCodec.resealFilters(ref, userId: 'user-1'), isNull);
       expect(
-        ArtifactStorageService.resealFilters(ref, userId: 'user-1'),
-        isNull,
-      );
-      expect(
-        ArtifactStorageService.resealFilters(
+        ArtifactRowCodec.resealFilters(
           _ref(
             rowId: _rowUuid,
             handle: 'todo-app',
@@ -750,7 +736,7 @@ void main() {
         stamp: '2026-09-02T10:00:00.000001+00:00',
       );
 
-      final picked = ArtifactStorageService.freshestRef([cached, indexed]);
+      final picked = ArtifactRowCodec.freshestRef([cached, indexed]);
 
       expect(picked?.title, 'New title');
       expect(picked?.stamp, '2026-09-02T10:00:00.000001+00:00');
@@ -779,14 +765,11 @@ void main() {
       );
 
       expect(
-        ArtifactStorageService.freshestRef([unstamped, first, second])?.title,
+        ArtifactRowCodec.freshestRef([unstamped, first, second])?.title,
         'First',
       );
-      expect(ArtifactStorageService.freshestRef([unstamped]), isNull);
-      expect(
-        ArtifactStorageService.freshestRef(const <ArtifactRowRef>[]),
-        isNull,
-      );
+      expect(ArtifactRowCodec.freshestRef([unstamped]), isNull);
+      expect(ArtifactRowCodec.freshestRef(const <ArtifactRowRef>[]), isNull);
     });
   });
 

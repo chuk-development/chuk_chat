@@ -112,6 +112,31 @@ class ArtifactDocument {
   /// newer edit. Null when unknown.
   final String? updatedAtStamp;
 
+  /// Applies the exact version persisted by the server. A rollback can
+  /// remove the attachment or lose the stamp, so null must replace either.
+  ArtifactDocument withStoredVersion({
+    required String content,
+    required int version,
+    required DateTime updatedAt,
+    required String? attachmentPath,
+    required String? updatedAtStamp,
+  }) => ArtifactDocument(
+    id: id,
+    rowId: rowId,
+    chatId: chatId,
+    userId: userId,
+    messageId: messageId,
+    title: title,
+    type: type,
+    language: language,
+    content: content,
+    version: version,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    attachmentPath: attachmentPath,
+    updatedAtStamp: updatedAtStamp,
+  );
+
   ArtifactDocument copyWith({
     String? id,
     String? rowId,
