@@ -1702,7 +1702,19 @@ StatusItem? _parseStatusRow(String line) {
       actionLabel = actionLabel.substring(0, actionLabel.length - 1).trim();
     }
   }
+  String date = at(4);
   String domain = statusDomain(at(5));
+  // Older replies put the expiry in the status label ("due bis 19.12.")
+  // and shifted the host into the empty date slot.
+  if (at(5).isEmpty && date.isNotEmpty) {
+    domain = statusDomain(date);
+    if (domain.isNotEmpty) {
+      if (actionUrl.isEmpty && _urlTokenRe.matchAsPrefix(date) != null) {
+        actionUrl = date;
+      }
+      date = '';
+    }
+  }
   if (domain.isEmpty && actionUrl.isNotEmpty) domain = statusDomain(actionUrl);
   return StatusItem(
     title: title,
@@ -1710,7 +1722,7 @@ StatusItem? _parseStatusRow(String line) {
     amount: at(2),
     kind: kind,
     statusLabel: label,
-    date: at(4),
+    date: date,
     domain: domain,
     actionLabel: actionLabel,
     actionUrl: actionUrl,

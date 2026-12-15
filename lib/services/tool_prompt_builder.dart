@@ -1090,7 +1090,7 @@ Never wrap an <artifact> tag inside a markdown code fence (```…```); the parse
     buffer.writeln(
       '**One link per thing.** When a tool result carries both a page URL '
       'and a preview/thumbnail URL for the same item (design candidates, '
-      'products, videos), link the page ONCE and show the preview with an '
+      'products, videos), link the page ONCE. Outside tables, show the preview with an '
       '`<image>` block. Never print the thumbnail URL as a second link '
       'beside the first — it reads as two different results.',
     );
@@ -1195,8 +1195,14 @@ Never wrap an <artifact> tag inside a markdown code fence (```…```); the parse
     return '''
 ## ANSWER FORMAT
 - If the question has a short answer (yes/no, a number, a name, fits/does not fit), the FIRST line of your final answer is that answer in plain Markdown **bold**, e.g. "**Yes, warm white.**". Make any needed tool calls first; never state the short answer before the lookup. Explain below it.
+- For offers, price comparisons, payments, invoices, orders, deliveries and deadlines, use a Markdown table. One row per item. Link the name in the first column to the verified source when available. Put conditions with the offer.
+
+| Shop | Offer | Until | Price |
+| --- | --- | --- | ---: |
+| [Shop](https://example.com/item) | 250 g with coupon | 19 Dec | 2.79 € |
+
 - Optional blocks, only where they help: a line `::: name` opens one, a line of exactly three colons `:::` closes it. No nesting. No Markdown inside block titles. Most blocks take `tag: label` for a small chip.
-- Pick by content. Do not use a block that does not fit; plain headings and bullets are often best. Sequence you do in order: steps. Dated events: timeline. Same-unit numbers: bars. Parts of one whole: share. Things to buy, book or visit: cards. Options you explain in sentences: headings and bullets, not cards.
+- Pick by content. Do not use a block that does not fit; plain headings and bullets are often best. Sequence you do in order: steps. Dated events: timeline. Same-unit numbers except prices: bars. Parts of one whole: share. Photo galleries: cards. Options you explain in sentences: headings and bullets, not cards.
 ::: steps
 1. Step title
 Body text.
@@ -1246,7 +1252,7 @@ action: Details
 ask: Compare
 :::
   Cards for 2-5 real items (products, stays, restaurants, events). `--` between cards; all keys optional but the title. Title is plain text, no `**`. Facts go in keys, not prose. Only real URLs from tool results.
-  If the reader wants to buy or find an item, the answer is cards with photos, not a table: first call web_search with type:"images" for each item, then put its image_url in `image:` and its thumbnail_url in `thumb:`. Check the title of the hit matches the exact item. `url:` is the product page, `price:` a price from a result. Never invent a price or an image.
+  For a gallery, call web_search with type:"images" for each item. Check the exact match. Use image_url for `image:`, thumbnail_url for `thumb:`, the product page for `url:`. Never invent a price or an image.
 ::: check Optional title
 [x] Done item
 [ ] Open item
@@ -1277,10 +1283,6 @@ Active parameters | chart
 button: Fetch current values
 :::
   Follow-up chips (+ optional filled `button:`), sent as the reader's next message. Only at the END. The question goes on the `::: ask` line; each chip is what the reader would say.
-::: status 2 open · 132 €
-Hetzner | Card declined | 102 € | failed | 16.10. | hetzner.com | Pay https://…
-:::
-  Payments, invoices, orders, deadlines: status, never bullets. Status: failed overdue due ok. `more:` = footer.
 - Inline links in the text are fine. Never add a separate list of sources or links at the end unless the reader asks for one; the app shows the sources of every web lookup on its own.''';
   }
 

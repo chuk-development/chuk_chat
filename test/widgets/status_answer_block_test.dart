@@ -1,11 +1,11 @@
-// Widget tests for the `::: status` answer block (open payments, invoices,
-// orders): rows with logo, amount, status chip, date and an action, plus the
-// collapsed footer. Phone (390) and desktop (900) widths, no overflow.
-
+// Stored status blocks retain links and footer entries in the Markdown table.
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:chuk_chat/widgets/chuk_table_classic.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
+import 'package:chuk_chat/utils/favicon.dart';
 
 const String _payments = '''
 Erledigt, Posteingang ist auf 0.
@@ -27,11 +27,15 @@ Future<void> _pump(
   required double width,
   double textScale = 1,
   bool dark = false,
+  String locale = 'en',
 }) async {
   await tester.binding.setSurfaceSize(Size(width + 40, 2400));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
+      locale: Locale(locale),
+      supportedLocales: const [Locale('en'), Locale('de')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         useMaterial3: true,
         brightness: dark ? Brightness.dark : Brightness.light,
@@ -76,10 +80,17 @@ void main() {
       testWidgets('status at $width px, text x$scale: rows, no overflow', (
         WidgetTester tester,
       ) async {
-        await _pump(tester, _payments, width: width, textScale: scale, dark: true);
+        await _pump(
+          tester,
+          _payments,
+          width: width,
+          textScale: scale,
+          dark: true,
+        );
         // Favicons fail in tests and fall back; let the retries settle.
         await tester.pump(const Duration(milliseconds: 50));
         expect(tester.takeException(), isNull);
+        expect(find.byType(ChukTableClassic), findsOneWidget);
         final String all = _allText(tester);
         expect(all, contains('4 offene Zahlungen'));
         expect(all, contains('122,20 € + 50 \$'));
@@ -105,17 +116,21 @@ void main() {
     await _pump(tester, _payments, width: 390, textScale: 2);
     await tester.pump(const Duration(milliseconds: 50));
     expect(tester.takeException(), isNull);
-    // The name and amount row is taller than its 28 px floor now, so the
-    // text is not clipped.
+    // The pinned name and the amount share the row at large text sizes.
     final Size name = tester.getSize(find.text('Hetzner').first);
     expect(name.height, greaterThan(28));
     expect(find.text('102,20 €'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('Hetzner')).dy,
+      closeTo(tester.getCenter(find.text('102,20 €')).dy, 1),
+    );
   });
 
   testWidgets('status footer opens and shows the older rows', (
     WidgetTester tester,
   ) async {
-    await _pump(tester, _payments, width: 390);
+    await _pump(tester, _payments, width: 390, locale: 'de');
+    expect(find.text('Betrag'), findsOneWidget);
     await tester.tap(find.textContaining('Ältere Erinnerungen'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
@@ -128,6 +143,8 @@ void main() {
     WidgetTester tester,
   ) async {
     await _pump(tester, _payments, width: 390);
+    await tester.ensureVisible(find.text('Bezahlen'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Bezahlen'));
     await tester.pumpAndSettle();
     expect(find.text('Open Link'), findsOneWidget);
@@ -135,6 +152,37 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Open Link'), findsNothing);
+  });
+
+  testWidgets('old offer rows recover shifted domains and link the merchant', (
+    WidgetTester tester,
+  ) async {
+    await _pump(
+      tester,
+      '::: status Angebote · Kiel\n'
+      'Markt | Pralinen | 2,79 € | due bis 19.12. | markt.example\n'
+      'Laden | Schokolade | 1,49 € | due bis 18.12. | | laden.example\n'
+      ':::',
+      width: 660,
+    );
+    final table = tester
+        .widget<ChukTableClassic>(find.byType(ChukTableClassic))
+        .table;
+    expect(table.header, ['Händler', 'Angebot', 'Gültig bis', 'Preis']);
+    expect(table.rows, [
+      ['[Markt](https://markt.example)', 'Pralinen', '19.12.', '2,79 €'],
+      ['[Laden](https://laden.example)', 'Schokolade', '18.12.', '1,49 €'],
+    ]);
+    expect(
+      tester
+          .widgetList<FaviconImage>(find.byType(FaviconImage))
+          .map((icon) => icon.host),
+      ['markt.example', 'laden.example'],
+    );
+    await tester.tap(find.text('Markt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open Link'), findsOneWidget);
+    expect(find.textContaining('https://markt.example'), findsOneWidget);
   });
 
   testWidgets('status at 390 px in light theme with long values', (

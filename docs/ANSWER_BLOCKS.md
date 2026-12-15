@@ -36,6 +36,20 @@ the model not to make them.
 - A first `::: ask` line that ends in `?` is the heading, not a chip.
 - `::: warning`, `::: note` and similar draw as alerts.
 
+## Offers and status lists
+
+Chat and Agents ask for ordinary Markdown tables for offers, price
+comparisons, invoices and deadlines. Put the verified link in the name
+cell, e.g. `[Shop](https://example.com/item)`. Keep the offer, date and
+price in their own columns. `ChukTableClassic` adds a favicon before a
+cell consisting of a web link. The favicon providers receive only the host.
+The name and icon open the same link. Copying keeps the Markdown link.
+
+Stored `::: status` blocks still parse. The renderer maps the fields to the
+same table, preserving actions and folded rows without rewriting history.
+Some replies put the domain in the date field after an expiry label.
+The parser recovers that host when the domain field is empty.
+
 ## How cards draw
 
 - No image and no price on any card: a stacked list with the full text. A

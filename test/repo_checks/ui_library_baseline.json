@@ -74,7 +74,7 @@
   "lib/widgets/spreadsheet/spreadsheet_viewer.dart": 1,
   "lib/widgets/terminal_block.dart": 1,
   "lib/widgets/update_banner.dart": 1,
-  "lib/widgets/visual_answer_blocks.dart": 7,
+  "lib/widgets/visual_answer_blocks.dart": 5,
   "lib/widgets/visual_answer_blocks_more.dart": 2,
   "lib/widgets/workspace/workspace_common_widgets.dart": 2,
   "lib/widgets/workspace_panel.dart": 6

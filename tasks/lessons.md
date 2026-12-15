@@ -180,3 +180,8 @@ Owner correction. Use English for every market, including speech, typography
 and subtitles. Read a reference for its editing and sound. Avoid scenes of
 people, including faces and hands. Use ElevenLabs for the voice and align
 the CC mark, Chuk Chat and Private. Secure. Always. on one vertical axis.
+
+### Offer tables
+Use the classic Markdown table with linked names and favicons. Keep fields
+in separate columns at every width. Do not stack a product below its vendor
+or provide a second price-first view.

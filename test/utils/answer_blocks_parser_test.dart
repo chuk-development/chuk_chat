@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:chuk_chat/services/tool_prompt_builder.dart';
 import 'package:chuk_chat/utils/answer_blocks_parser.dart';
 import 'package:chuk_chat/utils/token_estimator.dart';
+import 'package:chuk_chat/widgets/chuk_table.dart';
 
 AnswerBlockSegment _onlyBlock(List<AnswerSegment> segs) =>
     segs.whereType<AnswerBlockSegment>().single;
@@ -456,8 +457,7 @@ void main() {
       expect(prompt, contains('::: cards'));
       expect(prompt, contains('::: ask'));
       expect(prompt, isNot(contains('::: source')));
-      expect(prompt, contains('::: status'));
-      expect(prompt, contains('never bullets'));
+      expect(prompt, isNot(contains('::: status')));
       expect(prompt, contains('Never add a separate list of sources'));
     });
   });
@@ -749,12 +749,26 @@ void main() {
       expect(prompt, contains('::: share'));
     });
 
+    test('offers and payments use a linked Markdown table', () {
+      expect(prompt, contains('offers, price comparisons, payments, invoices'));
+      expect(prompt, isNot(contains('cards with photos, not a table')));
+      final lines = prompt.split('\n');
+      final start = lines.indexOf('| Shop | Offer | Until | Price |');
+      expect(start, greaterThanOrEqualTo(0));
+      final table = parseTable(lines.sublist(start, start + 3));
+      expect(table?.columnCount, 4);
+      expect(
+        chukCellLink(table?.rows.single.first ?? '')?.href,
+        'https://example.com/item',
+      );
+    });
+
     test('stays small', () {
       final int start = prompt.indexOf('## ANSWER FORMAT');
       const String last = 'sources of every web lookup on its own.';
       final int end = prompt.indexOf(last, start);
       final String section = prompt.substring(start, end + last.length);
-      // 18 block kinds incl. the Figma visual library (check, term, grid,
+      // Block kinds incl. the Figma visual library (check, term, grid,
       // sizes, quote, more); one short example each, plus the rules that
       // stop the misuse seen in real answers (2026-11-01 audit), plus
       // `::: share` for parts of a whole (CHAT-100).

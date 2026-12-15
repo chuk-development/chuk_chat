@@ -19,8 +19,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:chuk_chat/constants.dart';
+import 'package:chuk_chat/utils/answer_blocks_parser.dart' show statusDomain;
+import 'package:chuk_chat/utils/favicon.dart';
 import 'package:chuk_chat/widgets/chuk_table.dart'
-    show ParsedTable, chukVisibleText, kChukTableInlinePattern;
+    show ParsedTable, chukCellLink, chukVisibleText, kChukTableInlinePattern;
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
 
 /// Upstream's rounded-card table: a shaded, bold header row, thin row
@@ -104,6 +106,28 @@ const double _kPinnedShare = 0.42;
 /// A table that fits a wide message grows by at most this factor, so five
 /// short columns do not spread a number far from its label.
 const double _kMaxGrow = 1.6;
+
+const double _iconSize = 16;
+const double _iconSpace = _iconSize + 6;
+
+/// Only decorate a cell whose entire value is a web link. Send the favicon
+/// service the host alone, never the path, query, credentials or label.
+({String host, String href})? _siteLink(String text) {
+  if (!text.startsWith('[')) return null;
+  final link = chukCellLink(text);
+  if (link == null) return null;
+  final uri = Uri.tryParse(link.href);
+  if (uri == null ||
+      (uri.scheme != 'https' && uri.scheme != 'http') ||
+      uri.userInfo.isNotEmpty) {
+    return null;
+  }
+  final host = statusDomain(uri.host);
+  if (host.isEmpty || host.endsWith('.internal') || host.endsWith('.lan')) {
+    return null;
+  }
+  return (host: host, href: link.href);
+}
 
 /// A number cell: `32,4`, `~41,7`, `0,25 €`, `-3 %`, `1.200`, `128k`, `2x`.
 final RegExp _kNumberCell = RegExp(
@@ -655,7 +679,8 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
         textScaler: scaler,
         maxLines: 1,
       )..layout();
-      final double extra = chip ? 16 : 0;
+      final double extra =
+          (chip ? 16.0 : 0.0) + (_siteLink(text) == null ? 0 : _iconSpace);
       if (tp.width + extra > natural[c]) natural[c] = tp.width + extra;
       tp.dispose();
       for (final String w in chukVisibleText(
@@ -774,15 +799,21 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
         _cellStyle(m, header: header, column: c, facts: facts),
       );
       if (chip != null) style = style.copyWith(fontWeight: FontWeight.w700);
-      final double room = widths[c] - m.padH * 2 - (chip != null ? 16 : 0);
+      final bool icon = _siteLink(chip ?? trimmed) != null;
+      final double room =
+          widths[c] -
+          m.padH * 2 -
+          (chip != null ? 16 : 0) -
+          (icon ? _iconSpace : 0);
       final TextPainter tp = TextPainter(
         text: _inlineSpans(chip ?? trimmed, style),
         textDirection: TextDirection.ltr,
         textScaler: scaler,
       )..layout(maxWidth: room < 1 ? 1 : room);
-      final double h = tp.height + (chip != null ? 6 : 0) + m.padV * 2;
+      final double textHeight = tp.height + (chip != null ? 6 : 0);
       tp.dispose();
-      return h;
+      return (icon && textHeight < _iconSize ? _iconSize : textHeight) +
+          m.padV * 2;
     }
 
     final List<double> out = <double>[];
@@ -867,6 +898,38 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
       content = Text.rich(
         _inlineSpans(trimmed, base, tappable: true),
         textAlign: align,
+      );
+    }
+
+    final link = _siteLink(chip ?? trimmed);
+    if (link != null) {
+      final open = widget.onTapLink;
+      // Padding can shrink all the way to zero on the first frame of a
+      // streaming bubble. Keep wrapped text aligned beside the icon.
+      content = Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: _iconSpace),
+            child: content,
+          ),
+          ExcludeSemantics(
+            child: MouseRegion(
+              cursor: open == null
+                  ? MouseCursor.defer
+                  : SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: open == null ? null : () => open(link.href),
+                child: FaviconImage(
+                  host: link.host,
+                  size: _iconSize,
+                  borderRadius: 4,
+                  fallbackColor: widget.textColor.withValues(alpha: 0.55),
+                ),
+              ),
+            ),
+          ),
+        ],
       );
     }
 

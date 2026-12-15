@@ -370,3 +370,18 @@ narrow window. The chat renderer and prompt stay unchanged pending selection.
 The regression test reproduced the duplicate before the fix. The live stream
 now keeps the persisted note when it repeats the buffered pass. All 8,261
 tests passed. The Linux Dev process loaded the rebuilt library.
+
+## Use linked Markdown tables in chat
+
+- [x] Keep the existing Markdown design and add favicons to linked cells.
+- [x] Render stored status blocks as tables and ask both models for Markdown.
+- [x] Retire the separate layout comparison and launcher.
+- [x] Test linked cells, legacy data and the desktop build.
+
+### Review
+
+The desktop build renders the original Markdown table with a favicon ahead
+of each linked name. The 28 focused Flutter tests include both tap targets,
+scrolling, the confirmation dialog, misplaced domains and older rows.
+All 43 Agents prompt tests and the full 8,261-test Flutter run passed.
+The comparison launcher and preview entrypoint have been removed.
