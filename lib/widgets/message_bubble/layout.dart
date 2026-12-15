@@ -390,21 +390,10 @@ extension _MessageBubbleLayout on _MessageBubbleState {
       vertical: 10,
     );
 
-    // The theme decides the bubble: the accent at 80 % over the page for
-    // most packs, a neutral grey for Plane (see buildAppTheme). Its text is
-    // the theme's readable colour for that fill.
-    // In an Agents thread the user's bubble takes the agent's colour, like a
-    // messenger gives every contact its own (CHAT-52).
-    final Color? agentFill = _agentsBubbles
-        ? AgentThreadAccent.colorOf(context)
-        : null;
-    final Color bubbleFill = agentFill ?? Theme.of(context).m3.userBubble;
-    final Color bubbleTextColor = agentFill == null
-        ? Theme.of(context).m3.onUserBubble
-        : readableOnFill(agentFill, Colors.white);
-
+    final colors = userMessageColors(context, agents: _agentsBubbles);
+    final bubbleTextColor = colors.ink;
     final BoxDecoration decoration = BoxDecoration(
-      color: bubbleFill,
+      color: colors.fill,
       // An Agents thread joins a run of bubbles like a messenger: full
       // corners outside, small corners where two bubbles of the run touch
       // (bubble_shape.dart). chuk_chat keeps its own bubble.
@@ -422,9 +411,10 @@ extension _MessageBubbleLayout on _MessageBubbleState {
               bottomLeft: const Radius.circular(16),
               bottomRight: Radius.circular(widget.endsGroup ? 5 : 16),
             ),
-      border: agentFill == null
-          ? Border.all(color: Theme.of(context).m3.userBubbleBorder)
-          : null,
+      border: switch (colors.border) {
+        final color? => Border.all(color: color),
+        null => null,
+      },
     );
 
     // A voice message saved offline has no transcript yet: say what
@@ -444,6 +434,14 @@ extension _MessageBubbleLayout on _MessageBubbleState {
               hasVisibleToolCalls: false,
             ),
           );
+    final documents = widget.attachments ?? const <DocumentAttachment>[];
+    final agentFiles =
+        widget.agentsAttachments ?? const <AgentsAttachmentInfo>[];
+    final hasFiles = documents.isNotEmpty || agentFiles.isNotEmpty;
+    final hasUserImages = widget.images?.isNotEmpty ?? false;
+    final hasMedia = hasFiles || hasUserImages;
+    final margin = userMessageMargin(widget.startsNewGroup);
+    final bubbleMargin = hasMedia ? margin.copyWith(top: 6) : margin;
     final bool hasUserActions = widget.userMessageActions.isNotEmpty;
     // A dictated message: the voice bubble owns the tap (open / fold the
     // transcript) and shows the action bar while it is open.
@@ -456,14 +454,14 @@ extension _MessageBubbleLayout on _MessageBubbleState {
             duration: widget.voiceInputDuration,
             foregroundColor: bubbleTextColor,
             decoration: decoration,
-            margin: EdgeInsets.only(top: _runGapAbove, bottom: 2),
+            margin: bubbleMargin,
             padding: containerPadding,
             onExpandedChanged: hasUserActions && !widget.messengerMode
                 ? (bool open) => setState(() => _showUserActions = open)
                 : null,
           )
         : Container(
-            margin: EdgeInsets.only(top: _runGapAbove, bottom: 2),
+            margin: bubbleMargin,
             padding: containerPadding,
             decoration: decoration,
             clipBehavior: Clip.antiAlias,
@@ -483,11 +481,16 @@ extension _MessageBubbleLayout on _MessageBubbleState {
           )
         : bubbleContent;
 
-    final bool hasUserImages =
-        widget.images != null && widget.images!.isNotEmpty;
+    // A file-only host send uses its file names as a display fallback.
+    // Once the cards show those names, there is no caption to repeat.
+    final bool fileNamesOnly =
+        agentFiles.isNotEmpty &&
+        widget.message == agentFiles.map((file) => file.name).join(', ');
     final bool hideEmptyUserBubble =
-        hasUserImages &&
-        _stripAttachmentHeaderForUser(widget.message).trim().isEmpty;
+        !_isVoiceSavedOffline &&
+        hasMedia &&
+        (fileNamesOnly ||
+            _stripAttachmentHeaderForUser(widget.message).trim().isEmpty);
 
     return Align(
       alignment: Alignment.centerRight,
@@ -497,11 +500,18 @@ extension _MessageBubbleLayout on _MessageBubbleState {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            if (hasUserImages) ...[
+            if (hasMedia) SizedBox(height: margin.top),
+            if (hasUserImages)
               _buildFramedUserImageGrid(_buildImagesGrid(widget.images!)),
-              const SizedBox(height: 2),
-            ],
-            if (!hideEmptyUserBubble) userBubble,
+            if (hasUserImages && hasFiles) const SizedBox(height: 6),
+            if (documents.isNotEmpty) _buildAttachmentsChips(documents),
+            if (documents.isNotEmpty && agentFiles.isNotEmpty)
+              const SizedBox(height: 6),
+            if (agentFiles.isNotEmpty) AgentsAttachmentChips(items: agentFiles),
+            if (!hideEmptyUserBubble)
+              userBubble
+            else
+              SizedBox(height: margin.bottom),
             if (!_agentsBubbles && hasUserActions && _showUserActions)
               _buildUserActionButtons(iconFgColor),
             if (OutboxStatusLine.applies(widget.status, widget.queueId))
@@ -1009,11 +1019,14 @@ extension _MessageBubbleLayout on _MessageBubbleState {
         _buildFramedUserImageGrid(_buildImagesGrid(widget.images!)),
         const SizedBox(height: _kBlockGap),
       ],
-      if (widget.attachments != null && widget.attachments!.isNotEmpty) ...[
+      if (!isUserMessage &&
+          widget.attachments != null &&
+          widget.attachments!.isNotEmpty) ...[
         _buildAttachmentsChips(widget.attachments!),
         const SizedBox(height: _kBlockGap),
       ],
-      if (widget.agentsAttachments?.isNotEmpty ?? false) ...[
+      if (!isUserMessage &&
+          (widget.agentsAttachments?.isNotEmpty ?? false)) ...[
         AgentsAttachmentChips(
           items: widget.agentsAttachments ?? const <AgentsAttachmentInfo>[],
           alignEnd: isUserMessage,

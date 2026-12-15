@@ -88,6 +88,9 @@ abstract final class HugeIcons {
   static const HugeIconData fileEdit = HugeIconData('file-edit');
   static const HugeIconData fileScript = HugeIconData('file-script');
   static const HugeIconData fileSpreadsheet = HugeIconData('file-spreadsheet');
+  // Hand-drawn file format marks, kept alongside the generated icons.
+  static const HugeIconData markdown = HugeIconData('markdown');
+  static const HugeIconData wordDocument = HugeIconData('word-document');
   static const HugeIconData fileText = HugeIconData('file-text');
   static const HugeIconData file01 = HugeIconData('file01');
   static const HugeIconData file02 = HugeIconData('file02');
@@ -127,9 +130,7 @@ abstract final class HugeIcons {
   static const HugeIconData paintBoard = HugeIconData('paint-board');
   static const HugeIconData pdf01 = HugeIconData('pdf01');
   static const HugeIconData pen01 = HugeIconData('pen01');
-  static const HugeIconData pencilEdit02 = HugeIconData(
-    'pencil-edit02',
-  );
+  static const HugeIconData pencilEdit02 = HugeIconData('pencil-edit02');
   static const HugeIconData playCircle = HugeIconData('play-circle');
   static const HugeIconData plus = HugeIconData('plus');
   static const HugeIconData plusSign = HugeIconData('plus-sign');

@@ -17,7 +17,10 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/services/agents/agents_attachment_store.dart';
 import 'package:chuk_chat/services/agents/agents_attachments.dart';
 import 'package:chuk_chat/services/image_storage_service.dart';
+import 'package:chuk_chat/widgets/chat_file_card.dart';
+import 'package:chuk_chat/widgets/file_viewer/chat_file_viewer.dart';
 import 'package:chuk_chat/widgets/icons/huge_icon.dart';
+import 'package:chuk_chat/widgets/nice_snackbar.dart';
 import 'package:chuk_chat/widgets/display_size_image.dart';
 
 /// The localised sentence for a refused selection.
@@ -100,7 +103,10 @@ class AgentsAttachmentChips extends StatelessWidget {
         for (int i = 0; i < items.length; i++)
           Padding(
             padding: EdgeInsets.only(top: i == 0 ? 0 : 6),
-            child: _AttachmentRow(item: items[i]),
+            child: _AttachmentRow(
+              key: ValueKey(items[i].localPath ?? items[i].blobId),
+              item: items[i],
+            ),
           ),
       ],
     );
@@ -108,7 +114,7 @@ class AgentsAttachmentChips extends StatelessWidget {
 }
 
 class _AttachmentRow extends StatefulWidget {
-  const _AttachmentRow({required this.item});
+  const _AttachmentRow({super.key, required this.item});
 
   final AgentsAttachmentInfo item;
 
@@ -136,78 +142,59 @@ class _AttachmentRowState extends State<_AttachmentRow> {
     }
   }
 
+  Future<void> _open({required bool save}) async {
+    final local = widget.item.localPath;
+    Uint8List? bytes;
+    if (local != null && AgentsAttachmentStore.isRef(local)) {
+      bytes = (await AgentsAttachmentStore.read(local))?.bytes;
+    } else if (_thumb != null) {
+      try {
+        bytes = await _thumb;
+      } catch (_) {
+        // A replayed image may no longer be available on this device.
+      }
+    }
+    if (!mounted) return;
+    if (bytes == null) {
+      NiceSnackBar.showError(
+        context,
+        agentsAttachmentRefusalLabel(
+          AppLocalizations.of(context),
+          AgentsAttachmentFailure.missing,
+        ),
+      );
+      return;
+    }
+    final name = widget.item.name ?? _meta?.name ?? 'file';
+    if (save) {
+      await saveChatFile(context, filename: name, bytes: bytes);
+      return;
+    }
+    await openChatFile(
+      context,
+      filename: name,
+      mime: widget.item.mime ?? _meta?.mime ?? agentsMimeForName(name),
+      bytes: bytes,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    final AppLocalizations? l = AppLocalizations.of(context);
-    final String name = widget.item.name ?? _meta?.name ?? '';
-    final int? bytes = widget.item.size ?? _meta?.size;
-    final String size = bytes == null ? '' : agentsAttachmentSize(bytes);
-    final int dot = name.lastIndexOf('.');
-    final String stem = dot > 0 ? name.substring(0, dot) : name;
-    final String ext = dot > 0 ? name.substring(dot) : '';
-    return Semantics(
-      label: l?.attachChipLabel(name, size) ?? 'Attachment $name, $size',
-      child: ExcludeSemantics(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 320),
-          child: Container(
-            key: ValueKey<String>(
-              'agents-attachment-${widget.item.blobId ?? name}',
-            ),
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(kRadiusLg),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                _leading(scheme),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text.rich(
-                          TextSpan(
-                            children: <InlineSpan>[
-                              TextSpan(text: stem),
-                              TextSpan(
-                                text: ext,
-                                style: TextStyle(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (size.isNotEmpty)
-                          Text(
-                            size,
-                            maxLines: 1,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    final name = widget.item.name ?? _meta?.name ?? 'file';
+    final available =
+        AgentsAttachmentStore.isRef(widget.item.localPath) || _thumb != null;
+    return ConstrainedBox(
+      key: ValueKey<String>('agents-attachment-${widget.item.blobId ?? name}'),
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: ChatFileCard(
+        filename: name,
+        mime: widget.item.mime ?? _meta?.mime ?? agentsMimeForName(name),
+        sizeBytes: widget.item.size ?? _meta?.size,
+        onOpen: () => _open(save: false),
+        onSave: available ? () => _open(save: true) : null,
+        leading: _thumb == null
+            ? null
+            : _leading(Theme.of(context).colorScheme),
       ),
     );
   }

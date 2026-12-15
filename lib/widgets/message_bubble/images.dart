@@ -571,92 +571,63 @@ extension _MessageBubbleImages on _MessageBubbleState {
     }
   }
 
-  /// Renders document attachment chips as a Wrap. Renders NO external
-  /// margin — callers add `_kBlockGap` between the chip row and the
-  /// next block.
+  /// Keep sent documents outside the caption bubble. A converted file only
+  /// retains its Markdown, so save that representation with its actual type.
   Widget _buildAttachmentsChips(List<DocumentAttachment> attachments) {
-    final iconColor = Theme.of(context).colorScheme.onSurface;
-    final accentColor = Theme.of(context).colorScheme.primary;
-
     return Wrap(
+      alignment: widget.isUser ? WrapAlignment.end : WrapAlignment.start,
       spacing: 8,
-      runSpacing: 8,
-      children: attachments.map((attachment) {
-        final bool sheet = SpreadsheetViewer.isSentSpreadsheetName(
-          attachment.fileName,
+      runSpacing: 6,
+      children: [
+        for (final attachment in attachments)
+          _SentDocumentCard(attachment: attachment),
+      ],
+    );
+  }
+}
+
+class _SentDocumentCard extends StatelessWidget {
+  const _SentDocumentCard({required this.attachment});
+
+  final DocumentAttachment attachment;
+
+  // ChatUiHelpers caches decoded attachments. Avoid scanning and encoding
+  // a long paste each time another message streams into the same chat.
+  static final _sizes = Expando<int>();
+
+  @override
+  Widget build(BuildContext context) {
+    final name = attachment.fileName;
+    final markdown = attachment.markdownContent;
+    return ChatFileCard(
+      key: ValueKey<String>('attachment-chip-$name'),
+      filename: name,
+      mime: '',
+      sizeBytes: _sizes[attachment] ??= utf8
+          .encode(unwrapPlainTextFileMarkdown(markdown) ?? markdown)
+          .length,
+      onSave: () {
+        final plain = unwrapPlainTextFileMarkdown(markdown);
+        final saveName = plain != null || name.toLowerCase().endsWith('.md')
+            ? name
+            : '$name.md';
+        saveChatFile(
+          context,
+          filename: saveName,
+          bytes: utf8.encode(plain ?? markdown),
         );
-        return InkWell(
-          key: ValueKey<String>('attachment-chip-${attachment.fileName}'),
-          borderRadius: kBorderRadiusRow,
-          onTap: () {
-            // A spreadsheet opens in the table viewer. Only the server's
-            // Markdown of the file is kept, so its tables are the cells.
-            final SpreadsheetDocument? doc = sheet
-                ? SpreadsheetViewer.sentDocument(
-                    attachment.fileName,
-                    attachment.markdownContent,
-                  )
-                : null;
-            if (doc != null) {
-              SpreadsheetViewer.openSent(
-                context,
-                fileName: attachment.fileName,
-                document: doc,
-              );
-              return;
-            }
-            // Open the file viewer: a dialog on desktop, a sheet on the
-            // phone, never a full-screen page.
-            DocumentViewer.open(
-              context,
-              fileName: attachment.fileName,
-              markdownContent: attachment.markdownContent,
-            );
-          },
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: accentColor.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: accentColor.withValues(alpha: 0.5),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(
-                    sheet ? Icons.table_chart_outlined : Icons.description,
-                    size: 18,
-                    color: iconColor,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      attachment.fileName,
-                      style: TextStyle(
-                        color: iconColor,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  AppIcon(
-                    Icons.open_in_new,
-                    size: 14,
-                    color: iconColor.withValues(alpha: 0.7),
-                  ),
-                ],
-              ),
-            ),
-          ),
+      },
+      onOpen: () {
+        final SpreadsheetDocument? doc = SpreadsheetViewer.sentDocument(
+          name,
+          markdown,
         );
-      }).toList(),
+        if (doc != null) {
+          SpreadsheetViewer.openSent(context, fileName: name, document: doc);
+          return;
+        }
+        DocumentViewer.open(context, fileName: name, markdownContent: markdown);
+      },
     );
   }
 }

@@ -7,6 +7,28 @@
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/ui/expressive/agent_face.dart';
+import 'package:chuk_chat/utils/theme_extensions.dart';
+
+/// One palette for every user message, including completed voice calls.
+({Color fill, Color ink, Color? border}) userMessageColors(
+  BuildContext context, {
+  required bool agents,
+}) {
+  final accent = agents ? AgentThreadAccent.colorOf(context) : null;
+  if (accent != null) {
+    return (
+      fill: accent,
+      ink: readableOnFill(accent, Colors.white),
+      border: null,
+    );
+  }
+  final colors = Theme.of(context).m3;
+  return (
+    fill: colors.userBubble,
+    ink: colors.onUserBubble,
+    border: colors.userBubbleBorder,
+  );
+}
 
 /// Names the agent of the thread below it. The chat screen itself is shared
 /// with chuk_chat and knows no agent, so the Agents thread view puts this

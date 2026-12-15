@@ -81,7 +81,12 @@ import 'package:chuk_chat/widgets/message_bubble/web_search_sources.dart';
 import 'package:chuk_chat/widgets/message_bubble/voice_message_bubble.dart';
 import 'package:chuk_chat/widgets/message_bubble/outbox_status_line.dart';
 import 'package:chuk_chat/widgets/image_viewer.dart';
+import 'package:chuk_chat/widgets/chat_file_card.dart';
 import 'package:chuk_chat/widgets/document_viewer.dart';
+import 'package:chuk_chat/widgets/file_viewer/chat_file_viewer.dart'
+    show saveChatFile;
+import 'package:chuk_chat/widgets/file_viewer/file_viewer_shell.dart'
+    show unwrapPlainTextFileMarkdown;
 import 'package:chuk_chat/services/spreadsheet/spreadsheet_parser.dart'
     show SpreadsheetDocument;
 import 'package:chuk_chat/widgets/spreadsheet/spreadsheet_viewer.dart';
@@ -96,7 +101,8 @@ import 'package:chuk_chat/ui/expressive/bubble_shape.dart'
         bubblePositionFromFlags,
         bubblePositionInStack,
         bubbleRadius,
-        kBubbleGapBetweenGroups;
+        kBubbleGapBetweenGroups,
+        userMessageMargin;
 import 'package:chuk_chat/widgets/ask_user_card.dart';
 import 'package:chuk_chat/widgets/mcp_connect_card.dart';
 import 'package:chuk_chat/services/mcp/mcp_availability.dart';

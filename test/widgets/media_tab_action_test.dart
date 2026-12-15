@@ -11,6 +11,9 @@ import 'package:chuk_chat/services/artifacts/media_link.dart';
 import 'package:chuk_chat/services/image_storage_service.dart';
 import 'package:chuk_chat/ui/expressive/expressive_screen.dart';
 import 'package:chuk_chat/widgets/agent_activity/agent_activity_timeline.dart';
+import 'package:chuk_chat/widgets/chat_document_view.dart';
+import 'package:chuk_chat/widgets/chat_file_card.dart';
+import 'package:chuk_chat/widgets/file_viewer/file_viewer_shell.dart';
 import 'package:chuk_chat/widgets/markdown_message.dart';
 import 'package:chuk_chat/widgets/sandbox_artifact_block.dart';
 import 'package:chuk_chat/widgets/web_preview_scope.dart';
@@ -126,11 +129,11 @@ void main() {
     expect(external, [_pdfUrl]);
   });
 
-  for (final (name, mime, type, language) in [
-    ('index.html', 'text/html', ArtifactType.html, null),
-    ('readme.md', 'text/markdown', ArtifactType.markdown, null),
-    ('main.dart', 'text/plain', ArtifactType.code, 'dart'),
-    ('script', 'application/javascript', ArtifactType.code, 'javascript'),
+  for (final (name, mime, type) in [
+    ('index.html', 'text/html', ArtifactType.html),
+    ('readme.md', 'text/markdown', ArtifactType.markdown),
+    ('main.dart', 'text/plain', ArtifactType.code),
+    ('script', 'application/javascript', ArtifactType.code),
   ]) {
     testWidgets('a Sidekick file opens locally as $name', (tester) async {
       final bytes = utf8.encode('Example');
@@ -155,13 +158,23 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(opened, isEmpty);
-      await tester.tap(find.byTooltip('Open in tab'));
+      expect(find.byTooltip('Open in tab'), findsNothing);
+      expect(find.byTooltip('Download'), findsOneWidget);
+      await tester.tap(find.byType(ChatFileCard));
       await tester.pumpAndSettle();
-      expect(opened.single.type, type);
-      expect(opened.single.language, language);
-      expect(opened.single.title, name);
-      expect(opened.single.content, 'Example');
-      expect(opened.single.chatId, isEmpty);
+      expect(opened, isEmpty);
+      if (type == ArtifactType.code) {
+        final body = tester.widget<FileTextBody>(find.byType(FileTextBody));
+        expect(body.kind, FileTextKind.code);
+        expect(body.text, 'Example');
+      } else {
+        final view = tester.widget<ChatDocumentView>(
+          find.byType(ChatDocumentView),
+        );
+        expect(view.document['title'], name);
+        expect(view.document['text'], 'Example');
+        expect(documentIsHtml(view.document), type == ArtifactType.html);
+      }
     });
   }
 }

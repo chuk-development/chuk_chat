@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:chuk_chat/widgets/chat_file_card.dart';
 import 'package:chuk_chat/widgets/document_viewer.dart';
+import 'package:chuk_chat/widgets/linkified_text.dart';
 import 'package:chuk_chat/widgets/message_bubble.dart';
 import 'package:chuk_chat/widgets/spreadsheet/spreadsheet_viewer.dart';
 
@@ -20,8 +22,9 @@ void main() {
 
   Future<void> pumpBubble(
     WidgetTester tester,
-    List<DocumentAttachment> attachments,
-  ) async {
+    List<DocumentAttachment> attachments, {
+    String message = 'see attached',
+  }) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -29,7 +32,7 @@ void main() {
       testApp(
         Scaffold(
           body: MessageBubble(
-            message: 'see attached',
+            message: message,
             isUser: true,
             maxWidth: 600,
             attachments: attachments,
@@ -39,6 +42,55 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets('pasted text is a separate file above a short caption', (
+    tester,
+  ) async {
+    final text = 'sample ' * 600;
+    await pumpBubble(tester, [
+      DocumentAttachment(
+        fileName: 'clipboard_text.txt',
+        markdownContent: '**File: clipboard_text.txt**\n\n```txt\n$text\n```',
+      ),
+    ], message: 'Documents: "clipboard_text.txt"\n\nread it');
+
+    final card = find.byType(ChatFileCard);
+    final caption = find.byType(LinkifiedText);
+    expect(card, findsOneWidget);
+    expect(tester.widget<ChatFileCard>(card).sizeBytes, text.length);
+    expect(tester.widget<LinkifiedText>(caption).text, 'read it');
+    expect(
+      tester.getBottomLeft(card).dy,
+      lessThan(tester.getTopLeft(caption).dy),
+    );
+    expect(
+      tester.getTopRight(card).dx,
+      greaterThan(tester.getTopRight(caption).dx),
+    );
+    expect(tester.getSize(card).width, lessThan(600));
+
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.byType(DocumentViewer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('file-only messages have no empty text bubble', (tester) async {
+    await pumpBubble(tester, const [
+      DocumentAttachment(fileName: 'notes.md', markdownContent: '# Notes'),
+    ], message: 'Documents: "notes.md"');
+    expect(find.byType(ChatFileCard), findsOneWidget);
+    expect(find.byType(LinkifiedText), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(MessageBubble),
+        matching: find.byWidgetPredicate(
+          (w) => w is Container && w.clipBehavior == Clip.antiAlias,
+        ),
+      ),
+      findsNothing,
+    );
+  });
 
   testWidgets('tapping a sent .xlsx opens the spreadsheet viewer', (
     tester,

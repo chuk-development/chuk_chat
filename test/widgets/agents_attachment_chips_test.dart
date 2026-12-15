@@ -7,6 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:chuk_chat/services/agents/agents_attachment_store.dart';
 import 'package:chuk_chat/services/agents/agents_attachments.dart';
 import 'package:chuk_chat/widgets/agents_attachment_chips.dart';
+import 'package:chuk_chat/widgets/chat_file_card.dart';
+import 'package:chuk_chat/widgets/linkified_text.dart';
+import 'package:chuk_chat/widgets/message_bubble.dart';
 
 import '../support/test_app.dart';
 
@@ -63,7 +66,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('717 KB'), findsOneWidget);
-      expect(find.text('2 KB'), findsOneWidget);
+      expect(find.text('2.0 KB'), findsOneWidget);
       // A row never grows past the bubble lane.
       final Size row = tester.getSize(
         find.byKey(const ValueKey<String>('agents-attachment-b1')),
@@ -72,6 +75,34 @@ void main() {
       expect(row.width, lessThanOrEqualTo(width - 32));
     });
   }
+
+  testWidgets('Sidekick files are separate from the user caption', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        const MessageBubble(
+          message: 'read this',
+          isUser: true,
+          messengerMode: true,
+          agentsAttachments: items,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(ChatFileCard), findsNWidgets(2));
+    final lastFile = find.byType(ChatFileCard).last;
+    final caption = find.byType(LinkifiedText);
+    expect(
+      tester.getBottomLeft(lastFile).dy,
+      lessThan(tester.getTopLeft(caption).dy),
+    );
+    expect(
+      tester.getTopRight(lastFile).dx,
+      greaterThan(tester.getTopRight(caption).dx),
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a live send names its sealed files from the store', (
     WidgetTester tester,

@@ -31,6 +31,10 @@ const double kBubbleGapBetweenGroups = 14;
 /// separate thoughts, even from the same sender.
 const Duration kBubbleGroupPause = Duration(minutes: 15);
 
+/// Shared outer spacing for user text, attachments and finished calls.
+EdgeInsets userMessageMargin(bool startsNewGroup) =>
+    EdgeInsets.only(top: startsNewGroup ? 10 : 2, bottom: 2);
+
 /// The gap above a block, from the flag the chat screens already carry.
 double bubbleGapAbove({required bool startsNewGroup}) =>
     startsNewGroup ? kBubbleGapBetweenGroups : kBubbleGapInGroup;

@@ -17,6 +17,8 @@ enum FileKind {
   pdf,
   sheet,
   document,
+  word,
+  markdown,
   text,
   slides,
   code,
@@ -46,20 +48,48 @@ enum FileKind {
     if (m.startsWith('video/')) return FileKind.video;
     if (m.startsWith('audio/')) return FileKind.audio;
     if (m == 'application/pdf') return FileKind.pdf;
-    if (m == 'text/markdown' || m == 'text/x-markdown') return FileKind.text;
+    if (m == 'text/markdown' || m == 'text/x-markdown') {
+      return FileKind.markdown;
+    }
+    if (m == 'application/epub+zip') return FileKind.book;
+    if (m == 'text/tab-separated-values') return FileKind.sheet;
     if (m == 'text/csv' || m.contains('spreadsheet') || m.contains('excel')) {
       return FileKind.sheet;
     }
     if (m.contains('presentation') || m.contains('powerpoint')) {
       return FileKind.slides;
     }
-    if (m.contains('wordprocessing') || m.contains('msword')) {
+    if (m.contains('wordprocessing') ||
+        m.contains('msword') ||
+        m.startsWith('application/vnd.ms-word.')) {
+      return FileKind.word;
+    }
+    if (m.contains('opendocument.text') || m == 'application/rtf') {
       return FileKind.document;
     }
-    if (m == 'application/json') return FileKind.data;
-    if (m == 'text/html') return FileKind.web;
-    if (m == 'application/xml') return FileKind.code;
-    if (m.contains('zip') || m.contains('tar') || m.contains('compressed')) {
+    if (m == 'application/json' || m.endsWith('+json') || m.contains('yaml')) {
+      return FileKind.data;
+    }
+    if (m == 'application/xhtml+xml' || m == 'text/html') return FileKind.web;
+    if (m == 'application/x-sh' || m == 'application/x-shellscript') {
+      return FileKind.shell;
+    }
+    if (m.contains('sqlite') || m == 'application/sql') {
+      return FileKind.database;
+    }
+    if (m == 'application/xml' ||
+        m == 'text/xml' ||
+        m.endsWith('+xml') ||
+        m.endsWith('/javascript') ||
+        m == 'text/css') {
+      return FileKind.code;
+    }
+    if (m.contains('zip') ||
+        m == 'application/x-tar' ||
+        m == 'application/vnd.rar' ||
+        m == 'application/x-xz' ||
+        m == 'application/zstd' ||
+        m.contains('compressed')) {
       return FileKind.archive;
     }
     if (m.startsWith('text/')) return FileKind.text;
@@ -72,29 +102,77 @@ enum FileKind {
     'tsv': FileKind.sheet,
     'xls': FileKind.sheet,
     'xlsx': FileKind.sheet,
+    'xlsm': FileKind.sheet,
+    'xlsb': FileKind.sheet,
+    'xlt': FileKind.sheet,
+    'xltx': FileKind.sheet,
+    'xltm': FileKind.sheet,
     'ods': FileKind.sheet,
     'numbers': FileKind.sheet,
-    'doc': FileKind.document,
-    'docx': FileKind.document,
+    'doc': FileKind.word,
+    'docx': FileKind.word,
+    'docm': FileKind.word,
+    'dot': FileKind.word,
+    'dotm': FileKind.word,
+    'dotx': FileKind.word,
     'odt': FileKind.document,
     'rtf': FileKind.document,
     'pages': FileKind.document,
-    'md': FileKind.text,
-    'markdown': FileKind.text,
+    'md': FileKind.markdown,
+    'mdown': FileKind.markdown,
+    'mkd': FileKind.markdown,
+    'mdx': FileKind.markdown,
+    'markdown': FileKind.markdown,
     'rst': FileKind.text,
     'txt': FileKind.text,
+    'text': FileKind.text,
+    'org': FileKind.text,
+    'tex': FileKind.text,
     'log': FileKind.text,
     'ppt': FileKind.slides,
     'pptx': FileKind.slides,
+    'pptm': FileKind.slides,
+    'pps': FileKind.slides,
+    'ppsx': FileKind.slides,
+    'potx': FileKind.slides,
     'odp': FileKind.slides,
     'key': FileKind.slides,
     'json': FileKind.data,
+    'jsonl': FileKind.data,
+    'ndjson': FileKind.data,
+    'json5': FileKind.data,
+    'ini': FileKind.data,
+    'conf': FileKind.data,
+    'geojson': FileKind.data,
     'yaml': FileKind.data,
     'yml': FileKind.data,
     'toml': FileKind.data,
     'xml': FileKind.code,
     'css': FileKind.code,
     'js': FileKind.code,
+    'jsx': FileKind.code,
+    'tsx': FileKind.code,
+    'cjs': FileKind.code,
+    'mjs': FileKind.code,
+    'vue': FileKind.code,
+    'scss': FileKind.code,
+    'sass': FileKind.code,
+    'less': FileKind.code,
+    'cs': FileKind.code,
+    'hpp': FileKind.code,
+    'cc': FileKind.code,
+    'm': FileKind.code,
+    'mm': FileKind.code,
+    'kts': FileKind.code,
+    'scala': FileKind.code,
+    'lua': FileKind.code,
+    'r': FileKind.code,
+    'pl': FileKind.code,
+    'ex': FileKind.code,
+    'exs': FileKind.code,
+    'ipynb': FileKind.code,
+    'graphql': FileKind.code,
+    'proto': FileKind.code,
     'ts': FileKind.code,
     'dart': FileKind.code,
     'py': FileKind.code,
@@ -109,17 +187,30 @@ enum FileKind {
     'rb': FileKind.code,
     'php': FileKind.code,
     'html': FileKind.web,
+    'xhtml': FileKind.web,
     'htm': FileKind.web,
     'sh': FileKind.shell,
     'bash': FileKind.shell,
+    'bat': FileKind.shell,
+    'cmd': FileKind.shell,
+    'ps1': FileKind.shell,
     'zsh': FileKind.shell,
     'fish': FileKind.shell,
     'sql': FileKind.database,
     'db': FileKind.database,
     'sqlite': FileKind.database,
+    'sqlite3': FileKind.database,
+    'db3': FileKind.database,
     'zip': FileKind.archive,
     'tar': FileKind.archive,
     'gz': FileKind.archive,
+    'bz2': FileKind.archive,
+    'xz': FileKind.archive,
+    'zst': FileKind.archive,
+    'tbz2': FileKind.archive,
+    'txz': FileKind.archive,
+    'jar': FileKind.archive,
+    'apk': FileKind.archive,
     'tgz': FileKind.archive,
     'rar': FileKind.archive,
     '7z': FileKind.archive,
@@ -130,9 +221,19 @@ enum FileKind {
     'webp': FileKind.image,
     'bmp': FileKind.image,
     'heic': FileKind.image,
+    'heif': FileKind.image,
+    'avif': FileKind.image,
+    'tiff': FileKind.image,
+    'tif': FileKind.image,
+    'ico': FileKind.image,
     'svg': FileKind.image,
     'mp4': FileKind.video,
     'mov': FileKind.video,
+    'm4v': FileKind.video,
+    'mpeg': FileKind.video,
+    'mpg': FileKind.video,
+    'ogv': FileKind.video,
+    'wmv': FileKind.video,
     'webm': FileKind.video,
     'mkv': FileKind.video,
     'avi': FileKind.video,
@@ -141,8 +242,15 @@ enum FileKind {
     'ogg': FileKind.audio,
     'm4a': FileKind.audio,
     'flac': FileKind.audio,
+    'aac': FileKind.audio,
+    'aiff': FileKind.audio,
+    'wma': FileKind.audio,
+    'oga': FileKind.audio,
     'opus': FileKind.audio,
     'epub': FileKind.book,
+    'mobi': FileKind.book,
+    'azw': FileKind.book,
+    'azw3': FileKind.book,
   };
 
   /// The glyph, from the app's icon set.
@@ -150,6 +258,8 @@ enum FileKind {
     FileKind.pdf => HugeIcons.pdf01,
     FileKind.sheet => HugeIcons.sheet,
     FileKind.document => HugeIcons.fileText,
+    FileKind.word => HugeIcons.wordDocument,
+    FileKind.markdown => HugeIcons.markdown,
     FileKind.text => HugeIcons.text,
     FileKind.slides => HugeIcons.presentation01,
     FileKind.code => HugeIcons.sourceCode,
@@ -170,6 +280,8 @@ enum FileKind {
     FileKind.pdf => 4,
     FileKind.sheet => 142,
     FileKind.document => 214,
+    FileKind.word => 222,
+    FileKind.markdown => 194,
     FileKind.text => 200,
     FileKind.slides => 26,
     FileKind.code => 268,
