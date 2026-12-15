@@ -73,17 +73,17 @@ void main() {
         run.liveMessages,
       );
 
-      // A later pass and a different note are both real messages.
+      // A different note also replaces the draft, without comparing text.
       controller.emit(const AgentsRelayDelta('I will save the file.'));
       controller.emit(const AgentsRelayMessage('Checking the result.'));
       await _drain();
       expect(run.liveMessages, [
         'I will save the file.\n\n',
-        'I will save the file.',
         'Checking the result.\n\n',
       ]);
       controller.emit(const AgentsRelayDone(reason: 'finished'));
       await _drain();
+      expect(seen.whereType<ContentEvent>(), hasLength(2));
     },
   );
 
@@ -113,6 +113,10 @@ void main() {
     final List<String> said = AgentsRunLedger.instance
         .runFor(sessionKey)!
         .liveMessages;
+    expect(said, ['Checking the prices.\n\n', 'Building the price check.\n\n']);
+    // A legacy host can finish without a separate final answer.
+    controller.emit(const AgentsRelayDone(reason: 'finished'));
+    await _drain();
     expect(said, <String>[
       'Checking the prices.\n\n',
       'Building the price check.\n\n',
@@ -128,8 +132,6 @@ void main() {
       'Done: the routine checks prices.',
     ]);
 
-    controller.emit(const AgentsRelayDone(reason: 'finished'));
-    await _drain();
     await sub.cancel();
   });
 }

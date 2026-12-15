@@ -49,14 +49,15 @@ import 'package:chuk_chat/services/agents/agent_model.dart';
 /// | inbound (live only) | out | ledger |
 /// |---|---|---|
 /// | `heartbeat` | `HeartbeatEvent` | ceiling restarted, no output claimed |
-/// | `delta` | `ContentEvent` | — |
+/// | `delta` | held until successful completion for older hosts | — |
+/// | `message` | complete `ContentEvent` | one note |
 /// | `reasoning` | `ReasoningEvent` | model reasoning |
 /// | `tool` | verbose-only narration on the reasoning channel | open + close |
 /// | `subagent` | — | a `subagent` tool line |
 /// | `file` | — | blob write, then a `sandboxArtifact` block |
 /// | `approval_request` | — | a completed `ask_user` line |
 /// | `error` | `ErrorEvent` then `DoneEvent` | finish |
-/// | `done` | `MetaEvent` → `UsageEvent` → `DoneEvent` | finish (the thread view sends the `run_ack`) |
+/// | `done` | `MetaEvent` → `UsageEvent` → answer → `DoneEvent` | finish (the thread view sends the `run_ack`) |
 /// | `run_state`, `debug_context` | — | stashed |
 /// | `room_*`, `browser_*` | — | owned elsewhere |
 /// | anything with `replay: true`, and every `user` | — | replay loader only |
@@ -143,7 +144,7 @@ class AgentsChatTransport {
   static bool hasStopIntent(String sessionKey) =>
       _stopIntents.containsKey(sessionKey);
 
-  /// Sends a streaming chat request and yields chunks as they arrive.
+  /// Streams activity and complete messages. Draft tokens stay private.
   static Stream<ChatStreamEvent> sendStreamingChat({
     required String accessToken,
     required String message,
@@ -262,18 +263,19 @@ class AgentsChatTransport {
       if (!out.isClosed) out.add(event);
     }
 
-    // CHAT-123: a Sidekick answer is not streamed token by token. The tokens
-    // of one pass collect here, and the pass shows as one whole message when
-    // it is over: at the next tool, note, file or the run's end. Until then
-    // the bubble shows only the run's status. The plain chat still streams.
-    final StringBuffer pendingPass = StringBuffer();
+    // Only older hosts need the deltas: they can finish without sending
+    // final_answer. Neither tool calls nor status changes confirm a draft.
+    final legacyDraft = StringBuffer();
 
-    void flushPass() {
-      if (pendingPass.isEmpty) return;
-      final String text = pendingPass.toString();
-      pendingPass.clear();
-      ledger.said(ledgerKey, text); // CHAT-287: one message, one bubble
-      emit(ContentEvent(text));
+    void publishAnswer(String? answer, String? reason) {
+      if (answer != null) {
+        emit(FinalContentEvent(answer));
+      } else if ((reason == null || reason == 'finished') &&
+          legacyDraft.isNotEmpty) {
+        final text = legacyDraft.toString();
+        ledger.said(ledgerKey, text);
+        emit(ContentEvent(text));
+      }
     }
 
     /// Watches the ledger while the stream is open, for a run the ledger
@@ -326,7 +328,6 @@ class AgentsChatTransport {
         ledger.finish(ledgerKey, reason: 'lost');
         run.outcome = outcome;
       }
-      flushPass();
       emit(
         ErrorEvent(
           agentsRunEndNotice(
@@ -381,10 +382,7 @@ class AgentsChatTransport {
         cost: cost, // F1: cost
         inputReturned: inputReturned,
       );
-      // Token delivery is provisional: the host's terminal answer is the
-      // complete canonical response, even after missing/filtered tail deltas.
-      flushPass();
-      if (finalAnswer != null) emit(FinalContentEvent(finalAnswer));
+      publishAnswer(finalAnswer, reason);
       emit(DoneEvent());
       closeOut();
     }
@@ -589,23 +587,6 @@ class AgentsChatTransport {
       }
 
       DebugTrace.agentsFrame(sessionKey, event); // CHAT-258 debug panel
-      // Before the first tool, the runtime's _send_interim can send the
-      // streamed pass again as a persisted note. Keep the note (as replay
-      // does) and discard only its still-buffered copy before publishing.
-      if (event is AgentsRelayMessage &&
-          pendingPass.isNotEmpty &&
-          pendingPass.toString().trim() == event.text.trim()) {
-        pendingPass.clear();
-      }
-      // A pass is over when anything but its own tokens arrives.
-      if (event is! AgentsRelayDelta &&
-          event is! AgentsRelayHeartbeat &&
-          event is! AgentsRelayTaskAck &&
-          event is! AgentsRelayUserSaved &&
-          event is! AgentsRelayReaction) {
-        flushPass();
-      }
-
       switch (event) {
         case AgentsRelayHeartbeat():
           // The host says the run is alive. It is not output: the ceiling
@@ -696,7 +677,7 @@ class AgentsChatTransport {
           // arrived, so nothing is left to re-send for this thread.
           ledger.touch(ledgerKey);
           clearPendingOnce();
-          if (text.isNotEmpty) pendingPass.write(text);
+          if (text.isNotEmpty) legacyDraft.write(text);
 
         case AgentsRelayReaction(:final emoji, :final replay):
           // CHAT-288: the agent's emoji on the user's message of this run.
@@ -716,6 +697,9 @@ class AgentsChatTransport {
           // text before it; the ledger tells the bubble where it starts.
           ledger.touch(ledgerKey);
           if (text.trim().isNotEmpty) {
+            // The host committed a standalone message. Earlier draft
+            // tokens must never appear alongside it or at completion.
+            legacyDraft.clear();
             final String note = '${text.trim()}\n\n';
             ledger.said(ledgerKey, note);
             emit(ContentEvent(note));
@@ -1005,7 +989,7 @@ class AgentsChatTransport {
               if (outcome == AgentsRunOutcome.answered) {
                 // Answered with the text it streamed into this turn.
                 terminated = true;
-                flushPass();
+                publishAnswer(null, thisRun.reason);
                 emit(const DoneEvent());
                 closeOut();
                 return;
@@ -1050,7 +1034,6 @@ class AgentsChatTransport {
             if (terminated) return;
             terminated = true;
             ledger.finish(ledgerKey, reason: 'error');
-            flushPass();
             // `connectionLost`, not `streamFailure`: what raised here is the
             // SOCKET under the stream, not the run. The run belongs to the
             // host process and survives the drop, so the turn must not be

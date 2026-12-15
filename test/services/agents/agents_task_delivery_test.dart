@@ -173,43 +173,61 @@ void main() {
     await out.cancel();
   });
 
-  test('a Sidekick pass shows as one whole message when it is over, not '
-      'token by token (CHAT-123)', () async {
+  test(
+    'only the confirmed answer is shown after tools and status updates',
+    () async {
+      final out = send();
+      await _drain();
+      controller.emit(
+        AgentsRelayTaskAck(
+          taskId: controller.taskIds.single!,
+          status: 'accepted',
+          sessionKey: sessionKey,
+        ),
+      );
+      controller.emit(const AgentsRelayDelta('Let me '));
+      controller.emit(const AgentsRelayDelta('look.'));
+      controller.emit(const AgentsRelayHeartbeat(seq: 1));
+      await _drain();
+      expect(out.seen.whereType<ContentEvent>(), isEmpty);
+
+      controller.emit(const AgentsRelayTool('shell', status: 'done'));
+      controller.emit(const AgentsRelayDelta('Found '));
+      controller.emit(const AgentsRelayReasoning('checking'));
+      controller.emit(const AgentsRelayDelta('it.'));
+      await _drain();
+      expect(out.seen.whereType<ContentEvent>(), isEmpty);
+      expect(out.seen.whereType<FinalContentEvent>(), isEmpty);
+      expect(
+        AgentsRunLedger.instance.runFor(sessionKey)?.liveMessages,
+        isEmpty,
+      );
+      controller.emit(
+        const AgentsRelayDone(
+          reason: 'finished',
+          sessionKey: sessionKey,
+          finalAnswer: 'Verified result.',
+        ),
+      );
+      await _drain();
+      expect(out.seen.whereType<ContentEvent>(), isEmpty);
+      expect(
+        out.seen.whereType<FinalContentEvent>().single.text,
+        'Verified result.',
+      );
+      expect(out.seen.last, isA<DoneEvent>());
+      expect(out.closedFn(), isTrue);
+    },
+  );
+
+  test('stopping a run never publishes an unfinished answer', () async {
     final out = send();
     await _drain();
-    controller.emit(
-      AgentsRelayTaskAck(
-        taskId: controller.taskIds.single!,
-        status: 'accepted',
-        sessionKey: sessionKey,
-      ),
-    );
-    controller.emit(const AgentsRelayDelta('Let me '));
-    controller.emit(const AgentsRelayDelta('look.'));
-    controller.emit(const AgentsRelayHeartbeat(seq: 1));
+    controller.emit(const AgentsRelayDelta('unfinished'));
+    controller.emit(const AgentsRelayDone(reason: 'interrupted'));
     await _drain();
     expect(out.seen.whereType<ContentEvent>(), isEmpty);
-
-    // A tool ends the pass: its text shows in one piece.
-    controller.emit(const AgentsRelayTool('shell', status: 'done'));
-    await _drain();
-    expect(out.seen.whereType<ContentEvent>().map((e) => e.text), <String>[
-      'Let me look.',
-    ]);
-
-    controller.emit(const AgentsRelayDelta('Found '));
-    controller.emit(const AgentsRelayDelta('it.'));
-    await _drain();
-    expect(out.seen.whereType<ContentEvent>(), hasLength(1));
-    controller.emit(
-      const AgentsRelayDone(reason: 'finished', sessionKey: sessionKey),
-    );
-    await _drain();
-    expect(out.seen.whereType<ContentEvent>().map((e) => e.text), <String>[
-      'Let me look.',
-      'Found it.',
-    ]);
-    expect(out.seen.last, isA<DoneEvent>());
+    expect(out.seen.whereType<FinalContentEvent>(), isEmpty);
     expect(out.closedFn(), isTrue);
   });
 
