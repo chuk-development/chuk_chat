@@ -96,65 +96,13 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
           ? captureRegenSeed(index)
           : null;
 
-      // For resend flows on older messages, reset the chat branch from this
-      // point by clearing everything below the resent message. Before removing
-      // AI messages, collect:
-      //   * artifact ids they created (legacy fallback — pre-instrumentation
-      //     chats where the version snapshots aren't stamped with message_id),
-      //   * message ids so we can roll back the artifact versions those
-      //     messages produced (new chats: only the versions belonging to
-      //     the discarded turn are removed, prior history survives).
-      final artifactIdsToDelete = <String>{};
-      final discardedMessageIds = <String>{};
-      void collectArtifactsFrom(int start, int end) {
-        for (int i = start; i < end && i < _messages.length; i++) {
-          if (_messages[i]['sender'] != 'ai') continue;
-          artifactIdsToDelete.addAll(
-            ChatUiHelpers.extractArtifactIdsFromRawMessage(_messages[i]),
-          );
-          final mid = _messages[i]['messageId'];
-          if (mid != null && mid.isNotEmpty) {
-            discardedMessageIds.add(mid);
-          }
-        }
-      }
-
-      if (clearMessagesBelow && index + 1 < _messages.length) {
-        collectArtifactsFrom(index + 1, _messages.length);
-        setState(() {
-          _messages.removeRange(index + 1, _messages.length);
-        });
-      } else if (removeFollowingAssistant &&
-          index + 1 < _messages.length &&
-          _messages[index + 1]['sender'] == 'ai') {
-        collectArtifactsFrom(index + 1, index + 2);
-        setState(() {
-          _messages.removeAt(index + 1);
-        });
-      }
-
-      // Roll back per-message version history first so prior snapshots
-      // survive and `artifacts.content/version` is reset to the latest
-      // remaining snapshot. Artifacts that have no remaining snapshot
-      // (created by a discarded message) are deleted in the same call.
-      if (discardedMessageIds.isNotEmpty) {
-        await ArtifactStorageService.rollbackArtifactsForMessages(
-          discardedMessageIds,
-        );
-      }
-
-      // Legacy fallback for chats whose versions pre-date message_id
-      // stamping. `deleteArtifactsByIds` is idempotent for already-deleted
-      // rows, so it's safe to call after the rollback above.
-      if (artifactIdsToDelete.isNotEmpty) {
-        // MUST await. deleteArtifactsByIds prunes the in-memory cache
-        // only after the Supabase round-trip, and the new AI turn
-        // starts immediately below — firing this unawaited lets the
-        // next loadArtifactsForChat return the ghost artifact, which
-        // ends up in the system prompt as a "still active" item the
-        // model then tries to update instead of creating fresh.
-        await ArtifactStorageService.deleteArtifactsByIds(artifactIdsToDelete);
-      }
+      final discarded = DiscardedTurns.cut(
+        _messages,
+        index,
+        clearMessagesBelow: clearMessagesBelow,
+        removeFollowingAssistant: removeFollowingAssistant,
+      );
+      await discarded.rollback();
 
       // Reflect the (possibly reduced) attachment set chosen during editing so
       // the saved bubble, the resend payload (images/attachedFilesJson are read
@@ -1135,14 +1083,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     // A voice task whose answer the reader stopped: report it as failed.
     _voice?.failTurn(_activeChatId, _messages.length - 1);
 
-    final updatedLastMessage = Map<String, String>.from(lastMessage);
-    final currentText = updatedLastMessage['text'] ?? '';
-    if (currentText.isEmpty || currentText == 'Thinking...') {
-      updatedLastMessage['text'] = '[Cancelled]';
-    } else if (!currentText.contains('[Response cancelled]')) {
-      updatedLastMessage['text'] = '$currentText\n\n[Response cancelled]';
-    }
-    _messages[_messages.length - 1] = updatedLastMessage;
+    markAnswerCancelled(_messages);
   }
 
   void _cancelPendingSendOperation() {
@@ -1229,7 +1170,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     // messages go back into the composer, where the reader can send, edit or
     // drop them. Nothing typed is lost.
     _escapeStop.reset();
-    _cancelPendingMessage();
+    cancelPendingMessage(focus: true);
 
     if (_isStreaming) {
       // Stream is active - cancel via existing method
@@ -1281,7 +1222,10 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
       final stored = ChatStorageService.getChatById(chatId);
       if (stored != null && stored.messages.isNotEmpty) {
         messages = stored.messages
-            .map((m) => Map<String, dynamic>.from(_messageToRawMap(m)))
+            .map(
+              (m) =>
+                  Map<String, dynamic>.from(ChatUiHelpers.messageToRawMap(m)),
+            )
             .toList();
       }
     }
@@ -1472,7 +1416,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     // answered next to it, at once: no queue in an Agents thread.
     if (voiceText == null &&
         continuationIndex == null &&
-        _sendsNextToWork &&
+        sendsNextToWork &&
         (_isStreaming || _isSending || _activeSendOperationId != null) &&
         composerController.text.trim().isNotEmpty) {
       await _detachForSideSend();
@@ -1501,9 +1445,9 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
         final text = composerController.text.trim();
         if (text.isNotEmpty) {
           if (mounted) {
-            setState(() => _followUps.enqueue(text));
+            setState(() => followUps.enqueue(text));
           } else {
-            _followUps.enqueue(text);
+            followUps.enqueue(text);
           }
           composerController.clear();
           if (kDebugMode) {
@@ -1757,66 +1701,17 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
           return;
         }
 
-        // Store message with images and attachments (if any)
-        final userMessage = {
-          'sender': 'user',
-          'text': displayMessageText,
-          'reasoning': '',
-          'modelId': modelIdForSend,
-          'provider': providerSlug,
-          // The wall time the reader sent it, so the bubble can carry a clock.
-          'sentAt': DateTime.now().toIso8601String(),
-          'startedAt': DateTime.now().toIso8601String(),
-        };
-        // A dictated message draws as a voice bubble (no audio is stored).
-        // Only a composer send was dictated: a voice-call task and an OpenUI
-        // message both arrive as [voiceText] and must not take the mark.
-        if (voiceText == null) {
-          userMessage.addAll(
-            DictationTracker.instance.takeFor(displayMessageText),
-          );
-        }
-
-        // Store images as JSON-encoded string if present
-        if (imageDataUrls != null && imageDataUrls.isNotEmpty) {
-          userMessage['images'] = jsonEncode(imageDataUrls);
-        }
-
-        // Store document attachments as JSON-encoded string if present
-        final documentAttachments =
-            (voiceText == null
-                    ? _fileHandler.attachedFiles
-                    : const <AttachedFile>[])
-                .where((f) => !f.isImage && f.markdownContent != null)
-                .map(
-                  (f) => {
-                    'fileName': f.fileName,
-                    'markdownContent': f.markdownContent!,
-                  },
-                )
-                .toList();
-
-        if (documentAttachments.isNotEmpty) {
-          userMessage['attachments'] = jsonEncode(documentAttachments);
-          if (kDebugMode) {
-            debugPrint(
-              '📄 [AttachmentDebug] Storing ${documentAttachments.length} attachments',
-            );
-          }
-        }
-
-        // Store original AttachedFile objects for resend functionality
-        if (voiceText == null && _fileHandler.attachedFiles.isNotEmpty) {
-          userMessage['attachedFilesJson'] = jsonEncode(
-            _fileHandler.attachedFiles.map((f) => f.toJson()).toList(),
-          );
-          if (kDebugMode) {
-            debugPrint(
-              '💾 [AttachmentDebug] Storing ${_fileHandler.attachedFiles.length} attached files for resend',
-            );
-          }
-        }
-
+        final userMessage = userTurnRow(
+          text: displayMessageText,
+          modelId: modelIdForSend,
+          provider: providerSlug,
+          files: voiceText == null
+              ? _fileHandler.attachedFiles
+              : const <AttachedFile>[],
+          images: imageDataUrls,
+          fromComposer: voiceText == null,
+          recordStart: true,
+        );
         _messages.add(userMessage);
         // Mark this message so its list item flies up on entrance.
         _flyInKey = ChatUiHelpers.stableUiKey(userMessage, _uuid);
@@ -1830,7 +1725,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
           composerController.clear();
           // The text is a message now; a send the outbox refuses puts it
           // back and the listener keeps it as the draft again.
-          if (_draftsOn) unawaited(_draftAutosave.sent(_activeChatId));
+          if (draftsOn) unawaited(draftAutosave.sent(_activeChatId));
         }
         _isSending = true;
         if (hasAttachments) {
@@ -1909,7 +1804,6 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
         return;
       }
 
-      if (firstMessageInChat) _animCtrl.forward();
       scrollChatToBottom(force: true);
       if (voiceText == null) {
         Future.delayed(Duration.zero, () => composerFocusNode.requestFocus());
@@ -3123,28 +3017,8 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
       return;
     }
 
-    if (mounted) {
-      setState(() {
-        final Map<String, String> message = Map<String, String>.from(
-          _messages[index],
-        );
-        message['text'] = content;
-        message['reasoning'] = reasoning ?? '';
-        if (tps != null) message['tps'] = tps.toString();
-        if (usageStored != null) message['usage'] = usageStored;
-        // The answer's signed reasoning (reasoning_replay.dart).
-        ChatTurnStats.instance.stampSignedReasoning(message, finalizingChatId);
-        if (contentBlocks != null) message['contentBlocks'] = contentBlocks;
-        markTurnError(message, failed: failed);
-        _markInterruptedOnError(message, failed: failed, code: failureCode);
-        foldRegenVariantOnto(message);
-        _messages[index] = message;
-        _isSending = false;
-      });
-    } else {
-      final Map<String, String> message = Map<String, String>.from(
-        _messages[index],
-      );
+    void finalize() {
+      final message = Map<String, String>.from(_messages[index]);
       message['text'] = content;
       message['reasoning'] = reasoning ?? '';
       if (tps != null) message['tps'] = tps.toString();
@@ -3158,72 +3032,16 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
       _isSending = false;
     }
 
+    mounted ? setState(finalize) : finalize();
+
     if (mounted) {
       settleScrollToBottomIfSticky();
       Future.delayed(Duration.zero, () => composerFocusNode.requestFocus());
       unawaited(persistChat(commit: commit));
 
       // Drain the message queue — if the user typed while AI was responding.
-      _drainPendingMessage();
+      drainPendingMessage();
     }
-  }
-
-  /// Cancel the queued follow-ups and put their text back into the
-  /// composer, so the user can edit or discard it instead of losing it.
-  /// A draft typed meanwhile stays first; the queue goes after it.
-  void _cancelPendingMessage() {
-    final String? queued = _followUps.drainToText();
-    if (queued == null) return;
-    final String draft = composerController.text;
-    final String restored = draft.trim().isEmpty ? queued : '$draft\n\n$queued';
-    void apply() {
-      composerController.text = restored;
-      composerController.selection = TextSelection.collapsed(
-        offset: restored.length,
-      );
-    }
-
-    if (mounted) {
-      setState(apply);
-    } else {
-      apply();
-    }
-    composerFocusNode.requestFocus();
-  }
-
-  /// The turn ended: steers it did not take become queued, then the oldest
-  /// queued message goes out as its own turn. It is sent as given (the
-  /// voice-task path), so a draft in the composer is never touched.
-  ///
-  /// [turnChatId] is the chat whose turn ended, taken at the first call; a
-  /// retry for a chat the screen no longer shows does nothing, and a
-  /// screen that is gone touches nothing.
-  void _drainPendingMessage([String? turnChatId, bool retry = false]) {
-    if (!mounted) return;
-    final String? chatId = retry ? turnChatId : _activeChatId;
-    if (_activeChatId != chatId) return;
-    if (!retry) _followUps.onTurnEnded();
-    if (!_followUps.hasQueued) return;
-    if (_isStreaming || _activeSendOperationId != null) {
-      // The send of the turn is still closing; try again shortly.
-      if (_drainRetries++ < 20) {
-        Future<void>.delayed(
-          const Duration(milliseconds: 250),
-          () => _drainPendingMessage(chatId, true),
-        );
-      }
-      return;
-    }
-    _drainRetries = 0;
-    final QueuedFollowUp? next = _followUps.takeNext();
-    if (next == null) return;
-    setState(() {});
-    if (kDebugMode) {
-      debugPrint(
-        '📋 [DrainQueue] Sending queued message (${next.text.length} chars)',
-      );
-    }
-    unawaited(_sendMessage(voiceText: next.text));
   }
 
   /// Enqueue an in-flight send (offline or network-error) and reflect the
@@ -3288,47 +3106,5 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     });
     _persistChatWithId(chatId);
     return true;
-  }
-
-  // --- OFFLINE OUTBOX (docs/OFFLINE_SEND.md) ---
-
-  /// Restores parked follow-ups of the chat just opened and sends them.
-  Future<void> _restoreParkedFollowUp(String chatId) async {
-    final bool restored = await _followUps.restoreParked(chatId);
-    if (!restored || !mounted) return;
-    setState(() {});
-    if (!_isSending && !_isStreaming) _drainPendingMessage();
-  }
-
-  /// A failed message of the chat on screen came back for editing: its
-  /// text goes after the draft in the composer.
-  void _onComposerRecall(ComposerRecallEvent event) {
-    if (!mounted || event.chatId != _activeChatId) return;
-    final String merged = ComposerRecall.merge(
-      composerController.text,
-      event.text,
-    );
-    composerController.value = TextEditingValue(
-      text: merged,
-      selection: TextSelection.collapsed(offset: merged.length),
-    );
-    composerFocusNode.requestFocus();
-  }
-
-  /// The outbox wrote into [chatId] (a reply, a transcript, an uploaded
-  /// image, a deleted row). The open chat reloads from storage unless a
-  /// turn runs, which saves its own list and would be overwritten.
-  Future<void> _onOutboxChangedChat(String chatId) async {
-    if (chatId != _activeChatId || _isSending || _isStreaming) return;
-    final chat = await ChatStorageService.loadFullChat(chatId);
-    if (!mounted || chat == null || !chat.isFullyLoaded) return;
-    if (chatId != _activeChatId || _isSending || _isStreaming) return;
-    setState(() {
-      _messages
-        ..clear()
-        ..addAll(chat.messages.map(_messageToRawMap));
-      _messageRenderCache.clear();
-      _rowMemo.clear();
-    });
   }
 }

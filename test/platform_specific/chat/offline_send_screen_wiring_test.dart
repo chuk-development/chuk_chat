@@ -93,7 +93,12 @@ void main() {
 
     for (final file in ['chat_ui_mobile.dart', 'chat_ui_desktop.dart']) {
       test('$file snapshots the chat and checks the target', () {
-        final body = _body(_src(file), 'Future<void> _queueVoiceRecording(');
+        expect(_src(file), contains('ChatOutboxMixin<'));
+        final body = _body(
+          File('lib/features/chat/offline/chat_outbox_mixin.dart')
+              .readAsStringSync(),
+          'Future<void> queueVoiceRecording(',
+        );
         final int snapshot = body.indexOf(
           'final List<Map<String, String>> before',
         );
@@ -138,7 +143,7 @@ void main() {
         _src('chat_ui_desktop.dart'),
         'void _applyLoadedChat(StoredChat storedChat, String chatId)',
       ),
-      contains('_restoreParkedFollowUp(chatId)'),
+      contains('restoreParkedFollowUps(chatId)'),
     );
   });
 }

@@ -1,8 +1,31 @@
 // lib/platform_specific/chat/chat_screen_common_mixin.dart
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/features/chat/screens/chat_screen.dart';
+import 'package:chuk_chat/models/tool_call.dart';
+import 'package:chuk_chat/platform_specific/chat/chat_api_service.dart';
+import 'package:chuk_chat/platform_specific/chat/chat_debug_snapshot.dart';
+import 'package:chuk_chat/platform_specific/chat/chat_message_edit_mixin.dart';
+import 'package:chuk_chat/platform_specific/chat/handlers/audio_recording_handler.dart';
+import 'package:chuk_chat/platform_specific/chat/handlers/file_attachment_handler.dart';
+import 'package:chuk_chat/platform_specific/chat/row_extent_cache.dart';
+import 'package:chuk_chat/platform_specific/chat/transcript_row_memo.dart';
+import 'package:chuk_chat/services/chat_reference_service.dart';
+import 'package:chuk_chat/services/chat_storage_service.dart';
+import 'package:chuk_chat/services/composer/composer_draft_store.dart';
+import 'package:chuk_chat/services/composer/composer_trigger.dart';
+import 'package:chuk_chat/services/composer_draft_carry.dart';
+import 'package:chuk_chat/services/supabase_service.dart';
+import 'package:chuk_chat/services/settings/workspaces_setting.dart';
+import 'package:chuk_chat/services/user_preferences_service.dart';
+import 'package:chuk_chat/services/artifact_context_service.dart';
+import 'package:chuk_chat/services/workspace_message_service.dart';
+import 'package:chuk_chat/platform_config.dart';
+import 'package:chuk_chat/widgets/composer/chat_export.dart';
+import 'package:chuk_chat/widgets/composer/composer_trigger_sources.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/models/chat_model.dart';
 import 'package:chuk_chat/models/workspace_model.dart';
@@ -28,49 +51,345 @@ import 'package:chuk_chat/widgets/composer/continue_dock.dart';
 
 /// Shared behavior and reusable composer/turn builders for both
 /// `ChukChatUIDesktop` and `ChukChatUIMobile`.
-///
-/// Desktop and mobile differ only in layout chrome and platform-specific
-/// input handling; interactive turn callbacks, model/mode selector wiring,
-/// continue dock, question seat, TTS playback, voice history migration, and
-/// manual compaction live here once.
-mixin ChatScreenCommonMixin<T extends StatefulWidget>
-    on State<T>, ChatScrollMixin<T>, ChatModelSelectionMixin<T> {
-  // ── Host state contract ───────────────────────────────────────────────
-
-  String? get commonActiveChatId;
-  List<Map<String, String>> get commonMessages;
-  TextEditingController get commonComposerController;
+mixin ChatScreenCommonMixin<T extends ChatScreen>
+    on
+        State<T>,
+        ChatScrollMixin<T>,
+        ChatModelSelectionMixin<T>,
+        ChatMessageEditMixin<T>
+    implements ChatDebugSnapshot {
   FollowUpQueue get commonFollowUpQueue;
-  List<AttachedFile> get commonAttachedFiles;
   bool get commonIsStreaming;
   bool get commonIsSending;
-  bool get commonComposerBusy;
-  bool get commonIsAgentsMode;
-  Set<String> get commonSkippedQuestionIds;
-
-  // Host actions
-  void showSnackBar(String message);
-  Future<void> commonPersistChat();
+  final Set<String> commonSkippedQuestionIds = {};
   Future<String?> commonResolveSystemPrompt();
   Workspace? commonResolveWorkspace(String chatId);
-  bool get commonToolCallingEnabled;
-  bool get commonToolDiscoveryMode;
-  bool get commonIncludeRecentImages;
-  bool get commonIncludeAllImages;
-  bool get commonIncludeReasoning;
-  bool get commonIncludeToolResults;
   void commonStoreCompaction(String chatId, CompactionOutcome outcome);
-  AgentsQuestionRequest? commonOpenChatQuestion();
-  void commonSendPlainText();
   Future<void> commonSendVoiceOrSynthetic(String text);
   Future<void> commonContinueGenerationAt(int aiIndex);
   void commonOnQuestionSkipped();
   void commonClearVoiceChatLink(String chatId);
 
+  void newChat();
+  FileAttachmentHandler get fileHandler;
+  AudioRecordingHandler get audioHandler;
+  ChatApiService get chatApiService;
+  Future<String?> transcriptionToken();
+  bool get reportMissingSession => false;
+  Future<void> queueVoiceRecording(String path, int? durationMs);
+  String? selectedWorkspaceId;
+  String? get triggerWorkspaceId => selectedWorkspaceId;
+  String? systemPrompt;
+  late final MessageRenderCache messageRenderCache = MessageRenderCache(
+    shared: widget.isAgentsChat,
+  );
+  final TranscriptRowMemo rowMemo = TranscriptRowMemo();
+  final RowExtentCache rowExtents = RowExtentCache();
+
+  /// Height of row [i]: measured, else estimated. Rows past the messages
+  /// (host typing, the transcript footer) count as one short row.
+  double rowExtentOf(int i) {
+    if (i < 0 || i >= messages.length) return 48;
+    final Map<String, String> row = messages[i];
+    return rowExtents.extentOr(
+      row[ChatUiHelpers.kUiKeyField],
+      estimateChatRowExtent(row),
+    );
+  }
+
+  /// What the `/` and `@` menu lists for this chat.
+  ComposerTriggerSource buildTriggerSource() {
+    final AppLocalizations l =
+        AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
+    return buildComposerTriggerSource(
+      l: l,
+      chatId: activeChatId,
+      messages: messages,
+      workspaceId: triggerWorkspaceId,
+      onCompact: widget.isAgentsChat || messages.isEmpty
+          ? null
+          : () => unawaited(compactChatNow()),
+      onModel: openModelScreen,
+      onNewChat: widget.isAgentsChat ? null : newChat,
+      onExport: messages.isEmpty
+          ? null
+          : () => unawaited(
+              copyChatAsMarkdown(
+                context,
+                List<Map<String, String>>.of(messages),
+                doneLabel: l.copiedToClipboard,
+              ),
+            ),
+      onReferenceChat: (String chatId) async {
+        final AttachedFile? file = await ChatReferenceService.loadAttachment(
+          chatId,
+        );
+        if (file != null && mounted) fileHandler.addReadyFile(file);
+      },
+      onSelectWorkspace: workspacesEnabled
+          ? (String id) => setState(() => selectedWorkspaceId = id)
+          : null,
+    );
+  }
+
+  /// The composer draft per chat, kept on disk (composer_draft_store.dart).
+  /// Not in the Agents messenger: its threads carry their own prefill.
+  final ComposerDraftAutosave draftAutosave = ComposerDraftAutosave();
+  bool get draftsOn => !widget.isAgentsChat;
+
+  /// Puts the stored draft of [chatId] into an empty composer once the
+  /// chat is on screen.
+  Future<void> restoreDraft(String? chatId) async {
+    if (!draftsOn) return;
+    draftAutosave.enter(chatId);
+    final String? draft = await ComposerDraftStore.load(chatId);
+    if (draft == null || draft.isEmpty || !mounted) return;
+    if (ComposerDraftStore.chatKey(widget.selectedChatId) !=
+        ComposerDraftStore.chatKey(chatId)) {
+      return;
+    }
+    if (composerController.text.isNotEmpty) return;
+    composerController.restoreText(draft);
+  }
+
+  /// The draft of the screen this one replaced in the same frame (a
+  /// split-screen window crossed the phone breakpoint), see
+  /// [ComposerDraftCarry].
+  void takeCarriedDraft() {
+    final TextEditingValue? draft = ComposerDraftCarry.take(
+      widget.selectedChatId,
+    );
+    if (draft == null) return;
+    // After the first frame: the composer's listeners read inherited
+    // widgets, which initState must not do.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && composerController.text.isEmpty) {
+        composerController.value = draft;
+      }
+    });
+  }
+
+  @override
+  void deactivate() {
+    // The screen that may replace this one in this frame takes it.
+    ComposerDraftCarry.stash(
+      activeChatId ?? widget.selectedChatId,
+      composerController.value,
+    );
+    super.deactivate();
+  }
+
+  /// Returns the current messages list for debug export.
+  @override
+  List<Map<String, String>> get debugMessages =>
+      messages.map((m) => Map<String, String>.from(m)).toList();
+
+  /// Current resolved system prompt (workspace or user default). Debug only.
+  String? get debugSystemPrompt => systemPrompt;
+
+  /// Current model id used for outgoing requests. Debug only.
+  @override
+  String get debugModelId => selectedModelId;
+
+  /// Current provider slug used for outgoing requests. Debug only.
+  @override
+  String? get debugProviderSlug => selectedProviderSlug;
+
+  /// Current workspace id, if any. Debug only.
+  @override
+  String? get debugWorkspaceId => selectedWorkspaceId;
+
+  /// Whether reasoning is enabled for the active mode. Debug only.
+  bool get debugReasoningEnabled =>
+      reasoningEffort != ChatModeService.reasoningOff;
+
+  /// Effort actually sent with each request — shown in the debug export,
+  /// where "true/false" hid which of the two modes was running.
+  @override
+  String get debugReasoningEffort => reasoningEffort;
+
+  /// Current active chat id. Debug only.
+  @override
+  String? get debugActiveChatId => activeChatId;
+
+  /// The open ask_user question of a plain chat: the last answer asked it,
+  /// no turn runs, and the reader did not skip it. Agents threads bring
+  /// their own card ([ChatScreen.composerSeat]).
+  AgentsQuestionRequest? commonOpenChatQuestion() {
+    if (widget.isAgentsChat || messages.isEmpty) return null;
+    if (composerBusy) return null;
+    if (messageActionsHandler.isEditing) return null;
+    final int index = messages.length - 1;
+    final String sender = messages[index]['sender'] ?? '';
+    if (sender != 'ai' && sender != 'assistant') return null;
+    final MessageRenderData data = messageRenderCache.build(
+      messages: messages,
+      index: index,
+      isStreaming: false,
+    );
+    final ToolCall? call = lastCompletedAskUser(
+      data.toolCalls,
+      data.contentBlocks,
+    );
+    if (call == null || commonSkippedQuestionIds.contains(call.id)) return null;
+    return askUserRequestFor(call);
+  }
+
+  Future<void> handleMicTap() async {
+    // The level meter listens to `audioHandler.levelsListenable` and
+    // repaints alone; the screen rebuilds only on start and stop (CHAT-246).
+    final change = await audioHandler.toggleRecording(
+      accessToken: SupabaseService.auth.currentSession?.accessToken,
+    );
+    if (!mounted) return;
+    setState(() {});
+
+    if (change == AudioRecordingChange.failed) {
+      showSnackBar(AppLocalizations.of(context)!.micAccessFailed);
+    }
+  }
+
+  Future<void> handleAudioSend() async {
+    if (!audioHandler.isMicActive || audioHandler.isTranscribingAudio) {
+      return;
+    }
+    final l = AppLocalizations.of(context)!;
+
+    bool sessionLookupFailed = false;
+    final result = await audioHandler.stopAndTranscribe(
+      apiService: chatApiService,
+      getAccessToken: () async {
+        final token = await transcriptionToken();
+        sessionLookupFailed = token == null;
+        return token;
+      },
+      onStateChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+
+    if (!mounted || result == null) return;
+
+    if (!result.success) {
+      // Offline or the transcription could not connect: the recording is
+      // on disk. It waits in the outbox and is transcribed and sent later.
+      final String? saved = result.savedPath;
+      if (result.queueable && saved != null) {
+        await queueVoiceRecording(saved, result.durationMs);
+        return;
+      }
+      if (sessionLookupFailed && reportMissingSession) {
+        showSnackBar(l.sessionExpired);
+      } else if (!sessionLookupFailed) {
+        showSnackBar(result.error ?? l.transcriptionFailed);
+      }
+      return;
+    }
+
+    final text = result.text;
+    if (text != null && text.isNotEmpty) {
+      composerController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+
+      // If auto-send is enabled, send the message immediately.
+      // Do NOT set _isSendingMessage here — sendMessage() guards on that flag
+      // at its top and would bail before doing any work. sendMessage() sets
+      // the flag itself once it passes the guard.
+      // Route through sendOrSubmitEdit so a transcription produced while
+      // editing replaces the edited message (and truncates below) instead of
+      // being appended as a brand-new message at the end.
+      if (widget.autoSendVoiceTranscription) {
+        await sendOrSubmitEdit();
+      } else {
+        // Otherwise, focus the text field so user can review before sending
+        composerFocusNode.requestFocus();
+      }
+    }
+  }
+
+  Future<void> loadSystemPrompt() async {
+    try {
+      final loaded = await UserPreferencesService.loadSystemPromptForMount(
+        reuseCached: widget.isAgentsChat,
+      );
+      if (!mounted) return;
+      setState(() {
+        systemPrompt = loaded;
+      });
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Error loading system prompt: $e');
+      }
+    }
+  }
+
+  /// Capture context before the first await: switching chats while the
+  /// preferences load must not inject the next chat's documents or artifacts.
+  Future<String?> resolveChatPrompt({
+    String? overridePrompt,
+    required String? workspaceId,
+  }) async {
+    final chatId = activeChatId ?? ChatStorageService.selectedChatId;
+    var resolvedPrompt = overridePrompt;
+    if (resolvedPrompt == null) {
+      try {
+        resolvedPrompt = await UserPreferencesService.loadSystemPrompt();
+        systemPrompt = resolvedPrompt;
+      } catch (_) {
+        resolvedPrompt = systemPrompt;
+      }
+    }
+    // If a workspace is active, prepend workspace context
+    if (workspaceId != null) {
+      try {
+        final projectContext =
+            await WorkspaceMessageService.buildProjectSystemMessage(
+              workspaceId,
+            );
+        // Combine workspace context with user's system prompt
+        if (resolvedPrompt != null && resolvedPrompt.isNotEmpty) {
+          resolvedPrompt =
+              '$projectContext\n\n---\n\nAdditional User Instructions:\n$resolvedPrompt';
+        } else {
+          resolvedPrompt = projectContext;
+        }
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('Error building workspace system message: $error');
+        }
+        // Fall back to base prompt if workspace context fails
+      }
+    }
+
+    if (kFeatureArtifacts) {
+      if (chatId != null && chatId.isNotEmpty) {
+        try {
+          final artifactContext =
+              await ArtifactContextService.buildArtifactsSystemMessage(chatId);
+          if (artifactContext != null && artifactContext.isNotEmpty) {
+            if (resolvedPrompt != null && resolvedPrompt.isNotEmpty) {
+              resolvedPrompt = '$artifactContext\n\n---\n\n$resolvedPrompt';
+            } else {
+              resolvedPrompt = artifactContext;
+            }
+          }
+        } catch (error) {
+          if (kDebugMode) {
+            debugPrint('Error building artifact system message: $error');
+          }
+        }
+      }
+    }
+
+    return resolvedPrompt;
+  }
+
   // ── Shared listenables ────────────────────────────────────────────────
 
   late final Listenable _sharedContinueDockListenable = Listenable.merge(
-    <Listenable>[commonComposerController, commonFollowUpQueue],
+    <Listenable>[composerController, commonFollowUpQueue],
   );
 
   // ── Shared UI builders ────────────────────────────────────────────────
@@ -81,7 +400,7 @@ mixin ChatScreenCommonMixin<T extends StatefulWidget>
     bool showLabel = true,
     bool menuAbove = false,
   }) {
-    if (commonIsAgentsMode) return const SizedBox.shrink();
+    if (widget.isAgentsChat) return const SizedBox.shrink();
     return ValueListenableBuilder<int>(
       valueListenable: ModelCapabilitiesService.revision,
       builder: (context, _, _) => KeyedSubtree(
@@ -126,14 +445,14 @@ mixin ChatScreenCommonMixin<T extends StatefulWidget>
       builder: (BuildContext context, _) => ContinueDock(
         trailingInset: trailingInset,
         visible: TurnContinuation.eligible(
-          messages: commonMessages,
-          busy: commonComposerBusy,
-          hasDraft: commonComposerController.text.trim().isNotEmpty,
-          hasAttachments: commonAttachedFiles.isNotEmpty,
+          messages: messages,
+          busy: composerBusy,
+          hasDraft: composerController.text.trim().isNotEmpty,
+          hasAttachments: composerAttachedFiles.isNotEmpty,
           hasQueued: commonFollowUpQueue.items.isNotEmpty,
-          agentsThread: ChatOrigin.isAgentsThread(commonActiveChatId),
+          agentsThread: ChatOrigin.isAgentsThread(activeChatId),
         ),
-        onContinue: () => commonContinueGenerationAt(commonMessages.length - 1),
+        onContinue: () => commonContinueGenerationAt(messages.length - 1),
       ),
     );
   }
@@ -174,19 +493,19 @@ mixin ChatScreenCommonMixin<T extends StatefulWidget>
         commonIsSending) {
       return null;
     }
-    if (index != commonMessages.length - 1) return null;
+    if (index != messages.length - 1) return null;
     if (!ChatUiHelpers.hasCompletedTool(data, 'ask_user')) return null;
     if (commonOpenChatQuestion() != null) return null;
 
     return (String answer) {
-      commonComposerController.text = answer;
-      commonSendPlainText();
+      composerController.text = answer;
+      unawaited(sendMessage());
     };
   }
 
   void sendOpenUiMessage(String text) {
     if (text.trim().isEmpty) return;
-    if (commonComposerBusy) {
+    if (composerBusy) {
       final l10n = AppLocalizations.of(context);
       if (l10n != null) showSnackBar(l10n.openUiPleaseWait);
       return;
@@ -204,17 +523,17 @@ mixin ChatScreenCommonMixin<T extends StatefulWidget>
         commonIsSending) {
       return null;
     }
-    if (index != commonMessages.length - 1) return null;
+    if (index != messages.length - 1) return null;
     if (!ChatUiHelpers.hasCompletedTool(data, 'request_mcp_server')) {
       return null;
     }
 
     return (String id) {
       final name = catalogueEntryById(id)?.name ?? 'the';
-      commonComposerController.text =
+      composerController.text =
           'Connected the $name server — its tools are now available. '
           'Continue with what I asked.';
-      commonSendPlainText();
+      unawaited(sendMessage());
     };
   }
 
@@ -235,19 +554,19 @@ mixin ChatScreenCommonMixin<T extends StatefulWidget>
   void migrateLegacyVoiceHistory(String chatId) {
     unawaited(
       Future<void>(() async {
-        if (!mounted || commonActiveChatId != chatId) return;
+        if (!mounted || activeChatId != chatId) return;
         final migrated = await VoiceTranscriptMigration.shared.migrate(chatId);
-        if (!mounted || commonActiveChatId != chatId || migrated == null) {
+        if (!mounted || activeChatId != chatId || migrated == null) {
           return;
         }
         setState(() {
-          final ids = {for (final row in commonMessages) row['messageId']};
+          final ids = {for (final row in messages) row['messageId']};
           for (final message in migrated.messages) {
             final id = message.messageId;
             if (id == null || !id.startsWith('voice:') || !ids.add(id)) {
               continue;
             }
-            commonMessages.add(ChatUiHelpers.messageToRawMap(message));
+            messages.add(ChatUiHelpers.messageToRawMap(message));
           }
         });
       }),
@@ -258,21 +577,21 @@ mixin ChatScreenCommonMixin<T extends StatefulWidget>
   /// leaves in [chatId] (docs/VOICE_CALL_LAYER.md) and persists the chat.
   /// False when [chatId] is not the chat on screen.
   bool upsertVoiceCallRow(String chatId, Map<String, String> row) {
-    if (!mounted || commonActiveChatId != chatId) return false;
+    if (!mounted || activeChatId != chatId) return false;
     final String? id = row['messageId'];
     final int existing = id == null
         ? -1
-        : commonMessages.indexWhere((r) => r['messageId'] == id);
+        : messages.indexWhere((r) => r['messageId'] == id);
     setState(() {
       if (existing < 0) {
-        commonMessages.add(row);
+        messages.add(row);
       } else {
-        commonMessages[existing] = {...commonMessages[existing], ...row};
+        messages[existing] = {...messages[existing], ...row};
       }
     });
     commonClearVoiceChatLink(chatId);
     if (existing < 0) scrollChatToBottom(force: true);
-    unawaited(commonPersistChat());
+    unawaited(persistChat());
     return true;
   }
 
@@ -281,8 +600,8 @@ mixin ChatScreenCommonMixin<T extends StatefulWidget>
   Future<void> compactChatNow() async {
     final AppLocalizations l =
         AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
-    final String? chatId = commonActiveChatId;
-    if (chatId == null || commonMessages.isEmpty) return;
+    final String? chatId = activeChatId;
+    if (chatId == null || messages.isEmpty) return;
     if (commonIsSending || commonIsStreaming) {
       showSnackBar(l.composerCompactBusy);
       return;
@@ -290,23 +609,23 @@ mixin ChatScreenCommonMixin<T extends StatefulWidget>
     showSnackBar(l.composerCompactRunning);
     final String? provider = await ensureProviderSlugForCurrentModel();
     final String? systemPrompt = await commonResolveSystemPrompt();
-    if (!mounted || commonActiveChatId != chatId) return;
+    if (!mounted || activeChatId != chatId) return;
     final Workspace? workspace = commonResolveWorkspace(chatId);
     final CompactionOutcome outcome = await runManualCompaction(
       ManualCompactionRequest(
-        messages: commonMessages,
+        messages: messages,
         chatId: chatId,
         modelId: selectedModelId,
         providerSlug: provider ?? 'openai',
         baseSystemPrompt: systemPrompt,
         workspace: workspace,
-        toolCallingEnabled: commonToolCallingEnabled,
-        discoveryMode: commonToolDiscoveryMode,
+        toolCallingEnabled: widget.toolCallingEnabled,
+        discoveryMode: widget.toolDiscoveryMode,
         skipIdentity: workspace != null && !workspace.memoryEnabled,
-        includeRecentImages: commonIncludeRecentImages,
-        includeAllImages: commonIncludeAllImages,
-        includeReasoning: commonIncludeReasoning,
-        includeToolResults: commonIncludeToolResults,
+        includeRecentImages: widget.includeRecentImagesInHistory,
+        includeAllImages: widget.includeAllImagesInHistory,
+        includeReasoning: widget.includeReasoningInHistory,
+        includeToolResults: widget.includeToolResultsInHistory,
       ),
     );
     if (!mounted) return;
