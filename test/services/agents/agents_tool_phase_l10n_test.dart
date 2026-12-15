@@ -2,10 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/agents/agents_turn_phase.dart';
-import 'package:chuk_chat/services/automations/agents_automation.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_model.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/agents/thread/agents_turn_phase.dart';
+import 'package:chuk_chat/features/automations/services/agents_automation.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_model.dart';
 
 /// The running tool and the automation states speak the reader's language
 /// (UI audit 2026-10-05, item 6). English stays the fallback without

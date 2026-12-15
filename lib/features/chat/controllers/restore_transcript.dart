@@ -1,5 +1,5 @@
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/services/streaming_manager_base.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/streaming/streaming_manager_base.dart';
 
 /// A live snapshot can contain a newer answer, including a placeholder the
 /// local cache deliberately omits. Only consume completed data once applied.

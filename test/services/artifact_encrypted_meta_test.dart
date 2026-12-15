@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
 
-import 'package:chuk_chat/models/artifact.dart';
-import 'package:chuk_chat/services/artifact_storage_service.dart';
-import 'package:chuk_chat/services/encrypted_meta.dart';
+import 'package:chuk_chat/features/artifacts/models/artifact.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
+import 'package:chuk_chat/core/encryption/encrypted_meta.dart';
 
 // A reversible stand-in for EncryptionService: base64 behind a prefix, so a
 // sealed value never shows its plaintext, and an envelope without the prefix
@@ -138,26 +138,28 @@ void main() {
       expect(doc.title, 'todo-app');
     });
 
-    test('sealed row: handle, title and language come from the envelope',
-        () async {
-      final row = _row(
-        id: _rowUuid,
-        title: kEncryptedPlaceholder,
-        encryptedMeta: await _seal(_rowUuid, {
-          'handle': 'todo-app',
-          'title': 'Todo App',
-          'language': 'dart',
-        }),
-      );
+    test(
+      'sealed row: handle, title and language come from the envelope',
+      () async {
+        final row = _row(
+          id: _rowUuid,
+          title: kEncryptedPlaceholder,
+          encryptedMeta: await _seal(_rowUuid, {
+            'handle': 'todo-app',
+            'title': 'Todo App',
+            'language': 'dart',
+          }),
+        );
 
-      final doc = await _resolve(row);
+        final doc = await _resolve(row);
 
-      expect(doc.id, 'todo-app');
-      expect(doc.rowId, _rowUuid);
-      expect(doc.title, 'Todo App');
-      expect(doc.language, 'dart');
-      expect(await _needsReseal(row), isFalse);
-    });
+        expect(doc.id, 'todo-app');
+        expect(doc.rowId, _rowUuid);
+        expect(doc.title, 'Todo App');
+        expect(doc.language, 'dart');
+        expect(await _needsReseal(row), isFalse);
+      },
+    );
 
     test('sealed row with plaintext from an old build: plaintext wins and '
         'the row is queued for a re-seal', () async {
@@ -238,18 +240,19 @@ void main() {
       expect(doc.title, 'Old build title');
     });
 
-    test('an envelope that is not a JSON object counts as unreadable',
-        () async {
-      final envelope = await _fakeSeal('["not", "an", "object"]');
-      final opened = await ArtifactStorageService.decodeRowMeta(
-        envelope,
-        rowId: _rowUuid,
-      );
-      expect(opened.unreadable, isTrue);
-    });
+    test(
+      'an envelope that is not a JSON object counts as unreadable',
+      () async {
+        final envelope = await _fakeSeal('["not", "an", "object"]');
+        final opened = await ArtifactStorageService.decodeRowMeta(
+          envelope,
+          rowId: _rowUuid,
+        );
+        expect(opened.unreadable, isTrue);
+      },
+    );
 
-    test('a sealed row whose id still is its handle needs a re-key',
-        () async {
+    test('a sealed row whose id still is its handle needs a re-key', () async {
       final row = _row(
         id: 'todo-app',
         title: kEncryptedPlaceholder,
@@ -287,8 +290,11 @@ void main() {
       final doc = await _resolve(rowB);
       expect(doc.id, otherRow, reason: 'the stolen handle is not taken');
       expect(doc.title, kEncryptedPlaceholder);
-      expect(await _needsReseal(rowB), isFalse,
-          reason: 'handled like an unreadable row: never re-sealed');
+      expect(
+        await _needsReseal(rowB),
+        isFalse,
+        reason: 'handled like an unreadable row: never re-sealed',
+      );
 
       // On its own row the same envelope still opens.
       final home = await ArtifactStorageService.decodeRowMeta(
@@ -299,19 +305,21 @@ void main() {
       expect(home.meta?['handle'], 'todo-app');
     });
 
-    test('an envelope from another table with the same id is unreadable',
-        () async {
-      final projectEnvelope = await EncryptedMeta.encode(
-        {'name': 'Plan'},
-        table: 'projects',
-        rowId: _rowUuid,
-      );
-      final opened = await ArtifactStorageService.decodeRowMeta(
-        projectEnvelope,
-        rowId: _rowUuid,
-      );
-      expect(opened.unreadable, isTrue);
-    });
+    test(
+      'an envelope from another table with the same id is unreadable',
+      () async {
+        final projectEnvelope = await EncryptedMeta.encode(
+          {'name': 'Plan'},
+          table: 'projects',
+          rowId: _rowUuid,
+        );
+        final opened = await ArtifactStorageService.decodeRowMeta(
+          projectEnvelope,
+          rowId: _rowUuid,
+        );
+        expect(opened.unreadable, isTrue);
+      },
+    );
 
     test('a new row seals for its own new id', () async {
       final payload = await ArtifactStorageService.buildInsertPayload(
@@ -333,40 +341,48 @@ void main() {
       );
     });
 
-    test('a re-key seals for the new id; a plain re-seal for the same id',
-        () async {
-      final legacy = ArtifactStorageService.rowRefFromRow(
-        _row(id: 'todo-app', title: 'Todo App'),
-        meta: null,
-      );
-      final rekeyed = await ArtifactStorageService.buildResealUpdate(
-        legacy,
-        newRowId: () => otherRow,
-      );
-      expect(rekeyed['id'], otherRow);
-      expect((await _open(rekeyed['encrypted_meta'], otherRow))['row'],
-          otherRow);
+    test(
+      'a re-key seals for the new id; a plain re-seal for the same id',
+      () async {
+        final legacy = ArtifactStorageService.rowRefFromRow(
+          _row(id: 'todo-app', title: 'Todo App'),
+          meta: null,
+        );
+        final rekeyed = await ArtifactStorageService.buildResealUpdate(
+          legacy,
+          newRowId: () => otherRow,
+        );
+        expect(rekeyed['id'], otherRow);
+        expect(
+          (await _open(rekeyed['encrypted_meta'], otherRow))['row'],
+          otherRow,
+        );
 
-      final sealedRow = _row(
-        id: _rowUuid,
-        title: 'Renamed by old app',
-        encryptedMeta: await _seal(_rowUuid, {
-          'handle': 'todo-app',
-          'title': 'Todo App',
-        }),
-      );
-      final sealedRef = ArtifactStorageService.rowRefFromRow(
-        sealedRow,
-        meta: (await ArtifactStorageService.decodeRowMeta(
-          sealedRow['encrypted_meta'],
-          rowId: _rowUuid,
-        )).meta,
-      );
-      final update = await ArtifactStorageService.buildResealUpdate(sealedRef);
-      expect(update.containsKey('id'), isFalse);
-      expect((await _open(update['encrypted_meta'], _rowUuid))['row'],
-          _rowUuid);
-    });
+        final sealedRow = _row(
+          id: _rowUuid,
+          title: 'Renamed by old app',
+          encryptedMeta: await _seal(_rowUuid, {
+            'handle': 'todo-app',
+            'title': 'Todo App',
+          }),
+        );
+        final sealedRef = ArtifactStorageService.rowRefFromRow(
+          sealedRow,
+          meta: (await ArtifactStorageService.decodeRowMeta(
+            sealedRow['encrypted_meta'],
+            rowId: _rowUuid,
+          )).meta,
+        );
+        final update = await ArtifactStorageService.buildResealUpdate(
+          sealedRef,
+        );
+        expect(update.containsKey('id'), isFalse);
+        expect(
+          (await _open(update['encrypted_meta'], _rowUuid))['row'],
+          _rowUuid,
+        );
+      },
+    );
 
     test('sealedMetaColumns binds to the id it is given', () async {
       final columns = await ArtifactStorageService.sealedMetaColumns(
@@ -374,8 +390,10 @@ void main() {
         handle: 'todo-app',
         title: 'Todo App',
       );
-      expect((await _open(columns['encrypted_meta'], otherRow))['handle'],
-          'todo-app');
+      expect(
+        (await _open(columns['encrypted_meta'], otherRow))['handle'],
+        'todo-app',
+      );
       await expectLater(
         _open(columns['encrypted_meta'], _rowUuid),
         throwsFormatException,
@@ -402,9 +420,7 @@ void main() {
 
       // encrypted_meta.is.null
       expect(
-        await _needsReseal(
-          _row(id: 'todo-app', title: kEncryptedPlaceholder),
-        ),
+        await _needsReseal(_row(id: 'todo-app', title: kEncryptedPlaceholder)),
         isTrue,
       );
       // title.neq.placeholder
@@ -429,11 +445,7 @@ void main() {
       // None of the three.
       expect(
         await _needsReseal(
-          _row(
-            id: _rowUuid,
-            title: kEncryptedPlaceholder,
-            encryptedMeta: meta,
-          ),
+          _row(id: _rowUuid, title: kEncryptedPlaceholder, encryptedMeta: meta),
         ),
         isFalse,
       );
@@ -505,50 +517,62 @@ void main() {
   });
 
   group('write payloads', () {
-    test('insert: random row id, handle and title only inside the envelope',
-        () async {
-      final rowId = const Uuid().v4();
-      final payload = await ArtifactStorageService.buildInsertPayload(
-        rowId: rowId,
-        handle: 'secret-plan',
-        chatId: 'chat-1',
-        userId: 'user-1',
-        title: '  Secret Plan  ',
-        type: ArtifactType.markdown,
-        language: ' markdown ',
-        encryptedContent: 'cipher',
-        messageId: 'msg-1',
-        now: DateTime.utc(2026, 9, 30, 12),
-      );
+    test(
+      'insert: random row id, handle and title only inside the envelope',
+      () async {
+        final rowId = const Uuid().v4();
+        final payload = await ArtifactStorageService.buildInsertPayload(
+          rowId: rowId,
+          handle: 'secret-plan',
+          chatId: 'chat-1',
+          userId: 'user-1',
+          title: '  Secret Plan  ',
+          type: ArtifactType.markdown,
+          language: ' markdown ',
+          encryptedContent: 'cipher',
+          messageId: 'msg-1',
+          now: DateTime.utc(2026, 9, 30, 12),
+        );
 
-      expect(payload['id'], rowId);
-      expect(payload['id'], isNot('secret-plan'));
-      expect(ArtifactStorageService.isValidHandle(payload['id'] as String),
-          isTrue);
-      expect(payload['title'], kEncryptedPlaceholder);
-      expect(payload['language'], isNull);
-      expect(payload['is_active'], isTrue);
-      expect(payload['version'], 1);
-      expect(payload['type'], 'markdown');
-      expect(payload['created_at'], '2026-09-30T12:00:00.000Z');
+        expect(payload['id'], rowId);
+        expect(payload['id'], isNot('secret-plan'));
+        expect(
+          ArtifactStorageService.isValidHandle(payload['id'] as String),
+          isTrue,
+        );
+        expect(payload['title'], kEncryptedPlaceholder);
+        expect(payload['language'], isNull);
+        expect(payload['is_active'], isTrue);
+        expect(payload['version'], 1);
+        expect(payload['type'], 'markdown');
+        expect(payload['created_at'], '2026-09-30T12:00:00.000Z');
 
-      for (final entry in payload.entries) {
-        final value = entry.value?.toString() ?? '';
-        expect(value.contains('secret-plan'), isFalse,
-            reason: '${entry.key} must not carry the handle');
-        expect(value.contains('Secret Plan'), isFalse,
-            reason: '${entry.key} must not carry the title');
-      }
-      expect((payload['encrypted_meta'] as String).contains('markdown'),
+        for (final entry in payload.entries) {
+          final value = entry.value?.toString() ?? '';
+          expect(
+            value.contains('secret-plan'),
+            isFalse,
+            reason: '${entry.key} must not carry the handle',
+          );
+          expect(
+            value.contains('Secret Plan'),
+            isFalse,
+            reason: '${entry.key} must not carry the title',
+          );
+        }
+        expect(
+          (payload['encrypted_meta'] as String).contains('markdown'),
           isFalse,
-          reason: 'the envelope must not show the language');
+          reason: 'the envelope must not show the language',
+        );
 
-      final sealed = await _open(payload['encrypted_meta'], rowId);
-      expect(sealed['handle'], 'secret-plan');
-      expect(sealed['title'], 'Secret Plan');
-      expect(sealed['language'], 'markdown');
-      expect(sealed['v'], kEncryptedMetaVersion);
-    });
+        final sealed = await _open(payload['encrypted_meta'], rowId);
+        expect(sealed['handle'], 'secret-plan');
+        expect(sealed['title'], 'Secret Plan');
+        expect(sealed['language'], 'markdown');
+        expect(sealed['v'], kEncryptedMetaVersion);
+      },
+    );
 
     test('insert: an empty title falls back to the handle, a blank language '
         'is dropped', () async {
@@ -582,8 +606,12 @@ void main() {
       expect(ArtifactStorageService.isValidHandle(newId!), isTrue);
       expect(update['title'], kEncryptedPlaceholder);
       expect(update['language'], isNull);
-      expect(update.keys.toSet(), {'id', 'title', 'language', 'encrypted_meta'},
-          reason: 'a re-seal must not touch content, version or timestamps');
+      expect(update.keys.toSet(), {
+        'id',
+        'title',
+        'language',
+        'encrypted_meta',
+      }, reason: 'a re-seal must not touch content, version or timestamps');
       // Sealed for the new id, in the same update that sets it.
       final sealed = await _open(update['encrypted_meta'], newId);
       expect(sealed['handle'], 'todo-app');
@@ -618,23 +646,19 @@ void main() {
   group('re-seal stamp (optimistic concurrency)', () {
     const rawStamp = '2026-09-01T10:00:00.123456+00:00';
 
-    test('rows carry their updated_at exactly as the server sent it',
-        () async {
-      final row = _row(
-        id: 'todo-app',
-        title: 'Todo App',
-        updatedAt: rawStamp,
-      );
+    test('rows carry their updated_at exactly as the server sent it', () async {
+      final row = _row(id: 'todo-app', title: 'Todo App', updatedAt: rawStamp);
       final ref = ArtifactStorageService.rowRefFromRow(row, meta: null);
       expect(ref.stamp, rawStamp, reason: 'not rebuilt from a DateTime');
       expect((await _resolve(row)).updatedAtStamp, rawStamp);
     });
 
     test('a row without updated_at has no stamp', () {
-      final row = _row(id: 'todo-app', title: 'Todo App')
-        ..remove('updated_at');
-      expect(ArtifactStorageService.rowRefFromRow(row, meta: null).stamp,
-          isNull);
+      final row = _row(id: 'todo-app', title: 'Todo App')..remove('updated_at');
+      expect(
+        ArtifactStorageService.rowRefFromRow(row, meta: null).stamp,
+        isNull,
+      );
     });
 
     test('filters: row, owner and the raw stamp, nothing else', () async {
@@ -732,8 +756,7 @@ void main() {
       expect(picked?.stamp, '2026-09-02T10:00:00.000001+00:00');
     });
 
-    test('copies without a stamp are never picked; a tie keeps the first',
-        () {
+    test('copies without a stamp are never picked; a tie keeps the first', () {
       final unstamped = _ref(
         rowId: _rowUuid,
         handle: 'todo-app',
@@ -800,8 +823,11 @@ void main() {
           .copyWith(rowId: _rowUuid);
       expect(moved.id, 'todo-app');
       expect(moved.rowId, _rowUuid);
-      expect(moved.updatedAtStamp, '2026-09-01T10:00:00+00:00',
-          reason: 'a re-key keeps the stamp (the trigger keeps it too)');
+      expect(
+        moved.updatedAtStamp,
+        '2026-09-01T10:00:00+00:00',
+        reason: 'a re-key keeps the stamp (the trigger keeps it too)',
+      );
       expect(moved.copyWith(title: 'Other').rowId, _rowUuid);
     });
 

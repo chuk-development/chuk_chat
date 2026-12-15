@@ -1,6 +1,6 @@
 // Chat WebSocket side of the chuk API emulator, spoken at the wire level.
 // The request frames use the exact format the app sends
-// (lib/services/websocket_chat_service.dart, multiplex_connection.dart).
+// (lib/features/chat/streaming/websocket_chat_service.dart, multiplex_connection.dart).
 
 import 'dart:async';
 import 'dart:convert';

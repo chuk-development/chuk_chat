@@ -9,7 +9,7 @@ re-sync.
 
 **Imported:** 100 files, 45,179 lines, into `app/lib/`.
 **Stubbed:** 25 Agents-owned files (plus one pre-existing stub extended).
-**Excluded:** `lib/services/mcp/*` and everything that binds to it — Agents's MCP
+**Excluded:** `lib/features/connectors/mcp/*` and everything that binds to it — Agents's MCP
 is the source of truth.
 
 Nothing imported is mounted yet. The running app's behaviour is unchanged; the
@@ -48,10 +48,10 @@ Agents file already in the tree wins.
 
 | Upstream file | Decision | Reason |
 |---|---|---|
-| `lib/services/mcp/*` | keep Agents's | Agents's MCP is the source of truth (verbatim port + the OAuth work). The chat UI reaches `McpService`, `McpConnection`, `McpCatalogueEntry`, `mcp_availability` and `McpIconCache`; all five resolve against Agents's files unchanged. No member had to be added. `mcp_client.dart` is not referenced at all. `mcp_sync_service.dart` IS referenced by the verbatim `chat_sync_service.dart` (bead cowork-sha) and is a Agents stub (`pullAndReconcile` → no-op; owner cowork-47). |
-| `lib/widgets/mcp_connect_card.dart` | keep Agents's | Agents's copy is already a verbatim port of the same widget with the identical public API (`McpConnectCard({required entry, required onConnected})`). It differs from upstream only in the page it pushes (`pages/settings/mcp_connectors_page.dart`, Agents's actively developed one) and one product-name string. Overwriting it would have dragged chuk's whole 896-line `pages/mcp_connectors_page.dart` in as a second, duplicate connectors page. |
-| `lib/pages/mcp_connectors_page.dart` | not imported | Only reachable from `mcp_connect_card.dart`; falls out of the closure with the row above. |
-| `lib/services/websocket_connector_io.dart` | keep Agents's | Agents's copy carries a deliberate local change: a 20 s protocol ping interval so a dead/half-open host surfaces as a normal close and drives auto-reconnect. That is a Agents-specific fix, not a lost upstream hunk, so it is kept. Full diff vs. upstream is exactly the `_kWsPingInterval` constant plus its two use sites. |
+| `lib/features/connectors/mcp/*` | keep Agents's | Agents's MCP is the source of truth (verbatim port + the OAuth work). The chat UI reaches `McpService`, `McpConnection`, `McpCatalogueEntry`, `mcp_availability` and `McpIconCache`; all five resolve against Agents's files unchanged. No member had to be added. `mcp_client.dart` is not referenced at all. `mcp_sync_service.dart` IS referenced by the verbatim `chat_sync_service.dart` (bead cowork-sha) and is a Agents stub (`pullAndReconcile` → no-op; owner cowork-47). |
+| `lib/features/connectors/widgets/mcp_connect_card.dart` | keep Agents's | Agents's copy is already a verbatim port of the same widget with the identical public API (`McpConnectCard({required entry, required onConnected})`). It differs from upstream only in the page it pushes (`pages/settings/mcp_connectors_page.dart`, Agents's actively developed one) and one product-name string. Overwriting it would have dragged chuk's whole 896-line `features/connectors/screens/mcp_connectors_page.dart` in as a second, duplicate connectors page. |
+| `lib/features/connectors/screens/mcp_connectors_page.dart` | not imported | Only reachable from `mcp_connect_card.dart`; falls out of the closure with the row above. |
+| `lib/core/network/websocket_connector_io.dart` | keep Agents's | Agents's copy carries a deliberate local change: a 20 s protocol ping interval so a dead/half-open host surfaces as a normal close and drives auto-reconnect. That is a Agents-specific fix, not a lost upstream hunk, so it is kept. Full diff vs. upstream is exactly the `_kWsPingInterval` constant plus its two use sites. |
 
 ## Stub inventory
 
@@ -64,47 +64,47 @@ emptied.
 
 | File | Reason |
 |---|---|
-| `services/websocket_chat_service.dart` | replaced by relay — **the transport adapter**. Same class and static signature; body currently returns `Stream.error(UnimplementedError('P2b'))`. |
-| `services/tool_call_handler.dart` | replaced by relay — **the fold**. `processAssistantResponse` always returns a final answer (`shouldContinue == false`), `nativeToolDefinitions` → `[]`, `buildInitialSystemPrompt` → `''`. The client tool loop is structurally unreachable. |
-| `services/chat_storage_service.dart` | **no longer a stub** (bead cowork-sha): upstream's facade with recorded divergences — `saveChat`/`updateChat` → `AgentsChatStore.replaceThread`, `loadFullChat` memory-first, the three list loaders no-op with no Supabase client. Everything behind it (`chat_storage_crud/sync/mutations/sidebar`, `chat_preload_service`, `local_chat_cache_*`) is verbatim. See "Chat storage" below. |
+| `features/chat/streaming/websocket_chat_service.dart` | replaced by relay — **the transport adapter**. Same class and static signature; body currently returns `Stream.error(UnimplementedError('P2b'))`. |
+| `features/tools/services/tool_call_handler.dart` | replaced by relay — **the fold**. `processAssistantResponse` always returns a final answer (`shouldContinue == false`), `nativeToolDefinitions` → `[]`, `buildInitialSystemPrompt` → `''`. The client tool loop is structurally unreachable. |
+| `features/chat/storage/chat_storage_service.dart` | **no longer a stub** (bead cowork-sha): upstream's facade with recorded divergences — `saveChat`/`updateChat` → `AgentsChatStore.replaceThread`, `loadFullChat` memory-first, the three list loaders no-op with no Supabase client. Everything behind it (`chat_storage_crud/sync/mutations/sidebar`, `chat_preload_service`, `local_chat_cache_*`) is verbatim. See "Chat storage" below. |
 
 ### Replaced by relay (the host owns this)
 
 | File | Reason |
 |---|---|
-| `services/streaming_chat_service.dart` | replaced by relay — SSE to the hosted API does not exist. Only `StreamingChatException` survives; three imported files type-test it. |
-| `services/chat_sync_service.dart` | **no longer a stub** (bead cowork-sha): verbatim, polls `cowork_chats` every 30 s. Its `McpSyncService` import resolves to the stub above. |
-| `services/streaming_foreground_service.dart` | replaced by relay — the run lives on the host and keeps going with no client attached, so the client needs no Android foreground service. Permanent no-op. |
-| `services/offline_retry_manager.dart` | replaced by relay — no offline send queue. `instance` is inert. |
-| `services/offline_send_coordinator.dart` | replaced by relay — `enqueue` is inert. `OfflineSendPayload` is kept verbatim (a plain value object the send logic builds). |
-| `services/offline_queue_service.dart` | replaced by relay — not referenced by the closure; kept as a landing place so a re-sync never pulls the original in (sqflite is in the tree since cowork-sha, but the offline send queue is still relay-less). |
+| `features/chat/streaming/streaming_chat_service.dart` | replaced by relay — SSE to the hosted API does not exist. Only `StreamingChatException` survives; three imported files type-test it. |
+| `features/chat/storage/chat_sync_service.dart` | **no longer a stub** (bead cowork-sha): verbatim, polls `cowork_chats` every 30 s. Its `McpSyncService` import resolves to the stub above. |
+| `features/chat/streaming/streaming_foreground_service.dart` | replaced by relay — the run lives on the host and keeps going with no client attached, so the client needs no Android foreground service. Permanent no-op. |
+| `features/chat/offline/offline_retry_manager.dart` | replaced by relay — no offline send queue. `instance` is inert. |
+| `features/chat/offline/offline_send_coordinator.dart` | replaced by relay — `enqueue` is inert. `OfflineSendPayload` is kept verbatim (a plain value object the send logic builds). |
+| `features/chat/offline/offline_queue_service.dart` | replaced by relay — not referenced by the closure; kept as a landing place so a re-sync never pulls the original in (sqflite is in the tree since cowork-sha, but the offline send queue is still relay-less). |
 
 ### Replaced by a Agents service
 
 | File | Reason |
 |---|---|
-| `services/image_storage_service.dart` | **real, local.** Files under the app-support directory, addressed `cowork://blob/<id>`. Upstream used a Supabase bucket. This is where relayed files land. |
-| `services/pdf_attachment_service.dart` | **real, local.** Delegates to the same blob store; upstream method names (`upload`, `download`, `delete`, `getCached`, …) unchanged. |
-| `services/notification_service.dart` | no-op **during the import only**. WS-7/P7 replaces it with the real port (`flutter_local_notifications` + the host's desktop notifier), because a Agents run finishes while the app is closed. Do not build on this file. |
-| `services/title_generation_service.dart` | pre-existing Agents stub, extended here with `generateAndApplyTitle(chatId, firstMessage)` → no-op. The sidebar row is the agent; its name is the user's. |
+| `features/media/services/image_storage_service.dart` | **real, local.** Files under the app-support directory, addressed `cowork://blob/<id>`. Upstream used a Supabase bucket. This is where relayed files land. |
+| `features/media/services/pdf_attachment_service.dart` | **real, local.** Delegates to the same blob store; upstream method names (`upload`, `download`, `delete`, `getCached`, …) unchanged. |
+| `core/notifications/notification_service.dart` | no-op **during the import only**. WS-7/P7 replaces it with the real port (`flutter_local_notifications` + the host's desktop notifier), because a Agents run finishes while the app is closed. Do not build on this file. |
+| `features/chat/services/title_generation_service.dart` | pre-existing Agents stub, extended here with `generateAndApplyTitle(chatId, firstMessage)` → no-op. The sidebar row is the agent; its name is the user's. |
 
 ### Hosted-only (no Agents equivalent by design)
 
 | File | Reason |
 |---|---|
-| `services/artifact_storage_service.dart` | hosted-only — encrypted artifact documents + version history live in Supabase upstream. Reads return empty, writes throw. |
-| `services/artifact_context_service.dart` | hosted-only — the host builds the system prompt. Returns null. |
-| `services/workspace_storage_service.dart` | hosted-only — workspaces (projects) are a chuk_chat feature. Permanently empty. |
-| `services/workspace_message_service.dart` | hosted-only — ditto; returns empty context. |
-| `services/file_conversion_service.dart` | hosted-only — the host reads files itself. Both entry points return upstream's failure shape. |
-| `services/streaming_transcription_service.dart` | hosted-only — no transcription socket; voice mode is off. |
-| `widgets/workspace_panel.dart` | hosted-only — `SizedBox.shrink()`. |
-| `widgets/workspace_selection_dropdown.dart` | hosted-only — `SizedBox.shrink()`. |
-| `widgets/workspace_file_viewer.dart` | hosted-only — `SizedBox.shrink()`; not referenced, kept as a landing place. |
-| `widgets/credit_display.dart` | hosted-only — no credits; not referenced, kept as a landing place. |
-| `pages/workspace_management_page.dart` | hosted-only — `ComingSoonPage`. |
-| `pages/pricing_page.dart` | hosted-only — no subscription: the agent runs on the user's own machine. `ComingSoonPage`. |
-| `pages/usage_details_page.dart` | hosted-only — `ComingSoonPage`; not referenced, kept as a landing place. |
+| `features/artifacts/services/artifact_storage_service.dart` | hosted-only — encrypted artifact documents + version history live in Supabase upstream. Reads return empty, writes throw. |
+| `features/artifacts/services/artifact_context_service.dart` | hosted-only — the host builds the system prompt. Returns null. |
+| `features/workspaces/services/workspace_storage_service.dart` | hosted-only — workspaces (projects) are a chuk_chat feature. Permanently empty. |
+| `features/workspaces/services/workspace_message_service.dart` | hosted-only — ditto; returns empty context. |
+| `core/files/file_conversion_service.dart` | hosted-only — the host reads files itself. Both entry points return upstream's failure shape. |
+| `features/voice/services/streaming_transcription_service.dart` | hosted-only — no transcription socket; voice mode is off. |
+| `features/workspaces/widgets/workspace_panel.dart` | hosted-only — `SizedBox.shrink()`. |
+| `features/workspaces/widgets/workspace_selection_dropdown.dart` | hosted-only — `SizedBox.shrink()`. |
+| `features/workspaces/widgets/workspace_file_viewer.dart` | hosted-only — `SizedBox.shrink()`; not referenced, kept as a landing place. |
+| `features/payments/widgets/credit_display.dart` | hosted-only — no credits; not referenced, kept as a landing place. |
+| `features/workspaces/screens/workspace_management_page.dart` | hosted-only — `ComingSoonPage`. |
+| `features/payments/screens/pricing_page.dart` | hosted-only — no subscription: the agent runs on the user's own machine. `ComingSoonPage`. |
+| `features/payments/screens/usage_details_page.dart` | hosted-only — `ComingSoonPage`; not referenced, kept as a landing place. |
 
 ## Overwrite decisions
 
@@ -115,12 +115,12 @@ emptied.
   `tools/platform_config_agents_extras.dart.part`. All 16 `kFeature*` flags plus
   `kPlatformMobile`/`kPlatformDesktop`/`kAutoDetectPlatform` are present after the
   import; no flag was lost and no default value changed.
-- **`utils/io_helper_stub.dart` — overwritten.** The only difference was a missing
+- **`core/platform/io_helper_stub.dart` — overwritten.** The only difference was a missing
   `File.delete({recursive})` on the web stub. Additive, no behaviour change on
   native.
-- **`widgets/mcp_connect_card.dart` — NOT overwritten.** See "Deliberate
+- **`features/connectors/widgets/mcp_connect_card.dart` — NOT overwritten.** See "Deliberate
   exclusions".
-- **`services/websocket_connector_io.dart` — NOT overwritten.** See "Deliberate
+- **`core/network/websocket_connector_io.dart` — NOT overwritten.** See "Deliberate
   exclusions".
 
 ## Allowed divergences
@@ -133,20 +133,20 @@ package prefix. That stopped being true. 41 imported files have diverged, and
 eight of them are rendering widgets carrying roughly two thousand lines of
 Agents work — none of it upstreamed, all of it visible to the user:
 
-* `widgets/markdown_message.dart` — inline code keeps its monospace and its chip
+* `features/chat/messages/markdown/markdown_message.dart` — inline code keeps its monospace and its chip
   inside headings and quotes (upstream loses both, because a theme style with
   `inherit: false` swallows the merge); heading sizes are monotonic and follow
   the chat font size (upstream renders `####` SMALLER than `#####`); list
   markers take the bubble's colour; links are underlined in the accent and keep
   the surrounding size and weight.
-* `widgets/chuk_table.dart` — a link in a cell is underlined and opens; a table
+* `features/chat/messages/markdown/chuk_table.dart` — a link in a cell is underlined and opens; a table
   wider than 560 px stacks into one card per row with every field labelled.
   Upstream has neither, and the agent puts its sources in tables.
 * `widgets/message_bubble/*` — the bubble is decided by its rendered body, so a
   turn that is only internal work does not leave a blank bar; `rich_blocks.dart`
   fixes a trailing-comma parser that upstream leaves writing a literal `$1` into
   the JSON and rendering an error card.
-* `widgets/chart_widget.dart` — a tolerant parser with a provenance footer;
+* `features/chat/messages/answer_blocks/chart_widget.dart` — a tolerant parser with a provenance footer;
   upstream throws the whole message away on a colour it cannot read.
 * Touch targets raised to 48 dp across the imported widgets, and the whole
   `ui/expressive/` motion vocabulary, which upstream does not have at all.
@@ -164,10 +164,10 @@ Service layer, deliberate and recorded:
    imported; no imported file reads `session.enforcer`.
 2. `platform_config.dart` carries the appended Agents-only flag block described
    above.
-3. `services/streaming_manager_io.dart` — carries a `FinalContentEvent` branch
+3. `features/chat/streaming/streaming_manager_io.dart` — carries a `FinalContentEvent` branch
    upstream does not have. An earlier version of this document claimed the file
    was untouched; it is not.
-4. `services/chat_storage_service.dart` (bead cowork-sha): `saveChat` and
+4. `features/chat/storage/chat_storage_service.dart` (bead cowork-sha): `saveChat` and
    `updateChat` delegate to `AgentsChatStore.replaceThread` (memory → SQLite →
    encrypted upsert on `cowork_chats`, best-effort) instead of upstream's
    INSERT/UPDATE, which refuse to run without a signed-in user and an unlocked
@@ -189,7 +189,7 @@ the finished tool timeline comes back through `ToolLoopResult`.
 
 ## P2b: how the adapter maps events
 
-`services/websocket_chat_service.dart` is the transport adapter. Its static
+`features/chat/streaming/websocket_chat_service.dart` is the transport adapter. Its static
 signature is upstream's, so every imported call site binds unchanged; the body
 is Agents's.
 
@@ -217,7 +217,7 @@ and dropped — `sendTask` has no image channel yet.
 | anything `replay == true`, and every `User` | — | the replay loader only |
 
 **Invariants, each covered by a test in
-`test/services/websocket_chat_service_test.dart`:**
+`test/features/chat/streaming/websocket_chat_service_test.dart`:**
 
 - `ToolCallsEvent` is **never** emitted, for any inbound variant. That is the one
   thing keeping the client tool loop dead.
@@ -230,7 +230,7 @@ and dropped — `sendTask` has no image channel yet.
 
 ## P2b: the fold
 
-`services/tool_call_handler.dart` `processAssistantResponse` takes the run from
+`features/tools/services/tool_call_handler.dart` `processAssistantResponse` takes the run from
 `AgentsRunLedger.take(session.discoveryContextKey ?? link.sessionKey)` and returns
 `ToolLoopResult.finalAnswer(...)` with `shouldContinue == false`, always. It fills
 `session.toolCalls` and `session.producedBlocks` from the ledger, calls
@@ -243,7 +243,7 @@ the tool narration rides the same channel).
 
 ## P2b: history, the replay loader and the cache
 
-`services/agents/agents_replay_loader.dart` is the ONLY consumer of replayed
+`features/agents/relay/agents_replay_loader.dart` is the ONLY consumer of replayed
 frames. It folds them into the imported screen's own row shape and writes them
 through `ChatStorageService.saveChat`, which since bead cowork-sha is chuk_chat's
 storage (see "Chat storage" below): memory at once, the SQLite cache, then the
@@ -283,7 +283,7 @@ stays the source of truth on top.
 `sqflite`, `sqflite_common_ffi`, `path`, `sqlite3_flutter_libs` at chuk_chat's
 versions.
 
-**Agents-owned** (`lib/services/storage/`):
+**Agents-owned** (`lib/features/chat/storage/`):
 
 - `agents_chat_store.dart` — the write path. `replaceThread(sessionKey, rows)`:
   memory synchronously (the caller may paint before awaiting), then the SQLite
@@ -313,7 +313,7 @@ host that ignores the cursor) replaces the local copy.
 `docs/SUPABASE_SCHEMA.md`. Not `encrypted_chats`: a session key is not a UUID,
 and the two apps share one project.
 
-**Tests.** `test/services/storage/agents_chat_store_test.dart` (10),
+**Tests.** `test/features/chat/storage/agents_chat_store_test.dart` (10),
 `agents_chat_storage_bootstrap_test.dart` (5); the P2b loader test still passes
 against the new facade, with no Supabase client in the test.
 
@@ -354,7 +354,7 @@ transcript shows it after the run ends.
 ## P2b: notes for P3 (the shell)
 
 - **The full-chat debug export moved** out of the view into
-  `services/agents/chat_debug_export.dart`:
+  `features/agents/thread/chat_debug_export.dart`:
   `ChatDebugExport.build({required String threadKey}) → Future<Map<String, dynamic>>`,
   `ChatDebugExport.buildJson({required String threadKey}) → Future<String>` and
   `ChatDebugExport.copyToClipboard({required String threadKey}) → Future<String>`
@@ -389,7 +389,7 @@ transcript shows it after the run ends.
 ## Handoff to P2b — upstream signatures the screens bind to
 
 ```dart
-// services/websocket_chat_service.dart
+// features/chat/streaming/websocket_chat_service.dart
 static Stream<ChatStreamEvent> WebSocketChatService.sendStreamingChat({
   required String accessToken,
   required String message,
@@ -405,7 +405,7 @@ static Stream<ChatStreamEvent> WebSocketChatService.sendStreamingChat({
   List<Map<String, dynamic>>? tools,     // IGNORED: the host owns tools
 });
 
-// services/tool_call_handler.dart
+// features/tools/services/tool_call_handler.dart
 Future<ToolLoopResult> ToolCallHandler.processAssistantResponse({
   required ToolLoopSession session,
   required String content,
@@ -437,8 +437,8 @@ ToolLoopSession ToolCallHandler.createSession({
 `loadSavedChatsForSidebar`, `syncTitlesFromNetwork`, `setChatStarred`,
 `renameChat`, `reencryptChats`, `exportChats`, `exportChatsAsJson`,
 `mergeSyncedChat`, `mergeSyncedChatsBatch`, `removeChatLocally`, `reset`.
-The file also **re-exports** `models/chat_message.dart` (for `ChatMessage` and
-`ChatMessageStatus`), `models/stored_chat.dart` (for `StoredChat`) and
+The file also **re-exports** `features/chat/models/chat_message.dart` (for `ChatMessage` and
+`ChatMessageStatus`), `features/chat/models/stored_chat.dart` (for `StoredChat`) and
 `initChatStorageCache` — several imported files rely on that re-export instead of
 importing the models directly. Do not drop it.
 

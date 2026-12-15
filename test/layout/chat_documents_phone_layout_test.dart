@@ -15,11 +15,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
-import 'package:chuk_chat/ui/expressive/connected_group.dart';
-import 'package:chuk_chat/widgets/chat_documents_panel.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
+import 'package:chuk_chat/shared/expressive/connected_group.dart';
+import 'package:chuk_chat/features/chat/documents/chat_documents_panel.dart';
 
 import 'layout_harness.dart';
 

@@ -12,10 +12,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
-import 'package:chuk_chat/ui/expressive/connected_group.dart';
-import 'package:chuk_chat/ui/expressive/motion.dart';
-import 'package:chuk_chat/ui/expressive/pill_geometry.dart';
+import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
+import 'package:chuk_chat/shared/expressive/connected_group.dart';
+import 'package:chuk_chat/shared/expressive/motion.dart';
+import 'package:chuk_chat/shared/expressive/pill_geometry.dart';
 
 Future<void> _pumpPhone(WidgetTester tester, Widget child) async {
   tester.view.physicalSize = const Size(360, 800);
@@ -23,16 +23,15 @@ Future<void> _pumpPhone(WidgetTester tester, Widget child) async {
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(body: Align(alignment: Alignment.topLeft, child: child)),
+      home: Scaffold(
+        body: Align(alignment: Alignment.topLeft, child: child),
+      ),
     ),
   );
 }
 
 /// The pill and the list under it, the arrangement the tap used to be lost in.
-Future<void> _pumpInsideAScrollView(
-  WidgetTester tester,
-  Widget pill,
-) async {
+Future<void> _pumpInsideAScrollView(WidgetTester tester, Widget pill) async {
   tester.view.physicalSize = const Size(360, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -42,7 +41,8 @@ Future<void> _pumpInsideAScrollView(
         body: ListView(
           children: <Widget>[
             pill,
-            for (int i = 0; i < 40; i++) SizedBox(height: 64, child: Text('$i')),
+            for (int i = 0; i < 40; i++)
+              SizedBox(height: 64, child: Text('$i')),
           ],
         ),
       ),
@@ -104,14 +104,10 @@ void main() {
         tester.getSize(find.byType(ConnectedGroup)).height,
         PillGeometry.filterTapHeight,
       );
-      for (final Element element
-          in find.byType(MorphTap).evaluate().toList()) {
+      for (final Element element in find.byType(MorphTap).evaluate().toList()) {
         final Size size = tester.getSize(find.byWidget(element.widget));
         expect(size.height, PillGeometry.filterTapHeight);
-        expect(
-          size.height,
-          greaterThanOrEqualTo(MobileLayout.minTouchTarget),
-        );
+        expect(size.height, greaterThanOrEqualTo(MobileLayout.minTouchTarget));
       }
       // Two labels with counts on a 360 phone: no overflow.
       expect(tester.takeException(), isNull);
@@ -129,8 +125,9 @@ void main() {
         ),
       );
 
-      for (final MorphTap tap
-          in tester.widgetList<MorphTap>(find.byType(MorphTap))) {
+      for (final MorphTap tap in tester.widgetList<MorphTap>(
+        find.byType(MorphTap),
+      )) {
         expect(tap.pressedOutline, isNull);
         expect(tap.instant, isTrue);
       }

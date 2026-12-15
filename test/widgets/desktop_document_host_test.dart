@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/ui/components/sidebar_frame.dart';
-import 'package:chuk_chat/widgets/chat_document_view.dart';
-import 'package:chuk_chat/widgets/document_viewer.dart';
-import 'package:chuk_chat/widgets/file_viewer/file_viewer_shell.dart';
+import 'package:chuk_chat/shared/components/sidebar_frame.dart';
+import 'package:chuk_chat/features/chat/documents/chat_document_view.dart';
+import 'package:chuk_chat/features/media/widgets/document_viewer.dart';
+import 'package:chuk_chat/features/chat/documents/file_viewer_shell.dart';
 
 void main() {
   testWidgets('a desktop reader covers the chat and right pane in one frame', (

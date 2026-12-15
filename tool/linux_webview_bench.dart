@@ -8,8 +8,8 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
-import 'package:chuk_chat/services/linux_renderer_info.dart';
-import 'package:chuk_chat/widgets/html_artifact_view.dart';
+import 'package:chuk_chat/core/diagnostics/linux_renderer_info.dart';
+import 'package:chuk_chat/features/artifacts/preview/html_artifact_view.dart';
 
 /// Exercise the same native view, sandbox and inspector as a chat page, with
 /// no account or external service. The marker is also sampled independently

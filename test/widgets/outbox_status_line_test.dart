@@ -9,12 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/models/chat_message.dart' show ChatMessageStatus;
-import 'package:chuk_chat/models/queued_message.dart';
-import 'package:chuk_chat/services/offline_retry_manager.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
-import 'package:chuk_chat/widgets/message_bubble/outbox_status_line.dart';
-import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart'
+    show ChatMessageStatus;
+import 'package:chuk_chat/features/chat/models/queued_message.dart';
+import 'package:chuk_chat/features/chat/offline/offline_retry_manager.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/features/chat/messages/bubble/outbox_status_line.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 
 import '../support/icon_finder.dart';
 

@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_thread_modes.dart';
-import 'package:chuk_chat/widgets/agents_action_approval_card.dart';
-import 'package:chuk_chat/widgets/agents_context_chip.dart';
-import 'package:chuk_chat/widgets/agents_goal_strip.dart';
-import 'package:chuk_chat/widgets/agents_mode_bar.dart';
-import 'package:chuk_chat/widgets/agents_plan_review_card.dart';
-import 'package:chuk_chat/widgets/agents_question_card.dart';
-import 'package:chuk_chat/widgets/agents_todo_card.dart';
-import 'package:chuk_chat/widgets/agents_wait_label.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_modes.dart';
+import 'package:chuk_chat/features/agents/approvals/agents_action_approval_card.dart';
+import 'package:chuk_chat/features/agents/thread/agents_context_chip.dart';
+import 'package:chuk_chat/features/agents/thread/agents_goal_strip.dart';
+import 'package:chuk_chat/features/agents/thread/agents_mode_bar.dart';
+import 'package:chuk_chat/features/agents/approvals/agents_plan_review_card.dart';
+import 'package:chuk_chat/features/agents/approvals/agents_question_card.dart';
+import 'package:chuk_chat/features/agents/widgets/agents_todo_card.dart';
+import 'package:chuk_chat/features/agents/thread/agents_wait_label.dart';
 
 Widget _host(Widget child, {double width = 360}) => MaterialApp(
   home: MediaQuery(

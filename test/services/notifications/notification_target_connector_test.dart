@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/notifications/notification_router.dart';
+import 'package:chuk_chat/core/notifications/notification_router.dart';
 
 void main() {
   test('a "sign-in expired" notice targets its connector, not a thread', () {

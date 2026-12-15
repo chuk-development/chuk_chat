@@ -6,16 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/icon_finder.dart';
 
-import 'package:chuk_chat/pages/account_settings_page.dart';
-import 'package:chuk_chat/pages/desktop_settings_modal.dart';
-import 'package:chuk_chat/pages/login_page.dart';
-import 'package:chuk_chat/pages/messenger_shell.dart';
-import 'package:chuk_chat/services/app_mode_service.dart';
-import 'package:chuk_chat/widgets/agents_status_panel.dart';
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/auth_service.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/settings/screens/account_settings_page.dart';
+import 'package:chuk_chat/features/settings/screens/desktop_settings_modal.dart';
+import 'package:chuk_chat/features/authentication/screens/login_page.dart';
+import 'package:chuk_chat/app/shell/messenger_shell.dart';
+import 'package:chuk_chat/app/shell/app_mode_service.dart';
+import 'package:chuk_chat/features/agents/thread/agents_status_panel.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/authentication/services/auth_service.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -74,8 +74,8 @@ class _MemoryStore implements AgentsSecureKeyValueStore {
 class _IdleRelayController implements AgentsRelayController {
   final ValueNotifier<AgentsRelayState> _state =
       ValueNotifier<AgentsRelayState>(
-    const AgentsRelayState(phase: AgentsRelayPhase.idle),
-  );
+        const AgentsRelayState(phase: AgentsRelayPhase.idle),
+      );
   final StreamController<AgentsRelayInbound> _inbound =
       StreamController<AgentsRelayInbound>.broadcast();
 
@@ -283,8 +283,9 @@ void main() {
   });
 
   group('MessengerShell', () {
-    testWidgets('is a chat: connect affordance, no account-models panel',
-        (tester) async {
+    testWidgets('is a chat: connect affordance, no account-models panel', (
+      tester,
+    ) async {
       // The Agents half: with no pairing and nothing remembered the shell
       // would open on chuk_chat's Chat half (bead chuk_chat-18v).
       SharedPreferences.setMockInitialValues(<String, Object>{
@@ -332,7 +333,7 @@ void main() {
       expect(find.byType(AccountSettingsPage), findsOneWidget);
 
       // Dispose inside the body and drain what the imported pages started
-      // (see test/pages/settings_page_test.dart, closeSettings).
+      // (see test/features/settings/screens/settings_page_test.dart, closeSettings).
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));

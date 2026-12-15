@@ -27,7 +27,7 @@ scripts/emulator.sh stop
 
 ## Which layout a window gets
 
-One rule, `MobileLayout.isPhoneSize` (`lib/platform_specific/mobile/mobile_layout.dart`):
+One rule, `MobileLayout.isPhoneSize` (`lib/app/shell/mobile/mobile_layout.dart`):
 
 | Where | Rule |
 |---|---|

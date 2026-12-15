@@ -6,12 +6,12 @@ import 'dart:convert';
 import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/voice/incoming/callkit_port.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call_mapping.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call_ports.dart';
-import 'package:chuk_chat/voice/incoming/ongoing_call_notification.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/voice/incoming/callkit_port.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_mapping.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_ports.dart';
+import 'package:chuk_chat/features/voice/incoming/ongoing_call_notification.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
 
 import 'fakes.dart';
 

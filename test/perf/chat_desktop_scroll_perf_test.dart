@@ -13,12 +13,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_ui_desktop.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/multiplex_session.dart';
-import 'package:chuk_chat/widgets/chat_turn_rail.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_desktop.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/core/network/multiplex_session.dart';
+import 'package:chuk_chat/features/chat/messages/chat_turn_rail.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
 
 import 'chat_desktop_perf_fixture.dart';
 import 'chat_scroll_screen_fixture.dart';

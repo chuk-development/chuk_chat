@@ -8,16 +8,16 @@ import '../support/icon_finder.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/models/chat_message.dart';
-import 'package:chuk_chat/services/settings/mobile_chat_preferences.dart';
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/ui/expressive/bubble_shape.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_timeline.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
-import 'package:chuk_chat/widgets/sandbox_artifact_block.dart';
-import 'package:chuk_chat/widgets/messenger_typing_indicator.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart';
+import 'package:chuk_chat/features/settings/services/mobile_chat_preferences.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/shared/expressive/bubble_shape.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_timeline.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/features/artifacts/widgets/sandbox_artifact_block.dart';
+import 'package:chuk_chat/features/chat/messages/messenger_typing_indicator.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
 
 Widget wrap(Widget child) => MaterialApp(
   localizationsDelegates: const [

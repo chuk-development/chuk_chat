@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/per_model_system_prompt_service.dart';
+import 'package:chuk_chat/features/model_selection/services/per_model_system_prompt_service.dart';
 
 void main() {
   group('mergeModelPrompt', () {
@@ -125,10 +125,7 @@ void main() {
     });
 
     test('isActive false when prompt is empty', () {
-      const cfg = ModelPromptConfig(
-        prompt: '',
-        mode: ModelPromptMode.append,
-      );
+      const cfg = ModelPromptConfig(prompt: '', mode: ModelPromptMode.append);
       expect(cfg.isActive, isFalse);
     });
 
@@ -149,26 +146,11 @@ void main() {
     });
 
     test('copyWith updates fields independently', () {
-      const cfg = ModelPromptConfig(
-        prompt: 'a',
-        mode: ModelPromptMode.append,
-      );
-      expect(
-        cfg.copyWith(prompt: 'b').prompt,
-        'b',
-      );
-      expect(
-        cfg.copyWith(prompt: 'b').mode,
-        ModelPromptMode.append,
-      );
-      expect(
-        cfg.copyWith(mode: ModelPromptMode.off).mode,
-        ModelPromptMode.off,
-      );
-      expect(
-        cfg.copyWith(mode: ModelPromptMode.off).prompt,
-        'a',
-      );
+      const cfg = ModelPromptConfig(prompt: 'a', mode: ModelPromptMode.append);
+      expect(cfg.copyWith(prompt: 'b').prompt, 'b');
+      expect(cfg.copyWith(prompt: 'b').mode, ModelPromptMode.append);
+      expect(cfg.copyWith(mode: ModelPromptMode.off).mode, ModelPromptMode.off);
+      expect(cfg.copyWith(mode: ModelPromptMode.off).prompt, 'a');
     });
   });
 }

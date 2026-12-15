@@ -9,9 +9,10 @@
 
 import 'dart:convert';
 
-import 'package:chuk_chat/models/chat_stream_event.dart' show NativeToolCall;
-import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart'
+    show NativeToolCall;
+import 'package:chuk_chat/features/chat/prompt_cache/prompt_context.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

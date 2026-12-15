@@ -1,7 +1,7 @@
 // Cancelling the queue puts every queued message back into the composer.
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_ui_mobile.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
 
 void main() {
   test('no follow-ups: the pending message alone, as upstream', () {

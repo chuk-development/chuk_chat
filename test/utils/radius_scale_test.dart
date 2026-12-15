@@ -1,4 +1,4 @@
-import 'package:chuk_chat/constants.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

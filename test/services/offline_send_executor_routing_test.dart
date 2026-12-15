@@ -7,11 +7,11 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/queued_message.dart';
-import 'package:chuk_chat/services/chat_runtime_registry.dart';
-import 'package:chuk_chat/services/offline_retry_manager.dart';
-import 'package:chuk_chat/services/offline_send_coordinator.dart';
-import 'package:chuk_chat/services/offline_send_executor.dart';
+import 'package:chuk_chat/features/chat/models/queued_message.dart';
+import 'package:chuk_chat/features/chat/services/chat_runtime_registry.dart';
+import 'package:chuk_chat/features/chat/offline/offline_retry_manager.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_coordinator.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_executor.dart';
 
 class _Screen implements OutboxScreen {
   _Screen(this.outboxChatId, this.answer);

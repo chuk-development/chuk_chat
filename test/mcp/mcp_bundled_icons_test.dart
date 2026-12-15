@@ -6,8 +6,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/pages/mcp_connectors_page.dart';
-import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/features/connectors/screens/mcp_connectors_page.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
 
 /// PNG magic bytes — every bundled asset must be a real PNG, never an HTML
 /// error body or an empty file saved under a `.png` name.
@@ -93,10 +93,7 @@ void main() {
       final image = tester.widget<Image>(find.byType(Image));
       final provider = image.image;
       expect(provider, isA<AssetImage>());
-      expect(
-        (provider as AssetImage).assetName,
-        'assets/mcp_icons/notion.png',
-      );
+      expect((provider as AssetImage).assetName, 'assets/mcp_icons/notion.png');
     });
 
     testWidgets('shows no asset Image when none is bundled', (tester) async {

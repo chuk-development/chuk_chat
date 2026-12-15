@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 
 void main() {
   group('ToolTurnSignals', () {

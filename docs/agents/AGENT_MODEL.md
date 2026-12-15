@@ -31,7 +31,7 @@ The row survives a host restart, an app reinstall and a new phone.
 ## How the app writes it
 
 Every change of an agent's model goes through `AgentModel.setOwn` or
-`AgentModel.useDefault` (`lib/services/agents/agent_model.dart`): the model
+`AgentModel.useDefault` (`lib/features/agents/roster/agent_model.dart`): the model
 page, the composer's model picker, the reasoning level and the Fast /
 Thinking switch. Each one saves the local record
 (`ChatModelSelectionService`, SharedPreferences) and sends

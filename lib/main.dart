@@ -33,67 +33,67 @@ import 'package:material_ui/material_ui.dart' as mui;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:chuk_chat/services/share/share_intent_service.dart';
-import 'package:chuk_chat/assistant/assistant_overlay.dart';
-import 'package:chuk_chat/assistant/assistant_config.dart';
-import 'package:chuk_chat/assistant/assistant_account.dart';
+import 'package:chuk_chat/core/share/share_intent_service.dart';
+import 'package:chuk_chat/features/assistant/assistant_overlay.dart';
+import 'package:chuk_chat/features/assistant/assistant_config.dart';
+import 'package:chuk_chat/features/assistant/assistant_account.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/models/app_shell_config.dart';
-import 'package:chuk_chat/openui/openui_license.dart';
-import 'package:chuk_chat/pages/login_page.dart';
-import 'package:chuk_chat/pages/messenger_shell.dart';
-import 'package:chuk_chat/services/app_mode_service.dart';
-import 'package:chuk_chat/platform_config.dart';
-import 'package:chuk_chat/platform_specific/root_wrapper.dart';
-import 'package:chuk_chat/utils/bounded_wait.dart';
-import 'package:chuk_chat/utils/startup_trace.dart';
-import 'package:chuk_chat/utils/startup_trace_exit.dart';
-import 'package:chuk_chat/utils/certificate_pinning_register.dart'
+import 'package:chuk_chat/app/shell/app_shell_config.dart';
+import 'package:chuk_chat/features/openui/openui_license.dart';
+import 'package:chuk_chat/features/authentication/screens/login_page.dart';
+import 'package:chuk_chat/app/shell/messenger_shell.dart';
+import 'package:chuk_chat/app/shell/app_mode_service.dart';
+import 'package:chuk_chat/app/config/platform_config.dart';
+import 'package:chuk_chat/app/shell/root_wrapper.dart';
+import 'package:chuk_chat/core/data/bounded_wait.dart';
+import 'package:chuk_chat/core/diagnostics/startup_trace.dart';
+import 'package:chuk_chat/core/diagnostics/startup_trace_exit.dart';
+import 'package:chuk_chat/core/network/certificate_pinning_register.dart'
     as cert_register;
-import 'package:chuk_chat/services/api_config_service.dart';
-import 'package:chuk_chat/services/app_initialization_service.dart';
-import 'package:chuk_chat/services/app_lifecycle_service.dart';
-import 'package:chuk_chat/services/app_theme_service.dart';
-import 'package:chuk_chat/services/chat_payload_migration_service.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/debug/debug_http_client.dart';
-import 'package:chuk_chat/services/diagnostics_log_service.dart';
-import 'package:chuk_chat/services/developer_options_service.dart';
-import 'package:chuk_chat/services/notification_service.dart';
-import 'package:chuk_chat/services/notifications/agents_notifications.dart';
-import 'package:chuk_chat/services/notifications/unified_push_transport.dart';
-import 'package:chuk_chat/services/offline_queue_service.dart';
-import 'package:chuk_chat/services/offline_retry_manager.dart';
-import 'package:chuk_chat/platform_specific/chat/headless_chat_turn.dart';
-import 'package:chuk_chat/services/follow_up_dispatcher.dart';
-import 'package:chuk_chat/services/offline_file_sweeper.dart';
-import 'package:chuk_chat/services/offline_send_executor.dart';
-import 'package:chuk_chat/services/agents/agents_background_link.dart';
-import 'package:chuk_chat/services/agents/agents_outbox_flusher.dart';
-import 'package:chuk_chat/services/offline_image_preparer.dart';
-import 'package:chuk_chat/services/voice_outbox_preparer.dart';
-import 'package:chuk_chat/services/onboarding_tour_controller.dart';
-import 'package:chuk_chat/services/session_manager_service.dart';
-import 'package:chuk_chat/services/session_recovery.dart';
-import 'package:chuk_chat/services/settings/theme_controller.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/services/settings/tool_detail_service.dart';
-import 'package:chuk_chat/services/settings/workspaces_setting.dart';
-import 'package:chuk_chat/services/settings_sync_service.dart';
-import 'package:chuk_chat/services/storage/agents_chat_storage_bootstrap.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/supabase_service.dart';
-import 'package:chuk_chat/services/system_tray_service.dart';
-import 'package:chuk_chat/services/window_close_service.dart';
-import 'package:chuk_chat/services/window_title_service.dart';
-import 'package:chuk_chat/widgets/debug/debug_panel_host.dart';
-import 'package:chuk_chat/widgets/chat_maintenance_gate.dart';
-import 'package:chuk_chat/widgets/app_lifecycle_observer.dart';
-import 'package:chuk_chat/widgets/auth_gate.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call_bootstrap.dart';
-import 'package:chuk_chat/voice/voice_call_controller.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
-import 'package:chuk_chat/voice/widgets/voice_call_fullscreen_page.dart';
+import 'package:chuk_chat/core/network/api_config_service.dart';
+import 'package:chuk_chat/app/bootstrap/app_initialization_service.dart';
+import 'package:chuk_chat/app/bootstrap/app_lifecycle_service.dart';
+import 'package:chuk_chat/features/settings/services/app_theme_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_payload_migration_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/core/diagnostics/debug_http_client.dart';
+import 'package:chuk_chat/core/diagnostics/diagnostics_log_service.dart';
+import 'package:chuk_chat/features/settings/services/developer_options_service.dart';
+import 'package:chuk_chat/core/notifications/notification_service.dart';
+import 'package:chuk_chat/core/notifications/agents_notifications.dart';
+import 'package:chuk_chat/core/notifications/unified_push_transport.dart';
+import 'package:chuk_chat/features/chat/offline/offline_queue_service.dart';
+import 'package:chuk_chat/features/chat/offline/offline_retry_manager.dart';
+import 'package:chuk_chat/features/chat/services/headless_chat_turn.dart';
+import 'package:chuk_chat/features/chat/composer/follow_up_dispatcher.dart';
+import 'package:chuk_chat/features/chat/offline/offline_file_sweeper.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_executor.dart';
+import 'package:chuk_chat/features/agents/relay/agents_background_link.dart';
+import 'package:chuk_chat/features/agents/storage/agents_outbox_flusher.dart';
+import 'package:chuk_chat/features/chat/offline/offline_image_preparer.dart';
+import 'package:chuk_chat/features/chat/offline/voice_outbox_preparer.dart';
+import 'package:chuk_chat/app/bootstrap/onboarding_tour_controller.dart';
+import 'package:chuk_chat/features/authentication/services/session_manager_service.dart';
+import 'package:chuk_chat/features/authentication/services/session_recovery.dart';
+import 'package:chuk_chat/features/settings/services/theme_controller.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/settings/services/tool_detail_service.dart';
+import 'package:chuk_chat/features/settings/services/workspaces_setting.dart';
+import 'package:chuk_chat/features/settings/services/settings_sync_service.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_storage_bootstrap.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/app/desktop/system_tray_service.dart';
+import 'package:chuk_chat/app/desktop/window_close_service.dart';
+import 'package:chuk_chat/app/desktop/window_title_service.dart';
+import 'package:chuk_chat/features/settings/diagnostics/debug_panel_host.dart';
+import 'package:chuk_chat/features/chat/widgets/chat_maintenance_gate.dart';
+import 'package:chuk_chat/app/shell/app_lifecycle_observer.dart';
+import 'package:chuk_chat/features/authentication/widgets/auth_gate.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_bootstrap.dart';
+import 'package:chuk_chat/features/voice/voice_call_controller.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/voice/widgets/voice_call_fullscreen_page.dart';
 
 /// Collapse consecutive identical debug log lines into a single line with a
 /// `(×N)` count, so spammy repeats (e.g. "[Lifecycle] App resumed" firing
@@ -148,7 +148,7 @@ const _appDelegates = [
 
 /* ---------- MAIN ---------- */
 // Every `http.Client()` and top-level `http.get/post` made below reports to
-// the debug panel (lib/services/debug/debug_http_client.dart). While the
+// the debug panel (lib/core/diagnostics/debug_http_client.dart). While the
 // panel is off that is one bool check per request.
 Future<void> main([List<String> args = const <String>[]]) =>
     http.runWithClient(() => _main(args), debugHttpClientFactory);
@@ -463,7 +463,7 @@ class _AgentsAppState extends State<AgentsApp> {
   /// own (`settings_page`, `theme_settings_page`) read and write the theme
   /// through this notifier. It is fed from [_themeService] in both directions,
   /// so either surface can drive the theme.
-  // TODO(WS-2): delete `services/settings/theme_controller.dart` with the old
+  // TODO(WS-2): delete `features/settings/services/theme_controller.dart` with the old
   // settings pages, once chuk_chat's `theme_page` replaces them.
   final ThemeController _theme = ThemeController();
 

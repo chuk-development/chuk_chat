@@ -8,25 +8,25 @@ Agents view. Nothing is lost, also not after an app restart.
 
 | Part | File |
 |------|------|
-| Row model and states | `lib/models/queued_message.dart` |
-| Outbox store (SQLite, web: SharedPreferences) | `lib/services/offline_queue_service_native.dart`, `..._web.dart` |
-| Encryption at rest | `lib/services/offline_outbox_cipher.dart` |
-| Flush, triggers, backoff, preparers | `lib/services/offline_retry_manager.dart` |
-| Payload schema, enqueue, Retry, Delete, sign-out wipe | `lib/services/offline_send_coordinator.dart` |
-| Routing of one row (screen, headless) | `lib/services/offline_send_executor.dart` |
-| Send on the open chat screen | `lib/platform_specific/chat/outbox_screen_turn.dart` |
-| Headless send with the full tool loop | `lib/platform_specific/chat/headless_chat_turn.dart`, `lib/services/headless_turn_scope.dart` |
-| Follow-ups of a chat no screen holds | `lib/services/follow_up_dispatcher.dart` |
-| Startup sweep of orphan files | `lib/services/offline_file_sweeper.dart` |
-| Web byte store (IndexedDB) | `lib/services/offline_blob_store*.dart`, `lib/services/offline_blob_handle.dart` |
-| Agents link with no thread view | `lib/services/agents/agents_background_link.dart` |
-| Voice: recording file, transcription step | `lib/services/voice_spool_service.dart`, `lib/services/voice_outbox_preparer.dart` |
-| Images: offline image store, upload step | `lib/services/image_storage_service.dart` (`offline://img/`), `lib/services/offline_image_preparer.dart` |
-| Follow-ups typed during a reply | `lib/services/follow_up_parking_service.dart` |
-| Shared screen logic | `lib/platform_specific/chat/offline_send_bridge.dart` |
-| Request ids (`client_request_id`) | `lib/services/client_request_ids.dart`, `WebSocketChatService.runIdempotent` |
-| Bubble status line, chat list badge | `lib/widgets/message_bubble/outbox_status_line.dart`, `SbOutboxBadge` in `lib/widgets/sidebar/sidebar_chrome.dart` |
-| Agents prompts | `lib/services/agents/agents_task_outbox.dart`, `lib/services/agents/agents_outbox_flusher.dart` |
+| Row model and states | `lib/features/chat/models/queued_message.dart` |
+| Outbox store (SQLite, web: SharedPreferences) | `lib/features/chat/offline/offline_queue_service_native.dart`, `..._web.dart` |
+| Encryption at rest | `lib/features/chat/offline/offline_outbox_cipher.dart` |
+| Flush, triggers, backoff, preparers | `lib/features/chat/offline/offline_retry_manager.dart` |
+| Payload schema, enqueue, Retry, Delete, sign-out wipe | `lib/features/chat/offline/offline_send_coordinator.dart` |
+| Routing of one row (screen, headless) | `lib/features/chat/offline/offline_send_executor.dart` |
+| Send on the open chat screen | `lib/features/chat/offline/outbox_screen_turn.dart` |
+| Headless send with the full tool loop | `lib/features/chat/services/headless_chat_turn.dart`, `lib/features/chat/services/headless_turn_scope.dart` |
+| Follow-ups of a chat no screen holds | `lib/features/chat/composer/follow_up_dispatcher.dart` |
+| Startup sweep of orphan files | `lib/features/chat/offline/offline_file_sweeper.dart` |
+| Web byte store (IndexedDB) | `lib/services/offline_blob_store*.dart`, `lib/features/chat/offline/offline_blob_handle.dart` |
+| Agents link with no thread view | `lib/features/agents/relay/agents_background_link.dart` |
+| Voice: recording file, transcription step | `lib/features/chat/offline/voice_spool_service.dart`, `lib/features/chat/offline/voice_outbox_preparer.dart` |
+| Images: offline image store, upload step | `lib/features/media/services/image_storage_service.dart` (`offline://img/`), `lib/features/chat/offline/offline_image_preparer.dart` |
+| Follow-ups typed during a reply | `lib/features/chat/composer/follow_up_parking_service.dart` |
+| Shared screen logic | `lib/features/chat/offline/offline_send_bridge.dart` |
+| Request ids (`client_request_id`) | `lib/core/network/client_request_ids.dart`, `WebSocketChatService.runIdempotent` |
+| Bubble status line, chat list badge | `lib/features/chat/messages/bubble/outbox_status_line.dart`, `SbOutboxBadge` in `lib/features/chat/sidebar/sidebar_chrome.dart` |
+| Agents prompts | `lib/features/agents/storage/agents_task_outbox.dart`, `lib/features/agents/storage/agents_outbox_flusher.dart` |
 
 ## Storage
 
@@ -300,7 +300,7 @@ dispatcher reads the chat before it takes the follow-ups off the park, so a
 failed read loses nothing.
 
 Both screens hold the follow-ups in one `ComposerFollowUps`
-(`lib/services/composer/composer_follow_ups.dart`); the queue dock above
+(`lib/features/chat/composer/composer_follow_ups.dart`); the queue dock above
 the composer draws them (edit, remove, "send now as steer"). A busy send is
 either queued (a new turn after the reply) or a steer: `SteerInbox` hands
 it to the running tool loop, which adds it as a user message after the
@@ -393,9 +393,9 @@ An Agents prompt that cannot reach the host waits in `AgentsTaskOutbox`:
   "Attachments to Agents"). A picture is kept like any composer image
   (encrypted, `offline://img/` or the bucket). Any other file is sealed with
   the chat key in `agents_attachments/<user>/` and named `agents-att://…`
-  (`lib/services/agents/agents_attachment_store.dart`). The queued entry
+  (`lib/features/agents/files/agents_attachment_store.dart`). The queued entry
   keeps these paths; the flush uploads each file in 256 KiB
-  `attachment_put` chunks (`lib/services/agents/agents_attachments.dart`)
+  `attachment_put` chunks (`lib/features/agents/files/agents_attachments.dart`)
   and sends the task with the `blob_id`s only when every file is complete.
   An unconfirmed task is re-sent with the same `blob_id`s. The sweeper keeps
   every offline picture a queued entry names. Sign-out wipes the sealed
@@ -414,7 +414,7 @@ to the old behaviour (voice transcribed live only, no offline images).
 
 ## Failure codes
 
-`lib/models/chat_failure_codes.dart` lists every code a chat turn can end
+`lib/features/chat/models/chat_failure_codes.dart` lists every code a chat turn can end
 on: the codes the server sends (api_server `chat/failure_codes.py`, the
 same table; its test fails when `multiplex.py` sends a code that is not
 listed) and the codes the app raises (`StreamErrorCodes`). Each code has a
@@ -457,7 +457,7 @@ request ids instead) and `duplicate_unavailable`.
 ## Image byte budget
 
 The pictures of one message share one byte budget
-(`lib/services/image_byte_budget.dart`): 8 MB on desktop and web, 3 MB on a
+(`lib/features/media/services/image_byte_budget.dart`): 8 MB on desktop and web, 3 MB on a
 phone (taken as mobile data). Each picture aims for budget / pictures
 (at most 2 MB, phone 1 MB, at least 200 KB) and never ends over 1.5 times
 that (`compressImage` shrinks down to 256 px at quality 40 for the cap). The
@@ -468,7 +468,7 @@ later request; nothing is compressed again at send time.
 ## Drafts
 
 The composer text of each chat is kept on disk
-(`lib/services/composer/composer_draft_store.dart`, `kv_cache` key
+(`lib/features/chat/composer/composer_draft_store.dart`, `kv_cache` key
 `composer.draft.<user>.<chat>`, sealed with the chat key like the parked
 follow-ups). It is written 600 ms after typing stops, at once when the app
 goes to the background and when the user leaves a chat (mobile), and

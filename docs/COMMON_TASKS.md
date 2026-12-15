@@ -1,19 +1,19 @@
 # Common Tasks
 
 ## Adding a New Service
-1. Create in `lib/services/`
+1. Create in the owning feature’s services folder, or in `lib/core/` for infrastructure
 2. Use const constructor or static methods
 3. Add initialization to `main.dart` if needed at startup
 4. Update both platform UIs if affects UI state
 
 ## Adding a New Page
-1. Create in `lib/pages/`
+1. Create in the owning feature’s screens folder
 2. Add navigation in sidebar (desktop and/or mobile)
 3. Use `Theme.of(context)` for consistent colors
 4. Test on both platforms
 
 ## Adding a Feature Flag
-1. Add to `lib/platform_config.dart`:
+1. Add to `lib/app/config/platform_config.dart`:
 ```dart
 const bool kFeatureMyFeature = bool.fromEnvironment(
   'FEATURE_MY_FEATURE',
@@ -24,7 +24,7 @@ const bool kFeatureMyFeature = bool.fromEnvironment(
 3. Enable: `--dart-define=FEATURE_MY_FEATURE=true`
 
 ## Modifying Theme System
-1. Update `lib/constants.dart` for new defaults
+1. Update `lib/shared/theme/constants.dart` for new defaults
 2. Add state in `_ChukChatAppState` in `main.dart`
 3. Update `ThemeSettings` model in `ThemeSettingsService`
 4. Update Supabase `theme_settings` table

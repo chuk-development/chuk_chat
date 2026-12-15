@@ -5,16 +5,19 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
-import 'package:chuk_chat/services/mcp/mcp_connection.dart';
-import 'package:chuk_chat/services/mcp/mcp_service.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_connection.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
 
 void main() {
   group('api-key endpoint', () {
     test('the credentials land on the request URL as query parameters', () {
       final url = McpService.endpointWithCredentialsForTest(
         Uri.parse('https://mcp.browserbase.com/mcp'),
-        const {'browserbaseApiKey': 'bb_live_secret', 'browserbaseProjectId': 'p1'},
+        const {
+          'browserbaseApiKey': 'bb_live_secret',
+          'browserbaseProjectId': 'p1',
+        },
       );
       expect(url.queryParameters['browserbaseApiKey'], 'bb_live_secret');
       expect(url.queryParameters['browserbaseProjectId'], 'p1');
@@ -43,9 +46,12 @@ void main() {
 
     test('names an obscured key and a plain project id', () {
       expect(entry.credentials, hasLength(2));
-      final key = entry.credentials.firstWhere((f) => f.key == 'browserbaseApiKey');
-      final project =
-          entry.credentials.firstWhere((f) => f.key == 'browserbaseProjectId');
+      final key = entry.credentials.firstWhere(
+        (f) => f.key == 'browserbaseApiKey',
+      );
+      final project = entry.credentials.firstWhere(
+        (f) => f.key == 'browserbaseProjectId',
+      );
       expect(key.secret, isTrue);
       expect(project.secret, isFalse);
     });

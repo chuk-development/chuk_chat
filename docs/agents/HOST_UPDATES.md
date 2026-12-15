@@ -107,7 +107,7 @@ the bootstrap's `src/` to `releases/legacy-<time>/`.
 - `host_route` names the capability `host_update` and carries
   `host_release` (`version`, `git_sha`, `latest`, `update_available`,
   `policy`, `managed`, `state`). The app shows "Update for your computer
-  available" on Settings > Computers (`lib/widgets/agents_host_update_banner.dart`)
+  available" on Settings > Computers (`lib/features/agents/hosts/agents_host_update_banner.dart`)
   when a newer signed release exists or the host is older than
   `kAgentsMinHostVersion`. Its button sends
   `{"type":"host_update","action":"install"}`, nothing else. The host takes

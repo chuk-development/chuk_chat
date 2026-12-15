@@ -22,21 +22,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/platform_specific/chat/widgets/chat_message_list_item.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/settings/mobile_chat_preferences.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
-import 'package:chuk_chat/widgets/agent_activity/agents_live_status.dart';
-import 'package:chuk_chat/widgets/agents_context_chip.dart';
-import 'package:chuk_chat/widgets/agents_thread_view.dart'
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/messages/chat_message_list_item.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/settings/services/mobile_chat_preferences.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/features/agents/activity/agents_live_status.dart';
+import 'package:chuk_chat/features/agents/thread/agents_context_chip.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart'
     show agentsTranscriptFlags;
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 
 import '../../support/fake_relay_controller.dart';
 import '../../support/test_app.dart';

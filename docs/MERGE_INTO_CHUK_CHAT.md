@@ -141,97 +141,97 @@ two, so half the list is a few minutes of work each.
 
 | hunks | upstream +/- vs `d31526a` | Agents +/- vs `d31526a` | file |
 |---:|---:|---:|---|
-| 61 | 575/1355 | 700/3158 | `lib/platform_specific/chat/chat_ui_mobile.dart` |
-| 19 | 1044/515 | 112/75 | `lib/widgets/sidebar/sidebar_chrome.dart` |
-| 12 | 36/34 | 199/205 | `lib/pages/about_page.dart` |
+| 61 | 575/1355 | 700/3158 | `lib/features/chat/screens/chat_ui_mobile.dart` |
+| 19 | 1044/515 | 112/75 | `lib/features/chat/sidebar/sidebar_chrome.dart` |
+| 12 | 36/34 | 199/205 | `lib/features/settings/screens/about_page.dart` |
 | 11 | 12/72 | 85/162 | `lib/l10n/strings_fr.dart` |
-| 11 | 45/65 | 397/305 | `lib/model_selector_page.dart` |
-| 11 | 26/70 | 233/212 | `lib/pages/account_settings_page.dart` |
-| 11 | 482/1034 | 410/350 | `lib/platform_specific/chat/chat_ui_desktop.dart` |
-| 7 | 45/186 | 90/613 | `lib/pages/settings_page.dart` |
-| 7 | 18/11 | 162/424 | `lib/pages/skills_settings_page.dart` |
-| 6 | 15/33 | 150/526 | `lib/pages/login_page.dart` |
+| 11 | 45/65 | 397/305 | `lib/features/model_selection/screens/model_selector_page.dart` |
+| 11 | 26/70 | 233/212 | `lib/features/settings/screens/account_settings_page.dart` |
+| 11 | 482/1034 | 410/350 | `lib/features/chat/screens/chat_ui_desktop.dart` |
+| 7 | 45/186 | 90/613 | `lib/features/settings/screens/settings_page.dart` |
+| 7 | 18/11 | 162/424 | `lib/features/settings/screens/skills_settings_page.dart` |
+| 6 | 15/33 | 150/526 | `lib/features/authentication/screens/login_page.dart` |
 
 ### Every conflicting file
 
 | hunks | kind | upstream +/- vs base | Agents +/- vs base | file |
 |---:|---|---:|---:|---|
-| 61 | both edited | 575/1355 | 700/3158 | `lib/platform_specific/chat/chat_ui_mobile.dart` |
-| 19 | both edited | 1044/515 | 112/75 | `lib/widgets/sidebar/sidebar_chrome.dart` |
-| 12 | both edited | 36/34 | 199/205 | `lib/pages/about_page.dart` |
+| 61 | both edited | 575/1355 | 700/3158 | `lib/features/chat/screens/chat_ui_mobile.dart` |
+| 19 | both edited | 1044/515 | 112/75 | `lib/features/chat/sidebar/sidebar_chrome.dart` |
+| 12 | both edited | 36/34 | 199/205 | `lib/features/settings/screens/about_page.dart` |
 | 11 | both edited | 12/72 | 85/162 | `lib/l10n/strings_fr.dart` |
-| 11 | both edited | 45/65 | 397/305 | `lib/model_selector_page.dart` |
-| 11 | both edited | 26/70 | 233/212 | `lib/pages/account_settings_page.dart` |
-| 11 | both edited | 482/1034 | 410/350 | `lib/platform_specific/chat/chat_ui_desktop.dart` |
-| 7 | both edited | 45/186 | 90/613 | `lib/pages/settings_page.dart` |
-| 7 | both edited | 18/11 | 162/424 | `lib/pages/skills_settings_page.dart` |
-| 6 | both edited | 15/33 | 150/526 | `lib/pages/login_page.dart` |
-| 6 | both edited | 8/20 | 395/157 | `lib/widgets/sandbox_artifact_block.dart` |
+| 11 | both edited | 45/65 | 397/305 | `lib/features/model_selection/screens/model_selector_page.dart` |
+| 11 | both edited | 26/70 | 233/212 | `lib/features/settings/screens/account_settings_page.dart` |
+| 11 | both edited | 482/1034 | 410/350 | `lib/features/chat/screens/chat_ui_desktop.dart` |
+| 7 | both edited | 45/186 | 90/613 | `lib/features/settings/screens/settings_page.dart` |
+| 7 | both edited | 18/11 | 162/424 | `lib/features/settings/screens/skills_settings_page.dart` |
+| 6 | both edited | 15/33 | 150/526 | `lib/features/authentication/screens/login_page.dart` |
+| 6 | both edited | 8/20 | 395/157 | `lib/features/artifacts/widgets/sandbox_artifact_block.dart` |
 | 6 | both edited | 28/34 | 176/124 | `pubspec.yaml` |
-| 5 | both edited | 16/27 | 117/340 | `lib/pages/customization_page.dart` |
-| 5 | both edited | 17/20 | 107/169 | `lib/pages/desktop_settings_modal.dart` |
-| 5 | both edited | 19/7 | 27/14 | `lib/pages/recover_chats_page.dart` |
-| 5 | both edited | 71/4 | 788/488 | `lib/services/mcp/mcp_service.dart` |
-| 4 | both edited | 24/36 | 42/42 | `lib/pages/fullscreen_map_page.dart` |
-| 4 | both edited | 12/11 | 112/93 | `lib/pages/theme_page.dart` |
-| 4 | both edited | 231/282 | 56/35 | `lib/platform_specific/chat/desktop_send_logic.dart` |
-| 4 | both edited | 13/26 | 51/43 | `lib/widgets/attachment_preview_bar.dart` |
-| 4 | both edited | 32/29 | 18/5 | `lib/widgets/nice_snackbar.dart` |
-| 4 | both edited | 18/23 | 9/662 | `lib/widgets/workspace_file_viewer.dart` |
+| 5 | both edited | 16/27 | 117/340 | `lib/features/settings/screens/customization_page.dart` |
+| 5 | both edited | 17/20 | 107/169 | `lib/features/settings/screens/desktop_settings_modal.dart` |
+| 5 | both edited | 19/7 | 27/14 | `lib/features/authentication/screens/recover_chats_page.dart` |
+| 5 | both edited | 71/4 | 788/488 | `lib/features/connectors/mcp/mcp_service.dart` |
+| 4 | both edited | 24/36 | 42/42 | `lib/features/maps/screens/fullscreen_map_page.dart` |
+| 4 | both edited | 12/11 | 112/93 | `lib/features/settings/screens/theme_page.dart` |
+| 4 | both edited | 231/282 | 56/35 | `lib/features/chat/screens/desktop_send_logic.dart` |
+| 4 | both edited | 13/26 | 51/43 | `lib/features/chat/composer/attachment_preview_bar.dart` |
+| 4 | both edited | 32/29 | 18/5 | `lib/shared/feedback/nice_snackbar.dart` |
+| 4 | both edited | 18/23 | 9/662 | `lib/features/workspaces/widgets/workspace_file_viewer.dart` |
 | 3 | both edited | 12/64 | 41/32 | `lib/l10n/strings_es.dart` |
 | 3 | both edited | 12/64 | 18/31 | `lib/l10n/strings_pt.dart` |
-| 3 | both edited | 116/524 | 7/1148 | `lib/pages/workspace_management_page.dart` |
+| 3 | both edited | 116/524 | 7/1148 | `lib/features/workspaces/screens/workspace_management_page.dart` |
 | 3 | both edited | 100/119 | 5/5 | `lib/platform_specific/chat/widgets/fullscreen_composer.dart` |
-| 3 | both edited | 151/139 | 119/112 | `lib/platform_specific/chat/widgets/mobile_chat_widgets.dart` |
-| 3 | both edited | 2/13 | 31/1832 | `lib/services/artifact_storage_service.dart` |
-| 3 | both edited | 25/72 | 17/899 | `lib/services/title_generation_service.dart` |
-| 3 | both edited | 9/8 | 61/65 | `lib/widgets/image_viewer.dart` |
-| 3 | both edited | 30/87 | 149/150 | `lib/widgets/model_selection_dropdown.dart` |
-| 3 | both edited | 36/167 | 6/826 | `lib/widgets/workspace_panel.dart` |
+| 3 | both edited | 151/139 | 119/112 | `lib/features/chat/screens/mobile_chat_widgets.dart` |
+| 3 | both edited | 2/13 | 31/1832 | `lib/features/artifacts/services/artifact_storage_service.dart` |
+| 3 | both edited | 25/72 | 17/899 | `lib/features/chat/services/title_generation_service.dart` |
+| 3 | both edited | 9/8 | 61/65 | `lib/features/media/widgets/image_viewer.dart` |
+| 3 | both edited | 30/87 | 149/150 | `lib/features/model_selection/widgets/model_selection_dropdown.dart` |
+| 3 | both edited | 36/167 | 6/826 | `lib/features/workspaces/widgets/workspace_panel.dart` |
 | 2 | both edited | 102/0 | 17/61 | `android/app/src/main/AndroidManifest.xml` |
 | 2 | both edited | 63/16 | 156/408 | `lib/main.dart` |
-| 2 | both edited | 7/5 | 66/30 | `lib/pages/coming_soon_page.dart` |
-| 2 | both edited | 15/27 | 8/681 | `lib/pages/pricing_page.dart` |
-| 2 | both edited | 4/3 | 9/1329 | `lib/pages/usage_details_page.dart` |
-| 2 | both edited | 1/29 | 18/433 | `lib/services/file_conversion_service.dart` |
-| 2 | both edited | 1/22 | 82/281 | `lib/services/image_storage_service.dart` |
-| 2 | both edited | 1/42 | 23/1067 | `lib/services/workspace_storage_service.dart` |
-| 2 | both edited | 80/27 | 74/42 | `lib/widgets/anchored_menu.dart` |
-| 2 | both edited | 7/10 | 29/31 | `lib/widgets/document_viewer.dart` |
-| 2 | both edited | 9/19 | 16/6 | `lib/widgets/route_map_widget.dart` |
-| 2 | both edited | 8/7 | 6/265 | `lib/widgets/workspace_selection_dropdown.dart` |
-| 2 | both edited | 3/2 | 141/192 | `test/pages/skills_settings_page_test.dart` |
+| 2 | both edited | 7/5 | 66/30 | `lib/features/settings/screens/coming_soon_page.dart` |
+| 2 | both edited | 15/27 | 8/681 | `lib/features/payments/screens/pricing_page.dart` |
+| 2 | both edited | 4/3 | 9/1329 | `lib/features/payments/screens/usage_details_page.dart` |
+| 2 | both edited | 1/29 | 18/433 | `lib/core/files/file_conversion_service.dart` |
+| 2 | both edited | 1/22 | 82/281 | `lib/features/media/services/image_storage_service.dart` |
+| 2 | both edited | 1/42 | 23/1067 | `lib/features/workspaces/services/workspace_storage_service.dart` |
+| 2 | both edited | 80/27 | 74/42 | `lib/shared/widgets/anchored_menu.dart` |
+| 2 | both edited | 7/10 | 29/31 | `lib/features/media/widgets/document_viewer.dart` |
+| 2 | both edited | 9/19 | 16/6 | `lib/features/maps/widgets/route_map_widget.dart` |
+| 2 | both edited | 8/7 | 6/265 | `lib/features/workspaces/widgets/workspace_selection_dropdown.dart` |
+| 2 | both edited | 3/2 | 141/192 | `test/features/settings/screens/skills_settings_page_test.dart` |
 | 1 | both edited | 26/0 | 241/13 | `.beads/interactions.jsonl` |
 | 1 | both edited | 17/0 | 3/92 | `.gitignore` |
 | 1 | both edited | 51/0 | 1/309 | `AGENTS.md` |
 | 1 | both edited | 87/37 | 99/449 | `CLAUDE.md` |
 | 1 | both edited | 12/0 | 11/185 | `README.md` |
 | 1 | both edited | 4/1 | 39/72 | `android/app/build.gradle.kts` |
-| 1 | both edited | 101/3 | 27/3 | `lib/platform_specific/chat/chat_scroll_mixin.dart` |
-| 1 | both edited | 181/19 | 64/10 | `lib/platform_specific/chat/chat_ui_helpers.dart` |
-| 1 | both edited | 9/76 | 4/4 | `lib/platform_specific/chat/handlers/file_attachment_handler.dart` |
-| 1 | both edited | 2/28 | 3/6 | `lib/services/chat_preload_service.dart` |
-| 1 | both edited | 15/6 | 17/7 | `lib/services/chat_storage_sidebar.dart` |
-| 1 | both edited | 0/1 | 116/163 | `lib/services/offline_retry_manager.dart` |
-| 1 | both edited | 118/596 | 11/2 | `lib/services/streaming_manager_io.dart` |
-| 1 | both edited | 6/402 | 6/1 | `lib/services/streaming_manager_stub.dart` |
-| 1 | both edited | 0/2 | 11/228 | `lib/services/streaming_transcription_service.dart` |
-| 1 | both edited | 7/31 | 13/0 | `lib/services/supabase_service.dart` |
-| 1 | both edited | 0/22 | 22/390 | `lib/services/workspace_message_service.dart` |
-| 1 | both edited | 2/17 | 12/936 | `lib/tool_handlers/notes_tools.dart` |
-| 1 | both edited | 10/9 | 5/3 | `lib/widgets/accent_icon_button.dart` |
-| 1 | both edited | 2/1 | 357/74 | `lib/widgets/chuk_table.dart` |
-| 1 | both edited | 28/1 | 106/79 | `lib/widgets/credit_display.dart` |
-| 1 | add/add (no ancestor) | — | — | `lib/widgets/menu_tile_group.dart` |
-| 1 | both edited | 6/6 | 9/7 | `lib/widgets/message_bubble/cards.dart` |
-| 1 | both edited | 6/6 | 49/91 | `lib/widgets/message_bubble/chrome.dart` |
-| 1 | both edited | 11/5 | 760/90 | `lib/widgets/message_bubble/layout.dart` |
-| 1 | both edited | 9/32 | 16/11 | `lib/widgets/message_bubble/rich_blocks.dart` |
-| 1 | both edited | 26/9 | 9/5 | `lib/widgets/message_bubble/tools.dart` |
-| 1 | both edited | 2/1 | 11/3 | `lib/widgets/message_bubble/web_search_sources.dart` |
-| 1 | both edited | 6/3 | 9/15 | `lib/widgets/per_model_system_prompt_sheet.dart` |
-| 1 | both edited | 23/1 | 12/1 | `lib/widgets/settings_list_view.dart` |
-| 1 | both edited | 7/6 | 11/21 | `lib/widgets/weather_widget.dart` |
+| 1 | both edited | 101/3 | 27/3 | `lib/features/chat/controllers/chat_scroll_mixin.dart` |
+| 1 | both edited | 181/19 | 64/10 | `lib/features/chat/screens/chat_ui_helpers.dart` |
+| 1 | both edited | 9/76 | 4/4 | `lib/features/chat/composer/file_attachment_handler.dart` |
+| 1 | both edited | 2/28 | 3/6 | `lib/features/chat/storage/chat_preload_service.dart` |
+| 1 | both edited | 15/6 | 17/7 | `lib/features/chat/storage/chat_storage_sidebar.dart` |
+| 1 | both edited | 0/1 | 116/163 | `lib/features/chat/offline/offline_retry_manager.dart` |
+| 1 | both edited | 118/596 | 11/2 | `lib/features/chat/streaming/streaming_manager_io.dart` |
+| 1 | both edited | 6/402 | 6/1 | `lib/features/chat/streaming/streaming_manager_stub.dart` |
+| 1 | both edited | 0/2 | 11/228 | `lib/features/voice/services/streaming_transcription_service.dart` |
+| 1 | both edited | 7/31 | 13/0 | `lib/core/database/supabase_service.dart` |
+| 1 | both edited | 0/22 | 22/390 | `lib/features/workspaces/services/workspace_message_service.dart` |
+| 1 | both edited | 2/17 | 12/936 | `lib/features/tools/handlers/notes_tools.dart` |
+| 1 | both edited | 10/9 | 5/3 | `lib/shared/widgets/accent_icon_button.dart` |
+| 1 | both edited | 2/1 | 357/74 | `lib/features/chat/messages/markdown/chuk_table.dart` |
+| 1 | both edited | 28/1 | 106/79 | `lib/features/payments/widgets/credit_display.dart` |
+| 1 | add/add (no ancestor) | — | — | `lib/shared/widgets/menu_tile_group.dart` |
+| 1 | both edited | 6/6 | 9/7 | `lib/features/chat/messages/bubble/cards.dart` |
+| 1 | both edited | 6/6 | 49/91 | `lib/features/chat/messages/bubble/chrome.dart` |
+| 1 | both edited | 11/5 | 760/90 | `lib/features/chat/messages/bubble/layout.dart` |
+| 1 | both edited | 9/32 | 16/11 | `lib/features/chat/messages/bubble/rich_blocks.dart` |
+| 1 | both edited | 26/9 | 9/5 | `lib/features/chat/messages/bubble/tools.dart` |
+| 1 | both edited | 2/1 | 11/3 | `lib/features/chat/messages/bubble/web_search_sources.dart` |
+| 1 | both edited | 6/3 | 9/15 | `lib/features/model_selection/widgets/per_model_system_prompt_sheet.dart` |
+| 1 | both edited | 23/1 | 12/1 | `lib/features/settings/widgets/settings_list_view.dart` |
+| 1 | both edited | 7/6 | 11/21 | `lib/features/chat/messages/answer_blocks/weather_widget.dart` |
 | 1 | add/add (no ancestor) | — | — | `test/support/kv_cache_test_env.dart` |
 | 1 | add/add (no ancestor) | — | — | `test/widgets/composer_recording_row_test.dart` |
 
@@ -240,20 +240,20 @@ two, so half the list is a few minutes of work each.
 ```
 android/app/src/main/res/values-night/styles.xml
 android/app/src/main/res/values/styles.xml
-lib/constants/file_constants.dart
-lib/env_loader.dart
-lib/models/stored_chat.dart
-lib/platform_specific/chat/handlers/chat_persistence_handler.dart
+lib/core/files/file_constants.dart
+lib/app/config/env_loader.dart
+lib/features/chat/models/stored_chat.dart
+lib/features/chat/controllers/chat_persistence_handler.dart
 lib/platform_specific/chat/handlers/desktop_file_handler.dart
-lib/services/app_lifecycle_service.dart
-lib/services/chat_history_builder.dart
-lib/services/chat_runtime_registry.dart
-lib/services/chat_storage_sync.dart
-lib/services/developer_options_service.dart
-lib/services/model_capabilities_service.dart
-lib/services/tour_key_registry.dart
-lib/services/user_preferences_service.dart
-lib/utils/certificate_pinning.dart
+lib/app/bootstrap/app_lifecycle_service.dart
+lib/features/chat/services/chat_history_builder.dart
+lib/features/chat/services/chat_runtime_registry.dart
+lib/features/chat/storage/chat_storage_sync.dart
+lib/features/settings/services/developer_options_service.dart
+lib/features/model_selection/services/model_capabilities_service.dart
+lib/app/bootstrap/tour_key_registry.dart
+lib/features/settings/services/user_preferences_service.dart
+lib/core/network/certificate_pinning.dart
 ```
 
 ## 4. What moved or vanished upstream since `d31526a`
@@ -269,15 +269,15 @@ a second `lib/` prefix, so the importer looks for `lib/lib/services/…`, which
 never existed — not upstream today, and not at `d31526a` either:
 
 ```
-lib/services/user_preferences_service.dart
-lib/services/api_status_service.dart
-lib/services/network_status_service.dart
-lib/services/supabase_service.dart
-lib/services/tour_key_registry.dart
-lib/services/api_config_service.dart
-lib/utils/theme_extensions.dart
-lib/widgets/anchored_menu.dart
-lib/widgets/expressive_settings.dart
+lib/features/settings/services/user_preferences_service.dart
+lib/core/network/api_status_service.dart
+lib/core/network/network_status_service.dart
+lib/core/database/supabase_service.dart
+lib/app/bootstrap/tour_key_registry.dart
+lib/core/network/api_config_service.dart
+lib/shared/theme/theme_extensions.dart
+lib/shared/widgets/anchored_menu.dart
+lib/features/settings/widgets/expressive_settings.dart
 ```
 
 All nine files exist upstream and in Agents at their correct paths, and all nine
@@ -287,7 +287,7 @@ Strip the duplicated prefix when the manifest is retired.
 **One is a real upstream removal.** `platform_specific/chat/widgets/desktop_chat_widgets.dart`
 exists at `d31526a` and in Agents, and upstream deleted it in `52eb2840`
 ("fix(ui): the header inset is right from both sides of the Scaffold …"). Upstream
-replaced it with `lib/platform_specific/chat/widgets/chat_message_list_item.dart`,
+replaced it with `lib/features/chat/messages/chat_message_list_item.dart`,
 which both `chat_ui_desktop.dart` and `chat_ui_mobile.dart` now import.
 
 What that means for the merge: an unrelated-histories merge **keeps** the Agents
@@ -300,9 +300,9 @@ widget and then `git rm lib/platform_specific/chat/widgets/desktop_chat_widgets.
 This is a piece of the 61-hunk and 11-hunk conflicts in those two screens, not a
 separate task.
 
-Upstream also added 37 new files under `lib/` since `d31526a` — `lib/assistant/*`
-(9 files), `lib/widgets/icons/*`, `lib/widgets/settings_kit.dart`,
-`lib/utils/json_helpers.dart` and so on. All of them are pure additions and carry
+Upstream also added 37 new files under `lib/` since `d31526a` — `lib/features/assistant/*`
+(9 files), `lib/shared/icons/*`, `lib/widgets/settings_kit.dart`,
+`lib/core/data/json_helpers.dart` and so on. All of them are pure additions and carry
 no cost.
 
 ## 5. The Python side: a pure addition
@@ -489,10 +489,10 @@ Order of work, cheapest first:
    are the Material 3 Expressive work in `docs/DESIGN.md`; upstream's are
    `settings_kit` / `floating_chrome_surface` refactors. Prefer upstream's
    structure and re-apply Agents's styling on top.
-5. `lib/widgets/sidebar/sidebar_chrome.dart` (19 hunks, 1044 upstream lines
+5. `lib/features/chat/sidebar/sidebar_chrome.dart` (19 hunks, 1044 upstream lines
    added): almost pure upstream rework. Take upstream, re-apply Agents's 112
    lines.
-6. `lib/platform_specific/chat/chat_ui_desktop.dart` (11 hunks) and
+6. `lib/features/chat/screens/chat_ui_desktop.dart` (11 hunks) and
    `chat_ui_mobile.dart` (**61 hunks**): last, and budget a full session. Both
    sides rewrote large parts. Take upstream's file as the skeleton (it carries
    the `chat_message_list_item.dart` split), then port Agents's changes hunk by
@@ -614,7 +614,7 @@ The whole `/tmp/cowork-replace.txt` file can be deleted from stage 1. The two
 without them `app/.gitignore` and `app/README.md` cannot land at the root.
 
 Also renamed by `b57c5ce` and worth knowing: the Dart service folder is
-`lib/services/agents/`, the Python distributions are `chuk_agents_*`, and
+`lib/features/agents/`, the Python distributions are `chuk_agents_*`, and
 `docs/COWORK_AGENT_PLATFORM_PLAN.md` became `docs/AGENTS_AGENT_PLATFORM_PLAN.md`.
 That last rename is the reason one bucket number moved (see 9.4).
 
@@ -724,7 +724,7 @@ Everything below is an edit in the working tree of the clone, already applied.
 | `scripts/import_chat_ui.sh` | deleted — the import is over |
 | `.github/workflows/images.yml` | build context and `file:` → `agents/sandbox/docker/…` |
 | `README.agents.md` | the layout table now names `agents/*` and says the Flutter app is the root |
-| `agents/host/src/chuk_agents_host/doctor.py`, `agents/runtime/src/chuk_agents_runtime/browser.py`, `agents/runtime/pyproject.toml`, `agents/sandbox/docker/Dockerfile.browser`, `agents/sandbox/docker/vnc-up.sh`, `agents/executor/tests/live_reasoning_probe.py`, `lib/utils/automation_message.dart`, four Dart tests | cross-reference paths in comments and user-facing messages (`sandbox/docker/…`, `agent/tests/…`, `executor/tests/…`) |
+| `agents/host/src/chuk_agents_host/doctor.py`, `agents/runtime/src/chuk_agents_runtime/browser.py`, `agents/runtime/pyproject.toml`, `agents/sandbox/docker/Dockerfile.browser`, `agents/sandbox/docker/vnc-up.sh`, `agents/executor/tests/live_reasoning_probe.py`, `lib/features/automations/services/automation_message.dart`, four Dart tests | cross-reference paths in comments and user-facing messages (`sandbox/docker/…`, `agent/tests/…`, `executor/tests/…`) |
 
 Two things did **not** need a change, against expectation:
 
@@ -846,89 +846,89 @@ is no formatting-only shortcut here).
 
 Three themes cover most of it. First, Agents replaced upstream's chrome widgets
 with its own Material 3 Expressive kit, so the import block of almost every page
-and widget diverges: upstream's `widgets/floating_app_bar.dart`,
-`widgets/settings_list_view.dart`, `widgets/app_notification.dart` and
-`l10n/app_localizations.dart` against Agents's `ui/expressive/expressive_screen.dart`,
-`ui/expressive/icon_map.dart` and `ui/expressive/staggered.dart`. Second, both
+and widget diverges: upstream's `shared/layout/floating_app_bar.dart`,
+`features/settings/widgets/settings_list_view.dart`, `shared/feedback/app_notification.dart` and
+`l10n/app_localizations.dart` against Agents's `shared/expressive/expressive_screen.dart`,
+`shared/icons/icon_map.dart` and `shared/expressive/staggered.dart`. Second, both
 sides edited the same `AppIcon(...)` call sites, with different icon logic on
 each side. Third, Agents added connector strings to the `l10n/strings_*.dart`
 tables while upstream reworked the same files — take both sets.
 
 | hunks | kinds | file | first divergence (upstream \|\| agents) |
 |---:|---|---|---|
-| 45 | 34xbody, 5xupstream-add, 3ximport, 3xagents-add | `lib/platform_specific/chat/chat_ui_mobile.dart` | upstream: import 'package:flutter/rendering.dart' show ScrollCacheExtent; \|\| agents: import 'package:chuk_chat/ui/expressive/icon_map.dart'; |
-| 16 | 15xbody, 1ximport | `lib/widgets/sidebar/sidebar_chrome.dart` | upstream: import 'package:chuk_chat/l10n/app_localizations.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/icon_map.dart'; |
-| 14 | 12xbody, 1ximport, 1xagents-add | `lib/platform_specific/chat/chat_ui_desktop.dart` | upstream: import 'package:flutter/rendering.dart' show ScrollCacheExtent; \|\| agents: import 'package:chuk_chat/ui/expressive/icon_map.dart'; |
+| 45 | 34xbody, 5xupstream-add, 3ximport, 3xagents-add | `lib/features/chat/screens/chat_ui_mobile.dart` | upstream: import 'package:flutter/rendering.dart' show ScrollCacheExtent; \|\| agents: import 'package:chuk_chat/shared/icons/icon_map.dart'; |
+| 16 | 15xbody, 1ximport | `lib/features/chat/sidebar/sidebar_chrome.dart` | upstream: import 'package:chuk_chat/l10n/app_localizations.dart'; \|\| agents: import 'package:chuk_chat/shared/icons/icon_map.dart'; |
+| 14 | 12xbody, 1ximport, 1xagents-add | `lib/features/chat/screens/chat_ui_desktop.dart` | upstream: import 'package:flutter/rendering.dart' show ScrollCacheExtent; \|\| agents: import 'package:chuk_chat/shared/icons/icon_map.dart'; |
 | 11 | 7xagents-add, 4xbody | `lib/l10n/strings_fr.dart` | upstream: (nothing) \|\| agents: 'catEmailImapSmtpDesc': 'Envoyer et recevoir des e-mails via IMAP et SMT… |
-| 10 | 8xbody, 1ximport, 1xagents-add | `lib/pages/account_settings_page.dart` | upstream: import 'package:chuk_chat/widgets/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/expressive_screen.dart'; |
-| 9 | 8xbody, 1ximport | `lib/model_selector_page.dart` | upstream: import 'package:chuk_chat/widgets/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/icon_map.dart'; |
-| 7 | 3xupstream-add, 3xbody, 1ximport | `lib/pages/settings_page.dart` | upstream: import 'package:chuk_chat/widgets/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/icon_map.dart'; |
-| 7 | 7xbody | `lib/pages/about_page.dart` | upstream: import 'dart:async'; \|\| agents: // AGENTS ADAPTATION (chuk_chat/lib/pages/about_page.dart), line by line… |
-| 6 | 4xbody, 2ximport | `lib/pages/skills_settings_page.dart` | upstream: import 'package:chuk_chat/widgets/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/huge_icon.dart'; |
-| 6 | 5xbody, 1ximport | `lib/pages/login_page.dart` | upstream: import 'package:chuk_chat/supabase_config.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/motion.dart'; |
+| 10 | 8xbody, 1ximport, 1xagents-add | `lib/features/settings/screens/account_settings_page.dart` | upstream: import 'package:chuk_chat/shared/layout/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/shared/expressive/expressive_screen.dart'; |
+| 9 | 8xbody, 1ximport | `lib/features/model_selection/screens/model_selector_page.dart` | upstream: import 'package:chuk_chat/shared/layout/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/shared/icons/icon_map.dart'; |
+| 7 | 3xupstream-add, 3xbody, 1ximport | `lib/features/settings/screens/settings_page.dart` | upstream: import 'package:chuk_chat/shared/layout/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/shared/icons/icon_map.dart'; |
+| 7 | 7xbody | `lib/features/settings/screens/about_page.dart` | upstream: import 'dart:async'; \|\| agents: // AGENTS ADAPTATION (chuk_chat/lib/pages/about_page.dart), line by line… |
+| 6 | 4xbody, 2ximport | `lib/features/settings/screens/skills_settings_page.dart` | upstream: import 'package:chuk_chat/shared/layout/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/shared/icons/huge_icon.dart'; |
+| 6 | 5xbody, 1ximport | `lib/features/authentication/screens/login_page.dart` | upstream: import 'package:chuk_chat/app/config/supabase_config.dart'; \|\| agents: import 'package:chuk_chat/shared/expressive/motion.dart'; |
 | 5 | 5xbody | `pubspec.yaml` | upstream: sdk: ^3.9.2 \|\| agents: sdk: ^3.11.5 |
-| 5 | 4xbody, 1xupstream-add | `lib/widgets/sandbox_artifact_block.dart` | upstream: import 'package:chuk_chat/utils/format_bytes.dart'; \|\| agents: import 'package:chuk_chat/widgets/chat_document_inline.dart'; |
-| 5 | 4xbody, 1xagents-add | `lib/widgets/menu_tile_group.dart` | upstream: import 'package:flutter/material.dart'; \|\| agents: // lib/widgets/menu_tile_group.dart |
-| 5 | 5xbody | `lib/services/mcp/mcp_service.dart` | upstream: import 'package:chuk_chat/services/mcp/mcp_sync_service.dart'; \|\| agents: import 'package:chuk_chat/services/agents/agents_relay_link.dart'; |
-| 5 | 3xbody, 1ximport, 1xformat | `lib/pages/recover_chats_page.dart` | upstream: import 'package:chuk_chat/widgets/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/expressive_screen.dart'; |
-| 5 | 3xbody, 2xupstream-add | `lib/pages/desktop_settings_modal.dart` | upstream: import 'package:chuk_chat/widgets/app_notification.dart'; \|\| agents: (nothing) |
-| 5 | 2xupstream-add, 2xbody, 1ximport | `lib/pages/customization_page.dart` | upstream: import 'package:chuk_chat/widgets/icons/icon_map.dart'; \|\| agents: import 'package:chuk_chat/widgets/menu_tile_group.dart'; |
-| 4 | 3xbody, 1ximport | `lib/widgets/attachment_preview_bar.dart` | upstream: import 'package:chuk_chat/constants.dart'; \|\| agents: import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart'; |
-| 4 | 4xbody | `lib/platform_specific/chat/desktop_send_logic.dart` | upstream: ? captureRegenSeed(index) \|\| agents: ? _captureRegenSeed(index) |
-| 4 | 2ximport, 1xbody, 1xupstream-add | `lib/pages/theme_page.dart` | upstream: import 'package:chuk_chat/widgets/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/expressive_screen.dart'; |
-| 3 | 2xbody, 1ximport | `lib/widgets/model_selection_dropdown.dart` | upstream: import 'package:chuk_chat/widgets/app_notification.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/icon_map.dart'; |
-| 3 | 2xbody, 1xformat | `lib/platform_specific/chat/widgets/mobile_chat_widgets.dart` | upstream: (nothing) \|\| agents: (nothing) |
-| 3 | 2xbody, 1ximport | `lib/pages/fullscreen_map_page.dart` | upstream: import 'package:chuk_chat/widgets/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/motion.dart'; |
+| 5 | 4xbody, 1xupstream-add | `lib/features/artifacts/widgets/sandbox_artifact_block.dart` | upstream: import 'package:chuk_chat/shared/text/format_bytes.dart'; \|\| agents: import 'package:chuk_chat/features/chat/documents/chat_document_inline.dart'; |
+| 5 | 4xbody, 1xagents-add | `lib/shared/widgets/menu_tile_group.dart` | upstream: import 'package:flutter/material.dart'; \|\| agents: // lib/shared/widgets/menu_tile_group.dart |
+| 5 | 5xbody | `lib/features/connectors/mcp/mcp_service.dart` | upstream: import 'package:chuk_chat/features/connectors/mcp/mcp_sync_service.dart'; \|\| agents: import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart'; |
+| 5 | 3xbody, 1ximport, 1xformat | `lib/features/authentication/screens/recover_chats_page.dart` | upstream: import 'package:chuk_chat/shared/layout/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/shared/expressive/expressive_screen.dart'; |
+| 5 | 3xbody, 2xupstream-add | `lib/features/settings/screens/desktop_settings_modal.dart` | upstream: import 'package:chuk_chat/shared/feedback/app_notification.dart'; \|\| agents: (nothing) |
+| 5 | 2xupstream-add, 2xbody, 1ximport | `lib/features/settings/screens/customization_page.dart` | upstream: import 'package:chuk_chat/shared/icons/icon_map.dart'; \|\| agents: import 'package:chuk_chat/shared/widgets/menu_tile_group.dart'; |
+| 4 | 3xbody, 1ximport | `lib/features/chat/composer/attachment_preview_bar.dart` | upstream: import 'package:chuk_chat/shared/theme/constants.dart'; \|\| agents: import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart'; |
+| 4 | 4xbody | `lib/features/chat/screens/desktop_send_logic.dart` | upstream: ? captureRegenSeed(index) \|\| agents: ? _captureRegenSeed(index) |
+| 4 | 2ximport, 1xbody, 1xupstream-add | `lib/features/settings/screens/theme_page.dart` | upstream: import 'package:chuk_chat/shared/layout/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/shared/expressive/expressive_screen.dart'; |
+| 3 | 2xbody, 1ximport | `lib/features/model_selection/widgets/model_selection_dropdown.dart` | upstream: import 'package:chuk_chat/shared/feedback/app_notification.dart'; \|\| agents: import 'package:chuk_chat/shared/icons/icon_map.dart'; |
+| 3 | 2xbody, 1xformat | `lib/features/chat/screens/mobile_chat_widgets.dart` | upstream: (nothing) \|\| agents: (nothing) |
+| 3 | 2xbody, 1ximport | `lib/features/maps/screens/fullscreen_map_page.dart` | upstream: import 'package:chuk_chat/shared/layout/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/shared/expressive/motion.dart'; |
 | 3 | 3xagents-add | `lib/l10n/strings_pt.dart` | upstream: (nothing) \|\| agents: 'profileSubtitle': 'Atualize como seu nome e email aparecem no Chuk Chat… |
 | 3 | 3xagents-add | `lib/l10n/strings_es.dart` | upstream: (nothing) \|\| agents: 'catEmailImapSmtpDesc': 'Enviar y recibir correo electrónico por IMAP y … |
-| 2 | 2xbody | `test/pages/skills_settings_page_test.dart` | upstream: import 'package:chuk_chat/services/skills/builtin_skills.g.dart'; \|\| agents: import 'package:chuk_chat/services/agents/agents_relay_client.dart'; |
-| 2 | 1xupstream-add, 1xbody | `lib/widgets/workspace_selection_dropdown.dart` | upstream: import 'package:chuk_chat/models/workspace_model.dart'; \|\| agents: (nothing) |
-| 2 | 1ximport, 1xbody | `lib/widgets/workspace_panel.dart` | upstream: import 'package:flutter/foundation.dart'; \|\| agents: import 'package:flutter/material.dart'; |
-| 2 | 1ximport, 1xbody | `lib/widgets/workspace_file_viewer.dart` | upstream: import 'package:flutter/foundation.dart'; \|\| agents: import 'package:chuk_chat/models/workspace_model.dart'; |
-| 2 | 2xbody | `lib/widgets/route_map_widget.dart` | upstream: child: const AppIcon(Icons.trip_origin, color: Colors.green, size: 28), \|\| agents: child: const AppIcon( |
-| 2 | 2xbody | `lib/widgets/nice_snackbar.dart` | upstream: return AppNotifications.show( \|\| agents: final messenger = ScaffoldMessenger.of(context); |
-| 2 | 2xbody | `lib/widgets/image_viewer.dart` | upstream: appBar: AppBar( \|\| agents: titleWidget: _hasMultipleImages |
-| 2 | 1ximport, 1xbody | `lib/widgets/document_viewer.dart` | upstream: import 'package:chuk_chat/widgets/app_notification.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/motion.dart'; |
-| 2 | 1xupstream-add, 1xbody | `lib/widgets/anchored_menu.dart` | upstream: // No box around the menu: every row is its own filled tile, and a \|\| agents: (nothing) |
-| 2 | 1xbody, 1xagents-add | `lib/services/workspace_storage_service.dart` | upstream: final workspace = _projectsById[workspaceId]; \|\| agents: static Future<void> removeChatFromProject( |
-| 2 | 2xbody | `lib/services/title_generation_service.dart` | upstream: // lib/services/title_generation_service.dart \|\| agents: // AGENTS STUB. Upstream: chuk_chat/lib/services/title_generation_servic… |
-| 2 | 2xagents-add | `lib/services/image_storage_service.dart` | upstream: (nothing) \|\| agents: static Future<int> getImageSize(String storagePath) async { |
-| 2 | 1ximport, 1xbody | `lib/services/artifact_storage_service.dart` | upstream: import 'package:chuk_chat/services/artifact_diff_engine.dart'; \|\| agents: import 'package:flutter/foundation.dart'; |
-| 2 | 1xagents-add, 1xbody | `lib/platform_specific/chat/widgets/fullscreen_composer.dart` | upstream: (nothing) \|\| agents: import 'package:chuk_chat/ui/expressive/icon_map.dart'; |
-| 2 | 1ximport, 1xbody | `lib/pages/workspace_management_page.dart` | upstream: import 'package:flutter/material.dart'; \|\| agents: import 'package:chuk_chat/pages/coming_soon_page.dart'; |
-| 2 | 2xbody | `lib/pages/usage_details_page.dart` | upstream: import 'package:flutter/material.dart'; \|\| agents: // AGENTS STUB. Upstream: chuk_chat/lib/pages/usage_details_page.dart @ … |
-| 2 | 2xbody | `lib/pages/pricing_page.dart` | upstream: import 'dart:convert'; \|\| agents: // AGENTS STUB. Upstream: chuk_chat/lib/pages/pricing_page.dart @ d31526… |
-| 2 | 1ximport, 1xbody | `lib/pages/coming_soon_page.dart` | upstream: import 'package:chuk_chat/widgets/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/expressive_screen.dart'; |
+| 2 | 2xbody | `test/features/settings/screens/skills_settings_page_test.dart` | upstream: import 'package:chuk_chat/features/tools/skills/builtin_skills.g.dart'; \|\| agents: import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart'; |
+| 2 | 1xupstream-add, 1xbody | `lib/features/workspaces/widgets/workspace_selection_dropdown.dart` | upstream: import 'package:chuk_chat/features/workspaces/models/workspace_model.dart'; \|\| agents: (nothing) |
+| 2 | 1ximport, 1xbody | `lib/features/workspaces/widgets/workspace_panel.dart` | upstream: import 'package:flutter/foundation.dart'; \|\| agents: import 'package:flutter/material.dart'; |
+| 2 | 1ximport, 1xbody | `lib/features/workspaces/widgets/workspace_file_viewer.dart` | upstream: import 'package:flutter/foundation.dart'; \|\| agents: import 'package:chuk_chat/features/workspaces/models/workspace_model.dart'; |
+| 2 | 2xbody | `lib/features/maps/widgets/route_map_widget.dart` | upstream: child: const AppIcon(Icons.trip_origin, color: Colors.green, size: 28), \|\| agents: child: const AppIcon( |
+| 2 | 2xbody | `lib/shared/feedback/nice_snackbar.dart` | upstream: return AppNotifications.show( \|\| agents: final messenger = ScaffoldMessenger.of(context); |
+| 2 | 2xbody | `lib/features/media/widgets/image_viewer.dart` | upstream: appBar: AppBar( \|\| agents: titleWidget: _hasMultipleImages |
+| 2 | 1ximport, 1xbody | `lib/features/media/widgets/document_viewer.dart` | upstream: import 'package:chuk_chat/shared/feedback/app_notification.dart'; \|\| agents: import 'package:chuk_chat/shared/expressive/motion.dart'; |
+| 2 | 1xupstream-add, 1xbody | `lib/shared/widgets/anchored_menu.dart` | upstream: // No box around the menu: every row is its own filled tile, and a \|\| agents: (nothing) |
+| 2 | 1xbody, 1xagents-add | `lib/features/workspaces/services/workspace_storage_service.dart` | upstream: final workspace = _projectsById[workspaceId]; \|\| agents: static Future<void> removeChatFromProject( |
+| 2 | 2xbody | `lib/features/chat/services/title_generation_service.dart` | upstream: // lib/features/chat/services/title_generation_service.dart \|\| agents: // AGENTS STUB. Upstream: chuk_chat/lib/services/title_generation_servic… |
+| 2 | 2xagents-add | `lib/features/media/services/image_storage_service.dart` | upstream: (nothing) \|\| agents: static Future<int> getImageSize(String storagePath) async { |
+| 2 | 1ximport, 1xbody | `lib/features/artifacts/services/artifact_storage_service.dart` | upstream: import 'package:chuk_chat/features/artifacts/services/artifact_diff_engine.dart'; \|\| agents: import 'package:flutter/foundation.dart'; |
+| 2 | 1xagents-add, 1xbody | `lib/platform_specific/chat/widgets/fullscreen_composer.dart` | upstream: (nothing) \|\| agents: import 'package:chuk_chat/shared/icons/icon_map.dart'; |
+| 2 | 1ximport, 1xbody | `lib/features/workspaces/screens/workspace_management_page.dart` | upstream: import 'package:flutter/material.dart'; \|\| agents: import 'package:chuk_chat/features/settings/screens/coming_soon_page.dart'; |
+| 2 | 2xbody | `lib/features/payments/screens/usage_details_page.dart` | upstream: import 'package:flutter/material.dart'; \|\| agents: // AGENTS STUB. Upstream: chuk_chat/lib/pages/usage_details_page.dart @ … |
+| 2 | 2xbody | `lib/features/payments/screens/pricing_page.dart` | upstream: import 'dart:convert'; \|\| agents: // AGENTS STUB. Upstream: chuk_chat/lib/pages/pricing_page.dart @ d31526… |
+| 2 | 1ximport, 1xbody | `lib/features/settings/screens/coming_soon_page.dart` | upstream: import 'package:chuk_chat/shared/layout/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/shared/expressive/expressive_screen.dart'; |
 | 2 | 2xbody | `lib/main.dart` | upstream: import 'package:flutter_riverpod/flutter_riverpod.dart'; \|\| agents: import 'package:shared_preferences/shared_preferences.dart'; |
 | 2 | 1xbody, 1xupstream-add | `android/app/src/main/AndroidManifest.xml` | upstream: <uses-permission android:name="android.permission.WAKE_LOCK" /> \|\| agents: <uses-permission android:name="android.permission.VIBRATE" /> |
-| 1 | 1ximport | `test/widgets/composer_recording_row_test.dart` | upstream: import 'package:chuk_chat/widgets/waveform.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/waveform.dart'; |
+| 1 | 1ximport | `test/widgets/composer_recording_row_test.dart` | upstream: import 'package:chuk_chat/shared/widgets/waveform.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/waveform.dart'; |
 | 1 | 1xagents-add | `test/support/kv_cache_test_env.dart` | upstream: (nothing) \|\| agents: // |
 | 1 | 1xbody | `README.md` | upstream: --- \|\| agents: For help getting started with Flutter development, view the |
-| 1 | 1xbody | `lib/widgets/weather_widget.dart` | upstream: AppIcon( \|\| agents: AppIcon(_iconForCode(code), size: 64, color: Colors.white), |
-| 1 | 1ximport | `lib/widgets/settings_list_view.dart` | upstream: import 'package:chuk_chat/widgets/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/staggered.dart'; |
-| 1 | 1ximport | `lib/widgets/per_model_system_prompt_sheet.dart` | upstream: import 'package:chuk_chat/widgets/app_notification.dart'; \|\| agents: import 'package:chuk_chat/ui/expressive/icon_map.dart'; |
-| 1 | 1xbody | `lib/widgets/message_bubble/web_search_sources.dart` | upstream: final Widget fallback = AppIcon(Icons.public_rounded, size: 14, color: m… \|\| agents: final Widget fallback = AppIcon( |
-| 1 | 1xbody | `lib/widgets/message_bubble/tools.dart` | upstream: AppIcon( \|\| agents: AppIcon(Icons.smart_toy_outlined, size: 13, color: muted), |
-| 1 | 1xagents-add | `lib/widgets/message_bubble/rich_blocks.dart` | upstream: (nothing) \|\| agents: dynamic _tryParseJson(String raw) { |
-| 1 | 1xbody | `lib/widgets/message_bubble/layout.dart` | upstream: hasWorkedFor \|\| \|\| agents: (isWaitingForFirstTokens && !widget.messengerMode)) && |
-| 1 | 1xbody | `lib/widgets/message_bubble/chrome.dart` | upstream: showModalBottomSheet<void>( \|\| agents: final String label = |
-| 1 | 1xformat | `lib/widgets/message_bubble/cards.dart` | upstream: _notFound ? Icons.image_not_supported_outlined : Icons.broken_image, \|\| agents: _notFound |
-| 1 | 1xbody | `lib/widgets/credit_display.dart` | upstream: Builder(builder: (context) { \|\| agents: Builder( |
-| 1 | 1xbody | `lib/widgets/chuk_table.dart` | upstream: return Material( \|\| agents: // The confirmation travels: fill and glyph move to the accent and back … |
-| 1 | 1xbody | `lib/widgets/accent_icon_button.dart` | upstream: final ThemeData theme = Theme.of(context); \|\| agents: final Color fill = accent ?? Theme.of(context).colorScheme.primary; |
-| 1 | 1xbody | `lib/tool_handlers/notes_tools.dart` | upstream: import 'dart:convert'; \|\| agents: // AGENTS STUB. Upstream: chuk_chat/lib/tool_handlers/notes_tools.dart. |
-| 1 | 1xbody | `lib/services/workspace_message_service.dart` | upstream: return buffer.toString(); \|\| agents: static Future<List<Map<String, dynamic>>> injectProjectContext( |
-| 1 | 1xbody | `lib/services/supabase_service.dart` | upstream: initializedListenable.value = true; \|\| agents: SessionRefreshScheduler.instance.start(); |
-| 1 | 1xbody | `lib/services/streaming_transcription_service.dart` | upstream: /// Timeout for establishing the WebSocket connection. \|\| agents: bool get isConnected => false; |
-| 1 | 1xagents-add | `lib/services/streaming_manager_stub.dart` | upstream: (nothing) \|\| agents: // Map of chatId -> ActiveStream |
-| 1 | 1xagents-add | `lib/services/streaming_manager_io.dart` | upstream: (nothing) \|\| agents: if (event is FinalContentEvent) { |
-| 1 | 1xbody | `lib/services/offline_retry_manager.dart` | upstream: _events.add(event); \|\| agents: _events.add( |
-| 1 | 1xbody | `lib/services/file_conversion_service.dart` | upstream: }) async { \|\| agents: }) async => Map<String, dynamic>.from(_unavailable); |
-| 1 | 1xformat | `lib/services/chat_storage_sidebar.dart` | upstream: final prefs = sharedPrefsInstance ?? await SharedPreferences.getInstance… \|\| agents: final prefs = |
-| 1 | 1xbody | `lib/services/chat_preload_service.dart` | upstream: final title = \|\| agents: final title = existing?.title ?? _extractTitle(chatPayload.messages); |
-| 1 | 1xagents-add | `lib/platform_specific/chat/handlers/file_attachment_handler.dart` | upstream: (nothing) \|\| agents: /// Replace a scanned PDF with its rendered pages. |
-| 1 | 1xupstream-add | `lib/platform_specific/chat/chat_ui_helpers.dart` | upstream: /// Owns decoded message payloads for one visible chat and builds render… \|\| agents: (nothing) |
-| 1 | 1xupstream-add | `lib/platform_specific/chat/chat_scroll_mixin.dart` | upstream: // And the reader has read past the pinned message, so the room held \|\| agents: (nothing) |
+| 1 | 1xbody | `lib/features/chat/messages/answer_blocks/weather_widget.dart` | upstream: AppIcon( \|\| agents: AppIcon(_iconForCode(code), size: 64, color: Colors.white), |
+| 1 | 1ximport | `lib/features/settings/widgets/settings_list_view.dart` | upstream: import 'package:chuk_chat/shared/layout/floating_app_bar.dart'; \|\| agents: import 'package:chuk_chat/shared/expressive/staggered.dart'; |
+| 1 | 1ximport | `lib/features/model_selection/widgets/per_model_system_prompt_sheet.dart` | upstream: import 'package:chuk_chat/shared/feedback/app_notification.dart'; \|\| agents: import 'package:chuk_chat/shared/icons/icon_map.dart'; |
+| 1 | 1xbody | `lib/features/chat/messages/bubble/web_search_sources.dart` | upstream: final Widget fallback = AppIcon(Icons.public_rounded, size: 14, color: m… \|\| agents: final Widget fallback = AppIcon( |
+| 1 | 1xbody | `lib/features/chat/messages/bubble/tools.dart` | upstream: AppIcon( \|\| agents: AppIcon(Icons.smart_toy_outlined, size: 13, color: muted), |
+| 1 | 1xagents-add | `lib/features/chat/messages/bubble/rich_blocks.dart` | upstream: (nothing) \|\| agents: dynamic _tryParseJson(String raw) { |
+| 1 | 1xbody | `lib/features/chat/messages/bubble/layout.dart` | upstream: hasWorkedFor \|\| \|\| agents: (isWaitingForFirstTokens && !widget.messengerMode)) && |
+| 1 | 1xbody | `lib/features/chat/messages/bubble/chrome.dart` | upstream: showModalBottomSheet<void>( \|\| agents: final String label = |
+| 1 | 1xformat | `lib/features/chat/messages/bubble/cards.dart` | upstream: _notFound ? Icons.image_not_supported_outlined : Icons.broken_image, \|\| agents: _notFound |
+| 1 | 1xbody | `lib/features/payments/widgets/credit_display.dart` | upstream: Builder(builder: (context) { \|\| agents: Builder( |
+| 1 | 1xbody | `lib/features/chat/messages/markdown/chuk_table.dart` | upstream: return Material( \|\| agents: // The confirmation travels: fill and glyph move to the accent and back … |
+| 1 | 1xbody | `lib/shared/widgets/accent_icon_button.dart` | upstream: final ThemeData theme = Theme.of(context); \|\| agents: final Color fill = accent ?? Theme.of(context).colorScheme.primary; |
+| 1 | 1xbody | `lib/features/tools/handlers/notes_tools.dart` | upstream: import 'dart:convert'; \|\| agents: // AGENTS STUB. Upstream: chuk_chat/lib/tool_handlers/notes_tools.dart. |
+| 1 | 1xbody | `lib/features/workspaces/services/workspace_message_service.dart` | upstream: return buffer.toString(); \|\| agents: static Future<List<Map<String, dynamic>>> injectProjectContext( |
+| 1 | 1xbody | `lib/core/database/supabase_service.dart` | upstream: initializedListenable.value = true; \|\| agents: SessionRefreshScheduler.instance.start(); |
+| 1 | 1xbody | `lib/features/voice/services/streaming_transcription_service.dart` | upstream: /// Timeout for establishing the WebSocket connection. \|\| agents: bool get isConnected => false; |
+| 1 | 1xagents-add | `lib/features/chat/streaming/streaming_manager_stub.dart` | upstream: (nothing) \|\| agents: // Map of chatId -> ActiveStream |
+| 1 | 1xagents-add | `lib/features/chat/streaming/streaming_manager_io.dart` | upstream: (nothing) \|\| agents: if (event is FinalContentEvent) { |
+| 1 | 1xbody | `lib/features/chat/offline/offline_retry_manager.dart` | upstream: _events.add(event); \|\| agents: _events.add( |
+| 1 | 1xbody | `lib/core/files/file_conversion_service.dart` | upstream: }) async { \|\| agents: }) async => Map<String, dynamic>.from(_unavailable); |
+| 1 | 1xformat | `lib/features/chat/storage/chat_storage_sidebar.dart` | upstream: final prefs = sharedPrefsInstance ?? await SharedPreferences.getInstance… \|\| agents: final prefs = |
+| 1 | 1xbody | `lib/features/chat/storage/chat_preload_service.dart` | upstream: final title = \|\| agents: final title = existing?.title ?? _extractTitle(chatPayload.messages); |
+| 1 | 1xagents-add | `lib/features/chat/composer/file_attachment_handler.dart` | upstream: (nothing) \|\| agents: /// Replace a scanned PDF with its rendered pages. |
+| 1 | 1xupstream-add | `lib/features/chat/screens/chat_ui_helpers.dart` | upstream: /// Owns decoded message payloads for one visible chat and builds render… \|\| agents: (nothing) |
+| 1 | 1xupstream-add | `lib/features/chat/controllers/chat_scroll_mixin.dart` | upstream: // And the reader has read past the pinned message, so the room held \|\| agents: (nothing) |
 | 1 | 1xbody | `.gitignore` | upstream: # Build artifacts and packages \|\| agents: # Golden-diff output from a failing image comparison (flutter_test write… |
 | 1 | 1xbody | `CLAUDE.md` | upstream: **`docs/COWORK_EXECUTION_PLAN.md`** is the live, ordered build plan for … \|\| agents: <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:6cd5cc61 --> |
 | 1 | 1xbody | `.beads/interactions.jsonl` | upstream: {"id":"int-dd1cd72807422abc96f42df9aa233b4d","kind":"field_change","crea… \|\| agents: {"id":"int-41d0ced4da1f06db0c8ce2220289dc7e","kind":"field_change","crea… |
@@ -939,11 +939,11 @@ tables while upstream reworked the same files — take both sets.
 
 Unchanged from section 5, with these corrections: `chat_ui_mobile.dart` is 45
 hunks, not 61; `chat_ui_desktop.dart` is 14, not 11; `sidebar_chrome.dart` is 16,
-not 19. `lib/widgets/menu_tile_group.dart` is no longer a one-hunk add/add — it
+not 19. `lib/shared/widgets/menu_tile_group.dart` is no longer a one-hunk add/add — it
 is 5 hunks. Deleting
 `lib/platform_specific/chat/widgets/desktop_chat_widgets.dart` after resolving
 the two chat screens is still the right move; upstream's replacement
-`lib/platform_specific/chat/widgets/chat_message_list_item.dart` is present in
+`lib/features/chat/messages/chat_message_list_item.dart` is present in
 the merged tree.
 
 Still open from stage 6, deliberately left for the next pass because each one

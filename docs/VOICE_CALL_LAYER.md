@@ -10,7 +10,7 @@ Agents threads (sidekicks).
   (weather, time, search) and speaks short.
 - **The chat model works.** Real work goes through `delegate_task` →
   RPC `chuk.delegate` → `ChatVoiceDelegate` / `AgentsVoiceDelegate`
-  (`lib/platform_specific/chat/voice/voice_task_delegates.dart`). The task
+  (`lib/features/chat/voice/voice_task_delegates.dart`). The task
   lands in the chat as a user message with the 🎙 marker
   (`voiceTaskMessageText`), the chat model (or the Agents host) answers it in
   the chat, and the result goes back to the worker (`chuk.task_result`).
@@ -21,7 +21,7 @@ Agents threads (sidekicks).
 ## When the call ends
 
 `ChatVoiceBinding._onCallEnded` → `VoiceCallAftercare.handle`
-(`lib/platform_specific/chat/voice/voice_call_aftercare.dart`), once per
+(`lib/features/chat/voice/voice_call_aftercare.dart`), once per
 call:
 
 1. **One call row.** A user row with `voiceCall` = the
@@ -70,5 +70,5 @@ send path (model, tools, workspace).
 - Old `VoiceCallStore` records still migrate as single turn rows
   (`voice_transcript_migration.dart`); rows written before CHAT-300 stay
   as they are.
-- Tests: `test/voice/voice_call_summary_test.dart`,
+- Tests: `test/features/voice/voice_call_summary_test.dart`,
   `test/voice_integration/voice_call_aftercare_test.dart`.

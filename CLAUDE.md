@@ -32,13 +32,13 @@ the owner says CoWork, he means Agents. Code, flags and docs use "Agents".
   Flutter controller is part of this app, the Python side (host, runtime,
   executor, manager, sandbox, shared packages) is under `agents/`. The old
   separate `cowork` repository and its `agents` branch are history only.
-- **One build flag:** `FEATURE_AGENTS` (`lib/platform_config.dart`,
+- **One build flag:** `FEATURE_AGENTS` (`lib/app/config/platform_config.dart`,
   `kFeatureAgents`). Off (default) = the app is plain chuk_chat.
   On = one app with two halves: `MessengerShell`
   (`lib/main.dart`) holds chuk's `RootWrapperMobile`/`RootWrapperDesktop`
   ("Chat") and the Agents inbox/desktop ("Agents"), switched at runtime by
-  the **Chat | Agents** switch (`lib/services/app_mode_service.dart`,
-  `lib/widgets/app_mode_switch.dart`). Both halves stay mounted.
+  the **Chat | Agents** switch (`lib/app/shell/app_mode_service.dart`,
+  `lib/app/shell/app_mode_switch.dart`). Both halves stay mounted.
 - **Routing is per chat, not per build.** In the Agents build a chat id that
   `ChatOrigin.isAgentsThread` claims goes to the host relay
   (`AgentsChatTransport`, `AgentsToolCallHandler`, no idle timeout); every
@@ -49,7 +49,7 @@ the owner says CoWork, he means Agents. Code, flags and docs use "Agents".
 - **Pairing is automatic and happens once.** The trust record is mirrored,
   encrypted, to Supabase; any install that signs in to the same account is
   linked again with no code, no QR and no host address
-  (`lib/services/agents/agents_pairing_restore.dart`). The connection is the
+  (`lib/features/agents/pairing/agents_pairing_restore.dart`). The connection is the
   blind cloud relay `wss://api.chuk.chat/v2/relay/ws` (api_server,
   `routers/cowork/`). No user-visible host URL, port or "WebSocket" wording.
 - **Design:** Agents keeps its design (`docs/agents/DESIGN.md` if present,
@@ -259,15 +259,15 @@ laptop. Use `flutter-remote` instead of `flutter-hot` — same verbs, plus `sync
 | What | Where |
 |------|-------|
 | App entry | `lib/main.dart` |
-| Desktop chat | `lib/platform_specific/chat/chat_ui_desktop.dart` |
-| Mobile chat | `lib/platform_specific/chat/chat_ui_mobile.dart` |
-| Platform flags | `lib/platform_config.dart` |
-| Encryption | `lib/services/encryption_service.dart` |
-| Chat storage | `lib/services/chat_storage_service.dart` |
+| Desktop chat | `lib/features/chat/screens/chat_ui_desktop.dart` |
+| Mobile chat | `lib/features/chat/screens/chat_ui_mobile.dart` |
+| Platform flags | `lib/app/config/platform_config.dart` |
+| Encryption | `lib/core/encryption/encryption_service.dart` |
+| Chat storage | `lib/features/chat/storage/chat_storage_service.dart` |
 
 ## Feature Flags
 
-Pass via `--dart-define=FLAG=value`. Defined in `lib/platform_config.dart`.
+Pass via `--dart-define=FLAG=value`. Defined in `lib/app/config/platform_config.dart`.
 
 | Flag | Default | Notes |
 |------|---------|-------|
@@ -278,7 +278,7 @@ Pass via `--dart-define=FLAG=value`. Defined in `lib/platform_config.dart`.
 | `FEATURE_IMAGE_GEN` | **always on** | Hardcoded, no flag needed |
 | `FEATURE_MEDIA_MANAGER` | **always on** | Hardcoded, no flag needed |
 | `FEATURE_VOICE_MODE` | `false` | Voice mode button (old placeholder; release builds set it `true`, so never gate private work on it) |
-| `FEATURE_VOICE_CALL` | `false` | Owner-only LiveKit voice calls (`lib/voice/`, worker `/home/user/git/api_server/voice/`). Needs `VOICE_TOKEN_URL` in `.env`; never set in CI. See `docs/PERSONAL_AGENT_SPEC.md` |
+| `FEATURE_VOICE_CALL` | `false` | Owner-only LiveKit voice calls (`lib/features/voice/`, worker `/home/user/git/api_server/voice/`). Needs `VOICE_TOKEN_URL` in `.env`; never set in CI. See `docs/PERSONAL_AGENT_SPEC.md` |
 | `FEATURE_SERVER_TOOLS` | `false` | GitHub, Slack, Gmail, Google Calendar (need backend OAuth) |
 | `FEATURE_SKILLS` | `false` | Agent Skills — `skill` tool + on-demand prompt blocks (see below) |
 | `FEATURE_MCP` | **`true`** | Remote MCP connectors — OAuth sign-in in the browser, tools join the registry. See `docs/MCP_CONNECTORS.md`. Native only (web has no loopback port) |
@@ -288,7 +288,7 @@ Pass via `--dart-define=FLAG=value`. Defined in `lib/platform_config.dart`.
 
 **There is no `FEATURE_PROJECTS` and no `FEATURE_WORKSPACES`.** Workspaces
 are a per-device user setting (Settings > Personalization, default off,
-`lib/services/settings/workspaces_setting.dart`). `FEATURE_PROJECTS` in
+`lib/features/settings/services/workspaces_setting.dart`). `FEATURE_PROJECTS` in
 `build.sh` does nothing.
 
 `./run.sh` turns on skills, server tools, artifacts and (on desktop) the
@@ -305,7 +305,7 @@ only `name` + `description` sit in every prompt; the body is injected under
 of the conversation.
 
 Authored as `assets/skills/<name>/SKILL.md`, validated and compiled into the
-binary by `dart run tool/gen_skills.dart` → `lib/services/skills/builtin_skills.g.dart`.
+binary by `dart run tool/gen_skills.dart` → `lib/features/tools/skills/builtin_skills.g.dart`.
 **Nothing is fetched from a marketplace or URL at runtime** — 36.8% of publicly
 shared skills carry a security flaw and 84% of those live in the SKILL.md prose
 itself, which is processed with operator-level authority on activation.
@@ -366,9 +366,9 @@ Packaging (DEB, RPM, AppImage, Flatpak): see `docs/LINUX_BUILDS.md`
 
 Deployed via Docker on Dokploy at `chat.chuk.chat` (auto-deploys on push to master).
 
-**Web credentials:** `--dart-define` is unreliable with dart2js. `Dockerfile.web` generates `lib/web_env.dart` at build time. Credential priority in `lib/supabase_config.dart`: `--dart-define` > `web_env.dart` > `.env` file.
+**Web credentials:** `--dart-define` is unreliable with dart2js. `Dockerfile.web` generates `lib/app/config/web_env.dart` at build time. Credential priority in `lib/app/config/supabase_config.dart`: `--dart-define` > `web_env.dart` > `.env` file.
 
-**Web can't use `dart:io`:** Use `import 'package:chuk_chat/utils/io_helper.dart'` instead.
+**Web can't use `dart:io`:** Use `import 'package:chuk_chat/core/platform/io_helper.dart'` instead.
 
 ```bash
 flutter build web --release \
@@ -454,7 +454,7 @@ Chat payloads stored in **SQLite database** (`chat_cache.db`) on all native plat
 - **KV cache**: Generic `kv_cache` table in SQLite for projects and other larger data
 - **SharedPreferences**: Only for small settings (~200 KB). NEVER store large data in SharedPreferences.
 
-Key files: `lib/services/local_chat_cache_service.dart` (conditional export), `lib/services/local_chat_cache_native.dart` (SQLite), `lib/services/local_chat_cache_web.dart` (web fallback)
+Key files: `lib/features/chat/storage/local_chat_cache_service.dart` (conditional export), `lib/features/chat/storage/local_chat_cache_native.dart` (SQLite), `lib/features/chat/storage/local_chat_cache_web.dart` (web fallback)
 
 ## Visual Output Tags
 
@@ -467,7 +467,7 @@ The AI can emit special tags in responses that the UI renders as interactive blo
 | `<email>` | Email card with "Open in Mail App" button | `<email>{"to":"...","subject":"...","body":"..."}</email>` |
 | ```` ```openui-lang ```` fence | Native OpenUI view (cards, tables, lists, forms, follow-ups); model loads the `openui` skill first | ```` ```openui-lang ```` + `root = Card([...])` + ```` ``` ```` — see `docs/OPENUI.md` |
 
-Configured in `lib/services/tool_prompt_builder.dart`. Rendered in `lib/widgets/message_bubble.dart`.
+Configured in `lib/features/tools/services/tool_prompt_builder.dart`. Rendered in `lib/features/chat/messages/message_bubble.dart`.
 
 ## Privacy: Logging
 
@@ -482,7 +482,7 @@ if (kDebugMode) {
 }
 ```
 
-Alternative: `pLog('message')` from `lib/utils/privacy_logger.dart`
+Alternative: `pLog('message')` from `lib/core/diagnostics/privacy_logger.dart`
 
 ## Agent Behavior Rules
 
@@ -539,7 +539,7 @@ Code conventions: `docs/CONVENTIONS.md`.
 ## MCP servers
 
 When adding or editing an MCP server catalogue entry in
-`lib/services/mcp/mcp_catalogue.dart`, set its `iconUrl` explicitly to the
+`lib/features/connectors/mcp/mcp_catalogue.dart`, set its `iconUrl` explicitly to the
 real verified logo. Do not rely on the auto favicon fallback, which
 mis-resolves service subdomains — `mcp.mail.…` gave Superhuman a Play-Store
 icon, and `ai.todoist.net` gave Todoist none. A reliable choice is
@@ -549,7 +549,7 @@ actually loads before committing. See `docs/MCP_CONNECTORS.md`.
 **Built-in Chukdoo connector** (not MCP): pairs with the user's Chukdoo
 account by code, credentials synced end-to-end encrypted via the
 `chukdoo_connectors` table, tools `chukdoo_*` (`ToolType.chukdoo`). Code in
-`lib/services/chukdoo/`, package `vendor/chukdoo_core` (source of truth:
+`lib/features/connectors/chukdoo/`, package `vendor/chukdoo_core` (source of truth:
 `chukdoo/packages/chukdoo_core`). Needs `CHUKDOO_SUPABASE_URL` and
 `CHUKDOO_SUPABASE_ANON_KEY` in `.env` / CI secrets, else the row is hidden.
 Details: `docs/MCP_CONNECTORS.md`, section "Chukdoo".

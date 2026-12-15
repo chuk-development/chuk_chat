@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/openui/openui_icons.dart';
-import 'package:chuk_chat/widgets/icons/huge_icon.dart';
+import 'package:chuk_chat/features/openui/openui_icons.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
 
 import 'openui_test_helper.dart';
 
@@ -115,9 +115,7 @@ void main() {
     expect(icon.color, const Color(0xFF00FF00));
   });
 
-  testWidgets('OpenUiIcon follows an IconTheme a parent sets', (
-    tester,
-  ) async {
+  testWidgets('OpenUiIcon follows an IconTheme a parent sets', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Column(

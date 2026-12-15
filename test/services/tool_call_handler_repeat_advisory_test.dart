@@ -2,8 +2,9 @@
 // arguments) in one turn get a note appended to the result at the 3rd, 5th
 // and 8th call. Advice only; the call still runs.
 
-import 'package:chuk_chat/models/chat_stream_event.dart' show NativeToolCall;
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart'
+    show NativeToolCall;
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

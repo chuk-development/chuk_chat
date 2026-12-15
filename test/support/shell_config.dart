@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/models/app_shell_config.dart';
+import 'package:chuk_chat/app/shell/app_shell_config.dart';
 
 /// An [AppShellConfig] for widget tests.
 ///
@@ -62,11 +62,9 @@ AppShellConfig testShellConfig({
     setIncludeRecentImagesInHistory: (v) =>
         record('includeRecentImagesInHistory', v),
     includeAllImagesInHistory: false,
-    setIncludeAllImagesInHistory: (v) =>
-        record('includeAllImagesInHistory', v),
+    setIncludeAllImagesInHistory: (v) => record('includeAllImagesInHistory', v),
     includeReasoningInHistory: false,
-    setIncludeReasoningInHistory: (v) =>
-        record('includeReasoningInHistory', v),
+    setIncludeReasoningInHistory: (v) => record('includeReasoningInHistory', v),
     includeToolResultsInHistory: false,
     setIncludeToolResultsInHistory: (v) =>
         record('includeToolResultsInHistory', v),

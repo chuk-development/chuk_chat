@@ -272,7 +272,7 @@ Cloud), json-render (no Dart, Labs project), Stac/Duit/json_dynamic_widget
 Keep MCP Apps in mind as a separate feature for MCP connectors.
 
 Baseline to remember: chuk_chat already has its own tag protocol
-(`<chart>`, `<map>`, `<email>` in `lib/services/tool_prompt_builder.dart`,
-rendered in `lib/widgets/message_bubble.dart`). Option 1 can start as one more
+(`<chart>`, `<map>`, `<email>` in `lib/features/tools/services/tool_prompt_builder.dart`,
+rendered in `lib/features/chat/messages/message_bubble.dart`). Option 1 can start as one more
 tag (for example an `<a2ui>` block) that the existing stream handler routes to
 a genui `Surface`, so the current tags keep working.

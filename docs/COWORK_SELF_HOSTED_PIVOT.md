@@ -98,17 +98,17 @@ the user-hosted backend ships. Do not break today's shipped path first.
 
 - `lib/services/sandbox_service.dart`, `lib/tool_handlers/sandbox_tools.dart`,
   `lib/pages/sandbox_management_page.dart` — the server-sandbox client.
-- `lib/services/github_connection_service.dart`,
-  `lib/pages/github_connection_page.dart` — the server-side device-flow client.
+- `lib/features/connectors/auth/github_connection_service.dart`,
+  `lib/features/connectors/screens/github_connection_page.dart` — the server-side device-flow client.
 - The api-server side: `/v1/user/github/*`, `/v1/ai/sandbox/*`,
   `routers/mcp_github.py`, `mcp_proxy.py` (separate repo — track there).
 
 **Keep and generalise:**
 
-- `lib/services/mcp/*` — the client-side OAuth connector path. This becomes the
+- `lib/features/connectors/mcp/*` — the client-side OAuth connector path. This becomes the
   template for how every credential is held and forwarded.
 - The CoWork relay and envelope crypto — they carry the credential blobs too.
-- `lib/services/github_oauth.dart` — the on-device loopback OAuth flow. Already
+- `lib/features/connectors/auth/github_oauth.dart` — the on-device loopback OAuth flow. Already
   client-held; fits the target model.
 
 **Do not delete before the replacement is live.** The sandbox is still the only

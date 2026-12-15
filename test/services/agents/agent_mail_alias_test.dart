@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/pages/agent_mailbox_page.dart';
-import 'package:chuk_chat/services/agents/agent_mail_service.dart';
-import 'package:chuk_chat/services/automations/agents_automation.dart';
+import 'package:chuk_chat/features/agents/screens/agent_mailbox_page.dart';
+import 'package:chuk_chat/features/agents/mail/agent_mail_service.dart';
+import 'package:chuk_chat/features/automations/services/agents_automation.dart';
 
 import '../../support/agent_mail_fake.dart';
 import '../../support/test_app.dart';
@@ -45,7 +45,10 @@ void main() {
       expect(normalizeMailAlias(''), '');
       expect(normalizeMailAlias('  '), '');
       expect(normalizeMailAlias('+Receipts'), 'receipts');
-      expect(normalizeMailAlias('k7f3q9x2mh+signups@chukagents.com'), 'signups');
+      expect(
+        normalizeMailAlias('k7f3q9x2mh+signups@chukagents.com'),
+        'signups',
+      );
       expect(normalizeMailAlias('k7f3q9x2mh@chukagents.com'), '');
       expect(normalizeMailAlias('a b'), isNull);
       expect(normalizeMailAlias('x' * 65), isNull);
@@ -125,9 +128,10 @@ void main() {
         'signups',
       );
       expect(
-        fake.bodiesOf('POST', '/drafts/d8/send').single.containsKey(
-          'from_alias',
-        ),
+        fake
+            .bodiesOf('POST', '/drafts/d8/send')
+            .single
+            .containsKey('from_alias'),
         isFalse,
       );
     });
@@ -191,7 +195,9 @@ void main() {
         tester.getTopLeft(find.text('+newsletters')).dx,
         lessThan(tester.getTopLeft(find.text('+receipts')).dx),
       );
-      await tester.tap(find.byKey(const ValueKey<String>('agent-mail-alias-receipts')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('agent-mail-alias-receipts')),
+      );
       await tester.pump();
       expect(clipboard, <String>['k7f3q9x2mh+receipts@chukagents.com']);
       await tester.pumpAndSettle(const Duration(seconds: 3));

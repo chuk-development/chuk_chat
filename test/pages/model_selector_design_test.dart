@@ -3,7 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/model_selector_page.dart';
+import 'package:chuk_chat/features/model_selection/screens/model_selector_page.dart';
 
 void main() {
   test('model counts use singular and plural translations', () {

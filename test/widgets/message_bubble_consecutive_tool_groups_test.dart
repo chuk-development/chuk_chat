@@ -1,9 +1,10 @@
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_timeline.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_timeline.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import '../helpers/icon_finder.dart';
 
 void main() {

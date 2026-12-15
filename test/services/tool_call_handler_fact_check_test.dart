@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -24,27 +24,32 @@ void main() {
   );
 
   group('ToolCallHandler fact-check pass', () {
-    test('runs ONE verification pass after a fact-bearing tool answer', () async {
-      final handler = ToolCallHandler();
-      final session = newSession(handler)..toolCalls.add(completed('web_search'));
+    test(
+      'runs ONE verification pass after a fact-bearing tool answer',
+      () async {
+        final handler = ToolCallHandler();
+        final session = newSession(handler)
+          ..toolCalls.add(completed('web_search'));
 
-      final result = await handler.processAssistantResponse(
-        session: session,
-        content: 'David Goggins finished Ironman Australia 1988 in 10:51:38.',
-        reasoning: '',
-      );
+        final result = await handler.processAssistantResponse(
+          session: session,
+          content: 'David Goggins finished Ironman Australia 1988 in 10:51:38.',
+          reasoning: '',
+        );
 
-      expect(result.shouldContinue, isTrue);
-      expect(result.nextStep, isNotNull);
-      expect(result.nextStep!.message, contains('[VERIFY]'));
-      // Unverified candidate must NOT be surfaced as interim text.
-      expect(result.interimContent, '');
-      expect(session.factCheckRecoveryAttempts, 1);
-    });
+        expect(result.shouldContinue, isTrue);
+        expect(result.nextStep, isNotNull);
+        expect(result.nextStep!.message, contains('[VERIFY]'));
+        // Unverified candidate must NOT be surfaced as interim text.
+        expect(result.interimContent, '');
+        expect(session.factCheckRecoveryAttempts, 1);
+      },
+    );
 
     test('[OK] keeps the grounded candidate as the final answer', () async {
       final handler = ToolCallHandler();
-      final session = newSession(handler)..toolCalls.add(completed('web_search'));
+      final session = newSession(handler)
+        ..toolCalls.add(completed('web_search'));
 
       const candidate = 'Germany clinched the group early after a late goal.';
       final first = await handler.processAssistantResponse(
@@ -72,55 +77,63 @@ void main() {
       expect(second.finalReasoning, 'reasoning that produced the answer');
     });
 
-    test('a bare acknowledgement (no marker) still keeps the candidate',
-        () async {
-      final handler = ToolCallHandler();
-      final session = newSession(handler)..toolCalls.add(completed('web_search'));
+    test(
+      'a bare acknowledgement (no marker) still keeps the candidate',
+      () async {
+        final handler = ToolCallHandler();
+        final session = newSession(handler)
+          ..toolCalls.add(completed('web_search'));
 
-      const candidate = 'Today: a warehouse fire spread smoke across the city.';
-      await handler.processAssistantResponse(
-        session: session,
-        content: candidate,
-        reasoning: '',
-      );
+        const candidate =
+            'Today: a warehouse fire spread smoke across the city.';
+        await handler.processAssistantResponse(
+          session: session,
+          content: candidate,
+          reasoning: '',
+        );
 
-      // The exact failure mode from the bug report: the model narrates
-      // "everything checks out" instead of re-emitting the answer.
-      final second = await handler.processAssistantResponse(
-        session: session,
-        content: 'All facts match the search results — no corrections needed.',
-        reasoning: '',
-      );
-      expect(second.shouldContinue, isFalse);
-      expect(
-        second.finalContent,
-        candidate,
-        reason: 'narration without [CORRECTED] must not replace the answer.',
-      );
-    });
+        // The exact failure mode from the bug report: the model narrates
+        // "everything checks out" instead of re-emitting the answer.
+        final second = await handler.processAssistantResponse(
+          session: session,
+          content:
+              'All facts match the search results — no corrections needed.',
+          reasoning: '',
+        );
+        expect(second.shouldContinue, isFalse);
+        expect(
+          second.finalContent,
+          candidate,
+          reason: 'narration without [CORRECTED] must not replace the answer.',
+        );
+      },
+    );
 
-    test('[CORRECTED] replaces the candidate with the corrected answer',
-        () async {
-      final handler = ToolCallHandler();
-      final session = newSession(handler)..toolCalls.add(completed('web_search'));
+    test(
+      '[CORRECTED] replaces the candidate with the corrected answer',
+      () async {
+        final handler = ToolCallHandler();
+        final session = newSession(handler)
+          ..toolCalls.add(completed('web_search'));
 
-      await handler.processAssistantResponse(
-        session: session,
-        content: 'The event happened in 1985.',
-        reasoning: '',
-      );
+        await handler.processAssistantResponse(
+          session: session,
+          content: 'The event happened in 1985.',
+          reasoning: '',
+        );
 
-      final second = await handler.processAssistantResponse(
-        session: session,
-        content: '[CORRECTED]\nThe event happened in 1995, per the source.',
-        reasoning: '',
-      );
-      expect(second.shouldContinue, isFalse);
-      expect(
-        second.finalContent,
-        'The event happened in 1995, per the source.',
-      );
-    });
+        final second = await handler.processAssistantResponse(
+          session: session,
+          content: '[CORRECTED]\nThe event happened in 1995, per the source.',
+          reasoning: '',
+        );
+        expect(second.shouldContinue, isFalse);
+        expect(
+          second.finalContent,
+          'The event happened in 1995, per the source.',
+        );
+      },
+    );
 
     test('does NOT fire when no tools ran', () async {
       final handler = ToolCallHandler();
@@ -138,7 +151,8 @@ void main() {
 
     test('does NOT fire when only non-factual tools ran', () async {
       final handler = ToolCallHandler();
-      final session = newSession(handler)..toolCalls.add(completed('flip_coin'));
+      final session = newSession(handler)
+        ..toolCalls.add(completed('flip_coin'));
 
       final result = await handler.processAssistantResponse(
         session: session,
@@ -152,7 +166,8 @@ void main() {
 
     test('does NOT fire on an empty answer', () async {
       final handler = ToolCallHandler();
-      final session = newSession(handler)..toolCalls.add(completed('web_search'));
+      final session = newSession(handler)
+        ..toolCalls.add(completed('web_search'));
 
       await handler.processAssistantResponse(
         session: session,

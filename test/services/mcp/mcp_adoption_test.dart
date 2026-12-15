@@ -13,12 +13,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/mcp/chuk_mcp_mirror.dart';
-import 'package:chuk_chat/services/mcp/mcp_connector_sync.dart';
-import 'package:chuk_chat/services/mcp/mcp_service.dart';
-import 'package:chuk_chat/services/mcp/mcp_store.dart';
-import 'package:chuk_chat/services/mcp/mcp_sync_service.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/connectors/mcp/chuk_mcp_mirror.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_connector_sync.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_store.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_sync_service.dart';
 
 import '../../support/kv_cache_test_env.dart';
 
@@ -72,37 +72,38 @@ class _ChukTable implements ChukMcpMirror {
 }
 
 Map<String, dynamic> _connectionJson(String id) => <String, dynamic>{
-      'id': id,
-      'name': id[0].toUpperCase() + id.substring(1),
-      'url': 'https://$id.example/mcp',
-      'description': 'chuk wrote this',
-      'icon_url': null,
-      'added_by_hand': false,
-      'auth': 'oauth',
-      'tools': [
-        {'name': 'search', 'description': 'stale'},
-      ],
-    };
+  'id': id,
+  'name': id[0].toUpperCase() + id.substring(1),
+  'url': 'https://$id.example/mcp',
+  'description': 'chuk wrote this',
+  'icon_url': null,
+  'added_by_hand': false,
+  'auth': 'oauth',
+  'tools': [
+    {'name': 'search', 'description': 'stale'},
+  ],
+};
 
 Map<String, dynamic> _secretsJson() => <String, dynamic>{
-      'credentials': {'client_id': 'cid-chuk'},
-      'tokens': {
-        'access_token': 'at-chuk',
-        'refresh_token': 'rt-chuk',
-        'expires_at':
-            DateTime.now().add(const Duration(hours: 1)).toIso8601String(),
-      },
-      'issuer': 'https://auth.example',
-      'authorization_endpoint': 'https://auth.example/authorize',
-      'token_endpoint': 'https://auth.example/token',
-      'scope': 'read',
-    };
+  'credentials': {'client_id': 'cid-chuk'},
+  'tokens': {
+    'access_token': 'at-chuk',
+    'refresh_token': 'rt-chuk',
+    'expires_at': DateTime.now()
+        .add(const Duration(hours: 1))
+        .toIso8601String(),
+  },
+  'issuer': 'https://auth.example',
+  'authorization_endpoint': 'https://auth.example/authorize',
+  'token_endpoint': 'https://auth.example/token',
+  'scope': 'read',
+};
 
 ChukMcpRow _row(String id) => ChukMcpRow(
-      id: id,
-      connection: _connectionJson(id),
-      secrets: _secretsJson(),
-    );
+  id: id,
+  connection: _connectionJson(id),
+  secrets: _secretsJson(),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -131,8 +132,7 @@ void main() {
     await disposeTempKvCache(kvDir);
   });
 
-  test('the chat sync tick adopts what chuk connected, without the page',
-      () async {
+  test('the chat sync tick adopts what chuk connected, without the page', () async {
     chuk.rows!['notion'] = _row('notion');
 
     // Nobody opened the connectors page: `McpService.load()` was never called.
@@ -161,33 +161,37 @@ void main() {
     expect(McpService.connectionFor('notion'), isNotNull);
   });
 
-  test('a tick inside the retry window does not hit the mirror again',
-      () async {
-    chuk.rows = null;
-    await McpSyncService.pullAndReconcile();
-    expect(chuk.loads, 1);
+  test(
+    'a tick inside the retry window does not hit the mirror again',
+    () async {
+      chuk.rows = null;
+      await McpSyncService.pullAndReconcile();
+      expect(chuk.loads, 1);
 
-    now = now.add(const Duration(seconds: 1));
-    await McpSyncService.pullAndReconcile();
-    expect(chuk.loads, 1, reason: 'still inside adoptRetryInterval');
-  });
+      now = now.add(const Duration(seconds: 1));
+      await McpSyncService.pullAndReconcile();
+      expect(chuk.loads, 1, reason: 'still inside adoptRetryInterval');
+    },
+  );
 
-  test('a successful adoption is trusted for adoptInterval, then pulled again',
-      () async {
-    await McpSyncService.pullAndReconcile();
-    expect(chuk.loads, 1);
+  test(
+    'a successful adoption is trusted for adoptInterval, then pulled again',
+    () async {
+      await McpSyncService.pullAndReconcile();
+      expect(chuk.loads, 1);
 
-    now = now.add(McpService.adoptRetryInterval + const Duration(seconds: 1));
-    await McpSyncService.pullAndReconcile();
-    expect(chuk.loads, 1, reason: 'still inside adoptInterval');
+      now = now.add(McpService.adoptRetryInterval + const Duration(seconds: 1));
+      await McpSyncService.pullAndReconcile();
+      expect(chuk.loads, 1, reason: 'still inside adoptInterval');
 
-    // The user connects something in chuk_chat; the next window picks it up.
-    chuk.rows!['slack'] = _row('slack');
-    now = now.add(McpService.adoptInterval);
-    await McpSyncService.pullAndReconcile();
-    expect(chuk.loads, 2);
-    expect(McpService.connectionFor('slack'), isNotNull);
-  });
+      // The user connects something in chuk_chat; the next window picks it up.
+      chuk.rows!['slack'] = _row('slack');
+      now = now.add(McpService.adoptInterval);
+      await McpSyncService.pullAndReconcile();
+      expect(chuk.loads, 2);
+      expect(McpService.connectionFor('slack'), isNotNull);
+    },
+  );
 
   test('two callers at once share one pull', () async {
     chuk.rows!['notion'] = _row('notion');
@@ -201,33 +205,37 @@ void main() {
     expect(McpService.connectionFor('notion'), isNotNull);
   });
 
-  test('the first task forwards chuk\'s connector with its credentials',
-      () async {
-    chuk.rows!['notion'] = _row('notion');
+  test(
+    'the first task forwards chuk\'s connector with its credentials',
+    () async {
+      chuk.rows!['notion'] = _row('notion');
 
-    // Straight to the launch path: no page, no tick has run yet. This is what
-    // `AgentsRelayClient.sendTask` calls to build the `mcp_servers` list.
-    final payloads = await McpService.store.forwardPayloads();
+      // Straight to the launch path: no page, no tick has run yet. This is what
+      // `AgentsRelayClient.sendTask` calls to build the `mcp_servers` list.
+      final payloads = await McpService.store.forwardPayloads();
 
-    final payload = payloads.single;
-    expect(payload['id'], 'notion');
-    expect(payload['url'], 'https://notion.example/mcp');
-    expect(payload['auth'], 'oauth');
-    expect(payload['access_token'], 'at-chuk');
-    final oauth = payload['oauth'] as Map;
-    expect(oauth['refresh_token'], 'rt-chuk');
-    expect(oauth['token_endpoint'], 'https://auth.example/token');
-    expect(oauth['client_id'], 'cid-chuk');
-  });
+      final payload = payloads.single;
+      expect(payload['id'], 'notion');
+      expect(payload['url'], 'https://notion.example/mcp');
+      expect(payload['auth'], 'oauth');
+      expect(payload['access_token'], 'at-chuk');
+      final oauth = payload['oauth'] as Map;
+      expect(oauth['refresh_token'], 'rt-chuk');
+      expect(oauth['token_endpoint'], 'https://auth.example/token');
+      expect(oauth['client_id'], 'cid-chuk');
+    },
+  );
 
-  test('forwardPayloads pays nothing once the mirrors have been adopted',
-      () async {
-    await McpService.adoptMirrors();
-    expect(chuk.loads, 1);
+  test(
+    'forwardPayloads pays nothing once the mirrors have been adopted',
+    () async {
+      await McpService.adoptMirrors();
+      expect(chuk.loads, 1);
 
-    await McpService.store.forwardPayloads();
-    await McpService.store.forwardPayloads();
+      await McpService.store.forwardPayloads();
+      await McpService.store.forwardPayloads();
 
-    expect(chuk.loads, 1);
-  });
+      expect(chuk.loads, 1);
+    },
+  );
 }

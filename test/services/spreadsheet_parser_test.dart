@@ -3,8 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/spreadsheet/spreadsheet_parser.dart';
-import 'package:chuk_chat/services/spreadsheet/spreadsheet_runner_web.dart'
+import 'package:chuk_chat/features/artifacts/spreadsheet/spreadsheet_parser.dart';
+import 'package:chuk_chat/features/artifacts/spreadsheet/spreadsheet_runner_web.dart'
     as web;
 
 import '../support/xlsx_fixture.dart';

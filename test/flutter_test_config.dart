@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:chuk_chat/env_loader.dart';
-import 'package:chuk_chat/services/agents/agent_read_marks.dart';
-import 'package:chuk_chat/widgets/text_shimmer.dart';
+import 'package:chuk_chat/app/config/env_loader.dart';
+import 'package:chuk_chat/features/agents/thread/agent_read_marks.dart';
+import 'package:chuk_chat/shared/feedback/text_shimmer.dart';
 
 /// Runs before every test file.
 ///

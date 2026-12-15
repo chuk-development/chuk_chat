@@ -4,9 +4,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/tool_handlers/web_tools.dart';
-import 'package:chuk_chat/utils/untrusted_content.dart';
-import 'package:chuk_chat/widgets/message_bubble/web_search_sources.dart';
+import 'package:chuk_chat/features/tools/handlers/web_tools.dart';
+import 'package:chuk_chat/features/tools/parsing/untrusted_content.dart';
+import 'package:chuk_chat/features/chat/messages/bubble/web_search_sources.dart';
 
 void main() {
   test('web_crawl result marks the page as untrusted data', () {

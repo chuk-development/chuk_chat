@@ -6,15 +6,15 @@
 
 import 'dart:convert';
 
-import 'package:chuk_chat/models/chat_message.dart';
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/services/chat_history_builder.dart';
-import 'package:chuk_chat/services/chat_payload_codec.dart';
-import 'package:chuk_chat/services/chat_turn_stats.dart';
-import 'package:chuk_chat/services/prompt_cache/reasoning_replay.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
-import 'package:chuk_chat/services/websocket_chat_service.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/services/chat_history_builder.dart';
+import 'package:chuk_chat/features/chat/storage/chat_payload_codec.dart';
+import 'package:chuk_chat/features/chat/services/chat_turn_stats.dart';
+import 'package:chuk_chat/features/chat/prompt_cache/reasoning_replay.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/chat/streaming/websocket_chat_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

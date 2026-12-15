@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/voice/widgets/voice_call_controls.dart';
+import 'package:chuk_chat/features/voice/widgets/voice_call_controls.dart';
 
-import 'package:chuk_chat/voice/voice_audio_output.dart';
-import 'package:chuk_chat/voice/voice_call_controller.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
-import 'package:chuk_chat/voice/widgets/voice_call_fullscreen_page.dart';
+import 'package:chuk_chat/features/voice/voice_audio_output.dart';
+import 'package:chuk_chat/features/voice/voice_call_controller.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/voice/widgets/voice_call_fullscreen_page.dart';
 
 void main() {
   testWidgets('fullscreen route is unique, returns to chat and can reopen', (

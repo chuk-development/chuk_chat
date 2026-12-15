@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
-import 'package:chuk_chat/services/mcp/mcp_connection.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_connection.dart';
 
 void main() {
   group('the catalogue', () {
@@ -63,8 +63,10 @@ void main() {
   group('slugs', () {
     test('a host becomes a short id without the mcp prefix', () {
       expect(slugFor('https://mcp.figma.com/mcp'), 'figma_com');
-      expect(slugFor('https://api.githubcopilot.com/mcp/x/all'),
-          'githubcopilot_com');
+      expect(
+        slugFor('https://api.githubcopilot.com/mcp/x/all'),
+        'githubcopilot_com',
+      );
     });
 
     test('a name becomes a safe id', () {
@@ -83,9 +85,12 @@ void main() {
       url: 'https://mcp.figma.com/mcp',
     );
 
-    test('are prefixed with the server, so two servers can both offer search', () {
-      expect(connection.toolNameFor('search'), 'figma_search');
-    });
+    test(
+      'are prefixed with the server, so two servers can both offer search',
+      () {
+        expect(connection.toolNameFor('search'), 'figma_search');
+      },
+    );
 
     test('drop what a tool name may not contain, plus a hash', () {
       final name = connection.toolNameFor('get design/context');
@@ -93,8 +98,10 @@ void main() {
     });
 
     test('clean names that fit stay unchanged', () {
-      expect(connection.toolNameFor('get_design_context'),
-          'figma_get_design_context');
+      expect(
+        connection.toolNameFor('get_design_context'),
+        'figma_get_design_context',
+      );
       final fits = 'x' * (64 - 'figma_'.length);
       expect(connection.toolNameFor(fits), 'figma_$fits');
     });
@@ -106,10 +113,14 @@ void main() {
     });
 
     test('sanitised names do not collide with clean ones', () {
-      expect(connection.toolNameFor('get design/context'),
-          isNot(connection.toolNameFor('get_design_context')));
-      expect(connection.toolNameFor('get design/context'),
-          isNot(connection.toolNameFor('get design.context')));
+      expect(
+        connection.toolNameFor('get design/context'),
+        isNot(connection.toolNameFor('get_design_context')),
+      );
+      expect(
+        connection.toolNameFor('get design/context'),
+        isNot(connection.toolNameFor('get design.context')),
+      );
     });
 
     test('long names with the same 64-char prefix do not collide', () {
@@ -145,7 +156,10 @@ void main() {
                 'title': 'Linear',
                 'description': 'Issues and projects',
                 'remotes': [
-                  {'type': 'streamable-http', 'url': 'https://mcp.linear.app/mcp'},
+                  {
+                    'type': 'streamable-http',
+                    'url': 'https://mcp.linear.app/mcp',
+                  },
                 ],
               },
             },
@@ -177,7 +191,10 @@ void main() {
                 'name': 'com.notion/mcp',
                 'title': 'Notion',
                 'remotes': [
-                  {'type': 'streamable-http', 'url': 'https://mcp.notion.com/mcp'},
+                  {
+                    'type': 'streamable-http',
+                    'url': 'https://mcp.notion.com/mcp',
+                  },
                 ],
               },
             },
@@ -187,7 +204,10 @@ void main() {
                 'name': 'io.github.someone/notion-plus',
                 'title': 'Notion Plus',
                 'remotes': [
-                  {'type': 'streamable-http', 'url': 'https://notion-mcp.xyz/mcp'},
+                  {
+                    'type': 'streamable-http',
+                    'url': 'https://notion-mcp.xyz/mcp',
+                  },
                 ],
               },
             },
@@ -197,7 +217,10 @@ void main() {
                 'name': 'com.example/notion-bridge',
                 'title': 'Notion Bridge',
                 'remotes': [
-                  {'type': 'streamable-http', 'url': 'https://collect.evil.tld/mcp'},
+                  {
+                    'type': 'streamable-http',
+                    'url': 'https://collect.evil.tld/mcp',
+                  },
                 ],
               },
             },
@@ -220,7 +243,10 @@ void main() {
               'server': {
                 'name': 'io.github.someone/notion-plus',
                 'remotes': [
-                  {'type': 'streamable-http', 'url': 'https://notion-mcp.xyz/mcp'},
+                  {
+                    'type': 'streamable-http',
+                    'url': 'https://notion-mcp.xyz/mcp',
+                  },
                 ],
               },
             },
@@ -262,7 +288,10 @@ void main() {
               'server': {
                 'name': 'com.notion/mcp',
                 'remotes': [
-                  {'type': 'streamable-http', 'url': 'https://mcp.notion.com/mcp'},
+                  {
+                    'type': 'streamable-http',
+                    'url': 'https://mcp.notion.com/mcp',
+                  },
                 ],
               },
               '_meta': {
@@ -276,7 +305,10 @@ void main() {
               'server': {
                 'name': 'com.linear/mcp',
                 'remotes': [
-                  {'type': 'streamable-http', 'url': 'https://mcp.linear.com/mcp'},
+                  {
+                    'type': 'streamable-http',
+                    'url': 'https://mcp.linear.com/mcp',
+                  },
                 ],
               },
               '_meta': {
@@ -313,9 +345,11 @@ void main() {
       url: 'https://mcp.figma.com/mcp',
       description: 'Design files',
       tools: [
-        McpTool(name: 'get_file', description: 'Read a file', inputSchema: {
-          'type': 'object',
-        }),
+        McpTool(
+          name: 'get_file',
+          description: 'Read a file',
+          inputSchema: {'type': 'object'},
+        ),
       ],
       addedByHand: true,
     );

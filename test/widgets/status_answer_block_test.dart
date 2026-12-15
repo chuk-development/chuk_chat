@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/chuk_table_classic.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
-import 'package:chuk_chat/utils/favicon.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table_classic.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
+import 'package:chuk_chat/core/network/favicon.dart';
 
 const String _payments = '''
 Erledigt, Posteingang ist auf 0.

@@ -22,17 +22,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/multiplex_session.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
-import 'package:chuk_chat/widgets/agents_thread_view.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/core/network/multiplex_session.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 import '../support/fake_relay_controller.dart';
 import 'perf_support.dart';
@@ -394,7 +394,9 @@ void main() {
     for (int run = 0; run < _mountRuns; run++) {
       final key = 'host:disk-$run';
       await writeThenClose(tester, key, rows);
-      fromDisk.add((await timeMountToRows(tester, key, expectRows: true)).rowsMs);
+      fromDisk.add(
+        (await timeMountToRows(tester, key, expectRows: true)).rowsMs,
+      );
     }
     table.add(
       'open, $rows rows, cold from disk',

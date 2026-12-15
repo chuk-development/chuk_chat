@@ -12,15 +12,15 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/pages/automations_page.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_webhook_url_store.dart';
-import 'package:chuk_chat/services/agents/agents_webhooks_service.dart';
-import 'package:chuk_chat/services/automations/agents_automation.dart';
-import 'package:chuk_chat/services/automations/automations_source.dart';
-import 'package:chuk_chat/widgets/webhooks_section.dart';
+import 'package:chuk_chat/features/automations/screens/automations_page.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/services/agents_webhook_url_store.dart';
+import 'package:chuk_chat/features/agents/services/agents_webhooks_service.dart';
+import 'package:chuk_chat/features/automations/services/agents_automation.dart';
+import 'package:chuk_chat/features/automations/services/automations_source.dart';
+import 'package:chuk_chat/features/agents/widgets/webhooks_section.dart';
 
-import '../services/automations/automations_source_test.dart'
+import '../features/automations/services/automations_source_test.dart'
     show FakeAutomationController;
 
 const String _hookId = '2a6b0c1e-1111-4222-8333-444455556666';

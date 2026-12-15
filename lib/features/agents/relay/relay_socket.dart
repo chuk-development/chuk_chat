@@ -1,6 +1,7 @@
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import 'package:chuk_chat/services/websocket_connector.dart' as ws_connector;
+import 'package:chuk_chat/core/network/websocket_connector.dart'
+    as ws_connector;
 
 /// A minimal duplex socket seam: an inbound stream of text frames and a way to
 /// send text. Injected so the relay client can run against a fake in tests.

@@ -22,22 +22,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/pages/messenger_shell.dart';
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/multiplex_session.dart';
-import 'package:chuk_chat/services/notifications/notification_router.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/app/shell/messenger_shell.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/core/network/multiplex_session.dart';
+import 'package:chuk_chat/core/notifications/notification_router.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 import '../support/fake_relay_controller.dart';
 import '../support/icon_finder.dart';
@@ -241,7 +241,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     // Open the sidebar that lists the agents, if it is folded.
-    if (find.byKey(ValueKey<String>('agent-tile-${agents[1].id}')).evaluate()
+    if (find
+        .byKey(ValueKey<String>('agent-tile-${agents[1].id}'))
+        .evaluate()
         .isEmpty) {
       await tester.tap(findIcon(Icons.menu_rounded));
       for (int i = 0; i < 10; i++) {

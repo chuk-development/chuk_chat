@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/client_tool.dart';
-import 'package:chuk_chat/services/tool_executor.dart';
-import 'package:chuk_chat/services/tool_registry.dart' as registry;
+import 'package:chuk_chat/features/tools/models/client_tool.dart';
+import 'package:chuk_chat/features/tools/services/tool_executor.dart';
+import 'package:chuk_chat/features/tools/services/tool_registry.dart'
+    as registry;
 
 /// Registers just the tools a skill test needs, straight from the catalogue,
 /// so a test controls exactly which tools are present.

@@ -10,14 +10,14 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/chat_model.dart';
-import 'package:chuk_chat/platform_specific/mobile/chat_title_strip.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_top_bar.dart';
-import 'package:chuk_chat/platform_specific/mobile/swipe_chat_pager.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/ui/expressive/motion.dart';
-import 'package:chuk_chat/widgets/attachment_preview_bar.dart';
+import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
+import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
+import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
+import 'package:chuk_chat/app/shell/mobile/mobile_top_bar.dart';
+import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/shared/expressive/motion.dart';
+import 'package:chuk_chat/features/chat/composer/attachment_preview_bar.dart';
 
 import 'mobile_support.dart';
 

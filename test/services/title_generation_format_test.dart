@@ -4,7 +4,7 @@
 
 import 'dart:convert';
 
-import 'package:chuk_chat/services/title_generation_service.dart';
+import 'package:chuk_chat/features/chat/services/title_generation_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

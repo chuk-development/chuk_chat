@@ -28,17 +28,17 @@ relay, the roster or a chat; every screen builds on it.
 
 Two stores carry the facts the redesign needed:
 
-* `services/agents/agent_profile_store.dart` — an agent's picture, colour,
+* `features/agents/roster/agent_profile_store.dart` — an agent's picture, colour,
   role and brief. The wire carries ids and NAMES only (`agent_create`,
   `agent_rename`, `agent_list`), so these live in `SharedPreferences` on this
   device, and the profile editor says so.
-* `services/agents/agent_read_marks.dart` — the last time the reader had a
+* `features/agents/thread/agent_read_marks.dart` — the last time the reader had a
   thread on screen. `unread == lastActivity > lastRead`. A dot, never a count:
   the app cannot know how many messages arrived while the reader was away.
 
 ## The screens
 
-* **Phone inbox** (`platform_specific/mobile/mobile_agent_list.dart`): title
+* **Phone inbox** (`features/agents/mobile/mobile_agent_list.dart`): title
   bar with the account face and an inline search, the All / Unread group with
   the real unread count, expressive rows (face, name, role tag, time, preview,
   unread dot), staggered entrance, long-press row menu.
@@ -53,14 +53,14 @@ Two stores carry the facts the redesign needed:
 * **Day breaks** (`chat_ui_mobile.dart`, `chat_ui_desktop.dart`): one date chip
   where the day changes. A row without a timestamp gets none — an undated
   message is no evidence of a day.
-* **Bubbles** (`widgets/message_bubble/layout.dart`): connected corner
+* **Bubbles** (`features/chat/messages/bubble/layout.dart`): connected corner
   geometry, the time in the bubble's own corner, and an agent bubble with a
   colour per kind. The stamp sits on the LAST bubble of a run, not under every
   line of a burst. No delivery ticks anywhere: an agent reads every task it
   is given, so "delivered" and "read" answer nothing. The only mark left is the
   local queue — a clock while a message waits offline, an error glyph when the
   send gave up.
-* **Desktop** (`widgets/agent_roster_view.dart`, `widgets/agents_thread_header.dart`):
+* **Desktop** (`features/agents/widgets/agent_roster_view.dart`, `features/agents/thread/agents_thread_header.dart`):
   the same faces and unread dots in the rail, and the same contact header —
   face, name, status line, parked call and the screen target — above the
   thread. The screen button left the shell's action row; the header's

@@ -14,10 +14,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/offline_send_bridge.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_bridge.dart';
 
 String _src(String file) =>
-    File('lib/platform_specific/chat/$file').readAsStringSync();
+    File('lib/features/chat/screens/$file').readAsStringSync();
 
 /// The body of the method that starts with [signature] in [source].
 String _body(String source, String signature) {

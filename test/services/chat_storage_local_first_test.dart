@@ -19,15 +19,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
-import 'package:chuk_chat/platform_specific/chat/handlers/chat_persistence_handler.dart';
-import 'package:chuk_chat/services/artifact_storage_service.dart';
-import 'package:chuk_chat/services/chat_dirty_store.dart';
-import 'package:chuk_chat/services/chat_storage_crud.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/chat_storage_sidebar.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_persistence_handler.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_dirty_store.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_crud.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_sidebar.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 import '../support/kv_cache_test_env.dart';
 

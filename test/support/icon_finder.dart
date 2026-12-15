@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/icons/icon_map.dart';
+import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// Finds an icon whether it draws as Material or as the app's own set.
 ///

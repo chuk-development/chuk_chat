@@ -65,13 +65,13 @@ single definition; `McpService.resolve` maps a name back to its server.
 
 | File | What |
 |------|------|
-| `lib/services/mcp/mcp_client.dart` | Streamable HTTP transport: initialize, tools/list, tools/call, SSE replies, session id |
-| `lib/services/mcp/mcp_oauth.dart` | Discovery, dynamic registration, PKCE, token exchange and refresh |
+| `lib/features/connectors/mcp/mcp_client.dart` | Streamable HTTP transport: initialize, tools/list, tools/call, SSE replies, session id |
+| `lib/features/connectors/mcp/mcp_oauth.dart` | Discovery, dynamic registration, PKCE, token exchange and refresh |
 | `lib/services/mcp/mcp_redirect*.dart` | The loopback listener that catches the browser redirect |
-| `lib/services/mcp/mcp_service.dart` | Connect, disconnect, store, call |
-| `lib/services/mcp/mcp_catalogue.dart` | The offered connectors and the registry search |
-| `lib/services/mcp/mcp_tool_bridge.dart` | Registers connected tools with the executor |
-| `lib/pages/mcp_connectors_page.dart` | The Connectors screen and one connector's detail |
+| `lib/features/connectors/mcp/mcp_service.dart` | Connect, disconnect, store, call |
+| `lib/features/connectors/mcp/mcp_catalogue.dart` | The offered connectors and the registry search |
+| `lib/features/connectors/mcp/mcp_tool_bridge.dart` | Registers connected tools with the executor |
+| `lib/features/connectors/screens/mcp_connectors_page.dart` | The Connectors screen and one connector's detail |
 | api_server `routers/mcp_github.py` | The GitHub relay: our session in, the user's GitHub token out |
 | api_server `mcp_proxy.py` | Which headers may cross that hop, in each direction |
 
@@ -149,7 +149,7 @@ is not an MCP server: it uses the vendored `vendor/chukdoo_core` package
   them. Pulls run when `ToolCallHandler` starts and on the chat sync tick
   (throttled to once a minute).
 - **Tools.** `ToolType.chukdoo`, names `chukdoo_<tool>` (`chukdoo_list_todos`,
-  ...), registered by `lib/services/chukdoo/chukdoo_tool_bridge.dart` from the
+  ...), registered by `lib/features/connectors/chukdoo/chukdoo_tool_bridge.dart` from the
   connector state and routed in `ToolExecutor.execute`. The hard deletes
   (`delete_todo`, `delete_note`, `delete_event`, `delete_habit`) are held back
   until the tool loop has a per-call approval step (`isOfferedChukdooTool`,
@@ -172,11 +172,11 @@ is not an MCP server: it uses the vendored `vendor/chukdoo_core` package
   key (`PasswordChangeService`).
 - **Config.** `CHUKDOO_SUPABASE_URL` and `CHUKDOO_SUPABASE_ANON_KEY` (chukdoo's
   own project URL and anon key): `--dart-define` (run.sh, build.sh,
-  scripts/build-release.sh, CI from the GitHub secrets of the same names), `lib/web_env.dart` (Dockerfile.web build args), or the
+  scripts/build-release.sh, CI from the GitHub secrets of the same names), `lib/app/config/web_env.dart` (Dockerfile.web build args), or the
   desktop `.env`. Either value empty = the row is hidden
-  (`lib/services/chukdoo/chukdoo_config.dart`).
-- **Tests.** `test/services/chukdoo/chukdoo_connector_test.dart`,
-  `test/pages/chukdoo_connector_page_test.dart`.
+  (`lib/features/connectors/chukdoo/chukdoo_config.dart`).
+- **Tests.** `test/features/connectors/chukdoo/chukdoo_connector_test.dart`,
+  `test/features/connectors/screens/chukdoo_connector_page_test.dart`.
 - **Pairing fails with "Could not reach Chukdoo" / DNS errors / HTTP 521?**
   The chukdoo Supabase project (ref `lmgbdpefnannvkcdkdup`, free plan) is
   paused after inactivity; on 2026-11-02 it was `INACTIVE` and its host did

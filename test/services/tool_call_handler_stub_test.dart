@@ -1,14 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/agents/agents_tool_call_handler.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/agents/thread/agents_tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 
 import '../support/agents_build.dart';
 
@@ -24,11 +24,11 @@ void main() {
   });
 
   ToolLoopSession sessionFor(String? key) => handler.createSession(
-        initialUserMessage: 'do the thing',
-        history: const <Map<String, dynamic>>[],
-        accessToken: 'token',
-        discoveryContextKey: key,
-      );
+    initialUserMessage: 'do the thing',
+    history: const <Map<String, dynamic>>[],
+    accessToken: 'token',
+    discoveryContextKey: key,
+  );
 
   test('shouldContinue is false, always', () async {
     for (final calls in <List<NativeToolCall>>[
@@ -62,47 +62,49 @@ void main() {
     expect(handler.nativeToolDefinitions(session), isEmpty);
   });
 
-  test("the run ledger's tool calls and blocks surface on the result",
-      () async {
-    ledger.begin(sessionKey);
-    ledger
-      ..openTool(sessionKey, 'run_command', arguments: 'ls')
-      ..closeTool(sessionKey, 'run_command', result: 'a\nb', exitCode: 0);
-    await ledger.file(
-      sessionKey,
-      AgentsRelayFile(
-        name: 'report.csv',
-        mimeType: 'text/csv',
-        declaredSize: 3,
-        bytes: Uint8List.fromList(<int>[1, 2, 3]),
-      ),
-    );
-    ledger.reasoning(sessionKey, 'thinking hard');
-    ledger.finish(sessionKey, finalAnswer: 'here it is', reason: 'finished');
+  test(
+    "the run ledger's tool calls and blocks surface on the result",
+    () async {
+      ledger.begin(sessionKey);
+      ledger
+        ..openTool(sessionKey, 'run_command', arguments: 'ls')
+        ..closeTool(sessionKey, 'run_command', result: 'a\nb', exitCode: 0);
+      await ledger.file(
+        sessionKey,
+        AgentsRelayFile(
+          name: 'report.csv',
+          mimeType: 'text/csv',
+          declaredSize: 3,
+          bytes: Uint8List.fromList(<int>[1, 2, 3]),
+        ),
+      );
+      ledger.reasoning(sessionKey, 'thinking hard');
+      ledger.finish(sessionKey, finalAnswer: 'here it is', reason: 'finished');
 
-    final surfaced = <List<ToolCall>>[];
-    final result = await handler.processAssistantResponse(
-      session: sessionFor(sessionKey),
-      content: 'streamed text',
-      reasoning: '',
-      onToolCallsUpdated: surfaced.add,
-    );
+      final surfaced = <List<ToolCall>>[];
+      final result = await handler.processAssistantResponse(
+        session: sessionFor(sessionKey),
+        content: 'streamed text',
+        reasoning: '',
+        onToolCallsUpdated: surfaced.add,
+      );
 
-    expect(result.shouldContinue, isFalse);
-    expect(result.toolCalls.map((c) => c.name), <String>['run_command']);
-    expect(result.toolCalls.single.status, ToolCallStatus.completed);
-    expect(result.producedBlocks, hasLength(1));
-    expect(
-      result.producedBlocks.single.type,
-      ContentBlockType.sandboxArtifact,
-    );
-    // The host's own final answer wins over the streamed deltas.
-    expect(result.finalContent, 'here it is');
-    // With no streamed reasoning buffer the ledger's copy is the fallback.
-    expect(result.finalReasoning, 'thinking hard');
-    expect(surfaced, hasLength(1));
-    expect(surfaced.single.single.name, 'run_command');
-  });
+      expect(result.shouldContinue, isFalse);
+      expect(result.toolCalls.map((c) => c.name), <String>['run_command']);
+      expect(result.toolCalls.single.status, ToolCallStatus.completed);
+      expect(result.producedBlocks, hasLength(1));
+      expect(
+        result.producedBlocks.single.type,
+        ContentBlockType.sandboxArtifact,
+      );
+      // The host's own final answer wins over the streamed deltas.
+      expect(result.finalContent, 'here it is');
+      // With no streamed reasoning buffer the ledger's copy is the fallback.
+      expect(result.finalReasoning, 'thinking hard');
+      expect(surfaced, hasLength(1));
+      expect(surfaced.single.single.name, 'run_command');
+    },
+  );
 
   test('the run is taken once: a second fold sees nothing', () async {
     ledger.begin(sessionKey);
@@ -139,37 +141,41 @@ void main() {
     expect(result.finalReasoning, 'streamed thinking');
   });
 
-  test('a session with no chat id falls back to the link session key',
-      () async {
-    AgentsRelayLink.instance.sessionKey.value = 'fallback-thread';
-    ledger.begin('fallback-thread');
-    ledger.closeTool('fallback-thread', 'run_command', exitCode: 0);
+  test(
+    'a session with no chat id falls back to the link session key',
+    () async {
+      AgentsRelayLink.instance.sessionKey.value = 'fallback-thread';
+      ledger.begin('fallback-thread');
+      ledger.closeTool('fallback-thread', 'run_command', exitCode: 0);
 
-    final result = await handler.processAssistantResponse(
-      session: sessionFor(null),
-      content: 'a',
-      reasoning: '',
-    );
+      final result = await handler.processAssistantResponse(
+        session: sessionFor(null),
+        content: 'a',
+        reasoning: '',
+      );
 
-    expect(result.toolCalls, hasLength(1));
-  });
+      expect(result.toolCalls, hasLength(1));
+    },
+  );
 
-  test('a tool still running when the turn ends is finalised, not left spinning',
-      () async {
-    ledger.begin(sessionKey);
-    ledger.openTool(sessionKey, 'run_command', arguments: 'sleep 999');
-    // The run is over (a terminal that did not close the line itself).
-    ledger.runFor(sessionKey)!.running = false;
+  test(
+    'a tool still running when the turn ends is finalised, not left spinning',
+    () async {
+      ledger.begin(sessionKey);
+      ledger.openTool(sessionKey, 'run_command', arguments: 'sleep 999');
+      // The run is over (a terminal that did not close the line itself).
+      ledger.runFor(sessionKey)!.running = false;
 
-    final result = await handler.processAssistantResponse(
-      session: sessionFor(sessionKey),
-      content: 'a',
-      reasoning: '',
-    );
+      final result = await handler.processAssistantResponse(
+        session: sessionFor(sessionKey),
+        content: 'a',
+        reasoning: '',
+      );
 
-    expect(result.toolCalls.single.status, ToolCallStatus.error);
-    expect(result.toolCalls.single.completedAt, isNotNull);
-  });
+      expect(result.toolCalls.single.status, ToolCallStatus.error);
+      expect(result.toolCalls.single.completedAt, isNotNull);
+    },
+  );
 
   test('a run the host still works on is read, not taken', () async {
     // `run_state: running`: the stream closes at once, the run stays live.

@@ -17,12 +17,12 @@ import 'package:integration_test/integration_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/main.dart' as app;
-import 'package:chuk_chat/services/api_config_base.dart'
+import 'package:chuk_chat/core/network/api_config_base.dart'
     show getAgentsRelayBaseUrl, getApiBaseUrl;
-import 'package:chuk_chat/services/shortcut_registry.dart';
-import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart'
+import 'package:chuk_chat/app/shell/shortcut_registry.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart'
     show debugSbChatTimeOfDayOverride;
-import 'package:chuk_chat/widgets/icons/icon_map.dart' show AppIcon;
+import 'package:chuk_chat/shared/icons/icon_map.dart' show AppIcon;
 
 import 'support/shots.dart';
 

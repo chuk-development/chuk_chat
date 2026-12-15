@@ -2,9 +2,9 @@
 // (CHAT-247): new message text in a chat that keeps its title does not.
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/chat_message.dart';
-import 'package:chuk_chat/models/stored_chat.dart';
-import 'package:chuk_chat/services/tray_menu_model.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart';
+import 'package:chuk_chat/features/chat/models/stored_chat.dart';
+import 'package:chuk_chat/app/desktop/tray_menu_model.dart';
 
 StoredChat _chat(String id, String? title, {String text = ''}) => StoredChat(
   id: id,

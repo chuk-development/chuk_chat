@@ -3,8 +3,8 @@
 
 import 'dart:convert';
 
-import 'package:chuk_chat/services/chat_history_builder.dart';
-import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
+import 'package:chuk_chat/features/chat/services/chat_history_builder.dart';
+import 'package:chuk_chat/features/chat/prompt_cache/prompt_context.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _snapshotState = PromptState(

@@ -6,7 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/ui/expressive/connected_group.dart';
+import 'package:chuk_chat/shared/expressive/connected_group.dart';
 
 class _Host extends StatefulWidget {
   const _Host({required this.labels, this.picked});

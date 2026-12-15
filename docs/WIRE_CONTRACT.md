@@ -260,8 +260,8 @@ controller-session handshake (the app's device signature and the channel-key
 MAC), and a new token arrives only inside a sealed frame.
 
 Code: `agents/host/src/chuk_agents_host/host_credential.py`,
-`lib/services/agents/agents_heal_channel.dart`,
-`lib/services/agents/agents_host_session.dart`, API server
+`lib/features/agents/relay/agents_heal_channel.dart`,
+`lib/features/agents/pairing/agents_host_session.dart`, API server
 `routers/cowork/cowork_host_session.py`.
 
 ### `regenerate` on `task` (NEW, additive)
@@ -313,7 +313,7 @@ not know the block keeps working off `access_token` alone.
 Who authenticates what:
 
 - `auth: "oauth"` — the device ran the sign-in (browser + loopback redirect, see
-  `lib/services/mcp/mcp_oauth.dart`). `access_token` is the bearer it holds; the
+  `lib/features/connectors/mcp/mcp_oauth.dart`). `access_token` is the bearer it holds; the
   app refreshes it before forwarding when it has already lapsed, so a running app
   always hands over a live one.
 - `oauth` — present only when the record holds a `refresh_token` AND a
@@ -744,9 +744,9 @@ Rules:
 - Never persisted, never rendered as a message (as for `heartbeat`).
 
 App side IMPLEMENTED: `AgentsRelayHeartbeat.phase` / `.tool`
-(`lib/services/agents/agents_relay_client.dart`), stored per run by the thread
+(`lib/features/agents/relay/agents_relay_client.dart`), stored per run by the thread
 view (`AgentsRunLedger.hostPhase`) and mapped in
-`lib/services/agents/agents_turn_phase.dart`.
+`lib/features/agents/thread/agents_turn_phase.dart`.
 
 Host side (implemented): the beat is armed when the task is accepted
 (`Executor._enqueue_run`), so seq 1 goes out before the task is queued.
@@ -1364,7 +1364,7 @@ bills that account.
 
 IMPLEMENTED 2026-10-10. Executor side: `chuk_agents_executor.protocol`
 (`fragment_plaintexts`, `FragmentAssembler`), `Executor._seal_b64_parts`. App
-side: `lib/services/agents/agents_frame_fragments.dart`, used by
+side: `lib/features/agents/relay/agents_frame_fragments.dart`, used by
 `AgentsRelayClient._handleFrame`.
 
 ### The problem
@@ -1568,11 +1568,11 @@ changes the URL needs the user's Done. The decided frame carries
 `AgentsRelayApprovalRequest.isTakeover`, `.takeoverKind`, `.site`, `.reason`,
 `.url` (`agents_relay_client.dart`); the transcript line
 `takeoverCallFromRelay` (`agents_run_ledger.dart`, never tappable); the card
-`lib/widgets/agents_takeover_card.dart`; the wiring in
-`lib/widgets/agents_thread_view.dart` (`_onTakeoverRequest`,
+`lib/features/agents/approvals/agents_takeover_card.dart`; the wiring in
+`lib/features/agents/thread/agents_thread_view.dart` (`_onTakeoverRequest`,
 `_openTakeoverBrowser`, the card under the desktop header and above the phone
 chat). The browser view opens through `BrowserViewPage.open`, which is always
-interactive. Tests: `test/widgets/agents_takeover_card_test.dart`.
+interactive. Tests: `test/features/agents/approvals/agents_takeover_card_test.dart`.
 
 ## Automations: schedules, watchers, self-wake (session cowork-94)
 
@@ -1776,8 +1776,8 @@ restarted until the file is gone.
 
 Python side IMPLEMENTED 2026-10-05. Additive: an older app ignores the new
 fields and event names, and an older row reads as `notify: "always"`.
-App side IMPLEMENTED 2026-10-05 (`lib/widgets/automation_editor_sheet.dart`,
-`lib/widgets/automation_card.dart`, `lib/widgets/agents_quiet_run_fold.dart`).
+App side IMPLEMENTED 2026-10-05 (`lib/features/automations/widgets/automation_editor_sheet.dart`,
+`lib/features/automations/widgets/automation_card.dart`, `lib/features/agents/thread/agents_quiet_run_fold.dart`).
 Python: `chuk_agents_runtime.automations` (spec grammar, digest rule,
 tools), `chuk_agents_host.automations` (store columns, URL checker, mail
 hook, `finish_run`), `chuk_agents_host.url_watch` (the fetch),
@@ -2672,7 +2672,7 @@ the agent's workspace (checked by its bytes, at most 20 MB read, scaled to
 Only the keys that change are present. `round`: `true` = the round figure,
 `false` = the cube (`AgentProfile.round`). `picture`: an object = the face
 that replaces the figure, `null` = back to the figure. The app writes both
-into `AgentProfileStore` (`lib/services/agents/agent_appearance.dart`), so
+into `AgentProfileStore` (`lib/features/agents/roster/agent_appearance.dart`), so
 the roster and the open chat redraw at once; it accepts only PNG/JPEG bytes
 up to 1 MB. When no app is attached the tool changes nothing and says so.
 An older app ignores the frame; an older host never sends it.
@@ -2680,10 +2680,10 @@ An older app ignores the frame; an older host never sends it.
 ## Agent templates (bead chuk_chat-dsh0)
 
 Host and app side IMPLEMENTED 2026-10-05 (`_createOnHost` in
-`lib/pages/agents_shell_state.dart`, see "Implemented" below).
+`lib/app/shell/agents_shell_state.dart`, see "Implemented" below).
 
 Additive to "Agent names". The app's "New agent" flow offers ready-made
-agents (`lib/services/agents/agent_templates.dart`, 15 of them:
+agents (`lib/features/agents/roster/agent_templates.dart`, 15 of them:
 research, inbox triage, news, prices, jobs, writing, code, data, meetings,
 social drafts, support drafts, travel, finance notes, learning, household).
 A template is app data. The host learns of one only through the create frame.
@@ -2730,15 +2730,15 @@ Tools and skills do not change: every agent gets the same ones; the
 
 ### Implemented
 
-App: `AgentTemplatePicker` (`lib/widgets/agent_template_picker.dart`),
-`_openOnboarding` / `_createOnHost` in `lib/pages/agents_shell_state.dart`,
+App: `AgentTemplatePicker` (`lib/features/agents/widgets/agent_template_picker.dart`),
+`_openOnboarding` / `_createOnHost` in `lib/app/shell/agents_shell_state.dart`,
 `AgentsRelayController.createAgent(..., template:)`. Host:
 `chuk_agents_host/coworker_templates.py` (`template_seed`, `seed_persona`),
 called from `LocalHost._on_agent_frame`. Payload helper:
 `agent_create_payload(..., template=)`. Tests:
 `agents/host/tests/test_coworker_templates.py`,
-`test/widgets/agent_template_picker_test.dart`,
-`test/services/agents/agent_templates_test.dart`.
+`test/features/agents/widgets/agent_template_picker_test.dart`,
+`test/features/agents/roster/agent_templates_test.dart`.
 
 ## Skills: the host's list, the user's switches (session cowork-18, bead cowork-qk7)
 
@@ -2850,8 +2850,8 @@ writes `<workspace>/skills/<name>/SKILL.md` and answers with `skills_list`.
 
 Python side IMPLEMENTED 2026-10-05 (`chuk_agents_runtime.skill_proposals`,
 `Executor._skill_proposal_sink` / `_handle_skill_proposal_decision`). App side
-IMPLEMENTED 2026-10-05 (`lib/widgets/agents_skill_proposal_card.dart`,
-`lib/services/skills/skill_proposals_source.dart`). Additive: an older app ignores the new frame type, and
+IMPLEMENTED 2026-10-05 (`lib/features/agents/approvals/agents_skill_proposal_card.dart`,
+`lib/features/tools/skills/skill_proposals_source.dart`). Additive: an older app ignores the new frame type, and
 an older host answers the decision with `unknown payload type`.
 
 **CHAT-279 (2026-12-11): off by default.** The agent now writes its own
@@ -3122,7 +3122,7 @@ the kind was widened instead.
 
 `chart.kind` is `bar | column_delta | line | grouped | stacked`. Several series
 replace `points` with `series: [{name, direction, color, points: [...]}]`.
-The whole contract is written down in `app/lib/widgets/charts/chart_spec.dart`;
+The whole contract is written down in `app/lib/features/chat/messages/charts/chart_spec.dart`;
 `agent/src/chuk_agents_runtime/chat_documents.py` validates against that comment and
 names what is wrong (`chart point 2 color must be a hex color like #009EE0`)
 rather than trimming it away.
@@ -3573,8 +3573,8 @@ Executor: the frame route, `_lease_sandbox` / `_release_sandbox` in `_work`,
 `_revoke_sandbox_secrets`, the `secrets_env` bridge, `_uses_user_browser`, the
 MCP cut, the subagent `env_factory` and `runtime_kwargs`, `_run_error`.
 Runtime: `build_runtime(policy=…)`, `HOST_NETWORK_TOOLS`. App:
-`lib/services/agents/agents_permissions_service.dart`,
-`lib/widgets/agents_permissions/agent_permissions_section.dart`,
+`lib/features/agents/services/agents_permissions_service.dart`,
+`lib/features/agents/permissions/agent_permissions_section.dart`,
 `agents_relay_client.dart` (`sendControlFrame`, `agentPermissionsSink`,
 `hostCapabilities`, `AgentsRelayRunError.sessionKey`),
 `agents_chat_transport.dart` (the error rule). Tests:
@@ -3586,9 +3586,9 @@ Runtime: `build_runtime(policy=…)`, `HOST_NETWORK_TOOLS`. App:
 ## Per-action approvals (bead chuk_chat-mxxm)
 
 Host side IMPLEMENTED 2026-10-05. App side IMPLEMENTED 2026-10-05
-(`lib/widgets/agents_action_approval_card.dart`,
-`lib/widgets/agents_permissions/agent_approvals_section.dart`; on a phone
-through `lib/pages/mobile_agent_permissions_page.dart`). Additive: an older app keeps working with approve / deny, and an
+(`lib/features/agents/approvals/agents_action_approval_card.dart`,
+`lib/features/agents/permissions/agent_approvals_section.dart`; on a phone
+through `lib/features/agents/screens/mobile_agent_permissions_page.dart`). Additive: an older app keeps working with approve / deny, and an
 older host never sends the new fields. Research: docs/research/
 AGENT_COMPETITORS_2026-10.md, item 7.
 
@@ -3837,7 +3837,7 @@ A bad entry is dropped on load (logged) and that agent gets the defaults.
    and the scope.
 4. Replay: a decided row is informational (unchanged), and may show what the
    answer covered from `decision_scope` ("Allowed always for <Agent>").
-5. Settings (`lib/widgets/agents_permissions/agent_permissions_section.dart`,
+5. Settings (`lib/features/agents/permissions/agent_permissions_section.dart`,
    `AgentsPermissionsService`), only for a host that names
    `action_approvals`: a section "Approvals" with one row per class of
    `approvals.classes` (a three-way choice Ask / Allow / Deny; mark the
@@ -3853,8 +3853,8 @@ A bad entry is dropped on load (logged) and that agent gets the defaults.
 Status 2026-10-05: host, bridge and add-on side implemented and tested without a
 browser. App side implemented 2026-10-05 (beads chuk_chat-z5jk, chuk_chat-wvhq),
 items 1-6 of the "App work list" at the end of this section:
-`lib/widgets/agents_user_browser.dart`, `UserBrowserStatus` in
-`lib/services/agents/agents_permissions_service.dart`. Bead chuk_chat-atm2
+`lib/features/agents/browser/agents_user_browser.dart`, `UserBrowserStatus` in
+`lib/features/agents/services/agents_permissions_service.dart`. Bead chuk_chat-atm2
 (2026-10-05) adds the app frame `user_browser_resume` ("Allow again" in the
 app) and the phone's screen chip. Item 7 (the optional "From your browser"
 label) is not done: the app does not see a run's origin (see item 7). All
@@ -4123,7 +4123,7 @@ agent tool.
 ### App work list
 
 1. **Toggle per agent.** Exists ("Your browser",
-   `lib/widgets/agents_permissions/agent_permissions_section.dart`). Add a
+   `lib/features/agents/permissions/agent_permissions_section.dart`). Add a
    subtitle from `agent_permissions.user_browser`: "Paired with Chrome",
    "Add-on not connected", "Not set up on this computer" (`installed: false`),
    "Stopped in the browser" (`stopped: true`). Disable nothing; the host is the
@@ -4171,9 +4171,9 @@ agent tool.
 ## Cost per run and weekly budget (bead chuk_chat-qcbv)
 
 Host side IMPLEMENTED 2026-10-05. App side IMPLEMENTED 2026-10-05
-(`lib/services/agents/agents_run_cost.dart`,
-`lib/widgets/agents_budget_notice.dart`, `WeeklyBudgetField` in
-`lib/widgets/agent_control_panel.dart`). Additive: an older app ignores the new fields, and an older host
+(`lib/features/agents/storage/agents_run_cost.dart`,
+`lib/features/agents/thread/agents_budget_notice.dart`, `WeeklyBudgetField` in
+`lib/features/agents/widgets/agent_control_panel.dart`). Additive: an older app ignores the new fields, and an older host
 never sends them. Research: docs/research/AGENT_COMPETITORS_2026-10.md,
 item 8.
 
@@ -5069,8 +5069,8 @@ the session rows from `loop_history`). Tests:
 ## Checkpoints, rewind and fork (Hermes H30/H31, opencode O2)
 
 Host side IMPLEMENTED 2026-11-05. App side IMPLEMENTED 2026-11-05
-(`lib/services/agents/agents_checkpoints.dart`,
-`lib/widgets/agents_checkpoints_sheet.dart`).
+(`lib/features/agents/services/agents_checkpoints.dart`,
+`lib/features/agents/widgets/agents_checkpoints_sheet.dart`).
 
 ### The idea
 
@@ -5194,7 +5194,7 @@ after it stores the prompt row:
   executor stores the row.
 - The app writes `user_mid` as `hostMid` on the user message that it sent
   with this task (`AgentsLiveUserMids`,
-  `lib/services/agents/agents_checkpoints.dart`). An old host sends no
+  `lib/features/agents/services/agents_checkpoints.dart`). An old host sends no
   `user_saved`; then the id comes with the next replay, as before.
 - Host side: `AgentLoop(user_row_observer=)`,
   `build_runtime(user_row_observer=)`, `Executor._user_saved_sink`. Test:
@@ -5229,7 +5229,7 @@ in `session_features`, `fork_session`), `build_runtime(checkpoint_sink=)`,
 ## Attachments to Agents (pictures and files from the phone)
 
 Host side IMPLEMENTED 2026-11-05. App side IMPLEMENTED 2026-11-05
-(`lib/services/agents/agents_attachments.dart`, docs/OFFLINE_SEND.md).
+(`lib/features/agents/files/agents_attachments.dart`, docs/OFFLINE_SEND.md).
 
 ### The idea
 
@@ -5350,9 +5350,9 @@ says `complete`, the app sends the file again from chunk 0 under a new
 
 ## Login vault for the browser (Hermes H32)
 
-App side IMPLEMENTED 2026-11-05 (`lib/services/agents/agents_login_vault.dart`,
-`lib/pages/agents_login_vault_page.dart`); item 8 and the QR scan of item 3
-IMPLEMENTED 2026-12-02 (CHAT-197, `lib/widgets/agents_save_login_offer.dart`).
+App side IMPLEMENTED 2026-11-05 (`lib/features/agents/services/agents_login_vault.dart`,
+`lib/features/agents/screens/agents_login_vault_page.dart`); item 8 and the QR scan of item 3
+IMPLEMENTED 2026-12-02 (CHAT-197, `lib/features/agents/approvals/agents_save_login_offer.dart`).
 
 ### The idea
 
@@ -5632,7 +5632,7 @@ table `agent_webhooks`, api_server `CLAUDE.md` section "Agents webhooks").
 Python host side IMPLEMENTED 2026-11-05 (`chuk_agents_host.webhooks`,
 `chuk_agents_host.automations`, `chuk_agents_host.cloud_relay`,
 `chuk_agents_host.host`, `chuk_agents_runtime.automations`). App side:
-IMPLEMENTED 2026-11-05 (`lib/services/agents/agents_webhooks_service.dart`)
+IMPLEMENTED 2026-11-05 (`lib/features/agents/services/agents_webhooks_service.dart`)
 (see "App work"). Additive: nothing above changes.
 
 ### The idea
@@ -5897,7 +5897,7 @@ No signature header and a secret on the row: `bad_signature`.
    start this task. You see it only now." The app may keep the URL in its
    encrypted store to show it again. IMPLEMENTED (CHAT-199): the app seals
    the URL with the user's chat key on this device only
-   (`lib/services/agents/agents_webhook_url_store.dart`, keyed by webhook
+   (`lib/features/agents/services/agents_webhook_url_store.dart`, keyed by webhook
    id), shows it again with "Show URL" in the webhook list, and deletes the
    copy when the webhook is deleted and at sign-out. The note then says
    that this device keeps an encrypted copy.
@@ -6108,10 +6108,10 @@ Done 2026-11-22 (app side, `docs/agents/MULTI_HOST.md` "App, phase 2").
 IMPLEMENTED 2026-12-02. Design: `docs/agents/BOX_FOR_CHATS.md`.
 Host: `agents/host/src/chuk_agents_host/chat_tools.py` (the executor hands
 the frame to the host's `on_agent_frame` hook on its own thread,
-`Executor._handle_chat_tool`). App: `lib/services/computer/`.
+`Executor._handle_chat_tool`). App: `lib/features/tools/computer/`.
 Tests: `agents/host/tests/test_chat_tools.py`,
 `agents/executor/tests/test_chat_tool_frame.py`,
-`test/services/computer/computer_tools_test.dart`.
+`test/features/tools/computer/computer_tools_test.dart`.
 
 A normal chat keeps its model call on the hosted API. When the model calls a
 `computer_*` tool (or `typst_compile` needs chat files), the app sends one
@@ -6278,8 +6278,8 @@ Rules:
 
 Code: `chuk_agents_host/memory_transfer.py`, the dispatch in
 `LocalHost._on_agent_frame` and `Executor._handle_memory_transfer`. App:
-`lib/services/assistant_transfer/sidekick_memory_transfer.dart`. Tests:
+`lib/features/assistant/transfer/sidekick_memory_transfer.dart`. Tests:
 `agents/host/tests/test_memory_transfer.py`,
 `agents/runtime/tests/test_hermes_memory.py`,
-`test/services/assistant_transfer/export_reader_test.dart`. Research and
+`test/features/assistant/transfer/export_reader_test.dart`. Research and
 formats: `docs/agents/IMPORT_FROM_OTHER_ASSISTANTS.md`.

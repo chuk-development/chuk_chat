@@ -11,12 +11,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:chuk_chat/models/queued_message.dart';
-import 'package:chuk_chat/services/client_request_ids.dart';
-import 'package:chuk_chat/services/offline_outbox_cipher.dart';
-import 'package:chuk_chat/services/offline_queue_service.dart';
-import 'package:chuk_chat/services/offline_retry_manager.dart';
-import 'package:chuk_chat/services/offline_send_coordinator.dart';
+import 'package:chuk_chat/features/chat/models/queued_message.dart';
+import 'package:chuk_chat/core/network/client_request_ids.dart';
+import 'package:chuk_chat/features/chat/offline/offline_outbox_cipher.dart';
+import 'package:chuk_chat/features/chat/offline/offline_queue_service.dart';
+import 'package:chuk_chat/features/chat/offline/offline_retry_manager.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_coordinator.dart';
 
 void main() {
   final queue = OfflineQueueService.instance;

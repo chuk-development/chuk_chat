@@ -4,14 +4,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/services/agents/agents_chat_transport.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/chat_model_selection_service.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/widgets/agent_activity/agents_live_status.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/agents/activity/agents_live_status.dart';
 
 import '../../support/fake_relay_controller.dart';
 

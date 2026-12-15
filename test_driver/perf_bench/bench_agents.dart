@@ -4,14 +4,14 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/pages/messenger_shell.dart';
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/app_mode_service.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/app/shell/messenger_shell.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/app/shell/app_mode_service.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
 
 import '../../test/support/fake_relay_controller.dart';
 import '../../test/support/test_app.dart';

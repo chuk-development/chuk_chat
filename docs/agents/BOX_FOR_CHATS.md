@@ -14,28 +14,28 @@ Line numbers are from the tree on 2026-12-02 (chuk_chat `f8f57fab9`).
 ### 1.1 Two loops, picked per chat
 
 - `ChatOrigin.isAgentsThread(chatId)` decides the route
-  (`lib/services/storage/chat_origin.dart:56`). It is true only for chat ids
+  (`lib/features/chat/storage/chat_origin.dart:56`). It is true only for chat ids
   that an Agents thread claimed (`claimAgentsThread`, `:65`).
 - `ToolCallHandler.forChat(chatId)` gives the tool loop
-  (`lib/services/tool_call_handler.dart:649`). An Agents thread gets
+  (`lib/features/tools/services/tool_call_handler.dart:649`). An Agents thread gets
   `AgentsToolCallHandler`. Every other chat gets the client loop
   (`_instance`).
 - An Agents thread sends the whole task to the host through
-  `AgentsChatTransport` (`lib/services/agents/agents_chat_transport.dart:63`).
+  `AgentsChatTransport` (`lib/features/agents/thread/agents_chat_transport.dart:63`).
   The host owns prompt, history, tools and model call. The transport never
   emits `ToolCallsEvent` (header, lines 1-10). So the client loop is dead for
   that chat.
 - A normal chat calls the hosted model over `/v2/ws`. Tool calls come back to
   the client. `ToolExecutor` runs them on the device
-  (`lib/services/tool_executor.dart:603-640`). It dispatches by `ToolType`
-  (`lib/models/client_tool.dart:53`: `builtin`, `mcp`, `chukdoo`).
+  (`lib/features/tools/services/tool_executor.dart:603-640`). It dispatches by `ToolType`
+  (`lib/features/tools/models/client_tool.dart:53`: `builtin`, `mcp`, `chukdoo`).
 - A tool can return files as chat content: `ToolExecutionResult.producedBlocks`
   (`tool_executor.dart:41-55`). `fetch_files` already returns a
   `ContentBlock.sandboxArtifact` (`tool_executor.dart:1366-1375`). This is the
   file card with a download button.
 - Precedent: normal chats already have a shell tool. `bash`
-  (`lib/services/tool_registry.dart:1135`) runs on the local desktop in a
-  folder the user picks (`lib/tool_handlers/platform_tools_native.dart:34,104`).
+  (`lib/features/tools/services/tool_registry.dart:1135`) runs on the local desktop in a
+  folder the user picks (`lib/features/tools/handlers/platform_tools_native.dart:34,104`).
   It is offered only when that folder is set (`tool_executor.dart:500`).
 
 ### 1.2 The relay and the host
@@ -53,16 +53,16 @@ Line numbers are from the tree on 2026-12-02 (chuk_chat `f8f57fab9`).
   model.
 - App side: `AgentsRelayClient` has the same request/terminal pattern with a
   `Completer` and a timeout, for example `sendSkillProposalDecision`
-  (`lib/services/agents/agents_relay_client.dart:3635-3690`).
+  (`lib/features/agents/relay/agents_relay_client.dart:3635-3690`).
 - One link per paired computer: `AgentsRelayLinks.linkFor(hostId)`
-  (`lib/services/agents/agents_relay_link.dart:158`). `isUp` (`:57`).
+  (`lib/features/agents/relay/agents_relay_link.dart:158`). `isUp` (`:57`).
 - The pairing knows the kind of computer: `AgentsHostKind.cloud` or `pc`
-  (`lib/services/agents/agents_pairing_store.dart:71-83`). The box sets
+  (`lib/features/agents/pairing/agents_pairing_store.dart:71-83`). The box sets
   `AGENTS_HOST_KIND=cloud` (api_server
   `services/cloud_box/box_files/chuk-agents-host.service:25`).
 - The link is open only while an Agents thread view holds it, or while
   `AgentsBackgroundLink` has queued work
-  (`lib/services/agents/agents_background_link.dart:1-22`). Two sockets of
+  (`lib/features/agents/relay/agents_background_link.dart:1-22`). Two sockets of
   one device displace each other on the relay (same header).
 - Host offline: the relay answers `executor_offline`
   (`cowork_relay.py:476-514`). There is no store-and-forward.
@@ -226,9 +226,9 @@ the command (same header).
 ### 3.2 Client callers (3)
 
 - `typst_compile` tool -> `executeTypstCompile`
-  (`lib/tool_handlers/typst_tools.dart:75`, dispatch
+  (`lib/features/tools/handlers/typst_tools.dart:75`, dispatch
   `tool_executor.dart:894`). It stores the PDF as an encrypted attachment.
-- Artifact panel export to pdf/docx (`lib/widgets/artifact_panel.dart:292`).
+- Artifact panel export to pdf/docx (`lib/features/artifacts/widgets/artifact_panel.dart:292`).
 - Artifact panel preview and backfill when no stored PDF exists
   (`artifact_panel.dart:1672`).
 
@@ -322,7 +322,7 @@ is used when the document needs chat files or packages.
 - App: `lib/services/computer/` (`computer_availability.dart` = the gate,
   `computer_tool_client.dart` = relay call, `computer_tools.dart` = tools,
   attachments, Typst switch), setting
-  `lib/services/settings/computer_in_chats_setting.dart` (Settings >
+  `lib/features/settings/services/computer_in_chats_setting.dart` (Settings >
   Personalization, Agents build only).
 - Box image (api_server): `services/cloud_box/box_files/chuk-box-doc-tools`
   holds the typst and pandoc versions and SHA-256 sums. Setup runs it; the

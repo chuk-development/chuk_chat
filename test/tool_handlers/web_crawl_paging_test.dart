@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
-import 'package:chuk_chat/tool_handlers/device_web_reader.dart';
-import 'package:chuk_chat/tool_handlers/web_tools.dart';
+import 'package:chuk_chat/features/chat/prompt_cache/prompt_context.dart';
+import 'package:chuk_chat/features/tools/handlers/device_web_reader.dart';
+import 'package:chuk_chat/features/tools/handlers/web_tools.dart';
 
 void main() {
   const page = 'https://example.org/docs/page';

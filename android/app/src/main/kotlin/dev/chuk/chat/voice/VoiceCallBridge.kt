@@ -29,7 +29,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * The native half of lib/voice/incoming/ongoing_call_notification.dart
+ * The native half of lib/features/voice/incoming/ongoing_call_notification.dart
  * (FEATURE_VOICE_CALL): the native ongoing-call notification with two actions,
  * Mute/Unmute and Hang up; the unlock prompt
  * after a call is accepted on the lock screen; and the clean-up when the app

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/utils/answer_blocks_parser.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/answer_blocks_parser.dart';
 
 void main() {
   group('::: share', () {

@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/agents/chat_debug_export.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
-import 'package:chuk_chat/utils/debug_chat_formatter.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/agents/thread/chat_debug_export.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
+import 'package:chuk_chat/features/chat/services/debug_chat_formatter.dart';
 
 import '../../support/agents_build.dart';
 

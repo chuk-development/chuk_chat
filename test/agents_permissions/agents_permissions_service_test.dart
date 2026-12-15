@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_permissions_service.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/services/agents_permissions_service.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 import 'permissions_fakes.dart';
 

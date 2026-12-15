@@ -5,12 +5,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_binding.dart';
-import 'package:chuk_chat/platform_specific/chat/voice/voice_task_delegates.dart';
-import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
-import 'package:chuk_chat/voice/voice_call_controller.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/chat/voice/chat_voice_binding.dart';
+import 'package:chuk_chat/features/chat/voice/voice_task_delegates.dart';
+import 'package:chuk_chat/features/chat/voice/voice_turn_queue.dart';
+import 'package:chuk_chat/features/voice/voice_call_controller.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
 
 SandboxArtifactPayload _file(String path, String name, String mime) =>
     SandboxArtifactPayload(

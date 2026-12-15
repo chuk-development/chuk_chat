@@ -13,8 +13,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
-import 'package:chuk_chat/services/model_cache_service.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
 
 import '../support/kv_cache_test_env.dart';
 
@@ -29,29 +29,31 @@ void main() {
 
   tearDown(() async => disposeTempKvCache(tempDir));
 
-  test('model cache moves from prefs to kv_cache and clears the prefs key',
-      () async {
-    final models = <Map<String, dynamic>>[
-      {'id': 'deepseek/deepseek-v4-flash', 'name': 'DeepSeek V4 Flash'},
-    ];
-    // An account written by an older build: the catalogue sits in prefs.
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'cached_models_v2': jsonEncode(models),
-      'cached_models_timestamp_v2': DateTime.now().millisecondsSinceEpoch,
-    });
+  test(
+    'model cache moves from prefs to kv_cache and clears the prefs key',
+    () async {
+      final models = <Map<String, dynamic>>[
+        {'id': 'deepseek/deepseek-v4-flash', 'name': 'DeepSeek V4 Flash'},
+      ];
+      // An account written by an older build: the catalogue sits in prefs.
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'cached_models_v2': jsonEncode(models),
+        'cached_models_timestamp_v2': DateTime.now().millisecondsSinceEpoch,
+      });
 
-    // A read triggers the one-time migration.
-    final loaded = await ModelCacheService.loadAvailableModels();
-    expect(loaded, isNotEmpty);
-    expect(loaded.first['id'], 'deepseek/deepseek-v4-flash');
-    expect(await ModelCacheService.isCacheValid(), isTrue);
+      // A read triggers the one-time migration.
+      final loaded = await ModelCacheService.loadAvailableModels();
+      expect(loaded, isNotEmpty);
+      expect(loaded.first['id'], 'deepseek/deepseek-v4-flash');
+      expect(await ModelCacheService.isCacheValid(), isTrue);
 
-    // The data now lives in the SQLite kv_cache…
-    expect(await LocalChatCacheService.kvGet('cached_models_v2'), isNotNull);
+      // The data now lives in the SQLite kv_cache…
+      expect(await LocalChatCacheService.kvGet('cached_models_v2'), isNotNull);
 
-    // …and the bulky prefs keys are gone, so the prefs file shrinks.
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.containsKey('cached_models_v2'), isFalse);
-    expect(prefs.containsKey('cached_models_timestamp_v2'), isFalse);
-  });
+      // …and the bulky prefs keys are gone, so the prefs file shrinks.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('cached_models_v2'), isFalse);
+      expect(prefs.containsKey('cached_models_timestamp_v2'), isFalse);
+    },
+  );
 }

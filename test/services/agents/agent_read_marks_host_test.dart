@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/services/agents/agent_read_marks.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/thread/agent_read_marks.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 /// #117: the host's shared read record is a layer above the local
 /// timestamps. When it exists it decides; a manual "unread" mark survives an

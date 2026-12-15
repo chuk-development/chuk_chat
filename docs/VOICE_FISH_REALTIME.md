@@ -1,7 +1,7 @@
 # Voice mode on Fish Audio Realtime1-Mini (handover, 2026-12-15)
 
 Owner decision 2026-12-15: **remove the whole LiveKit voice stack** (`api_server/voice/`,
-`lib/voice/` LiveKit parts, the old `FEATURE_VOICE_MODE` placeholder) and replace it with
+`lib/features/voice/` LiveKit parts, the old `FEATURE_VOICE_MODE` placeholder) and replace it with
 Fish Audio **Realtime1-Mini** through the Fish API. Live launch only after Fish grants
 zero data retention (§5). A new UI is in progress at the same time. This file is the
 handover for the agent that builds it: what the model is, what is tested, where the key
@@ -119,8 +119,8 @@ send 20 to 100 ms chunks. Play deltas through a 40 to 100 ms jitter buffer. On
 
 **What to remove.** `api_server/voice/` (LiveKit worker, Inworld STT/TTS, `inworld_s2s.py`,
 `duplex.py` filler, `backchannel.py`), the LiveKit server in the Dokploy stack, `VOICE_TOKEN_URL`,
-and the LiveKit client code in `lib/voice/`. Keep `VoiceCallAftercare` (call row + summary
-at the end) and the delegates in `lib/platform_specific/chat/voice/` if the new UI still
+and the LiveKit client code in `lib/features/voice/`. Keep `VoiceCallAftercare` (call row + summary
+at the end) and the delegates in `lib/features/chat/voice/` if the new UI still
 needs them. Check `docs/VOICE_CALL_LAYER.md` before you delete.
 
 ## 5. Research before live

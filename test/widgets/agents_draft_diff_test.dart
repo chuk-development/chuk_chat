@@ -3,11 +3,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/agents/agents_draft_history.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/widgets/agents_action_approval_card.dart';
-import 'package:chuk_chat/widgets/draft_diff_text.dart';
-import 'package:chuk_chat/utils/word_diff.dart';
+import 'package:chuk_chat/features/agents/thread/agents_draft_history.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/approvals/agents_action_approval_card.dart';
+import 'package:chuk_chat/features/artifacts/widgets/draft_diff_text.dart';
+import 'package:chuk_chat/shared/text/word_diff.dart';
 
 Widget _app(Widget child, {Locale locale = const Locale('en')}) => MaterialApp(
   locale: locale,

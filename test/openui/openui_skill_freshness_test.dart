@@ -8,9 +8,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openui_core/openui_core.dart';
 
-import 'package:chuk_chat/models/skill.dart';
-import 'package:chuk_chat/openui/openui.dart';
-import 'package:chuk_chat/services/skills/builtin_skills.g.dart';
+import 'package:chuk_chat/features/tools/skills/skill.dart';
+import 'package:chuk_chat/features/openui/openui.dart';
+import 'package:chuk_chat/features/tools/skills/builtin_skills.g.dart';
 
 import '../../tool/gen_openui_skill.dart' as gen;
 import 'openui_fixtures_test.dart' show componentNames;
@@ -47,9 +47,9 @@ void main() {
       final short = gen.openUiSkillSignature(def, aliases);
       // A line is the signature alone or the signature plus a note.
       expect(
-        markdown.split('\n').any(
-          (line) => line == short || line.startsWith('$short — '),
-        ),
+        markdown
+            .split('\n')
+            .any((line) => line == short || line.startsWith('$short — ')),
         isTrue,
         reason: def.name,
       );

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:chuk_chat/services/supabase_service.dart';
+import 'package:chuk_chat/core/database/supabase_service.dart';
 
 Session _sessionExpiringIn(Duration remaining) {
   final int expiresAt =

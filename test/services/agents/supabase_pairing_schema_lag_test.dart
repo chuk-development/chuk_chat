@@ -15,8 +15,8 @@ import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show PostgrestException, SupabaseClient;
 
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/supabase_pairing_sync.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/pairing/supabase_pairing_sync.dart';
 
 const String _user = 'user-1';
 const String _host = '8c22b750-c2ae-45ae-b725-beb17ae41c4a';

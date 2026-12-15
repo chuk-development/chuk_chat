@@ -38,12 +38,12 @@ Pushed: nothing yet. Committed locally on `master`:
 
 Uncommitted (made after `686f9e4b`, from the 15:05 instruction):
 
-- `lib/platform_specific/mobile/swipe_chat_pager.dart`: new
+- `lib/features/chat/screens/swipe_chat_pager.dart`: new
   `moveChild` flag (default true). False keeps the child still; the swipe
   only switches.
-- `lib/pages/messenger_shell.dart` and
-  `lib/platform_specific/root_wrapper_mobile.dart`: they pass `moveChild: false`.
-- `lib/platform_specific/mobile/chat_title_strip.dart`:
+- `lib/app/shell/messenger_shell.dart` and
+  `lib/app/shell/root_wrapper_mobile.dart`: they pass `moveChild: false`.
+- `lib/features/chat/screens/chat_title_strip.dart`:
   - It draws only the current entry.
   - It follows `controller.progress`, which runs out to ±1, jumps, and comes
     back from ∓1. The name rides the finger out, fades, and the new name
@@ -51,7 +51,7 @@ Uncommitted (made after `686f9e4b`, from the 15:05 instruction):
   - No neighbours, no edge-tap zones. The dots are static at the index.
 - `flutter analyze` is clean. **The tests are not updated yet.** These tests
   expect peeks, edge taps and a moving child, and will fail:
-  - `test/platform_specific/mobile/chat_title_strip_test.dart` (peeks, edge
+  - `test/features/chat/screens/chat_title_strip_test.dart` (peeks, edge
     taps, the carousel moving neighbours)
   - `swipe_chat_pager_test.dart` (child offset checks; they still pass with
     the default `moveChild: true`, so add one test for `false`)
@@ -72,7 +72,7 @@ Uncommitted (made after `686f9e4b`, from the 15:05 instruction):
      ask.
    - Check it on the emulator: `scripts/emulator.sh shot _scratch/x.png`,
      then look at the image.
-   - Compare with the old sidebar (`lib/widgets/sidebar/`) for the look.
+   - Compare with the old sidebar (`lib/features/chat/sidebar/`) for the look.
 3. CodeRabbit is not logged in. The owner must run `coderabbit auth login`
    once (interactive). Then run
    `coderabbit review --uncommitted --include-untracked` in the background,
@@ -88,9 +88,9 @@ Uncommitted (made after `686f9e4b`, from the 15:05 instruction):
 
 ## Where things are
 
-- Top bar: `lib/platform_specific/mobile/mobile_top_bar.dart`
+- Top bar: `lib/app/shell/mobile/mobile_top_bar.dart`
   (`MobileTopBar`, `strip` is null on Home, `kMobileTopBarRowOnlyHeight`).
-- The switch: `lib/widgets/app_mode_switch.dart`. `onHome` gives the third
+- The switch: `lib/app/shell/app_mode_switch.dart`. `onHome` gives the third
   segment. Phone only; on desktop it has two segments.
 - Agents phone body: `messenger_shell.dart`:
   - `_buildPhoneBody`, `_phoneEntries` (agents and rooms, no Home),

@@ -3033,7 +3033,7 @@ class LocalHost:
         # that was deleted on another device or on the host itself.
         return agent_list_answer(self._coworker_names, names)
 
-    # -- agent templates (lib/services/agents/agent_templates.dart) -
+    # -- agent templates (lib/features/agents/roster/agent_templates.dart) -
 
     def _seed_template_persona(self, payload: dict) -> None:
         """An ``agent_create`` with a ``template``: write its persona into the

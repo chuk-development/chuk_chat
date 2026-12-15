@@ -3,9 +3,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_voice_call_frames.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call_book.dart';
+import 'package:chuk_chat/features/agents/relay/agents_voice_call_frames.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_book.dart';
 
 import 'fakes.dart';
 

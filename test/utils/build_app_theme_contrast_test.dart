@@ -3,9 +3,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/utils/color_extensions.dart';
-import 'package:chuk_chat/utils/chat_font_resolver.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/shared/theme/color_extensions.dart';
+import 'package:chuk_chat/shared/theme/chat_font_resolver.dart';
 
 void main() {
   test('contrastFactor maps the default midpoint to identity (1.0)', () {
@@ -86,10 +86,7 @@ void main() {
       greaterThan(lightnessOf(low.colorScheme.surfaceContainerHighest)),
     );
     // And the outline is more opaque at higher contrast.
-    expect(
-      high.colorScheme.outline.a,
-      greaterThan(low.colorScheme.outline.a),
-    );
+    expect(high.colorScheme.outline.a, greaterThan(low.colorScheme.outline.a));
   });
 
   test('uiFont null uses Inter; system applies no bundled family', () {
@@ -145,15 +142,18 @@ void main() {
     );
   });
 
-  test('sanitizeUiFontFamily normalises unknown ids to the default (Inter)', () {
-    expect(sanitizeUiFontFamily(null), kDefaultUiFontFamily);
-    expect(sanitizeUiFontFamily('garbage'), kDefaultUiFontFamily);
-    expect(
-      sanitizeUiFontFamily(kChatFontFamilyMerriweather),
-      kChatFontFamilyMerriweather,
-    );
-    for (final id in kSupportedUiFontFamilies) {
-      expect(sanitizeUiFontFamily(id), id);
-    }
-  });
+  test(
+    'sanitizeUiFontFamily normalises unknown ids to the default (Inter)',
+    () {
+      expect(sanitizeUiFontFamily(null), kDefaultUiFontFamily);
+      expect(sanitizeUiFontFamily('garbage'), kDefaultUiFontFamily);
+      expect(
+        sanitizeUiFontFamily(kChatFontFamilyMerriweather),
+        kChatFontFamilyMerriweather,
+      );
+      for (final id in kSupportedUiFontFamilies) {
+        expect(sanitizeUiFontFamily(id), id);
+      }
+    },
+  );
 }

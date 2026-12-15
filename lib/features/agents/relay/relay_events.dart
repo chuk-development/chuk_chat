@@ -7,9 +7,9 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import 'package:chuk_chat/services/agents/agents_run_cost.dart'; // F1: cost
-import 'package:chuk_chat/services/automations/agents_automation.dart';
-import 'package:chuk_chat/services/skills/agents_skill.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_cost.dart'; // F1: cost
+import 'package:chuk_chat/features/automations/services/agents_automation.dart';
+import 'package:chuk_chat/features/tools/skills/agents_skill.dart';
 
 part 'events/automations_and_skills.dart';
 part 'events/messages.dart';

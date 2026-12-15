@@ -3,11 +3,11 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/core/model_selection_events.dart';
-import 'package:chuk_chat/services/current_user.dart';
-import 'package:chuk_chat/services/per_model_system_prompt_service.dart';
-import 'package:chuk_chat/services/title_generation_service.dart';
-import 'package:chuk_chat/services/user_preferences_service.dart';
+import 'package:chuk_chat/features/model_selection/model_selection_events.dart';
+import 'package:chuk_chat/features/authentication/services/current_user.dart';
+import 'package:chuk_chat/features/model_selection/services/per_model_system_prompt_service.dart';
+import 'package:chuk_chat/features/chat/services/title_generation_service.dart';
+import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
 
 /// The sign-out-mid-flight race: an operation starts as user A, A signs out and
 /// B signs in *while it is suspended on an await*, and the continuation then

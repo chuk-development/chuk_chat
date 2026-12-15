@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/utils/tool_parser.dart';
+import 'package:chuk_chat/features/tools/parsing/tool_parser.dart';
 
 /// Deny-by-default guard: a tool-call dialect this app does not parse must
 /// never reach the user, and must still register as a tool round so the
@@ -9,11 +9,11 @@ void main() {
     const samples = <String, String>{
       'namespaced wrapper (MiniMax-style)':
           '<minimax:tool_call>\n<invoke name="web_search">\n'
-              '<parameter name="query">magellan</parameter>\n</invoke>\n'
-              '</minimax:tool_call>',
+          '<parameter name="query">magellan</parameter>\n</invoke>\n'
+          '</minimax:tool_call>',
       'bare invoke block':
           '<invoke name="web_search">'
-              '<parameter name="query">magellan</parameter></invoke>',
+          '<parameter name="query">magellan</parameter></invoke>',
       'OpenAI-ish function_call tag':
           '<function_call>{"name":"web_search","arguments":{}}</function_call>',
       'plural tool_calls wrapper':
@@ -81,7 +81,8 @@ void main() {
     test('inline code with a foreign tag is kept', () {
       // NB: the canonical `<tool_call>` strip predates this layer and is not
       // code-aware, so it is deliberately left out of this sample.
-      const raw = 'Das Format ist `<function_call>`, wir nutzen `<invoke>` nie.';
+      const raw =
+          'Das Format ist `<function_call>`, wir nutzen `<invoke>` nie.';
 
       expect(stripToolCallBlocksForDisplay(raw), raw);
     });

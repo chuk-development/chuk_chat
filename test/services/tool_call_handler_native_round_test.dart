@@ -4,10 +4,11 @@
 
 import 'dart:convert';
 
-import 'package:chuk_chat/models/chat_stream_event.dart' show NativeToolCall;
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
-import 'package:chuk_chat/services/tool_pairing_validator.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart'
+    show NativeToolCall;
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/services/tool_pairing_validator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

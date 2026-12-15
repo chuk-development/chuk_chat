@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/widgets/message_bubble/web_search_sources.dart';
+import 'package:chuk_chat/features/chat/messages/bubble/web_search_sources.dart';
 
 void main() {
   test('parses numbered web_search hits with title, url, snippet, age', () {
@@ -20,7 +20,10 @@ Search results for "Cursor pricing":
 
     expect(sources.length, 2);
 
-    expect(sources[0].title, 'The Complete Guide to Cursor Pricing | Flexprice');
+    expect(
+      sources[0].title,
+      'The Complete Guide to Cursor Pricing | Flexprice',
+    );
     expect(sources[0].url, 'https://flexprice.io/blog/cursor-pricing-guide');
     expect(sources[0].host, 'flexprice.io');
     expect(sources[0].age, '3 weeks ago');

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/token_activity_stats.dart';
-import 'package:chuk_chat/services/usage_logs_service.dart';
+import 'package:chuk_chat/features/chat/services/token_activity_stats.dart';
+import 'package:chuk_chat/features/payments/services/usage_logs_service.dart';
 
 /// Minimal usage entry for the stats math: only [createdAt] and the token
 /// count matter here, the rest are neutral defaults.
@@ -320,41 +320,38 @@ void main() {
       expect(series.last.day, _d(2026, 6, 14));
     });
 
-    test(
-      'activity before the window is excluded from the grid but kept in '
-      'streaks and cumulative stays a window-only running total',
-      () {
-        final stats = TokenActivityStatsService.build(<UsageLogEntry>[
-          // Far older run, before any reasonable window.
-          _entry(DateTime(2024, 1, 1, 9), tokens: 5000),
-          _entry(DateTime(2024, 1, 2, 9), tokens: 5000),
-          // Recent activity inside the window.
-          _entry(DateTime(2026, 6, 10, 9), tokens: 100),
-          _entry(DateTime(2026, 6, 14, 9), tokens: 40),
-        ], now: _d(2026, 6, 14));
+    test('activity before the window is excluded from the grid but kept in '
+        'streaks and cumulative stays a window-only running total', () {
+      final stats = TokenActivityStatsService.build(<UsageLogEntry>[
+        // Far older run, before any reasonable window.
+        _entry(DateTime(2024, 1, 1, 9), tokens: 5000),
+        _entry(DateTime(2024, 1, 2, 9), tokens: 5000),
+        // Recent activity inside the window.
+        _entry(DateTime(2026, 6, 10, 9), tokens: 100),
+        _entry(DateTime(2026, 6, 14, 9), tokens: 40),
+      ], now: _d(2026, 6, 14));
 
-        final series = TokenActivityStatsService.denseSeries(
-          stats,
-          now: _d(2026, 6, 14),
-          maxWeeks: 4,
-        );
+      final series = TokenActivityStatsService.denseSeries(
+        stats,
+        now: _d(2026, 6, 14),
+        maxWeeks: 4,
+      );
 
-        // Old days are not drawn: nothing before the window start.
-        expect(series.first.day.isAfter(_d(2024, 1, 2)), isTrue);
-        expect(series.any((p) => p.day == _d(2024, 1, 1)), isFalse);
+      // Old days are not drawn: nothing before the window start.
+      expect(series.first.day.isAfter(_d(2024, 1, 2)), isTrue);
+      expect(series.any((p) => p.day == _d(2024, 1, 1)), isFalse);
 
-        // But the full history still feeds the all-time stats.
-        expect(stats.daily.first.day, _d(2024, 1, 1));
+      // But the full history still feeds the all-time stats.
+      expect(stats.daily.first.day, _d(2024, 1, 1));
 
-        // Cumulative is a running total across the SHOWN days only; it does
-        // not fold in the 10000 pre-window tokens, matching the caption.
-        final cumulative = TokenActivityStatsService.heatmapValues(
-          series,
-          HeatmapMode.cumulative,
-        );
-        expect(cumulative.last, 140);
-      },
-    );
+      // Cumulative is a running total across the SHOWN days only; it does
+      // not fold in the 10000 pre-window tokens, matching the caption.
+      final cumulative = TokenActivityStatsService.heatmapValues(
+        series,
+        HeatmapMode.cumulative,
+      );
+      expect(cumulative.last, 140);
+    });
   });
 
   group('heatmapValues', () {

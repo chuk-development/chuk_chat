@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
+import 'package:chuk_chat/features/chat/voice/voice_turn_queue.dart';
 
 /// Stands in for a chat screen: each send appends a user row and an
 /// assistant row, and reports the assistant row as the turn.
@@ -38,46 +38,52 @@ class _FakeChat {
 }
 
 void main() {
-  test('a task completes with the text its own row was finalized with', () async {
-    final _FakeChat chat = _FakeChat();
-    final VoiceTurnQueue queue = chat.queue();
-    final Future<VoiceTurnOutcome> outcome = queue.enqueue('chat-1', 'task');
-    await pumpEventQueue();
-    expect(chat.sent, <String>['task']);
+  test(
+    'a task completes with the text its own row was finalized with',
+    () async {
+      final _FakeChat chat = _FakeChat();
+      final VoiceTurnQueue queue = chat.queue();
+      final Future<VoiceTurnOutcome> outcome = queue.enqueue('chat-1', 'task');
+      await pumpEventQueue();
+      expect(chat.sent, <String>['task']);
 
-    // Another row finishing is not this task.
-    expect(queue.complete('chat-1', 99, 'other'), isFalse);
-    expect(queue.complete('chat-1', 1, 'the answer'), isTrue);
-    chat.busy = false;
+      // Another row finishing is not this task.
+      expect(queue.complete('chat-1', 99, 'other'), isFalse);
+      expect(queue.complete('chat-1', 1, 'the answer'), isTrue);
+      chat.busy = false;
 
-    final VoiceTurnOutcome result = await outcome;
-    expect(result.ok, isTrue);
-    expect(result.text, 'the answer');
-    queue.dispose();
-  });
+      final VoiceTurnOutcome result = await outcome;
+      expect(result.ok, isTrue);
+      expect(result.text, 'the answer');
+      queue.dispose();
+    },
+  );
 
-  test('overlapping tasks run one turn at a time, results stay mapped', () async {
-    final _FakeChat chat = _FakeChat();
-    final VoiceTurnQueue queue = chat.queue();
-    final Future<VoiceTurnOutcome> a = queue.enqueue('chat-1', 'a');
-    final Future<VoiceTurnOutcome> b = queue.enqueue('chat-1', 'b');
-    await pumpEventQueue();
-    // b waits until a's turn is over.
-    expect(chat.sent, <String>['a']);
-    expect(queue.length, 2);
+  test(
+    'overlapping tasks run one turn at a time, results stay mapped',
+    () async {
+      final _FakeChat chat = _FakeChat();
+      final VoiceTurnQueue queue = chat.queue();
+      final Future<VoiceTurnOutcome> a = queue.enqueue('chat-1', 'a');
+      final Future<VoiceTurnOutcome> b = queue.enqueue('chat-1', 'b');
+      await pumpEventQueue();
+      // b waits until a's turn is over.
+      expect(chat.sent, <String>['a']);
+      expect(queue.length, 2);
 
-    queue.complete('chat-1', 1, 'answer a');
-    chat.busy = false;
-    await pumpEventQueue();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(chat.sent, <String>['a', 'b']);
+      queue.complete('chat-1', 1, 'answer a');
+      chat.busy = false;
+      await pumpEventQueue();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(chat.sent, <String>['a', 'b']);
 
-    queue.complete('chat-1', 3, 'answer b');
-    chat.busy = false;
-    expect((await a).text, 'answer a');
-    expect((await b).text, 'answer b');
-    queue.dispose();
-  });
+      queue.complete('chat-1', 3, 'answer b');
+      chat.busy = false;
+      expect((await a).text, 'answer a');
+      expect((await b).text, 'answer b');
+      queue.dispose();
+    },
+  );
 
   test('waits while the reader has a turn of their own in flight', () async {
     final _FakeChat chat = _FakeChat()..busy = true;
@@ -157,23 +163,26 @@ void main() {
     expect((await queue.enqueue('chat-1', 'c')).ok, isFalse);
   });
 
-  test('the turn timeout runs from the start, even if the send holds on', () async {
-    final _FakeChat chat = _FakeChat();
-    final Completer<void> never = Completer<void>();
-    final VoiceTurnQueue queue = VoiceTurnQueue(
-      send: (String text, VoiceTurnStarted onStarted) async {
-        await chat.send(text, onStarted);
-        await never.future; // a send that awaits the whole answer
-      },
-      isBusy: () => false,
-      currentChatId: () => chat.chatId,
-      pollInterval: const Duration(milliseconds: 5),
-      turnTimeout: const Duration(milliseconds: 30),
-    );
-    final VoiceTurnOutcome outcome = await queue.enqueue('chat-1', 'task');
-    expect(outcome.ok, isFalse);
-    queue.dispose();
-  });
+  test(
+    'the turn timeout runs from the start, even if the send holds on',
+    () async {
+      final _FakeChat chat = _FakeChat();
+      final Completer<void> never = Completer<void>();
+      final VoiceTurnQueue queue = VoiceTurnQueue(
+        send: (String text, VoiceTurnStarted onStarted) async {
+          await chat.send(text, onStarted);
+          await never.future; // a send that awaits the whole answer
+        },
+        isBusy: () => false,
+        currentChatId: () => chat.chatId,
+        pollInterval: const Duration(milliseconds: 5),
+        turnTimeout: const Duration(milliseconds: 30),
+      );
+      final VoiceTurnOutcome outcome = await queue.enqueue('chat-1', 'task');
+      expect(outcome.ok, isFalse);
+      queue.dispose();
+    },
+  );
 
   test('a send that holds on still reports its answer', () async {
     final _FakeChat chat = _FakeChat();
@@ -195,45 +204,48 @@ void main() {
     queue.dispose();
   });
 
-  test('a hang-up cancels the tasks of that call that have not started', () async {
-    final _FakeChat chat = _FakeChat();
-    final VoiceTurnQueue queue = chat.queue();
-    final Object callA = Object();
-    final Object callB = Object();
-    final Future<VoiceTurnOutcome> running = queue.enqueue(
-      'chat-1',
-      'a1',
-      tag: callA,
-    );
-    await pumpEventQueue();
-    expect(chat.sent, <String>['a1']);
-    final Future<VoiceTurnOutcome> waitingA = queue.enqueue(
-      'chat-1',
-      'a2',
-      tag: callA,
-    );
-    final Future<VoiceTurnOutcome> waitingB = queue.enqueue(
-      'chat-1',
-      'b1',
-      tag: callB,
-    );
+  test(
+    'a hang-up cancels the tasks of that call that have not started',
+    () async {
+      final _FakeChat chat = _FakeChat();
+      final VoiceTurnQueue queue = chat.queue();
+      final Object callA = Object();
+      final Object callB = Object();
+      final Future<VoiceTurnOutcome> running = queue.enqueue(
+        'chat-1',
+        'a1',
+        tag: callA,
+      );
+      await pumpEventQueue();
+      expect(chat.sent, <String>['a1']);
+      final Future<VoiceTurnOutcome> waitingA = queue.enqueue(
+        'chat-1',
+        'a2',
+        tag: callA,
+      );
+      final Future<VoiceTurnOutcome> waitingB = queue.enqueue(
+        'chat-1',
+        'b1',
+        tag: callB,
+      );
 
-    expect(queue.cancelPending(callA, 'The call ended.'), 1);
-    final VoiceTurnOutcome cancelled = await waitingA;
-    expect(cancelled.ok, isFalse);
-    expect(cancelled.text, 'The call ended.');
+      expect(queue.cancelPending(callA, 'The call ended.'), 1);
+      final VoiceTurnOutcome cancelled = await waitingA;
+      expect(cancelled.ok, isFalse);
+      expect(cancelled.text, 'The call ended.');
 
-    // The running task of call A still finishes; call B's task still runs.
-    queue.complete('chat-1', 1, 'answer a1');
-    chat.busy = false;
-    expect((await running).text, 'answer a1');
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    expect(chat.sent, <String>['a1', 'b1']);
-    queue.complete('chat-1', 3, 'answer b1');
-    chat.busy = false;
-    expect((await waitingB).text, 'answer b1');
-    queue.dispose();
-  });
+      // The running task of call A still finishes; call B's task still runs.
+      queue.complete('chat-1', 1, 'answer a1');
+      chat.busy = false;
+      expect((await running).text, 'answer a1');
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(chat.sent, <String>['a1', 'b1']);
+      queue.complete('chat-1', 3, 'answer b1');
+      chat.busy = false;
+      expect((await waitingB).text, 'answer b1');
+      queue.dispose();
+    },
+  );
 
   test('a send parked offline fails its task at once with "offline"', () async {
     final _FakeChat chat = _FakeChat()

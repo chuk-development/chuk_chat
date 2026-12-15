@@ -5,13 +5,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/models/stream_phase.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_model.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_timeline.dart';
-import 'package:chuk_chat/widgets/agent_activity/turn_status.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/chat/models/stream_phase.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_model.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_timeline.dart';
+import 'package:chuk_chat/features/agents/activity/turn_status.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 
 void main() {
   group('wording', () {
@@ -110,15 +110,18 @@ void main() {
       expect(elapsed, const Duration(seconds: 9));
     });
 
-    test('a settled turn with no recorded length keeps the last live count', () {
-      final elapsed = resolveTurnElapsed(
-        now: now,
-        isRunning: false,
-        lastLiveDuration: const Duration(seconds: 11),
-      );
+    test(
+      'a settled turn with no recorded length keeps the last live count',
+      () {
+        final elapsed = resolveTurnElapsed(
+          now: now,
+          isRunning: false,
+          lastLiveDuration: const Duration(seconds: 11),
+        );
 
-      expect(elapsed, const Duration(seconds: 11));
-    });
+        expect(elapsed, const Duration(seconds: 11));
+      },
+    );
 
     test('a settled turn does not keep growing off its start stamp', () {
       final elapsed = resolveTurnElapsed(

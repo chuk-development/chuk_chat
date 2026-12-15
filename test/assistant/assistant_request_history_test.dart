@@ -1,7 +1,7 @@
 // B21: the voice assistant sent its first user turn twice, once at the end of
 // the history and once as `message`, which the server appends again.
 
-import 'package:chuk_chat/assistant/assistant_session.dart';
+import 'package:chuk_chat/features/assistant/assistant_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

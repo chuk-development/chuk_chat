@@ -21,7 +21,7 @@ request, byte for byte (test "a stored chat from before these changes").
   (`HistoryPromptContext.snapshot`), so updates whose notes were summarized
   away are in the prompt again. Records without the flag keep the first
   snapshot.
-- **MCP tools on demand (#95, #3).** `lib/services/mcp/mcp_on_demand.dart`.
+- **MCP tools on demand (#95, #3).** `lib/features/connectors/mcp/mcp_on_demand.dart`.
   A server over 30 tools or 20,000 characters of definitions registers
   `<id>__load_tools`; its tools are marked deferred. Native path only:
   `tools[]` holds the loader in its sorted place; the system prompt has a
@@ -40,10 +40,10 @@ request, byte for byte (test "a stored chat from before these changes").
   (`kSentStampSystemLineFramed`). The API emulator echo strips the block
   (`tool/emulator/src/script.dart`).
 - **Time zone (#99).** `x_chuk.tz` (IANA, best effort,
-  `lib/utils/local_time_zone.dart`) and `x_chuk.tz_offset_min`. Metadata,
+  `lib/core/platform/local_time_zone.dart`) and `x_chuk.tz_offset_min`. Metadata,
   not prompt text. api_server: `ChukRequestMeta.local_now`
   (`chat/request_meta.py`); the chat route renders no time today.
-- **Signed reasoning (#2, #96).** `lib/services/prompt_cache/reasoning_replay.dart`:
+- **Signed reasoning (#2, #96).** `lib/features/chat/prompt_cache/reasoning_replay.dart`:
   store blocks with model id and a SHA-256 chain digest of the request
   prefix; replay only to the same model and digest, else drop. It lives in
   the client because the client sends the whole history. Not wired yet:

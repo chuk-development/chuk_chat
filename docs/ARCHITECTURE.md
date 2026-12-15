@@ -16,22 +16,26 @@ Mobile Build (--dart-define=PLATFORM_MOBILE=true):
 
 ### Key Files
 - `lib/main.dart` - Entry point, theme/auth state management
-- `lib/platform_config.dart` - Compile-time flags (`kPlatformMobile`, `kPlatformDesktop`)
-- `lib/platform_specific/root_wrapper_*.dart` - Platform layout orchestrators
-- `lib/platform_specific/chat/chat_ui_desktop.dart` - Desktop chat
-- `lib/platform_specific/chat/chat_ui_mobile.dart` - Mobile chat
+- `lib/app/config/platform_config.dart` - Compile-time flags (`kPlatformMobile`, `kPlatformDesktop`)
+- `lib/app/shell/root_wrapper_*.dart` - Platform layout orchestrators
+- `lib/features/chat/screens/chat_ui_desktop.dart` - Desktop chat
+- `lib/features/chat/screens/chat_ui_mobile.dart` - Mobile chat
 
-### Feature Flags
-In `lib/platform_config.dart`, enabled via `--dart-define=FEATURE_X=true`:
-- `kFeatureVoiceMode` - Voice Mode button (mic/transcription always works)
-- `kFeatureProjects` - Project workspaces
-- `kFeatureAssistants` - Custom AI assistants
-- `kFeatureImageGen` - AI Image Generation
-- Media Manager - always enabled (no feature flag needed)
+### Feature flags
+
+See `lib/app/config/platform_config.dart` for compile-time switches and
+`CLAUDE.md` for build defaults. Workspaces are a per-device preference.
+
+### Feature boundaries
+
+Start with `docs/FILE_MAP.md`. Keep platform interaction in the two layouts.
+Both derive their input contract from `lib/features/chat/screens/chat_screen.dart`.
+They share the outbox lifecycle, transcript restoration and turn rows. The
+chat origin determines transport, even when both halves are mounted.
 
 ## Services Architecture
 
-Services in `lib/services/` use singleton-like patterns (static methods or const constructors).
+Services inside each feature use singleton-like patterns (static methods or const constructors).
 
 ### Auth & Security
 | Service | Purpose |

@@ -7,7 +7,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/outbox_screen_turn.dart';
+import 'package:chuk_chat/features/chat/offline/outbox_screen_turn.dart';
 
 void main() {
   test('only the last bubble is sendable on screen', () {

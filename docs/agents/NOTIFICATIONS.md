@@ -151,11 +151,11 @@ account in the Supabase secret `FCM_SERVICE_ACCOUNT` (see
 
 ## App implementation
 
-Code in `lib/services/notifications/` unless named otherwise.
+Code in `lib/core/notifications/` unless named otherwise.
 
 - **Avatar PNG:** `notification_avatar.dart` (`AgentNotificationAvatar`).
   It paints the agent's face with `paintShareTargetIcon(badge: true)`
-  (`lib/services/share/share_target_icon.dart`): a 192 px round badge with
+  (`lib/core/share/share_target_icon.dart`): a 192 px round badge with
   transparent corners, the user's photo or the figure the profile picks.
   The file is `<app support>/notification_avatars/<id>.png`. A `<id>.key`
   file next to it holds a fingerprint (name, photo, colour, figure). A
@@ -170,7 +170,7 @@ Code in `lib/services/notifications/` unless named otherwise.
   Windows `appLogoOverride` with a circle crop. Windows is on
   (`flutter_local_notifications_windows`, AUMID `dev.chuk.chat`).
 - **Seal:** `sealed_preview.dart` (pure Dart, `package:cryptography`).
-  `test/services/notifications/sealed_preview_test.dart` checks the host
+  `test/core/notifications/sealed_preview_test.dart` checks the host
   vector above and a second vector made with Python `cryptography`.
 - **Push:** `push_presenter.dart` turns one push `data` map into one toast.
   It loads the pairing (secure storage), opens the seal for its
@@ -187,7 +187,7 @@ Code in `lib/services/notifications/` unless named otherwise.
   then runs `unifiedPushBackgroundMain` only. No FCM and no distributor:
   `PushService.channel` is `unavailable` and Settings > Customization >
   Notifications shows how to get push.
-- **Avatar to the host:** `lib/services/agents/agent_avatar_sync.dart`.
+- **Avatar to the host:** `lib/features/agents/roster/agent_avatar_sync.dart`.
   The shell runs it 2 s after a roster change, a profile change, an
   `agent_list` answer or a change of `hostCapabilities`. It sends
   `agent_avatar_set` only when the host names `agent_avatar`. It remembers

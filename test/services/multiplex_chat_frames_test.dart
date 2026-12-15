@@ -5,9 +5,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/services/multiplex_connection.dart';
-import 'package:chuk_chat/utils/stream_error_notice.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/core/network/multiplex_connection.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Answers the handshake; answers every `chat` with [chatReply]; never

@@ -10,8 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/chuk_table_classic.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table_classic.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
 
 import 'charts/chart_test_support.dart';
 

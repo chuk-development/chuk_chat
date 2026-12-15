@@ -27,8 +27,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 
 import '../test/perf/chat_desktop_perf_fixture.dart';
 

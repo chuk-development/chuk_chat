@@ -1,11 +1,11 @@
-
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agents_device_keys.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
-import 'agents_relay_client_test.dart' show FakeExecutorHost, FakeRelaySocket;
+import '../../features/agents/relay/agents_relay_client_test.dart'
+    show FakeExecutorHost, FakeRelaySocket;
 
 /// The secrets frames over the real sealed channel (docs/WIRE_CONTRACT.md,
 /// "Secrets"): a `secret_request` from the host surfaces as a
@@ -44,36 +44,38 @@ void main() {
     return (client, host, socket);
   }
 
-  test('a secret_request frame surfaces with names, purpose and thread',
-      () async {
-    final (client, host, _) = await paired();
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
+  test(
+    'a secret_request frame surfaces with names, purpose and thread',
+    () async {
+      final (client, host, _) = await paired();
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
 
-    await host.emit(<String, dynamic>{
-      'type': 'secret_request',
-      'request_id': 'sr-1',
-      'session_key': 'thread-1',
-      'names': ['PEXELS_API_KEY', 'PIXABAY_API_KEY', 7],
-      'purpose': 'fetch stock photos',
-    });
-    // A request with nothing to ask is dropped, not surfaced.
-    await host.emit(<String, dynamic>{
-      'type': 'secret_request',
-      'request_id': 'sr-empty',
-      'names': <String>[],
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+      await host.emit(<String, dynamic>{
+        'type': 'secret_request',
+        'request_id': 'sr-1',
+        'session_key': 'thread-1',
+        'names': ['PEXELS_API_KEY', 'PIXABAY_API_KEY', 7],
+        'purpose': 'fetch stock photos',
+      });
+      // A request with nothing to ask is dropped, not surfaced.
+      await host.emit(<String, dynamic>{
+        'type': 'secret_request',
+        'request_id': 'sr-empty',
+        'names': <String>[],
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-    final request = events.whereType<AgentsRelaySecretRequest>().single;
-    expect(request.requestId, 'sr-1');
-    expect(request.names, ['PEXELS_API_KEY', 'PIXABAY_API_KEY']);
-    expect(request.purpose, 'fetch stock photos');
-    expect(request.sessionKey, 'thread-1');
+      final request = events.whereType<AgentsRelaySecretRequest>().single;
+      expect(request.requestId, 'sr-1');
+      expect(request.names, ['PEXELS_API_KEY', 'PIXABAY_API_KEY']);
+      expect(request.purpose, 'fetch stock photos');
+      expect(request.sessionKey, 'thread-1');
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
   test('sendSecrets seals {type:secrets} with the whole set, sorted, and the '
       'request id; the host opens it', () async {

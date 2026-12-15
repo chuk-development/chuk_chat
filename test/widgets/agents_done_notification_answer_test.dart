@@ -6,9 +6,9 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/chat_message.dart';
-import 'package:chuk_chat/services/agents/agents_run_cost.dart';
-import 'package:chuk_chat/widgets/agents_thread_view.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_cost.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart';
 
 ChatMessage _answer(String text, {String? runId}) {
   final call = runMetaCall(runId: runId);
@@ -47,7 +47,9 @@ void main() {
 
   test('an answer row without run meta is not shown', () {
     expect(
-      _pick(rows: <ChatMessage>[ChatMessage(role: 'assistant', text: 'x')]),
+      _pick(
+        rows: <ChatMessage>[ChatMessage(role: 'assistant', text: 'x')],
+      ),
       isNull,
     );
   });

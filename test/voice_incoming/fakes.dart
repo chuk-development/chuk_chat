@@ -1,4 +1,4 @@
-// Fakes of the incoming-call service's seams (lib/voice/incoming/
+// Fakes of the incoming-call service's seams (lib/features/voice/incoming/
 // incoming_call_ports.dart). Pure Dart: no plugin, no platform channel.
 
 import 'dart:async';
@@ -6,9 +6,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_callkit_incoming/entities/call_kit_params.dart';
 
-import 'package:chuk_chat/voice/incoming/incoming_call.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call_ports.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_ports.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
 
 /// A frame as the host sends it.
 Map<String, dynamic> incomingFrame({

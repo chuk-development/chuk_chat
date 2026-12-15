@@ -7,13 +7,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'package:chuk_chat/constants.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/models/app_shell_config.dart';
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/pages/theme_page.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/app/shell/app_shell_config.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/settings/screens/theme_page.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 
 /// The font the app chrome falls back to on Android when the user keeps the
 /// system UI font. The theme leaves `fontFamily` null for that case, which a
@@ -39,9 +39,8 @@ ThemeData screenshotTheme({Brightness brightness = Brightness.dark}) {
     appBarTheme: base.appBarTheme.copyWith(
       titleTextStyle: (base.appBarTheme.titleTextStyle ?? const TextStyle())
           .copyWith(fontFamily: _platformUiFont),
-      toolbarTextStyle:
-          (base.appBarTheme.toolbarTextStyle ?? const TextStyle())
-              .copyWith(fontFamily: _platformUiFont),
+      toolbarTextStyle: (base.appBarTheme.toolbarTextStyle ?? const TextStyle())
+          .copyWith(fontFamily: _platformUiFont),
     ),
   );
 }
@@ -52,20 +51,19 @@ Widget appShell({
   required Widget child,
   required String locale,
   Brightness brightness = Brightness.dark,
-}) =>
-    MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: screenshotTheme(brightness: brightness),
-      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: Locale(locale),
-      home: child,
-    );
+}) => MaterialApp(
+  debugShowCheckedModeBanner: false,
+  theme: screenshotTheme(brightness: brightness),
+  localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+    AppLocalizations.delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+  ],
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: Locale(locale),
+  home: child,
+);
 
 /// Chat chrome around a list of turns: title bar, scroll area, composer.
 /// Built here rather than pulled from `ChukChatUIMobile`, which needs a live
@@ -176,8 +174,11 @@ class _Composer extends StatelessWidget {
                 color: scheme.primary,
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.arrow_upward_rounded,
-                  size: 20, color: scheme.onPrimary),
+              child: Icon(
+                Icons.arrow_upward_rounded,
+                size: 20,
+                color: scheme.onPrimary,
+              ),
             ),
           ],
         ),
@@ -186,10 +187,7 @@ class _Composer extends StatelessWidget {
   }
 }
 
-MessageBubble _user(String text) => MessageBubble(
-      message: text,
-      isUser: true,
-    );
+MessageBubble _user(String text) => MessageBubble(message: text, isUser: true);
 
 MessageBubble _assistant({
   required List<ContentBlock> blocks,
@@ -197,19 +195,18 @@ MessageBubble _assistant({
   String? reasoning,
   double? tps,
   Duration? workedFor,
-}) =>
-    MessageBubble(
-      message: '',
-      isUser: false,
-      contentBlocks: blocks,
-      modelLabel: modelLabel,
-      reasoning: reasoning,
-      workedFor: workedFor,
-      showModelInfo: modelLabel != null,
-      showTps: tps != null,
-      showReasoningTokens: reasoning != null,
-      tps: tps,
-    );
+}) => MessageBubble(
+  message: '',
+  isUser: false,
+  contentBlocks: blocks,
+  modelLabel: modelLabel,
+  reasoning: reasoning,
+  workedFor: workedFor,
+  showModelInfo: modelLabel != null,
+  showTps: tps != null,
+  showReasoningTokens: reasoning != null,
+  tps: tps,
+);
 
 /// Scene 1 — an ordinary conversation with formatted output.
 Widget chatScene({required String locale}) {
@@ -221,9 +218,11 @@ Widget chatScene({required String locale}) {
       modelLabel: 'DeepSeek V4 Pro',
       composerHint: de ? 'Frag irgendwas…' : 'Ask anything…',
       children: <Widget>[
-        _user(de
-            ? 'Erklär mir kurz, wann ich Rust statt Go nehmen sollte.'
-            : 'In two lines: when should I pick Rust over Go?'),
+        _user(
+          de
+              ? 'Erklär mir kurz, wann ich Rust statt Go nehmen sollte.'
+              : 'In two lines: when should I pick Rust over Go?',
+        ),
         const SizedBox(height: 8),
         _assistant(
           modelLabel: 'DeepSeek V4 Pro',
@@ -232,28 +231,28 @@ Widget chatScene({required String locale}) {
             ContentBlock.text(
               de
                   ? '**Rust**, wenn du harte Latenzgrenzen hast oder ohne '
-                      'Garbage Collector auskommen musst — Kernel-Module, '
-                      'Audio, Spiele-Engines.\n\n'
-                      '**Go**, wenn Durchsatz und Entwicklungstempo zählen: '
-                      'Netzwerkdienste, CLIs, alles mit vielen Goroutines.\n\n'
-                      '```rust\n'
-                      'let total: u64 = items\n'
-                      '    .par_iter()\n'
-                      '    .map(|i| i.weight)\n'
-                      '    .sum();\n'
-                      '```'
+                        'Garbage Collector auskommen musst — Kernel-Module, '
+                        'Audio, Spiele-Engines.\n\n'
+                        '**Go**, wenn Durchsatz und Entwicklungstempo zählen: '
+                        'Netzwerkdienste, CLIs, alles mit vielen Goroutines.\n\n'
+                        '```rust\n'
+                        'let total: u64 = items\n'
+                        '    .par_iter()\n'
+                        '    .map(|i| i.weight)\n'
+                        '    .sum();\n'
+                        '```'
                   : '**Rust** when you have hard latency limits or cannot '
-                      'afford a garbage collector — kernel modules, audio, '
-                      'game engines.\n\n'
-                      '**Go** when throughput and shipping speed matter: '
-                      'network services, CLIs, anything with many '
-                      'goroutines.\n\n'
-                      '```rust\n'
-                      'let total: u64 = items\n'
-                      '    .par_iter()\n'
-                      '    .map(|i| i.weight)\n'
-                      '    .sum();\n'
-                      '```',
+                        'afford a garbage collector — kernel modules, audio, '
+                        'game engines.\n\n'
+                        '**Go** when throughput and shipping speed matter: '
+                        'network services, CLIs, anything with many '
+                        'goroutines.\n\n'
+                        '```rust\n'
+                        'let total: u64 = items\n'
+                        '    .par_iter()\n'
+                        '    .map(|i| i.weight)\n'
+                        '    .sum();\n'
+                        '```',
             ),
           ],
         ),
@@ -266,9 +265,9 @@ Widget chatScene({required String locale}) {
             ContentBlock.text(
               de
                   ? 'Go. Weniger Code, schnellerer Build, und die '
-                      'Standardbibliothek deckt fast alles ab.'
+                        'Standardbibliothek deckt fast alles ab.'
                   : 'Go. Less code, faster builds, and the standard library '
-                      'covers almost all of it.',
+                        'covers almost all of it.',
             ),
           ],
         ),
@@ -287,9 +286,11 @@ Widget toolsScene({required String locale}) {
       modelLabel: 'GLM 5.3 Flash',
       composerHint: de ? 'Frag irgendwas…' : 'Ask anything…',
       children: <Widget>[
-        _user(de
-            ? 'Was hat sich diese Woche bei WebGPU getan?'
-            : 'What changed in WebGPU this week?'),
+        _user(
+          de
+              ? 'Was hat sich diese Woche bei WebGPU getan?'
+              : 'What changed in WebGPU this week?',
+        ),
         const SizedBox(height: 8),
         _assistant(
           modelLabel: 'GLM 5.3 Flash',
@@ -303,7 +304,8 @@ Widget toolsScene({required String locale}) {
                   'query': 'WebGPU changes this week',
                 },
                 status: ToolCallStatus.completed,
-                result: '1. WebGPU compute pipeline caching lands\n'
+                result:
+                    '1. WebGPU compute pipeline caching lands\n'
                     '   https://developer.chrome.com/webgpu\n'
                     '2. Firefox ships WebGPU on Linux\n'
                     '   https://hacks.mozilla.org/webgpu\n'
@@ -314,19 +316,19 @@ Widget toolsScene({required String locale}) {
             ContentBlock.text(
               de
                   ? 'Drei Dinge diese Woche:\n\n'
-                      '- Chrome cached jetzt kompilierte Compute-Pipelines, '
-                      'der zweite Start einer Shader-Pipeline entfällt damit.\n'
-                      '- Firefox liefert WebGPU auf Linux aus, hinter dem '
-                      'Vulkan-Backend.\n'
-                      '- wgpu 24 bringt die neue Bind-Group-API und bricht '
-                      'dabei die alte Layout-Signatur.'
+                        '- Chrome cached jetzt kompilierte Compute-Pipelines, '
+                        'der zweite Start einer Shader-Pipeline entfällt damit.\n'
+                        '- Firefox liefert WebGPU auf Linux aus, hinter dem '
+                        'Vulkan-Backend.\n'
+                        '- wgpu 24 bringt die neue Bind-Group-API und bricht '
+                        'dabei die alte Layout-Signatur.'
                   : 'Three things this week:\n\n'
-                      '- Chrome now caches compiled compute pipelines, so the '
-                      'second start of a shader pipeline is free.\n'
-                      '- Firefox ships WebGPU on Linux, on the Vulkan '
-                      'backend.\n'
-                      '- wgpu 24 brings the new bind group API and breaks the '
-                      'old layout signature.',
+                        '- Chrome now caches compiled compute pipelines, so the '
+                        'second start of a shader pipeline is free.\n'
+                        '- Firefox ships WebGPU on Linux, on the Vulkan '
+                        'backend.\n'
+                        '- wgpu 24 brings the new bind group API and breaks the '
+                        'old layout signature.',
             ),
           ],
         ),
@@ -345,21 +347,21 @@ Widget reasoningScene({required String locale}) {
       modelLabel: 'DeepSeek V4 Pro',
       composerHint: de ? 'Frag irgendwas…' : 'Ask anything…',
       children: <Widget>[
-        _user(de
-            ? 'Ein Zug fährt 90 Minuten mit 120 km/h. Wie weit kommt er?'
-            : 'A train runs 90 minutes at 120 km/h. How far does it get?'),
+        _user(
+          de
+              ? 'Ein Zug fährt 90 Minuten mit 120 km/h. Wie weit kommt er?'
+              : 'A train runs 90 minutes at 120 km/h. How far does it get?',
+        ),
         const SizedBox(height: 8),
         _assistant(
           modelLabel: 'DeepSeek V4 Pro',
           tps: 71.9,
           reasoning: de
               ? '90 Minuten sind 1,5 Stunden. Strecke ist Geschwindigkeit '
-                  'mal Zeit, also 120 * 1,5.'
+                    'mal Zeit, also 120 * 1,5.'
               : '90 minutes is 1.5 hours. Distance is speed times time, so '
-                  '120 * 1.5.',
-          blocks: <ContentBlock>[
-            const ContentBlock.text('**180 km.**'),
-          ],
+                    '120 * 1.5.',
+          blocks: <ContentBlock>[const ContentBlock.text('**180 km.**')],
         ),
       ],
     ),
@@ -375,61 +377,61 @@ Widget themeScene({required String locale}) {
 }
 
 AppShellConfig _screenshotShellConfig(String locale) => AppShellConfig(
-      currentThemeMode: Brightness.dark,
-      currentAccentColor: kDefaultAccentColor,
-      currentIconFgColor: kDefaultIconFgColor,
-      currentBgColor: kDefaultBgColor,
-      setThemeMode: (_) {},
-      setAccentColor: (_) {},
-      setIconFgColor: (_) {},
-      setBgColor: (_) {},
-      dynamicColorEnabled: false,
-      setDynamicColorEnabled: (_) async {},
-      contrast: kDefaultContrast,
-      setContrast: (_) async {},
-      uiFontFamily: kDefaultUiFontFamily,
-      setUiFontFamily: (_) async {},
-      showReasoningTokens: true,
-      setShowReasoningTokens: (_) {},
-      showModelInfo: true,
-      setShowModelInfo: (_) {},
-      showTps: true,
-      setShowTps: (_) {},
-      autoSendVoiceTranscription: false,
-      setAutoSendVoiceTranscription: (_) {},
-      imageGenEnabled: true,
-      setImageGenEnabled: (_) {},
-      imageGenDefaultSize: 'landscape_4_3',
-      setImageGenDefaultSize: (_) {},
-      imageGenCustomWidth: 1024,
-      setImageGenCustomWidth: (_) {},
-      imageGenCustomHeight: 768,
-      setImageGenCustomHeight: (_) {},
-      imageGenUseCustomSize: false,
-      setImageGenUseCustomSize: (_) {},
-      includeRecentImagesInHistory: true,
-      setIncludeRecentImagesInHistory: (_) {},
-      includeAllImagesInHistory: false,
-      setIncludeAllImagesInHistory: (_) {},
-      includeReasoningInHistory: false,
-      setIncludeReasoningInHistory: (_) {},
-      includeToolResultsInHistory: true,
-      setIncludeToolResultsInHistory: (_) {},
-      toolCallingEnabled: true,
-      setToolCallingEnabled: (_) {},
-      toolDiscoveryMode: true,
-      setToolDiscoveryMode: (_) {},
-      showToolCalls: true,
-      setShowToolCalls: (_) {},
-      uiLocale: locale,
-      setUiLocale: (_) {},
-      chatFontSize: kDefaultChatFontSize,
-      setChatFontSize: (_) {},
-      chatFontFamily: kDefaultChatFontFamily,
-      setChatFontFamily: (_) {},
-      uiScale: kDefaultUiScale,
-      setUiScale: (_) async {},
-    );
+  currentThemeMode: Brightness.dark,
+  currentAccentColor: kDefaultAccentColor,
+  currentIconFgColor: kDefaultIconFgColor,
+  currentBgColor: kDefaultBgColor,
+  setThemeMode: (_) {},
+  setAccentColor: (_) {},
+  setIconFgColor: (_) {},
+  setBgColor: (_) {},
+  dynamicColorEnabled: false,
+  setDynamicColorEnabled: (_) async {},
+  contrast: kDefaultContrast,
+  setContrast: (_) async {},
+  uiFontFamily: kDefaultUiFontFamily,
+  setUiFontFamily: (_) async {},
+  showReasoningTokens: true,
+  setShowReasoningTokens: (_) {},
+  showModelInfo: true,
+  setShowModelInfo: (_) {},
+  showTps: true,
+  setShowTps: (_) {},
+  autoSendVoiceTranscription: false,
+  setAutoSendVoiceTranscription: (_) {},
+  imageGenEnabled: true,
+  setImageGenEnabled: (_) {},
+  imageGenDefaultSize: 'landscape_4_3',
+  setImageGenDefaultSize: (_) {},
+  imageGenCustomWidth: 1024,
+  setImageGenCustomWidth: (_) {},
+  imageGenCustomHeight: 768,
+  setImageGenCustomHeight: (_) {},
+  imageGenUseCustomSize: false,
+  setImageGenUseCustomSize: (_) {},
+  includeRecentImagesInHistory: true,
+  setIncludeRecentImagesInHistory: (_) {},
+  includeAllImagesInHistory: false,
+  setIncludeAllImagesInHistory: (_) {},
+  includeReasoningInHistory: false,
+  setIncludeReasoningInHistory: (_) {},
+  includeToolResultsInHistory: true,
+  setIncludeToolResultsInHistory: (_) {},
+  toolCallingEnabled: true,
+  setToolCallingEnabled: (_) {},
+  toolDiscoveryMode: true,
+  setToolDiscoveryMode: (_) {},
+  showToolCalls: true,
+  setShowToolCalls: (_) {},
+  uiLocale: locale,
+  setUiLocale: (_) {},
+  chatFontSize: kDefaultChatFontSize,
+  setChatFontSize: (_) {},
+  chatFontFamily: kDefaultChatFontFamily,
+  setChatFontFamily: (_) {},
+  uiScale: kDefaultUiScale,
+  setUiScale: (_) async {},
+);
 
 /// The 1024x500 banner at the top of the store listing.
 Widget featureGraphicScene({required String locale}) {

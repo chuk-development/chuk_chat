@@ -15,11 +15,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_outbox_flusher.dart';
-import 'package:chuk_chat/services/agents/agents_queued_marks.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/agents/agents_task_outbox.dart';
+import 'package:chuk_chat/features/agents/storage/agents_outbox_flusher.dart';
+import 'package:chuk_chat/features/agents/thread/agents_queued_marks.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/agents/storage/agents_task_outbox.dart';
 
 import '../../support/fake_relay_controller.dart';
 

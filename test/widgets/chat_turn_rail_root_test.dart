@@ -22,13 +22,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/platform_specific/root_wrapper_desktop.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/multiplex_session.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
-import 'package:chuk_chat/widgets/chat_turn_rail.dart';
-import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/app/shell/root_wrapper_desktop.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/core/network/multiplex_session.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
+import 'package:chuk_chat/features/chat/messages/chat_turn_rail.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 
 import '../perf/chat_desktop_perf_fixture.dart';
 import '../perf/perf_support.dart';

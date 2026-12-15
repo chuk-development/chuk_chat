@@ -2,7 +2,7 @@
 
 **Status:** draft spec, 2026-09-29. Written on the owner's instruction after a
 product discussion. Nothing in it is built yet unless §3 says so.
-Read this before you touch `lib/assistant/`, `agents/host/src/chuk_agents_host/notify.py`,
+Read this before you touch `lib/features/assistant/`, `agents/host/src/chuk_agents_host/notify.py`,
 `extension/`, the voice-call slot, or the separate repo `/home/user/git/new-voicemode`.
 
 Beads: epic `chuk_chat-lgq2`, milestones M0–M6 = `chuk_chat-lgq2.1` … `.7` (§11, §13).
@@ -65,10 +65,10 @@ Money reasons, in order:
 | Proactive speech while a session is open | `new-voicemode/server/background.py:121` (`speak_when_idle`) | works |
 | Flutter voice client (LiveKit starter fork) | `new-voicemode/app/` (`livekit_client ^2.10`) | works |
 | Android "active call" ongoing notification | `new-voicemode/app/.../MainActivity.kt`, `call_notification_service.dart` | works |
-| Dictation in the composer | `lib/platform_specific/chat/handlers/audio_recording_handler.dart`, `lib/services/streaming_transcription_service.dart` | works (text arrives after stop) |
+| Dictation in the composer | `lib/features/chat/composer/audio_recording_handler.dart`, `lib/features/voice/services/streaming_transcription_service.dart` | works (text arrives after stop) |
 | STT endpoints | `api_server/routers/ai/transcribe.py:56` (POST), `:274` (WS), Groq Whisper, billed | works |
-| Android assistant surface (ASSIST gesture, device tools) | `lib/assistant/*`, `android/.../assist/*`, `docs/ASSISTANT_SURFACE.md` | works, but **no speech output** and **no barge-in** (doc is stale on TTS) |
-| Voice-mode button | `lib/platform_config.dart:37` `kFeatureVoiceMode` | placeholder ("Coming soon") |
+| Android assistant surface (ASSIST gesture, device tools) | `lib/features/assistant/*`, `android/.../assist/*`, `docs/ASSISTANT_SURFACE.md` | works, but **no speech output** and **no barge-in** (doc is stale on TTS) |
+| Voice-mode button | `lib/app/config/platform_config.dart:37` `kFeatureVoiceMode` | placeholder ("Coming soon") |
 | Voice-call button on the agent profile | gone: the old agent profile page was deleted in f2fec887 | none |
 | Parked voice-call slot in the chat chrome | `docs/EXPRESSIVE_UI_REDESIGN.md:47` | parked |
 
@@ -90,13 +90,13 @@ Money reasons, in order:
 
 | Piece | Where | State |
 |---|---|---|
-| FCM token registry | `lib/services/notifications/push_service.dart`, `cowork_device_tokens` | works; background handler does nothing |
-| Phone actions (open app, `google.navigation:` intent, media, volume, dial, SMS draft, timers) | `lib/assistant/assistant_tools.dart:139-669`, `AssistantHostActivity.kt` | works, **only for the overlay and the chat loop** |
-| Foreground location | `lib/services/device_services.dart:85` | works, no background, no geofence |
+| FCM token registry | `lib/core/notifications/push_service.dart`, `cowork_device_tokens` | works; background handler does nothing |
+| Phone actions (open app, `google.navigation:` intent, media, volume, dial, SMS draft, timers) | `lib/features/assistant/assistant_tools.dart:139-669`, `AssistantHostActivity.kt` | works, **only for the overlay and the chat loop** |
+| Foreground location | `lib/core/platform/device_services.dart:85` | works, no background, no geofence |
 | Notification listener, accessibility service | `AssistNotificationListenerService.kt`, manifest :96-117 | works |
-| Inline typed blocks (chart, map, weather, …), ask-user chips, artifacts | `lib/widgets/message_bubble/rich_blocks.dart`, `ask_user_card.dart` | works, but only inside a message |
-| Google Calendar + Gmail (OAuth) | `lib/services/google_oauth.dart`, `platform_tools_native.dart:366-436` | works (chat loop only) |
-| MCP client with on-device OAuth, catalogue | `lib/services/mcp/*`, `mcp_catalogue.dart` | works |
+| Inline typed blocks (chart, map, weather, …), ask-user chips, artifacts | `lib/features/chat/messages/bubble/rich_blocks.dart`, `ask_user_card.dart` | works, but only inside a message |
+| Google Calendar + Gmail (OAuth) | `lib/features/connectors/auth/google_oauth.dart`, `platform_tools_native.dart:366-436` | works (chat loop only) |
+| MCP client with on-device OAuth, catalogue | `lib/features/connectors/mcp/*`, `mcp_catalogue.dart` | works |
 
 ### 3.4 User browser add-on
 
@@ -220,7 +220,7 @@ worker's own per-user JSON memory (`new-voicemode/server/memory.py`) is
 ### 6.1 Voice mode in chuk_chat (user starts the call)
 
 - Port the LiveKit client parts from `new-voicemode/app/lib` into
-  `lib/voice/` (controller, room, `agent_ui_bridge`, call notification).
+  `lib/features/voice/` (controller, room, `agent_ui_bridge`, call notification).
 - Surfaces:
   - the parked voice-call slot in the chat chrome (`EXPRESSIVE_UI_REDESIGN.md:47`);
   - the agent profile button (`agent_profile_page.dart:287`) and the mobile agent
@@ -329,7 +329,7 @@ Add a bridge:
 
 - The host registers `device__*` tools. Execution is forwarded to the app with
   new sealed frames **`device_cmd`** / **`device_result`**.
-- The app runs them with the existing code in `lib/assistant/assistant_tools.dart`.
+- The app runs them with the existing code in `lib/features/assistant/assistant_tools.dart`.
 - v1 set: `open_app`, `navigate_to` (`google.navigation:` intent),
   `media_control`, `volume`, `set_alarm`, `open_url`, `get_location` (on demand).
   `send_sms` and `call_contact` need an `approval_request` every time.
@@ -408,7 +408,7 @@ The host stores one `dashboard.json` per agent workspace (host = truth).
 
 ### 9.4 App
 
-- New **Home** segment first in the phone switch, drawn by `lib/widgets/dashboard/dashboard_page.dart`.
+- New **Home** segment first in the phone switch, drawn by `lib/features/dashboard/widgets/dashboard_page.dart`.
   Desktop: a Home entry in the Agents sidebar.
 - Cards reuse the existing typed block renderers where possible
   (`rich_blocks.dart` weather, map, chart).
@@ -471,7 +471,7 @@ Each milestone ends with green tests, CodeRabbit review and a commit.
 - `/v1/voice/token` in api_server (JWT, minimal grants, dispatch, metering).
 - Voice worker from `new-voicemode/server` deployed as a chuk service; remove its
   JSON memory; add `ask_agent` (§5.1) and the brief (§5.2).
-- `lib/voice/` client, voice screen, the three entry points (§6.1).
+- `lib/features/voice/` client, voice screen, the three entry points (§6.1).
 - Streaming STT (Q3).
 - **Acceptance:** from the agent profile, start a call, ask "what is on my todo
   list and add milk" — the agent answers by voice, the todo appears in the
@@ -540,7 +540,7 @@ one child per milestone: M0 `.1`, M1 `.2`, M2 `.3`, M3 `.4`, M4 `.5`, M5 `.6`, M
 
 ## 14. Open questions
 
-- **Q1** Does `new-voicemode` merge into this repo (`agents/voice/` + `lib/voice/`)
+- **Q1** Does `new-voicemode` merge into this repo (`agents/voice/` + `lib/features/voice/`)
   or stay a separate repo that this repo deploys? Recommendation: merge, so one
   bead tracker and one CI.
 - **Q2** Phase 2: can the host run `AgentSession` on a room it joined with a
@@ -551,6 +551,6 @@ one child per milestone: M0 `.1`, M1 `.2`, M2 `.3`, M3 `.4`, M4 `.5`, M5 `.6`, M
   decide on cost after M1 minutes are measured.
 - **Q5** Read-only FinTS on the self-hosted host: allowed despite
   `AGENT_SERVICE_APIS.md` "Banking komplett raus"?
-- **Q6** The Android assistant surface (`lib/assistant/`) and the new voice mode
+- **Q6** The Android assistant surface (`lib/features/assistant/`) and the new voice mode
   overlap. Recommendation: the overlay becomes a voice-mode entry point on the
   same worker, and its batch pipeline is removed after M1.

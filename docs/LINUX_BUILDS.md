@@ -19,7 +19,7 @@ All formats can be built using Fastlane for a consistent development experience.
 
 The app shows HTML artifacts (three.js, Chart.js, D3) inline with the system
 WebKitGTK 4.1 (package `webview_all_linux`,
-`lib/widgets/artifact_html/linux_inline_webview.dart`). The runner loads the plugin
+`lib/features/artifacts/html/linux_inline_webview.dart`). The runner loads the plugin
 from the app bundle at runtime. Only the plugin links `libwebkit2gtk-4.1.so.0`.
 
 - **Build:** install `libwebkit2gtk-4.1-dev` (Fedora: `webkit2gtk4.1-devel`,
@@ -118,7 +118,7 @@ Rules for every launch path (dev install, desktop entries, AppImage
 
 **Check a running app:** `linux/runner/renderer_info.cc` answers the method
 channel `dev.chuk.chat/renderer`, method `rendererInfo` (Dart:
-`LinuxRendererInfo.get()` in `lib/services/linux_renderer_info.dart`) with
+`LinuxRendererInfo.get()` in `lib/core/diagnostics/linux_renderer_info.dart`) with
 `backend`, `eglVendor`, `glVendor`, `glRenderer`, `glVersion`, `software`,
 `nvidiaExplicitSyncDisabled` and, on failure, `error`. `software` is true for
 llvmpipe, softpipe, swrast, SwiftShader or the Flutter software renderer.

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/workspace_model.dart';
-import 'package:chuk_chat/widgets/workspace/workspace_persona_flags.dart';
+import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
+import 'package:chuk_chat/features/workspaces/widgets/workspace_persona_flags.dart';
 
 import '../support/test_app.dart';
 

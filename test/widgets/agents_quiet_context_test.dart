@@ -8,13 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/platform_specific/chat/widgets/chat_message_list_item.dart';
-import 'package:chuk_chat/services/agents/agents_context_rows.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/widgets/agents_context_chip.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/messages/chat_message_list_item.dart';
+import 'package:chuk_chat/features/agents/thread/agents_context_rows.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/agents/thread/agents_context_chip.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 
 Widget _item({
   required Map<String, String> row,

@@ -40,7 +40,7 @@ New dated session files (`HANDOVER_*`, `PLAN_*`, `STATUS_*`, ...) go into
 ## References
 
 Write repository paths in backticks, from the repository root
-(`lib/services/encryption_service.dart`), or as relative Markdown links.
+(`lib/core/encryption/encryption_service.dart`), or as relative Markdown links.
 `dart run tool/verify_doc_refs.dart` checks both; `test/repo_checks/doc_refs_test.dart`
 runs it in `flutter test`.
 

@@ -5,21 +5,22 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agents_approved_devices.dart';
-import 'package:chuk_chat/services/agents/agents_device_keys.dart';
-import 'package:chuk_chat/services/agents/agents_frame.dart';
-import 'package:chuk_chat/services/agents/agents_frame_codec.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/agents_reconnect.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_approved_devices.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
+import 'package:chuk_chat/features/agents/relay/agents_frame.dart';
+import 'package:chuk_chat/features/agents/relay/agents_frame_codec.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/relay/agents_reconnect.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 /// A fake duplex socket (client send captured on [outbound]; host writes via
 /// [deliver]).
 class FakeRelaySocket implements RelaySocket {
   final StreamController<dynamic> _incoming =
       StreamController<dynamic>.broadcast();
-  final StreamController<String> _outbound = StreamController<String>.broadcast();
+  final StreamController<String> _outbound =
+      StreamController<String>.broadcast();
 
   @override
   Stream<dynamic> get incoming => _incoming.stream;
@@ -84,7 +85,11 @@ class FakeReconnectHost {
 
   void _sendPairing(String step, Map<String, dynamic> data) {
     socket.deliver(
-      jsonEncode(<String, dynamic>{'type': 'pairing', 'step': step, 'data': data}),
+      jsonEncode(<String, dynamic>{
+        'type': 'pairing',
+        'step': step,
+        'data': data,
+      }),
     );
   }
 
@@ -140,140 +145,142 @@ class FakeReconnectHost {
 }
 
 void main() {
-  test('reconnect: no code, mutual auth, then sealed tasks + results flow',
-      () async {
-    const hostDeviceId = 'cowork-host';
-    const appDeviceId = 'app-desktop-1';
-    const channelId = 'cowork00deadbeef';
-    final channelKey =
-        Uint8List.fromList(List<int>.generate(32, (i) => (i * 5 + 1) & 0xff));
+  test(
+    'reconnect: no code, mutual auth, then sealed tasks + results flow',
+    () async {
+      const hostDeviceId = 'cowork-host';
+      const appDeviceId = 'app-desktop-1';
+      const channelId = 'cowork00deadbeef';
+      final channelKey = Uint8List.fromList(
+        List<int>.generate(32, (i) => (i * 5 + 1) & 0xff),
+      );
 
-    final hostKeyPair = await AgentsDeviceKeys.generate();
-    final hostPub = await hostKeyPair.extractPublicKey();
-    final appKeyPair = await AgentsDeviceKeys.generate();
-    final appPub = await appKeyPair.extractPublicKey();
+      final hostKeyPair = await AgentsDeviceKeys.generate();
+      final hostPub = await hostKeyPair.extractPublicKey();
+      final appKeyPair = await AgentsDeviceKeys.generate();
+      final appPub = await appKeyPair.extractPublicKey();
 
-    final socket = FakeRelaySocket();
-    final host = FakeReconnectHost(
-      socket: socket,
-      hostDeviceId: hostDeviceId,
-      hostKeyPair: hostKeyPair,
-      appDeviceId: appDeviceId,
-      appPublicKey: appPub,
-      channelId: channelId,
-      channelKey: channelKey,
-    );
-    await host.start();
+      final socket = FakeRelaySocket();
+      final host = FakeReconnectHost(
+        socket: socket,
+        hostDeviceId: hostDeviceId,
+        hostKeyPair: hostKeyPair,
+        appDeviceId: appDeviceId,
+        appPublicKey: appPub,
+        channelId: channelId,
+        channelKey: channelKey,
+      );
+      await host.start();
 
-    final client = AgentsRelayClient(
-      deviceId: appDeviceId,
-      signingKeyPair: appKeyPair,
-      connector: (_) async => socket,
-    );
+      final client = AgentsRelayClient(
+        deviceId: appDeviceId,
+        signingKeyPair: appKeyPair,
+        connector: (_) async => socket,
+      );
 
-    final stored = AgentsStoredPairing(
-      hostUrl: Uri.parse('ws://127.0.0.1:8787'),
-      channelId: channelId,
-      channelKey: channelKey,
-      peerDeviceId: hostDeviceId,
-      peerPublicKey: hostPub,
-    );
+      final stored = AgentsStoredPairing(
+        hostUrl: Uri.parse('ws://127.0.0.1:8787'),
+        channelId: channelId,
+        channelKey: channelKey,
+        peerDeviceId: hostDeviceId,
+        peerPublicKey: hostPub,
+      );
 
-    await client.reconnect(
-      hostUrl: stored.hostUrl,
-      pairing: stored,
-    );
-    await host.authenticated.future;
+      await client.reconnect(hostUrl: stored.hostUrl, pairing: stored);
+      await host.authenticated.future;
 
-    expect(client.state.value.phase, AgentsRelayPhase.paired);
-    expect(client.state.value.peerDeviceId, hostDeviceId);
-    expect(client.establishedTrust, isNotNull);
+      expect(client.state.value.phase, AgentsRelayPhase.paired);
+      expect(client.state.value.peerDeviceId, hostDeviceId);
+      expect(client.establishedTrust, isNotNull);
 
-    // Provisioning must work after a code-free reconnect too. It used to read
-    // the peer device id off the (now absent) pairing session and threw
-    // "Cannot provision before pairing completes", which killed every
-    // auto-reconnect before a single task could run.
-    await client.provisionAccount(
-      const AccountSession(
-        accessToken: 'access-1',
-        refreshToken: 'refresh-1',
-        userId: 'user-1',
-      ),
-    );
-    await Future<void>.delayed(Duration.zero);
-    expect(
-      host.received.where((m) => m['type'] == 'account_authentication'),
-      hasLength(1),
-      reason: 'the account token must reach the host after a reconnect',
-    );
+      // Provisioning must work after a code-free reconnect too. It used to read
+      // the peer device id off the (now absent) pairing session and threw
+      // "Cannot provision before pairing completes", which killed every
+      // auto-reconnect before a single task could run.
+      await client.provisionAccount(
+        const AccountSession(
+          accessToken: 'access-1',
+          refreshToken: 'refresh-1',
+          userId: 'user-1',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        host.received.where((m) => m['type'] == 'account_authentication'),
+        hasLength(1),
+        reason: 'the account token must reach the host after a reconnect',
+      );
 
-    // A task the app seals opens on the host over the resumed channel.
-    await client.sendTask('do the thing');
-    await Future<void>.delayed(Duration.zero);
-    final task = host.received.singleWhere((m) => m['type'] == 'task');
-    expect(task['prompt'], 'do the thing');
+      // A task the app seals opens on the host over the resumed channel.
+      await client.sendTask('do the thing');
+      await Future<void>.delayed(Duration.zero);
+      final task = host.received.singleWhere((m) => m['type'] == 'task');
+      expect(task['prompt'], 'do the thing');
 
-    // A result the host seals opens on the app.
-    final events = <AgentsRelayInbound>[];
-    final sub = client.inbound.listen(events.add);
-    await host.emit(<String, dynamic>{'type': 'delta', 'text': 'hi'});
-    await host.emit(<String, dynamic>{'type': 'done'});
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(events.whereType<AgentsRelayDelta>().single.text, 'hi');
-    expect(events.whereType<AgentsRelayDone>(), hasLength(1));
+      // A result the host seals opens on the app.
+      final events = <AgentsRelayInbound>[];
+      final sub = client.inbound.listen(events.add);
+      await host.emit(<String, dynamic>{'type': 'delta', 'text': 'hi'});
+      await host.emit(<String, dynamic>{'type': 'done'});
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(events.whereType<AgentsRelayDelta>().single.text, 'hi');
+      expect(events.whereType<AgentsRelayDone>(), hasLength(1));
 
-    await sub.cancel();
-    await client.dispose();
-  });
+      await sub.cancel();
+      await client.dispose();
+    },
+  );
 
-  test('reconnect against an imposter host (wrong key) fails, no channel',
-      () async {
-    const hostDeviceId = 'cowork-host';
-    const appDeviceId = 'app-desktop-1';
-    const channelId = 'cowork00deadbeef';
-    final channelKey = Uint8List(32);
+  test(
+    'reconnect against an imposter host (wrong key) fails, no channel',
+    () async {
+      const hostDeviceId = 'cowork-host';
+      const appDeviceId = 'app-desktop-1';
+      const channelId = 'cowork00deadbeef';
+      final channelKey = Uint8List(32);
 
-    // The app stored the REAL host key, but the host on the wire signs with a
-    // different (imposter) key.
-    final realHostPub =
-        await (await AgentsDeviceKeys.generate()).extractPublicKey();
-    final imposterKeyPair = await AgentsDeviceKeys.generate();
-    final appKeyPair = await AgentsDeviceKeys.generate();
-    final appPub = await appKeyPair.extractPublicKey();
+      // The app stored the REAL host key, but the host on the wire signs with a
+      // different (imposter) key.
+      final realHostPub = await (await AgentsDeviceKeys.generate())
+          .extractPublicKey();
+      final imposterKeyPair = await AgentsDeviceKeys.generate();
+      final appKeyPair = await AgentsDeviceKeys.generate();
+      final appPub = await appKeyPair.extractPublicKey();
 
-    final socket = FakeRelaySocket();
-    final host = FakeReconnectHost(
-      socket: socket,
-      hostDeviceId: hostDeviceId,
-      hostKeyPair: imposterKeyPair, // not the stored key
-      appDeviceId: appDeviceId,
-      appPublicKey: appPub,
-      channelId: channelId,
-      channelKey: channelKey,
-    );
-    await host.start();
+      final socket = FakeRelaySocket();
+      final host = FakeReconnectHost(
+        socket: socket,
+        hostDeviceId: hostDeviceId,
+        hostKeyPair: imposterKeyPair, // not the stored key
+        appDeviceId: appDeviceId,
+        appPublicKey: appPub,
+        channelId: channelId,
+        channelKey: channelKey,
+      );
+      await host.start();
 
-    final client = AgentsRelayClient(
-      deviceId: appDeviceId,
-      signingKeyPair: appKeyPair,
-      connector: (_) async => socket,
-      pairingTimeout: const Duration(seconds: 2),
-    );
+      final client = AgentsRelayClient(
+        deviceId: appDeviceId,
+        signingKeyPair: appKeyPair,
+        connector: (_) async => socket,
+        pairingTimeout: const Duration(seconds: 2),
+      );
 
-    final stored = AgentsStoredPairing(
-      hostUrl: Uri.parse('ws://127.0.0.1:8787'),
-      channelId: channelId,
-      channelKey: channelKey,
-      peerDeviceId: hostDeviceId,
-      peerPublicKey: realHostPub, // app trusts the real key
-    );
+      final stored = AgentsStoredPairing(
+        hostUrl: Uri.parse('ws://127.0.0.1:8787'),
+        channelId: channelId,
+        channelKey: channelKey,
+        peerDeviceId: hostDeviceId,
+        peerPublicKey: realHostPub, // app trusts the real key
+      );
 
-    await expectLater(
-      client.reconnect(hostUrl: stored.hostUrl, pairing: stored),
-      throwsA(anything),
-    );
-    expect(client.state.value.phase, AgentsRelayPhase.error);
+      await expectLater(
+        client.reconnect(hostUrl: stored.hostUrl, pairing: stored),
+        throwsA(anything),
+      );
+      expect(client.state.value.phase, AgentsRelayPhase.error);
 
-    await client.dispose();
-  });
+      await client.dispose();
+    },
+  );
 }

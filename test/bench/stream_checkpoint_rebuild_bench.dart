@@ -24,12 +24,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/platform_specific/mobile/chat_title_strip.dart';
-import 'package:chuk_chat/platform_specific/root_wrapper_mobile.dart';
-import 'package:chuk_chat/platform_specific/sidebar_desktop.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart';
+import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
+import 'package:chuk_chat/app/shell/root_wrapper_mobile.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_desktop.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 
 import '../support/shell_config.dart';
 import '../support/test_app.dart';

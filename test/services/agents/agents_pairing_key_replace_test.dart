@@ -7,11 +7,11 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_approved_devices.dart';
-import 'package:chuk_chat/services/agents/agents_controller_session.dart';
-import 'package:chuk_chat/services/agents/agents_device_keys.dart';
-import 'package:chuk_chat/services/agents/agents_pairing.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_approved_devices.dart';
+import 'package:chuk_chat/features/agents/services/agents_controller_session.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
 
 void main() {
   const int ts = 1723478400000;

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/media_index.dart';
+import 'package:chuk_chat/features/agents/files/media_index.dart';
 
 import '../support/agents_build.dart';
 

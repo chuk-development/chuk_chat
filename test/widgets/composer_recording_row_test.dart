@@ -9,8 +9,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/composer_recording.dart';
-import 'package:chuk_chat/widgets/waveform.dart';
+import 'package:chuk_chat/features/chat/composer/composer_recording.dart';
+import 'package:chuk_chat/shared/widgets/waveform.dart';
 
 void main() {
   Widget host({required bool isRecording, List<double>? levels}) {

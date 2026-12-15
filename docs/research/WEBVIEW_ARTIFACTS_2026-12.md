@@ -17,17 +17,17 @@ on 2026-12-02. Raw page copies are in `_scratch/webview_research/`.
 
 | Part | File | What it does |
 |---|---|---|
-| Entry widget | `lib/widgets/html_artifact_view.dart` | Conditional export: `_io` on native, `_web` on web. |
-| Native | `lib/widgets/html_artifact_view_io.dart` | `flutter_inappwebview` 6.1.5, `initialData` with base URL `about:blank`. JavaScript on. File access off. Popups off. `http(s)` links go to the system browser. On Linux it calls `LinuxWebView.html`. |
-| Web | `lib/widgets/html_artifact_view_web.dart` | `<iframe srcdoc sandbox="allow-scripts">`, no `allow-same-origin`. Opaque origin. |
-| Linux (slim, shipped) | `lib/widgets/linux_webview.dart` | No inline view. A button writes the HTML to a temp file and opens `file://` in the default browser. |
+| Entry widget | `lib/features/artifacts/preview/html_artifact_view.dart` | Conditional export: `_io` on native, `_web` on web. |
+| Native | `lib/features/artifacts/preview/html_artifact_view_io.dart` | `flutter_inappwebview` 6.1.5, `initialData` with base URL `about:blank`. JavaScript on. File access off. Popups off. `http(s)` links go to the system browser. On Linux it calls `LinuxWebView.html`. |
+| Web | `lib/features/artifacts/preview/html_artifact_view_web.dart` | `<iframe srcdoc sandbox="allow-scripts">`, no `allow-same-origin`. Opaque origin. |
+| Linux (slim, shipped) | `lib/shared/browser/linux_webview.dart` | No inline view. A button writes the HTML to a temp file and opens `file://` in the default browser. |
 | Linux (full, CI only) | `ci/linux_full/apply.sh`, `ci/linux_full/lib/widgets/linux_webview.dart` | Injects `webview_cef: ^0.2.2`, patches `main.dart` and `linux/runner/main.cc`, wraps the HTML in a CSP page with a sandboxed iframe. |
-| Source view | `lib/widgets/html_artifact_view_source_fallback.dart` | Plain text view. Used by the CEF variant as a fallback. |
-| Callers | `lib/widgets/artifact_panel.dart:955`, `lib/widgets/chat_document_view.dart:352` | The artifact panel and the document viewer. |
-| Model prompt | `lib/services/tool_prompt_builder.dart:974` | Tells the model: "HTML apps/pages (type: html, rendered in a sandboxed webview)". No rule about CDN scripts. |
+| Source view | `lib/features/artifacts/preview/html_artifact_view_source_fallback.dart` | Plain text view. Used by the CEF variant as a fallback. |
+| Callers | `lib/features/artifacts/widgets/artifact_panel.dart:955`, `lib/features/chat/documents/chat_document_view.dart:352` | The artifact panel and the document viewer. |
+| Model prompt | `lib/features/tools/services/tool_prompt_builder.dart:974` | Tells the model: "HTML apps/pages (type: html, rendered in a sandboxed webview)". No rule about CDN scripts. |
 
 Other WebViews in the app: `webview_flutter` 4.14.1 shows the noVNC agent
-screen on phones (`lib/widgets/vnc_local_server.dart`, loopback server with a
+screen on phones (`lib/features/agents/browser/vnc_local_server.dart`, loopback server with a
 256-bit token). Excalidraw no longer uses a WebView (native `markdraw`).
 
 ### 1.2 How an HTML artifact renders today
@@ -72,7 +72,7 @@ The owner remembers a Linux build with a browser. It is the `-full` variant:
   publish HTML to `https://artifacts.chuk.chat/a/<id>` (service repo
   `~/git/chuk-artifacts`, one commit `c8de768`, 2026-08-26).
 - The flag `kFeatureArtifactHosting` is **on by default**
-  (`lib/platform_config.dart:91`).
+  (`lib/app/config/platform_config.dart:91`).
 - **Finding:** `artifacts.chuk.chat` does not resolve in DNS
   (2026-12-02, `resolvectl query`: "not found"). The service is not deployed.
   The tools are on, so a model call to them fails.
@@ -145,8 +145,8 @@ without WebView2, or a WebView that fails to start.
 
 ### 3.1 Local loopback server (offline, private)
 
-Replace the `file://` temp file in `lib/widgets/linux_webview.dart` with a
-small loopback server, built like `lib/widgets/vnc_local_server.dart`:
+Replace the `file://` temp file in `lib/shared/browser/linux_webview.dart` with a
+small loopback server, built like `lib/features/agents/browser/vnc_local_server.dart`:
 
 - Bind to `127.0.0.1`, port 0 (random).
 - Path contains a token of 256 random bits (`Random.secure`). Compare it in
@@ -291,13 +291,13 @@ Steps 1 to 9 of the plan are in the code. Step 10 (deploy `chuk-artifacts`) is o
 
 | Step | Where |
 |---|---|
-| 1. Hosting flag off | `lib/platform_config.dart` (`FEATURE_ARTIFACT_HOSTING` default `false`; `getent hosts artifacts.chuk.chat` returned nothing) |
-| 2. One wrapper | `lib/widgets/artifact_html/artifact_wrapper.dart`: CSP (`connect-src 'none'`, scripts only from the library path), artifact in `<iframe sandbox="allow-scripts" srcdoc>`, the same CSP also as `<meta>` in the artifact head. Web uses it too (`html_artifact_view_web.dart`). |
-| 3. Bundled libraries | `assets/artifact_libs/`: three.js r128 + OrbitControls (MIT), Chart.js 4.4.1 (MIT), D3 7.9.0 (ISC), about 1.1 MB, unchanged npm files, `LICENSES.txt`. Catalogue and CDN-URL rewrite: `lib/services/artifacts/artifact_libs.dart`. The model gets the jsDelivr URLs in the ARTIFACTS prompt section (`tool_prompt_builder.dart`). |
-| 4. Native inline | `lib/widgets/html_artifact_view_io.dart`: the page comes from the loopback server, `incognito`, `allowFileAccess: false`, `allowContentAccess: false`, `useShouldOverrideUrlLoading: true` (the old callback never ran without it), permission requests denied. |
-| 5. Linux inline | `webview_all_linux` (only the Linux implementation, not the app-facing `webview_all`), `lib/widgets/artifact_html/linux_inline_webview.dart`, ephemeral WebKit context. deb/rpm depend on `libwebkit2gtk-4.1-0` / `webkit2gtk4.1`; CI installs `libwebkit2gtk-4.1-dev`. |
-| 6. Run-time check | `lib/widgets/artifact_html/linux_webkit_check.dart` (looks for `WebKitWebProcess`; `CHUK_ARTIFACT_WEBVIEW=browser|inline` overrides). A view that fails at run time also falls back. |
-| 7. Loopback server | `lib/widgets/artifact_html/artifact_local_server.dart`: 256-bit token, constant-time compare, Host check, library allow-list, per-page id, browser pages expire after 30 min, stops when idle. Replaces the `file://` temp file in `lib/widgets/linux_webview.dart`. |
+| 1. Hosting flag off | `lib/app/config/platform_config.dart` (`FEATURE_ARTIFACT_HOSTING` default `false`; `getent hosts artifacts.chuk.chat` returned nothing) |
+| 2. One wrapper | `lib/features/artifacts/html/artifact_wrapper.dart`: CSP (`connect-src 'none'`, scripts only from the library path), artifact in `<iframe sandbox="allow-scripts" srcdoc>`, the same CSP also as `<meta>` in the artifact head. Web uses it too (`html_artifact_view_web.dart`). |
+| 3. Bundled libraries | `assets/artifact_libs/`: three.js r128 + OrbitControls (MIT), Chart.js 4.4.1 (MIT), D3 7.9.0 (ISC), about 1.1 MB, unchanged npm files, `LICENSES.txt`. Catalogue and CDN-URL rewrite: `lib/features/artifacts/preview/artifact_libs.dart`. The model gets the jsDelivr URLs in the ARTIFACTS prompt section (`tool_prompt_builder.dart`). |
+| 4. Native inline | `lib/features/artifacts/preview/html_artifact_view_io.dart`: the page comes from the loopback server, `incognito`, `allowFileAccess: false`, `allowContentAccess: false`, `useShouldOverrideUrlLoading: true` (the old callback never ran without it), permission requests denied. |
+| 5. Linux inline | `webview_all_linux` (only the Linux implementation, not the app-facing `webview_all`), `lib/features/artifacts/html/linux_inline_webview.dart`, ephemeral WebKit context. deb/rpm depend on `libwebkit2gtk-4.1-0` / `webkit2gtk4.1`; CI installs `libwebkit2gtk-4.1-dev`. |
+| 6. Run-time check | `lib/features/artifacts/html/linux_webkit_check.dart` (looks for `WebKitWebProcess`; `CHUK_ARTIFACT_WEBVIEW=browser|inline` overrides). A view that fails at run time also falls back. |
+| 7. Loopback server | `lib/features/artifacts/html/artifact_local_server.dart`: 256-bit token, constant-time compare, Host check, library allow-list, per-page id, browser pages expire after 30 min, stops when idle. Replaces the `file://` temp file in `lib/shared/browser/linux_webview.dart`. |
 | 8. Flatpak | `dev.chuk.chat.yml` on `org.gnome.Platform` 50. Not built yet. |
 | 9. `-full` retired | `docs/LINUX_BUILDS.md`, `ci/linux_full/apply.sh`, workflow input descriptions. Jobs not deleted. |
 

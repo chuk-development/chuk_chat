@@ -17,7 +17,7 @@ Bewertung: `wow` 1–5 (visueller Reiz + „das kann Text nicht"). `Häufigkeit`
 die geschätzte Zahl echter Chats des Typs. Rang = Häufigkeit × wow.
 
 Rendering-Hinweis (gilt für alle): neuer Tag → in `_richBlockRegex` und
-`_visualBlockStartRegex` (`lib/widgets/message_bubble.dart`), ein Zweig in
+`_visualBlockStartRegex` (`lib/features/chat/messages/message_bubble.dart`), ein Zweig in
 `message_bubble/rich_blocks.dart`, Fallback auf Markdown bei kaputtem JSON.
 Große Schemas als Skill nach dem Muster `news-cards`.
 

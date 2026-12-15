@@ -13,8 +13,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/ui/agent_avatar/agent_avatar.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/shared/agent_avatar/agent_avatar.dart';
 
 const bool _baseline = bool.fromEnvironment('BASELINE');
 

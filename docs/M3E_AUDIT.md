@@ -14,14 +14,14 @@ whole-word matches and include a few doc-comment mentions.
 
 | # | What | Where | Commit |
 |---|---|---|---|
-| 1 | Springs are the official M3E tokens (`material_ui` `Springs`), not hand-tuned values (was 420/22 and 600/26) | `lib/ui/expressive/motion.dart` | 9f70d081 |
-| 2 | Agent faces use the official `MaterialShapes` set, not hand-drawn blobs | `lib/ui/expressive/shapes.dart` | 9f70d081 |
-| 3 | `ExpressiveLoader` is the official M3E loading indicator (7-shape morph, contained variant) | `lib/ui/expressive/loading_indicator.dart` | 9f70d081 |
-| 4 | Menus expand from the anchor on the spatial default spring | `lib/widgets/anchored_menu.dart` | 9f70d081 |
+| 1 | Springs are the official M3E tokens (`material_ui` `Springs`), not hand-tuned values (was 420/22 and 600/26) | `lib/shared/expressive/motion.dart` | 9f70d081 |
+| 2 | Agent faces use the official `MaterialShapes` set, not hand-drawn blobs | `lib/shared/expressive/shapes.dart` | 9f70d081 |
+| 3 | `ExpressiveLoader` is the official M3E loading indicator (7-shape morph, contained variant) | `lib/shared/expressive/loading_indicator.dart` | 9f70d081 |
+| 4 | Menus expand from the anchor on the spatial default spring | `lib/shared/widgets/anchored_menu.dart` | 9f70d081 |
 | 5 | Selected menu row = vibrant `tertiaryContainer` tile, emphasized label, check | `menu_tile_group.dart`, `chat_mode_selector.dart` | 9f70d081 |
-| 9a | All themed buttons morph on press (stadium → 12 px corner; icon button circle → 8 px) | `lib/constants.dart` | see git log |
+| 9a | All themed buttons morph on press (stadium → 12 px corner; icon button circle → 8 px) | `lib/shared/theme/constants.dart` | see git log |
 | 6 | Menus are the M3E vertical menu: one container per group, gaps only between groups, no outline frame, inset selected pill, `surfaceContainerLow` on the pickers | `menu_tile_group.dart`, `anchored_menu.dart`, `chat_mode_selector.dart` | see git log |
-| 8a | Progress indicators and sliders on the current M3 geometry (`year2023: false`) | `lib/constants.dart` | see git log |
+| 8a | Progress indicators and sliders on the current M3 geometry (`year2023: false`) | `lib/shared/theme/constants.dart` | see git log |
 | 6b | Every anchored menu on the standard menu colour `surfaceContainerLow` (nine call sites passed `surfaceContainerHigh`). Menu sheets keep `surfaceContainerHigh` groups: they sit on a `surfaceContainerLow` sheet and need the step | pickers, editable table, secrets, workspaces, agent list, sidebar, artifact panel, searchable picker | see git log |
 
 ## Open, ordered by what the user sees most

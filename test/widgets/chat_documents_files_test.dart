@@ -15,15 +15,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
-import 'package:chuk_chat/ui/expressive/huge_icon.dart';
-import 'package:chuk_chat/widgets/chat_documents_panel.dart';
-import 'package:chuk_chat/widgets/document_viewer.dart';
-import 'package:chuk_chat/widgets/sandbox_artifact_block.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
+import 'package:chuk_chat/features/chat/documents/chat_documents_panel.dart';
+import 'package:chuk_chat/features/media/widgets/document_viewer.dart';
+import 'package:chuk_chat/features/artifacts/widgets/sandbox_artifact_block.dart';
 
 import '../platform_specific/mobile/mobile_support.dart';
 import '../support/test_app.dart';

@@ -5,10 +5,10 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_approved_devices.dart';
-import 'package:chuk_chat/services/agents/agents_device_keys.dart';
-import 'package:chuk_chat/services/agents/agents_frame.dart';
-import 'package:chuk_chat/services/agents/agents_frame_codec.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_approved_devices.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
+import 'package:chuk_chat/features/agents/relay/agents_frame.dart';
+import 'package:chuk_chat/features/agents/relay/agents_frame_codec.dart';
 
 /// Cross-language byte-compatibility proof for the Agents frame crypto.
 ///
@@ -23,17 +23,19 @@ import 'package:chuk_chat/services/agents/agents_frame_codec.dart';
 void main() {
   // The vector fixture lives beside the test; flutter test runs with the
   // package root as cwd, so this relative path resolves under `flutter test`.
-  final Map<String, dynamic> vectors =
-      jsonDecode(
-            File('test/fixtures/agents_crypto_vectors.json').readAsStringSync(),
-          )
-          as Map<String, dynamic>;
+  final Map<String, dynamic> vectors = jsonDecode(
+    File('test/fixtures/agents_crypto_vectors.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
   final Map<String, dynamic> inputs = vectors['inputs'] as Map<String, dynamic>;
   final Map<String, dynamic> expected =
       vectors['expected'] as Map<String, dynamic>;
 
-  final List<int> channelKey = base64Decode(inputs['channel_key_b64'] as String);
-  final List<int> ed25519Seed = base64Decode(inputs['ed25519_seed_b64'] as String);
+  final List<int> channelKey = base64Decode(
+    inputs['channel_key_b64'] as String,
+  );
+  final List<int> ed25519Seed = base64Decode(
+    inputs['ed25519_seed_b64'] as String,
+  );
   final List<int> nonceBytes = base64Decode(inputs['nonce_b64'] as String);
   final String deviceId = inputs['device_id'] as String;
   final int keyVersion = inputs['key_version'] as int;
@@ -95,21 +97,26 @@ void main() {
       expect(sealer.nextSeq, seq + 1);
     });
 
-    test('Opener decrypts the fixture frame to the expected plaintext', () async {
-      final approved = AgentsApprovedDevices()
-        ..approve(deviceId, signingPublicKey);
-      final opener = AgentsFrameOpener.withChannelKey(
-        channelKey: channelKey,
-        keyVersion: keyVersion,
-        approvedDevices: approved,
-        clock: fixedClock,
-      );
+    test(
+      'Opener decrypts the fixture frame to the expected plaintext',
+      () async {
+        final approved = AgentsApprovedDevices()
+          ..approve(deviceId, signingPublicKey);
+        final opener = AgentsFrameOpener.withChannelKey(
+          channelKey: channelKey,
+          keyVersion: keyVersion,
+          approvedDevices: approved,
+          clock: fixedClock,
+        );
 
-      final frame = AgentsFrame.fromJsonString(expected['frame_json'] as String);
-      final opened = await opener.openText(frame);
+        final frame = AgentsFrame.fromJsonString(
+          expected['frame_json'] as String,
+        );
+        final opened = await opener.openText(frame);
 
-      expect(opened, plaintext);
-    });
+        expect(opened, plaintext);
+      },
+    );
 
     test('Sealer output round-trips back through the Opener', () async {
       final sealer = AgentsFrameSealer.withChannelKey(

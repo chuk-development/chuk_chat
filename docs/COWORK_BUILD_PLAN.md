@@ -219,7 +219,7 @@ Build CoWork as a second execution surface on the existing loop, copying Cowork'
 | chuk_chat asset | Reused for | Change |
 |---|---|---|
 | `api_server/routers/multiplex.py` `/v2/ws` | phone↔laptop relay | +`role`/`device_id` handshake, +`cowork_relay` forward frame, +executor presence map |
-| `lib/services/multiplex_connection.dart` | Dart relay client (reconnect/backoff/heartbeat) | +executor/controller modes |
+| `lib/core/network/multiplex_connection.dart` | Dart relay client (reconnect/backoff/heartbeat) | +executor/controller modes |
 | `tool_call_handler.dart` / `tool_prompt_builder.dart` / `tool_parser.dart` / `tool_enforcer.dart` | the agent loop itself | unchanged (except configurable `maxIterations`) |
 | `tool_executor.dart` / `tool_registry.dart` / `client_tool.dart` | tool dispatch | +`laptopSystem` category, +`ToolType.mcp` |
 | `system_tray_service_io.dart` + `window_close_service_io.dart` (`tray_manager`/`window_manager`) | persistent tray daemon | +launch-at-login, start-hidden, single-instance |

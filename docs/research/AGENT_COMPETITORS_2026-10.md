@@ -298,7 +298,7 @@ Genspark, LI = Lindy, GO = Google (Gemini Agent/Spark/Chrome), DV = Devin/Cursor
 
 | Capability | GB | OC | HE | MA | CL | OA | PX | GS | LI | GO | DV | Agents (us) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Live browser view | Y (VNC, takeover) | - | ? | Y | Y (own Chrome) | Y (takeover) | Y | ? | ~ | Y (take over) | ~ (video) | **Y** watch + control over sealed VNC: `lib/widgets/browser_view_page.dart`, `agents/sandbox/docker/vnc-up.sh` |
+| Live browser view | Y (VNC, takeover) | - | ? | Y | Y (own Chrome) | Y (takeover) | Y | ? | ~ | Y (take over) | ~ (video) | **Y** watch + control over sealed VNC: `lib/shared/browser/browser_view_page.dart`, `agents/sandbox/docker/vnc-up.sh` |
 | Approvals | ~ (auto-review, Allow Once, Slack card) | ~ (DM pairing) | ? | ~ | Y (per site / action) | Y (confirm, watch mode) | ~ | ? | Y (drafts) | Y (buy/send) | ~ (review column) | **~** only `herenow_publish` asks: `agents/runtime/src/chuk_agents_runtime/pai/approvals.py`; per-agent switches: `agents/host/src/chuk_agents_host/agent_permissions.py` |
 | Memory | Y per bot | Y files + hybrid search + dreaming | Y capped files + FTS5 | ~ files | ~ CLAUDE.md, memory tool | Y | ? | ? | Y | Y | ~ | **Y** Mem0/Hindsight + soul.md/agents.md + FTS5: `.../runtime/memory.py`, `memory_hindsight.py`, `search.py` |
 | Compaction | - ("start a fresh chat") | Y (flush first) | Y `/compress` | Y restorable | Y auto + server | Y Codex compact | ? | ? | ? | ? | ? | **Y** 3-tier ladder: `.../runtime/context.py` (`ContextLadder`), but slow (see latency) |
@@ -306,21 +306,21 @@ Genspark, LI = Lindy, GO = Google (Gemini Agent/Spark/Chrome), DV = Devin/Cursor
 | Channels | Slack, Teams, (iMessage in bundle) | 20+ | 7+ (no iMessage) | Mail, Slack, Telegram | Slack, phone | Slack, Teams | - | WhatsApp, Telegram, Slack, Teams | iMessage, mail, Slack | - | Slack | **-** own app + FCM push only: `agents/host/src/chuk_agents_host/notify.py` |
 | Scheduling | Y 50/bot, PR trigger | Y heartbeat + cron | Y cron | Y 20 + events | Y + GitHub/API | Y + monitors | ~ | Y | Y | Y (10) | ~ | **Y** schedules, watchers, trigger file: `agents/host/src/chuk_agents_host/automations.py` |
 | Multi-agent rooms | Y 2-6 | ~ | Y 6/3/10 | ~ (Wide Research) | ~ subagents | ~ subagents | ~ | ? | - | ~ (15 parallel) | ~ | **Y** rooms 6/3/10: `agents/manager/src/chuk_agents_manager/group_room.py`; subagents: `.../runtime/subagents.py` |
-| Voice | Y | ? | Y (wake word) | ? | Y | Y | ? | Y (outbound calls) | ? | Y | - | **Y** LiveKit, owner flag: `agents/voice/`, `lib/voice/` |
+| Voice | Y | ? | Y (wake word) | ? | Y | Y | ? | Y (outbound calls) | ? | Y | - | **Y** LiveKit, owner flag: `agents/voice/`, `lib/features/voice/` |
 | Mobile app | Y iOS | Y | - | Y | Y | Y | Y | Y | iMessage | Y | Y (Cursor) | **Y** Flutter Android: `scripts/build_apk.sh` |
 | Local execution | ~ (cloud VM + local daemon) | Y host | Y | - (browser ext.) | Y | Y | ~ | - | - | - | Y | **Y** own Linux machine only: `scripts/agents-bootstrap.sh:145` |
 | Sandboxing | ~ VM per user, bots share | ~ optional | Y Docker default | Y VM per task | Y VM | Y | - | Y | Y | Y | Y | **Y** Docker per agent: `agents/sandbox/src/chuk_agents_sandbox/docker.py`, `policy.py` |
 | Skills / plugins | Y + Teach Task + templates | Y ClawHub (malware) | Y self-written | ? | Y | Y apps | - | Y tools | Y templates | ~ | ~ | **~** 6 built-in + workspace skills, no learning loop, no templates: `agents/skills/builtin/`, `.../runtime/skills.py` |
-| MCP | Y | Y | Y | ? | Y | Y | ? | ? | Y | Y | ? | **Y** `.../runtime/mcp_client.py`, `lib/services/mcp/` |
+| MCP | Y | Y | Y | ? | Y | Y | ? | ? | Y | Y | ? | **Y** `.../runtime/mcp_client.py`, `lib/features/connectors/mcp/` |
 | File / document output | Y | ~ | ~ | Y | Y | Y | ~ | Y | ~ | ~ | ~ | **Y** `.../runtime/files_out.py`, `documents.py`, skill `document-authoring` |
 | Latency / streaming feel | ~ stalls, unclear status | ? | ~ prompt bloat | Y <4 min, -28 % | Y | ~ 6-9 min errands | ~ | ? | ? | ~ | Y fast models | **-** "hi": 100-180 s `prepare`, 3 s model, 33k tokens (`docs/notes/archived/2026-10-05-overnight.md`); token stream via `delta` frames (`docs/WIRE_CONTRACT.md`) |
-| Onboarding | Y no setup, templates | ~ ("nightmare") | Y wizard | Y web | Y | Y | Y | Y | Y 2 min | Y | Y | **~** one `curl` line + automatic re-pairing (`lib/pages/agents_install_page.dart`, `lib/services/agents/agents_pairing_restore.dart`); Linux + Docker only |
+| Onboarding | Y no setup, templates | ~ ("nightmare") | Y wizard | Y web | Y | Y | Y | Y | Y 2 min | Y | Y | **~** one `curl` line + automatic re-pairing (`lib/features/agents/screens/agents_install_page.dart`, `lib/features/agents/pairing/agents_pairing_restore.dart`); Linux + Docker only |
 
 Extra things we have that most do not: git-journaled workspace with restore
 (`agents/runtime/src/chuk_agents_runtime/workspace_git.py`), debug export of the
-raw model context (`lib/services/agents/chat_debug_export.dart`), secret request
+raw model context (`lib/features/agents/thread/chat_debug_export.dart`), secret request
 dialog with scrubbing (`agents/runtime/src/chuk_agents_runtime/secrets.py`), E2E
-relay with device pairing (`lib/services/agents/agents_cloud_relay.dart`).
+relay with device pairing (`lib/features/agents/relay/agents_cloud_relay.dart`).
 
 ---
 
@@ -359,7 +359,7 @@ Speed and UX first, then features. Effort: S = days, M = 1-2 weeks, L = more.
    2 s; Chrome and ChatGPT show each step. How: the host emits phase frames
    (queued, preparing, thinking, tool X, waiting for you) within 300 ms of send;
    the app shows phase + elapsed time. Effort S.
-   Where: `lib/widgets/agent_activity/turn_status.dart`,
+   Where: `lib/features/agents/activity/turn_status.dart`,
    `agent_activity_timeline.dart`; frames in `docs/WIRE_CONTRACT.md`.
 
 5. **A repeatable speed test with per-turn timings.**
@@ -374,7 +374,7 @@ Speed and UX first, then features. Effort: S = days, M = 1-2 weeks, L = more.
    failures on 2FA are a top ChatGPT complaint. How: a typed "needs you" card with
    one button that opens the VNC view in control mode, a push notification, and
    resume on "done". We already have VNC control and `request_secrets`. Effort S-M.
-   Where: `lib/widgets/browser_view_page.dart`, `ask_user_card.dart`,
+   Where: `lib/shared/browser/browser_view_page.dart`, `ask_user_card.dart`,
    `agents/host/src/chuk_agents_host/notify.py`, executor browser tools.
 
 7. **Per-action approvals: allow once / always for this agent / per site.**
@@ -383,7 +383,7 @@ Speed and UX first, then features. Effort: S = days, M = 1-2 weeks, L = more.
    deny): keep pending approvals in the thread and in push. How: add categories
    send message/mail, payment, delete outside workspace, first login on a new site.
    Effort M. Where: `.../runtime/pai/approvals.py` (`ApprovalPolicy`),
-   `lib/widgets/ask_user_card.dart`, `lib/widgets/agents_permissions/`.
+   `lib/features/chat/messages/answer_blocks/ask_user_card.dart`, `lib/widgets/agents_permissions/`.
    Status 2026-10-05: host side done (bead chuk_chat-mxxm), classes `publish`,
    `send_external`, `mcp_destructive`, `browser_act`; spec and app work list in
    docs/WIRE_CONTRACT.md, "Per-action approvals".
@@ -395,7 +395,7 @@ Speed and UX first, then features. Effort: S = days, M = 1-2 weeks, L = more.
    usage limits), light isolated context for scheduled runs (OpenClaw
    `isolatedSession`: ~100K -> 2-5K). Effort M.
    Where: runs table, `.../runtime/telemetry.py`, `loop.py`,
-   `lib/widgets/agent_control_panel.dart`, `agents/host/.../automations.py`.
+   `lib/features/agents/widgets/agent_control_panel.dart`, `agents/host/.../automations.py`.
    Status 2026-10-05: host side done (bead chuk_chat-qcbv): euro per run at
    the API's own prices, `aux` line for compaction, weekly budget per
    agent with a warning at 80 % and a stop at 100 %, opt-in light context
@@ -408,7 +408,7 @@ Speed and UX first, then features. Effort: S = days, M = 1-2 weeks, L = more.
    watcher, research, video clipper) = name + job + schedule + skills, picked in
    the add-agent sheet. Effort S-M.
    Where: `agents/host/src/chuk_agents_host/seed_skills.py`, `coworker_names.py`,
-   `lib/pages/agent_profile_edit_page.dart`, mobile add sheet.
+   `lib/features/agents/screens/agent_profile_edit_page.dart`, mobile add sheet.
 
 10. **Event triggers and "notify only on change".**
     Why: Manus 2.0 (email, calendar, Slack), Grok Bot (GitHub PR), ChatGPT
@@ -417,7 +417,7 @@ Speed and UX first, then features. Effort: S = days, M = 1-2 weeks, L = more.
     connectors, a change-only mode that diffs the last result. Effort M.
     Where: `agents/host/src/chuk_agents_host/automations.py`,
     `agents/runtime/src/chuk_agents_runtime/automations.py`,
-    `lib/pages/automations_page.dart`.
+    `lib/features/automations/screens/automations_page.dart`.
 
 11. **Telegram channel per agent (opt-in), Slack later.** Built, then
     removed on 2026-10-20 (bead chuk_chat-n7c3): the owner does not want it.
@@ -425,7 +425,7 @@ Speed and UX first, then features. Effort: S = days, M = 1-2 weeks, L = more.
     did 100M messages without an app. Our app stays the main surface; a channel is
     for people who will not install it. Mark clearly that it is not E2E. Effort M.
     Where: new `agents/host/src/chuk_agents_host/channels/` feeding
-    `Executor.submit_task`; toggle in `lib/widgets/agent_control_panel.dart`.
+    `Executor.submit_task`; toggle in `lib/features/agents/widgets/agent_control_panel.dart`.
 
 12. **Finish "use my own browser and logins".**
     Why: Grok Bot imports Chrome cookies and 1Password; Manus Browser Operator and

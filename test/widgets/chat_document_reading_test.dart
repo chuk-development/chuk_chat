@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 
-import 'package:chuk_chat/widgets/chat_document_view.dart';
-import 'package:chuk_chat/widgets/charts/chuk_chart.dart';
-import 'package:chuk_chat/ui/expressive/huge_icon.dart';
-import 'package:chuk_chat/widgets/chuk_table.dart';
-import 'package:chuk_chat/widgets/chuk_table_classic.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
+import 'package:chuk_chat/features/chat/documents/chat_document_view.dart';
+import 'package:chuk_chat/features/chat/messages/charts/chuk_chart.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table_classic.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
 
 /// A saved document has to read like a document on the phone it is read on.
 ///

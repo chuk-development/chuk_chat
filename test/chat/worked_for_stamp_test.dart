@@ -7,7 +7,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/handlers/chat_persistence_handler.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_persistence_handler.dart';
 
 Map<String, String> _assistant({String? startedAt, String? generationMs}) => {
   'sender': 'ai',

@@ -1,7 +1,7 @@
 # Standard mode (server-picked model and providers)
 
 Since 2026-11-17 the composer has two modes (`ChatMode`,
-`lib/services/chat_mode_service.dart`):
+`lib/features/chat/services/chat_mode_service.dart`):
 
 - **Standard** (default for every new install and account): we pick the
   model and an ordered provider chain for the best value (fast first token,
@@ -34,7 +34,7 @@ travels through the whole send pipeline like any slug. Only
 OpenRouter tries the chain in order and never leaves it. An Agents host that
 forwards the marker to `/v1/chat/completions` gets the same.
 
-`ChatProfileService` (`lib/services/chat_profile_service.dart`) only keeps
+`ChatProfileService` (`lib/features/chat/services/chat_profile_service.dart`) only keeps
 what the UI shows (model name, provider chain) and the model id the frame
 carries as a fallback. It reads its copy from SharedPreferences at once and
 refreshes from `/v1/profiles` together with the model catalogue

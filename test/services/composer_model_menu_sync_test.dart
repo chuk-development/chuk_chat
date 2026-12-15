@@ -12,13 +12,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/core/model_selection_events.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_model_selection_mixin.dart';
-import 'package:chuk_chat/platform_specific/chat/model_provider_resolution_mixin.dart';
-import 'package:chuk_chat/services/chat_model_selection_service.dart';
-import 'package:chuk_chat/services/model_cache_service.dart';
-import 'package:chuk_chat/services/user_preferences_service.dart';
-import 'package:chuk_chat/widgets/model_selection_dropdown.dart'
+import 'package:chuk_chat/features/model_selection/model_selection_events.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_model_selection_mixin.dart';
+import 'package:chuk_chat/features/chat/controllers/model_provider_resolution_mixin.dart';
+import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
+import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
+import 'package:chuk_chat/features/model_selection/widgets/model_selection_dropdown.dart'
     show kAutoCheapestProviderSlug;
 
 import '../support/kv_cache_test_env.dart';
@@ -71,7 +71,10 @@ class _RealMenuState extends State<_RealMenu>
 Future<void> _seedCatalogue() =>
     ModelCacheService.saveAvailableModels(<Map<String, dynamic>>[
       <String, dynamic>{'id': _flash, 'name': 'DeepSeek: V4.1 Flash 1017'},
-      <String, dynamic>{'id': 'z-ai/glm-5.3-flash', 'name': 'Z.ai: GLM 5.3 Flash'},
+      <String, dynamic>{
+        'id': 'z-ai/glm-5.3-flash',
+        'name': 'Z.ai: GLM 5.3 Flash',
+      },
     ]);
 
 void main() {

@@ -13,14 +13,14 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_webhooks_service.dart';
-import 'package:chuk_chat/services/automations/agents_automation.dart';
-import 'package:chuk_chat/services/automations/automations_source.dart';
-import 'package:chuk_chat/utils/automation_message.dart';
-import 'package:chuk_chat/widgets/automation_editor_sheet.dart';
-import 'package:chuk_chat/widgets/webhooks_section.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/services/agents_webhooks_service.dart';
+import 'package:chuk_chat/features/automations/services/agents_automation.dart';
+import 'package:chuk_chat/features/automations/services/automations_source.dart';
+import 'package:chuk_chat/features/automations/services/automation_message.dart';
+import 'package:chuk_chat/features/automations/widgets/automation_editor_sheet.dart';
+import 'package:chuk_chat/features/agents/widgets/webhooks_section.dart';
 
 import '../services/automations/automation_event_triggers_test.dart'
     show FakeEditController;

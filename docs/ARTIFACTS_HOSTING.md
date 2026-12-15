@@ -72,14 +72,14 @@ gates two builtin tools registered like any other:
 
 | Edit point | File |
 |---|---|
-| `builtinTools` (tool defs) | `lib/services/tool_registry.dart` |
-| `toolCategoryMap` (`ToolCategory.basic`) | `lib/services/tool_registry.dart` |
-| flag gate in `registerBuiltinTools()` | `lib/services/tool_registry.dart` |
-| `_builtinExecutableToolNames` (assertion) | `lib/services/tool_executor.dart` |
-| switch cases → handler | `lib/services/tool_executor.dart` |
-| `_nonFactualToolNames` (skip `[VERIFY]`) | `lib/services/tool_call_handler.dart` |
-| handler (POST/PUT) | `lib/tool_handlers/artifact_tools.dart` |
-| base URL (`ARTIFACTS_BASE_URL`) | `lib/services/api_config_base.dart` |
+| `builtinTools` (tool defs) | `lib/features/tools/services/tool_registry.dart` |
+| `toolCategoryMap` (`ToolCategory.basic`) | `lib/features/tools/services/tool_registry.dart` |
+| flag gate in `registerBuiltinTools()` | `lib/features/tools/services/tool_registry.dart` |
+| `_builtinExecutableToolNames` (assertion) | `lib/features/tools/services/tool_executor.dart` |
+| switch cases → handler | `lib/features/tools/services/tool_executor.dart` |
+| `_nonFactualToolNames` (skip `[VERIFY]`) | `lib/features/tools/services/tool_call_handler.dart` |
+| handler (POST/PUT) | `lib/features/tools/handlers/artifact_tools.dart` |
+| base URL (`ARTIFACTS_BASE_URL`) | `lib/core/network/api_config_base.dart` |
 
 They show as default-on toggles under Tool-Calling settings. The token is
 threaded in via `_serverHeaders(accessToken:)`, same as the web/crawl tools.

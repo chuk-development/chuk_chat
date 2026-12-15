@@ -9,17 +9,17 @@ import 'package:flutter/services.dart' show MethodCall, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/platform_specific/chat/handlers/message_actions_handler.dart';
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart'
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/controllers/message_actions_handler.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart'
     show isAgentsRunNoticeRow;
-import 'package:chuk_chat/services/storage/chat_origin.dart';
-import 'package:chuk_chat/ui/expressive/agent_face.dart';
-import 'package:chuk_chat/widgets/agent_thread_accent.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
-import 'package:chuk_chat/widgets/message_time_label.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/shared/expressive/agent_face.dart';
+import 'package:chuk_chat/features/agents/thread/agent_thread_accent.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/features/chat/messages/message_time_label.dart';
 
 import '../support/test_app.dart';
 

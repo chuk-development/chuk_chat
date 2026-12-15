@@ -10,9 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:web_socket_channel/web_socket_channel.dart'
     show WebSocketChannelException;
 
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agents_cloud_relay.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/relay/agents_cloud_relay.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 /// One relay socket. It signs the app in, then answers each claim with the
 /// next step of [script]:

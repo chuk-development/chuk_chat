@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/agents/agents_permissions_service.dart';
-import 'package:chuk_chat/widgets/agent_control_panel.dart'
+import 'package:chuk_chat/features/agents/services/agents_permissions_service.dart';
+import 'package:chuk_chat/features/agents/widgets/agent_control_panel.dart'
     show WeeklyBudgetField;
 
 /// "Change budget": the agent's weekly budget field in a sheet, the same

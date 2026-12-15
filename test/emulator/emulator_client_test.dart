@@ -2,9 +2,9 @@
 // MultiplexConnection (the /v2/ws client every hosted chat goes through) and
 // the web tool handlers (HTTP fallback when no multiplex session is open).
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/services/multiplex_connection.dart';
-import 'package:chuk_chat/tool_handlers/web_tools.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/core/network/multiplex_connection.dart';
+import 'package:chuk_chat/features/tools/handlers/web_tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/emulator/emulator.dart';

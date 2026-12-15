@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
 import 'package:chuk_chat/features/agents/relay/relay_events.dart';
 
 /// Where the relay client is in its lifecycle. Drives the UI directly.

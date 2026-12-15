@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/pages/mobile_agents_settings_page.dart';
-import 'package:chuk_chat/services/agents/agent_profile_store.dart';
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
-import 'package:chuk_chat/services/agents/agents_permissions_service.dart';
-import 'package:chuk_chat/widgets/agents_permissions/agent_permissions_section.dart';
-import 'package:chuk_chat/widgets/icons/icon_map.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/screens/mobile_agents_settings_page.dart';
+import 'package:chuk_chat/features/agents/roster/agent_profile_store.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/services/agents_permissions_service.dart';
+import 'package:chuk_chat/features/agents/permissions/agent_permissions_section.dart';
+import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 import '../support/test_app.dart';
 import 'permissions_fakes.dart';
@@ -62,10 +62,7 @@ void main() {
       expect(find.text(spec.title), findsOneWidget);
       expect(find.text(spec.explanation), findsOneWidget);
     }
-    expect(
-      find.byType(Switch),
-      findsNWidgets(kAgentPermissionSpecs.length),
-    );
+    expect(find.byType(Switch), findsNWidgets(kAgentPermissionSpecs.length));
     expect(find.text('PERMISSIONS'), findsOneWidget);
     // The internet switch covers the host-side web tools too.
     expect(find.text('Sandbox and web tools.'), findsOneWidget);
@@ -291,9 +288,7 @@ void main() {
   });
 
   testWidgets('the agent settings link to the Permissions page, which shows '
-      'the section for that agent', (
-    tester,
-  ) async {
+      'the section for that agent', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(400, 2400);
     tester.view.devicePixelRatio = 1;

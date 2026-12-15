@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/voice/voice_call_context.dart';
+import 'package:chuk_chat/features/chat/voice/voice_call_context.dart';
 
 Map<String, String> _user(String text) => <String, String>{
   'sender': 'user',
@@ -88,10 +88,9 @@ void main() {
     });
 
     test('cuts one oversized newest line instead of sending nothing', () {
-      final String context = buildVoiceCallContext(
-        <Map<String, String>>[_user('y' * 5000)],
-        maxLineChars: 10000,
-      );
+      final String context = buildVoiceCallContext(<Map<String, String>>[
+        _user('y' * 5000),
+      ], maxLineChars: 10000);
       expect(context.length, kVoiceContextMaxChars);
       expect(context, startsWith('User: yyy'));
       expect(context, endsWith('…'));
@@ -104,7 +103,10 @@ void main() {
 
   group('voice task text', () {
     test('carries the marker once', () {
-      expect(voiceTaskMessageText('  add milk  '), '${kVoiceTaskMarker}add milk');
+      expect(
+        voiceTaskMessageText('  add milk  '),
+        '${kVoiceTaskMarker}add milk',
+      );
       expect(
         voiceTaskMessageText('${kVoiceTaskMarker}add milk'),
         '${kVoiceTaskMarker}add milk',

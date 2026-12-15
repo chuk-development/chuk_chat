@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/tts_audio_service.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
-import 'package:chuk_chat/widgets/message_bubble/read_aloud_action.dart';
+import 'package:chuk_chat/features/voice/services/tts_audio_service.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/features/chat/messages/bubble/read_aloud_action.dart';
 
 MessageBubbleAction _action(TtsPhase phase, {String? activeText = 'Hello'}) =>
     readAloudAction(

@@ -24,10 +24,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agents_device_keys.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 /// A plain web_socket_channel-backed [RelaySocket] — bypasses the cert-pinned
 /// production connector, which is irrelevant for a localhost ws:// host.
@@ -85,82 +85,113 @@ void main() {
   final code = Platform.environment['AGENTS_PAIRING_CODE'];
   final trustPath = Platform.environment['AGENTS_TRUST_FILE'];
 
-  test('1. pairs with the live Python host from a code and stores the trust',
-      () async {
-    if (url == null || code == null || trustPath == null) {
-      markTestSkipped('set AGENTS_HOST_URL + AGENTS_PAIRING_CODE + '
-          'AGENTS_TRUST_FILE');
-      return;
-    }
+  test(
+    '1. pairs with the live Python host from a code and stores the trust',
+    () async {
+      if (url == null || code == null || trustPath == null) {
+        markTestSkipped(
+          'set AGENTS_HOST_URL + AGENTS_PAIRING_CODE + '
+          'AGENTS_TRUST_FILE',
+        );
+        return;
+      }
 
-    // A stable device identity, exactly as AgentsPairingStore would mint it.
-    final keyPair = await AgentsDeviceKeys.generate();
-    const deviceId = 'smoke-desktop';
-    final client = AgentsRelayClient(
-      deviceId: deviceId,
-      signingKeyPair: keyPair,
-      connector: _plainConnector,
-    );
+      // A stable device identity, exactly as AgentsPairingStore would mint it.
+      final keyPair = await AgentsDeviceKeys.generate();
+      const deviceId = 'smoke-desktop';
+      final client = AgentsRelayClient(
+        deviceId: deviceId,
+        signingKeyPair: keyPair,
+        connector: _plainConnector,
+      );
 
-    await client.connect(hostUrl: Uri.parse(url), pairingCode: code);
-    expect(client.state.value.isPaired, isTrue, reason: 'pairing must succeed');
+      await client.connect(hostUrl: Uri.parse(url), pairingCode: code);
+      expect(
+        client.state.value.isPaired,
+        isTrue,
+        reason: 'pairing must succeed',
+      );
 
-    final trust = client.establishedTrust;
-    expect(trust, isNotNull, reason: 'pairing must yield a persistable trust');
+      final trust = client.establishedTrust;
+      expect(
+        trust,
+        isNotNull,
+        reason: 'pairing must yield a persistable trust',
+      );
 
-    final tools = await _runTask(client, 'run the demo command');
-    expect(tools, isNotEmpty, reason: 'the mock agent runs one command');
+      final tools = await _runTask(client, 'run the demo command');
+      expect(tools, isNotEmpty, reason: 'the mock agent runs one command');
 
-    // Persist what the app keeps in secure storage: the device seed + the trust.
-    await File(trustPath).writeAsString(
-      jsonEncode(<String, dynamic>{
-        'device_id': deviceId,
-        'seed_b64': await AgentsDeviceKeys.exportPrivateKeySeedBase64(keyPair),
-        'pairing': trust!.toJson(),
-      }),
-    );
+      // Persist what the app keeps in secure storage: the device seed + the trust.
+      await File(trustPath).writeAsString(
+        jsonEncode(<String, dynamic>{
+          'device_id': deviceId,
+          'seed_b64': await AgentsDeviceKeys.exportPrivateKeySeedBase64(
+            keyPair,
+          ),
+          'pairing': trust!.toJson(),
+        }),
+      );
 
-    await client.dispose();
-  }, timeout: const Timeout(Duration(seconds: 120)));
+      await client.dispose();
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 
-  test('2. a cold restart reconnects with NO code and runs another task',
-      () async {
-    if (url == null || trustPath == null || code != null) {
-      markTestSkipped('set AGENTS_HOST_URL + AGENTS_TRUST_FILE and NO '
-          'AGENTS_PAIRING_CODE');
-      return;
-    }
-    final file = File(trustPath);
-    expect(file.existsSync(), isTrue, reason: 'run the pairing half first');
+  test(
+    '2. a cold restart reconnects with NO code and runs another task',
+    () async {
+      if (url == null || trustPath == null || code != null) {
+        markTestSkipped(
+          'set AGENTS_HOST_URL + AGENTS_TRUST_FILE and NO '
+          'AGENTS_PAIRING_CODE',
+        );
+        return;
+      }
+      final file = File(trustPath);
+      expect(file.existsSync(), isTrue, reason: 'run the pairing half first');
 
-    // Cold start: everything comes from storage, nothing from a human.
-    final saved = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-    final keyPair =
-        await AgentsDeviceKeys.fromSeedBase64(saved['seed_b64'] as String);
-    final stored = AgentsStoredPairing.tryParse(jsonEncode(saved['pairing']));
-    expect(stored, isNotNull, reason: 'the stored trust must parse back');
+      // Cold start: everything comes from storage, nothing from a human.
+      final saved =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final keyPair = await AgentsDeviceKeys.fromSeedBase64(
+        saved['seed_b64'] as String,
+      );
+      final stored = AgentsStoredPairing.tryParse(jsonEncode(saved['pairing']));
+      expect(stored, isNotNull, reason: 'the stored trust must parse back');
 
-    final client = AgentsRelayClient(
-      deviceId: saved['device_id'] as String,
-      signingKeyPair: keyPair,
-      connector: _plainConnector,
-    );
+      final client = AgentsRelayClient(
+        deviceId: saved['device_id'] as String,
+        signingKeyPair: keyPair,
+        connector: _plainConnector,
+      );
 
-    await client.reconnect(hostUrl: Uri.parse(url), pairing: stored!);
-    expect(client.state.value.isPaired, isTrue,
-        reason: 'the signed reconnect must authenticate with no code');
-    expect(client.state.value.peerDeviceId, stored.peerDeviceId);
+      await client.reconnect(hostUrl: Uri.parse(url), pairing: stored!);
+      expect(
+        client.state.value.isPaired,
+        isTrue,
+        reason: 'the signed reconnect must authenticate with no code',
+      );
+      expect(client.state.value.peerDeviceId, stored.peerDeviceId);
 
-    final tools = await _runTask(client, 'run the demo command again');
-    expect(tools, isNotEmpty, reason: 'tasks must run after a code-free resume');
+      final tools = await _runTask(client, 'run the demo command again');
+      expect(
+        tools,
+        isNotEmpty,
+        reason: 'tasks must run after a code-free resume',
+      );
 
-    await client.dispose();
-  }, timeout: const Timeout(Duration(seconds: 120)));
+      await client.dispose();
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 
   test('3. an imposter device is refused by the live host', () async {
     if (url == null || trustPath == null || code != null) {
-      markTestSkipped('set AGENTS_HOST_URL + AGENTS_TRUST_FILE and NO '
-          'AGENTS_PAIRING_CODE');
+      markTestSkipped(
+        'set AGENTS_HOST_URL + AGENTS_TRUST_FILE and NO '
+        'AGENTS_PAIRING_CODE',
+      );
       return;
     }
     final file = File(trustPath);

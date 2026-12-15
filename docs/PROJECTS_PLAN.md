@@ -464,7 +464,7 @@ Composes AI messages with project context (system prompt + files).
 
 #### Mobile Chat UI Integration
 
-**`lib/platform_specific/chat/chat_ui_mobile.dart` Updates**:
+**`lib/features/chat/screens/chat_ui_mobile.dart` Updates**:
 
 **Project Context Banner** (when projectId is set):
 ```
@@ -486,7 +486,7 @@ Composes AI messages with project context (system prompt + files).
 
 ## Chat UI Integration (Both Platforms)
 
-### Desktop: `lib/platform_specific/chat/chat_ui_desktop.dart`
+### Desktop: `lib/features/chat/screens/chat_ui_desktop.dart`
 
 **Changes**:
 - Add `String? projectId` parameter to `ChukChatUIDesktop`
@@ -525,7 +525,7 @@ Widget _buildProjectBanner(Project project) {
 }
 ```
 
-### Mobile: `lib/platform_specific/chat/chat_ui_mobile.dart`
+### Mobile: `lib/features/chat/screens/chat_ui_mobile.dart`
 
 **Changes**:
 - Add `String? projectId` parameter to `ChukChatUIMobile`
@@ -537,7 +537,7 @@ Widget _buildProjectBanner(Project project) {
 
 ## Message Composition Integration
 
-### `lib/platform_specific/chat/handlers/streaming_message_handler.dart`
+### `lib/features/chat/streaming/streaming_message_handler.dart`
 
 **Changes**:
 - Add `String? projectId` parameter to send methods
@@ -571,13 +571,13 @@ Future<void> sendMessage(
 
 ### Option 1: From Sidebar (Context Menu)
 
-**Desktop (`lib/platform_specific/sidebar_desktop.dart`)**:
+**Desktop (`lib/features/chat/sidebar/sidebar_desktop.dart`)**:
 - Add "Add to Project" option in chat context menu (right-click or ⋮)
 - Opens dialog with project selector (checkboxes)
 - Can select multiple projects
 - Shows which projects chat is already in
 
-**Mobile (`lib/platform_specific/sidebar_mobile.dart`)**:
+**Mobile (`lib/features/chat/sidebar/sidebar_mobile.dart`)**:
 - Long-press on chat in drawer
 - Shows bottom sheet with "Add to Project" option
 - Same multi-select project picker

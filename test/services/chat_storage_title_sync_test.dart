@@ -6,8 +6,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/chat_storage_sidebar.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_sidebar.dart';
 
 void main() {
   tearDown(() => debugAgentsChatCoreOverride = null);
@@ -37,10 +37,10 @@ void main() {
 
   test('an empty server list removes only chuk_chat chats', () {
     debugAgentsChatCoreOverride = true;
-    final gone = ChatStorageSidebar.idsGoneFromServer(
-      const <String>[chukChat, hostThread],
-      const <String>{},
-    );
+    final gone = ChatStorageSidebar.idsGoneFromServer(const <String>[
+      chukChat,
+      hostThread,
+    ], const <String>{});
     expect(gone, <String>{chukChat});
   });
 

@@ -3,12 +3,13 @@
 
 import 'dart:async';
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/streaming_manager.dart';
-import 'package:chuk_chat/services/streaming_manager_base.dart'
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/chat/streaming/streaming_manager.dart';
+import 'package:chuk_chat/features/chat/streaming/streaming_manager_base.dart'
     show kPaymentRequiredError;
-import 'package:chuk_chat/services/tool_call_handler.dart' show ToolTurnSignals;
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart'
+    show ToolTurnSignals;
 import 'package:flutter_test/flutter_test.dart';
 
 class _Run {

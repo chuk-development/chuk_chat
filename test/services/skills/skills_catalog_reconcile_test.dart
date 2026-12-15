@@ -4,7 +4,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/skills/skills_catalog_service.dart';
+import 'package:chuk_chat/features/tools/skills/skills_catalog_service.dart';
 
 CatalogSkill _cat(String name, String hash) => CatalogSkill(
   name: name,
@@ -208,10 +208,7 @@ void main() {
     });
 
     test('returns null when a required field is missing', () {
-      expect(
-        CatalogSkill.fromJson({'name': 'x', 'description': 'y'}),
-        isNull,
-      );
+      expect(CatalogSkill.fromJson({'name': 'x', 'description': 'y'}), isNull);
     });
   });
 

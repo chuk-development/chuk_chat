@@ -8,16 +8,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/models/stored_chat.dart';
-import 'package:chuk_chat/platform_specific/sidebar_desktop.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
-import 'package:chuk_chat/widgets/expressive_settings.dart';
-import 'package:chuk_chat/widgets/floating_app_bar.dart';
-import 'package:chuk_chat/widgets/settings_list_view.dart';
-import 'package:chuk_chat/widgets/settings_surface.dart';
-import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/chat/models/stored_chat.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_desktop.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
+import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
+import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
+import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
+import 'package:chuk_chat/features/settings/widgets/settings_surface.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 
 import '../platform_specific/mobile/mobile_support.dart';
 import '../support/test_app.dart';

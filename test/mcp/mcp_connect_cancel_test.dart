@@ -15,10 +15,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart'
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart'
     show AgentsSecureKeyValueStore;
-import 'package:chuk_chat/services/mcp/mcp_service.dart';
-import 'package:chuk_chat/services/mcp/mcp_store.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_store.dart';
 
 /// In-memory secure storage, so the connect path's "is there already a
 /// usable sign-in?" check never reaches a platform channel.
@@ -59,29 +59,35 @@ void main() {
         );
         res.write(jsonEncode({'error': 'unauthorized'}));
       } else if (path == '/.well-known/oauth-protected-resource') {
-        res.write(jsonEncode({
-          'resource': endpoint,
-          'authorization_servers': [origin],
-          'scopes_supported': ['files:read'],
-        }));
+        res.write(
+          jsonEncode({
+            'resource': endpoint,
+            'authorization_servers': [origin],
+            'scopes_supported': ['files:read'],
+          }),
+        );
       } else if (path == '/.well-known/oauth-authorization-server' ||
           path == '/.well-known/openid-configuration') {
-        res.write(jsonEncode({
-          'issuer': origin,
-          'authorization_endpoint': '$origin/authorize',
-          'token_endpoint': '$origin/token',
-          'registration_endpoint': '$origin/register',
-        }));
+        res.write(
+          jsonEncode({
+            'issuer': origin,
+            'authorization_endpoint': '$origin/authorize',
+            'token_endpoint': '$origin/token',
+            'registration_endpoint': '$origin/register',
+          }),
+        );
       } else if (path == '/register') {
         // Echo the redirect back, so the redirect-allowlist guard passes and
         // the flow reaches the browser wait.
         final body = await utf8.decodeStream(request);
         final json = jsonDecode(body) as Map<String, dynamic>;
         res.statusCode = 201;
-        res.write(jsonEncode({
-          'client_id': 'generated-id',
-          'redirect_uris': json['redirect_uris'],
-        }));
+        res.write(
+          jsonEncode({
+            'client_id': 'generated-id',
+            'redirect_uris': json['redirect_uris'],
+          }),
+        );
       } else {
         res.statusCode = 404;
         res.write(jsonEncode({'error': 'not found'}));

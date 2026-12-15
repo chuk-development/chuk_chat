@@ -6,8 +6,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/chat_mode_service.dart';
-import 'package:chuk_chat/services/chat_profile_service.dart';
+import 'package:chuk_chat/features/chat/services/chat_mode_service.dart';
+import 'package:chuk_chat/features/chat/services/chat_profile_service.dart';
 
 void main() {
   setUp(ChatProfileService.resetForTest);
@@ -28,7 +28,10 @@ void main() {
       // With no catalog entry the derived ladder is the only guard; `medium`
       // is exactly the level the default models reject, so it is not on it.
       expect(ChatModeService.reasoningLevelsGraded, isNot(contains('medium')));
-      expect(ChatModeService.reasoningLevelsFireworks, isNot(contains('medium')));
+      expect(
+        ChatModeService.reasoningLevelsFireworks,
+        isNot(contains('medium')),
+      );
       expect(
         ChatModeService.reasoningLevelsFor(
           providerSlug: 'fireworks/serverless',
@@ -89,7 +92,10 @@ void main() {
 
     test('an empty slug is a no-op', () async {
       final before = await ChatModeService.loadConfig(ChatMode.standard);
-      final updated = await ChatModeService.setProviderForMode(ChatMode.standard, '');
+      final updated = await ChatModeService.setProviderForMode(
+        ChatMode.standard,
+        '',
+      );
       expect(updated, before);
     });
   });
@@ -135,18 +141,20 @@ void main() {
       );
     });
 
-    test('Standard ignores a stored model and provider, keeps the level',
-        () async {
-      ChatProfileService.resetForTest();
-      SharedPreferences.setMockInitialValues({
-        'chat_mode_config_v1_standard':
-            '{"model":"other/model","provider":"openai","reasoning":"high"}',
-      });
-      final loaded = await ChatModeService.loadConfig(ChatMode.standard);
-      expect(loaded.modelId, ChatProfileService.standardModelId);
-      expect(loaded.providerSlug, ChatProfileService.standardMarker);
-      expect(loaded.reasoningEffort, 'high');
-    });
+    test(
+      'Standard ignores a stored model and provider, keeps the level',
+      () async {
+        ChatProfileService.resetForTest();
+        SharedPreferences.setMockInitialValues({
+          'chat_mode_config_v1_standard':
+              '{"model":"other/model","provider":"openai","reasoning":"high"}',
+        });
+        final loaded = await ChatModeService.loadConfig(ChatMode.standard);
+        expect(loaded.modelId, ChatProfileService.standardModelId);
+        expect(loaded.providerSlug, ChatProfileService.standardMarker);
+        expect(loaded.reasoningEffort, 'high');
+      },
+    );
 
     test('Standard takes the model from the stored server profile', () async {
       ChatProfileService.resetForTest();
@@ -204,50 +212,54 @@ void main() {
       expect(loaded.reasoningEffort, 'high');
     });
 
-    test('setModelForMode swaps model+provider and re-clamps reasoning',
-        () async {
-      // Start Custom on a non-Fireworks provider at xhigh.
-      await ChatModeService.saveConfig(
-        ChatMode.custom,
-        const ModeConfig(
-          modelId: 'a/b',
-          providerSlug: 'openai',
-          reasoningEffort: 'xhigh',
-        ),
-      );
-      // Move it to a Fireworks provider — xhigh must drop to high.
-      final updated = await ChatModeService.setModelForMode(
-        ChatMode.custom,
-        modelId: 'deepseek/deepseek-v4-pro-0813',
-        providerSlug: 'fireworks/serverless',
-      );
-      expect(updated.modelId, 'deepseek/deepseek-v4-pro-0813');
-      expect(updated.providerSlug, 'fireworks/serverless');
-      expect(updated.reasoningEffort, 'high');
-      expect(await ChatModeService.loadConfig(ChatMode.custom), updated);
-    });
-
-    test('setModelForMode keeps the current provider when given none',
-        () async {
-      // Custom starts pinned to a real provider.
-      await ChatModeService.saveConfig(
-        ChatMode.custom,
-        const ModeConfig(
+    test(
+      'setModelForMode swaps model+provider and re-clamps reasoning',
+      () async {
+        // Start Custom on a non-Fireworks provider at xhigh.
+        await ChatModeService.saveConfig(
+          ChatMode.custom,
+          const ModeConfig(
+            modelId: 'a/b',
+            providerSlug: 'openai',
+            reasoningEffort: 'xhigh',
+          ),
+        );
+        // Move it to a Fireworks provider — xhigh must drop to high.
+        final updated = await ChatModeService.setModelForMode(
+          ChatMode.custom,
           modelId: 'deepseek/deepseek-v4-pro-0813',
           providerSlug: 'fireworks/serverless',
-          reasoningEffort: 'high',
-        ),
-      );
-      // An unresolved pin ('') must not be stored: keep the prior provider.
-      final updated = await ChatModeService.setModelForMode(
-        ChatMode.custom,
-        modelId: 'other/model',
-        providerSlug: '',
-      );
-      expect(updated.modelId, 'other/model');
-      expect(updated.providerSlug, 'fireworks/serverless');
-      expect(updated.reasoningEffort, 'high');
-    });
+        );
+        expect(updated.modelId, 'deepseek/deepseek-v4-pro-0813');
+        expect(updated.providerSlug, 'fireworks/serverless');
+        expect(updated.reasoningEffort, 'high');
+        expect(await ChatModeService.loadConfig(ChatMode.custom), updated);
+      },
+    );
+
+    test(
+      'setModelForMode keeps the current provider when given none',
+      () async {
+        // Custom starts pinned to a real provider.
+        await ChatModeService.saveConfig(
+          ChatMode.custom,
+          const ModeConfig(
+            modelId: 'deepseek/deepseek-v4-pro-0813',
+            providerSlug: 'fireworks/serverless',
+            reasoningEffort: 'high',
+          ),
+        );
+        // An unresolved pin ('') must not be stored: keep the prior provider.
+        final updated = await ChatModeService.setModelForMode(
+          ChatMode.custom,
+          modelId: 'other/model',
+          providerSlug: '',
+        );
+        expect(updated.modelId, 'other/model');
+        expect(updated.providerSlug, 'fireworks/serverless');
+        expect(updated.reasoningEffort, 'high');
+      },
+    );
 
     test('an empty stored provider field reads back as the default', () async {
       // Documents the fromJson substitution; the store never writes '' via
@@ -271,8 +283,10 @@ void main() {
           reasoningEffort: 'none',
         ),
       );
-      final updated =
-          await ChatModeService.setReasoningForMode(ChatMode.custom, 'xhigh');
+      final updated = await ChatModeService.setReasoningForMode(
+        ChatMode.custom,
+        'xhigh',
+      );
       // Fireworks tops out at high.
       expect(updated.reasoningEffort, 'high');
     });
@@ -291,10 +305,11 @@ void main() {
     test('a non-Fireworks provider offers the same graded ladder', () {
       // The Fireworks-vs-all split is gone: a graded model offers
       // none/low/high on every provider now (no `medium` as a cold guess).
-      expect(
-        ChatModeService.reasoningLevelsFor(providerSlug: 'openai'),
-        ['none', 'low', 'high'],
-      );
+      expect(ChatModeService.reasoningLevelsFor(providerSlug: 'openai'), [
+        'none',
+        'low',
+        'high',
+      ]);
     });
 
     test('a model that cannot reason offers only off', () {
@@ -329,7 +344,10 @@ void main() {
 
     test('isFireworksProvider spots direct and routed slugs', () {
       expect(ChatModeService.isFireworksProvider('fireworks'), isTrue);
-      expect(ChatModeService.isFireworksProvider('fireworks/serverless'), isTrue);
+      expect(
+        ChatModeService.isFireworksProvider('fireworks/serverless'),
+        isTrue,
+      );
       expect(ChatModeService.isFireworksProvider('openai'), isFalse);
       expect(ChatModeService.isFireworksProvider(''), isFalse);
     });
@@ -337,33 +355,43 @@ void main() {
     test('sanitize keeps a valid level and clamps an invalid one down', () {
       // Valid stays.
       expect(
-        ChatModeService.sanitizeReasoning('high',
-            providerSlug: 'fireworks/serverless'),
+        ChatModeService.sanitizeReasoning(
+          'high',
+          providerSlug: 'fireworks/serverless',
+        ),
         'high',
       );
       // medium is not a cold-cache level any more: nearest weaker is low.
       expect(
-        ChatModeService.sanitizeReasoning('medium',
-            providerSlug: 'fireworks/serverless'),
+        ChatModeService.sanitizeReasoning(
+          'medium',
+          providerSlug: 'fireworks/serverless',
+        ),
         'low',
       );
       // xhigh → high on Fireworks (nearest allowed no stronger).
       expect(
-        ChatModeService.sanitizeReasoning('xhigh',
-            providerSlug: 'fireworks/serverless'),
+        ChatModeService.sanitizeReasoning(
+          'xhigh',
+          providerSlug: 'fireworks/serverless',
+        ),
         'high',
       );
       // minimal → none on Fireworks (nothing between none and low).
       expect(
-        ChatModeService.sanitizeReasoning('minimal',
-            providerSlug: 'fireworks/serverless'),
+        ChatModeService.sanitizeReasoning(
+          'minimal',
+          providerSlug: 'fireworks/serverless',
+        ),
         'none',
       );
       // An unknown token on a graded model means "reason on at some strength":
       // it lands on a safe graded level, never an invalid/empty token.
       expect(
-        ChatModeService.sanitizeReasoning('turbo',
-            providerSlug: 'fireworks/serverless'),
+        ChatModeService.sanitizeReasoning(
+          'turbo',
+          providerSlug: 'fireworks/serverless',
+        ),
         'low',
       );
       // xhigh on a graded model clamps to high (no ladder split any more).
@@ -406,10 +434,7 @@ void main() {
     test('sanitize maps the on token to a valid graded level', () {
       // A stored 'on' on a graded model resolves to a real graded level.
       expect(
-        ChatModeService.sanitizeReasoning(
-          'on',
-          providerSlug: 'openai',
-        ),
+        ChatModeService.sanitizeReasoning('on', providerSlug: 'openai'),
         'low',
       );
       // On a binary model 'on' is valid and survives untouched.

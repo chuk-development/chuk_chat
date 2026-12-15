@@ -18,45 +18,45 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/models/agents_room.dart';
-import 'package:chuk_chat/models/chat_model.dart';
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/models/stored_chat.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/pages/about_page.dart';
-import 'package:chuk_chat/pages/account_settings_page.dart';
-import 'package:chuk_chat/pages/agent_mail_contacts_page.dart';
-import 'package:chuk_chat/pages/agent_mail_detail_page.dart';
-import 'package:chuk_chat/pages/agent_mailbox_page.dart';
-import 'package:chuk_chat/pages/assistant_settings_page.dart';
-import 'package:chuk_chat/pages/automations_page.dart';
-import 'package:chuk_chat/pages/customization_page.dart';
-import 'package:chuk_chat/pages/desktop_settings_modal.dart';
-import 'package:chuk_chat/pages/diagnostics_settings_page.dart';
-import 'package:chuk_chat/pages/login_page.dart';
-import 'package:chuk_chat/pages/mcp_connectors_page.dart';
-import 'package:chuk_chat/pages/secrets_settings_page.dart';
-import 'package:chuk_chat/pages/settings/embedding_settings_page.dart';
-import 'package:chuk_chat/pages/settings/herenow_settings_page.dart';
-import 'package:chuk_chat/pages/skills_settings_page.dart';
-import 'package:chuk_chat/pages/system_prompt_page.dart';
-import 'package:chuk_chat/pages/theme_page.dart';
-import 'package:chuk_chat/pages/tool_calling_settings_page.dart';
-import 'package:chuk_chat/pages/usage_details_page.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_agent_list.dart';
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
-import 'package:chuk_chat/services/agents/room_source.dart';
-import 'package:chuk_chat/services/chat_mode_service.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
-import 'package:chuk_chat/widgets/attachment_preview_bar.dart';
-import 'package:chuk_chat/widgets/chat_composer_box.dart';
-import 'package:chuk_chat/widgets/chat_mode_selector.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
-import 'package:chuk_chat/widgets/model_selection_dropdown.dart';
-import 'package:chuk_chat/widgets/room_list_view.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/models/agents_room.dart';
+import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/chat/models/stored_chat.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/settings/screens/about_page.dart';
+import 'package:chuk_chat/features/settings/screens/account_settings_page.dart';
+import 'package:chuk_chat/features/agents/screens/agent_mail_contacts_page.dart';
+import 'package:chuk_chat/features/agents/screens/agent_mail_detail_page.dart';
+import 'package:chuk_chat/features/agents/screens/agent_mailbox_page.dart';
+import 'package:chuk_chat/features/settings/screens/assistant_settings_page.dart';
+import 'package:chuk_chat/features/automations/screens/automations_page.dart';
+import 'package:chuk_chat/features/settings/screens/customization_page.dart';
+import 'package:chuk_chat/features/settings/screens/desktop_settings_modal.dart';
+import 'package:chuk_chat/features/settings/screens/diagnostics_settings_page.dart';
+import 'package:chuk_chat/features/authentication/screens/login_page.dart';
+import 'package:chuk_chat/features/connectors/screens/mcp_connectors_page.dart';
+import 'package:chuk_chat/features/settings/screens/secrets_settings_page.dart';
+import 'package:chuk_chat/features/settings/screens/embedding_settings_page.dart';
+import 'package:chuk_chat/features/settings/screens/herenow_settings_page.dart';
+import 'package:chuk_chat/features/settings/screens/skills_settings_page.dart';
+import 'package:chuk_chat/features/settings/screens/system_prompt_page.dart';
+import 'package:chuk_chat/features/settings/screens/theme_page.dart';
+import 'package:chuk_chat/features/settings/screens/tool_calling_settings_page.dart';
+import 'package:chuk_chat/features/payments/screens/usage_details_page.dart';
+import 'package:chuk_chat/features/agents/mobile/mobile_agent_list.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/rooms/room_source.dart';
+import 'package:chuk_chat/features/chat/services/chat_mode_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
+import 'package:chuk_chat/features/chat/composer/attachment_preview_bar.dart';
+import 'package:chuk_chat/features/chat/composer/chat_composer_box.dart';
+import 'package:chuk_chat/features/chat/widgets/chat_mode_selector.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/features/model_selection/widgets/model_selection_dropdown.dart';
+import 'package:chuk_chat/features/agents/rooms/room_list_view.dart';
 
 import '../../test/support/agent_mail_fake.dart';
 import '../../test/support/shell_config.dart';
@@ -107,20 +107,25 @@ class GalleryScene {
 /// Screens the gallery leaves out, and why. Do not delete a line here to
 /// make the gallery look complete.
 const Map<String, String> kGalleryCannotMount = <String, String>{
-  'real chat screen (ChukChatUIMobile / ChukChatUIDesktop)': 'needs a live '
+  'real chat screen (ChukChatUIMobile / ChukChatUIDesktop)':
+      'needs a live '
       'Supabase session, the local chat cache and the streaming stack. The '
       'chat scenes draw the real MessageBubble and ChatComposerBox in a '
       'staged frame instead.',
-  'sidebar (SidebarMobile / SidebarDesktop)': 'initState starts '
+  'sidebar (SidebarMobile / SidebarDesktop)':
+      'initState starts '
       'UpdateCheckService and network listeners whose timers outlive the '
       'widget tree. The chat-list scene draws the seeded chat titles with the '
       'app theme instead.',
   'settings_page': 'reads SupabaseService.auth in initState.',
-  'pricing_page': 'mounts CreditDisplay, which opens a Supabase realtime '
+  'pricing_page':
+      'mounts CreditDisplay, which opens a Supabase realtime '
       'channel.',
-  'workspace_management_page / workspaces_page': 'loads from '
+  'workspace_management_page / workspaces_page':
+      'loads from '
       'WorkspaceStorageService, which has no seam to seed a workspace.',
-  'artifact_panel': 'loads versions through ArtifactStorageService, which '
+  'artifact_panel':
+      'loads versions through ArtifactStorageService, which '
       'reaches Supabase and SQLite.',
   'model_selector_page': 'initState reaches SupabaseService.client.',
   'fullscreen_map_page / <map> blocks': 'need map tiles from the network.',
@@ -142,9 +147,10 @@ ThemeData galleryTheme(Brightness brightness) {
   // device that resolves to Roboto; the test engine draws boxes instead.
   ButtonStyle? roboto(ButtonStyle? style) => style?.copyWith(
     textStyle: WidgetStateProperty.resolveWith(
-      (Set<WidgetState> states) => (style.textStyle?.resolve(states) ??
-              const TextStyle())
-          .copyWith(fontFamily: 'Roboto'),
+      (Set<WidgetState> states) =>
+          (style.textStyle?.resolve(states) ?? const TextStyle()).copyWith(
+            fontFamily: 'Roboto',
+          ),
     ),
   );
   TextStyle? r(TextStyle? style) =>
@@ -159,14 +165,18 @@ ThemeData galleryTheme(Brightness brightness) {
       titleTextStyle: r(base.appBarTheme.titleTextStyle),
       toolbarTextStyle: r(base.appBarTheme.toolbarTextStyle),
     ),
-    filledButtonTheme:
-        FilledButtonThemeData(style: roboto(base.filledButtonTheme.style)),
-    elevatedButtonTheme:
-        ElevatedButtonThemeData(style: roboto(base.elevatedButtonTheme.style)),
-    outlinedButtonTheme:
-        OutlinedButtonThemeData(style: roboto(base.outlinedButtonTheme.style)),
-    textButtonTheme:
-        TextButtonThemeData(style: roboto(base.textButtonTheme.style)),
+    filledButtonTheme: FilledButtonThemeData(
+      style: roboto(base.filledButtonTheme.style),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: roboto(base.elevatedButtonTheme.style),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: roboto(base.outlinedButtonTheme.style),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: roboto(base.textButtonTheme.style),
+    ),
     segmentedButtonTheme: base.segmentedButtonTheme.copyWith(
       style: roboto(base.segmentedButtonTheme.style),
     ),
@@ -349,17 +359,16 @@ String _weatherAnswer() {
       .add(Duration(days: offset))
       .toIso8601String()
       .substring(0, 10);
-  return
-    '<weather>{"location":"Kiel, DE","current":{"temp":14,"feels_like":12,'
-    '"condition":"Partly cloudy","code":2,"unit_temp":"C","humidity":71,'
-    '"wind_speed":18,"wind_dir":"SW","unit_wind":"km/h","precipitation":0.2,'
-    '"unit_precip":"mm"},"hourly":[{"time":"13:00","temp":14,"code":2,'
-    '"precip_prob":10},{"time":"14:00","temp":15,"code":1,"precip_prob":5},'
-    '{"time":"15:00","temp":15,"code":3,"precip_prob":20},{"time":"16:00",'
-    '"temp":13,"code":61,"precip_prob":60}],"daily":[{"date":"${day(0)}",'
-    '"code":2,"temp_max":15,"temp_min":8,"precip_prob":20},{"date":'
-    '"${day(1)}","code":61,"temp_max":12,"temp_min":7,"precip_prob":80}]}'
-    '</weather>';
+  return '<weather>{"location":"Kiel, DE","current":{"temp":14,"feels_like":12,'
+      '"condition":"Partly cloudy","code":2,"unit_temp":"C","humidity":71,'
+      '"wind_speed":18,"wind_dir":"SW","unit_wind":"km/h","precipitation":0.2,'
+      '"unit_precip":"mm"},"hourly":[{"time":"13:00","temp":14,"code":2,'
+      '"precip_prob":10},{"time":"14:00","temp":15,"code":1,"precip_prob":5},'
+      '{"time":"15:00","temp":15,"code":3,"precip_prob":20},{"time":"16:00",'
+      '"temp":13,"code":61,"precip_prob":60}],"daily":[{"date":"${day(0)}",'
+      '"code":2,"temp_max":15,"temp_min":8,"precip_prob":20},{"date":'
+      '"${day(1)}","code":61,"temp_max":12,"temp_min":7,"precip_prob":80}]}'
+      '</weather>';
 }
 
 const String _openUiAnswer =
@@ -490,95 +499,86 @@ Widget _mailDetail(String id) {
 
 List<GalleryScene> gallerySceneList() => <GalleryScene>[
   // -- chat ----------------------------------------------------------------
-  GalleryScene('chat-empty', (GalleryContext ctx) => _chat(ctx, 'New chat',
-      const <Widget>[])),
-  GalleryScene('chat-markdown-code', (GalleryContext ctx) => _chat(
-        ctx,
-        'Rust vs. Go',
-        <Widget>[
-          _user('When should I pick Rust over Go?'),
-          const SizedBox(height: 8),
-          _assistant(
-            const <ContentBlock>[ContentBlock.text(_markdownAnswer)],
-            tps: 84.2,
-          ),
-        ],
-      )),
-  GalleryScene('chat-tool-call', (GalleryContext ctx) => _chat(
-        ctx,
-        'Web research',
-        <Widget>[
-          _user('What changed in WebGPU this week?'),
-          const SizedBox(height: 8),
-          _assistant(
-            <ContentBlock>[
-              ContentBlock.toolCalls(<ToolCall>[_webSearch()]),
-              const ContentBlock.text(
-                'Two things this week:\n\n'
-                '- Chrome now caches compiled compute pipelines.\n'
-                '- Firefox ships WebGPU on Linux, on the Vulkan backend.',
-              ),
-            ],
-            modelLabel: 'GLM 5.3 Flash',
-            workedFor: const Duration(seconds: 7),
-          ),
-        ],
-      )),
-  GalleryScene('chat-reasoning', (GalleryContext ctx) => _chat(
-        ctx,
-        'Reasoning',
-        <Widget>[
-          _user('A train runs 90 minutes at 120 km/h. How far does it get?'),
-          const SizedBox(height: 8),
-          _assistant(
-            const <ContentBlock>[ContentBlock.text('**180 km.**')],
-            reasoning: '90 minutes is 1.5 hours. Distance is speed times '
-                'time, so 120 * 1.5.',
-            tps: 71.9,
-          ),
-        ],
-      )),
-  GalleryScene('chat-line-chart', (GalleryContext ctx) => _chat(
-        ctx,
-        'Bitcoin chart',
-        <Widget>[
-          _user('Chart the Bitcoin price over the last 7 days'),
-          const SizedBox(height: 8),
-          _assistant(const <ContentBlock>[ContentBlock.text(_chartAnswer)]),
-        ],
-      )),
-  GalleryScene('chat-bar-chart', (GalleryContext ctx) => _chat(
-        ctx,
-        'Usage',
-        <Widget>[
-          _user('Show my token use this week as bars'),
-          const SizedBox(height: 8),
-          _assistant(const <ContentBlock>[ContentBlock.text(_barChartAnswer)]),
-        ],
-      )),
-  GalleryScene('chat-weather-card', (GalleryContext ctx) => _chat(
-        ctx,
-        'Weather in Kiel',
-        <Widget>[
-          _user('Show the weather forecast for Kiel as a weather card'),
-          const SizedBox(height: 8),
-          _assistant(<ContentBlock>[ContentBlock.text(_weatherAnswer())]),
-        ],
-      )),
-  GalleryScene('chat-openui-view', (GalleryContext ctx) => _chat(
-        ctx,
-        'OpenUI view',
-        <Widget>[
-          _user('Compare Rust and Go as a card'),
-          const SizedBox(height: 8),
-          _assistant(const <ContentBlock>[ContentBlock.text(_openUiAnswer)]),
-        ],
-      )),
   GalleryScene(
-    'chat-list',
-    (_) => const _ChatList(),
-    setUp: _seedChats,
+    'chat-empty',
+    (GalleryContext ctx) => _chat(ctx, 'New chat', const <Widget>[]),
   ),
+  GalleryScene(
+    'chat-markdown-code',
+    (GalleryContext ctx) => _chat(ctx, 'Rust vs. Go', <Widget>[
+      _user('When should I pick Rust over Go?'),
+      const SizedBox(height: 8),
+      _assistant(const <ContentBlock>[
+        ContentBlock.text(_markdownAnswer),
+      ], tps: 84.2),
+    ]),
+  ),
+  GalleryScene(
+    'chat-tool-call',
+    (GalleryContext ctx) => _chat(ctx, 'Web research', <Widget>[
+      _user('What changed in WebGPU this week?'),
+      const SizedBox(height: 8),
+      _assistant(
+        <ContentBlock>[
+          ContentBlock.toolCalls(<ToolCall>[_webSearch()]),
+          const ContentBlock.text(
+            'Two things this week:\n\n'
+            '- Chrome now caches compiled compute pipelines.\n'
+            '- Firefox ships WebGPU on Linux, on the Vulkan backend.',
+          ),
+        ],
+        modelLabel: 'GLM 5.3 Flash',
+        workedFor: const Duration(seconds: 7),
+      ),
+    ]),
+  ),
+  GalleryScene(
+    'chat-reasoning',
+    (GalleryContext ctx) => _chat(ctx, 'Reasoning', <Widget>[
+      _user('A train runs 90 minutes at 120 km/h. How far does it get?'),
+      const SizedBox(height: 8),
+      _assistant(
+        const <ContentBlock>[ContentBlock.text('**180 km.**')],
+        reasoning:
+            '90 minutes is 1.5 hours. Distance is speed times '
+            'time, so 120 * 1.5.',
+        tps: 71.9,
+      ),
+    ]),
+  ),
+  GalleryScene(
+    'chat-line-chart',
+    (GalleryContext ctx) => _chat(ctx, 'Bitcoin chart', <Widget>[
+      _user('Chart the Bitcoin price over the last 7 days'),
+      const SizedBox(height: 8),
+      _assistant(const <ContentBlock>[ContentBlock.text(_chartAnswer)]),
+    ]),
+  ),
+  GalleryScene(
+    'chat-bar-chart',
+    (GalleryContext ctx) => _chat(ctx, 'Usage', <Widget>[
+      _user('Show my token use this week as bars'),
+      const SizedBox(height: 8),
+      _assistant(const <ContentBlock>[ContentBlock.text(_barChartAnswer)]),
+    ]),
+  ),
+  GalleryScene(
+    'chat-weather-card',
+    (GalleryContext ctx) => _chat(ctx, 'Weather in Kiel', <Widget>[
+      _user('Show the weather forecast for Kiel as a weather card'),
+      const SizedBox(height: 8),
+      _assistant(<ContentBlock>[ContentBlock.text(_weatherAnswer())]),
+    ]),
+  ),
+  GalleryScene(
+    'chat-openui-view',
+    (GalleryContext ctx) => _chat(ctx, 'OpenUI view', <Widget>[
+      _user('Compare Rust and Go as a card'),
+      const SizedBox(height: 8),
+      _assistant(const <ContentBlock>[ContentBlock.text(_openUiAnswer)]),
+    ]),
+  ),
+  GalleryScene('chat-list', (_) => const _ChatList(), setUp: _seedChats),
 
   // -- composer parts ------------------------------------------------------
   GalleryScene('model-dropdown', (GalleryContext ctx) {
@@ -595,45 +595,59 @@ List<GalleryScene> gallerySceneList() => <GalleryScene>[
       ),
     );
   }),
-  GalleryScene('attachment-preview-bar', (_) => _hosted(
-        Align(
-          alignment: Alignment.topLeft,
-          child: AttachmentPreviewBar(
-            files: <AttachedFile>[
-              AttachedFile(
-                id: 'doc',
-                fileName: 'quarterly-review-notes.txt',
-                fileSizeBytes: 2048,
-                markdownContent: 'hello',
-              ),
-              AttachedFile(
-                id: 'img',
-                fileName: 'screenshot.png',
-                fileSizeBytes: 40960,
-                isImage: true,
-              ),
-            ],
-            onRemove: (_) {},
-            onCopy: (_) async {},
-          ),
+  GalleryScene(
+    'attachment-preview-bar',
+    (_) => _hosted(
+      Align(
+        alignment: Alignment.topLeft,
+        child: AttachmentPreviewBar(
+          files: <AttachedFile>[
+            AttachedFile(
+              id: 'doc',
+              fileName: 'quarterly-review-notes.txt',
+              fileSizeBytes: 2048,
+              markdownContent: 'hello',
+            ),
+            AttachedFile(
+              id: 'img',
+              fileName: 'screenshot.png',
+              fileSizeBytes: 40960,
+              isImage: true,
+            ),
+          ],
+          onRemove: (_) {},
+          onCopy: (_) async {},
         ),
-      )),
+      ),
+    ),
+  ),
 
   // -- account and settings ------------------------------------------------
   GalleryScene('login', (_) => const LoginPage()),
-  GalleryScene('settings-desktop-modal', (GalleryContext ctx) => Scaffold(
-        body: DesktopSettingsModal(
-          config: testShellConfig(themeMode: ctx.brightness),
-        ),
-      )),
-  GalleryScene('settings-theme', (GalleryContext ctx) =>
-      ThemePage(config: testShellConfig(themeMode: ctx.brightness))),
-  GalleryScene('settings-customization', (GalleryContext ctx) =>
-      CustomizationPage(config: testShellConfig(themeMode: ctx.brightness))),
-  GalleryScene('settings-tool-calling', (GalleryContext ctx) =>
-      ToolCallingSettingsPage(
+  GalleryScene(
+    'settings-desktop-modal',
+    (GalleryContext ctx) => Scaffold(
+      body: DesktopSettingsModal(
         config: testShellConfig(themeMode: ctx.brightness),
-      )),
+      ),
+    ),
+  ),
+  GalleryScene(
+    'settings-theme',
+    (GalleryContext ctx) =>
+        ThemePage(config: testShellConfig(themeMode: ctx.brightness)),
+  ),
+  GalleryScene(
+    'settings-customization',
+    (GalleryContext ctx) =>
+        CustomizationPage(config: testShellConfig(themeMode: ctx.brightness)),
+  ),
+  GalleryScene(
+    'settings-tool-calling',
+    (GalleryContext ctx) => ToolCallingSettingsPage(
+      config: testShellConfig(themeMode: ctx.brightness),
+    ),
+  ),
   GalleryScene('settings-account', (_) => const AccountSettingsPage()),
   GalleryScene('settings-system-prompt', (_) => const SystemPromptPage()),
   GalleryScene('settings-assistant', (_) => const AssistantSettingsPage()),
@@ -655,14 +669,16 @@ List<GalleryScene> gallerySceneList() => <GalleryScene>[
     ctx.keep(source, source.dispose);
     final LocalRoomSource rooms = LocalRoomSource();
     ctx.keep(rooms, rooms.dispose);
-    rooms.addRoom(AgentsRoomDraft(
-      name: 'Launch week',
-      members: <AgentsRoomMember>[
-        _member('a', 'amber'),
-        _member('b', 'cobalt'),
-        _member('c', 'jade'),
-      ],
-    ));
+    rooms.addRoom(
+      AgentsRoomDraft(
+        name: 'Launch week',
+        members: <AgentsRoomMember>[
+          _member('a', 'amber'),
+          _member('b', 'cobalt'),
+          _member('c', 'jade'),
+        ],
+      ),
+    );
     return _hosted(
       MobileAgentList(
         source: source,
@@ -684,10 +700,15 @@ List<GalleryScene> gallerySceneList() => <GalleryScene>[
   GalleryScene('agents-rooms', (GalleryContext ctx) {
     final LocalRoomSource source = LocalRoomSource();
     ctx.keep(source, source.dispose);
-    source.addRoom(AgentsRoomDraft(
-      name: 'ops',
-      members: <AgentsRoomMember>[_member('a', 'amber'), _member('b', 'cobalt')],
-    ));
+    source.addRoom(
+      AgentsRoomDraft(
+        name: 'ops',
+        members: <AgentsRoomMember>[
+          _member('a', 'amber'),
+          _member('b', 'cobalt'),
+        ],
+      ),
+    );
     return _hosted(
       RoomListView(
         source: source,
@@ -700,13 +721,16 @@ List<GalleryScene> gallerySceneList() => <GalleryScene>[
     );
   }),
   GalleryScene('agents-skills', (_) => const AgentsSkillsSettingsPage()),
-  GalleryScene('agents-mailbox', (_) => AgentMailboxPage(
-        service: FakeAgentMailServer(frozen: true, sendSuspended: true)
-            .service(),
-        now: () => DateTime(2026, 9, 30, 12),
-      )),
+  GalleryScene(
+    'agents-mailbox',
+    (_) => AgentMailboxPage(
+      service: FakeAgentMailServer(frozen: true, sendSuspended: true).service(),
+      now: () => DateTime(2026, 9, 30, 12),
+    ),
+  ),
   GalleryScene('agents-mail-detail', (_) => _mailDetail('m1')),
-  GalleryScene('agents-mail-contacts', (_) => AgentMailContactsPage(
-        service: FakeAgentMailServer().service(),
-      )),
+  GalleryScene(
+    'agents-mail-contacts',
+    (_) => AgentMailContactsPage(service: FakeAgentMailServer().service()),
+  ),
 ];

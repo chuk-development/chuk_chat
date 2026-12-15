@@ -16,14 +16,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/roster_pins.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
-import 'package:chuk_chat/widgets/agent_roster_view.dart';
-import 'package:chuk_chat/widgets/agents_host_tag.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/roster/roster_pins.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
+import 'package:chuk_chat/features/agents/widgets/agent_roster_view.dart';
+import 'package:chuk_chat/features/agents/hosts/agents_host_tag.dart';
 
 import '../platform_specific/mobile/mobile_support.dart';
 import '../support/test_app.dart';

@@ -1,10 +1,10 @@
 # Chat payload format (v3)
 
 How a chat is stored in `encrypted_chats.encrypted_payload` and in the SQLite
-cache, since 2026-09-24. Code: `lib/services/chat_payload_codec.dart`
-(the JSON), `lib/services/payload_compression.dart` (the frame),
-`lib/services/encryption_service.dart` (the envelope),
-`lib/services/chat_payload_migration_service.dart` (the one-time rewrite).
+cache, since 2026-09-24. Code: `lib/features/chat/storage/chat_payload_codec.dart`
+(the JSON), `lib/core/database/payload_compression.dart` (the frame),
+`lib/core/encryption/encryption_service.dart` (the envelope),
+`lib/features/chat/storage/chat_payload_migration_service.dart` (the one-time rewrite).
 
 ## Layers
 
@@ -49,7 +49,7 @@ an older payload loads without them):
   reload.
 - `signedReasoning` (assistant): the answer's signed reasoning blocks,
   `SignedReasoning` JSON (`model`, `prefix` digest, `blocks`,
-  `lib/services/prompt_cache/reasoning_replay.dart`). Stored as real JSON
+  `lib/features/chat/prompt_cache/reasoning_replay.dart`). Stored as real JSON
   in v3 (a `_jsonFields` entry). The history builder puts it on the answer's
   entry; the send layer replays the blocks as `reasoning_details` only to
   the same model after the same prefix and drops them otherwise. A tool
@@ -143,12 +143,12 @@ build recovers them through the normal "locked chats" recovery.
 ## Migration: the maintenance screen
 
 The rewrite of old chats runs once, **behind a blocking screen, before any
-chat UI loads** (`lib/widgets/chat_maintenance_gate.dart`, wrapped around
+chat UI loads** (`lib/features/chat/widgets/chat_maintenance_gate.dart`, wrapped around
 the shell in `main.dart`; `AppInitializationService.initializeUserSession`
 and the Agents bootstrap wait for it before they load chats). Text in every
 app language: "Please do not close the app. Your data is being rewritten.",
 with two bars: migration n of N, verification n of N. Not throttled; up to 4
-chats at a time. Code: `lib/services/chat_payload_migration_service.dart`.
+chats at a time. Code: `lib/features/chat/storage/chat_payload_migration_service.dart`.
 
 **No start waits for the cloud, a new install included.** The gate reads
 only local state (`ChatPayloadMigrationService.startupCheck`: the state in

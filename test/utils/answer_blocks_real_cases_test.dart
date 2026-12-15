@@ -3,7 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/utils/answer_blocks_parser.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/answer_blocks_parser.dart';
 
 AnswerBlockSegment _block(String text) =>
     splitAnswerBlocks(text).whereType<AnswerBlockSegment>().single;
@@ -67,7 +67,9 @@ void main() {
   });
 
   test('an explicit bullet stays its own tile', () {
-    final AnswerBlockSegment b = _block('::: tiles\n- First | star\n- Second\n:::\n');
+    final AnswerBlockSegment b = _block(
+      '::: tiles\n- First | star\n- Second\n:::\n',
+    );
     expect(parseTiles(b.arg, b.lines).tiles, hasLength(2));
   });
 
@@ -98,7 +100,9 @@ void main() {
     expect(alert.arg, 'WARNING');
     final AnswerBlockSegment lead = _block(':::Wichtig: Foo\n:::\n');
     expect(lead.lines, <String>['Foo']);
-    final List<AnswerSegment> out = splitAnswerBlocks(':::Kurz: Ja.\n\nMehr.\n:::\n');
+    final List<AnswerSegment> out = splitAnswerBlocks(
+      ':::Kurz: Ja.\n\nMehr.\n:::\n',
+    );
     expect((out.single as AnswerTextSegment).text, startsWith('Kurz: Ja.'));
   });
 
@@ -107,11 +111,17 @@ void main() {
 
     test('reads og:image in both attribute orders and resolves it', () {
       expect(
-        extractPageImage('<meta property="og:image" content="/a.jpg?x=1&amp;y=2">', page),
+        extractPageImage(
+          '<meta property="og:image" content="/a.jpg?x=1&amp;y=2">',
+          page,
+        ),
         'https://shop.de/a.jpg?x=1&y=2',
       );
       expect(
-        extractPageImage("<meta content='https://c.de/b.png' name='twitter:image'/>", page),
+        extractPageImage(
+          "<meta content='https://c.de/b.png' name='twitter:image'/>",
+          page,
+        ),
         'https://c.de/b.png',
       );
     });
@@ -132,7 +142,13 @@ void main() {
         extractPageImage('{"image":["https:\\/\\/c.de\\/j.jpg"]}', page),
         'https://c.de/j.jpg',
       );
-      expect(extractPageImage('<meta property="og:image" content="http://c.de/a">', page), '');
+      expect(
+        extractPageImage(
+          '<meta property="og:image" content="http://c.de/a">',
+          page,
+        ),
+        '',
+      );
       expect(extractPageImage('<html></html>', page), '');
     });
   });

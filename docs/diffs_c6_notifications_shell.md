@@ -11,8 +11,8 @@ notification hooks below. Both are small and additive.
 ## Imports (add)
 
 ```dart
-import 'package:chuk_chat/services/notifications/agents_notifications.dart';
-import 'package:chuk_chat/services/notifications/notification_router.dart';
+import 'package:chuk_chat/core/notifications/agents_notifications.dart';
+import 'package:chuk_chat/core/notifications/notification_router.dart';
 ```
 
 ## initState / dispose

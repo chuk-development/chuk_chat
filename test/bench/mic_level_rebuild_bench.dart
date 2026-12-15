@@ -27,14 +27,14 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_ui_desktop.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_mobile.dart';
-import 'package:chuk_chat/platform_specific/chat/handlers/audio_recording_handler.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/multiplex_session.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
-import 'package:chuk_chat/widgets/waveform.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_desktop.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
+import 'package:chuk_chat/features/chat/composer/audio_recording_handler.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/core/network/multiplex_session.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
+import 'package:chuk_chat/shared/widgets/waveform.dart';
 
 import '../perf/chat_desktop_perf_fixture.dart';
 import '../perf/chat_scroll_screen_fixture.dart';

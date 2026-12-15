@@ -14,17 +14,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:chuk_chat/models/queued_message.dart';
-import 'package:chuk_chat/services/agents/agents_queued_marks.dart';
-import 'package:chuk_chat/services/agents/agents_task_outbox.dart';
-import 'package:chuk_chat/services/chat_storage_crud.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/services/offline_queue_service.dart';
-import 'package:chuk_chat/services/offline_retry_manager.dart';
-import 'package:chuk_chat/services/offline_send_coordinator.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/models/queued_message.dart';
+import 'package:chuk_chat/features/agents/thread/agents_queued_marks.dart';
+import 'package:chuk_chat/features/agents/storage/agents_task_outbox.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_crud.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/chat/offline/offline_queue_service.dart';
+import 'package:chuk_chat/features/chat/offline/offline_retry_manager.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_coordinator.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 const String chukChatId = '3f2b8c1e-4a5d-4e6f-9a7b-1c2d3e4f5a6b';
 const String agentsThreadKey = 'amber-otter-2';

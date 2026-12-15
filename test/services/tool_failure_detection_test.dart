@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/services/tool_executor.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/tools/services/tool_executor.dart';
 
 /// A tool result's failure flag drives the icon the user sees AND whether the
 /// model is told the call succeeded. The old rule was `startsWith('Error:')`,

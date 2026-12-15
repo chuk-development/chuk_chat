@@ -6,11 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/stream_phase.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/settings/tool_detail_service.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_model.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_timeline.dart';
+import 'package:chuk_chat/features/chat/models/stream_phase.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/settings/services/tool_detail_service.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_model.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_timeline.dart';
+
 import '../helpers/icon_finder.dart';
 
 final DateTime _t0 = DateTime.utc(2026, 8, 13, 10, 0, 0);
@@ -150,8 +151,11 @@ void main() {
     test('a failed step is marked on its own line', () {
       final entries = buildAgentActivityEntries([
         _call('web_search', arguments: {'query': 'a'}),
-        _call('web_search', arguments: {'query': 'b'},
-            status: ToolCallStatus.error),
+        _call(
+          'web_search',
+          arguments: {'query': 'b'},
+          status: ToolCallStatus.error,
+        ),
       ]);
 
       expect(entries.map((e) => e.hasError), [false, true]);
@@ -308,25 +312,19 @@ void main() {
 
   group('duration', () {
     test('spans the first start to the last completion', () {
-      final duration = agentActivityDuration(
-        [
-          _call('web_search', startSecond: 0, endSecond: 4),
-          _call('fetch_url', startSecond: 4, endSecond: 13),
-        ],
-        now: _t0.add(const Duration(minutes: 5)),
-      );
+      final duration = agentActivityDuration([
+        _call('web_search', startSecond: 0, endSecond: 4),
+        _call('fetch_url', startSecond: 4, endSecond: 13),
+      ], now: _t0.add(const Duration(minutes: 5)));
 
       expect(duration, const Duration(seconds: 13));
     });
 
     test('counts up to now while a step is unfinished', () {
-      final duration = agentActivityDuration(
-        [
-          _call('web_search', startSecond: 0, endSecond: 4),
-          _call('fetch_url', startSecond: 4),
-        ],
-        now: _t0.add(const Duration(seconds: 10)),
-      );
+      final duration = agentActivityDuration([
+        _call('web_search', startSecond: 0, endSecond: 4),
+        _call('fetch_url', startSecond: 4),
+      ], now: _t0.add(const Duration(seconds: 10)));
 
       expect(duration, const Duration(seconds: 10));
     });
@@ -349,9 +347,16 @@ void main() {
       await _pumpTimeline(
         tester,
         calls: [
-          _call('web_search', arguments: {'query': 'quarterly report'}, endSecond: 4),
-          _call('fetch_url', arguments: {'url': 'https://example.com'},
-              startSecond: 4),
+          _call(
+            'web_search',
+            arguments: {'query': 'quarterly report'},
+            endSecond: 4,
+          ),
+          _call(
+            'fetch_url',
+            arguments: {'url': 'https://example.com'},
+            startSecond: 4,
+          ),
         ],
         isRunning: true,
         now: _t0.add(const Duration(seconds: 10)),
@@ -370,7 +375,11 @@ void main() {
       await _pumpTimeline(
         tester,
         calls: [
-          _call('web_search', arguments: {'query': 'quarterly report'}, endSecond: 13),
+          _call(
+            'web_search',
+            arguments: {'query': 'quarterly report'},
+            endSecond: 13,
+          ),
         ],
         now: _t0.add(const Duration(minutes: 1)),
       );
@@ -399,19 +408,29 @@ void main() {
       expect(find.text('Worked for 13s'), findsOneWidget);
       // Folded like every finished turn (T3 Code): only the answer matters.
       expect(findIcon(Icons.keyboard_arrow_right), findsOneWidget);
-      expect(find.textContaining('Search failed', findRichText: true), findsNothing);
+      expect(
+        find.textContaining('Search failed', findRichText: true),
+        findsNothing,
+      );
 
       // One tap shows the failure; its group opens by itself.
       await tester.tap(find.text('Worked for 13s'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Search failed', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('Search failed', findRichText: true),
+        findsOneWidget,
+      );
     });
 
     testWidgets('tapping the header opens and closes it', (tester) async {
       await _pumpTimeline(
         tester,
         calls: [
-          _call('web_search', arguments: {'query': 'quarterly report'}, endSecond: 13),
+          _call(
+            'web_search',
+            arguments: {'query': 'quarterly report'},
+            endSecond: 13,
+          ),
         ],
         now: _t0.add(const Duration(minutes: 1)),
       );
@@ -419,7 +438,10 @@ void main() {
       await tester.tap(find.text('Worked for 13s'));
       await tester.pumpAndSettle();
       expect(findIcon(Icons.search), findsOneWidget);
-      expect(find.text('quarterly report'), findsNothing); // rendered in a rich span
+      expect(
+        find.text('quarterly report'),
+        findsNothing,
+      ); // rendered in a rich span
 
       await tester.tap(find.text('Worked for 13s'));
       await tester.pumpAndSettle();
@@ -526,7 +548,9 @@ void main() {
     testWidgets('steps are inert without a tap handler', (tester) async {
       await _pumpTimeline(
         tester,
-        calls: [_call('web_search', arguments: {'query': 'a'}, endSecond: 2)],
+        calls: [
+          _call('web_search', arguments: {'query': 'a'}, endSecond: 2),
+        ],
         initiallyExpanded: true,
         now: _t0.add(const Duration(seconds: 2)),
       );
@@ -547,7 +571,9 @@ void main() {
     ) async {
       await _pumpTimeline(
         tester,
-        calls: [_call('web_search', arguments: {'query': 'a'}, endSecond: 3)],
+        calls: [
+          _call('web_search', arguments: {'query': 'a'}, endSecond: 3),
+        ],
         now: _t0.add(const Duration(seconds: 3)),
       );
 
@@ -582,9 +608,9 @@ void main() {
 
     test('a thinking line carries the whole text behind it', () {
       const long = 'First sentence. Second sentence that the line drops.';
-      final entries = buildAgentActivityEntriesFromSteps(
-        <AgentActivityStep>[AgentActivityStep.reasoning(long)],
-      );
+      final entries = buildAgentActivityEntriesFromSteps(<AgentActivityStep>[
+        AgentActivityStep.reasoning(long),
+      ]);
 
       expect(entries.single.label, 'First sentence.');
       expect(entries.single.body, long);
@@ -606,10 +632,9 @@ void main() {
     final start = DateTime(2026, 1, 1, 12, 0, 0);
 
     test('stops at the last call once the round is over', () {
-      final elapsed = agentActivityDuration(
-        [done(start, start.add(const Duration(seconds: 3)))],
-        now: start.add(const Duration(seconds: 40)),
-      );
+      final elapsed = agentActivityDuration([
+        done(start, start.add(const Duration(seconds: 3))),
+      ], now: start.add(const Duration(seconds: 40)));
       expect(elapsed, const Duration(seconds: 3));
     });
 
@@ -675,7 +700,11 @@ void main() {
       await _pumpTimeline(
         tester,
         calls: [
-          _call('typst_compile', status: ToolCallStatus.running, endSecond: null),
+          _call(
+            'typst_compile',
+            status: ToolCallStatus.running,
+            endSecond: null,
+          ),
         ],
         isRunning: true,
         startedAt: _t0,
@@ -691,7 +720,11 @@ void main() {
       await _pumpTimeline(
         tester,
         calls: [
-          _call('mystery_tool', status: ToolCallStatus.running, endSecond: null),
+          _call(
+            'mystery_tool',
+            status: ToolCallStatus.running,
+            endSecond: null,
+          ),
         ],
         isRunning: true,
         startedAt: _t0,

@@ -4,9 +4,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_voice_call_frames.dart';
-import 'package:chuk_chat/voice/incoming/relay_call_state_sender.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_voice_call_frames.dart';
+import 'package:chuk_chat/features/voice/incoming/relay_call_state_sender.dart';
 
 class _Transport implements AgentsRelayController, AgentsVoiceCallControl {
   final ValueNotifier<AgentsRelayState> _state =

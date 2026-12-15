@@ -85,7 +85,7 @@ Tool `react(emoji)`, in an agent's own thread only (the same rule as
 `send_message`), and only in a run the user started (not a schedule, a job
 or a mail run). `emoji` is an enum of the picker's 24 emoji
 (`REACTION_EMOJI` in `agents/runtime/src/chuk_agents_runtime/reactions.py`
-equals `kMessengerReactions` in `lib/widgets/messenger_context_menu.dart`).
+equals `kMessengerReactions` in `lib/features/chat/messages/messenger_context_menu.dart`).
 One reaction per message; a new call replaces it. The tool does not end the
 run. Cost: about 60 tokens of tool schema per request.
 
@@ -116,19 +116,19 @@ know the frame ignores it.
 
 ## The app
 
-- **Badge** (`lib/widgets/message_reaction_badge.dart`): one small badge that
+- **Badge** (`lib/features/chat/messages/message_reaction_badge.dart`): one small badge that
   overlaps the bottom corner of the bubble: the end corner for the user's
   messages, the start corner for the agent's. The reader's own reaction has
   the app's selection fill (`m3.selection`, as the open chat in the
   sidebar) and a hairline in the accent colour. The same emoji from two senders
   shows a count. A ring in the page colour cuts it out of the bubble. No
   shadow.
-- **Long press** (`lib/widgets/messenger_context_menu.dart`): the bubble in
+- **Long press** (`lib/features/chat/messages/messenger_context_menu.dart`): the bubble in
   the thread is not painted while the menu shows its copy. Before, the
   blurred original showed around the copy as a coloured glow. The copy keeps
   the agent colour of the thread. The current pick in the emoji bar has the
   same selection fill in a circle.
-- **State** (`lib/services/chat_reaction_service.dart`): the own reaction per
+- **State** (`lib/features/chat/services/chat_reaction_service.dart`): the own reaction per
   message (on the device), the feedback queue (on the device, until the next
   task), the agent's live reaction of the running turn. After the run, the
   replay puts the agent's emoji on the user row (`agentReaction` on
@@ -149,5 +149,5 @@ The feedback and `react` need the new host code: restart the agent host
   the frame parser.
 - `test/services/agents/agents_replay_reaction_test.dart`: the replayed
   reaction on the user row.
-- `test/widgets/message_reaction_badge_test.dart`: the badge overlaps the
+- `test/features/chat/messages/message_reaction_badge_test.dart`: the badge overlaps the
   bubble, own reaction marked, no shadow, the menu preview.

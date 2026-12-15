@@ -9,12 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/ui/expressive/bubble_shape.dart';
-import 'package:chuk_chat/widgets/chuk_table.dart';
-import 'package:chuk_chat/widgets/chuk_table_classic.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/shared/expressive/bubble_shape.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table_classic.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
   localizationsDelegates: const <LocalizationsDelegate<Object>>[

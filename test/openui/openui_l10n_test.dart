@@ -11,8 +11,8 @@ import 'package:chuk_chat/l10n/strings_en.dart';
 import 'package:chuk_chat/l10n/strings_es.dart';
 import 'package:chuk_chat/l10n/strings_fr.dart';
 import 'package:chuk_chat/l10n/strings_pt.dart';
-import 'package:chuk_chat/openui/components/forms_buttons/rules.dart';
-import 'package:chuk_chat/openui/openui.dart';
+import 'package:chuk_chat/features/openui/components/forms_buttons/rules.dart';
+import 'package:chuk_chat/features/openui/openui.dart';
 
 import 'openui_test_helper.dart';
 

@@ -6,12 +6,12 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/services/password_reset_service.dart';
-import 'package:chuk_chat/services/storage/agents_chat_storage_bootstrap.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/authentication/services/password_reset_service.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_storage_bootstrap.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 const String _user = 'user-7';
 const String _chukChatId = '0b6c7f1e-2a51-4a8e-9d0e-6f4b8f7e1a23';

@@ -14,21 +14,21 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/services/agents/agents_chat_transport.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/agents/agents_tool_call_handler.dart';
-import 'package:chuk_chat/services/chat_model_selection_service.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/services/chat_sync_service.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
-import 'package:chuk_chat/services/streaming_manager_io.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
-import 'package:chuk_chat/services/websocket_chat_service.dart';
-import 'package:chuk_chat/tool_handlers/chat_search_tools.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/agents/thread/agents_tool_call_handler.dart';
+import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/chat/storage/chat_sync_service.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/streaming/streaming_manager_io.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/chat/streaming/websocket_chat_service.dart';
+import 'package:chuk_chat/features/tools/handlers/chat_search_tools.dart';
 
 import '../../support/fake_relay_controller.dart';
 
@@ -37,9 +37,7 @@ const String threadKey = 'amber-otter-2';
 
 StoredChat _chat(String id, String text) => StoredChat(
   id: id,
-  messages: <ChatMessage>[
-    ChatMessage(role: 'user', text: text),
-  ],
+  messages: <ChatMessage>[ChatMessage(role: 'user', text: text)],
   createdAt: DateTime.utc(2026, 9, 28),
   isStarred: false,
 );
@@ -129,17 +127,19 @@ void main() {
       expect(controller.tasks, isEmpty);
     });
 
-    test('Agents build: a claimed key goes to the host whatever its shape',
-        () async {
-      ChatOrigin.agentsEnabled = true;
-      const uuidShapedKey = '11111111-2222-4333-8444-555555555555';
-      ChatOrigin.claimAgentsThread(uuidShapedKey);
+    test(
+      'Agents build: a claimed key goes to the host whatever its shape',
+      () async {
+        ChatOrigin.agentsEnabled = true;
+        const uuidShapedKey = '11111111-2222-4333-8444-555555555555';
+        ChatOrigin.claimAgentsThread(uuidShapedKey);
 
-      await send(uuidShapedKey);
+        await send(uuidShapedKey);
 
-      expect(hostedSends, isEmpty);
-      expect(controller.taskSessionKeys, <String>[uuidShapedKey]);
-    });
+        expect(hostedSends, isEmpty);
+        expect(controller.taskSessionKeys, <String>[uuidShapedKey]);
+      },
+    );
 
     test('chuk_chat build: every chat is hosted', () async {
       ChatOrigin.agentsEnabled = false;
@@ -241,18 +241,17 @@ void main() {
 
     test("Agents build: chuk_chat's list holds no Agents thread", () {
       ChatOrigin.agentsEnabled = true;
-      expect(
-        ChatStorageService.savedChats.map((c) => c.id),
-        <String>[chukChatId],
-      );
+      expect(ChatStorageService.savedChats.map((c) => c.id), <String>[
+        chukChatId,
+      ]);
     });
 
     test("chuk_chat build: chuk_chat's list holds every chat", () {
       ChatOrigin.agentsEnabled = false;
-      expect(
-        ChatStorageService.savedChats.map((c) => c.id).toSet(),
-        <String>{chukChatId, threadKey},
-      );
+      expect(ChatStorageService.savedChats.map((c) => c.id).toSet(), <String>{
+        chukChatId,
+        threadKey,
+      });
     });
 
     test('Agents build: chat search finds chuk_chat chats only', () async {
@@ -286,8 +285,7 @@ void main() {
   group('sync', () {
     tearDown(ChatSyncService.stop);
 
-    test('Agents build: the tick is chuk_chat\'s sync, not an MCP-only tick',
-        () async {
+    test('Agents build: the tick is chuk_chat\'s sync, not an MCP-only tick', () async {
       // Before, the Agents build ran an MCP-only tick that marked the first
       // sync done at once. chuk_chat's sync first waits for the sidebar cache,
       // which this test never loads, so nothing is marked done.

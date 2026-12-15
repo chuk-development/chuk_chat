@@ -411,7 +411,7 @@ fi
 
 # ── Feature flags ────────────────────────────────────────────────────────
 # run.sh is the dev entry point: flags are ON here regardless of the
-# production defaults in lib/platform_config.dart.
+# production defaults in lib/app/config/platform_config.dart.
 #
 # Override any of them from .env or the shell, e.g.:
 #   FEATURE_SKILLS=false ./run.sh linux
@@ -435,7 +435,7 @@ FEATURE_LINUX_KEYRING="${FEATURE_LINUX_KEYRING:-false}"
 # the Agents messenger. A build flag, not a runtime switch.
 FEATURE_AGENTS="${FEATURE_AGENTS:-false}"
 
-# Voice call (owner-only test, lib/voice/): off by default. On, the call button
+# Voice call (owner-only test, lib/features/voice/): off by default. On, the call button
 # shows once VOICE_TOKEN_URL (gitignored .env) names the token server:
 #   FEATURE_VOICE_CALL=true ./run-hot.sh linux
 FEATURE_VOICE_CALL="${FEATURE_VOICE_CALL:-false}"

@@ -17,14 +17,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/chat_message.dart';
-import 'package:chuk_chat/models/stored_chat.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_desktop.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/services/multiplex_session.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
-import 'package:chuk_chat/widgets/chat_turn_rail.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart';
+import 'package:chuk_chat/features/chat/models/stored_chat.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_desktop.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/core/network/multiplex_session.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/messages/chat_turn_rail.dart';
 
 import '../perf/chat_scroll_screen_fixture.dart';
 import '../perf/perf_support.dart';

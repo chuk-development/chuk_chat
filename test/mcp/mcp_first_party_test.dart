@@ -8,8 +8,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
-import 'package:chuk_chat/services/mcp/mcp_connection.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_connection.dart';
 
 void main() {
   group('first-party connectors', () {
@@ -57,7 +57,8 @@ void main() {
           expect(
             entry.credentials,
             isEmpty,
-            reason: '${entry.name} lists credentials but is not an api-key server',
+            reason:
+                '${entry.name} lists credentials but is not an api-key server',
           );
         }
       }
@@ -123,8 +124,10 @@ void main() {
         auth: McpAuth.appSession,
       );
 
-      expect(connection.copyWith(name: 'GitHub Enterprise').auth,
-          McpAuth.appSession);
+      expect(
+        connection.copyWith(name: 'GitHub Enterprise').auth,
+        McpAuth.appSession,
+      );
     });
   });
 }

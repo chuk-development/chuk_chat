@@ -17,14 +17,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart'
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart'
     show AgentsSecureKeyValueStore;
-import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
-import 'package:chuk_chat/services/mcp/mcp_connection.dart';
-import 'package:chuk_chat/services/mcp/mcp_oauth.dart';
-import 'package:chuk_chat/services/mcp/mcp_probe_control.dart';
-import 'package:chuk_chat/services/mcp/mcp_service.dart';
-import 'package:chuk_chat/services/mcp/mcp_store.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_connection.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_oauth.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_probe_control.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_store.dart';
 
 import '../../support/mcp_memory_list.dart';
 
@@ -101,8 +101,10 @@ class _FakeHost implements McpProbeControl {
   _FakeHost(this.server);
 
   final _FakeServer server;
-  final List<List<Map<String, dynamic>>> probes = <List<Map<String, dynamic>>>[];
-  final List<List<Map<String, String>>> signOuts = <List<Map<String, String>>>[];
+  final List<List<Map<String, dynamic>>> probes =
+      <List<Map<String, dynamic>>>[];
+  final List<List<Map<String, String>>> signOuts =
+      <List<Map<String, String>>>[];
 
   /// Set to refresh the forwarded grant on the next probe (the host renewed
   /// it) and hand the new tokens back.
@@ -193,7 +195,8 @@ class _FakeHost implements McpProbeControl {
 }
 
 void main() {
-  final bool hasPython = Process.runSync('which', <String>['python3']).exitCode == 0;
+  final bool hasPython =
+      Process.runSync('which', <String>['python3']).exitCode == 0;
   late _FakeServer server;
   late _FakeHost host;
   late String id;
@@ -220,102 +223,116 @@ void main() {
 
   tearDown(McpService.resetForTest);
 
-  Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 200));
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 200));
 
-  test('first sign-in: registered as Chuk Chat, signed in at once, confirmed',
-      () async {
-    final before = (await server.state())['clients'] as List;
-    final result = await McpService.connectByUrl(server.mcpUrl);
-    expect(result.status, McpConnectStatus.connected);
+  test(
+    'first sign-in: registered as Chuk Chat, signed in at once, confirmed',
+    () async {
+      final before = (await server.state())['clients'] as List;
+      final result = await McpService.connectByUrl(server.mcpUrl);
+      expect(result.status, McpConnectStatus.connected);
 
-    // At once: the stored connection carries no error.
-    final McpConnection fresh = McpService.connectionFor(id)!;
-    expect(fresh.lastError, isNull);
+      // At once: the stored connection carries no error.
+      final McpConnection fresh = McpService.connectionFor(id)!;
+      expect(fresh.lastError, isNull);
 
-    final record = (await McpService.store.secretsFor(id))!;
-    expect(record.credentials.clientName, 'Chuk Chat');
-    expect(record.tokens.refreshToken, isNotEmpty);
-    expect(record.scope ?? record.tokens.scope, contains('offline_access'));
-    final clients = (await server.state())['clients'] as List;
-    expect(clients.length, before.length + 1);
-    expect((clients.last as Map)['client_name'], 'Chuk Chat');
+      final record = (await McpService.store.secretsFor(id))!;
+      expect(record.credentials.clientName, 'Chuk Chat');
+      expect(record.tokens.refreshToken, isNotEmpty);
+      expect(record.scope ?? record.tokens.scope, contains('offline_access'));
+      final clients = (await server.state())['clients'] as List;
+      expect(clients.length, before.length + 1);
+      expect((clients.last as Map)['client_name'], 'Chuk Chat');
 
-    // The host was asked right away and confirmed it.
-    await settle();
-    expect(host.probes, isNotEmpty);
-    final confirmed = McpService.connectionFor(id)!;
-    expect(confirmed.checkedAt, isNotNull);
-    expect(confirmed.errorKind, isNull);
-    expect(confirmed.tools.map((t) => t.name), containsAll(<String>['echo', 'whoami']));
-    expect(McpService.checking.value, isNot(contains(id)));
-  }, skip: !hasPython);
+      // The host was asked right away and confirmed it.
+      await settle();
+      expect(host.probes, isNotEmpty);
+      final confirmed = McpService.connectionFor(id)!;
+      expect(confirmed.checkedAt, isNotNull);
+      expect(confirmed.errorKind, isNull);
+      expect(
+        confirmed.tools.map((t) => t.name),
+        containsAll(<String>['echo', 'whoami']),
+      );
+      expect(McpService.checking.value, isNot(contains(id)));
+    },
+    skip: !hasPython,
+  );
 
-  test('with the host offline the sign-in still reads signed in, not an error',
-      () async {
-    McpService.probeControlOverride = null; // no host attached
-    final result = await McpService.connectByUrl(server.mcpUrl);
-    expect(result.status, McpConnectStatus.connected);
-    await settle();
-    final connection = McpService.connectionFor(id)!;
-    expect(connection.lastError, isNull);
-    // Not confirmed yet: the list shows "Signed in, checking…".
-    expect(connection.checkedAt, isNull);
+  test(
+    'with the host offline the sign-in still reads signed in, not an error',
+    () async {
+      McpService.probeControlOverride = null; // no host attached
+      final result = await McpService.connectByUrl(server.mcpUrl);
+      expect(result.status, McpConnectStatus.connected);
+      await settle();
+      final connection = McpService.connectionFor(id)!;
+      expect(connection.lastError, isNull);
+      // Not confirmed yet: the list shows "Signed in, checking…".
+      expect(connection.checkedAt, isNull);
 
-    // The host comes back and the next probe confirms it.
-    McpService.probeControlOverride = host;
-    await McpService.probe();
-    await settle();
-    expect(McpService.connectionFor(id)!.checkedAt, isNotNull);
-  }, skip: !hasPython);
+      // The host comes back and the next probe confirms it.
+      McpService.probeControlOverride = host;
+      await McpService.probe();
+      await settle();
+      expect(McpService.connectionFor(id)!.checkedAt, isNotNull);
+    },
+    skip: !hasPython,
+  );
 
-  test('a revoked sign-in reads expired; Sign in again fixes it at once',
-      () async {
-    await McpService.connectByUrl(server.mcpUrl);
-    await settle();
-    final String oldClient =
-        (await McpService.store.secretsFor(id))!.credentials.clientId;
+  test(
+    'a revoked sign-in reads expired; Sign in again fixes it at once',
+    () async {
+      await McpService.connectByUrl(server.mcpUrl);
+      await settle();
+      final String oldClient = (await McpService.store.secretsFor(id))!
+          .credentials
+          .clientId;
 
-    await server.revoke();
-    await McpService.probe();
-    await settle();
-    expect(McpService.connectionFor(id)!.errorKind, McpErrorKind.auth);
+      await server.revoke();
+      await McpService.probe();
+      await settle();
+      expect(McpService.connectionFor(id)!.errorKind, McpErrorKind.auth);
 
-    // A frame for the old sign-in is still in flight while the user signs in
-    // again (here: held back and delivered afterwards).
-    final staleFrame = <String, dynamic>{
-      'servers': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'id': id,
-          'name': McpService.connectionFor(id)!.name,
-          'client_id': oldClient,
-          'connected': false,
-          'tools': <Object>[],
-          'error': 'the server refused the sign-in (HTTP 401)',
-          'error_kind': 'auth',
-        },
-      ],
-    };
+      // A frame for the old sign-in is still in flight while the user signs in
+      // again (here: held back and delivered afterwards).
+      final staleFrame = <String, dynamic>{
+        'servers': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': id,
+            'name': McpService.connectionFor(id)!.name,
+            'client_id': oldClient,
+            'connected': false,
+            'tools': <Object>[],
+            'error': 'the server refused the sign-in (HTTP 401)',
+            'error_kind': 'auth',
+          },
+        ],
+      };
 
-    final again = await McpService.connect(
-      id: id,
-      name: McpService.connectionFor(id)!.name,
-      url: server.mcpUrl,
-      addedByHand: true,
-      forceSignIn: true,
-    );
-    expect(again.status, McpConnectStatus.connected);
-    // Signed in at once, before any host answer.
-    expect(McpService.connectionFor(id)!.lastError, isNull);
-    final record = (await McpService.store.secretsFor(id))!;
-    expect(record.credentials.clientId, isNot(oldClient));
-    expect(record.credentials.clientName, 'Chuk Chat');
+      final again = await McpService.connect(
+        id: id,
+        name: McpService.connectionFor(id)!.name,
+        url: server.mcpUrl,
+        addedByHand: true,
+        forceSignIn: true,
+      );
+      expect(again.status, McpConnectStatus.connected);
+      // Signed in at once, before any host answer.
+      expect(McpService.connectionFor(id)!.lastError, isNull);
+      final record = (await McpService.store.secretsFor(id))!;
+      expect(record.credentials.clientId, isNot(oldClient));
+      expect(record.credentials.clientName, 'Chuk Chat');
 
-    await settle();
-    await McpService.applyToolsFrame(staleFrame);
-    final after = McpService.connectionFor(id)!;
-    expect(after.lastError, isNull, reason: 'a stale frame must not win');
-    expect(after.checkedAt, isNotNull);
-  }, skip: !hasPython);
+      await settle();
+      await McpService.applyToolsFrame(staleFrame);
+      final after = McpService.connectionFor(id)!;
+      expect(after.lastError, isNull, reason: 'a stale frame must not win');
+      expect(after.checkedAt, isNotNull);
+    },
+    skip: !hasPython,
+  );
 
   test('a record registered as "Agents" signs in again on connect', () async {
     await McpService.connectByUrl(server.mcpUrl);
@@ -343,96 +360,111 @@ void main() {
     await McpService.connectByUrl(server.mcpUrl);
 
     expect(opened, 1);
-    expect((await McpService.store.secretsFor(id))!.credentials.clientName,
-        'Chuk Chat');
-  }, skip: !hasPython);
-
-  test('the device never refreshes while a host renews; it takes the host token',
-      () async {
-    await McpService.connectByUrl(server.mcpUrl);
-    await settle();
-    // The access token has lapsed on the device.
-    final record = (await McpService.store.secretsFor(id))!;
-    await McpService.store.setSecrets(
-      id,
-      record.withTokens(
-        McpTokens(
-          accessToken: record.tokens.accessToken,
-          refreshToken: record.tokens.refreshToken,
-          expiresAt: DateTime.now().subtract(const Duration(minutes: 5)),
-        ),
-      ),
+    expect(
+      (await McpService.store.secretsFor(id))!.credentials.clientName,
+      'Chuk Chat',
     );
-    McpService.hostRenewsOverride = () async => true;
-    host.renewOnProbe = true;
-    final refreshesBefore = (await server.state())['refreshes'] as int;
-    host.probes.clear();
-
-    final tool = McpService.connectionFor(id)!.toolNameFor('echo');
-    final result = await McpService.call(tool, <String, dynamic>{'text': 'hi'});
-
-    expect(host.probes.length, 1, reason: 'one ask to the host');
-    expect(result.isError, isFalse, reason: result.text);
-    expect(result.text, contains('hi'));
-    final state = await server.state();
-    // Exactly one refresh, the host's; none from the device; no reuse.
-    expect(state['refreshes'], refreshesBefore + 1);
-    expect(state['invalid_grants'], 0);
   }, skip: !hasPython);
 
-  test('sign out deletes the tokens and tells the host; sign in again works',
-      () async {
-    await McpService.connectByUrl(server.mcpUrl);
-    await settle();
-    host.probes.clear();
-    host.signOuts.clear();
-    final record = (await McpService.store.secretsFor(id))!;
+  test(
+    'the device never refreshes while a host renews; it takes the host token',
+    () async {
+      await McpService.connectByUrl(server.mcpUrl);
+      await settle();
+      // The access token has lapsed on the device.
+      final record = (await McpService.store.secretsFor(id))!;
+      await McpService.store.setSecrets(
+        id,
+        record.withTokens(
+          McpTokens(
+            accessToken: record.tokens.accessToken,
+            refreshToken: record.tokens.refreshToken,
+            expiresAt: DateTime.now().subtract(const Duration(minutes: 5)),
+          ),
+        ),
+      );
+      McpService.hostRenewsOverride = () async => true;
+      host.renewOnProbe = true;
+      final refreshesBefore = (await server.state())['refreshes'] as int;
+      host.probes.clear();
 
-    await McpService.disconnect(id);
-    await settle();
-    expect(McpService.connectionFor(id), isNull);
-    expect(await McpService.store.secretsFor(id), isNull);
-    // The host is told which sign-in to forget, by name, not by omission.
-    expect(host.probes.single, isEmpty);
-    expect(host.signOuts.single, <Map<String, String>>[
-      <String, String>{
+      final tool = McpService.connectionFor(id)!.toolNameFor('echo');
+      final result = await McpService.call(tool, <String, dynamic>{
+        'text': 'hi',
+      });
+
+      expect(host.probes.length, 1, reason: 'one ask to the host');
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('hi'));
+      final state = await server.state();
+      // Exactly one refresh, the host's; none from the device; no reuse.
+      expect(state['refreshes'], refreshesBefore + 1);
+      expect(state['invalid_grants'], 0);
+    },
+    skip: !hasPython,
+  );
+
+  test(
+    'sign out deletes the tokens and tells the host; sign in again works',
+    () async {
+      await McpService.connectByUrl(server.mcpUrl);
+      await settle();
+      host.probes.clear();
+      host.signOuts.clear();
+      final record = (await McpService.store.secretsFor(id))!;
+
+      await McpService.disconnect(id);
+      await settle();
+      expect(McpService.connectionFor(id), isNull);
+      expect(await McpService.store.secretsFor(id), isNull);
+      // The host is told which sign-in to forget, by name, not by omission.
+      expect(host.probes.single, isEmpty);
+      expect(host.signOuts.single, <Map<String, String>>[
+        <String, String>{
+          'token_endpoint': record.tokenEndpoint!,
+          'client_id': record.credentials.clientId,
+        },
+      ]);
+
+      final again = await McpService.connectByUrl(server.mcpUrl);
+      expect(again.status, McpConnectStatus.connected);
+      await settle();
+      final connection = McpService.connectionFor(id)!;
+      expect(connection.lastError, isNull);
+      expect(connection.checkedAt, isNotNull);
+    },
+    skip: !hasPython,
+  );
+
+  test(
+    'a sign-out while the host is offline reaches it when it is back',
+    () async {
+      await McpService.connectByUrl(server.mcpUrl);
+      await settle();
+      final record = (await McpService.store.secretsFor(id))!;
+      final expected = <String, String>{
         'token_endpoint': record.tokenEndpoint!,
         'client_id': record.credentials.clientId,
-      },
-    ]);
+      };
 
-    final again = await McpService.connectByUrl(server.mcpUrl);
-    expect(again.status, McpConnectStatus.connected);
-    await settle();
-    final connection = McpService.connectionFor(id)!;
-    expect(connection.lastError, isNull);
-    expect(connection.checkedAt, isNotNull);
-  }, skip: !hasPython);
+      // Host offline: nobody hears the sign-out now.
+      McpService.probeControlOverride = null;
+      await McpService.disconnect(id);
+      await settle();
+      expect(McpService.connectionFor(id), isNull);
+      expect(await McpService.pendingSignOuts(), <Map<String, String>>[
+        expected,
+      ]);
 
-  test('a sign-out while the host is offline reaches it when it is back',
-      () async {
-    await McpService.connectByUrl(server.mcpUrl);
-    await settle();
-    final record = (await McpService.store.secretsFor(id))!;
-    final expected = <String, String>{
-      'token_endpoint': record.tokenEndpoint!,
-      'client_id': record.credentials.clientId,
-    };
-
-    // Host offline: nobody hears the sign-out now.
-    McpService.probeControlOverride = null;
-    await McpService.disconnect(id);
-    await settle();
-    expect(McpService.connectionFor(id), isNull);
-    expect(await McpService.pendingSignOuts(), <Map<String, String>>[expected]);
-
-    // The host is back: the next probe carries it, the host acknowledges,
-    // the outbox is empty.
-    McpService.probeControlOverride = host;
-    host.signOuts.clear();
-    await McpService.probe();
-    await settle();
-    expect(host.signOuts.single, <Map<String, String>>[expected]);
-    expect(await McpService.pendingSignOuts(), isEmpty);
-  }, skip: !hasPython);
+      // The host is back: the next probe carries it, the host acknowledges,
+      // the outbox is empty.
+      McpService.probeControlOverride = host;
+      host.signOuts.clear();
+      await McpService.probe();
+      await settle();
+      expect(host.signOuts.single, <Map<String, String>>[expected]);
+      expect(await McpService.pendingSignOuts(), isEmpty);
+    },
+    skip: !hasPython,
+  );
 }

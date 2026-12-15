@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-# Every icon the app refers to (lib/ui/expressive/huge_icon.dart).
+# Every icon the app refers to (lib/shared/icons/huge_icon.dart).
 WANTED = [
     "Message01Icon", "Album02Icon", "Folder03Icon", "Settings01Icon",
     "UserIcon", "User02Icon", "CheckIcon", "PlusIcon", "PlusSignIcon",
@@ -64,7 +64,7 @@ WANTED = [
     "CheckmarkBadge01Icon", "CallEnd01Icon", "CloudOffIcon",
     "ComputerRemoveIcon", "Unlink01Icon", "PauseCircleIcon",
     "CodeIcon",
-    # OpenUI Icon component (lib/openui/openui_icons.dart): the lucide
+    # OpenUI Icon component (lib/features/openui/openui_icons.dart): the lucide
     # names the model writes, mapped to this set.
     "TickDouble02Icon", "CancelCircleIcon", "AddCircleIcon", "MinusSignIcon",
     "MinusSignCircleIcon", "HelpCircleIcon", "UnavailableIcon", "Shield01Icon",

@@ -169,7 +169,7 @@ These are paid for in this repo's blood. Put them in every subagent prompt.
    open findings. It has caught 5 **critical** cross-user data leaks in this
    repo that passed a full green test suite.
 3. **NEVER `dart format <directory>`.** The repo is on an older formatter
-   style. `dart format lib/platform_specific/chat/` produced **530 churn lines
+   style. `dart format lib/features/chat/` produced **530 churn lines
    on a 44-line change** and made CodeRabbit report pre-existing code as new
    findings. Format only files you edited, then `git diff --numstat <file>` —
    deletions you did not make are churn: `git checkout --` and re-apply by hand.

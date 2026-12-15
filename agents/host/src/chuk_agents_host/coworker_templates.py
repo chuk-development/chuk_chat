@@ -1,7 +1,7 @@
 """Agent templates: the persona a template-made agent starts with.
 
 The app offers ready-made agents ("Research assistant", "Inbox triage", ...;
-``lib/services/agents/agent_templates.dart``). When the user creates one,
+``lib/features/agents/roster/agent_templates.dart``). When the user creates one,
 ``agent_create`` carries an additive ``template`` object::
 
     {"type": "agent_create", "agent_id": "local:...", "name": "Researcher",

@@ -10,10 +10,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_scroll_mixin.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/platform_specific/chat/widgets/chat_message_list_item.dart';
-import 'package:chuk_chat/widgets/selection_copy_area.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_scroll_mixin.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/messages/chat_message_list_item.dart';
+import 'package:chuk_chat/shared/text/selection_copy_area.dart';
 
 const int scrollPerfMessageCount = 300;
 

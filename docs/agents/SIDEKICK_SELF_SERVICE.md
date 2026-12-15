@@ -16,7 +16,7 @@ first task in the new agent's own thread.
 
 - Tool: `agents/runtime/src/chuk_agents_runtime/sidekick_create.py`.
 - Executor: `_SidekickCreator`, `_create_sidekicks` (`executor.py`).
-- Card: `create_agents` branch in `lib/widgets/agents_action_approval_card.dart`.
+- Card: `create_agents` branch in `lib/features/agents/approvals/agents_action_approval_card.dart`.
 
 ## Change itself, live
 
@@ -25,7 +25,7 @@ first task in the new agent's own thread.
 - Figure and picture: `set_appearance` (round figure or cube; a PNG/JPEG
   from its workspace as profile picture; or back to the figure). The host
   pushes `agent_appearance`; the app writes it into `AgentProfileStore`
-  (`lib/services/agents/agent_appearance.dart`).
+  (`lib/features/agents/roster/agent_appearance.dart`).
 
 ## Voice mode
 

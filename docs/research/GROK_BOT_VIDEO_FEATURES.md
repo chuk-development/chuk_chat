@@ -12,22 +12,22 @@ Das Video zeigt fast nur Sprechertext. Das Aussehen ist darum oft nur aus dem Te
 
 | Zeit | Funktion | Was / wie sieht es aus | Haben wir es? | Aufwand |
 |---|---|---|---|---|
-| 0:04 | Neue Chat-Cards | Antworten mit Struktur kommen als Card. Eigene Card-Optik für Rückfragen und Markdown-Tabellen ("Facelift"). | Teilweise. Cards: `<email>`, `<chart>`, `<map>`, OpenUI-Fence. Tabellen: `lib/widgets/chuk_table_classic.dart`. Ein Redesign läuft gerade (anderer Agent, `*answer*`, `ask_user_card.dart`). | M |
-| 0:17 | Multi-Select-Fragen (A/B/C) | Frage-Card mit mehreren ankreuzbaren Optionen, dann ein Absenden. | Nein. `lib/widgets/ask_user_card.dart` kann nur eine Option (`onSelect(String)`), keine Mehrfachauswahl. | S–M |
+| 0:04 | Neue Chat-Cards | Antworten mit Struktur kommen als Card. Eigene Card-Optik für Rückfragen und Markdown-Tabellen ("Facelift"). | Teilweise. Cards: `<email>`, `<chart>`, `<map>`, OpenUI-Fence. Tabellen: `lib/features/chat/messages/markdown/chuk_table_classic.dart`. Ein Redesign läuft gerade (anderer Agent, `*answer*`, `ask_user_card.dart`). | M |
+| 0:17 | Multi-Select-Fragen (A/B/C) | Frage-Card mit mehreren ankreuzbaren Optionen, dann ein Absenden. | Nein. `lib/features/chat/messages/answer_blocks/ask_user_card.dart` kann nur eine Option (`onSelect(String)`), keine Mehrfachauswahl. | S–M |
 | 0:31 | Bot-Computer 3x schneller | Antworten, die aus der Sandbox kommen, sind schneller. Reines Backend. | Kein UI-Thema. Für uns: Latenz Host/Relay messen. | – |
-| 0:53 | Markierte Änderungen in Entwürfen | Überarbeitet der Bot einen Slack- oder Gmail-Entwurf, sind die Änderungen hervorgehoben. | Teilweise. `lib/widgets/diff_widget.dart` gibt es (Code-Diff, Zeilen). Kein Wort-Diff für Mail-Entwürfe, keine Revision in `agent_mail_widgets.dart` oder in der Freigabe-Card (`agents_action_approval_card.dart`). | M |
+| 0:53 | Markierte Änderungen in Entwürfen | Überarbeitet der Bot einen Slack- oder Gmail-Entwurf, sind die Änderungen hervorgehoben. | Teilweise. `lib/features/artifacts/widgets/diff_widget.dart` gibt es (Code-Diff, Zeilen). Kein Wort-Diff für Mail-Entwürfe, keine Revision in `agent_mail_widgets.dart` oder in der Freigabe-Card (`agents_action_approval_card.dart`). | M |
 | 1:08 + Tweet | Plus-Aliase für die Agent-Mail | `bot+receipts@…`: unbegrenzt viele Adressen. Anlegen per Chat ("mach mir eine Plus-Adresse"). Routine nur für Mail an einen Alias. Senden über einen Alias. UI: farbige Pill pro Alias + Mail-Icon. | Nein. Eine feste Adresse pro User (`docs/AGENT_MAIL.md` §1, "Mehr als eine Adresse" steht unter Offene Punkte). Mail-Trigger filtert nur `from`/`subject` (`agents/runtime/.../automations.py`, `KIND_MAIL`). | M |
 | 1:33 | X-Chat-DMs lesen und beantworten | Bot liest DMs und antwortet mit Limit gegen Spam. | Nein. Kein X-Kanal. Muster existiert für Mail (eingeschränkter Lauf für fremde Absender). | L |
 | 1:55 | @bot in einem X-Thread | Mention im öffentlichen Thread startet eine Aufgabe (speichern, recherchieren). Erst X-Plugin verbinden. | Nein. | L |
-| 2:31 | Neue Konnektoren | Robinhood, Coinbase, Trello, PostHog u. a. | Teilweise. MCP-Konnektoren (`lib/services/mcp/mcp_catalogue.dart`). Fehlende nachtragen ist je Eintrag S. | S je Stück |
-| 2:48 | Sprachanruf merkt sich den letzten Anruf | Erneuter Anruf innerhalb 30 min: Bot kennt das ganze Transkript des letzten Anrufs. | Nein. Voice-Call (`lib/voice/`, owner-only) speichert Transkripte (`voice_transcript.dart`, `voice_call_store.dart`), gibt sie aber nicht an den nächsten Anruf weiter. | S–M |
-| 3:27 | Eine Benachrichtigung, nur auf dem aktiven Gerät | Statt Ping auf Handy, Uhr und Laptop nur dort, wo man gerade aktiv ist. | Teilweise. `lib/services/notifications/agents_notifications.dart` unterdrückt im Vordergrund, aber pro Gerät. Kein geräteübergreifender "zuletzt aktiv"-Abgleich. | M |
+| 2:31 | Neue Konnektoren | Robinhood, Coinbase, Trello, PostHog u. a. | Teilweise. MCP-Konnektoren (`lib/features/connectors/mcp/mcp_catalogue.dart`). Fehlende nachtragen ist je Eintrag S. | S je Stück |
+| 2:48 | Sprachanruf merkt sich den letzten Anruf | Erneuter Anruf innerhalb 30 min: Bot kennt das ganze Transkript des letzten Anrufs. | Nein. Voice-Call (`lib/features/voice/`, owner-only) speichert Transkripte (`voice_transcript.dart`, `voice_call_store.dart`), gibt sie aber nicht an den nächsten Anruf weiter. | S–M |
+| 3:27 | Eine Benachrichtigung, nur auf dem aktiven Gerät | Statt Ping auf Handy, Uhr und Laptop nur dort, wo man gerade aktiv ist. | Teilweise. `lib/core/notifications/agents_notifications.dart` unterdrückt im Vordergrund, aber pro Gerät. Kein geräteübergreifender "zuletzt aktiv"-Abgleich. | M |
 | 3:56 | Teammitglieder einladen | Team-/Enterprise-Accounts laden Kollegen ein. | Nein. Kein Team-Konzept. | L |
 | 4:06 | Android-Standardassistent | Bot als Android-Assistent setzen. | Ja. `docs/ASSISTANT_SURFACE.md` (Assist-Rolle, Overlay). | – |
 | 4:19 | Zugriffslisten für Team-Bots | Festlegen, wer einen Team-Bot nutzen darf. | Nein (hängt an Teams). | L |
-| 4:28 | Ungelesen-Pill | Mobil: Pill antippen, springt zur ersten ungelesenen Nachricht. | Teilweise. Ungelesen-Punkt pro Thread in der Inbox (`lib/pages/messenger_shell.dart`, `_readMarks`). Kein Sprung zur ersten ungelesenen Nachricht im Thread. | S |
-| 4:38 | Bessere Routine-Zeiten | Zeitplan einer Routine leichter einstellbar. | Teilweise. Schedules gibt es (`automations.py`, cron/Intervall; `lib/pages/automations_page.dart`). Anlegen nur per Chat, kein Zeit-Picker in der UI. | S–M |
-| 4:46 | Besserer Slack-Login-Link | Fehlt die Verbindung, kommt ein klarer Anmelde-Link im Chat. | Teilweise. `lib/widgets/mcp_connect_card.dart` für MCP. Für Server-Tools (Slack, Gmail) prüfen, ob dieselbe Card kommt. | S |
+| 4:28 | Ungelesen-Pill | Mobil: Pill antippen, springt zur ersten ungelesenen Nachricht. | Teilweise. Ungelesen-Punkt pro Thread in der Inbox (`lib/app/shell/messenger_shell.dart`, `_readMarks`). Kein Sprung zur ersten ungelesenen Nachricht im Thread. | S |
+| 4:38 | Bessere Routine-Zeiten | Zeitplan einer Routine leichter einstellbar. | Teilweise. Schedules gibt es (`automations.py`, cron/Intervall; `lib/features/automations/screens/automations_page.dart`). Anlegen nur per Chat, kein Zeit-Picker in der UI. | S–M |
+| 4:46 | Besserer Slack-Login-Link | Fehlt die Verbindung, kommt ein klarer Anmelde-Link im Chat. | Teilweise. `lib/features/connectors/widgets/mcp_connect_card.dart` für MCP. Für Server-Tools (Slack, Gmail) prüfen, ob dieselbe Card kommt. | S |
 
 Schon vorhanden und im Video nicht neu, aber verwandt: Freigabe vor Mail-Versand
 (`MAIL_SEND_TOOLS` in `action_policy.py`, `agents_action_approval_card.dart`),
@@ -65,7 +65,7 @@ Metadaten und Transkript: `gscrape yt video 3Edjn34IuzQ`.
 | 3:47 | Bot-Charaktere (Pumpkin) | Nein. Spielerei. | S |
 | 4:13 | X Spaces | Nein. Kein X-Kanal. | L |
 | 4:31 | Mobil: neue Schrift, Feinschliff | Laufend (`docs/DESIGN.md`). | – |
-| 4:54 | Einfachere rechte Leiste, klare Reconnect-Cards | Teilweise. `lib/widgets/mcp_connect_card.dart` für MCP; für Server-Tools prüfen. | S |
+| 4:54 | Einfachere rechte Leiste, klare Reconnect-Cards | Teilweise. `lib/features/connectors/widgets/mcp_connect_card.dart` für MCP; für Server-Tools prüfen. | S |
 | 5:11 | Subagenten erzeugen Bilder und Video | Prüfen, ob Subagenten die Bild-Tools bekommen. | S |
 | 5:11 | Bibliothek: Einträge anpinnen | Nein (Pins nur für Chats). | S |
 | 5:11 | Weitergeleitete Mails behalten ihr Format | Prüfen in `agent_mail`. | S |

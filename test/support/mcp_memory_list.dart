@@ -3,7 +3,7 @@
 // path_provider and SQLite, whose futures never complete under the widget
 // test's fake async, so a store on the default backend hangs the test.
 
-import 'package:chuk_chat/services/mcp/mcp_store.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_store.dart';
 
 McpListBackend memoryMcpList([Map<String, String>? backing]) {
   final map = backing ?? <String, String>{};

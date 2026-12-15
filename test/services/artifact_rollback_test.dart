@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/artifact_storage_service.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
 
 void main() {
   group('ArtifactStorageService.latestRemainingVersion', () {
@@ -48,14 +48,16 @@ void main() {
       expect(result, 4);
     });
 
-    test('discarded versions that are not in the snapshot list are ignored',
-        () {
-      final result = ArtifactStorageService.latestRemainingVersion(
-        snapshotVersions: const [1, 2],
-        discardedVersions: const {7, 8, 9},
-      );
-      expect(result, 2);
-    });
+    test(
+      'discarded versions that are not in the snapshot list are ignored',
+      () {
+        final result = ArtifactStorageService.latestRemainingVersion(
+          snapshotVersions: const [1, 2],
+          discardedVersions: const {7, 8, 9},
+        );
+        expect(result, 2);
+      },
+    );
 
     test('only the discarded versions in the middle are stripped', () {
       // Snapshots 1..10 exist; the user is regenerating two AI turns in
@@ -69,37 +71,44 @@ void main() {
     });
   });
 
-  group('ArtifactStorageService.rollbackArtifactsForMessages (no-op paths)', () {
-    setUp(() {
-      // Tests share global state — reset before each.
-      ArtifactStorageService.currentMessageId = null;
-    });
+  group(
+    'ArtifactStorageService.rollbackArtifactsForMessages (no-op paths)',
+    () {
+      setUp(() {
+        // Tests share global state — reset before each.
+        ArtifactStorageService.currentMessageId = null;
+      });
 
-    tearDown(() {
-      ArtifactStorageService.currentMessageId = null;
-    });
+      tearDown(() {
+        ArtifactStorageService.currentMessageId = null;
+      });
 
-    test('empty iterable returns without touching Supabase', () async {
-      // Should complete synchronously without throwing even though no
-      // Supabase client is initialised in the test environment.
-      await ArtifactStorageService.rollbackArtifactsForMessages(const <String>[]);
-    });
+      test('empty iterable returns without touching Supabase', () async {
+        // Should complete synchronously without throwing even though no
+        // Supabase client is initialised in the test environment.
+        await ArtifactStorageService.rollbackArtifactsForMessages(
+          const <String>[],
+        );
+      });
 
-    test('whitespace-only message ids are filtered to empty and return',
+      test(
+        'whitespace-only message ids are filtered to empty and return',
         () async {
-      await ArtifactStorageService.rollbackArtifactsForMessages(const [
-        '',
-        '   ',
-        '\t',
-      ]);
-    });
+          await ArtifactStorageService.rollbackArtifactsForMessages(const [
+            '',
+            '   ',
+            '\t',
+          ]);
+        },
+      );
 
-    // Non-empty inputs reach SupabaseService.auth and require a live
-    // Supabase client, which is not available under `flutter test`.
-    // Cover the de-dup / id-shape logic only via the no-op paths above
-    // and the pure `latestRemainingVersion` helper exercised in the
-    // first group.
-  });
+      // Non-empty inputs reach SupabaseService.auth and require a live
+      // Supabase client, which is not available under `flutter test`.
+      // Cover the de-dup / id-shape logic only via the no-op paths above
+      // and the pure `latestRemainingVersion` helper exercised in the
+      // first group.
+    },
+  );
 
   group('ArtifactStorageService.currentMessageId stamping', () {
     setUp(() {
@@ -135,15 +144,10 @@ void main() {
       expect(brackets, isEmpty);
     });
 
-    test(
-        'open-ended bracket when no next stamped event in the same chat',
-        () {
+    test('open-ended bracket when no next stamped event in the same chat', () {
       final brackets = ArtifactStorageService.computeOrphanBrackets(
         discardedStamps: [
-          {
-            'chat_id': 'chat-A',
-            'created_at': '2026-05-20T10:00:00Z',
-          },
+          {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
         ],
         nextStampedEvents: const [],
       );
@@ -157,14 +161,10 @@ void main() {
       );
     });
 
-    test('closes the bracket at the next stamped event in the same chat',
-        () {
+    test('closes the bracket at the next stamped event in the same chat', () {
       final brackets = ArtifactStorageService.computeOrphanBrackets(
         discardedStamps: [
-          {
-            'chat_id': 'chat-A',
-            'created_at': '2026-05-20T10:00:00Z',
-          },
+          {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
         ],
         nextStampedEvents: [
           {
@@ -181,10 +181,7 @@ void main() {
     test('ignores stamped events from other chats', () {
       final brackets = ArtifactStorageService.computeOrphanBrackets(
         discardedStamps: [
-          {
-            'chat_id': 'chat-A',
-            'created_at': '2026-05-20T10:00:00Z',
-          },
+          {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
         ],
         nextStampedEvents: [
           {
@@ -194,17 +191,17 @@ void main() {
           },
         ],
       );
-      expect(brackets.first.end, isNull,
-          reason: 'cross-chat events must not close our bracket');
+      expect(
+        brackets.first.end,
+        isNull,
+        reason: 'cross-chat events must not close our bracket',
+      );
     });
 
     test('picks the earliest stamped event strictly after the start', () {
       final brackets = ArtifactStorageService.computeOrphanBrackets(
         discardedStamps: [
-          {
-            'chat_id': 'chat-A',
-            'created_at': '2026-05-20T10:00:00Z',
-          },
+          {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
         ],
         nextStampedEvents: [
           {
@@ -252,27 +249,29 @@ void main() {
       expect(brackets.first.chatId, 'chat-A');
     });
 
-    test('produces one bracket per distinct discarded message in same chat',
-        () {
-      final brackets = ArtifactStorageService.computeOrphanBrackets(
-        discardedStamps: [
-          {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
-          {'chat_id': 'chat-A', 'created_at': '2026-05-20T12:00:00Z'},
-        ],
-        nextStampedEvents: [
-          {
-            'chat_id': 'chat-A',
-            'created_at': '2026-05-20T15:00:00Z',
-            'message_id': 'm-after-all',
-          },
-        ],
-      );
-      expect(brackets, hasLength(2));
-      // Both brackets close on the same later event (the only stamped
-      // event strictly after both starts).
-      expect(brackets[0].end, DateTime.utc(2026, 5, 20, 15));
-      expect(brackets[1].end, DateTime.utc(2026, 5, 20, 15));
-    });
+    test(
+      'produces one bracket per distinct discarded message in same chat',
+      () {
+        final brackets = ArtifactStorageService.computeOrphanBrackets(
+          discardedStamps: [
+            {'chat_id': 'chat-A', 'created_at': '2026-05-20T10:00:00Z'},
+            {'chat_id': 'chat-A', 'created_at': '2026-05-20T12:00:00Z'},
+          ],
+          nextStampedEvents: [
+            {
+              'chat_id': 'chat-A',
+              'created_at': '2026-05-20T15:00:00Z',
+              'message_id': 'm-after-all',
+            },
+          ],
+        );
+        expect(brackets, hasLength(2));
+        // Both brackets close on the same later event (the only stamped
+        // event strictly after both starts).
+        expect(brackets[0].end, DateTime.utc(2026, 5, 20, 15));
+        expect(brackets[1].end, DateTime.utc(2026, 5, 20, 15));
+      },
+    );
   });
 
   group('ArtifactStorageService.filterOrphanSnapshotsInBrackets', () {
@@ -372,36 +371,33 @@ void main() {
       expect(result, isEmpty);
     });
 
-    test('open-ended bracket (end == null) catches everything from start to now',
-        () {
-      final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
-        candidateSnapshots: const [
-          {
-            'artifact_id': 'art-1',
-            'message_id': null,
-            'chat_id': 'chat-A',
-            'created_at': '2026-05-20T10:00:00Z',
-          },
-          {
-            'artifact_id': 'art-2',
-            'message_id': null,
-            'chat_id': 'chat-A',
-            'created_at': '2099-01-01T00:00:00Z',
-          },
-        ],
-        brackets: [
-          (
-            chatId: 'chat-A',
-            start: DateTime.utc(2026, 5, 20, 10),
-            end: null,
-          ),
-        ],
-      );
-      expect(result, hasLength(2));
-    });
+    test(
+      'open-ended bracket (end == null) catches everything from start to now',
+      () {
+        final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
+          candidateSnapshots: const [
+            {
+              'artifact_id': 'art-1',
+              'message_id': null,
+              'chat_id': 'chat-A',
+              'created_at': '2026-05-20T10:00:00Z',
+            },
+            {
+              'artifact_id': 'art-2',
+              'message_id': null,
+              'chat_id': 'chat-A',
+              'created_at': '2099-01-01T00:00:00Z',
+            },
+          ],
+          brackets: [
+            (chatId: 'chat-A', start: DateTime.utc(2026, 5, 20, 10), end: null),
+          ],
+        );
+        expect(result, hasLength(2));
+      },
+    );
 
-    test('safety guard: STAMPED rows are NEVER matched even inside window',
-        () {
+    test('safety guard: STAMPED rows are NEVER matched even inside window', () {
       final result = ArtifactStorageService.filterOrphanSnapshotsInBrackets(
         candidateSnapshots: const [
           {
@@ -488,8 +484,7 @@ void main() {
           ),
         ],
       );
-      final matchedIds =
-          result.map((r) => r['artifact_id'] as String).toSet();
+      final matchedIds = result.map((r) => r['artifact_id'] as String).toSet();
       expect(matchedIds, {'art-1', 'art-2'});
     });
 
@@ -527,9 +522,7 @@ void main() {
       expect(result.first['artifact_id'], 'art-3');
     });
 
-    test(
-        'whitespace-only message_id is treated as orphan (consistent with _insertVersion normalization)',
-        () {
+    test('whitespace-only message_id is treated as orphan (consistent with _insertVersion normalization)', () {
       // PostgREST returns JSON null for NULL columns, and _insertVersion
       // normalizes empty/whitespace stamps to null on write. If a
       // whitespace-only value somehow sneaks in, treat it as an orphan

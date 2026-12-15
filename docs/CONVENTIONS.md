@@ -9,7 +9,7 @@ file and `CLAUDE.md` do not agree, `CLAUDE.md` is correct. Fix this file.
 Use these commands while you work:
 
 ```bash
-flutter test test/models/chat_message_test.dart   # one test file
+flutter test test/features/chat/models/chat_message_test.dart   # one test file
 flutter test --name "validateEmail"               # tests that match a name
 flutter analyze                                    # static analysis
 ```
@@ -22,8 +22,8 @@ flutter analyze                                    # static analysis
 - The tests use no mocking framework. Use real objects: real `DioException`
   instances and direct constructors.
 - Where possible, put a test in the `test/` folder that agrees with the source
-  folder. For example, a test for `lib/services/x.dart` goes in
-  `test/services/`.
+  folder. For example, a test for `lib/core/data/input_validator.dart` goes in
+  `test/core/data/`.
 
 ## Imports
 
@@ -83,14 +83,14 @@ Bloc). It uses:
 
 - `debugPrint()` also writes in a release build. Only the `kDebugMode` guard
   stops it.
-- `pLog()` (`lib/utils/privacy_logger.dart`) adds the `kDebugMode` guard
+- `pLog()` (`lib/core/diagnostics/privacy_logger.dart`) adds the `kDebugMode` guard
   itself.
 
 ## Platforms
 
 - A UI feature must work on desktop and on mobile. Make the change in
   `chat_ui_desktop.dart` and in `chat_ui_mobile.dart`
-  (`lib/platform_specific/chat/`).
+  (`lib/features/chat/`).
 - The feature flags and their default values are in `CLAUDE.md`
   ("Feature Flags").
 
@@ -102,37 +102,32 @@ persistence, streaming focus, theme sync, encryption). Two more:
 - `auth.onAuthStateChange` sends an initial event immediately when you
   subscribe. Make sure that this first event does not cause a race.
 - The decrypted-image cache has a limit in bytes (50 MB), not in pixels. See
-  `lib/utils/lru_byte_cache.dart` and `lib/services/image_storage_service.dart`.
+  `lib/core/data/lru_byte_cache.dart` and `lib/features/media/services/image_storage_service.dart`.
 
 ## Project layout
 
 ```
 lib/
   main.dart                 entry point, theme, auth
-  platform_config.dart      compile-time feature flags
-  models/                   data models
-  services/                 services (auth, chat, storage, encryption, ...)
-  pages/                    full-page screens
-  widgets/                  shared widgets
-  platform_specific/
-    chat/                   desktop and mobile chat, handlers/, widgets/
-    sidebar_desktop.dart
-    sidebar_mobile.dart
-  utils/                    logs, validation, error handling, crypto
+  app/                      configuration, startup and shell
+  features/                 screens, services and models by feature
+  core/                     platform, network, encryption and storage
+  shared/                   common UI, icons and theme
+  l10n/                     translations
 test/                       tests, mostly in the same folders as lib/
 agents/                     Python side of Agents (see CLAUDE.md)
 ```
 
-`docs/FILE_MAP.md` gives all file locations.
+`docs/FILE_MAP.md` lists feature owners and entry points.
 
 ## Add a common item
 
-- **Service:** Put it in `lib/services/`. Use static methods or a const
+- **Service:** Put it in its feature. Use static methods or a const
   constructor. If it needs a start step, call it from `main.dart`.
-- **Page:** Put it in `lib/pages/`. Add the navigation in both sidebars. Get
+- **Page:** Put it in its feature’s screens folder. Add the navigation in both sidebars. Get
   colors from `Theme.of(context)`. Follow `docs/DESIGN.md`.
 - **Feature flag:** Add a `const bool` with `bool.fromEnvironment()` in
-  `lib/platform_config.dart`. Gate the code with `if (kFeatureX)`. Add the flag
+  `lib/app/config/platform_config.dart`. Gate the code with `if (kFeatureX)`. Add the flag
   to the table in `CLAUDE.md`.
 - **Database change:** Add the SQL in `supabase/migrations/` with a timestamp
   prefix (`YYYYMMDDHHMMSS_name.sql`). Update the service and the model. Apply

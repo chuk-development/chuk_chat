@@ -14,9 +14,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
-import 'package:chuk_chat/services/model_cache_service.dart';
-import 'package:chuk_chat/services/model_prefetch_service.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_prefetch_service.dart';
 
 import '../support/kv_cache_test_env.dart';
 

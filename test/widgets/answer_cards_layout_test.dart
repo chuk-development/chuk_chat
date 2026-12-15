@@ -5,8 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/icons/huge_icon.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
 
 Future<void> _pump(WidgetTester tester, String text) async {
   tester.view.physicalSize = const Size(800, 900);
@@ -45,7 +45,10 @@ void main() {
     );
     expect(find.byType(PageView), findsNothing);
     expect(find.textContaining(long, findRichText: true), findsOneWidget);
-    expect(find.textContaining('Short text.', findRichText: true), findsOneWidget);
+    expect(
+      find.textContaining('Short text.', findRichText: true),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the arrow buttons page through the carousel', (tester) async {

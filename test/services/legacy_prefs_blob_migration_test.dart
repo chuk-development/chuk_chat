@@ -14,14 +14,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart'
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart'
     show AgentsSecureKeyValueStore;
-import 'package:chuk_chat/services/chat_storage_state.dart'
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart'
     show chatTitlesCacheKey;
-import 'package:chuk_chat/services/chat_titles_prefs_cleanup.dart';
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
-import 'package:chuk_chat/services/mcp/mcp_connection.dart';
-import 'package:chuk_chat/services/mcp/mcp_store.dart';
+import 'package:chuk_chat/features/chat/storage/chat_titles_prefs_cleanup.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_connection.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_store.dart';
 
 import '../support/kv_cache_test_env.dart';
 
@@ -123,38 +123,40 @@ void main() {
       expect(prefs.containsKey(key), isFalse);
     });
 
-    test('a failed kv write keeps the prefs value and the store working',
-        () async {
-      final original = _connectionsJson(<String>['GitHub']);
-      SharedPreferences.setMockInitialValues(<String, Object>{key: original});
-      final kv = _FakeKv()..failWrites = true;
-      final store = McpStore(secrets: _MemorySecrets(), list: kv.backend);
+    test(
+      'a failed kv write keeps the prefs value and the store working',
+      () async {
+        final original = _connectionsJson(<String>['GitHub']);
+        SharedPreferences.setMockInitialValues(<String, Object>{key: original});
+        final kv = _FakeKv()..failWrites = true;
+        final store = McpStore(secrets: _MemorySecrets(), list: kv.backend);
 
-      expect(await McpStore.migrateLegacyPrefs(list: kv.backend), isFalse);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(key), original);
+        expect(await McpStore.migrateLegacyPrefs(list: kv.backend), isFalse);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(key), original);
 
-      // Reads still come from prefs…
-      expect((await store.load()).single.name, 'GitHub');
-      expect(prefs.getString(key), original);
+        // Reads still come from prefs…
+        expect((await store.load()).single.name, 'GitHub');
+        expect(prefs.getString(key), original);
 
-      // …and a write falls back to prefs rather than being lost.
-      await store.upsert(
-        const McpConnection(id: 'x', name: 'Extra', url: 'https://x/mcp'),
-      );
-      expect((await store.load()).map((c) => c.name), <String>[
-        'GitHub',
-        'Extra',
-      ]);
-      expect(prefs.getString(key), contains('Extra'));
-      expect(kv.map, isEmpty);
+        // …and a write falls back to prefs rather than being lost.
+        await store.upsert(
+          const McpConnection(id: 'x', name: 'Extra', url: 'https://x/mcp'),
+        );
+        expect((await store.load()).map((c) => c.name), <String>[
+          'GitHub',
+          'Extra',
+        ]);
+        expect(prefs.getString(key), contains('Extra'));
+        expect(kv.map, isEmpty);
 
-      // Once the kv_cache works again, the next load moves it over.
-      kv.failWrites = false;
-      expect((await store.load()).length, 2);
-      expect(prefs.containsKey(key), isFalse);
-      expect(kv.map[key], contains('Extra'));
-    });
+        // Once the kv_cache works again, the next load moves it over.
+        kv.failWrites = false;
+        expect((await store.load()).length, 2);
+        expect(prefs.containsKey(key), isFalse);
+        expect(kv.map[key], contains('Extra'));
+      },
+    );
 
     test('a second run is a no-op', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
@@ -223,8 +225,7 @@ void main() {
       expect(prefs.getString('theme_mode_v1'), 'dark');
     });
 
-    test('kv value already present: the stale prefs copy is dropped',
-        () async {
+    test('kv value already present: the stale prefs copy is dropped', () async {
       await LocalChatCacheService.kvSet(keyA, titlesNew);
       SharedPreferences.setMockInitialValues(<String, Object>{
         keyA: titlesOld,
@@ -238,14 +239,14 @@ void main() {
       expect(await LocalChatCacheService.kvGet(keyA), titlesNew);
       // …and the other account's copy, which kv lacked, is moved over.
       expect(await LocalChatCacheService.kvGet(keyB), titlesOld);
-      expect(prefs.getKeys().where((k) => k.startsWith('chat_titles_v1_')),
-          isEmpty);
+      expect(
+        prefs.getKeys().where((k) => k.startsWith('chat_titles_v1_')),
+        isEmpty,
+      );
     });
 
     test('a failed kv write keeps the prefs value', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        keyA: titlesOld,
-      });
+      SharedPreferences.setMockInitialValues(<String, Object>{keyA: titlesOld});
       final prefs = await SharedPreferences.getInstance();
       ChatTitlesPrefsCleanup.putIfAbsent = (_, _) async =>
           throw StateError('kv_cache is not writable');
@@ -257,9 +258,7 @@ void main() {
     });
 
     test('a second run is a no-op', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        keyA: titlesOld,
-      });
+      SharedPreferences.setMockInitialValues(<String, Object>{keyA: titlesOld});
       final prefs = await SharedPreferences.getInstance();
       expect(await ChatTitlesPrefsCleanup.run(prefs: prefs), 1);
 

@@ -5,7 +5,7 @@
 // gone). Two kinds of reference are checked:
 //
 // * a backticked span that looks like a repository path, for example
-//   `lib/services/encryption_service.dart` or `docs/GOTCHAS.md:12`. Only
+//   `lib/core/encryption/encryption_service.dart` or `docs/GOTCHAS.md:12`. Only
 //   spans whose first segment exists at the repository root are checked,
 //   so `api_server/main.py` (another repository) or `host/x.py` (a path
 //   relative to some subtree) are skipped;

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/utils/favicon.dart';
-import 'package:chuk_chat/widgets/chuk_table.dart';
-import 'package:chuk_chat/widgets/chuk_table_classic.dart';
+import 'package:chuk_chat/core/network/favicon.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table_classic.dart';
 
 void main() {
   const url = 'https://www.example.org/item?ref=123#price';

@@ -13,7 +13,7 @@
 
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/widgets/chat_document_inline.dart';
+import 'package:chuk_chat/features/chat/documents/chat_document_inline.dart';
 
 /// The Songs document the agent wrote: the reel it came from, the song,
 /// the artist, and the Spotify search that opens it. Real rows, including a
@@ -143,9 +143,8 @@ class _TablePreviewAppState extends State<TablePreviewApp> {
       theme: theme,
       home: Builder(
         builder: (BuildContext context) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(_scale)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(_scale)),
           child: Scaffold(
             backgroundColor: theme.colorScheme.surface,
             body: SafeArea(
@@ -173,10 +172,7 @@ class _TablePreviewAppState extends State<TablePreviewApp> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
                       children: <Widget>[
-                        InlineChatDocument(
-                          document: songs(),
-                          onOpen: () {},
-                        ),
+                        InlineChatDocument(document: songs(), onOpen: () {}),
                         const SizedBox(height: 14),
                         InlineChatDocument(
                           document: songs(rows: 8),
@@ -188,10 +184,7 @@ class _TablePreviewAppState extends State<TablePreviewApp> {
                           onOpen: () {},
                         ),
                         const SizedBox(height: 14),
-                        InlineChatDocument(
-                          document: prices(),
-                          onOpen: () {},
-                        ),
+                        InlineChatDocument(document: prices(), onOpen: () {}),
                       ],
                     ),
                   ),

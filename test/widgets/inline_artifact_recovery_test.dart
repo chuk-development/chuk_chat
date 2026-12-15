@@ -2,15 +2,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/agents/agents_tool_call_handler.dart';
-import 'package:chuk_chat/services/artifact_tag_processor.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
-import 'package:chuk_chat/ui/expressive/expressive_screen.dart';
-import 'package:chuk_chat/widgets/html_artifact_view.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
-import 'package:chuk_chat/widgets/web_preview_scope.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/thread/agents_tool_call_handler.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_tag_processor.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
+import 'package:chuk_chat/shared/expressive/expressive_screen.dart';
+import 'package:chuk_chat/features/artifacts/preview/html_artifact_view.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/features/artifacts/preview/web_preview_scope.dart';
 
 import '../support/test_app.dart';
 

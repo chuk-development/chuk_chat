@@ -13,13 +13,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/constants.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/automations/agents_automation.dart';
-import 'package:chuk_chat/services/automations/automations_source.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
-import 'package:chuk_chat/widgets/automation_editor_sheet.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/automations/services/agents_automation.dart';
+import 'package:chuk_chat/features/automations/services/automations_source.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
+import 'package:chuk_chat/features/automations/widgets/automation_editor_sheet.dart';
 
 import '../platform_specific/mobile/mobile_support.dart' show loadRealFonts;
 import '../services/automations/automation_event_triggers_test.dart'

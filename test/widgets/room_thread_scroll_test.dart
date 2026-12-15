@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/agents_room.dart';
-import 'package:chuk_chat/platform_specific/chat/composer_metrics.dart';
-import 'package:chuk_chat/widgets/room_thread_view.dart';
+import 'package:chuk_chat/features/agents/models/agents_room.dart';
+import 'package:chuk_chat/features/chat/composer/composer_metrics.dart';
+import 'package:chuk_chat/features/agents/rooms/room_thread_view.dart';
 
 const Key _composerKey = ValueKey<String>('fake-composer');
 

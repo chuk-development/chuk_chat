@@ -15,13 +15,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/models/chat_model.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
-import 'package:chuk_chat/utils/format_bytes.dart';
-import 'package:chuk_chat/widgets/attachment_preview_bar.dart';
-import 'package:chuk_chat/widgets/document_viewer.dart';
-import 'package:chuk_chat/widgets/file_viewer/file_viewer_shell.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
+import 'package:chuk_chat/shared/text/format_bytes.dart';
+import 'package:chuk_chat/features/chat/composer/attachment_preview_bar.dart';
+import 'package:chuk_chat/features/media/widgets/document_viewer.dart';
+import 'package:chuk_chat/features/chat/documents/file_viewer_shell.dart';
 
 import '../platform_specific/mobile/mobile_support.dart';
 import '../support/test_app.dart';

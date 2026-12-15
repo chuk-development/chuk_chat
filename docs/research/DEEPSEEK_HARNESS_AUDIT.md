@@ -22,8 +22,8 @@ Totals: 92 items. HAVE 3, PART 50, MISS 36, N/A 3.
 | B9. Agents local backend: every shell/python/job inherits the full host env (account token, API keys). | AG `sandbox/.../local.py:89`, `RT/environment.py:89` | Env allowlist, drop `KEY/TOKEN/SECRET/PASSWORD`, add `NO_COLOR TERM=dumb PAGER=cat` | S |
 | B10. `--sandbox auto` falls back to local without isolation and without a warning in the app. | AG `host/.../cli.py:449-466` | Show the fallback in the app; refuse risky toggles | S |
 | B11. Approval card stays after timeout/stop; user can tap Allow on a dead request. | EX `executor.py` `_close_approval` | Re-send `approval_request` with `decision`; app removes the card | S |
-| B12. Diff widget runs O(m*n) LCS on every `build()` with no cap. Large diff freezes the UI. | C `lib/widgets/diff_widget.dart:86-99,262` | Memoise; plain +/- over 256 changed lines | S-M |
-| B13. Flutter MCP tool names cut to 64 chars without hash; names can collide. | C `lib/services/mcp/mcp_connection.dart:223-227` | Hash suffix like `RT/mcp_client.py:137` | S |
+| B12. Diff widget runs O(m*n) LCS on every `build()` with no cap. Large diff freezes the UI. | C `lib/features/artifacts/widgets/diff_widget.dart:86-99,262` | Memoise; plain +/- over 256 changed lines | S-M |
+| B13. Flutter MCP tool names cut to 64 chars without hash; names can collide. | C `lib/features/connectors/mcp/mcp_connection.dart:223-227` | Hash suffix like `RT/mcp_client.py:137` | S |
 | B14. Agents workspace git commits into the user's own repo and index. | AG `RT/workspace_git.py:356` | Private `GIT_DIR` / `GIT_INDEX_FILE` | M |
 | B15. Native round with mixed valid/rejected calls: rejected calls are not reported to the model. | C `tool_call_handler.dart:1313-1326` vs `1554` | Add each rejected call with a `Rejected: <reason>` result | S |
 | B16. Client forced final pass removes `tools[]` (cache miss); server keeps tools with `tool_choice:none`. | C `tool_call_handler.dart:705-709` | Keep tools, set `tool_choice: none` | S |
@@ -31,7 +31,7 @@ Totals: 92 items. HAVE 3, PART 50, MISS 36, N/A 3.
 | B18. Agents ladder always uses default 128k context, not the model's real size. | AG `RT/runtime.py:441` | `LadderConfig(context_length=model.context_length)` | S |
 | B19. api_server tests (51 entries) never run in CI. | API `.github/workflows/` | Add a pytest workflow | S |
 | B20. Repo has `agents.md -> CLAUDE.md` and a separate `AGENTS.md`; on macOS the names collide. | chuk_chat root | Merge into one file + one symlink | S |
-| B21. Not verified: voice assistant may send the first user turn twice. | C `lib/assistant/assistant_session.dart:231`, API `multiplex.py:1294` | Check, then fix | S |
+| B21. Not verified: voice assistant may send the first user turn twice. | C `lib/features/assistant/assistant_session.dart:231`, API `multiplex.py:1294` | Check, then fix | S |
 
 ## B. Cache: what breaks the prefix today (client)
 

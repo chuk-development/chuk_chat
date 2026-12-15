@@ -5,11 +5,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/artifacts/preview_actions.dart';
-import 'package:chuk_chat/services/artifacts/preview_tabs.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
-import 'package:chuk_chat/services/tool_prompt_builder.dart';
-import 'package:chuk_chat/services/tool_registry.dart';
+import 'package:chuk_chat/features/artifacts/preview/preview_actions.dart';
+import 'package:chuk_chat/features/artifacts/preview/preview_tabs.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/services/tool_prompt_builder.dart';
+import 'package:chuk_chat/features/tools/services/tool_registry.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

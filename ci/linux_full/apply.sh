@@ -9,7 +9,7 @@
 # into a "full" Linux build by:
 #
 #   1. Inserting `webview_cef: ^0.2.2` into pubspec.yaml.
-#   2. Overwriting `lib/widgets/linux_webview.dart` with the CEF-backed
+#   2. Overwriting `lib/shared/browser/linux_webview.dart` with the CEF-backed
 #      version shipped in `ci/linux_full/lib/widgets/linux_webview.dart`.
 #   3. Patching `lib/main.dart` to call `WebviewManager().initialize()`
 #      once on startup (idempotent).
@@ -24,7 +24,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/../.." >/dev/null && pwd)"
 FULL_DIR="$ROOT_DIR/ci/linux_full"
 PUBSPEC="$ROOT_DIR/pubspec.yaml"
-SLIM_WIDGET="$ROOT_DIR/lib/widgets/linux_webview.dart"
+SLIM_WIDGET="$ROOT_DIR/lib/shared/browser/linux_webview.dart"
 FULL_WIDGET="$FULL_DIR/lib/widgets/linux_webview.dart"
 
 if [[ ! -f "$FULL_WIDGET" ]]; then
@@ -50,9 +50,9 @@ else
   echo "Injected webview_cef into pubspec.yaml"
 fi
 
-# --- lib/widgets/linux_webview.dart ---
+# --- lib/shared/browser/linux_webview.dart ---
 install -m 0644 "$FULL_WIDGET" "$SLIM_WIDGET"
-echo "Swapped in CEF-backed lib/widgets/linux_webview.dart"
+echo "Swapped in CEF-backed lib/shared/browser/linux_webview.dart"
 
 # --- lib/main.dart ---
 MAIN="$ROOT_DIR/lib/main.dart"

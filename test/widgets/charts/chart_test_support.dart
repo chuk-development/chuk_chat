@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/charts/chuk_chart.dart';
+import 'package:chuk_chat/features/chat/messages/charts/chuk_chart.dart';
 
 /// Loads Roboto from the SDK so a golden shows real glyphs instead of the
 /// Ahem boxes the test font draws.
@@ -153,8 +153,5 @@ Future<void> shootChart(
     brightness: brightness,
     textScale: textScale,
   );
-  await expectLater(
-    target,
-    matchesGoldenFile('$kChartGoldenDir/$name.png'),
-  );
+  await expectLater(target, matchesGoldenFile('$kChartGoldenDir/$name.png'));
 }

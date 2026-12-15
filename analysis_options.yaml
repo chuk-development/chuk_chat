@@ -11,7 +11,7 @@ include: package:flutter_lints/flutter.yaml
 
 analyzer:
   exclude:
-    # The "full Linux" CI variant swaps its lib/widgets/linux_webview.dart
+    # The "full Linux" CI variant swaps its lib/shared/browser/linux_webview.dart
     # into place and injects webview_cef into pubspec.yaml before build.
     # The source lives under ci/linux_full/ so default `flutter analyze`
     # does not try to resolve `package:webview_cef` (absent from the slim

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

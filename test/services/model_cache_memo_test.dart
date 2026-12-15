@@ -7,7 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/model_cache_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
 
 import '../support/kv_cache_test_env.dart';
 
@@ -27,12 +27,18 @@ void main() {
     await ModelCacheService.saveAvailableModels(<Map<String, dynamic>>[
       <String, dynamic>{'id': 'a/one', 'name': 'One'},
     ]);
-    expect((await ModelCacheService.loadAvailableModels()).single['id'], 'a/one');
+    expect(
+      (await ModelCacheService.loadAvailableModels()).single['id'],
+      'a/one',
+    );
 
     await ModelCacheService.saveAvailableModels(<Map<String, dynamic>>[
       <String, dynamic>{'id': 'b/two', 'name': 'Two'},
     ]);
-    expect((await ModelCacheService.loadAvailableModels()).single['id'], 'b/two');
+    expect(
+      (await ModelCacheService.loadAvailableModels()).single['id'],
+      'b/two',
+    );
     expect(await ModelCacheService.displayNameFor('b/two'), 'Two');
   });
 

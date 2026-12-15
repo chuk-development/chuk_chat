@@ -16,8 +16,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/chat_document_inline.dart';
-import 'package:chuk_chat/widgets/chat_document_view.dart';
+import 'package:chuk_chat/features/chat/documents/chat_document_inline.dart';
+import 'package:chuk_chat/features/chat/documents/chat_document_view.dart';
 
 import 'chart_test_support.dart';
 
@@ -49,7 +49,11 @@ Map<String, dynamic> specDocument() => <String, dynamic>{
       <String, Object?>{'label': 'BSW', 'value': 5.3, 'color': '#792350'},
       <String, Object?>{'label': 'FDP', 'value': 2.6, 'color': '#FFED00'},
       <String, Object?>{'label': 'FW', 'value': 1.2, 'color': '#FF8000'},
-      <String, Object?>{'label': 'Tierschutz', 'value': 1.1, 'color': '#00543D'},
+      <String, Object?>{
+        'label': 'Tierschutz',
+        'value': 1.1,
+        'color': '#00543D',
+      },
       <String, Object?>{'label': 'Sonst.', 'value': 2.1, 'color': '#8C8C8C'},
     ],
   },

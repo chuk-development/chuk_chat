@@ -48,8 +48,8 @@ Only focus when user initiates send (`chat_ui_mobile.dart:884`), NOT during upda
 
 ## Platform-Specific Code
 When adding UI features, implement BOTH:
-- `lib/platform_specific/chat/chat_ui_desktop.dart`
-- `lib/platform_specific/chat/chat_ui_mobile.dart`
+- `lib/features/chat/screens/chat_ui_desktop.dart`
+- `lib/features/chat/screens/chat_ui_mobile.dart`
 
 ## Theme/Customization Sync
 Changes must update BOTH:
@@ -122,14 +122,14 @@ How to measure (the files stay in the repo):
 
 - `kAutoCheapestProviderSlug` (`__auto_cheapest__`) is stored when the reader
   picks Auto. The server does not know it. Resolve it only through
-  `ProviderResolutionService.resolveForSend` (`lib/services/provider_resolution_service.dart`),
+  `ProviderResolutionService.resolveForSend` (`lib/features/model_selection/services/provider_resolution_service.dart`),
   which reads the model catalogue from `ModelCacheService` and fetches it once
   (`ModelPrefetchService.prefetch(force: true)`) when the model is missing.
 - Never resolve providers through `ModelSelectionDropdown` state: that widget is
   not built anywhere any more, so its lists are always empty. That is why every
   send with Auto failed with "No provider is configured" until 2026-11-03.
 - `MessageCompositionService.prepareMessage` and the multiplex send both run the
-  resolver again as a last guard. Tests: `test/services/provider_resolution_service_test.dart`.
+  resolver again as a last guard. Tests: `test/features/model_selection/services/provider_resolution_service_test.dart`.
 - The composer's model menu (`pickedModels`) rebuilds on
   `ModelSelectionEventBus().refreshStream` in `ChatModelSelectionMixin`. The model
   screen writes its fresh `/v1/models_info` payload to `ModelCacheService`, so a
@@ -155,7 +155,7 @@ How to measure (the files stay in the repo):
   Meta events merge into `latestMeta`, they do not replace it.
 - **Native tool-call ids are made unique per conversation** before a round
   runs (`_nativeCallsToParsed`), and `validateToolPairing`
-  (`lib/services/tool_pairing_validator.dart`) repairs the history before
+  (`lib/features/tools/services/tool_pairing_validator.dart`) repairs the history before
   every request. Two calls with one id used to overwrite each other.
 - **Shut tools keep `tools[]` and send `tool_choice: "none"`**
   (`ToolCallHandler.nativeToolChoice`), so the prompt cache still hits.
@@ -168,7 +168,7 @@ Providers cache the request prefix byte by byte: system prompt, `tools[]`,
 then the history. The first changed byte makes everything after it a cache
 miss at full price. Within a chat, every request must be an exact extension
 of the one before it: across tool-loop passes, turns and app restarts.
-Code: `lib/services/prompt_cache/`, test:
+Code: `lib/features/chat/prompt_cache/`, test:
 `test/services/prompt_cache_stability_test.dart`.
 
 - **Nothing in the system prompt changes during a chat.** No date: each user

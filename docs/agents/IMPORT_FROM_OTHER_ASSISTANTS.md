@@ -248,7 +248,7 @@ Recommendation: show one prompt in our import screen, based on the Anthropic tex
 ## What the app does (CHAT-267)
 
 Entry: a Sidekick's settings > Import & export
-(`lib/pages/sidekick_transfer_page.dart`).
+(`lib/features/assistant/transfer/sidekick_transfer_page.dart`).
 
 Import from a file:
 
@@ -281,7 +281,7 @@ code block (`memory_prompt.dart`). The parser also reads Anthropic's
 
 "Export <Sidekick>" writes a ZIP: `sidekick.json` (format
 `chuk-sidekick-export`, version 1, documented in
-`lib/services/assistant_transfer/sidekick_export_format.dart`),
+`lib/features/assistant/transfer/sidekick_export_format.dart`),
 `load_prompt.txt` (paste into another assistant), `README.txt`, and
 `chats/NNN-<title>.md` when the user includes the chats. The import reads
 this ZIP back, so memory can move from one Sidekick to another.

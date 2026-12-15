@@ -4,9 +4,9 @@ Long chats are summarized before they fill the model's window. The short
 rules are in `docs/GOTCHAS.md` ("Chat compaction"); this is the full
 reference.
 
-Code: `lib/services/chat_compaction.dart` (pure logic),
-`lib/services/chat_compaction_runner.dart` (catalogue, model choice, send),
-test: `test/services/chat_compaction_test.dart` + the "chat compaction"
+Code: `lib/features/chat/services/chat_compaction.dart` (pure logic),
+`lib/features/chat/services/chat_compaction_runner.dart` (catalogue, model choice, send),
+test: `test/features/chat/services/chat_compaction_test.dart` + the "chat compaction"
 group in `prompt_cache_stability_test.dart`.
 
 - **When:** before the first pass of a normal send (desktop
@@ -20,7 +20,7 @@ group in `prompt_cache_stability_test.dart`.
   the newest answer with a stored `usage`, not older than the latest
   compaction's `madeAt`) plus an estimate of what came after. Without one it
   is the full estimate. Images use the per-model formula
-  (`lib/utils/image_token_estimator.dart`: DeepSeek patch grid, Anthropic
+  (`lib/features/chat/services/image_token_estimator.dart`: DeepSeek patch grid, Anthropic
   w*h/750, OpenAI 512 tiles) from the data URL header; unknown = 1000.
 - **The summary request is a continuation**: the same system prompt, the same
   `tools[]` (`tool_choice: none`), the history byte for byte up to the kept
@@ -84,7 +84,7 @@ group in `prompt_cache_stability_test.dart`.
   it marked. Not compacted: Agents threads (the host has its own context
   ladder).
 - **`/compact`** (composer `/` menu, `onCompact`):
-  `lib/platform_specific/chat/manual_compaction.dart` builds the request
+  `lib/features/chat/controllers/manual_compaction.dart` builds the request
   a send of the chat would build (turn system prompt with an empty user
   message, `tools[]`, history of the whole chat) and calls
   `ChatCompactionRunner.compactNow`, which runs `beforeSend` with

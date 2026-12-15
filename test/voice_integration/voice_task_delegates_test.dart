@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/voice/voice_call_context.dart';
-import 'package:chuk_chat/platform_specific/chat/voice/voice_task_delegates.dart';
-import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/chat/voice/voice_call_context.dart';
+import 'package:chuk_chat/features/chat/voice/voice_task_delegates.dart';
+import 'package:chuk_chat/features/chat/voice/voice_turn_queue.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
 
 /// A sender that records what it was asked and lets the test finish each
 /// turn by hand, in any order.
@@ -44,8 +44,9 @@ void main() {
         final _FakeSender sender = _FakeSender();
         final VoiceTurnDelegate delegate = make(sender.call);
         final List<VoiceTaskResult> results = <VoiceTaskResult>[];
-        final StreamSubscription<VoiceTaskResult> sub = delegate.results
-            .listen(results.add);
+        final StreamSubscription<VoiceTaskResult> sub = delegate.results.listen(
+          results.add,
+        );
 
         final String first = await delegate.startTask('first');
         final String second = await delegate.startTask('second');
@@ -123,19 +124,22 @@ void main() {
         expect(delegate.openTasks, 0);
       });
 
-      test('failOpenTasks reaches the listener at once (sync stream)', () async {
-        final _FakeSender sender = _FakeSender();
-        final VoiceTurnDelegate delegate = make(sender.call);
-        final List<VoiceTaskResult> results = <VoiceTaskResult>[];
-        final StreamSubscription<VoiceTaskResult> sub = delegate.results
-            .listen(results.add);
-        await delegate.startTask('a');
-        delegate.failOpenTasks('gone');
-        // Delivered before any await: a detach right after cannot lose it.
-        expect(results.single.result, 'gone');
-        await sub.cancel();
-        await delegate.close();
-      });
+      test(
+        'failOpenTasks reaches the listener at once (sync stream)',
+        () async {
+          final _FakeSender sender = _FakeSender();
+          final VoiceTurnDelegate delegate = make(sender.call);
+          final List<VoiceTaskResult> results = <VoiceTaskResult>[];
+          final StreamSubscription<VoiceTaskResult> sub = delegate.results
+              .listen(results.add);
+          await delegate.startTask('a');
+          delegate.failOpenTasks('gone');
+          // Delivered before any await: a detach right after cannot lose it.
+          expect(results.single.result, 'gone');
+          await sub.cancel();
+          await delegate.close();
+        },
+      );
 
       test('startTask after close throws a StateError', () async {
         final VoiceTurnDelegate delegate = make(_FakeSender().call);

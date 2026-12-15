@@ -191,7 +191,7 @@ row id on the client and never sends it to the server as a filter.
 
 ### chukdoo_connectors
 The encrypted cloud copy of the built-in Chukdoo connector
-(`lib/services/chukdoo/chukdoo_connector_sync.dart`). Owner-only RLS
+(`lib/features/connectors/chukdoo/chukdoo_connector_sync.dart`). Owner-only RLS
 (`(select auth.uid()) = user_id`), no anon access.
 ```sql
 user_id     UUID PRIMARY KEY REFERENCES auth.users ON DELETE CASCADE
@@ -248,7 +248,7 @@ topic `user:<uid>`, event `changed`, payload `{t: table, op, id}`. The signal
 never carries row data: applying rows from realtime caused the races fixed in
 `dee848a8`. An RLS policy on `realtime.messages` lets an authenticated user
 read only their own topic, broadcast only; there is no insert policy.
-The client is `lib/services/user_sync_signal_service.dart`. It debounces per
+The client is `lib/features/authentication/services/user_sync_signal_service.dart`. It debounces per
 table (750 ms), runs every pull once on each (re)subscribe, and keeps the
 channel open only while the app is in the foreground (push notifications
 cover the background).
@@ -366,7 +366,7 @@ All sensitive data is encrypted client-side using AES-256-GCM before being store
 - Chat messages (`encrypted_payload`) and titles (`encrypted_title`)
 - Images (stored as encrypted blobs in Storage)
 - Project files (stored as encrypted blobs in Storage)
-- Row metadata in `encrypted_meta` (`lib/services/encrypted_meta.dart`):
+- Row metadata in `encrypted_meta` (`lib/core/encryption/encrypted_meta.dart`):
   artifact handle/title/language, project name/description/system prompt,
   project file name and text
 

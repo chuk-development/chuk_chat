@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/services/agents/agent_control_source.dart';
-import 'package:chuk_chat/services/agents/agents_permissions_service.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/utils/theme_extensions.dart';
-import 'package:chuk_chat/widgets/agent_control_panel.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/roster/agent_control_source.dart';
+import 'package:chuk_chat/features/agents/services/agents_permissions_service.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/shared/theme/theme_extensions.dart';
+import 'package:chuk_chat/features/agents/widgets/agent_control_panel.dart';
 
 AgentsAgent _agent() => AgentsAgent(
   id: 'local:amber:1:x',
@@ -267,9 +267,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: const TextScaler.linear(1.3)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.3)),
           child: child!,
         ),
         home: Scaffold(

@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/services/mcp/mcp_client.dart';
-import 'package:chuk_chat/services/mcp/mcp_redact.dart';
-import 'package:chuk_chat/services/mcp/mcp_service.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_client.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_redact.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
 
 const _token = 'sk-live-0123456789abcdefSECRET';
 

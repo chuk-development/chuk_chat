@@ -3,13 +3,13 @@
 // the "While busy" setting.
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/agents/agents_thread_modes.dart';
-import 'package:chuk_chat/services/composer/follow_up_queue.dart';
-import 'package:chuk_chat/widgets/composer/busy_mode_setting.dart';
-import 'package:chuk_chat/widgets/composer/chat_question_seat.dart';
-import 'package:chuk_chat/widgets/composer/queue_dock.dart';
-import 'package:chuk_chat/widgets/composer/secret_send_guard.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_modes.dart';
+import 'package:chuk_chat/features/chat/composer/follow_up_queue.dart';
+import 'package:chuk_chat/features/chat/composer/busy_mode_setting.dart';
+import 'package:chuk_chat/features/chat/composer/chat_question_seat.dart';
+import 'package:chuk_chat/features/chat/composer/queue_dock.dart';
+import 'package:chuk_chat/features/chat/composer/secret_send_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

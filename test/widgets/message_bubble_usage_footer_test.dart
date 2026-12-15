@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/turn_usage.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/models/turn_usage.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 
 Future<void> _pump(WidgetTester tester, {TurnUsage? usage, bool info = true}) {
   return tester.pumpWidget(

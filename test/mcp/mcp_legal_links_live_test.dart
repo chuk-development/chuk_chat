@@ -18,7 +18,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
-import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
 
 const bool _live = bool.fromEnvironment('MCP_LIVE');
 
@@ -49,8 +49,11 @@ void main() {
     // to the publisher's own site through `legalUrl` — that counts, as long
     // as a reader still lands on a page before signing in.
     final missing = entries
-        .where((e) =>
-            (e.termsUrl == null || e.privacyUrl == null) && e.legalUrl == null)
+        .where(
+          (e) =>
+              (e.termsUrl == null || e.privacyUrl == null) &&
+              e.legalUrl == null,
+        )
         .map((e) => e.id)
         .toList();
     expect(missing, isEmpty, reason: 'connectors without legal links');

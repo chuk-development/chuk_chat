@@ -5,10 +5,10 @@
 
 import 'dart:convert';
 
-import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
-import 'package:chuk_chat/services/tool_result_cache_registry.dart';
-import 'package:chuk_chat/services/websocket_chat_service.dart';
+import 'package:chuk_chat/features/chat/prompt_cache/prompt_context.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/services/tool_result_cache_registry.dart';
+import 'package:chuk_chat/features/chat/streaming/websocket_chat_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _imgA = 'data:image/png;base64,AAAA';

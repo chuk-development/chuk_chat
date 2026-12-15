@@ -31,7 +31,6 @@
     ".agents/git": "host-side path in the agents workspace (WIRE_CONTRACT, checkpoints), not a repo file",
     ".beads/issues.jsonl": "beads export, written by bd on demand",
     "marketing/_shared/music/": "local only, WAVs are gitignored",
-    "lib/services/x.dart": "placeholder in an example",
     "tools/list": "MCP method name, not a path",
     "supabase/setup-cli": "GitHub Action name, not a path",
     "docs/AI_ACCESS.md": "file of the chukdoo repository",

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -71,18 +71,21 @@ void main() {
       );
     });
 
-    test('detects German "Lass mich ... erstellen" after a filler sentence', () {
-      // Regression: Kimi ended a 4-search turn with only this promise, so the
-      // user got no summary at all.
-      const content =
-          'Ich habe jetzt ausreichend Informationen gesammelt. Lass mich dir '
-          'eine detaillierte Zusammenfassung erstellen.';
+    test(
+      'detects German "Lass mich ... erstellen" after a filler sentence',
+      () {
+        // Regression: Kimi ended a 4-search turn with only this promise, so the
+        // user got no summary at all.
+        const content =
+            'Ich habe jetzt ausreichend Informationen gesammelt. Lass mich dir '
+            'eine detaillierte Zusammenfassung erstellen.';
 
-      expect(
-        ToolCallHandler.looksLikeDeferredActionWithoutToolCall(content),
-        isTrue,
-      );
-    });
+        expect(
+          ToolCallHandler.looksLikeDeferredActionWithoutToolCall(content),
+          isTrue,
+        );
+      },
+    );
 
     test('detects English "Let me write ..." after a filler sentence', () {
       const content =
@@ -116,7 +119,8 @@ void main() {
     });
 
     test('detects "Ich werde ... prüfen"', () {
-      const content = 'Ich werde die aktuellen Preise für beide Anbieter '
+      const content =
+          'Ich werde die aktuellen Preise für beide Anbieter '
           'prüfen.';
 
       expect(
@@ -234,47 +238,44 @@ void main() {
       expect(result.interimContent, 'Working on it now.');
     });
 
-    test(
-      'does NOT retry when provider emits no finish/stop reason '
-      '(Fireworks/Kimi: prevents duplicate reformulated answer)',
-      () async {
-        final handler = ToolCallHandler();
-        final session = handler.createSession(
-          initialUserMessage: 'test',
-          history: const [],
-          accessToken: 'test-token',
-          toolCallingEnabled: true,
-          discoveryMode: false,
-        );
-        session.toolCalls.add(
-          ToolCall(
-            id: 'tc-1',
-            name: 'web_search',
-            arguments: const <String, dynamic>{},
-            status: ToolCallStatus.completed,
-            result: 'ok',
-          ),
-        );
-        // Isolate the non-final-turn logic: pretend the one-shot fact-check
-        // pass has already run, so it does not add its own retry here.
-        session.factCheckRecoveryAttempts = 1;
+    test('does NOT retry when provider emits no finish/stop reason '
+        '(Fireworks/Kimi: prevents duplicate reformulated answer)', () async {
+      final handler = ToolCallHandler();
+      final session = handler.createSession(
+        initialUserMessage: 'test',
+        history: const [],
+        accessToken: 'test-token',
+        toolCallingEnabled: true,
+        discoveryMode: false,
+      );
+      session.toolCalls.add(
+        ToolCall(
+          id: 'tc-1',
+          name: 'web_search',
+          arguments: const <String, dynamic>{},
+          status: ToolCallStatus.completed,
+          result: 'ok',
+        ),
+      );
+      // Isolate the non-final-turn logic: pretend the one-shot fact-check
+      // pass has already run, so it does not add its own retry here.
+      session.factCheckRecoveryAttempts = 1;
 
-        // No stop_reason or finish_reason at all — absence MUST NOT be
-        // treated as "non-final" or the model gets asked to redo its
-        // already-complete answer, producing a duplicate reformulation.
-        final result = await handler.processAssistantResponse(
-          session: session,
-          content: 'Here is the complete final answer to the user question.',
-          reasoning: '',
-          turnSignals: ToolTurnSignals.fromMeta(const {}),
-        );
+      // No stop_reason or finish_reason at all — absence MUST NOT be
+      // treated as "non-final" or the model gets asked to redo its
+      // already-complete answer, producing a duplicate reformulation.
+      final result = await handler.processAssistantResponse(
+        session: session,
+        content: 'Here is the complete final answer to the user question.',
+        reasoning: '',
+        turnSignals: ToolTurnSignals.fromMeta(const {}),
+      );
 
-        expect(
-          result.shouldContinue,
-          isFalse,
-          reason: 'Missing finish_reason must default to final, not retry.',
-        );
-      },
-    );
+      expect(
+        result.shouldContinue,
+        isFalse,
+        reason: 'Missing finish_reason must default to final, not retry.',
+      );
+    });
   });
 }

@@ -7,9 +7,9 @@ Content shared INTO the app from the system share sheet.
   no UI: it forwards the text and the content URIs (with their read grants) to
   `MainActivity` in the app's own task and finishes. No second Flutter engine.
 - **Every agent as a contact** (Direct Share, Agents build only).
-  `lib/pages/agents_share_targets.dart` publishes up to 8 visible agents, main
+  `lib/app/shell/agents_share_targets.dart` publishes up to 8 visible agents, main
   agent first, as long-lived sharing shortcuts. The icon is the agent's face,
-  painted by `lib/services/share/share_target_icon.dart` in adaptive-icon
+  painted by `lib/core/share/share_target_icon.dart` in adaptive-icon
   layout (face inside the middle 72/108). Android adds the app badge itself.
   `res/xml/shortcuts.xml` declares the share target and category
   `dev.chuk.chat.category.SHARE_TARGET`. A plain build publishes an empty set,

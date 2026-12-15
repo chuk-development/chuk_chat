@@ -49,10 +49,10 @@ for 5 minutes in memory. No data means no card, never an error.
 
 | What | Where |
 |---|---|
-| Fetch, cache, `shortUrlLabel`, `linkTextIsUrl` | `lib/services/link_preview_service.dart` |
-| `LinkFavicon`, `LinkPreviewCard`, `LinkPreviewHover`, `linkPreviewRecognizer` | `lib/widgets/link_preview_card.dart` |
-| Hook (the only one) | `lib/widgets/markdown_message.dart`, `AccentLinkNode.build()` with `hoverContext` |
-| Tests | `test/services/link_preview_service_test.dart`, `test/widgets/link_preview_card_test.dart` (incl. icon centre on the line), goldens `test/widgets/link_preview_card_golden_test.dart` (real Roboto, measures again) |
+| Fetch, cache, `shortUrlLabel`, `linkTextIsUrl` | `lib/features/chat/services/link_preview_service.dart` |
+| `LinkFavicon`, `LinkPreviewCard`, `LinkPreviewHover`, `linkPreviewRecognizer` | `lib/features/chat/messages/link_preview_card.dart` |
+| Hook (the only one) | `lib/features/chat/messages/markdown/markdown_message.dart`, `AccentLinkNode.build()` with `hoverContext` |
+| Tests | `test/features/chat/services/link_preview_service_test.dart`, `test/features/chat/messages/link_preview_card_test.dart` (incl. icon centre on the line), goldens `test/widgets/link_preview_card_golden_test.dart` (real Roboto, measures again) |
 
 Keep the hook when the markdown changes. If `/tmp` is full, run the tests
 with `TMPDIR=$PWD/_scratch/tmp`.

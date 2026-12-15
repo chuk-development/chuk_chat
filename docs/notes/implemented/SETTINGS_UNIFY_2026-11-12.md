@@ -20,7 +20,7 @@ See `docs/DESIGN.md` §2, "One settings pattern". In short:
   own navigator, so the pages it opens stay in the panel. The page header
   ends in the close chip.
 * Open a settings page only with `openSettingsSurface`
-  (`lib/widgets/settings_surface.dart`).
+  (`lib/features/settings/widgets/settings_surface.dart`).
 * Confirm dialogs, pickers, editors of one item and viewers are not
   settings menus. They stay dialogs or sheets.
 
@@ -32,26 +32,26 @@ kit.
 
 | Surface | File | How it opened before | Container | Header | Rows | Verdict |
 |---|---|---|---|---|---|---|
-| Chat settings hub, phone | `pages/settings_page.dart` | push | FPS | `FloatingAppBar` | SLV + Expr | Reference. No change. |
-| Chat settings, desktop | `pages/desktop_settings_modal.dart` | `showGeneralDialog`, rail + page | own `Material` panel | page header + a close chip laid over it; compact: own 48 px bar | rail + page | Changed: panel is `SettingsModalFrame`; close chip and compact back are in the page header. |
+| Chat settings hub, phone | `features/settings/screens/settings_page.dart` | push | FPS | `FloatingAppBar` | SLV + Expr | Reference. No change. |
+| Chat settings, desktop | `features/settings/screens/desktop_settings_modal.dart` | `showGeneralDialog`, rail + page | own `Material` panel | page header + a close chip laid over it; compact: own 48 px bar | rail + page | Changed: panel is `SettingsModalFrame`; close chip and compact back are in the page header. |
 | Chat sub-pages (account, model, identity, connectors, theme, customization, tools, skills, GitHub, about, developer) | `pages/*.dart` | push / modal page | FPS | `FloatingAppBar` | SLV + Expr | No change. |
 | Agents section: here.now, Embedding, API keys, Agent mail, Automations, Host skills | `pages/settings/*`, `secrets_settings_page.dart`, `agent_mailbox_page.dart`, `automations_page.dart`, `skills_settings_page.dart` | push / modal page | FPS | `FloatingAppBar` | SLV + Expr | No change. |
-| Per-agent settings | `pages/mobile_agents_settings_page.dart` | phone: push; desktop: push, full window | FPS | `FloatingAppBar` | SLV + Expr | Changed: desktop opens it in the settings modal. |
-| Details pane "Settings" | `pages/agents_desktop_layout.dart` | in the pane | pane | pane header | SLV + Expr | Content kept. Changed: its rows open their pages in the modal, not full window. |
-| Agent profile | `pages/agent_profile_edit_page.dart` | push | FPS, `ListView` | `FloatingAppBar` | private `_SectionLabel`, own cards, raw `TextField`s, own info box | Changed: SLV, `ExpressiveSectionHeader`, `ExpressiveGroup`/`Card`/`Row`, `ExpressiveField`, `ExpressiveInfoCard`; opens with `openSettingsSurface`. |
-| Agent model | `pages/agent_model_page.dart` | push | FPS | `FloatingAppBar` | SLV + Expr | Opener changed. |
-| Permissions | `pages/mobile_agent_permissions_page.dart` | push | FPS | `FloatingAppBar` | SLV + Expr (`_ChoiceRow` radio rows in the approvals card) | Opener changed. |
-| Host & activity | `pages/agent_host_activity_page.dart` | push (shell, phone menu) | FPS | `FloatingAppBar` | `AgentControlPanel`: SLV + Expr | Opener changed. |
-| Logins | `pages/agents_login_vault_page.dart` | push | FPS | `FloatingAppBar` | SLV + Expr; entry editor in a sheet | Opener changed. The editor sheet stays. |
+| Per-agent settings | `features/agents/screens/mobile_agents_settings_page.dart` | phone: push; desktop: push, full window | FPS | `FloatingAppBar` | SLV + Expr | Changed: desktop opens it in the settings modal. |
+| Details pane "Settings" | `app/shell/agents_desktop_layout.dart` | in the pane | pane | pane header | SLV + Expr | Content kept. Changed: its rows open their pages in the modal, not full window. |
+| Agent profile | `features/agents/screens/agent_profile_edit_page.dart` | push | FPS, `ListView` | `FloatingAppBar` | private `_SectionLabel`, own cards, raw `TextField`s, own info box | Changed: SLV, `ExpressiveSectionHeader`, `ExpressiveGroup`/`Card`/`Row`, `ExpressiveField`, `ExpressiveInfoCard`; opens with `openSettingsSurface`. |
+| Agent model | `features/agents/screens/agent_model_page.dart` | push | FPS | `FloatingAppBar` | SLV + Expr | Opener changed. |
+| Permissions | `features/agents/screens/mobile_agent_permissions_page.dart` | push | FPS | `FloatingAppBar` | SLV + Expr (`_ChoiceRow` radio rows in the approvals card) | Opener changed. |
+| Host & activity | `features/agents/screens/agent_host_activity_page.dart` | push (shell, phone menu) | FPS | `FloatingAppBar` | `AgentControlPanel`: SLV + Expr | Opener changed. |
+| Logins | `features/agents/screens/agents_login_vault_page.dart` | push | FPS | `FloatingAppBar` | SLV + Expr; entry editor in a sheet | Opener changed. The editor sheet stays. |
 | Agent model from the shell | `ModelSelectorPage(chatId:)` in `messenger_shell.dart` | push | FPS | `FloatingAppBar` | own | Opener changed. |
-| Watcher automations from the details pane | `widgets/agent_details_overview.dart` | push | FPS | `FloatingAppBar` | SLV + Expr | Opener changed. |
-| Checkpoints | `widgets/agents_checkpoints_sheet.dart` | `expressiveSheet` | sheet | sheet title | list | Kept: a list of restore actions, not a settings menu. |
-| Automation editor | `widgets/automation_editor_sheet.dart` | `expressiveSheet` | sheet | sheet title | form | Kept: an editor of one item. |
-| Composer "More models" | `platform_specific/chat/chat_model_selection_mixin.dart` | push | FPS | `FloatingAppBar` | SLV + Expr | Not changed (file owned by another stream). Open point. |
+| Watcher automations from the details pane | `features/agents/widgets/agent_details_overview.dart` | push | FPS | `FloatingAppBar` | SLV + Expr | Opener changed. |
+| Checkpoints | `features/agents/widgets/agents_checkpoints_sheet.dart` | `expressiveSheet` | sheet | sheet title | list | Kept: a list of restore actions, not a settings menu. |
+| Automation editor | `features/automations/widgets/automation_editor_sheet.dart` | `expressiveSheet` | sheet | sheet title | form | Kept: an editor of one item. |
+| Composer "More models" | `features/chat/controllers/chat_model_selection_mixin.dart` | push | FPS | `FloatingAppBar` | SLV + Expr | Not changed (file owned by another stream). Open point. |
 
 ## What changed in code
 
-* New `lib/widgets/settings_surface.dart`: `SettingsModalFrame`,
+* New `lib/features/settings/widgets/settings_surface.dart`: `SettingsModalFrame`,
   `SettingsSurfaceNavigator`, `SettingsSurfaceScope`, `showSettingsModal`,
   `openSettingsSurface`, `closeSettingsModals`.
 * `FloatingAppBar` reads `SettingsSurfaceScope`: in a modal it adds the

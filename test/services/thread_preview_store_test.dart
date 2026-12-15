@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/thread_preview_store.dart';
+import 'package:chuk_chat/features/agents/thread/thread_preview_store.dart';
 
 import '../support/agents_build.dart';
 
@@ -29,10 +29,7 @@ void main() {
             '[ein Link](https://example.org)',
       },
     ]);
-    expect(
-      store.of('t2')!.text,
-      'Endstand Partei A 31,2 % code und ein Link',
-    );
+    expect(store.of('t2')!.text, 'Endstand Partei A 31,2 % code und ein Link');
   });
 
   test('a line the user wrote is marked as theirs', () {

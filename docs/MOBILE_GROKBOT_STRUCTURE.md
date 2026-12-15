@@ -131,11 +131,11 @@ Owned by this session (new):
 - Tests under `app/test/platform_specific/mobile/`.
 
 Not mine — diff proposals go to the coordinator (cowork-b7):
-- `lib/pages/messenger_shell.dart` (cowork-5c): narrow branch mounts
+- `lib/app/shell/messenger_shell.dart` (cowork-5c): narrow branch mounts
   `MobileAgentList` / `MobileChatScreen`, no `AppBar` on phones.
-- `lib/widgets/agents_thread_view.dart`: accept `topInset` and a
+- `lib/features/agents/thread/agents_thread_view.dart`: accept `topInset` and a
   `forcePhoneLayout` so a narrow Linux window renders `ChukChatUIMobile`.
-- `lib/platform_specific/chat/chat_ui_mobile.dart` (verbatim): no edit needed.
+- `lib/features/chat/screens/chat_ui_mobile.dart` (verbatim): no edit needed.
 
 ## 5. Diff proposals (exact)
 

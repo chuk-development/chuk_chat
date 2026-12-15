@@ -4,10 +4,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/ui/components/components.dart';
-import 'package:chuk_chat/ui/expressive/top_veil.dart';
-import 'package:chuk_chat/widgets/expressive_settings.dart';
-import 'package:chuk_chat/widgets/menu_tile_group.dart';
+import 'package:chuk_chat/shared/components/components.dart';
+import 'package:chuk_chat/shared/expressive/top_veil.dart';
+import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
+import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
 
 ShapeBorder? _shapeOf(WidgetTester tester, Finder item) => tester
     .widget<Material>(

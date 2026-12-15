@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/services/app_theme_service.dart';
-import 'package:chuk_chat/utils/chat_font_resolver.dart';
-import 'package:chuk_chat/utils/color_extensions.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/settings/services/app_theme_service.dart';
+import 'package:chuk_chat/shared/theme/chat_font_resolver.dart';
+import 'package:chuk_chat/shared/theme/color_extensions.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -60,28 +60,29 @@ void main() {
     expect(service.uiFontFamily, kChatFontFamilyMerriweather);
   });
 
-  test('setUiFontFamily normalises an unknown id to the default',
-      () async {
+  test('setUiFontFamily normalises an unknown id to the default', () async {
     await service.setUiFontFamily(kChatFontFamilyMerriweather);
     expect(service.uiFontFamily, kChatFontFamilyMerriweather);
     await service.setUiFontFamily('garbage');
     expect(service.uiFontFamily, kDefaultUiFontFamily);
   });
 
-  test('buildTheme reflects the UI font and rebuilds when it changes',
-      () async {
-    // System font -> the platform default typography, never a bundled family.
-    await service.setUiFontFamily(kChatFontFamilySystem);
-    var theme = service.buildTheme();
-    expect(
-      theme.textTheme.bodyMedium?.fontFamily,
-      isNot(kFontFamilyJetBrainsMono),
-    );
+  test(
+    'buildTheme reflects the UI font and rebuilds when it changes',
+    () async {
+      // System font -> the platform default typography, never a bundled family.
+      await service.setUiFontFamily(kChatFontFamilySystem);
+      var theme = service.buildTheme();
+      expect(
+        theme.textTheme.bodyMedium?.fontFamily,
+        isNot(kFontFamilyJetBrainsMono),
+      );
 
-    await service.setUiFontFamily(kChatFontFamilyJetBrainsMono);
-    theme = service.buildTheme();
-    expect(theme.textTheme.bodyMedium?.fontFamily, kFontFamilyJetBrainsMono);
-  });
+      await service.setUiFontFamily(kChatFontFamilyJetBrainsMono);
+      theme = service.buildTheme();
+      expect(theme.textTheme.bodyMedium?.fontFamily, kFontFamilyJetBrainsMono);
+    },
+  );
 
   test('buildTheme rebuilds when contrast changes', () async {
     // setUp already loaded the default dark brightness.
@@ -121,10 +122,9 @@ void main() {
       expect(service.bgColor, const Color(0xFF2A2320));
     });
 
-    test('Merriweather next to another palette was chosen and stays',
-        () async {
-      final values = cappuccinoDark()..['bgColor'] =
-          const Color(0xFF101010).toHexString();
+    test('Merriweather next to another palette was chosen and stays', () async {
+      final values = cappuccinoDark()
+        ..['bgColor'] = const Color(0xFF101010).toHexString();
       await loadWith(values);
       expect(service.uiFontFamily, kChatFontFamilyMerriweather);
     });
@@ -134,15 +134,15 @@ void main() {
       expect(service.uiFontFamily, kChatFontFamilyMerriweather);
     });
 
-    test('a hand-picked Merriweather on Cappuccino survives a reload',
-        () async {
-      await loadWith(
-        cappuccinoDark(uiFont: kChatFontFamilySystem),
-      );
-      await service.setUiFontFamily(kChatFontFamilyMerriweather);
-      await service.loadFromPrefs();
-      expect(service.uiFontFamily, kChatFontFamilyMerriweather);
-    });
+    test(
+      'a hand-picked Merriweather on Cappuccino survives a reload',
+      () async {
+        await loadWith(cappuccinoDark(uiFont: kChatFontFamilySystem));
+        await service.setUiFontFamily(kChatFontFamilyMerriweather);
+        await service.loadFromPrefs();
+        expect(service.uiFontFamily, kChatFontFamilyMerriweather);
+      },
+    );
 
     test('explicit non-pack fonts are never touched', () async {
       for (final id in <String>[
@@ -160,8 +160,10 @@ void main() {
     expect(service.uiFontFamily, kChatFontFamilyInter);
     expect(service.chatFontFamily, kChatFontFamilyInter);
     expect(service.chatFontSize, 16.0);
-    expect(service.buildTheme().textTheme.bodyMedium?.fontFamily,
-        kFontFamilyInter);
+    expect(
+      service.buildTheme().textTheme.bodyMedium?.fontFamily,
+      kFontFamilyInter,
+    );
   });
 
   test('a stored chat font stays the user\'s choice', () async {

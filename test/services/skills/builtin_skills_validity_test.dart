@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/skill.dart';
-import 'package:chuk_chat/services/skills/builtin_skills.g.dart';
-import 'package:chuk_chat/services/skills/skill_registry.dart';
-import 'package:chuk_chat/services/tool_registry.dart' as registry;
-import 'package:chuk_chat/utils/token_estimator.dart';
+import 'package:chuk_chat/features/tools/skills/skill.dart';
+import 'package:chuk_chat/features/tools/skills/builtin_skills.g.dart';
+import 'package:chuk_chat/features/tools/skills/skill_registry.dart';
+import 'package:chuk_chat/features/tools/services/tool_registry.dart'
+    as registry;
+import 'package:chuk_chat/features/chat/services/token_estimator.dart';
 
 /// Budget for one skill body (level 2). The spec's best practices put the
 /// ceiling at 5k tokens; a body is re-injected into the system prompt on every

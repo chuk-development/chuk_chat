@@ -4,7 +4,7 @@ Status of the two MCP clients against the MCP specification, revision
 **2026-07-28** (the newest revision on 2026-12-11). The previous revisions
 are 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05.
 
-- **App client** (Dart): `lib/services/mcp/`. It signs in to every connector
+- **App client** (Dart): `lib/features/connectors/mcp/`. It signs in to every connector
   (also for the Agents host), and it calls tools in the plain chuk_chat build.
 - **Host client** (Python): `agents/runtime/src/chuk_agents_runtime/mcp_client.py`.
   It calls tools for Agents. It uses the official MCP SDK 2.3 through
@@ -49,7 +49,7 @@ cache, check or not show the logo.
   square), `policy_uri`, `tos_uri`, `software_id`, `redirect_uris`,
   `grant_types`, `response_types`, `token_endpoint_auth_method: none`,
   `application_type: native`. Source: `McpOAuth.clientMetadata`
-  (`lib/services/mcp/mcp_oauth.dart:208`).
+  (`lib/features/connectors/mcp/mcp_oauth.dart:208`).
 - CIMD documents are served by api_server `routers/oauth_client.py`:
   `/oauth/client-metadata.json` and `/oauth/client/{id}`. The app uses one
   URL per sign-in (`/oauth/client/<32 random characters>`). Reason: the host

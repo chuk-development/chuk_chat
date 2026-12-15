@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/utils/stream_error_notice.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 
 void main() {
   group('stripStreamErrorNotice', () {
@@ -10,7 +10,8 @@ void main() {
     });
 
     test('drops the notice glued in front of a real answer', () {
-      const String body = '$kConnectionErrorNotice**Step 5 Preview:**\n\n- 600B';
+      const String body =
+          '$kConnectionErrorNotice**Step 5 Preview:**\n\n- 600B';
       expect(stripStreamErrorNotice(body), '**Step 5 Preview:**\n\n- 600B');
     });
 
@@ -21,12 +22,11 @@ void main() {
     });
 
     test('drops the notice in the wrapped form desktop stores', () {
+      expect(stripStreamErrorNotice('Error: $kConnectionErrorNotice'), '');
       expect(
-        stripStreamErrorNotice('Error: $kConnectionErrorNotice'),
-        '',
-      );
-      expect(
-        stripStreamErrorNotice('half an answer\n\nError: $kConnectionErrorNotice'),
+        stripStreamErrorNotice(
+          'half an answer\n\nError: $kConnectionErrorNotice',
+        ),
         'half an answer',
       );
     });

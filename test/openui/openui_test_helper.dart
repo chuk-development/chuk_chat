@@ -6,8 +6,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/openui/openui.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/openui/openui.dart';
 
 /// One recorded [OpenUiActionHandler.sendToAssistant] call.
 typedef SentMessage = ({

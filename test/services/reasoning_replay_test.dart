@@ -1,6 +1,6 @@
 // Signed reasoning blocks: replay only to the same model and prefix (#2/#96).
 
-import 'package:chuk_chat/services/prompt_cache/reasoning_replay.dart';
+import 'package:chuk_chat/features/chat/prompt_cache/reasoning_replay.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

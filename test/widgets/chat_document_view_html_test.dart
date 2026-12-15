@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/agent_markdown.dart';
-import 'package:chuk_chat/widgets/chat_document_inline.dart';
-import 'package:chuk_chat/widgets/chat_document_view.dart';
-import 'package:chuk_chat/widgets/html_artifact_view.dart';
+import 'package:chuk_chat/features/agents/widgets/agent_markdown.dart';
+import 'package:chuk_chat/features/chat/documents/chat_document_inline.dart';
+import 'package:chuk_chat/features/chat/documents/chat_document_view.dart';
+import 'package:chuk_chat/features/artifacts/preview/html_artifact_view.dart';
 
 /// An HTML page (docs/PAGES.md) is shown in the web view path, never parsed as
 /// markdown, and the thread keeps the compact row for it.
@@ -17,9 +17,7 @@ void main() {
     'text': '<!doctype html><h1>BTC</h1>',
   };
 
-  testWidgets('the reader shows an html page in the html view', (
-    tester,
-  ) async {
+  testWidgets('the reader shows an html page in the html view', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(

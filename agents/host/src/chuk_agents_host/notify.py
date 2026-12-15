@@ -71,7 +71,7 @@ KIND_BUDGET = "budget"
 #: A connector's sign-in died. The app opens that connector's Reconnect.
 KIND_MCP_SIGNIN_EXPIRED = "mcp_signin_expired"
 #: The ``session_key`` prefix of that notification: the app reads the
-#: connector id after it (lib/services/notifications/notification_router.dart).
+#: connector id after it (lib/core/notifications/notification_router.dart).
 MCP_CONNECTOR_TARGET = "mcp-connector:"
 
 #: What ``notify-run`` made of one push (:meth:`SupabaseNotifier._call_function`).

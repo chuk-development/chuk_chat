@@ -2,9 +2,9 @@
 // takes the host's stored model.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:chuk_chat/services/agents/agent_control_source.dart';
-import 'package:chuk_chat/services/agents/agent_model.dart';
-import 'package:chuk_chat/services/chat_model_selection_service.dart';
+import 'package:chuk_chat/features/agents/roster/agent_control_source.dart';
+import 'package:chuk_chat/features/agents/roster/agent_model.dart';
+import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
 
 void main() {
   const chat = 'local:Mail:14:138509541';

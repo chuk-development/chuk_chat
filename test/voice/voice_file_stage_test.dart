@@ -3,10 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/file_save_service.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
-import 'package:chuk_chat/voice/widgets/voice_call_stage.dart';
-import 'package:chuk_chat/voice/widgets/voice_file_stage.dart';
+import 'package:chuk_chat/core/files/file_save_service.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/voice/widgets/voice_call_stage.dart';
+import 'package:chuk_chat/features/voice/widgets/voice_file_stage.dart';
 
 /// A 1x1 transparent PNG.
 final Uint8List _png = Uint8List.fromList(<int>[

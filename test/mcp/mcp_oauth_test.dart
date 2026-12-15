@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/services/mcp/mcp_oauth.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_oauth.dart';
 
 const _issuer = 'https://auth.example.com';
 
@@ -86,14 +86,17 @@ void main() {
     });
   });
 
-  test('discovery finds the authorization server behind the endpoint', () async {
-    final oauth = McpOAuth(httpClient: _server());
-    final server = await oauth.discover(endpoint);
+  test(
+    'discovery finds the authorization server behind the endpoint',
+    () async {
+      final oauth = McpOAuth(httpClient: _server());
+      final server = await oauth.discover(endpoint);
 
-    expect(server.issuer, _issuer);
-    expect(server.tokenEndpoint.toString(), '$_issuer/token');
-    expect(server.scopesSupported, contains('files:read'));
-  });
+      expect(server.issuer, _issuer);
+      expect(server.tokenEndpoint.toString(), '$_issuer/token');
+      expect(server.scopesSupported, contains('files:read'));
+    },
+  );
 
   test('a server without any metadata is refused, not guessed at', () async {
     final oauth = McpOAuth(
@@ -129,42 +132,45 @@ void main() {
   // we listen on is never in it, so the sign-in would land on the server's own
   // error page. register() must catch this and throw, not hand back a client id
   // that leads to a dead browser tab.
-  test('a fixed redirect allowlist that omits our loopback is refused', () async {
-    final client = MockClient((request) async {
-      final path = request.url.path;
-      if (path.contains('oauth-protected-resource')) {
-        return _json({
-          'authorization_servers': [_issuer],
-          'scopes_supported': ['files:read'],
-        });
-      }
-      if (path.contains('oauth-authorization-server') ||
-          path.contains('openid-configuration')) {
-        return _json({
-          'issuer': _issuer,
-          'authorization_endpoint': '$_issuer/authorize',
-          'token_endpoint': '$_issuer/token',
-          'registration_endpoint': '$_issuer/register',
-        });
-      }
-      if (path.endsWith('/register')) {
-        return _json({
-          'client_id': 'generated-id',
-          'redirect_uris': [
-            'https://claude.ai/api/mcp/auth_callback',
-            'cursor://anysphere.cursor-mcp/oauth/callback',
-          ],
-        });
-      }
-      return http.Response('not found', 404);
-    });
-    final oauth = McpOAuth(httpClient: client);
-    final server = await oauth.discover(endpoint);
-    await expectLater(
-      oauth.register(server, Uri.parse('http://127.0.0.1:1234/mcp/callback')),
-      throwsA(isA<McpAuthException>()),
-    );
-  });
+  test(
+    'a fixed redirect allowlist that omits our loopback is refused',
+    () async {
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (path.contains('oauth-protected-resource')) {
+          return _json({
+            'authorization_servers': [_issuer],
+            'scopes_supported': ['files:read'],
+          });
+        }
+        if (path.contains('oauth-authorization-server') ||
+            path.contains('openid-configuration')) {
+          return _json({
+            'issuer': _issuer,
+            'authorization_endpoint': '$_issuer/authorize',
+            'token_endpoint': '$_issuer/token',
+            'registration_endpoint': '$_issuer/register',
+          });
+        }
+        if (path.endsWith('/register')) {
+          return _json({
+            'client_id': 'generated-id',
+            'redirect_uris': [
+              'https://claude.ai/api/mcp/auth_callback',
+              'cursor://anysphere.cursor-mcp/oauth/callback',
+            ],
+          });
+        }
+        return http.Response('not found', 404);
+      });
+      final oauth = McpOAuth(httpClient: client);
+      final server = await oauth.discover(endpoint);
+      await expectLater(
+        oauth.register(server, Uri.parse('http://127.0.0.1:1234/mcp/callback')),
+        throwsA(isA<McpAuthException>()),
+      );
+    },
+  );
 
   // A compliant server echoes our redirect back in the list — that must pass.
   test('a registration that keeps our redirect is accepted', () async {
@@ -300,26 +306,29 @@ void main() {
     expect(tokens.isExpired, isTrue);
   });
 
-  test('a refresh that returns no new refresh token keeps the old one', () async {
-    final oauth = McpOAuth(
-      httpClient: MockClient(
-        (_) async => _json({'access_token': 'at-2', 'expires_in': 60}),
-      ),
-    );
-    final tokens = await oauth.refresh(
-      server: McpAuthServer(
-        issuer: _issuer,
-        authorizationEndpoint: Uri.parse('$_issuer/authorize'),
-        tokenEndpoint: Uri.parse('$_issuer/token'),
-      ),
-      credentials: const McpClientCredentials(clientId: 'cid'),
-      refreshToken: 'rt-1',
-      resource: 'https://mcp.example.com/mcp',
-    );
+  test(
+    'a refresh that returns no new refresh token keeps the old one',
+    () async {
+      final oauth = McpOAuth(
+        httpClient: MockClient(
+          (_) async => _json({'access_token': 'at-2', 'expires_in': 60}),
+        ),
+      );
+      final tokens = await oauth.refresh(
+        server: McpAuthServer(
+          issuer: _issuer,
+          authorizationEndpoint: Uri.parse('$_issuer/authorize'),
+          tokenEndpoint: Uri.parse('$_issuer/token'),
+        ),
+        credentials: const McpClientCredentials(clientId: 'cid'),
+        refreshToken: 'rt-1',
+        resource: 'https://mcp.example.com/mcp',
+      );
 
-    expect(tokens?.accessToken, 'at-2');
-    expect(tokens?.refreshToken, 'rt-1');
-  });
+      expect(tokens?.accessToken, 'at-2');
+      expect(tokens?.refreshToken, 'rt-1');
+    },
+  );
 
   test('a refused refresh returns null so the reader is asked again', () async {
     final oauth = McpOAuth(

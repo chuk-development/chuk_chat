@@ -6,11 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/agents/agents_cloud_box_api.dart';
-import 'package:chuk_chat/services/agents_plans.dart';
-import 'package:chuk_chat/widgets/agents_cloud_box_addon.dart';
-import 'package:chuk_chat/widgets/agents_cloud_box_billing_sheets.dart';
-import 'package:chuk_chat/widgets/agents_cloud_box_settings_section.dart';
+import 'package:chuk_chat/features/agents/services/agents_cloud_box_api.dart';
+import 'package:chuk_chat/features/agents/services/agents_plans.dart';
+import 'package:chuk_chat/features/agents/hosts/agents_cloud_box_addon.dart';
+import 'package:chuk_chat/features/agents/hosts/agents_cloud_box_billing_sheets.dart';
+import 'package:chuk_chat/features/agents/hosts/agents_cloud_box_settings_section.dart';
 
 class _Billing implements AgentsCloudBoxBillingApi {
   _Billing({this.status = AgentsCloudBoxStatus.none, this.error});

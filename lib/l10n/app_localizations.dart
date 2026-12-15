@@ -136,8 +136,7 @@ class AppLocalizations {
   String get themePresetPackSubtitle => _get('themePresetPackSubtitle');
   String get themePresetCustom => _get('themePresetCustom');
   String get themeResetDefault => _get('themeResetDefault');
-  String get themeResetDefaultSubtitle =>
-      _get('themeResetDefaultSubtitle');
+  String get themeResetDefaultSubtitle => _get('themeResetDefaultSubtitle');
   String get themeContrast => _get('themeContrast');
   String get themeContrastStrength => _get('themeContrastStrength');
   String get themeContrastSubtitle => _get('themeContrastSubtitle');
@@ -176,8 +175,7 @@ class AppLocalizations {
   String get notificationAnswerPreview => _get('notificationAnswerPreview');
   String get notificationAnswerPreviewSubtitle =>
       _get('notificationAnswerPreviewSubtitle');
-  String get notificationPushUnavailable =>
-      _get('notificationPushUnavailable');
+  String get notificationPushUnavailable => _get('notificationPushUnavailable');
   String get notificationPushUnavailableSubtitle =>
       _get('notificationPushUnavailableSubtitle');
   String get usingCustomPrompt => _get('usingCustomPrompt');
@@ -398,8 +396,10 @@ class AppLocalizations {
   String get chukdooTools => _get('chukdooTools');
   String get chukdooPairStartFailed => _get('chukdooPairStartFailed');
   String get chukdooDisconnectFailed => _get('chukdooDisconnectFailed');
-  String get chukdooDisconnectConfirmTitle => _get('chukdooDisconnectConfirmTitle');
-  String get chukdooDisconnectConfirmBody => _get('chukdooDisconnectConfirmBody');
+  String get chukdooDisconnectConfirmTitle =>
+      _get('chukdooDisconnectConfirmTitle');
+  String get chukdooDisconnectConfirmBody =>
+      _get('chukdooDisconnectConfirmBody');
   String get loadingToolSettings => _get('loadingToolSettings');
   String get noToolsRegistered => _get('noToolsRegistered');
   String get catSearchWeb => _get('catSearchWeb');
@@ -464,9 +464,9 @@ class AppLocalizations {
   String get confirmNewPassword => _get('confirmNewPassword');
   String get updatePassword => _get('updatePassword');
   String get encryptedChatRecovery => _get('encryptedChatRecovery');
-  String lockedChatsCount(int count) => _get(
-    count == 1 ? 'lockedChatsSingular' : 'lockedChatsPlural',
-  ).replaceAll('{count}', count.toString());
+  String lockedChatsCount(int count) =>
+      _get(count == 1 ? 'lockedChatsSingular' : 'lockedChatsPlural')
+          .replaceAll('{count}', count.toString());
   String get recoverOldChatsAvailable => _get('recoverOldChatsAvailable');
   String get chatsFromPreviousPassword => _get('chatsFromPreviousPassword');
   String get recoverChats => _get('recoverChats');
@@ -480,9 +480,10 @@ class AppLocalizations {
   String get maintenanceBody => _get('maintenanceBody');
   String get maintenanceMigrating => _get('maintenanceMigrating');
   String get maintenanceVerifying => _get('maintenanceVerifying');
-  String maintenanceCount(int n, int total) => _get(
-    'maintenanceCount',
-  ).replaceAll('{n}', '$n').replaceAll('{total}', '$total');
+  String maintenanceCount(int n, int total) =>
+      _get('maintenanceCount')
+          .replaceAll('{n}', '$n')
+          .replaceAll('{total}', '$total');
   String get maintenanceFailedTitle => _get('maintenanceFailedTitle');
   String get maintenanceFailedBody => _get('maintenanceFailedBody');
   String get maintenanceContinue => _get('maintenanceContinue');
@@ -554,9 +555,9 @@ class AppLocalizations {
   String get tapToViewLicense => _get('tapToViewLicense');
   String get devOptionsEnabled => _get('devOptionsEnabled');
   String get devOptionsAlreadyEnabled => _get('devOptionsAlreadyEnabled');
-  String devOptionsTaps(int taps) => _get(
-    taps == 1 ? 'devOptionsTapSingular' : 'devOptionsTapsPlural',
-  ).replaceAll('{taps}', taps.toString());
+  String devOptionsTaps(int taps) =>
+      _get(taps == 1 ? 'devOptionsTapSingular' : 'devOptionsTapsPlural')
+          .replaceAll('{taps}', taps.toString());
 
   // ── Pricing page ───────────────────────────────────────────
   String get subscription => _get('subscription');
@@ -584,8 +585,7 @@ class AppLocalizations {
   String get viewSubscription => _get('viewSubscription');
   String get consentTermsSuffix => _get('consentTermsSuffix');
   String get cancelContractHere => _get('cancelContractHere');
-  String get cancelContractHereSubtitle =>
-      _get('cancelContractHereSubtitle');
+  String get cancelContractHereSubtitle => _get('cancelContractHereSubtitle');
   String get withdrawContract => _get('withdrawContract');
   String get withdrawContractSubtitle => _get('withdrawContractSubtitle');
   String linkOpenFailed(String url) =>
@@ -647,9 +647,9 @@ class AppLocalizations {
       _get('encryptedWithVersion').replaceAll('{version}', version.toString());
   String get oldPassword => _get('oldPassword');
   String get enterOldPassword => _get('enterOldPassword');
-  String lockedChatCount(int count) => _get(
-    count == 1 ? 'lockedChatCountSingular' : 'lockedChatCountPlural',
-  ).replaceAll('{count}', count.toString());
+  String lockedChatCount(int count) =>
+      _get(count == 1 ? 'lockedChatCountSingular' : 'lockedChatCountPlural')
+          .replaceAll('{count}', count.toString());
   String get deleteLockedChatsTitle => _get('deleteLockedChatsTitle');
   String deleteLockedChatsBody(int count) => _get(
     count == 1
@@ -664,13 +664,13 @@ class AppLocalizations {
   String get confirmDelete => _get('confirmDelete');
   String get pleaseEnterOldPassword => _get('pleaseEnterOldPassword');
   String get derivingKey => _get('derivingKey');
-  String recoveredChats(int count) => _get(
-    count == 1 ? 'recoveredChatsSingular' : 'recoveredChatsPlural',
-  ).replaceAll('{count}', count.toString());
+  String recoveredChats(int count) =>
+      _get(count == 1 ? 'recoveredChatsSingular' : 'recoveredChatsPlural')
+          .replaceAll('{count}', count.toString());
   String get recoveryFailed => _get('recoveryFailed');
-  String deletedChats(int count) => _get(
-    count == 1 ? 'deletedChatsSingular' : 'deletedChatsPlural',
-  ).replaceAll('{count}', count.toString());
+  String deletedChats(int count) =>
+      _get(count == 1 ? 'deletedChatsSingular' : 'deletedChatsPlural')
+          .replaceAll('{count}', count.toString());
   String get deletionFailed => _get('deletionFailed');
   String get recover => _get('recover');
   String get delete => _get('delete');
@@ -738,9 +738,10 @@ class AppLocalizations {
   String get free => _get('free');
   String get best => _get('best');
   String get autoCheapest => _get('autoCheapest');
-  String autoCheapestCurrently(String provider, String price) => _get(
-    'autoCheapestCurrently',
-  ).replaceAll('{provider}', provider).replaceAll('{price}', price);
+  String autoCheapestCurrently(String provider, String price) =>
+      _get('autoCheapestCurrently')
+          .replaceAll('{provider}', provider)
+          .replaceAll('{price}', price);
 
   // ── Message bubble / chat ──────────────────────────────────
   String get openInMailApp => _get('openInMailApp');
@@ -831,9 +832,10 @@ class AppLocalizations {
   // ── Free message display ───────────────────────────────────
   String freeTotal(String count) =>
       _get('freeTotal').replaceAll('{count}', count);
-  String freeRemaining(String remaining, String total) => _get(
-    'freeRemaining',
-  ).replaceAll('{remaining}', remaining).replaceAll('{total}', total);
+  String freeRemaining(String remaining, String total) =>
+      _get('freeRemaining')
+          .replaceAll('{remaining}', remaining)
+          .replaceAll('{total}', total);
 
   // ── Model selection dropdown ───────────────────────────────
   String get selectModel => _get('selectModel');
@@ -913,17 +915,20 @@ class AppLocalizations {
   String get projectLatestChats => _get('projectLatestChats');
   String get projectNoChatsHint => _get('projectNoChatsHint');
   String get workspacePersonaComplete => _get('workspacePersonaComplete');
-  String get workspacePersonaCompleteSubtitle => _get('workspacePersonaCompleteSubtitle');
-  String get workspacePersonaRuntimeContext => _get('workspacePersonaRuntimeContext');
-  String get workspacePersonaRuntimeContextSubtitle => _get('workspacePersonaRuntimeContextSubtitle');
+  String get workspacePersonaCompleteSubtitle =>
+      _get('workspacePersonaCompleteSubtitle');
+  String get workspacePersonaRuntimeContext =>
+      _get('workspacePersonaRuntimeContext');
+  String get workspacePersonaRuntimeContextSubtitle =>
+      _get('workspacePersonaRuntimeContextSubtitle');
   String get chatReferenceAction => _get('chatReferenceAction');
   String get chatReferenceSearchHint => _get('chatReferenceSearchHint');
   String get chatReferenceEmpty => _get('chatReferenceEmpty');
   String get chatReferenceLoadFailed => _get('chatReferenceLoadFailed');
   String get projectNewChat => _get('projectNewChat');
-  String projectFileCount(int count) => _get(
-    count == 1 ? 'projectFileCountSingular' : 'projectFileCountPlural',
-  ).replaceAll('{count}', count.toString());
+  String projectFileCount(int count) =>
+      _get(count == 1 ? 'projectFileCountSingular' : 'projectFileCountPlural')
+          .replaceAll('{count}', count.toString());
   String get projectNoFiles => _get('projectNoFiles');
   String get projectAddContent => _get('projectAddContent');
   String get projectUploadFromDevice => _get('projectUploadFromDevice');
@@ -956,9 +961,9 @@ class AppLocalizations {
   String projectImagePickFailed(String error) =>
       _get('projectImagePickFailed').replaceAll('{error}', error);
   String get projectContextBudgetTitle => _get('projectContextBudgetTitle');
-  String projectContextBudgetBody(int tokens) => _get(
-    'projectContextBudgetBody',
-  ).replaceAll('{tokens}', tokens.toString());
+  String projectContextBudgetBody(int tokens) =>
+      _get('projectContextBudgetBody')
+          .replaceAll('{tokens}', tokens.toString());
   String get projectUploadAnyway => _get('projectUploadAnyway');
   String get projectEncryptingUploading => _get('projectEncryptingUploading');
   String get projectConvertingMarkdown => _get('projectConvertingMarkdown');
@@ -1056,7 +1061,8 @@ class AppLocalizations {
   String get agentMailSeePlans => _get('agentMailSeePlans');
   String get agentMailUnavailable => _get('agentMailUnavailable');
   String get agentMailLoadFailed => _get('agentMailLoadFailed');
-  String agentMailTo(String names) => _get('agentMailTo').replaceAll('{names}', names);
+  String agentMailTo(String names) =>
+      _get('agentMailTo').replaceAll('{names}', names);
   String get agentMailNoSubject => _get('agentMailNoSubject');
   String get agentMailTrustOwner => _get('agentMailTrustOwner');
   String get agentMailTrustTrusted => _get('agentMailTrustTrusted');
@@ -1070,7 +1076,8 @@ class AppLocalizations {
   String get agentMailCc => _get('agentMailCc');
   String get agentMailDate => _get('agentMailDate');
   String get agentMailSenderCheck => _get('agentMailSenderCheck');
-  String agentMailDkimAligned(String domain) => _get('agentMailDkimAligned').replaceAll('{domain}', domain);
+  String agentMailDkimAligned(String domain) =>
+      _get('agentMailDkimAligned').replaceAll('{domain}', domain);
   String get agentMailDkimNotAligned => _get('agentMailDkimNotAligned');
   String get agentMailAgentNote => _get('agentMailAgentNote');
   String get agentMailImportanceHigh => _get('agentMailImportanceHigh');
@@ -1082,20 +1089,24 @@ class AppLocalizations {
   String get agentMailAttachments => _get('agentMailAttachments');
   String get agentMailAttachmentTooLarge => _get('agentMailAttachmentTooLarge');
   String get agentMailDownload => _get('agentMailDownload');
-  String agentMailSaved(String path) => _get('agentMailSaved').replaceAll('{path}', path);
+  String agentMailSaved(String path) =>
+      _get('agentMailSaved').replaceAll('{path}', path);
   String get agentMailDownloadFailed => _get('agentMailDownloadFailed');
   String get agentMailActions => _get('agentMailActions');
   String get agentMailArchive => _get('agentMailArchive');
   String get agentMailMoveToInbox => _get('agentMailMoveToInbox');
   String get agentMailMoveToSent => _get('agentMailMoveToSent');
   String get agentMailTrustSender => _get('agentMailTrustSender');
-  String get agentMailTrustSenderSubtitle => _get('agentMailTrustSenderSubtitle');
+  String get agentMailTrustSenderSubtitle =>
+      _get('agentMailTrustSenderSubtitle');
   String get agentMailBlockSender => _get('agentMailBlockSender');
-  String get agentMailBlockSenderSubtitle => _get('agentMailBlockSenderSubtitle');
+  String get agentMailBlockSenderSubtitle =>
+      _get('agentMailBlockSenderSubtitle');
   String get agentMailDelete => _get('agentMailDelete');
   String get agentMailDeleteTitle => _get('agentMailDeleteTitle');
   String get agentMailDeleteBody => _get('agentMailDeleteBody');
-  String agentMailBlockTitle(String address) => _get('agentMailBlockTitle').replaceAll('{address}', address);
+  String agentMailBlockTitle(String address) =>
+      _get('agentMailBlockTitle').replaceAll('{address}', address);
   String get agentMailBlockBody => _get('agentMailBlockBody');
   String get agentMailBlock => _get('agentMailBlock');
   String get agentMailTrust => _get('agentMailTrust');
@@ -1120,13 +1131,15 @@ class AppLocalizations {
   String get agentMailErrNoSubscription => _get('agentMailErrNoSubscription');
   String get agentMailErrFrozen => _get('agentMailErrFrozen');
   String get agentMailErrSuspended => _get('agentMailErrSuspended');
-  String get agentMailErrTooManyRecipients => _get('agentMailErrTooManyRecipients');
+  String get agentMailErrTooManyRecipients =>
+      _get('agentMailErrTooManyRecipients');
   String get agentMailErrRateLimited => _get('agentMailErrRateLimited');
   String get agentMailErrQuota => _get('agentMailErrQuota');
   String get agentMailErrSignedOut => _get('agentMailErrSignedOut');
   String get agentMailErrNetwork => _get('agentMailErrNetwork');
   String get agentMailErrNotFound => _get('agentMailErrNotFound');
-  String agentMailErrGeneric(String code) => _get('agentMailErrGeneric').replaceAll('{code}', code);
+  String agentMailErrGeneric(String code) =>
+      _get('agentMailErrGeneric').replaceAll('{code}', code);
   String get agentMailUnreadable => _get('agentMailUnreadable');
   String get agentMailContactUnreadable => _get('agentMailContactUnreadable');
   String get agentMailErrUnseal => _get('agentMailErrUnseal');
@@ -1134,8 +1147,10 @@ class AppLocalizations {
   String get agentMailErrKeyUnreadable => _get('agentMailErrKeyUnreadable');
   String get agentMailErrNoKey => _get('agentMailErrNoKey');
   String get agentMailErrKeyRefused => _get('agentMailErrKeyRefused');
-  String get agentMailErrAttachmentsTooLarge => _get('agentMailErrAttachmentsTooLarge');
-  String get agentMailErrRecipientSuppressed => _get('agentMailErrRecipientSuppressed');
+  String get agentMailErrAttachmentsTooLarge =>
+      _get('agentMailErrAttachmentsTooLarge');
+  String get agentMailErrRecipientSuppressed =>
+      _get('agentMailErrRecipientSuppressed');
   String get agentMailContactsIntro => _get('agentMailContactsIntro');
   String get agentMailTrusted => _get('agentMailTrusted');
   String get agentMailBlocked => _get('agentMailBlocked');
@@ -1172,14 +1187,20 @@ class AppLocalizations {
   String get agentsGroupNoMatch => _get('agentsGroupNoMatch');
   String get agentsGroupCreate => _get('agentsGroupCreate');
   String get agentsGroupWhoAnswers => _get('agentsGroupWhoAnswers');
-  String get agentsGroupResponderEveryone => _get('agentsGroupResponderEveryone');
-  String get agentsGroupResponderEveryoneHint => _get('agentsGroupResponderEveryoneHint');
-  String get agentsGroupResponderMentions => _get('agentsGroupResponderMentions');
-  String get agentsGroupResponderMentionsHint => _get('agentsGroupResponderMentionsHint');
+  String get agentsGroupResponderEveryone =>
+      _get('agentsGroupResponderEveryone');
+  String get agentsGroupResponderEveryoneHint =>
+      _get('agentsGroupResponderEveryoneHint');
+  String get agentsGroupResponderMentions =>
+      _get('agentsGroupResponderMentions');
+  String get agentsGroupResponderMentionsHint =>
+      _get('agentsGroupResponderMentionsHint');
   String get agentsGroupResponderAuto => _get('agentsGroupResponderAuto');
-  String get agentsGroupResponderAutoHint => _get('agentsGroupResponderAutoHint');
+  String get agentsGroupResponderAutoHint =>
+      _get('agentsGroupResponderAutoHint');
   String get agentsGroupResponderLead => _get('agentsGroupResponderLead');
-  String get agentsGroupResponderLeadHint => _get('agentsGroupResponderLeadHint');
+  String get agentsGroupResponderLeadHint =>
+      _get('agentsGroupResponderLeadHint');
   String get agentsGroupLeadMember => _get('agentsGroupLeadMember');
   String get agentsGroupFallbackMember => _get('agentsGroupFallbackMember');
   String get agentsGroupFallbackHint => _get('agentsGroupFallbackHint');
@@ -1197,21 +1218,26 @@ class AppLocalizations {
   String get agentsGroupDetails => _get('agentsGroupDetails');
   String get agentsGroupMessageHint => _get('agentsGroupMessageHint');
   String get agentsGroupReopenToSend => _get('agentsGroupReopenToSend');
-  String get agentsGroupConnectionChanged => _get('agentsGroupConnectionChanged');
+  String get agentsGroupConnectionChanged =>
+      _get('agentsGroupConnectionChanged');
   String agentsGroupWorking(String name) =>
       _get('agentsGroupWorking').replaceAll('{name}', name);
   String agentsGroupPickedByAuto(String percent) =>
       _get('agentsGroupPickedByAuto').replaceAll('{percent}', percent);
-  String get agentsGroupPickedByAutoPlain => _get('agentsGroupPickedByAutoPlain');
-  String get agentsGroupPickedByAutoFallback => _get('agentsGroupPickedByAutoFallback');
+  String get agentsGroupPickedByAutoPlain =>
+      _get('agentsGroupPickedByAutoPlain');
+  String get agentsGroupPickedByAutoFallback =>
+      _get('agentsGroupPickedByAutoFallback');
   String get agentsGroupStop => _get('agentsGroupStop');
-  String get agentsGroupStopNoMoreMentions => _get('agentsGroupStopNoMoreMentions');
+  String get agentsGroupStopNoMoreMentions =>
+      _get('agentsGroupStopNoMoreMentions');
   String get agentsGroupStopRounds => _get('agentsGroupStopRounds');
   String get agentsGroupStopMessages => _get('agentsGroupStopMessages');
   String get agentsGroupStopStopped => _get('agentsGroupStopStopped');
   String get agentsGroupStopTurnFailed => _get('agentsGroupStopTurnFailed');
   String get agentsGroupStopNoSuchRoom => _get('agentsGroupStopNoSuchRoom');
-  String get agentsGroupStopAgentToAgentOff => _get('agentsGroupStopAgentToAgentOff');
+  String get agentsGroupStopAgentToAgentOff =>
+      _get('agentsGroupStopAgentToAgentOff');
   String get agentsGroupStopNoAddressee => _get('agentsGroupStopNoAddressee');
   String get agentsHostYourComputer => _get('agentsHostYourComputer');
   String get agentsModeChats => _get('agentsModeChats');
@@ -1249,7 +1275,8 @@ class AppLocalizations {
   String get automationNameLabel => _get('automationNameLabel');
   String get automationAgentLabel => _get('automationAgentLabel');
   String get automationNotifyOnChange => _get('automationNotifyOnChange');
-  String get automationNotifyOnChangeHelp => _get('automationNotifyOnChangeHelp');
+  String get automationNotifyOnChangeHelp =>
+      _get('automationNotifyOnChangeHelp');
   String get automationCreate => _get('automationCreate');
   String get automationErrPrompt => _get('automationErrPrompt');
   String get automationErrSchedule => _get('automationErrSchedule');
@@ -1282,7 +1309,9 @@ class AppLocalizations {
   String get costThisWeek => _get('costThisWeek');
   String get costLastRun => _get('costLastRun');
   String costWeekOfBudget(String spent, String budget) =>
-      _get('costWeekOfBudget').replaceAll('{spent}', spent).replaceAll('{budget}', budget);
+      _get('costWeekOfBudget')
+          .replaceAll('{spent}', spent)
+          .replaceAll('{budget}', budget);
   String get costBudgetWarning => _get('costBudgetWarning');
   String get costBudgetExceeded => _get('costBudgetExceeded');
   String get budgetWeeklyLabel => _get('budgetWeeklyLabel');
@@ -1393,9 +1422,13 @@ class AppLocalizations {
       _get('runCostCached').replaceAll('{count}', count);
   String get runCostDetails => _get('runCostDetails');
   String budgetNoticeWarning(String spent, String budget) =>
-      _get('budgetNoticeWarning').replaceAll('{spent}', spent).replaceAll('{budget}', budget);
+      _get('budgetNoticeWarning')
+          .replaceAll('{spent}', spent)
+          .replaceAll('{budget}', budget);
   String budgetNoticeExceeded(String spent, String budget) =>
-      _get('budgetNoticeExceeded').replaceAll('{spent}', spent).replaceAll('{budget}', budget);
+      _get('budgetNoticeExceeded')
+          .replaceAll('{spent}', spent)
+          .replaceAll('{budget}', budget);
   String get budgetNoticeWarningPlain => _get('budgetNoticeWarningPlain');
   String get budgetNoticeExceededPlain => _get('budgetNoticeExceededPlain');
   String get budgetRefusedTitle => _get('budgetRefusedTitle');
@@ -1426,13 +1459,14 @@ class AppLocalizations {
   String get tplBack => _get('tplBack');
   String get tplCancel => _get('tplCancel');
   String get tplCreate => _get('tplCreate');
-  String tplStarterFailed(String name, String error) => _get(
-    'tplStarterFailed',
-  ).replaceAll('{name}', name).replaceAll('{error}', error);
+  String tplStarterFailed(String name, String error) =>
+      _get('tplStarterFailed')
+          .replaceAll('{name}', name)
+          .replaceAll('{error}', error);
 
   /// An agent template's string by its catalogue key: `tpl.<id>.name`,
   /// `tpl.<id>.desc`, `tpl.<id>.starter`, `tpl.<id>.starterWhen`,
-  /// `tpl.tool.<tool>` (lib/services/agents/agent_templates.dart).
+  /// `tpl.tool.<tool>` (lib/features/agents/roster/agent_templates.dart).
   String tpl(String key) => _get(key);
   // ── end templates ──
 
@@ -1479,8 +1513,7 @@ class AppLocalizations {
 
   /// The phone agent page's row to its permissions page.
   String get agentsCwPermissions => _get('agentsCwPermissions');
-  String get agentsCwPermissionsSubtitle =>
-      _get('agentsCwPermissionsSubtitle');
+  String get agentsCwPermissionsSubtitle => _get('agentsCwPermissionsSubtitle');
   String get agentsCwSectionAbilities => _get('agentsCwSectionAbilities');
   String get agentsCwSectionMachine => _get('agentsCwSectionMachine');
   String get agentsCwSectionActivity => _get('agentsCwSectionActivity');
@@ -1498,8 +1531,7 @@ class AppLocalizations {
   String get ubSubtitlePairedGeneric => _get('ubSubtitlePairedGeneric');
   String ubSubtitleInUseHere(String browser) =>
       _get('ubSubtitleInUseHere').replaceAll('{browser}', browser);
-  String ubInUseBy(String name) =>
-      _get('ubInUseBy').replaceAll('{name}', name);
+  String ubInUseBy(String name) => _get('ubInUseBy').replaceAll('{name}', name);
   String get ubAnotherAgent => _get('ubAnotherAgent');
   String get ubSubtitleNotConnected => _get('ubSubtitleNotConnected');
   String get ubSubtitleNotSetUp => _get('ubSubtitleNotSetUp');
@@ -1600,7 +1632,8 @@ class AppLocalizations {
   String get dashEdit => _get('dashEdit');
   String get dashDone => _get('dashDone');
   String get dashEditHint => _get('dashEditHint');
-  String dashRemoveTitle(String title) => _get('dashRemoveTitle').replaceAll('{title}', title);
+  String dashRemoveTitle(String title) =>
+      _get('dashRemoveTitle').replaceAll('{title}', title);
   String get dashRemoveBody => _get('dashRemoveBody');
   String get dashRemove => _get('dashRemove');
   String get dashCancel => _get('dashCancel');
@@ -1614,16 +1647,24 @@ class AppLocalizations {
   String dashHourAgo(String n) => _get('dashHourAgo').replaceAll('{n}', n);
   String get dashYesterday => _get('dashYesterday');
   String dashDaysAgo(String n) => _get('dashDaysAgo').replaceAll('{n}', n);
-  String dashOfGoal(String goal, String unit) => _get('dashOfGoal').replaceAll('{goal}', goal).replaceAll('{unit}', unit);
-  String dashStreakDays(String n) => _get('dashStreakDays').replaceAll('{n}', n);
-  String dashStreakWeeks(String n) => _get('dashStreakWeeks').replaceAll('{n}', n);
+  String dashOfGoal(String goal, String unit) =>
+      _get('dashOfGoal').replaceAll('{goal}', goal).replaceAll('{unit}', unit);
+  String dashStreakDays(String n) =>
+      _get('dashStreakDays').replaceAll('{n}', n);
+  String dashStreakWeeks(String n) =>
+      _get('dashStreakWeeks').replaceAll('{n}', n);
   String get dashNoStreak => _get('dashNoStreak');
   String get dashGoalReached => _get('dashGoalReached');
-  String dashUndoLast(String value) => _get('dashUndoLast').replaceAll('{value}', value);
+  String dashUndoLast(String value) =>
+      _get('dashUndoLast').replaceAll('{value}', value);
   String get dashNothingToUndo => _get('dashNothingToUndo');
-  String dashLogged(String value) => _get('dashLogged').replaceAll('{value}', value);
+  String dashLogged(String value) =>
+      _get('dashLogged').replaceAll('{value}', value);
   String get dashMoreOptions => _get('dashMoreOptions');
-  String dashChecklistCount(String done, String total) => _get('dashChecklistCount').replaceAll('{done}', done).replaceAll('{total}', total);
+  String dashChecklistCount(String done, String total) =>
+      _get('dashChecklistCount')
+          .replaceAll('{done}', done)
+          .replaceAll('{total}', total);
   String get dashChecklistEmpty => _get('dashChecklistEmpty');
   String get dashAgendaEmpty => _get('dashAgendaEmpty');
   String get dashAgendaAllDay => _get('dashAgendaAllDay');
@@ -1639,16 +1680,20 @@ class AppLocalizations {
   String get dashRefreshFailed => _get('dashRefreshFailed');
   String get dashLoading => _get('dashLoading');
   String get dashAskAgent => _get('dashAskAgent');
-  String dashAskAgentPrompt(String title) => _get('dashAskAgentPrompt').replaceAll('{title}', title);
+  String dashAskAgentPrompt(String title) =>
+      _get('dashAskAgentPrompt').replaceAll('{title}', title);
   String get dashCheckedOff => _get('dashCheckedOff');
-  String dashTodayTitle(String date) => _get('dashTodayTitle').replaceAll('{date}', date);
+  String dashTodayTitle(String date) =>
+      _get('dashTodayTitle').replaceAll('{date}', date);
   String get dashGetStarted => _get('dashGetStarted');
   String get dashSuggestPushupsDesc => _get('dashSuggestPushupsDesc');
   String get dashSuggestWaterDesc => _get('dashSuggestWaterDesc');
   String get dashSuggestWeatherDesc => _get('dashSuggestWeatherDesc');
   String get dashAskAssistant => _get('dashAskAssistant');
-  String dashAskNamed(String name) => _get('dashAskNamed').replaceAll('{name}', name);
-  String dashInDuration(String d) => _get('dashInDuration').replaceAll('{d}', d);
+  String dashAskNamed(String name) =>
+      _get('dashAskNamed').replaceAll('{name}', name);
+  String dashInDuration(String d) =>
+      _get('dashInDuration').replaceAll('{d}', d);
   // ── end Home dashboard ──
   // ── Chats half, swipe mode (phone) ──
   String get chatSwipeMenu => _get('chatSwipeMenu');
@@ -1694,17 +1739,19 @@ class AppLocalizations {
   String chatStatsCacheLeftApprox(String time) =>
       _get('chatStatsCacheLeftApprox').replaceAll('{time}', time);
   String get chatStatsCacheExpired => _get('chatStatsCacheExpired');
-  String get chatStatsCacheLikelyExpired =>
-      _get('chatStatsCacheLikelyExpired');
-  String chatStatsCacheTip(String provider, String ttl) => _get(
-    'chatStatsCacheTip',
-  ).replaceAll('{provider}', provider).replaceAll('{ttl}', ttl);
-  String chatStatsCacheTipApprox(String provider, String ttl) => _get(
-    'chatStatsCacheTipApprox',
-  ).replaceAll('{provider}', provider).replaceAll('{ttl}', ttl);
-  String chatStatsContext(String used, String limit) => _get(
-    'chatStatsContext',
-  ).replaceAll('{used}', used).replaceAll('{limit}', limit);
+  String get chatStatsCacheLikelyExpired => _get('chatStatsCacheLikelyExpired');
+  String chatStatsCacheTip(String provider, String ttl) =>
+      _get('chatStatsCacheTip')
+          .replaceAll('{provider}', provider)
+          .replaceAll('{ttl}', ttl);
+  String chatStatsCacheTipApprox(String provider, String ttl) =>
+      _get('chatStatsCacheTipApprox')
+          .replaceAll('{provider}', provider)
+          .replaceAll('{ttl}', ttl);
+  String chatStatsContext(String used, String limit) =>
+      _get('chatStatsContext')
+          .replaceAll('{used}', used)
+          .replaceAll('{limit}', limit);
   String chatStatsPrompt(String n) =>
       _get('chatStatsPrompt').replaceAll('{n}', n);
   String chatStatsCached(String n) =>
@@ -1714,11 +1761,12 @@ class AppLocalizations {
     String cached,
     String prompt,
     String passes,
-  ) => _get('chatStatsCacheTurn')
-      .replaceAll('{hit}', hit)
-      .replaceAll('{cached}', cached)
-      .replaceAll('{prompt}', prompt)
-      .replaceAll('{passes}', passes);
+  ) =>
+      _get('chatStatsCacheTurn')
+          .replaceAll('{hit}', hit)
+          .replaceAll('{cached}', cached)
+          .replaceAll('{prompt}', prompt)
+          .replaceAll('{passes}', passes);
   String chatStatsCacheLastPass(String hit) =>
       _get('chatStatsCacheLastPass').replaceAll('{hit}', hit);
   String chatStatsCompletion(String n) =>
@@ -1768,7 +1816,9 @@ class AppLocalizations {
   String get agentsPlanClosed => _get('agentsPlanClosed');
   String get agentsTodoTitle => _get('agentsTodoTitle');
   String agentsTodoProgress(String done, String total) =>
-      _get('agentsTodoProgress').replaceAll('{done}', done).replaceAll('{total}', total);
+      _get('agentsTodoProgress')
+          .replaceAll('{done}', done)
+          .replaceAll('{total}', total);
   String get agentsQuestionTitle => _get('agentsQuestionTitle');
   String get agentsQuestionRecommended => _get('agentsQuestionRecommended');
   String get agentsQuestionCustomHint => _get('agentsQuestionCustomHint');
@@ -1777,7 +1827,9 @@ class AppLocalizations {
   String get agentsQuestionBack => _get('agentsQuestionBack');
   String get agentsQuestionSend => _get('agentsQuestionSend');
   String agentsQuestionPager(String n, String total) =>
-      _get('agentsQuestionPager').replaceAll('{n}', n).replaceAll('{total}', total);
+      _get('agentsQuestionPager')
+          .replaceAll('{n}', n)
+          .replaceAll('{total}', total);
   String get agentsQuestionPending => _get('agentsQuestionPending');
   String get agentsQuestionSendFailed => _get('agentsQuestionSendFailed');
   String get agentsQuestionSkipped => _get('agentsQuestionSkipped');
@@ -1802,7 +1854,8 @@ class AppLocalizations {
   String get agentsWaitPlanReview => _get('agentsWaitPlanReview');
   String get agentsWaitNeedsYou => _get('agentsWaitNeedsYou');
   String get agentsSandboxFallbackBanner => _get('agentsSandboxFallbackBanner');
-  String get agentsSandboxFallbackWarning => _get('agentsSandboxFallbackWarning');
+  String get agentsSandboxFallbackWarning =>
+      _get('agentsSandboxFallbackWarning');
   String get permPresetLabel => _get('permPresetLabel');
   String get permPresetFull => _get('permPresetFull');
   String get permPresetCareful => _get('permPresetCareful');
@@ -1851,7 +1904,8 @@ class AppLocalizations {
   String get approvalsModeAllowHelp => _get('approvalsModeAllowHelp');
   String get approvalsModeAskHelp => _get('approvalsModeAskHelp');
   String get approvalsModeReviewHelp => _get('approvalsModeReviewHelp');
-  String get approvalsModeReviewStrictHelp => _get('approvalsModeReviewStrictHelp');
+  String get approvalsModeReviewStrictHelp =>
+      _get('approvalsModeReviewStrictHelp');
   String get approvalsModeDenyHelp => _get('approvalsModeDenyHelp');
   String get escTitle => _get('escTitle');
   String get escNeeds => _get('escNeeds');
@@ -1862,7 +1916,9 @@ class AppLocalizations {
   String get escShowAll => _get('escShowAll');
   String get escShowLess => _get('escShowLess');
   String reviewLine(String risk, String reason) =>
-      _get('reviewLine').replaceAll('{risk}', risk).replaceAll('{reason}', reason);
+      _get('reviewLine')
+          .replaceAll('{risk}', risk)
+          .replaceAll('{reason}', reason);
   String reviewLineNoReason(String risk) =>
       _get('reviewLineNoReason').replaceAll('{risk}', risk);
   String get reviewInvalid => _get('reviewInvalid');
@@ -1886,8 +1942,7 @@ class AppLocalizations {
   String get ckUntitled => _get('ckUntitled');
   String get ckNotConnected => _get('ckNotConnected');
   String get ckTimeout => _get('ckTimeout');
-  String ckBusy(String name) =>
-      _get('ckBusy').replaceAll('{name}', name);
+  String ckBusy(String name) => _get('ckBusy').replaceAll('{name}', name);
   String ckRunningHint(String name) =>
       _get('ckRunningHint').replaceAll('{name}', name);
   String get ckConflictTitle => _get('ckConflictTitle');
@@ -1898,16 +1953,14 @@ class AppLocalizations {
   String get ckOverwriteTitle => _get('ckOverwriteTitle');
   String get ckOverwriteBody => _get('ckOverwriteBody');
   String get ckCancel => _get('ckCancel');
-  String ckMore(String count) =>
-      _get('ckMore').replaceAll('{count}', count);
+  String ckMore(String count) => _get('ckMore').replaceAll('{count}', count);
   String get ckDone => _get('ckDone');
   String get ckNothing => _get('ckNothing');
   String ckRestored(String files) =>
       _get('ckRestored').replaceAll('{files}', files);
   String ckMerged(String files) =>
       _get('ckMerged').replaceAll('{files}', files);
-  String ckKept(String files) =>
-      _get('ckKept').replaceAll('{files}', files);
+  String ckKept(String files) => _get('ckKept').replaceAll('{files}', files);
   String ckRefused(String files) =>
       _get('ckRefused').replaceAll('{files}', files);
   String get ckOutside => _get('ckOutside');
@@ -1973,12 +2026,14 @@ class AppLocalizations {
   String get attachMissing => _get('attachMissing');
   String get attachFailed => _get('attachFailed');
   String get attachUploading => _get('attachUploading');
-  String attachProgress(int received, int count) => _get('attachProgress')
-      .replaceAll('{received}', '$received')
-      .replaceAll('{count}', '$count');
-  String attachChipLabel(String name, String size) => _get(
-    'attachChipLabel',
-  ).replaceAll('{name}', name).replaceAll('{size}', size);
+  String attachProgress(int received, int count) =>
+      _get('attachProgress')
+          .replaceAll('{received}', '$received')
+          .replaceAll('{count}', '$count');
+  String attachChipLabel(String name, String size) =>
+      _get('attachChipLabel')
+          .replaceAll('{name}', name)
+          .replaceAll('{size}', size);
   // ── end attach ──
   // ── webhooks ──
   String get automationKindWebhook => _get('automationKindWebhook');
@@ -2011,7 +2066,8 @@ class AppLocalizations {
   String get webhookDone => _get('webhookDone');
   String get webhookErrTooMany => _get('webhookErrTooMany');
   String get webhookErrNetwork => _get('webhookErrNetwork');
-  String webhookErrServer(String code) => _get('webhookErrServer').replaceAll('{code}', code);
+  String webhookErrServer(String code) =>
+      _get('webhookErrServer').replaceAll('{code}', code);
   String get webhookListTitle => _get('webhookListTitle');
   String get webhookOn => _get('webhookOn');
   String get webhookOff => _get('webhookOff');
@@ -2019,10 +2075,12 @@ class AppLocalizations {
   String get webhookDeleteTitle => _get('webhookDeleteTitle');
   String get webhookDeleteBody => _get('webhookDeleteBody');
   String get webhookCancel => _get('webhookCancel');
-  String webhookLastCall(String when) => _get('webhookLastCall').replaceAll('{when}', when);
+  String webhookLastCall(String when) =>
+      _get('webhookLastCall').replaceAll('{when}', when);
   String get webhookNoCalls => _get('webhookNoCalls');
   String get webhookNoAutomation => _get('webhookNoAutomation');
-  String webhookMerged(String count) => _get('webhookMerged').replaceAll('{count}', count);
+  String webhookMerged(String count) =>
+      _get('webhookMerged').replaceAll('{count}', count);
   String get webhookFailed => _get('webhookFailed');
   String get webhookRollbackFailed => _get('webhookRollbackFailed');
   // ── end webhooks ──
@@ -2076,7 +2134,10 @@ class AppLocalizations {
   String cloudBoxSizeLabel(String label) =>
       _get('cloudBoxSizeLabel').replaceAll('{label}', label);
   String cloudBoxSizeSpecs(String vcpu, String ram, String disk) =>
-      _get('cloudBoxSizeSpecs').replaceAll('{vcpu}', vcpu).replaceAll('{ram}', ram).replaceAll('{disk}', disk);
+      _get('cloudBoxSizeSpecs')
+          .replaceAll('{vcpu}', vcpu)
+          .replaceAll('{ram}', ram)
+          .replaceAll('{disk}', disk);
   String cloudBoxPricePerMonth(String price) =>
       _get('cloudBoxPricePerMonth').replaceAll('{price}', price);
   String cloudBoxAddonPrice(String price) =>
@@ -2110,7 +2171,9 @@ class AppLocalizations {
   String cloudBoxResizeConfirm(String label) =>
       _get('cloudBoxResizeConfirm').replaceAll('{label}', label);
   String cloudBoxPendingChange(String label, String date) =>
-      _get('cloudBoxPendingChange').replaceAll('{label}', label).replaceAll('{date}', date);
+      _get('cloudBoxPendingChange')
+          .replaceAll('{label}', label)
+          .replaceAll('{date}', date);
   String cloudBoxPendingChangeSoon(String label) =>
       _get('cloudBoxPendingChangeSoon').replaceAll('{label}', label);
   String get cloudBoxResized => _get('cloudBoxResized');

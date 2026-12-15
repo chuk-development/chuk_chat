@@ -27,7 +27,7 @@ import 'package:flutter_test/flutter_test.dart'
     show ChainedFinder, CommonFinders, Finder, Plurality, TestPointer, find;
 
 import 'package:chuk_chat/main.dart' show appCaptureBoundaryKey;
-import 'package:chuk_chat/widgets/icons/icon_map.dart' show AppIcon;
+import 'package:chuk_chat/shared/icons/icon_map.dart' show AppIcon;
 
 /// The ways to name a widget. The MCP tool schema uses the same names.
 const List<String> agentFinderKinds = <String>[
@@ -260,14 +260,9 @@ void registerAgentServiceExtensions() {
 /// before the command: under xvfb the engine does not always draw a new
 /// frame at once. Gives up after [timeout] (for example when the window is
 /// hidden and the engine draws no frames).
-Future<void> freshFrame({
-  Duration timeout = const Duration(seconds: 3),
-}) async {
+Future<void> freshFrame({Duration timeout = const Duration(seconds: 3)}) async {
   SchedulerBinding.instance.scheduleForcedFrame();
-  await SchedulerBinding.instance.endOfFrame.timeout(
-    timeout,
-    onTimeout: () {},
-  );
+  await SchedulerBinding.instance.endOfFrame.timeout(timeout, onTimeout: () {});
 }
 
 /// Renders the whole app (every route, dialog and overlay) to an image.

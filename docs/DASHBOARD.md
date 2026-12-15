@@ -70,7 +70,7 @@ This file is the contract between the host (Python, `agents/`) and the app
 | `metric` | `value` (number or string), `unit`, `delta` (string such as `+4 %`), `tone` (`good`\|`warn`\|`bad`\|`neutral`), `trend` (up to 60 numbers, oldest first), `caption` | — |
 | `checklist` | `items`: list of `{id, text, done}` | at most 50 items, `text` ≤ 200 |
 | `note` | `text` (Markdown) | ≤ 4000 characters |
-| `chart` | `spec`: the `ChukChart` JSON (`lib/widgets/charts/chart_spec.dart`, same as a `<chart>` tag) | ≤ 60 points |
+| `chart` | `spec`: the `ChukChart` JSON (`lib/features/chat/messages/charts/chart_spec.dart`, same as a `<chart>` tag) | ≤ 60 points |
 | `agenda` | `date` (`YYYY-MM-DD`, optional), `items`: list of `{time, title, place}` (`time` `HH:MM`, `place` optional) | at most 30 items |
 | `prompts` | `items`: list of `{label, prompt}` | at most 6 items, `label` ≤ 30 |
 | `weather` | `place`, `current` `{temp, condition, code}` (`code` = WMO), `daily` list of `{date, code, max, min}`, `unit` (`C`\|`F`) | `daily` ≤ 7; the agent refreshes it |
@@ -126,9 +126,9 @@ pending ops.
   centre pane. A pick of an agent or a room leaves Home.
 - Phone (interim, until the swipe pager lands): Home is the page left of the
   conversation. Swipe right, or use the back chip of the conversation.
-- State: `_agentsHomeShown` in `lib/pages/agents_shell_state.dart`.
-- Code: `lib/services/dashboard/` (model, controller, cache) and
-  `lib/widgets/dashboard/` (the page and one widget per type).
+- State: `_agentsHomeShown` in `lib/app/shell/agents_shell_state.dart`.
+- Code: `lib/features/dashboard/services/` (model, controller, cache) and
+  `lib/features/dashboard/widgets/` (the page and one widget per type).
 - Taps never call the model.
 - A `prompts` item opens the main agent's thread with the prompt in the
   composer.

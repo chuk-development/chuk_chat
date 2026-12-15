@@ -18,9 +18,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
-import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
-import 'package:chuk_chat/services/mcp/mcp_client.dart';
-import 'package:chuk_chat/services/mcp/mcp_oauth.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_client.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_oauth.dart';
 
 const bool _live = bool.fromEnvironment('MCP_LIVE');
 
@@ -53,9 +53,9 @@ Future<_Probe> _probe(String url, http.Client client) async {
       },
     });
 
-  final response = await client.send(request).timeout(
-    const Duration(seconds: 25),
-  );
+  final response = await client
+      .send(request)
+      .timeout(const Duration(seconds: 25));
   await response.stream.drain<void>();
 
   if (response.statusCode == 200) return const _Probe(open: true);

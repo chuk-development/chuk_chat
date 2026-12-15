@@ -1,0 +1,469 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_all_linux/webview_all_linux.dart';
+import 'package:webview_platform_interface/webview_platform_interface.dart'
+    as web;
+
+import 'package:chuk_chat/features/artifacts/preview/preview_actions.dart';
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/features/artifacts/html/linux_webkit_check.dart';
+import 'package:chuk_chat/features/artifacts/html/linux_preview_surface.dart';
+import 'package:chuk_chat/features/artifacts/preview/html_artifact_view.dart';
+import 'package:chuk_chat/features/artifacts/preview/web_preview_panel.dart';
+import 'package:chuk_chat/features/artifacts/preview/web_preview_toolbar.dart';
+
+/// Deliberately separate from HtmlArtifactView. Only a user-approved site
+/// gets network access. Neither renderer exposes shell or Dart commands.
+class SitePreview extends StatefulWidget {
+  const SitePreview({
+    super.key,
+    required this.chatId,
+    required this.request,
+    this.onNavigate,
+    this.restoredUrl,
+    required this.onClose,
+  });
+  final String chatId;
+  final PreviewOpen? request;
+  final ValueChanged<Uri>? onNavigate;
+  final Uri? restoredUrl;
+  final VoidCallback onClose;
+
+  @override
+  State<SitePreview> createState() => _SitePreviewState();
+}
+
+class _SitePreviewState extends State<SitePreview> {
+  final _preview = ArtifactPreviewController();
+  final _address = TextEditingController();
+  final _focus = FocusNode();
+  late VoidCallback _unbind;
+  VoidCallback? _detach;
+  Uri? _initial;
+  Uri? _current;
+  bool _loading = false;
+  bool _failed = false;
+  bool _invalid = false;
+  int _epoch = 0;
+  int _page = 0;
+  Future<void> Function()? _back;
+  Future<void> Function()? _forward;
+  Future<void> Function()? _reload;
+
+  bool get _de => Localizations.localeOf(context).languageCode == 'de';
+  bool get _available => !Platform.isLinux || linuxInlineWebViewAvailable();
+
+  @override
+  void initState() {
+    super.initState();
+    _unbind = PreviewActions.bindPane(
+      widget.chatId,
+      _run,
+      visible: () => mounted && previewInFront(context),
+    );
+    final request = widget.request;
+    if (widget.restoredUrl case final restored?) {
+      _address.text = restored.toString();
+      // Restoring a chat must not send a new request to a remote server.
+    } else if (request != null) {
+      _address.text = request.url.toString();
+      unawaited(
+        request.result.then((_) {
+          if (mounted && _initial == null) setState(() {});
+        }),
+      );
+    }
+  }
+
+  /// The agent opens the page it was asked to open without a confirmation
+  /// (CHAT-297), as soon as the pane is in front.
+  void _openRequested(PreviewOpen request) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          request == widget.request &&
+          request.pending &&
+          _initial == null &&
+          previewInFront(context)) {
+        _go(request.url.toString(), approved: true);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(SitePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chatId != widget.chatId) {
+      _unbind();
+      _unbind = PreviewActions.bindPane(
+        widget.chatId,
+        _run,
+        visible: () => mounted && previewInFront(context),
+      );
+    }
+  }
+
+  void _invalidate() {
+    _page++;
+    _detach?.call();
+    _detach = null;
+  }
+
+  @override
+  void dispose() {
+    _unbind();
+    _invalidate();
+    widget.request?.cancel();
+    _address.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _go(String input, {bool approved = false}) {
+    final url = previewAddress(input, typed: !approved);
+    if (url == null) {
+      setState(() => _invalid = true);
+      return;
+    }
+    if (!approved) widget.request?.cancel();
+    _focus.unfocus();
+    _invalidate();
+    setState(() {
+      _address.text = url.toString();
+      _epoch++;
+      _initial = _current = url;
+      _failed = _invalid = false;
+      _loading = _available;
+      _back = _forward = _reload = null;
+    });
+    if (!_available) {
+      widget.request?.finish(previewError('No embedded browser available.'));
+    }
+  }
+
+  void _start(int epoch, String? raw) {
+    if (!mounted || epoch != _epoch) return;
+    _invalidate();
+    setState(() {
+      _loading = true;
+      _current = previewAddress(raw ?? '');
+      if (!_focus.hasFocus) _address.text = _current?.toString() ?? '';
+    });
+  }
+
+  void _ready(
+    int epoch,
+    String? raw,
+    Future<Object?> Function(String) evaluate,
+    Future<void> Function() back,
+    Future<void> Function() forward,
+    Future<void> Function() reload,
+  ) {
+    if (!mounted || epoch != _epoch || _failed) return;
+    final url = previewAddress(raw ?? '');
+    if (url == null) return _fail(epoch);
+    _invalidate();
+    _detach = _preview.attachNative(evaluate, sandboxed: false);
+    _back = back;
+    _forward = forward;
+    _reload = reload;
+    setState(() {
+      _current = url;
+      if (!_focus.hasFocus) _address.text = url.toString();
+      _loading = false;
+    });
+    widget.onNavigate?.call(url);
+    widget.request?.finish({'ok': true, 'origin': url.origin});
+  }
+
+  void _fail(int epoch) {
+    if (!mounted || epoch != _epoch || _failed) return;
+    _invalidate();
+    widget.request?.finish(previewError('The page could not load.'));
+    setState(() {
+      _failed = true;
+      _loading = false;
+    });
+  }
+
+  // Browser actions the agent was asked for run at once, without a
+  // confirmation (CHAT-297). The page and the pane must still be current.
+  Future<PreviewResult> _run(
+    String action, {
+    String? selector,
+    String? text,
+  }) async {
+    final site = _current;
+    if (!mounted ||
+        !previewInFront(context) ||
+        !_preview.ready ||
+        site == null ||
+        _loading) {
+      return previewError('No active site yet. Wait for the page to load.');
+    }
+    final page = _page;
+    final result = await _preview.run(action, selector: selector, text: text);
+    if (!mounted || page != _page) {
+      // A click or submit that navigates detaches the page: that is success.
+      return result['ok'] == true ||
+              const {
+                'page_changed',
+                'timeout',
+                'not_ready',
+                'unavailable',
+              }.contains(result['error'])
+          ? {'ok': true, 'navigated': true}
+          : result;
+    }
+    return result;
+  }
+
+  Future<void> _external(Uri url) async {
+    try {
+      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // The desktop may not have a default browser.
+    }
+    if (mounted) {
+      AppNotifications.show(
+        context,
+        _de
+            ? 'Browser konnte nicht geöffnet werden.'
+            : 'Could not open browser.',
+      );
+    }
+  }
+
+  Widget _site(int epoch, Uri url) {
+    if (_failed || !_available) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              !_available
+                  ? (_de
+                        ? 'Für die Vorschau wird WebKitGTK 4.1 benötigt.'
+                        : 'Preview requires WebKitGTK 4.1.')
+                  : (_de
+                        ? 'Seite konnte nicht geladen werden.'
+                        : 'Could not load this page.'),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => _external(_current ?? url),
+              child: Text(_de ? 'Im Browser öffnen' : 'Open in browser'),
+            ),
+          ],
+        ),
+      );
+    }
+    final Widget view;
+    if (Platform.isLinux) {
+      view = _LinuxSite(
+        key: ValueKey(epoch),
+        url: url,
+        onStart: (value) => _start(epoch, value),
+        onReady: (value, c) => _ready(
+          epoch,
+          value,
+          c.runJavaScriptReturningResult,
+          c.goBack,
+          c.goForward,
+          c.reload,
+        ),
+        onFailed: () => _fail(epoch),
+      );
+    } else {
+      view = InAppWebView(
+        key: ValueKey(epoch),
+        initialUrlRequest: URLRequest(url: WebUri.uri(url)),
+        initialSettings: InAppWebViewSettings(
+          incognito: true,
+          cacheEnabled: false,
+          javaScriptEnabled: true,
+          javaScriptCanOpenWindowsAutomatically: false,
+          supportMultipleWindows: false,
+          useShouldOverrideUrlLoading: true,
+          allowFileAccess: false,
+          allowContentAccess: false,
+          allowFileAccessFromFileURLs: false,
+          allowUniversalAccessFromFileURLs: false,
+          thirdPartyCookiesEnabled: false,
+          geolocationEnabled: false,
+          mediaPlaybackRequiresUserGesture: true,
+        ),
+        shouldOverrideUrlLoading: (_, action) async =>
+            previewAddress(action.request.url?.toString() ?? '') == null
+            ? NavigationActionPolicy.CANCEL
+            : NavigationActionPolicy.ALLOW,
+        onCreateWindow: (_, _) async => false,
+        onPermissionRequest: (_, request) async => PermissionResponse(
+          resources: request.resources,
+          action: PermissionResponseAction.DENY,
+        ),
+        onLoadStart: (_, value) => _start(epoch, value?.toString()),
+        onLoadStop: (c, value) => _ready(
+          epoch,
+          value?.toString(),
+          (source) => c.evaluateJavascript(source: source),
+          c.goBack,
+          c.goForward,
+          c.reload,
+        ),
+        onReceivedError: (_, request, _) {
+          if (request.isForMainFrame == true) _fail(epoch);
+        },
+      );
+    }
+    return view;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final request = widget.request;
+    final url = _initial;
+    final pending = request != null && request.pending && url == null;
+    if (pending) _openRequested(request);
+    final live = url != null && _available && !_failed;
+    final current = _current;
+    return Column(
+      children: [
+        WebPreviewToolbar(
+          address: _address,
+          focusNode: _focus,
+          showAddress: !pending,
+          autofocus: url == null,
+          invalid: _invalid,
+          onSubmitted: _go,
+          onClose: widget.onClose,
+          navigation: live,
+          onBack: _back,
+          onForward: _forward,
+          onReload: _reload,
+          picker: live
+              ? ArtifactInspector.button(
+                  key: ValueKey((_epoch, _page)),
+                  controller: _preview,
+                  onElementSelected: (element) => referenceElement(
+                    context,
+                    widget.chatId,
+                    element,
+                    page: _current?.origin,
+                  ),
+                )
+              : null,
+          onExternal: current == null ? null : () => _external(current),
+        ),
+        if (_loading || pending) const LinearProgressIndicator(minHeight: 2),
+        if (url != null)
+          Expanded(child: _site(_epoch, url))
+        else if (!pending)
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _de
+                      ? 'Öffne eine Webseite und wähle ein Element für deine nächste Nachricht aus.'
+                      : 'Open a page and select an element for your next message.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _LinuxSite extends StatefulWidget {
+  const _LinuxSite({
+    super.key,
+    required this.url,
+    required this.onStart,
+    required this.onReady,
+    required this.onFailed,
+  });
+  final Uri url;
+  final ValueChanged<String> onStart;
+  final void Function(String, LinuxWebViewController) onReady;
+  final VoidCallback onFailed;
+  @override
+  State<_LinuxSite> createState() => _LinuxSiteState();
+}
+
+class _LinuxSiteState extends State<_LinuxSite> {
+  LinuxWebViewController? _controller;
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_configure());
+  }
+
+  Future<void> _configure() async {
+    try {
+      final c = PreviewWebViewController(
+        const LinuxWebViewControllerCreationParams(
+          incognito: true,
+          developerExtrasEnabled: false,
+          downloadsEnabled: false,
+          javascriptCanOpenWindowsAutomatically: false,
+          allowFileAccessFromFileUrls: false,
+          allowUniversalAccessFromFileUrls: false,
+          mediaPlaybackRequiresUserGesture: true,
+        ),
+      );
+      _controller = c;
+      final delegate = LinuxNavigationDelegate(
+        const LinuxNavigationDelegateCreationParams(),
+      );
+      await delegate.setOnNavigationRequest(
+        (request) => previewAddress(request.url) == null
+            ? web.NavigationDecision.prevent
+            : web.NavigationDecision.navigate,
+      );
+      await delegate.setOnPageStarted((url) {
+        if (mounted) widget.onStart(url);
+      });
+      await delegate.setOnPageFinished((url) {
+        if (mounted) widget.onReady(url, c);
+      });
+      await delegate.setOnWebResourceError((error) {
+        if (mounted && error.isForMainFrame == true) widget.onFailed();
+      });
+      await c.setPlatformNavigationDelegate(delegate);
+      await c.setOnPlatformPermissionRequest(
+        (request) => unawaited(request.deny()),
+      );
+      await c.setOnProcessFailed((_) {
+        if (mounted) widget.onFailed();
+      });
+      await c.setJavaScriptMode(web.JavaScriptMode.unrestricted);
+      if (mounted) await c.loadRequest(web.LoadRequestParams(uri: widget.url));
+    } catch (_) {
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onFailed();
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    final c = _controller;
+    if (c != null) unawaited(c.dispose().catchError((Object _) {}));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _controller;
+    if (c == null) return const SizedBox.expand();
+    return LinuxPreviewSurface(controller: c);
+  }
+}

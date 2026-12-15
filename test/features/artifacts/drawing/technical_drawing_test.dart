@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chuk_chat/features/artifacts/drawing/technical_drawing_data.dart';
-import 'package:chuk_chat/widgets/technical_drawing_svg_export.dart';
+import 'package:chuk_chat/features/artifacts/drawing/technical_drawing_svg_export.dart';
 
 void main() {
   test('sheet, layer order and negative offsets match the SVG', () {

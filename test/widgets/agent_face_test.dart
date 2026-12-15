@@ -1,11 +1,13 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/services/agents/agent_profile_store.dart';
-import 'package:chuk_chat/ui/agent_avatar/agent_avatar.dart';
-import 'package:chuk_chat/ui/expressive/agent_face.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/roster/agent_profile_store.dart';
+import 'package:chuk_chat/shared/agent_avatar/agent_avatar.dart';
+import 'package:chuk_chat/shared/expressive/agent_face.dart';
+
 import '../support/test_app.dart';
 
 void main() {
@@ -26,12 +28,16 @@ void main() {
         agentAvatarShape('alex', AgentAvatarShape.round, 100),
         isA<CircleBorder>(),
       );
-      final square =
-          agentAvatarShape('alex', AgentAvatarShape.square, 100)
-              as RoundedRectangleBorder;
-      final rounded =
-          agentAvatarShape('alex', AgentAvatarShape.roundedSquare, 100)
-              as RoundedRectangleBorder;
+      final square = agentAvatarShape(
+        'alex',
+        AgentAvatarShape.square,
+        100,
+      ) as RoundedRectangleBorder;
+      final rounded = agentAvatarShape(
+        'alex',
+        AgentAvatarShape.roundedSquare,
+        100,
+      ) as RoundedRectangleBorder;
       expect(square.borderRadius, BorderRadius.zero);
       expect(rounded.borderRadius, BorderRadius.circular(24));
     },

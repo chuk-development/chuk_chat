@@ -9,9 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/handlers/audio_recording_handler.dart';
-import 'package:chuk_chat/widgets/composer_recording.dart';
-import 'package:chuk_chat/widgets/waveform.dart';
+import 'package:chuk_chat/features/chat/composer/audio_recording_handler.dart';
+import 'package:chuk_chat/features/chat/composer/composer_recording.dart';
+import 'package:chuk_chat/shared/widgets/waveform.dart';
 
 void main() {
   testWidgets('a new level repaints the bars and rebuilds no widget', (

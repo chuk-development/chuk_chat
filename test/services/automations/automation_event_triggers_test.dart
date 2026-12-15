@@ -2,14 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/automations/agents_automation.dart';
-import 'package:chuk_chat/services/automations/automation_ledger.dart';
-import 'package:chuk_chat/services/automations/automations_source.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/automations/services/agents_automation.dart';
+import 'package:chuk_chat/features/automations/services/automation_ledger.dart';
+import 'package:chuk_chat/features/automations/services/automations_source.dart';
 
-import 'automations_source_test.dart' show FakeAutomationController;
+import '../../features/automations/services/automations_source_test.dart'
+    show FakeAutomationController;
 
 /// The test double plus the two frames of the create / edit sheet.
 class FakeEditController extends FakeAutomationController
@@ -43,7 +44,8 @@ Map<String, dynamic> row(
   'kind': kind,
   'name': 'price $id',
   'state': 'active',
-  'spec': spec ?? <String, dynamic>{'url': 'https://shop.example/p', 'every': 3600},
+  'spec':
+      spec ?? <String, dynamic>{'url': 'https://shop.example/p', 'every': 3600},
   'prompt': 'tell me the price',
   'notify': notify,
   'last_summary': ?summary,
@@ -168,7 +170,10 @@ void main() {
       expect(frame, <String, dynamic>{
         'type': 'automation_update',
         'id': 'w1',
-        'spec': <String, dynamic>{'url': 'https://shop.example/p', 'every': 7200},
+        'spec': <String, dynamic>{
+          'url': 'https://shop.example/p',
+          'every': 7200,
+        },
         'notify': 'always',
       });
     });
@@ -193,14 +198,16 @@ void main() {
 
   group('card reducer', () {
     test('result and updated events get their own lines and tag the run', () {
-      final created = AgentsRelayAutomation.fromPayload(
-        <String, dynamic>{...row('w1'), 'event': 'created'},
-      )!;
+      final created = AgentsRelayAutomation.fromPayload(<String, dynamic>{
+        ...row('w1'),
+        'event': 'created',
+      })!;
       final call = automationCallFromRelay(null, created);
       expect(call.result, startsWith('Watching a page: '));
-      final edited = AgentsRelayAutomation.fromPayload(
-        <String, dynamic>{...row('w1'), 'event': 'updated'},
-      )!;
+      final edited = AgentsRelayAutomation.fromPayload(<String, dynamic>{
+        ...row('w1'),
+        'event': 'updated',
+      })!;
       automationCallFromRelay(call, edited);
       expect(call.result, startsWith('Edited: '));
       final quiet = AgentsRelayAutomation.fromPayload(<String, dynamic>{
@@ -353,43 +360,45 @@ void main() {
       expect(result.automation!.id, 'mine');
     });
 
-    test('an older host without request_id: the orphaned answer is dropped',
-        () async {
-      final before = AutomationsSource.saveTimeout;
-      AutomationsSource.saveTimeout = const Duration(milliseconds: 10);
-      addTearDown(() => AutomationsSource.saveTimeout = before);
-      expect(
-        (await source.update(<String, dynamic>{
+    test(
+      'an older host without request_id: the orphaned answer is dropped',
+      () async {
+        final before = AutomationsSource.saveTimeout;
+        AutomationsSource.saveTimeout = const Duration(milliseconds: 10);
+        addTearDown(() => AutomationsSource.saveTimeout = before);
+        expect(
+          (await source.update(<String, dynamic>{
+            'type': 'automation_update',
+            'id': 'w1',
+            'prompt': 'a',
+          })).ok,
+          isFalse,
+        );
+        AutomationsSource.saveTimeout = before;
+        final second = source.update(<String, dynamic>{
           'type': 'automation_update',
-          'id': 'w1',
-          'prompt': 'a',
-        })).ok,
-        isFalse,
-      );
-      AutomationsSource.saveTimeout = before;
-      final second = source.update(<String, dynamic>{
-        'type': 'automation_update',
-        'id': 'w2',
-        'prompt': 'b',
-      });
-      await Future<void>.delayed(Duration.zero);
-      var done = false;
-      unawaited(second.then((_) => done = true));
-      AgentsRelayClient.automationSavedSink!(<String, dynamic>{
-        'type': 'automation_saved',
-        'ok': true,
-        'automation': row('w1'),
-      });
-      await Future<void>.delayed(Duration.zero);
-      expect(done, isFalse);
-      AgentsRelayClient.automationSavedSink!(<String, dynamic>{
-        'type': 'automation_saved',
-        'ok': true,
-        'automation': row('w2'),
-      });
-      final result = await second;
-      expect(result.automation!.id, 'w2');
-    });
+          'id': 'w2',
+          'prompt': 'b',
+        });
+        await Future<void>.delayed(Duration.zero);
+        var done = false;
+        unawaited(second.then((_) => done = true));
+        AgentsRelayClient.automationSavedSink!(<String, dynamic>{
+          'type': 'automation_saved',
+          'ok': true,
+          'automation': row('w1'),
+        });
+        await Future<void>.delayed(Duration.zero);
+        expect(done, isFalse);
+        AgentsRelayClient.automationSavedSink!(<String, dynamic>{
+          'type': 'automation_saved',
+          'ok': true,
+          'automation': row('w2'),
+        });
+        final result = await second;
+        expect(result.automation!.id, 'w2');
+      },
+    );
 
     test('an orphan that is never answered expires', () async {
       final before = AutomationsSource.saveTimeout;

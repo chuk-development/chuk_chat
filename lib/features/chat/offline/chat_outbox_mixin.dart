@@ -5,18 +5,17 @@ import 'package:flutter/widgets.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:chuk_chat/features/chat/screens/chat_screen.dart';
-import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_screen_common_mixin.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/platform_specific/chat/offline_send_bridge.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/composer/composer_follow_ups.dart';
-import 'package:chuk_chat/services/composer/composer_recall.dart';
-import 'package:chuk_chat/services/composer/follow_up_queue.dart';
-import 'package:chuk_chat/services/network_status_service.dart';
-import 'package:chuk_chat/services/offline_retry_manager.dart';
-import 'package:chuk_chat/services/offline_send_coordinator.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/screens/chat_screen_common_mixin.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_bridge.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/composer/composer_follow_ups.dart';
+import 'package:chuk_chat/features/chat/composer/composer_recall.dart';
+import 'package:chuk_chat/features/chat/composer/follow_up_queue.dart';
+import 'package:chuk_chat/core/network/network_status_service.dart';
+import 'package:chuk_chat/features/chat/offline/offline_retry_manager.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_coordinator.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 /// Owns the outbox subscriptions and the follow-up queue for one chat screen.
 mixin ChatOutboxMixin<T extends ChatScreen> on ChatScreenCommonMixin<T> {
@@ -101,7 +100,7 @@ mixin ChatOutboxMixin<T extends ChatScreen> on ChatScreenCommonMixin<T> {
         debugPrint('[Voice] enqueue failed: ${e.runtimeType}');
       }
       if (mounted && activeChatId == chatId) {
-        showSnackBar(AppLocalizations.of(context)!.transcriptionFailed);
+        showSnackBar(chatStrings.transcriptionFailed);
       }
       return;
     }

@@ -30,7 +30,7 @@ It prints a bare `flutter test` when the change cannot be scoped:
 (docs only).
 
 Limits: it follows direct imports only. A change reached through a widget
-tree, a provider, a generated file (`lib/services/skills/builtin_skills.g.dart`)
+tree, a provider, a generated file (`lib/features/tools/skills/builtin_skills.g.dart`)
 or a platform channel can break tests it does not pick. When in doubt, add
 the test of the screen or service that uses the code.
 
@@ -48,7 +48,7 @@ These run in the full suite. Run them alone when you touch what they guard:
 | any doc, or moved or renamed a file | `dart run tool/verify_doc_refs.dart` |
 | `lib/` code | `flutter test test/repo_checks/ratchet_test.dart` (`// ignore`, `as dynamic`, postfix `!`, unguarded `debugPrint` may not go up) |
 | `lib/l10n/` | `flutter test test/l10n_parity_test.dart` |
-| `lib/services/local_chat_cache_native.dart` schema | `flutter test test/services/local_cache_schema_test.dart` |
+| `lib/features/chat/storage/local_chat_cache_native.dart` schema | `flutter test test/services/local_cache_schema_test.dart` |
 | `assets/skills/*/SKILL.md` | `dart run tool/gen_skills.dart`, then its freshness test |
 
 After you remove smells from `lib/`, lock the lower count in:

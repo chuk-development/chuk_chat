@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/models/workspace_model.dart';
-import 'package:chuk_chat/widgets/floating_app_bar.dart';
-import 'package:chuk_chat/widgets/icons/icon_map.dart';
-import 'package:chuk_chat/widgets/workspace/workspace_common_widgets.dart';
+import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
+import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
+import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/features/workspaces/widgets/workspace_common_widgets.dart';
 
 class WorkspaceTabScaffold extends StatelessWidget {
   const WorkspaceTabScaffold({

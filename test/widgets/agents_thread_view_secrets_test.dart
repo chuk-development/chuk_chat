@@ -7,20 +7,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/agents/agent_file_saver.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/secrets/secrets_service.dart';
-import 'package:chuk_chat/services/secrets/secrets_store.dart';
-import 'package:chuk_chat/services/secrets/secrets_sync.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/widgets/agents_thread_view.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/connectors/secrets/secrets_service.dart';
+import 'package:chuk_chat/features/connectors/secrets/secrets_store.dart';
+import 'package:chuk_chat/features/connectors/secrets/secrets_sync.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 
 import '../support/fake_relay_controller.dart';
 
@@ -48,25 +48,25 @@ class _FakeSessionSource implements AccountSessionSource {
 
   @override
   AccountSession? current() => const AccountSession(
-        accessToken: 'access-1',
-        refreshToken: 'refresh-1',
-        userId: 'user-1',
-      );
+    accessToken: 'access-1',
+    refreshToken: 'refresh-1',
+    userId: 'user-1',
+  );
 
   @override
   Future<AccountSession?> refresh() async => current();
 }
 
 Widget _app(Widget child) => MaterialApp(
-      localizationsDelegates: const <LocalizationsDelegate<Object>>[
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(body: child),
-    );
+  localizationsDelegates: const <LocalizationsDelegate<Object>>[
+    AppLocalizations.delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+  ],
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(body: child),
+);
 
 /// The `secret_request` card (docs/WIRE_CONTRACT.md, "Secrets"): one field
 /// per name over the thread the run belongs to; Save answers with the whole
@@ -74,12 +74,15 @@ Widget _app(Widget child) => MaterialApp(
 /// unchanged set. Values never appear in the tree.
 
 /// Records with a Map inside compare by identity; flatten to compare by value.
-List<(String, int, String?)> _flat(List<(Map<String, String>, int, String?)> xs) =>
-    <(String, int, String?)>[
-      for (final x in xs) (jsonEncode(SplayTreeMap<String, String>.of(x.$1)), x.$2, x.$3),
-    ];
+List<(String, int, String?)> _flat(
+  List<(Map<String, String>, int, String?)> xs,
+) => <(String, int, String?)>[
+  for (final x in xs)
+    (jsonEncode(SplayTreeMap<String, String>.of(x.$1)), x.$2, x.$3),
+];
 
-String _j(Map<String, String> m) => jsonEncode(SplayTreeMap<String, String>.of(m));
+String _j(Map<String, String> m) =>
+    jsonEncode(SplayTreeMap<String, String>.of(m));
 
 void main() {
   // The Agents chat core (host-run tools, relay transport), selected for this
@@ -148,18 +151,24 @@ void main() {
       'with the whole set and the request id', (tester) async {
     final controller = await pumpPaired(tester);
 
-    controller.emit(const AgentsRelaySecretRequest(
-      requestId: 'sr-1',
-      names: ['PEXELS_API_KEY', 'PIXABAY_API_KEY'],
-      purpose: 'fetch stock photos',
-      sessionKey: 'thread-1',
-    ));
+    controller.emit(
+      const AgentsRelaySecretRequest(
+        requestId: 'sr-1',
+        names: ['PEXELS_API_KEY', 'PIXABAY_API_KEY'],
+        purpose: 'fetch stock photos',
+        sessionKey: 'thread-1',
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('The agent needs API keys'), findsOneWidget);
     expect(find.text('fetch stock photos'), findsOneWidget);
-    final pexels = find.byKey(const ValueKey<String>('secret-field-PEXELS_API_KEY'));
-    final pixabay = find.byKey(const ValueKey<String>('secret-field-PIXABAY_API_KEY'));
+    final pexels = find.byKey(
+      const ValueKey<String>('secret-field-PEXELS_API_KEY'),
+    );
+    final pixabay = find.byKey(
+      const ValueKey<String>('secret-field-PIXABAY_API_KEY'),
+    );
     expect(pexels, findsOneWidget);
     expect(pixabay, findsOneWidget);
     // Obscured input: the typed value is never drawn as text.
@@ -179,16 +188,16 @@ void main() {
     expect(SecretsService.instance.names.value, ['PEXELS_API_KEY']);
   });
 
-  testWidgets('Skip answers the request with the unchanged set',
-      (tester) async {
+  testWidgets('Skip answers the request with the unchanged set', (
+    tester,
+  ) async {
     final controller = await pumpPaired(tester);
     await SecretsService.instance.set('OLD', 'old-0123456789');
     controller.secretsSent.clear();
 
-    controller.emit(const AgentsRelaySecretRequest(
-      requestId: 'sr-2',
-      names: ['NEW_ONE'],
-    ));
+    controller.emit(
+      const AgentsRelaySecretRequest(requestId: 'sr-2', names: ['NEW_ONE']),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Skip'));
     await tester.pumpAndSettle();
@@ -199,16 +208,19 @@ void main() {
     expect(find.text('The agent needs API keys'), findsNothing);
   });
 
-  testWidgets('a name already set is marked and may be left blank',
-      (tester) async {
+  testWidgets('a name already set is marked and may be left blank', (
+    tester,
+  ) async {
     final controller = await pumpPaired(tester);
     await SecretsService.instance.set('HAVE', 'have-0123456789');
     controller.secretsSent.clear();
 
-    controller.emit(const AgentsRelaySecretRequest(
-      requestId: 'sr-3',
-      names: ['HAVE', 'WANT'],
-    ));
+    controller.emit(
+      const AgentsRelaySecretRequest(
+        requestId: 'sr-3',
+        names: ['HAVE', 'WANT'],
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Already set. Leave blank to keep it.'), findsOneWidget);
 
@@ -219,20 +231,24 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Save keys'));
     await tester.pumpAndSettle();
 
-    expect(
-      _flat(controller.secretsSent).single,
-      (_j({'HAVE': 'have-0123456789', 'WANT': 'want-0123456789'}), 2, 'sr-3'),
-    );
+    expect(_flat(controller.secretsSent).single, (
+      _j({'HAVE': 'have-0123456789', 'WANT': 'want-0123456789'}),
+      2,
+      'sr-3',
+    ));
   });
 
-  testWidgets('a request for another thread is left to that view',
-      (tester) async {
+  testWidgets('a request for another thread is left to that view', (
+    tester,
+  ) async {
     final controller = await pumpPaired(tester);
-    controller.emit(const AgentsRelaySecretRequest(
-      requestId: 'sr-4',
-      names: ['X'],
-      sessionKey: 'other-thread',
-    ));
+    controller.emit(
+      const AgentsRelaySecretRequest(
+        requestId: 'sr-4',
+        names: ['X'],
+        sessionKey: 'other-thread',
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('The agent needs API keys'), findsNothing);
   });

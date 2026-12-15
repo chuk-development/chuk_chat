@@ -10,9 +10,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/model_selector_page.dart';
-import 'package:chuk_chat/services/model_cache_service.dart';
-import 'package:chuk_chat/services/user_preferences_service.dart';
+import 'package:chuk_chat/features/model_selection/screens/model_selector_page.dart';
+import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
+import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
 
 Map<String, dynamic> _model(String id, String name) => <String, dynamic>{
   'id': id,

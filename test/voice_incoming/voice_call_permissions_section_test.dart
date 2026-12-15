@@ -4,8 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/voice/incoming/voice_call_permissions.dart';
-import 'package:chuk_chat/voice/incoming/voice_call_settings_page.dart';
+import 'package:chuk_chat/features/voice/incoming/voice_call_permissions.dart';
+import 'package:chuk_chat/features/voice/incoming/voice_call_settings_page.dart';
 
 void main() {
   testWidgets('shows every grant and asks for a missing one', (

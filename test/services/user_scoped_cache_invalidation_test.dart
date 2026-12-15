@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/per_model_system_prompt_service.dart';
-import 'package:chuk_chat/services/title_generation_service.dart';
-import 'package:chuk_chat/services/user_preferences_service.dart';
+import 'package:chuk_chat/features/model_selection/services/per_model_system_prompt_service.dart';
+import 'package:chuk_chat/features/chat/services/title_generation_service.dart';
+import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
 
 /// Guards the cross-user leak fix: the static caches in these services are
 /// keyed by user id and self-invalidate on every access, so a second user
@@ -81,24 +81,21 @@ void main() {
       expect(UserPreferencesService.debugSystemPromptMemCache, isNull);
     });
 
-    test(
-      'a user with no prompt set caches "" and does not inherit it on switch',
-      () {
-        // '' means "loaded, no prompt set" and stops the send path re-hitting
-        // the network; null means "not loaded". The distinction is load-bearing,
-        // so invalidation must reset to null, never to ''.
-        UserPreferencesService.debugPrimeCachesForUser(userA, systemPrompt: '');
-        expect(UserPreferencesService.debugSystemPromptMemCache, '');
+    test('a user with no prompt set caches "" and does not inherit it on switch', () {
+      // '' means "loaded, no prompt set" and stops the send path re-hitting
+      // the network; null means "not loaded". The distinction is load-bearing,
+      // so invalidation must reset to null, never to ''.
+      UserPreferencesService.debugPrimeCachesForUser(userA, systemPrompt: '');
+      expect(UserPreferencesService.debugSystemPromptMemCache, '');
 
-        UserPreferencesService.debugSyncCacheToUser(userB);
+      UserPreferencesService.debugSyncCacheToUser(userB);
 
-        expect(
-          UserPreferencesService.debugSystemPromptMemCache,
-          isNull,
-          reason: 'must be "not loaded", not "loaded and empty"',
-        );
-      },
-    );
+      expect(
+        UserPreferencesService.debugSystemPromptMemCache,
+        isNull,
+        reason: 'must be "not loaded", not "loaded and empty"',
+      );
+    });
 
     test('re-priming the same user preserves the "" sentinel', () {
       UserPreferencesService.debugPrimeCachesForUser(userA, systemPrompt: '');

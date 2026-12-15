@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/model_cache_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,7 +22,10 @@ void main() {
     );
     final TestDefaultBinaryMessenger messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (MethodCall call) async => null);
+    messenger.setMockMethodCallHandler(
+      channel,
+      (MethodCall call) async => null,
+    );
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     expect(await ModelCacheService.displayNameFor('a/one'), isNull);

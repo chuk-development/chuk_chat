@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:chuk_chat/services/agents/agent_read_marks.dart';
+import 'package:chuk_chat/features/agents/thread/agent_read_marks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

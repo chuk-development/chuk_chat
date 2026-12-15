@@ -5,9 +5,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/services/theme_settings_service.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/settings/services/theme_settings_service.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
 
 void main() {
   const String userId = 'user-1';
@@ -16,8 +16,8 @@ void main() {
       kThemePresets.firstWhere((ThemePreset p) => p.name == name);
 
   test('the whole look survives a write and a read', () {
-    final ThemeVariant variant =
-        presetNamed('Clawed').variantFor(Brightness.dark);
+    final ThemeVariant variant = presetNamed('Clawed')
+        .variantFor(Brightness.dark);
 
     final ThemeSettings written = ThemeSettings(
       userId: userId,
@@ -40,36 +40,38 @@ void main() {
     expect(read.dynamicColor, isFalse);
   });
 
-  test('a pack read back from the database is still recognised as that pack',
-      () {
-    final ThemePreset clawed = presetNamed('Clawed');
-    final ThemeVariant variant = clawed.variantFor(Brightness.dark);
+  test(
+    'a pack read back from the database is still recognised as that pack',
+    () {
+      final ThemePreset clawed = presetNamed('Clawed');
+      final ThemeVariant variant = clawed.variantFor(Brightness.dark);
 
-    final ThemeSettings read = ThemeSettings.fromMap(
-      userId,
-      ThemeSettings(
-        userId: userId,
-        themeMode: Brightness.dark,
-        accentColor: variant.accent,
-        iconColor: variant.iconFg,
-        backgroundColor: variant.bg,
-        contrast: variant.contrast,
-        uiFont: kDefaultUiFontFamily,
-        dynamicColor: false,
-      ).toMap(),
-    );
+      final ThemeSettings read = ThemeSettings.fromMap(
+        userId,
+        ThemeSettings(
+          userId: userId,
+          themeMode: Brightness.dark,
+          accentColor: variant.accent,
+          iconColor: variant.iconFg,
+          backgroundColor: variant.bg,
+          contrast: variant.contrast,
+          uiFont: kDefaultUiFontFamily,
+          dynamicColor: false,
+        ).toMap(),
+      );
 
-    expect(
-      clawed.matches(
-        brightness: Brightness.dark,
-        accent: read.accentColor,
-        iconFg: read.iconColor,
-        bg: read.backgroundColor,
-        contrast: read.contrast!,
-      ),
-      isTrue,
-    );
-  });
+      expect(
+        clawed.matches(
+          brightness: Brightness.dark,
+          accent: read.accentColor,
+          iconFg: read.iconColor,
+          bg: read.backgroundColor,
+          contrast: read.contrast!,
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('a row written before the columns existed reports them as unset', () {
     final ThemeSettings read = ThemeSettings.fromMap(userId, <String, dynamic>{

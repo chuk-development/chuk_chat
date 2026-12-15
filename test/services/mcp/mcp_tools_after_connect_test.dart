@@ -13,14 +13,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart'
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart'
     show AgentsSecureKeyValueStore;
-import 'package:chuk_chat/services/chat_history_builder.dart';
-import 'package:chuk_chat/services/mcp/mcp_connection.dart';
-import 'package:chuk_chat/services/mcp/mcp_service.dart';
-import 'package:chuk_chat/services/mcp/mcp_store.dart';
-import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/chat/services/chat_history_builder.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_connection.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_store.dart';
+import 'package:chuk_chat/features/chat/prompt_cache/prompt_context.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 
 import '../../support/mcp_memory_list.dart';
 

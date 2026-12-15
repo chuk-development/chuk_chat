@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/map_block_renderer.dart';
+import 'package:chuk_chat/features/maps/widgets/map_block_renderer.dart';
 
 void main() {
   group('debugFilterAndDedupeCoordItems', () {

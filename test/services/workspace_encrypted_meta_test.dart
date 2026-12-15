@@ -9,9 +9,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:chuk_chat/models/workspace_model.dart';
-import 'package:chuk_chat/services/encrypted_meta.dart';
-import 'package:chuk_chat/services/workspace_storage_service.dart';
+import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
+import 'package:chuk_chat/core/encryption/encrypted_meta.dart';
+import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
 
 const _prefix = 'FAKEKEY:';
 
@@ -133,8 +133,7 @@ void main() {
   tearDown(EncryptedMeta.resetCipher);
 
   group('EncryptedMeta', () {
-    test('encode drops nulls, adds the version and names its row',
-        () async {
+    test('encode drops nulls, adds the version and names its row', () async {
       final envelope = await _envelope({'name': 'Alpha', 'description': null});
       final body = jsonDecode(await _fakeOpen(envelope)) as Map;
       expect(body, {
@@ -198,11 +197,7 @@ void main() {
         throwsA(isA<FormatException>()),
       );
       await expectLater(
-        EncryptedMeta.decode(
-          envelope,
-          table: 'project_files',
-          rowId: 'proj-1',
-        ),
+        EncryptedMeta.decode(envelope, table: 'project_files', rowId: 'proj-1'),
         throwsA(isA<FormatException>()),
       );
     });
@@ -213,7 +208,10 @@ void main() {
       expect(EncryptedMeta.isRealPlaintext(''), isFalse);
       expect(EncryptedMeta.isRealPlaintext('  '), isFalse);
       expect(EncryptedMeta.isRealPlaintext(kEncryptedPlaceholder), isFalse);
-      expect(EncryptedMeta.isRealPlaintext(' $kEncryptedPlaceholder '), isFalse);
+      expect(
+        EncryptedMeta.isRealPlaintext(' $kEncryptedPlaceholder '),
+        isFalse,
+      );
       expect(EncryptedMeta.isRealPlaintext(42), isFalse);
     });
 
@@ -417,7 +415,10 @@ void main() {
 
     test('any non-clean sealed column needs a re-seal', () {
       expect(projectNeeds(_projectRow(name: 'Alpha', envelope: 'E')), isTrue);
-      expect(projectNeeds(_projectRow(description: 'x', envelope: 'E')), isTrue);
+      expect(
+        projectNeeds(_projectRow(description: 'x', envelope: 'E')),
+        isTrue,
+      );
       expect(projectNeeds(_projectRow(prompt: '', envelope: 'E')), isTrue);
       expect(fileNeeds(_fileRow(fileName: 'a.md', envelope: 'E')), isTrue);
       expect(fileNeeds(_fileRow(markdown: '# x', envelope: 'E')), isTrue);
@@ -544,26 +545,28 @@ void main() {
       });
     });
 
-    test('file payload keeps neither the name nor the text in plaintext',
-        () async {
-      final payload = await WorkspaceStorageService.sealedFileColumns(
-        rowId: 'file-1',
-        fileName: fileName,
-        markdownSummary: fileText,
-      );
-      expect(payload['file_name'], kEncryptedPlaceholder);
-      expect((payload['file_name'] as String).trim(), isNotEmpty);
-      expect(payload.containsKey('markdown_summary'), isTrue);
-      expect(payload['markdown_summary'], isNull);
+    test(
+      'file payload keeps neither the name nor the text in plaintext',
+      () async {
+        final payload = await WorkspaceStorageService.sealedFileColumns(
+          rowId: 'file-1',
+          fileName: fileName,
+          markdownSummary: fileText,
+        );
+        expect(payload['file_name'], kEncryptedPlaceholder);
+        expect((payload['file_name'] as String).trim(), isNotEmpty);
+        expect(payload.containsKey('markdown_summary'), isTrue);
+        expect(payload['markdown_summary'], isNull);
 
-      final wire = jsonEncode(payload);
-      expect(wire.contains(fileName), isFalse);
-      expect(wire.contains('Gross'), isFalse);
-      // Plaintext metadata the design leaves outside the envelope.
-      expect(payload.containsKey('file_type'), isFalse);
-      expect(payload.containsKey('file_size'), isFalse);
-      expect(payload.containsKey('storage_path'), isFalse);
-    });
+        final wire = jsonEncode(payload);
+        expect(wire.contains(fileName), isFalse);
+        expect(wire.contains('Gross'), isFalse);
+        // Plaintext metadata the design leaves outside the envelope.
+        expect(payload.containsKey('file_type'), isFalse);
+        expect(payload.containsKey('file_size'), isFalse);
+        expect(payload.containsKey('storage_path'), isFalse);
+      },
+    );
 
     test('a written project row reads back to the same values', () async {
       final row = {
@@ -694,9 +697,8 @@ void main() {
         rowId: 'proj-1',
         name: 'Alpha',
       );
-      final opened = jsonDecode(
-        await _fakeOpen(plain['encrypted_meta'] as String),
-      ) as Map;
+      final opened =
+          jsonDecode(await _fakeOpen(plain['encrypted_meta'] as String)) as Map;
       expect(opened.containsKey('persona_complete'), isFalse);
       expect(opened.containsKey('include_runtime_context'), isFalse);
       expect(plain.containsKey('persona_complete'), isFalse);
@@ -738,10 +740,7 @@ void main() {
         _projectRow(
           // An old build wrote the prompt back in plaintext.
           prompt: 'Be brief',
-          envelope: await _envelope({
-            'name': 'Alpha',
-            'persona_complete': '1',
-          }),
+          envelope: await _envelope({'name': 'Alpha', 'persona_complete': '1'}),
         ),
       );
       final job = WorkspaceStorageService.resealJobFromRead(
@@ -754,27 +753,29 @@ void main() {
   });
 
   group('re-seal snapshot job', () {
-    test('project job carries the raw stamp and values of the same row',
-        () async {
-      final read = await _readProject(
-        _projectRow(name: ' Alpha ', description: '', prompt: 'Be brief'),
-      );
-      final job = WorkspaceStorageService.resealJobFromRead(
-        read,
-        isFile: false,
-      )!;
-      expect(job.id, 'proj-1');
-      expect(job.isFile, isFalse);
-      expect(job.table, 'projects');
-      expect(job.legacy, isTrue);
-      expect(job.updatedAt, same(read.row['updated_at']));
-      expect(job.updatedAt, _projectStamp);
-      expect(job.values, {
-        'name': 'Alpha',
-        'description': null,
-        'custom_system_prompt': 'Be brief',
-      });
-    });
+    test(
+      'project job carries the raw stamp and values of the same row',
+      () async {
+        final read = await _readProject(
+          _projectRow(name: ' Alpha ', description: '', prompt: 'Be brief'),
+        );
+        final job = WorkspaceStorageService.resealJobFromRead(
+          read,
+          isFile: false,
+        )!;
+        expect(job.id, 'proj-1');
+        expect(job.isFile, isFalse);
+        expect(job.table, 'projects');
+        expect(job.legacy, isTrue);
+        expect(job.updatedAt, same(read.row['updated_at']));
+        expect(job.updatedAt, _projectStamp);
+        expect(job.values, {
+          'name': 'Alpha',
+          'description': null,
+          'custom_system_prompt': 'Be brief',
+        });
+      },
+    );
 
     test('file job carries workspace, stamp and text', () async {
       final read = await _readFile(
@@ -798,8 +799,7 @@ void main() {
       });
     });
 
-    test('no job for clean, unreadable, unstamped or nameless rows',
-        () async {
+    test('no job for clean, unreadable, unstamped or nameless rows', () async {
       Future<ResealJob?> jobFor(Map<String, dynamic> row) async =>
           WorkspaceStorageService.resealJobFromRead(
             await _readProject(row),
@@ -824,9 +824,7 @@ void main() {
         isNull,
       );
       expect(
-        await jobFor(
-          Map.of(_projectRow(name: 'A'))..remove('updated_at'),
-        ),
+        await jobFor(Map.of(_projectRow(name: 'A'))..remove('updated_at')),
         isNull,
       );
       // Needs a clean-up but has no real name: never seal the placeholder.
@@ -873,69 +871,71 @@ void main() {
             _projectRow(
               name: 'Tax return helper',
               prompt: 'You are my accountant',
-              envelope: legacy
-                  ? null
-                  : await _envelope({'name': 'Old name'}),
+              envelope: legacy ? null : await _envelope({'name': 'Old name'}),
             ),
           ),
           isFile: false,
         )!;
 
-    test('legacy project write: id, owner, stamp and no-envelope guards',
-        () async {
-      final wrote = await WorkspaceStorageService.writeResealJob(
-        await projectJob(),
-        'user-1',
-        from: fakeFrom(),
-      );
-      expect(wrote, isTrue);
-      expect(requests, hasLength(1));
-      final request = requests.single;
-      expect(request.method, 'PATCH');
-      expect(request.url.path, '/rest/v1/projects');
-      final query = request.url.queryParameters;
-      expect(query['id'], 'eq.proj-1');
-      expect(query['user_id'], 'eq.user-1');
-      expect(query['updated_at'], 'eq.$_projectStamp');
-      expect(query['encrypted_meta'], 'is.null');
-      expect(query['select'], 'id');
-      expect(query.keys.toSet(), {
-        'id',
-        'user_id',
-        'updated_at',
-        'encrypted_meta',
-        'select',
-      });
+    test(
+      'legacy project write: id, owner, stamp and no-envelope guards',
+      () async {
+        final wrote = await WorkspaceStorageService.writeResealJob(
+          await projectJob(),
+          'user-1',
+          from: fakeFrom(),
+        );
+        expect(wrote, isTrue);
+        expect(requests, hasLength(1));
+        final request = requests.single;
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '/rest/v1/projects');
+        final query = request.url.queryParameters;
+        expect(query['id'], 'eq.proj-1');
+        expect(query['user_id'], 'eq.user-1');
+        expect(query['updated_at'], 'eq.$_projectStamp');
+        expect(query['encrypted_meta'], 'is.null');
+        expect(query['select'], 'id');
+        expect(query.keys.toSet(), {
+          'id',
+          'user_id',
+          'updated_at',
+          'encrypted_meta',
+          'select',
+        });
 
-      // No value and no envelope in the URL; no plaintext in the body.
-      final url = request.url.toString();
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      expect(url.contains('Tax'), isFalse);
-      expect(url.contains(_prefix), isFalse);
-      expect(request.body.contains('Tax return helper'), isFalse);
-      expect(request.body.contains('accountant'), isFalse);
-      expect(body['name'], kEncryptedPlaceholder);
-      expect(body['custom_system_prompt'], isNull);
-      final meta = await EncryptedMeta.decode(
-        body['encrypted_meta'] as String,
-        table: 'projects',
-        rowId: 'proj-1',
-      );
-      expect(meta!['name'], 'Tax return helper');
-      expect(meta['custom_system_prompt'], 'You are my accountant');
-    });
+        // No value and no envelope in the URL; no plaintext in the body.
+        final url = request.url.toString();
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(url.contains('Tax'), isFalse);
+        expect(url.contains(_prefix), isFalse);
+        expect(request.body.contains('Tax return helper'), isFalse);
+        expect(request.body.contains('accountant'), isFalse);
+        expect(body['name'], kEncryptedPlaceholder);
+        expect(body['custom_system_prompt'], isNull);
+        final meta = await EncryptedMeta.decode(
+          body['encrypted_meta'] as String,
+          table: 'projects',
+          rowId: 'proj-1',
+        );
+        expect(meta!['name'], 'Tax return helper');
+        expect(meta['custom_system_prompt'], 'You are my accountant');
+      },
+    );
 
-    test('non-legacy write is guarded by the stamp, not the envelope',
-        () async {
-      await WorkspaceStorageService.writeResealJob(
-        await projectJob(legacy: false),
-        'user-1',
-        from: fakeFrom(),
-      );
-      final query = requests.single.url.queryParameters;
-      expect(query['updated_at'], 'eq.$_projectStamp');
-      expect(query.containsKey('encrypted_meta'), isFalse);
-    });
+    test(
+      'non-legacy write is guarded by the stamp, not the envelope',
+      () async {
+        await WorkspaceStorageService.writeResealJob(
+          await projectJob(legacy: false),
+          'user-1',
+          from: fakeFrom(),
+        );
+        final query = requests.single.url.queryParameters;
+        expect(query['updated_at'], 'eq.$_projectStamp');
+        expect(query.containsKey('encrypted_meta'), isFalse);
+      },
+    );
 
     test('a write that matches no row is a skipped re-seal', () async {
       responseBody = '[]';
@@ -947,32 +947,34 @@ void main() {
       expect(wrote, isFalse);
     });
 
-    test('file write: id, stamp and no-envelope guards, no owner column',
-        () async {
-      final job = WorkspaceStorageService.resealJobFromRead(
-        await _readFile(
-          _fileRow(fileName: 'salary-2026.md', markdown: 'Gross: 123456'),
-        ),
-        isFile: true,
-      )!;
-      final wrote = await WorkspaceStorageService.writeResealJob(
-        job,
-        'user-1',
-        from: fakeFrom(),
-      );
-      expect(wrote, isTrue);
-      final request = requests.single;
-      expect(request.url.path, '/rest/v1/project_files');
-      expect(request.url.queryParameters, {
-        'id': 'eq.file-1',
-        'updated_at': 'eq.$_fileStamp',
-        'encrypted_meta': 'is.null',
-        'select': 'id',
-      });
-      expect(request.url.toString().contains('salary'), isFalse);
-      expect(request.body.contains('salary'), isFalse);
-      expect(request.body.contains('Gross'), isFalse);
-    });
+    test(
+      'file write: id, stamp and no-envelope guards, no owner column',
+      () async {
+        final job = WorkspaceStorageService.resealJobFromRead(
+          await _readFile(
+            _fileRow(fileName: 'salary-2026.md', markdown: 'Gross: 123456'),
+          ),
+          isFile: true,
+        )!;
+        final wrote = await WorkspaceStorageService.writeResealJob(
+          job,
+          'user-1',
+          from: fakeFrom(),
+        );
+        expect(wrote, isTrue);
+        final request = requests.single;
+        expect(request.url.path, '/rest/v1/project_files');
+        expect(request.url.queryParameters, {
+          'id': 'eq.file-1',
+          'updated_at': 'eq.$_fileStamp',
+          'encrypted_meta': 'is.null',
+          'select': 'id',
+        });
+        expect(request.url.toString().contains('salary'), isFalse);
+        expect(request.body.contains('salary'), isFalse);
+        expect(request.body.contains('Gross'), isFalse);
+      },
+    );
   });
 
   group('row binding', () {
@@ -1003,9 +1005,11 @@ void main() {
     });
 
     test('a file envelope moved to another file is unreadable', () async {
-      final envelope = await _envelope({
-        'file_name': 'salary.md',
-      }, table: 'project_files', row: 'file-A');
+      final envelope = await _envelope(
+        {'file_name': 'salary.md'},
+        table: 'project_files',
+        row: 'file-A',
+      );
       final read = await _readFile(_fileRow(id: 'file-B', envelope: envelope));
       expect(read.undecryptable, isTrue);
       expect(read.row['file_name'], kEncryptedPlaceholder);
@@ -1025,9 +1029,7 @@ void main() {
         'name': 'Alpha',
         'file_name': 'Alpha',
       }, row: 'same-id');
-      final read = await _readFile(
-        _fileRow(id: 'same-id', envelope: envelope),
-      );
+      final read = await _readFile(_fileRow(id: 'same-id', envelope: envelope));
       expect(read.undecryptable, isTrue);
       expect(read.row['file_name'], kEncryptedPlaceholder);
     });
@@ -1070,11 +1072,7 @@ void main() {
       expect(first.map((j) => j.id), ['p1', 'p2']);
       expect(attempted, {'project:p1', 'project:p2'});
       expect(
-        WorkspaceStorageService.claimResealJobs(
-          jobs,
-          attempted,
-          hasKey: true,
-        ),
+        WorkspaceStorageService.claimResealJobs(jobs, attempted, hasKey: true),
         isEmpty,
       );
     });
@@ -1144,16 +1142,13 @@ void main() {
     });
 
     test('a legacy server row is merged from its plaintext', () async {
-      final merged = await WorkspaceStorageService.mergeProjectUpdate(
-        {
-          'id': 'proj-1',
-          'name': 'Alpha',
-          'description': 'About',
-          'custom_system_prompt': 'Prompt',
-          'encrypted_meta': null,
-        },
-        description: '',
-      );
+      final merged = await WorkspaceStorageService.mergeProjectUpdate({
+        'id': 'proj-1',
+        'name': 'Alpha',
+        'description': 'About',
+        'custom_system_prompt': 'Prompt',
+        'encrypted_meta': null,
+      }, description: '');
       expect(merged.name, 'Alpha');
       expect(merged.description, isNull);
       expect(merged.customSystemPrompt, 'Prompt');
@@ -1161,14 +1156,11 @@ void main() {
 
     test('an unreadable server row is never merged', () async {
       await expectLater(
-        WorkspaceStorageService.mergeProjectUpdate(
-          {
-            'id': 'proj-1',
-            'name': kEncryptedPlaceholder,
-            'encrypted_meta': _foreignEnvelope({'name': 'Alpha'}),
-          },
-          name: 'Renamed',
-        ),
+        WorkspaceStorageService.mergeProjectUpdate({
+          'id': 'proj-1',
+          'name': kEncryptedPlaceholder,
+          'encrypted_meta': _foreignEnvelope({'name': 'Alpha'}),
+        }, name: 'Renamed'),
         throwsStateError,
       );
     });

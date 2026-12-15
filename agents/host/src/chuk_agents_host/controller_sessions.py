@@ -84,7 +84,7 @@ class ControllerSessions:
         # Sessions of a device that a newer connection of the SAME device
         # replaced, newest last. The app opens a second connection with its
         # own device id when it recovers its login through the host
-        # (lib/services/session_recovery.dart) and closes it at once. That
+        # (lib/features/authentication/services/session_recovery.dart) and closes it at once. That
         # used to end the session of the app's main connection: every later
         # message was dropped as ``deviceNotApproved`` and the app never knew
         # (2026-11-13). A replaced session stays usable until its connection

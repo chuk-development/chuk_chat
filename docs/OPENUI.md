@@ -14,22 +14,22 @@ chat integration (message bubble, system prompt, skill) is done (section
 |---|---|
 | `vendor/openui_core/` | Pure Dart: lexer, parser, streaming parser, evaluator, store, actions. Vendored from `mtwichel/openui_flutter` at `e1525eed`, patched for v0.5 (`NOTICE.md`). |
 | `vendor/openui/` | The Flutter `Renderer` widget. Vendored and patched (`NOTICE.md`). |
-| `lib/openui/openui.dart` | Barrel. Host code imports only this. |
-| `lib/openui/openui_view.dart` | `OpenUiView`, the widget a host puts on screen. |
-| `lib/openui/openui_component.dart` | `OpenUiComponentDef`, `OpenUiParam`. |
-| `lib/openui/openui_props.dart` | `OpenUiProps` (typed readers), `OpenUiAction`, `OpenUiBinding`. |
-| `lib/openui/openui_actions.dart` | `OpenUiActionHandler`, forms (`OpenUiFormScope`, `OpenUiFormState`), `OpenUiScope`. |
-| `lib/openui/openui_theme.dart` | `OpenUiTokens`, `OpenUiTheme`. |
-| `lib/openui/openui_library.dart` | `OpenUiLibrary`, `chukOpenUiLibrary` (the registry). |
-| `lib/openui/components/*.dart` | The components, one file per group (section 2). |
-| `lib/openui/dev/gallery_main.dart` | Gallery for visual checks. |
+| `lib/features/openui/openui.dart` | Barrel. Host code imports only this. |
+| `lib/features/openui/openui_view.dart` | `OpenUiView`, the widget a host puts on screen. |
+| `lib/features/openui/openui_component.dart` | `OpenUiComponentDef`, `OpenUiParam`. |
+| `lib/features/openui/openui_props.dart` | `OpenUiProps` (typed readers), `OpenUiAction`, `OpenUiBinding`. |
+| `lib/features/openui/openui_actions.dart` | `OpenUiActionHandler`, forms (`OpenUiFormScope`, `OpenUiFormState`), `OpenUiScope`. |
+| `lib/features/openui/openui_theme.dart` | `OpenUiTokens`, `OpenUiTheme`. |
+| `lib/features/openui/openui_library.dart` | `OpenUiLibrary`, `chukOpenUiLibrary` (the registry). |
+| `lib/features/openui/components/*.dart` | The components, one file per group (section 2). |
+| `lib/features/openui/dev/gallery_main.dart` | Gallery for visual checks. |
 | `test/openui/` | Tests, fixtures, upstream signatures. |
 
 ## 2. Component files and owners
 
 Each agent edits only its own file. Nobody edits `openui_library.dart`:
 it already composes the four lists. Private helpers go in your file, or
-in new files under `lib/openui/components/<your_file_name>/`.
+in new files under `lib/features/openui/components/<your_file_name>/`.
 
 | File | List | Agent | Components |
 |---|---|---|---|
@@ -167,7 +167,7 @@ stand alone (`ListItem`), give it a builder and let the parent use
 
 ## 7. Theme tokens
 
-Read everything from `lib/openui/openui_theme.dart`. Rules from
+Read everything from `lib/features/openui/openui_theme.dart`. Rules from
 `docs/DESIGN.md`: Material 3 Expressive, one button family (`MorphTap`
 pills, flat fill), no glow, no coloured `BoxShadow`, no gradient on a
 control, icons from HugeIcons only.
@@ -183,7 +183,7 @@ control, icons from HugeIcons only.
 The root `Card` has no surface of its own (the AI answer has no
 bubble). Inner blocks use `cardDecoration()`. For markdown text use
 `MarkdownMessage` the way `TextContent` does. For charts and tables,
-reuse `lib/widgets/charts/` and `lib/widgets/chuk_table.dart` where they
+reuse `lib/features/chat/messages/charts/` and `lib/features/chat/messages/markdown/chuk_table.dart` where they
 fit.
 
 Light mode: `outlineVariant` is near black there, so never draw a line
@@ -197,7 +197,7 @@ program does not change its icons.
 
 Texts: fixed UI texts (placeholders, button labels, tooltips,
 validation messages) come from the app l10n through
-`openUiStrings(context)` (`lib/openui/openui_strings.dart`), keys
+`openUiStrings(context)` (`lib/features/openui/openui_strings.dart`), keys
 `openUi*` in `lib/l10n/strings_*.dart`. Without app localizations
 (tests, the gallery) they are English. Texts the model writes are never
 translated, and texts sent to the model (action labels, "Selected item")
@@ -207,9 +207,9 @@ stay English.
 
 ```bash
 # all canonical samples, dark/light switch, stream replay per sample
-flutter run -d linux -t lib/openui/dev/gallery_main.dart
+flutter run -d linux -t lib/features/openui/dev/gallery_main.dart
 # one program from a file; edits reload by themselves
-flutter run -d linux -t lib/openui/dev/gallery_main.dart \
+flutter run -d linux -t lib/features/openui/dev/gallery_main.dart \
   --dart-define=OPENUI_FILE=_scratch/my_view.oui
 ```
 
@@ -273,12 +273,12 @@ markdown. Tools never make UI.
 
 | Part | Where |
 |---|---|
-| Fence split (pure Dart) | `lib/utils/openui_fence.dart`: `splitOpenUiFences`, `stripOpenUiPrograms`, `hasOpenUiProgram` |
-| Bubble | `lib/widgets/message_bubble/rich_blocks.dart`: `_openUiPartsOf`, `_buildOpenUiContent` |
-| View + handler + memory | `lib/widgets/openui_message_block.dart`: `OpenUiMessageBlock`, `ChatOpenUiActionHandler`, `safeOpenUiUri`, `OpenUiViewMemory` |
+| Fence split (pure Dart) | `lib/features/openui/openui_fence.dart`: `splitOpenUiFences`, `stripOpenUiPrograms`, `hasOpenUiProgram` |
+| Bubble | `lib/features/chat/messages/bubble/rich_blocks.dart`: `_openUiPartsOf`, `_buildOpenUiContent` |
+| View + handler + memory | `lib/features/openui/openui_message_block.dart`: `OpenUiMessageBlock`, `ChatOpenUiActionHandler`, `safeOpenUiUri`, `OpenUiViewMemory` |
 | Send path | `_sendOpenUiMessage` in `chat_ui_desktop.dart` and `chat_ui_mobile.dart`, through `ChatMessageListItem.onOpenUiMessage` to `MessageBubble.onOpenUiMessage` |
 | Prompt | skill `assets/skills/openui/SKILL.md` (generated), one line in `ToolPromptBuilder._visualOutputProtocol` |
-| Licence | `lib/openui/openui_license.dart`, called in `main()` |
+| Licence | `lib/features/openui/openui_license.dart`, called in `main()` |
 
 Rendering:
 

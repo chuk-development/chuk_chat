@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/voice/voice_call_aftercare.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
-import 'package:chuk_chat/voice/voice_call_summary.dart';
+import 'package:chuk_chat/features/chat/voice/voice_call_aftercare.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/voice/voice_call_summary.dart';
 
 final DateTime _t0 = DateTime.utc(2026, 12, 14, 10);
 

@@ -11,15 +11,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/pages/agent_model_page.dart';
-import 'package:chuk_chat/services/agents/agent_control_source.dart';
-import 'package:chuk_chat/services/agents/agent_model.dart';
-import 'package:chuk_chat/services/chat_model_selection_service.dart';
-import 'package:chuk_chat/services/model_capabilities_service.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
-import 'package:chuk_chat/ui/components/components.dart';
-import 'package:chuk_chat/widgets/settings_surface.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/agents/screens/agent_model_page.dart';
+import 'package:chuk_chat/features/agents/roster/agent_control_source.dart';
+import 'package:chuk_chat/features/agents/roster/agent_model.dart';
+import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_capabilities_service.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
+import 'package:chuk_chat/shared/components/components.dart';
+import 'package:chuk_chat/features/settings/widgets/settings_surface.dart';
 
 import '../platform_specific/mobile/mobile_support.dart';
 import '../support/kv_cache_test_env.dart';

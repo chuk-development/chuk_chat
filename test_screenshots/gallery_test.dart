@@ -33,7 +33,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 
 import 'src/gallery_scenes.dart';
 import 'src/harness.dart';
@@ -64,10 +64,10 @@ const List<_Variant> _allVariants = <_Variant>[
 List<_Variant> _selectedVariants() {
   final String? raw = Platform.environment['GALLERY_VARIANTS'];
   if (raw == null || raw.trim().isEmpty) return _allVariants;
-  final Set<String> wanted =
-      raw.split(',').map((String s) => s.trim()).toSet();
-  final List<_Variant> out =
-      _allVariants.where((_Variant v) => wanted.contains(v.id)).toList();
+  final Set<String> wanted = raw.split(',').map((String s) => s.trim()).toSet();
+  final List<_Variant> out = _allVariants
+      .where((_Variant v) => wanted.contains(v.id))
+      .toList();
   if (out.isEmpty) {
     throw ArgumentError(
       'GALLERY_VARIANTS="$raw" matches nothing. Known: '
@@ -163,15 +163,11 @@ void main() {
           (a['file']! as String).compareTo(b['file']! as String),
     );
     File('$kGalleryRoot/index.json').writeAsStringSync(
-      '${const JsonEncoder.withIndent('  ').convert(<String, Object?>{
-        'dpr': dpr,
-        'count': index.length,
-        'cannotMount': kGalleryCannotMount,
-        'screens': index,
-      })}\n',
+      '${const JsonEncoder.withIndent('  ').convert(<String, Object?>{'dpr': dpr, 'count': index.length, 'cannotMount': kGalleryCannotMount, 'screens': index})}\n',
     );
     File('$kGalleryRoot/manifest.sha256').writeAsStringSync(
-      index.map((Map<String, Object?> e) => '${e['sha256']}  ${e['file']}\n')
+      index
+          .map((Map<String, Object?> e) => '${e['sha256']}  ${e['file']}\n')
           .join(),
     );
   });
@@ -179,8 +175,11 @@ void main() {
   test('scene names are unique and file-name safe', () {
     final Set<String> seen = <String>{};
     for (final GalleryScene scene in scenes) {
-      expect(RegExp(r'^[a-z0-9-]+$').hasMatch(scene.name), isTrue,
-          reason: scene.name);
+      expect(
+        RegExp(r'^[a-z0-9-]+$').hasMatch(scene.name),
+        isTrue,
+        reason: scene.name,
+      );
       expect(seen.add(scene.name), isTrue, reason: 'duplicate ${scene.name}');
     }
   });
@@ -201,8 +200,9 @@ void main() {
 
           // Desktop screens branch on the platform in a few places (hover,
           // keyboard hints, scroll bars); render them as Linux does.
-          debugDefaultTargetPlatformOverride =
-              variant.desktop ? TargetPlatform.linux : TargetPlatform.android;
+          debugDefaultTargetPlatformOverride = variant.desktop
+              ? TargetPlatform.linux
+              : TargetPlatform.android;
 
           final GalleryContext ctx = GalleryContext(
             brightness: variant.brightness,

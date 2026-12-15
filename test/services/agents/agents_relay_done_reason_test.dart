@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 /// `done.reason` semantics the thread view relies on (docs/WIRE_CONTRACT.md,
 /// "done"): a stop, the ESTOP file and the host's wall-clock guard (Bead

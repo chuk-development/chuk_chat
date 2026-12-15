@@ -1,7 +1,8 @@
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../helpers/icon_finder.dart';
 
 void main() {
@@ -39,12 +40,9 @@ void main() {
   });
 
   testWidgets('renders ‹ k/n › and both arrows in the middle', (tester) async {
-    await tester.pumpWidget(host(
-      variantIndex: 1,
-      variantCount: 3,
-      onPrev: () {},
-      onNext: () {},
-    ));
+    await tester.pumpWidget(
+      host(variantIndex: 1, variantCount: 3, onPrev: () {}, onNext: () {}),
+    );
     await tester.pump();
 
     expect(find.text('2/3'), findsOneWidget);
@@ -56,12 +54,14 @@ void main() {
     // At the first variant, prev is disabled, next is enabled.
     var prevTaps = 0;
     var nextTaps = 0;
-    await tester.pumpWidget(host(
-      variantIndex: 0,
-      variantCount: 2,
-      onPrev: () => prevTaps++,
-      onNext: () => nextTaps++,
-    ));
+    await tester.pumpWidget(
+      host(
+        variantIndex: 0,
+        variantCount: 2,
+        onPrev: () => prevTaps++,
+        onNext: () => nextTaps++,
+      ),
+    );
     await tester.pump();
 
     await tester.tap(findIcon(Icons.chevron_left));
@@ -71,12 +71,14 @@ void main() {
     expect(nextTaps, 1);
 
     // At the last variant, next is disabled, prev is enabled.
-    await tester.pumpWidget(host(
-      variantIndex: 1,
-      variantCount: 2,
-      onPrev: () => prevTaps++,
-      onNext: () => nextTaps++,
-    ));
+    await tester.pumpWidget(
+      host(
+        variantIndex: 1,
+        variantCount: 2,
+        onPrev: () => prevTaps++,
+        onNext: () => nextTaps++,
+      ),
+    );
     await tester.pump();
 
     await tester.tap(findIcon(Icons.chevron_left));

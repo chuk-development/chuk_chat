@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
+import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
 
 /// Bead cowork-4rpt: the same message, twice.
 ///

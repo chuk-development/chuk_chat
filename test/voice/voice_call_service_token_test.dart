@@ -3,7 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/voice/voice_call_service.dart';
+import 'package:chuk_chat/features/voice/voice_call_service.dart';
 
 void main() {
   group('tokenUri', () {

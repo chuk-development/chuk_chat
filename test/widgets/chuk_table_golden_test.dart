@@ -16,9 +16,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/chat_document_inline.dart';
-import 'package:chuk_chat/widgets/chat_document_view.dart';
-import 'package:chuk_chat/widgets/chuk_table.dart';
+import 'package:chuk_chat/features/chat/documents/chat_document_inline.dart';
+import 'package:chuk_chat/features/chat/documents/chat_document_view.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart';
 
 import 'charts/chart_test_support.dart';
 

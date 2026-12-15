@@ -1,7 +1,7 @@
 // CHAT-288: a settled turn of zero length printed "Worked for 0.0s".
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/agent_activity/turn_status.dart';
+import 'package:chuk_chat/features/agents/activity/turn_status.dart';
 
 void main() {
   test('a zero length is no measurement: the verb alone', () {

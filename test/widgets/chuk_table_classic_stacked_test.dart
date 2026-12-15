@@ -1,8 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/widgets/chuk_table.dart';
-import 'package:chuk_chat/widgets/chuk_table_classic.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table_classic.dart';
 
 const List<String> _shopTable = <String>[
   '| Produkt | Preis | Bewertung |',

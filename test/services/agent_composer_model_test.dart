@@ -8,12 +8,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_model_selection_mixin.dart';
-import 'package:chuk_chat/platform_specific/chat/model_provider_resolution_mixin.dart';
-import 'package:chuk_chat/services/agents/agent_model.dart';
-import 'package:chuk_chat/services/chat_mode_service.dart';
-import 'package:chuk_chat/services/chat_model_selection_service.dart';
-import 'package:chuk_chat/services/model_capabilities_service.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_model_selection_mixin.dart';
+import 'package:chuk_chat/features/chat/controllers/model_provider_resolution_mixin.dart';
+import 'package:chuk_chat/features/agents/roster/agent_model.dart';
+import 'package:chuk_chat/features/chat/services/chat_mode_service.dart';
+import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_capabilities_service.dart';
 
 import '../support/kv_cache_test_env.dart';
 

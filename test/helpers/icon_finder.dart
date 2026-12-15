@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/icons/icon_map.dart';
+import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// Finds an icon whichever widget draws it.
 ///
@@ -13,12 +13,10 @@ import 'package:chuk_chat/widgets/icons/icon_map.dart';
 /// renders a Material [Icon] for an unmapped glyph — so matching both would
 /// count the fallback twice.
 Finder findIcon(IconData icon) => find.byWidgetPredicate(
-      (widget) => widget is AppIcon && widget.icon == icon,
-      description: 'icon $icon',
-    );
+  (widget) => widget is AppIcon && widget.icon == icon,
+  description: 'icon $icon',
+);
 
 /// [find.widgetWithIcon] for the same reason.
-Finder findWidgetWithIcon(Type type, IconData icon) => find.ancestor(
-      of: findIcon(icon),
-      matching: find.byType(type),
-    );
+Finder findWidgetWithIcon(Type type, IconData icon) =>
+    find.ancestor(of: findIcon(icon), matching: find.byType(type));

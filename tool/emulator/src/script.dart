@@ -126,7 +126,7 @@ List<ScriptTurn> parseScript(Object? body) {
 }
 
 /// The `[Sent: Thu 2026-11-12 00:52 UTC+01:00]` line the app puts in front
-/// of a user message (`sentStampLine` in lib/services/prompt_cache/). It
+/// of a user message (`sentStampLine` in lib/features/chat/prompt_cache/). It
 /// carries the wall clock, so it is dropped before the echo: the answer
 /// stays deterministic and the integration test can find it.
 final RegExp _sentStampLine = RegExp(r'^\s*\[Sent: [^\]\n]*\]\s*\n?');

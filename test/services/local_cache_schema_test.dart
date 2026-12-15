@@ -1,6 +1,6 @@
 // Schema fingerprint of the native chat cache (`chat_cache.db`).
 //
-// `LocalChatCacheService` (lib/services/local_chat_cache_native.dart) opens
+// `LocalChatCacheService` (lib/features/chat/storage/local_chat_cache_native.dart) opens
 // the database at `_dbVersion` and runs `onCreate` for a new file or
 // `onUpgrade` for an old one. Both paths must end at the same schema. This
 // test:
@@ -25,7 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
 
 import '../support/kv_cache_test_env.dart';
 

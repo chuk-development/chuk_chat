@@ -513,7 +513,7 @@ Work to do in the vendored copy (each item is a small, testable change):
    `library/definitions.dart` uses it. This keeps `build_runner` out of
    chuk_chat.
 
-Then write `lib/openui/` components with chuk_chat widgets (our markdown,
+Then write `lib/features/openui/` components with chuk_chat widgets (our markdown,
 `chart_widget.dart` on `fl_chart`, our cards and buttons, M3 Expressive
 per `docs/DESIGN.md`). Copy the upstream Zod schemas in the same
 positional order, so the canonical prompt text stays valid. Start with a

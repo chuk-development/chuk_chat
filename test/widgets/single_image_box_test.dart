@@ -1,7 +1,7 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 
 void main() {
   test('a 1:10 strip is drawn in a 1:4 box', () {

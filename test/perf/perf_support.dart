@@ -17,11 +17,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agent_file_saver.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/multiplex_session.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/core/network/multiplex_session.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
 
 /// A file saver that writes nowhere. No perf test hands a file to it.
 class NoopSaver implements AgentFileSaver {
@@ -100,7 +100,10 @@ void silenceUnrelatedPlugins(WidgetTester tester) {
     (MethodCall call) async => null,
   );
   addTearDown(() {
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(record, null);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      record,
+      null,
+    );
   });
 }
 

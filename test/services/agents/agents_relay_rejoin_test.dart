@@ -18,9 +18,9 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agents_cloud_relay.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/relay/agents_cloud_relay.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 const String _host = 'host-device-uuid';
 

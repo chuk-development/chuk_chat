@@ -64,15 +64,15 @@ and the dnf repository for nightlies keep the old name `beta`
 
 ## In-app update check
 
-`lib/services/update_check_service.dart` with
-`lib/services/release_channel.dart`:
+`lib/app/bootstrap/update_check_service.dart` with
+`lib/app/bootstrap/release_channel.dart`:
 
 - The app reads `GET /repos/chuk-development/chuk_chat/releases?per_page=30`.
 - A stable build (also every local build) sees only stable releases.
 - A nightly build sees nightly and stable releases and takes the newer one.
   When the stable of its version comes out, the nightly user gets it.
 - The installed version is `RELEASE_TAG`, else the package version.
-- The sidebar row (`lib/widgets/update_banner.dart`) shows the version and
+- The sidebar row (`lib/app/shell/update_banner.dart`) shows the version and
   the channel of the offered release, for example `v1.0.116-nightly.3 ·
   Nightly`. A tap downloads the asset for the platform and the ABI.
 - There is no setting to change the channel. To change to Nightly, install a
@@ -81,5 +81,5 @@ and the dnf repository for nightlies keep the old name `beta`
 
 ## Tests
 
-`test/services/release_channel_test.dart` (order, versionCode, channel
-filter) and `test/widgets/update_banner_test.dart` (sidebar row).
+`test/app/bootstrap/release_channel_test.dart` (order, versionCode, channel
+filter) and `test/app/shell/update_banner_test.dart` (sidebar row).

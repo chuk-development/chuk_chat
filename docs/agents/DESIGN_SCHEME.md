@@ -18,10 +18,10 @@ Frage mit: Woran erkennt man unsere Agents auf einen Blick?
 
 Gut und bleibt:
 
-- **Gesicht** `AgentFace` / `ExpressiveFace` (`lib/ui/expressive/agent_face.dart`):
+- **Gesicht** `AgentFace` / `ExpressiveFace` (`lib/shared/expressive/agent_face.dart`):
   expressive Silhouette aus der Agent-ID, Monogramm oder Foto, Präsenzpunkt.
   Die Silhouette ist schon unser stärkstes Merkmal.
-- **Statuszeile** `AgentStatusLine` (`lib/ui/expressive/agent_status.dart`):
+- **Statuszeile** `AgentStatusLine` (`lib/shared/expressive/agent_status.dart`):
   sagt nur, was die App beobachtet. Punkt auf der Grundlinie, x-Höhe.
 - **Einheitliche Chrome**: Chips, Pill, Composer, Bubbles sind chuks
   Komponenten (UNIFY-Ergebnis A–D).
@@ -149,7 +149,7 @@ Ton 18 / Chroma 12 (dunkel). Beispiel Platz 265: `#E9EDFE` / `#272C38`.
 **Befund am Telefon des Owners (2026-10-29, `23_chuk_theme.png`,
 `24_chuk_theme_2.png`):** Interface-Schrift = **Merriweather (Serif)**,
 Chat-Schrift = **JetBrains Mono**. Theme-Pack "Cappuccino". Das Pack selbst
-setzt Merriweather (`lib/theme/theme_presets.dart`, `uiFont:
+setzt Merriweather (`lib/shared/theme/theme_presets.dart`, `uiFont:
 kChatFontFamilyMerriweather`). Er hat die Serife also nicht bewusst gewählt:
 das Pack hat sie mitgebracht. Mono als Chat-Schrift war eine eigene Wahl.
 
@@ -275,7 +275,7 @@ die Fläche tragen (Regelbiegung, siehe 4).
 
 ### 2.5 Bewegung
 
-Bleibt bei chuks Federn (`ui/expressive/motion.dart`). Regeln:
+Bleibt bei chuks Federn (`shared/expressive/motion.dart`). Regeln:
 
 - **Run startet**: Gesicht dreht sich einmal um 1/12 Umdrehung
   (`kSpatialSpring`, ≈ 350 ms). "Der Agent wendet sich der Arbeit zu."
@@ -308,11 +308,11 @@ Bleibt bei chuks Federn (`ui/expressive/motion.dart`). Regeln:
 
 | Komponente | Datei heute | Was sich ändert |
 |---|---|---|
-| Agent-Gesicht | `ui/expressive/agent_face.dart` | HCT-Farbe, eine Farbfunktion für Gesicht + Vorschau, Größen-Tokens, Dreh-Feder bei Run-Start |
+| Agent-Gesicht | `shared/expressive/agent_face.dart` | HCT-Farbe, eine Farbfunktion für Gesicht + Vorschau, Größen-Tokens, Dreh-Feder bei Run-Start |
 | Agent-Header | `mobile_chat_chrome.dart` (`AgentChromePill`), `agents_thread_header.dart` | `face.s`, Status mit Maschinenzeile, einziger Arbeits-Loop |
-| Status-Pill/-Zeile | `ui/expressive/agent_status.dart` | Status-Tokens, Ring vs. Vollpunkt, Tool-Name in Mono |
+| Status-Pill/-Zeile | `shared/expressive/agent_status.dart` | Status-Tokens, Ring vs. Vollpunkt, Tool-Name in Mono |
 | Inbox-Zeile | `mobile_agent_list.dart`, Desktop `SbChatTile` via `agent_roster_view.dart` | Ungelesen = fett + Punkt in Nutzer-Akzent (wie §14.3), keine Agent-Tönung, Pin als HugeIcon, Körnung im Hintergrund |
-| Voice-Fläche | `voice/widgets/voice_call_stage.dart`, `voice_call_fullscreen_page.dart`, `voice_call_panel.dart` | Agent-Container, Korn, `face.xl`, Status in Mono |
+| Voice-Fläche | `features/voice/widgets/voice_call_stage.dart`, `voice_call_fullscreen_page.dart`, `voice_call_panel.dart` | Agent-Container, Korn, `face.xl`, Status in Mono |
 | Composer | chuks `_buildSearchBar` | **Keine Änderung.** Ein Akzent (Nutzer), keine Agent-Farbe am Senden-Knopf |
 
 ### 2.8 Tokens
@@ -344,7 +344,7 @@ Farb-Formeln über `Hct.from(hue, chroma, tone)`; Hex-Werte siehe 2.1.
 | `motion.working` | `WorkingDots` 1100 ms | gleich | nur Thread-Header |
 | `voice.stageRadius` | 28 | 28 | bleibt (`kVoiceStageRadius`) |
 
-Achtung `kAgentAccents`: `lib/widgets/charts/chart_palette.dart` liest diese
+Achtung `kAgentAccents`: `lib/features/chat/messages/charts/chart_palette.dart` liest diese
 Liste für Diagrammfarben. Erst entkoppeln, dann die Agent-Farben ändern,
 sonst ändern sich nebenbei alle Diagramme.
 
@@ -358,15 +358,15 @@ Hell und Dunkel im echten Target ansehen.
    mit 12 Plätzen; Vorschau nutzt dieselbe Funktion (Fehler 3); Nutzerwahl
    speichert Platz, alte Hex-Werte auf nächsten Platz; Picker zeigt 12 + Graphit.
    Vorher `chart_palette.dart` eine eigene Liste geben. Kontrast-Test: alle
-   Plätze, Weiß ≥ 4,5 : 1. Dateien: `lib/ui/expressive/agent_face.dart`,
-   `lib/widgets/agent_avatar.dart`, `lib/pages/agent_profile_edit_page.dart`,
-   `lib/services/agents/agent_profile_store.dart`,
-   `lib/services/agents/agent_templates.dart`,
-   `lib/widgets/charts/chart_palette.dart`, Tests.
+   Plätze, Weiß ≥ 4,5 : 1. Dateien: `lib/shared/expressive/agent_face.dart`,
+   `lib/widgets/agent_avatar.dart`, `lib/features/agents/screens/agent_profile_edit_page.dart`,
+   `lib/features/agents/roster/agent_profile_store.dart`,
+   `lib/features/agents/roster/agent_templates.dart`,
+   `lib/features/chat/messages/charts/chart_palette.dart`, Tests.
 2. **Status-Tokens + Ring für "bereit".** Eine Klasse `AgentStatusColors`;
    sechs harte Hex-Werte ersetzen; Ring = bereit/offline. Dateien:
-   `lib/ui/expressive/agent_status.dart`, `lib/ui/expressive/agent_face.dart`,
-   `lib/platform_specific/mobile/mobile_chat_chrome.dart`, Tests.
+   `lib/shared/expressive/agent_status.dart`, `lib/shared/expressive/agent_face.dart`,
+   `lib/features/chat/screens/mobile_chat_chrome.dart`, Tests.
 3. **Gesichtsgrößen-Skala.** `AgentFaceSize` (xs…xl) und alle Aufrufer.
    Dateien: `agent_face.dart`, `mobile_agent_sheet.dart`,
    `mobile_chat_chrome.dart`, `agent_roster_view.dart`, `quick_switcher.dart`,
@@ -377,12 +377,12 @@ Hell und Dunkel im echten Target ansehen.
    Dateien: neu `lib/ui/expressive/agents_type.dart`, `agent_run_views.dart`,
    `agent_activity/agent_activity_timeline.dart`,
    `agents_action_approval_card.dart`, `agents_run_cost_meta.dart`,
-   `ui/expressive/agent_status.dart`.
+   `shared/expressive/agent_status.dart`.
 5. **Inbox-Zeile angleichen + Icons.** Ungelesen = fett + Nutzer-Akzent-Punkt
    (wie Desktop §14.3), keine Agent-Tönung; Pin und die übrigen Material-
-   Glyphen als HugeIcons. Dateien: `lib/platform_specific/mobile/mobile_agent_list.dart`,
+   Glyphen als HugeIcons. Dateien: `lib/features/agents/mobile/mobile_agent_list.dart`,
    `tool/generate_hugeicons.py`, `assets/icons/hugeicons/`,
-   `lib/widgets/icons/huge_icon.dart`, `lib/widgets/icons/icon_map.dart`.
+   `lib/shared/icons/huge_icon.dart`, `lib/shared/icons/icon_map.dart`.
 6. **Körnung: Asset + `GrainLayer`.** Generator mit festem Seed, PNG,
    Widget mit `ImageShader`, aus bei hohem Kontrast, Golden-Test. Dateien:
    neu `tool/generate_grain.py`, `assets/textures/grain_256.png`,
@@ -393,9 +393,9 @@ Hell und Dunkel im echten Target ansehen.
    `mobile_agents_settings_page.dart`.
 8. **Voice-Fläche mit Agent-Identität.** Container-Füllung, Korn, `face.xl`,
    Status in Mono, Rand `outlineVariant`. Dateien:
-   `lib/voice/widgets/voice_call_stage.dart`,
-   `lib/voice/widgets/voice_call_fullscreen_page.dart`,
-   `lib/voice/widgets/voice_call_panel.dart`.
+   `lib/features/voice/widgets/voice_call_stage.dart`,
+   `lib/features/voice/widgets/voice_call_fullscreen_page.dart`,
+   `lib/features/voice/widgets/voice_call_panel.dart`.
 9. **Bewegung: Dreh-Feder, Überblenden, ein Loop.** Run-Start/-Ende dreht
    das Gesicht einmal; Inbox ohne Loop; reduzierte Bewegung. Dateien:
    `agent_face.dart`, `agent_status.dart`, `working_dots.dart`,
@@ -410,16 +410,16 @@ Hell und Dunkel im echten Target ansehen.
 12. **Lesbare Standardschrift + Packs ohne Schrift.** Inter (Latin-Subset)
     bündeln, Standard für UI und Chat, Chat 16/1,5; Theme-Packs setzen keine
     `uiFont` mehr (Cappuccino). Gilt für beide Hälften. Dateien:
-    `assets/fonts/`, `pubspec.yaml` (fonts), `lib/constants.dart`
+    `assets/fonts/`, `pubspec.yaml` (fonts), `lib/shared/theme/constants.dart`
     (`kDefaultChatFontFamily`, `kDefaultUiFontFamily`, Liste),
-    `lib/utils/chat_font_resolver.dart`, `lib/theme/theme_presets.dart`,
-    `lib/pages/theme_page.dart`, Tests.
+    `lib/shared/theme/chat_font_resolver.dart`, `lib/shared/theme/theme_presets.dart`,
+    `lib/features/settings/screens/theme_page.dart`, Tests.
 13. **Weniger-ist-besser-Durchgang Agents.** Header: rechts höchstens "…"
     (+ Anruf, wenn aktiv); Menüs ≤ 5 Einträge; Agent-Profil oben ≤ 2
     Gruppen, Rest unter "Mehr"; Untertitel ohne Mehrwert streichen.
-    Dateien: `lib/platform_specific/mobile/mobile_chat_chrome.dart`,
-    `lib/widgets/agents_thread_header.dart`,
-    `lib/pages/mobile_agents_settings_page.dart`, `lib/pages/settings_page.dart`.
+    Dateien: `lib/features/chat/screens/mobile_chat_chrome.dart`,
+    `lib/features/agents/thread/agents_thread_header.dart`,
+    `lib/features/agents/screens/mobile_agents_settings_page.dart`, `lib/features/settings/screens/settings_page.dart`.
 
 Beads: 1 `chuk_chat-ixxd`, 2 `chuk_chat-xjhe`, 3 `chuk_chat-7gof`,
 4 `chuk_chat-mhjf`, 5 `chuk_chat-uopi`, 6 `chuk_chat-huk2`,

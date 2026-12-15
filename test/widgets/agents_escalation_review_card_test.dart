@@ -6,8 +6,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/widgets/agents_action_approval_card.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/approvals/agents_action_approval_card.dart';
 
 import '../support/test_app.dart';
 

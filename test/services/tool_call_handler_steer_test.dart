@@ -2,10 +2,11 @@
 // as a user message after the round, and the round hands the UI a steer
 // block at the same place, so the transcript shows it.
 
-import 'package:chuk_chat/models/chat_stream_event.dart' show NativeToolCall;
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/services/composer/follow_up_queue.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart'
+    show NativeToolCall;
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/chat/composer/follow_up_queue.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

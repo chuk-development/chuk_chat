@@ -5,11 +5,11 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/chat_storage_sync.dart';
-import 'package:chuk_chat/services/encryption_service.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_sync.dart';
+import 'package:chuk_chat/core/encryption/encryption_service.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
 
 import '../../support/agents_build.dart';
 
@@ -56,44 +56,38 @@ void main() {
     await ChatStorageService.reset();
   });
 
-  test(
-    'host read stays saved after transcript replacement without losing live messages',
-    () async {
-      const session = 'document-chat';
-      final doc = <String, dynamic>{
-        'id': 'results',
-        'session_key': session,
-        'kind': 'table',
-        'title': 'Results',
-        'version': 2,
-        'columns': ['Party'],
-        'rows': [
-          {'Party': 'A'},
-        ],
-      };
-      await AgentsChatStore.replaceThread(session, [
-        {'sender': 'user', 'text': 'Latest live message'},
-      ]);
-      await AgentsChatStore.saveDocumentSnapshot(session, doc);
-      var chat = (await AgentsChatStore.loadThread(session))!;
-      expect(chat.messages.first.text, 'Latest live message');
-      expect(chat.messages.length, 2);
-      await AgentsChatStore.saveDocumentSnapshot(session, {
-        ...doc,
-        'version': 1,
-      });
-      expect((await AgentsChatStore.loadThread(session))!.messages.length, 2);
-      await AgentsChatStore.replaceThread(session, [
-        {'sender': 'user', 'text': 'Compacted transcript'},
-      ]);
-      chat = (await AgentsChatStore.loadThread(session))!;
-      expect(chat.messages.first.text, 'Compacted transcript');
-      final blocks = jsonDecode(chat.messages.last.contentBlocks!) as List;
-      expect(blocks.single['sandboxArtifact']['document'], doc);
-      await AgentsChatStore.saveDocumentSnapshot('another-chat', doc);
-      expect(await AgentsChatStore.loadThread('another-chat'), isNull);
-    },
-  );
+  test('host read stays saved after transcript replacement without losing live messages', () async {
+    const session = 'document-chat';
+    final doc = <String, dynamic>{
+      'id': 'results',
+      'session_key': session,
+      'kind': 'table',
+      'title': 'Results',
+      'version': 2,
+      'columns': ['Party'],
+      'rows': [
+        {'Party': 'A'},
+      ],
+    };
+    await AgentsChatStore.replaceThread(session, [
+      {'sender': 'user', 'text': 'Latest live message'},
+    ]);
+    await AgentsChatStore.saveDocumentSnapshot(session, doc);
+    var chat = (await AgentsChatStore.loadThread(session))!;
+    expect(chat.messages.first.text, 'Latest live message');
+    expect(chat.messages.length, 2);
+    await AgentsChatStore.saveDocumentSnapshot(session, {...doc, 'version': 1});
+    expect((await AgentsChatStore.loadThread(session))!.messages.length, 2);
+    await AgentsChatStore.replaceThread(session, [
+      {'sender': 'user', 'text': 'Compacted transcript'},
+    ]);
+    chat = (await AgentsChatStore.loadThread(session))!;
+    expect(chat.messages.first.text, 'Compacted transcript');
+    final blocks = jsonDecode(chat.messages.last.contentBlocks!) as List;
+    expect(blocks.single['sandboxArtifact']['document'], doc);
+    await AgentsChatStore.saveDocumentSnapshot('another-chat', doc);
+    expect(await AgentsChatStore.loadThread('another-chat'), isNull);
+  });
 
   final documents = <Map<String, dynamic>>[
     {

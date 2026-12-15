@@ -1,11 +1,11 @@
 // Every page with a header uses FloatingPageScaffold
-// (lib/widgets/floating_page_scaffold.dart), so no page can look different.
+// (lib/shared/layout/floating_page_scaffold.dart), so no page can look different.
 //
 // A text scan of lib/. It fails on:
 // - a plain `Scaffold(` that gets an `appBar:` (the header must come from
 //   FloatingPageScaffold, which fixes the see-through header and the page
 //   colour), and
-// - a Material `AppBar(` anywhere but lib/widgets/floating_app_bar.dart.
+// - a Material `AppBar(` anywhere but lib/shared/layout/floating_app_bar.dart.
 
 import 'dart:io';
 
@@ -13,13 +13,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// The files that build the frame itself.
 const Set<String> _frameFiles = {
-  'lib/widgets/floating_app_bar.dart',
-  'lib/widgets/floating_page_scaffold.dart',
+  'lib/shared/layout/floating_app_bar.dart',
+  'lib/shared/layout/floating_page_scaffold.dart',
 };
 
 /// Not migrated yet. Another change moves these pages to
 /// FloatingPageScaffold; remove each entry when its page is done.
-const Set<String> _notMigratedYet = {'lib/pages/messenger_shell.dart'};
+const Set<String> _notMigratedYet = {'lib/app/shell/messenger_shell.dart'};
 
 /// [source] with the text of every comment and string literal replaced by
 /// spaces. Offsets and line breaks stay, so line numbers stay right, and a
@@ -167,7 +167,7 @@ final s = 'see https://x.com Scaffold(appBar: AppBar())';
       isEmpty,
       reason:
           'Build every page with FloatingPageScaffold '
-          '(lib/widgets/floating_page_scaffold.dart). It makes the header '
+          '(lib/shared/layout/floating_page_scaffold.dart). It makes the header '
           'float over the page and fixes the page colour.',
     );
   });

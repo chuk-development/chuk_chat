@@ -4,9 +4,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/dashboard/dashboard_controller.dart';
-import 'package:chuk_chat/services/dashboard/dashboard_model.dart';
-import 'package:chuk_chat/widgets/dashboard/dashboard_page.dart';
+import 'package:chuk_chat/features/dashboard/services/dashboard_controller.dart';
+import 'package:chuk_chat/features/dashboard/services/dashboard_model.dart';
+import 'package:chuk_chat/features/dashboard/widgets/dashboard_page.dart';
 
 import '../charts/chart_test_support.dart';
 

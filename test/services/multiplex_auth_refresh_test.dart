@@ -24,7 +24,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/multiplex_connection.dart';
+import 'package:chuk_chat/core/network/multiplex_connection.dart';
 
 /// Minimal stand-in for the `/v2/ws` endpoint.
 ///
@@ -45,11 +45,11 @@ class _FakeMultiplexServer {
   /// How to answer an `auth_refresh`. Default: accept it.
   void Function(WebSocket socket, String token) onAuthRefresh =
       (WebSocket socket, String token) {
-    _send(socket, <String, dynamic>{
-      'type': 'auth_refreshed',
-      'expires_at': 4102444800,
-    });
-  };
+        _send(socket, <String, dynamic>{
+          'type': 'auth_refreshed',
+          'expires_at': 4102444800,
+        });
+      };
 
   /// Write a frame, tolerating a socket the test has already torn down.
   /// A frame can still be in flight when `stop()` closes the socket; the
@@ -129,9 +129,9 @@ class _FakeMultiplexServer {
 
   /// Answer a handover that [onAuthRefresh] deliberately left unanswered.
   void acceptPendingRefresh() => push(<String, dynamic>{
-        'type': 'auth_refreshed',
-        'expires_at': 4102444800,
-      });
+    'type': 'auth_refreshed',
+    'expires_at': 4102444800,
+  });
 
   Future<void> stop() async {
     try {
@@ -160,8 +160,10 @@ void main() {
   /// request afterwards. If anything had signed the user out or torn the
   /// connection down, this would fail.
   Future<void> expectStillUsable(MultiplexConnection connection) async {
-    final Map<String, dynamic> result =
-        await connection.tool(tool: 'noop', payload: const <String, dynamic>{});
+    final Map<String, dynamic> result = await connection.tool(
+      tool: 'noop',
+      payload: const <String, dynamic>{},
+    );
     expect(result['ok'], isTrue);
   }
 
@@ -182,25 +184,27 @@ void main() {
   }
 
   group('auth_refresh handover', () {
-    test('sends the new token and clears pending state on auth_refreshed',
-        () async {
-      final connection = connect();
-      addTearDown(connection.dispose);
-      await connection.ensureReady();
-      expect(server.handshakeToken, 'token-1');
-      expect(connection.holdsAuthToken('token-1'), isTrue);
+    test(
+      'sends the new token and clears pending state on auth_refreshed',
+      () async {
+        final connection = connect();
+        addTearDown(connection.dispose);
+        await connection.ensureReady();
+        expect(server.handshakeToken, 'token-1');
+        expect(connection.holdsAuthToken('token-1'), isTrue);
 
-      final bool sent = await connection.updateAuthToken('token-2');
-      expect(sent, isTrue);
-      await _settle();
+        final bool sent = await connection.updateAuthToken('token-2');
+        expect(sent, isTrue);
+        await _settle();
 
-      expect(server.refreshTokens, <String>['token-2']);
-      expect(connection.hasPendingAuthRefresh, isFalse);
-      expect(connection.holdsAuthToken('token-2'), isTrue);
-      expect(connection.authRefreshFailures, 0);
-      expect(connection.hasAuthRefreshRetryScheduled, isFalse);
-      await expectStillUsable(connection);
-    });
+        expect(server.refreshTokens, <String>['token-2']);
+        expect(connection.hasPendingAuthRefresh, isFalse);
+        expect(connection.holdsAuthToken('token-2'), isTrue);
+        expect(connection.authRefreshFailures, 0);
+        expect(connection.hasAuthRefreshRetryScheduled, isFalse);
+        await expectStillUsable(connection);
+      },
+    );
 
     test('re-sending the token the server already holds is a no-op', () async {
       final connection = connect();
@@ -215,28 +219,32 @@ void main() {
       await expectStillUsable(connection);
     });
 
-    test('auth_refresh_needed fetches a fresh token and hands it over',
-        () async {
-      int fetches = 0;
-      final connection = connect(freshTokenProvider: () async {
-        fetches++;
-        return 'token-fresh';
-      });
-      addTearDown(connection.dispose);
-      await connection.ensureReady();
+    test(
+      'auth_refresh_needed fetches a fresh token and hands it over',
+      () async {
+        int fetches = 0;
+        final connection = connect(
+          freshTokenProvider: () async {
+            fetches++;
+            return 'token-fresh';
+          },
+        );
+        addTearDown(connection.dispose);
+        await connection.ensureReady();
 
-      server.push(<String, dynamic>{
-        'type': 'auth_refresh_needed',
-        'expires_at': 4102444800,
-      });
-      await _settle(250);
+        server.push(<String, dynamic>{
+          'type': 'auth_refresh_needed',
+          'expires_at': 4102444800,
+        });
+        await _settle(250);
 
-      expect(fetches, 1);
-      expect(server.refreshTokens, <String>['token-fresh']);
-      expect(connection.holdsAuthToken('token-fresh'), isTrue);
-      expect(connection.hasPendingAuthRefresh, isFalse);
-      await expectStillUsable(connection);
-    });
+        expect(fetches, 1);
+        expect(server.refreshTokens, <String>['token-fresh']);
+        expect(connection.holdsAuthToken('token-fresh'), isTrue);
+        expect(connection.hasPendingAuthRefresh, isFalse);
+        await expectStillUsable(connection);
+      },
+    );
 
     test('a token handed in mid-handover is queued, then sent', () async {
       server.onAuthRefresh = (WebSocket socket, String token) {
@@ -265,128 +273,136 @@ void main() {
       expect(connection.hasQueuedAuthRefresh, isFalse);
     });
 
-    test('a queued token is dropped, not stranded, when the socket goes',
-        () async {
-      server.onAuthRefresh = (WebSocket socket, String token) {
-        // Withhold the reply.
-      };
-      final connection = connect();
-      await connection.ensureReady();
+    test(
+      'a queued token is dropped, not stranded, when the socket goes',
+      () async {
+        server.onAuthRefresh = (WebSocket socket, String token) {
+          // Withhold the reply.
+        };
+        final connection = connect();
+        await connection.ensureReady();
 
-      expect(await connection.updateAuthToken('token-2'), isTrue);
-      await _settle();
-      expect(await connection.updateAuthToken('token-3'), isTrue);
-      expect(connection.hasQueuedAuthRefresh, isTrue);
+        expect(await connection.updateAuthToken('token-2'), isTrue);
+        await _settle();
+        expect(await connection.updateAuthToken('token-3'), isTrue);
+        expect(connection.hasQueuedAuthRefresh, isTrue);
 
-      await connection.dispose();
+        await connection.dispose();
 
-      // No marker survives the teardown; the next handshake would read a
-      // current token from accessTokenProvider anyway.
-      expect(connection.hasQueuedAuthRefresh, isFalse);
-      expect(connection.hasPendingAuthRefresh, isFalse);
-      expect(connection.hasActiveAuthToken, isFalse);
-    });
+        // No marker survives the teardown; the next handshake would read a
+        // current token from accessTokenProvider anyway.
+        expect(connection.hasQueuedAuthRefresh, isFalse);
+        expect(connection.hasPendingAuthRefresh, isFalse);
+        expect(connection.hasActiveAuthToken, isFalse);
+      },
+    );
 
-    test('a second trigger during a slow fetch reuses the one provider call',
-        () async {
-      // Regression: Future.timeout stops waiting, it does not stop the
-      // provider. With a guard that fell when the waiter gave up, the retry
-      // below started a SECOND Supabase refresh while the first was still
-      // running — and the refresh token is single-use and shared with the
-      // paired host, so overlapping refreshes are what sign people out.
-      int providerCalls = 0;
-      final Completer<String?> slow = Completer<String?>();
-      addTearDown(() {
-        if (!slow.isCompleted) slow.complete(null);
-      });
+    test(
+      'a second trigger during a slow fetch reuses the one provider call',
+      () async {
+        // Regression: Future.timeout stops waiting, it does not stop the
+        // provider. With a guard that fell when the waiter gave up, the retry
+        // below started a SECOND Supabase refresh while the first was still
+        // running — and the refresh token is single-use and shared with the
+        // paired host, so overlapping refreshes are what sign people out.
+        int providerCalls = 0;
+        final Completer<String?> slow = Completer<String?>();
+        addTearDown(() {
+          if (!slow.isCompleted) slow.complete(null);
+        });
 
-      final connection = connect(
-        freshTokenProvider: () {
-          providerCalls++;
-          return slow.future;
-        },
-        fetchTimeout: const Duration(milliseconds: 200),
-        retryDelay: const Duration(milliseconds: 150),
-      );
-      addTearDown(connection.dispose);
-      await connection.ensureReady();
+        final connection = connect(
+          freshTokenProvider: () {
+            providerCalls++;
+            return slow.future;
+          },
+          fetchTimeout: const Duration(milliseconds: 200),
+          retryDelay: const Duration(milliseconds: 150),
+        );
+        addTearDown(connection.dispose);
+        await connection.ensureReady();
 
-      server.push(<String, dynamic>{
-        'type': 'auth_refresh_needed',
-        'expires_at': 4102444800,
-      });
+        server.push(<String, dynamic>{
+          'type': 'auth_refresh_needed',
+          'expires_at': 4102444800,
+        });
 
-      // First attempt gives up at 200ms and arms a retry, which fires at
-      // 350ms and must attach to the run still in progress.
-      await _settle(400);
-      expect(providerCalls, 1);
+        // First attempt gives up at 200ms and arms a retry, which fires at
+        // 350ms and must attach to the run still in progress.
+        await _settle(400);
+        expect(providerCalls, 1);
 
-      // The shared run settles while the second attempt is still waiting,
-      // so that attempt uses the result.
-      slow.complete('token-2');
-      await _settle(300);
+        // The shared run settles while the second attempt is still waiting,
+        // so that attempt uses the result.
+        slow.complete('token-2');
+        await _settle(300);
 
-      expect(providerCalls, 1);
-      expect(server.refreshTokens, <String>['token-2']);
-      expect(connection.holdsAuthToken('token-2'), isTrue);
-      await expectStillUsable(connection);
-    });
+        expect(providerCalls, 1);
+        expect(server.refreshTokens, <String>['token-2']);
+        expect(connection.holdsAuthToken('token-2'), isTrue);
+        await expectStillUsable(connection);
+      },
+    );
 
-    test('a late event for the active token cannot displace a queued token',
-        () async {
-      // Regression: the fast path used to be skipped while a handover was
-      // in flight, so a replayed event for the token already in force fell
-      // through, overwrote the newer queued token, and the socket reverted.
-      server.onAuthRefresh = (WebSocket socket, String token) {
-        // Withhold the reply so a queue can build behind it.
-      };
-      final connection = connect();
-      addTearDown(connection.dispose);
-      await connection.ensureReady();
+    test(
+      'a late event for the active token cannot displace a queued token',
+      () async {
+        // Regression: the fast path used to be skipped while a handover was
+        // in flight, so a replayed event for the token already in force fell
+        // through, overwrote the newer queued token, and the socket reverted.
+        server.onAuthRefresh = (WebSocket socket, String token) {
+          // Withhold the reply so a queue can build behind it.
+        };
+        final connection = connect();
+        addTearDown(connection.dispose);
+        await connection.ensureReady();
 
-      expect(await connection.updateAuthToken('token-2'), isTrue);
-      await _settle();
-      expect(await connection.updateAuthToken('token-3'), isTrue);
-      expect(connection.hasQueuedAuthRefresh, isTrue);
+        expect(await connection.updateAuthToken('token-2'), isTrue);
+        await _settle();
+        expect(await connection.updateAuthToken('token-3'), isTrue);
+        expect(connection.hasQueuedAuthRefresh, isTrue);
 
-      // onAuthStateChange replays the session it had when the event was
-      // queued — here, the token the socket is already authenticated with.
-      expect(await connection.updateAuthToken('token-1'), isTrue);
-      await _settle();
+        // onAuthStateChange replays the session it had when the event was
+        // queued — here, the token the socket is already authenticated with.
+        expect(await connection.updateAuthToken('token-1'), isTrue);
+        await _settle();
 
-      // token-1 neither went on the wire nor evicted token-3.
-      expect(server.refreshTokens, <String>['token-2']);
-      expect(connection.hasQueuedAuthRefresh, isTrue);
+        // token-1 neither went on the wire nor evicted token-3.
+        expect(server.refreshTokens, <String>['token-2']);
+        expect(connection.hasQueuedAuthRefresh, isTrue);
 
-      // Settle the handover: the queue must release token-3, not token-1.
-      server.acceptPendingRefresh();
-      await _settle(200);
-      expect(server.refreshTokens, <String>['token-2', 'token-3']);
+        // Settle the handover: the queue must release token-3, not token-1.
+        server.acceptPendingRefresh();
+        await _settle(200);
+        expect(server.refreshTokens, <String>['token-2', 'token-3']);
 
-      server.acceptPendingRefresh();
-      await _settle(200);
-      expect(connection.holdsAuthToken('token-3'), isTrue);
-      expect(connection.holdsAuthToken('token-1'), isFalse);
-    });
+        server.acceptPendingRefresh();
+        await _settle(200);
+        expect(connection.holdsAuthToken('token-3'), isTrue);
+        expect(connection.holdsAuthToken('token-1'), isFalse);
+      },
+    );
 
-    test('a token the socket has already moved past is never re-sent',
-        () async {
-      final connection = connect();
-      addTearDown(connection.dispose);
-      await connection.ensureReady();
+    test(
+      'a token the socket has already moved past is never re-sent',
+      () async {
+        final connection = connect();
+        addTearDown(connection.dispose);
+        await connection.ensureReady();
 
-      expect(await connection.updateAuthToken('token-2'), isTrue);
-      await _settle();
-      expect(connection.holdsAuthToken('token-2'), isTrue);
+        expect(await connection.updateAuthToken('token-2'), isTrue);
+        await _settle();
+        expect(connection.holdsAuthToken('token-2'), isTrue);
 
-      // A duplicate event for the previous session arrives late.
-      expect(await connection.updateAuthToken('token-1'), isTrue);
-      await _settle();
+        // A duplicate event for the previous session arrives late.
+        expect(await connection.updateAuthToken('token-1'), isTrue);
+        await _settle();
 
-      expect(server.refreshTokens, <String>['token-2']);
-      expect(connection.holdsAuthToken('token-2'), isTrue);
-      await expectStillUsable(connection);
-    });
+        expect(server.refreshTokens, <String>['token-2']);
+        expect(connection.holdsAuthToken('token-2'), isTrue);
+        await expectStillUsable(connection);
+      },
+    );
 
     test('auth_refresh frames do not disturb an in-flight request', () async {
       final connection = connect(freshTokenProvider: () async => 'token-2');
@@ -407,30 +423,34 @@ void main() {
   });
 
   group('every failure mode keeps the user signed in', () {
-    test('auth_refresh_failed keeps the session and the previous token',
-        () async {
-      server.onAuthRefresh = (WebSocket socket, String _) {
-        socket.add(jsonEncode(<String, dynamic>{
-          'type': 'auth_refresh_failed',
-          'detail': 'subject mismatch',
-        }));
-      };
-      final connection = connect();
-      addTearDown(connection.dispose);
-      await connection.ensureReady();
+    test(
+      'auth_refresh_failed keeps the session and the previous token',
+      () async {
+        server.onAuthRefresh = (WebSocket socket, String _) {
+          socket.add(
+            jsonEncode(<String, dynamic>{
+              'type': 'auth_refresh_failed',
+              'detail': 'subject mismatch',
+            }),
+          );
+        };
+        final connection = connect();
+        addTearDown(connection.dispose);
+        await connection.ensureReady();
 
-      // Must not throw, and must not report an auth failure upward.
-      expect(await connection.updateAuthToken('token-2'), isTrue);
-      await _settle();
+        // Must not throw, and must not report an auth failure upward.
+        expect(await connection.updateAuthToken('token-2'), isTrue);
+        await _settle();
 
-      expect(connection.authRefreshFailures, 1);
-      // Previous token kept, exactly as the server does.
-      expect(connection.holdsAuthToken('token-1'), isTrue);
-      expect(connection.hasPendingAuthRefresh, isFalse);
-      // "Try again later", not "sign out".
-      expect(connection.hasAuthRefreshRetryScheduled, isTrue);
-      await expectStillUsable(connection);
-    });
+        expect(connection.authRefreshFailures, 1);
+        // Previous token kept, exactly as the server does.
+        expect(connection.holdsAuthToken('token-1'), isTrue);
+        expect(connection.hasPendingAuthRefresh, isFalse);
+        // "Try again later", not "sign out".
+        expect(connection.hasAuthRefreshRetryScheduled, isTrue);
+        await expectStillUsable(connection);
+      },
+    );
 
     test('a silent server keeps the session and arms a retry', () async {
       server.onAuthRefresh = (WebSocket socket, String token) {
@@ -468,41 +488,45 @@ void main() {
       await expectStillUsable(connection);
     });
 
-    test('a throwing token source keeps the session and arms a retry',
-        () async {
-      final connection = connect(
-        freshTokenProvider: () async => throw StateError('no auth client'),
-      );
-      addTearDown(connection.dispose);
-      await connection.ensureReady();
+    test(
+      'a throwing token source keeps the session and arms a retry',
+      () async {
+        final connection = connect(
+          freshTokenProvider: () async => throw StateError('no auth client'),
+        );
+        addTearDown(connection.dispose);
+        await connection.ensureReady();
 
-      server.push(<String, dynamic>{
-        'type': 'auth_refresh_needed',
-        'expires_at': 4102444800,
-      });
-      await _settle(250);
+        server.push(<String, dynamic>{
+          'type': 'auth_refresh_needed',
+          'expires_at': 4102444800,
+        });
+        await _settle(250);
 
-      expect(server.refreshTokens, isEmpty);
-      expect(connection.holdsAuthToken('token-1'), isTrue);
-      expect(connection.hasAuthRefreshRetryScheduled, isTrue);
-      await expectStillUsable(connection);
-    });
+        expect(server.refreshTokens, isEmpty);
+        expect(connection.holdsAuthToken('token-1'), isTrue);
+        expect(connection.hasAuthRefreshRetryScheduled, isTrue);
+        await expectStillUsable(connection);
+      },
+    );
 
-    test('a handover offered with no open socket is refused, not fatal',
-        () async {
-      final connection = connect();
-      addTearDown(connection.dispose);
+    test(
+      'a handover offered with no open socket is refused, not fatal',
+      () async {
+        final connection = connect();
+        addTearDown(connection.dispose);
 
-      // Never opened — nothing to hand the token to. The next handshake
-      // reads a current token anyway, so this is a no-op, not a logout.
-      expect(await connection.updateAuthToken('token-2'), isFalse);
-      expect(connection.hasActiveAuthToken, isFalse);
+        // Never opened — nothing to hand the token to. The next handshake
+        // reads a current token anyway, so this is a no-op, not a logout.
+        expect(await connection.updateAuthToken('token-2'), isFalse);
+        expect(connection.hasActiveAuthToken, isFalse);
 
-      // The connection is still perfectly openable afterwards.
-      await connection.ensureReady();
-      expect(connection.holdsAuthToken('token-1'), isTrue);
-      await expectStillUsable(connection);
-    });
+        // The connection is still perfectly openable afterwards.
+        await connection.ensureReady();
+        expect(connection.holdsAuthToken('token-1'), isTrue);
+        await expectStillUsable(connection);
+      },
+    );
 
     test('a null token is refused without touching the socket', () async {
       final connection = connect();
@@ -519,50 +543,54 @@ void main() {
       await expectStillUsable(connection);
     });
 
-    test('a token source that never answers cannot silence the socket',
-        () async {
-      // The regression this guards: an unbounded Supabase refresh would
-      // leave the fetch guard raised forever, so every later attempt would
-      // return at the guard, no retry would be armed, and the socket would
-      // keep the expired token for its whole life.
-      final Completer<String?> never = Completer<String?>();
-      addTearDown(() {
-        if (!never.isCompleted) never.complete(null);
-      });
-      final connection = connect(
-        freshTokenProvider: () => never.future,
-        fetchTimeout: const Duration(milliseconds: 150),
-      );
-      addTearDown(connection.dispose);
-      await connection.ensureReady();
+    test(
+      'a token source that never answers cannot silence the socket',
+      () async {
+        // The regression this guards: an unbounded Supabase refresh would
+        // leave the fetch guard raised forever, so every later attempt would
+        // return at the guard, no retry would be armed, and the socket would
+        // keep the expired token for its whole life.
+        final Completer<String?> never = Completer<String?>();
+        addTearDown(() {
+          if (!never.isCompleted) never.complete(null);
+        });
+        final connection = connect(
+          freshTokenProvider: () => never.future,
+          fetchTimeout: const Duration(milliseconds: 150),
+        );
+        addTearDown(connection.dispose);
+        await connection.ensureReady();
 
-      server.push(<String, dynamic>{
-        'type': 'auth_refresh_needed',
-        'expires_at': 4102444800,
-      });
-      await _settle(400);
+        server.push(<String, dynamic>{
+          'type': 'auth_refresh_needed',
+          'expires_at': 4102444800,
+        });
+        await _settle(400);
 
-      // Timed out, treated as "no token this time", retry armed.
-      expect(server.refreshTokens, isEmpty);
-      expect(connection.holdsAuthToken('token-1'), isTrue);
-      expect(connection.hasAuthRefreshRetryScheduled, isTrue);
-      await expectStillUsable(connection);
+        // Timed out, treated as "no token this time", retry armed.
+        expect(server.refreshTokens, isEmpty);
+        expect(connection.holdsAuthToken('token-1'), isTrue);
+        expect(connection.hasAuthRefreshRetryScheduled, isTrue);
+        await expectStillUsable(connection);
 
-      // And the guard is down again: the very next handover works.
-      expect(await connection.updateAuthToken('token-2'), isTrue);
-      await _settle();
-      expect(connection.holdsAuthToken('token-2'), isTrue);
-    });
+        // And the guard is down again: the very next handover works.
+        expect(await connection.updateAuthToken('token-2'), isTrue);
+        await _settle();
+        expect(connection.holdsAuthToken('token-2'), isTrue);
+      },
+    );
 
-    test('a disposed connection refuses a handover instead of throwing',
-        () async {
-      final connection = connect();
-      await connection.ensureReady();
-      await connection.dispose();
+    test(
+      'a disposed connection refuses a handover instead of throwing',
+      () async {
+        final connection = connect();
+        await connection.ensureReady();
+        await connection.dispose();
 
-      expect(await connection.updateAuthToken('token-2'), isFalse);
-      expect(connection.hasPendingAuthRefresh, isFalse);
-      expect(connection.hasAuthRefreshRetryScheduled, isFalse);
-    });
+        expect(await connection.updateAuthToken('token-2'), isFalse);
+        expect(connection.hasPendingAuthRefresh, isFalse);
+        expect(connection.hasAuthRefreshRetryScheduled, isFalse);
+      },
+    );
   });
 }

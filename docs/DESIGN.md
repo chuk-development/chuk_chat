@@ -34,8 +34,8 @@ assembled from parts of other apps.
 
 Settings-style pages (every settings page, the agent page, the model page,
 Host & activity) use chuk_chat's frame: `FloatingPageScaffold`
-(`lib/widgets/floating_page_scaffold.dart`) with a `FloatingAppBar`
-(`lib/widgets/floating_app_bar.dart`) and a `SettingsListView` with the
+(`lib/shared/layout/floating_page_scaffold.dart`) with a `FloatingAppBar`
+(`lib/shared/layout/floating_app_bar.dart`) and a `SettingsListView` with the
 `Expressive*` rows.
 
 **Every page with a header uses `FloatingPageScaffold`.** It fixes the body
@@ -50,13 +50,13 @@ halves.
 **One settings pattern** (CHAT-29, both halves). Every settings menu is
 the same thing: a `FloatingPageScaffold` page with a `FloatingAppBar`, a
 `SettingsListView` and the `Expressive*` rows and sections
-(`lib/widgets/expressive_settings.dart`). Only the container changes, and
+(`lib/features/settings/widgets/expressive_settings.dart`). Only the container changes, and
 it changes with the window, not with the half. On a phone the page is
 pushed full screen. On a desktop window it opens in the settings modal,
 the centred panel of the Chat settings (`SettingsModalFrame`); its own
 navigator keeps the pages it opens inside the panel, and its header ends
 in the close chip. Open every settings page with `openSettingsSurface`
-(`lib/widgets/settings_surface.dart`); never push a settings page with a
+(`lib/features/settings/widgets/settings_surface.dart`); never push a settings page with a
 bare `MaterialPageRoute` and never show one in a sheet or a dialog.
 **Agent settings on a desktop window are the exception: they open in the
 right side pane next to the thread** (the details pane, like Grok Bot;
@@ -93,7 +93,7 @@ other screen links to it with one row, never a copy:
 | Files | `ChatDocumentsPanel` |
 
 The agent settings are ONE content, `AgentSettingsView`
-(`lib/pages/mobile_agents_settings_page.dart`). A phone, and a wide window
+(`lib/features/agents/screens/mobile_agents_settings_page.dart`). A phone, and a wide window
 that opens the agent from the chat pill or the roster, shows it as a page
 (`MobileAgentsSettingsPage`, the shared transparent header). The desktop
 details pane shows the same content under the pane's floating header
@@ -108,7 +108,7 @@ the desktop has them in the sidebar), then hide and remove. The pane has no
 Chat button: the chat is open next to it. There is no messenger channel:
 Telegram is not supported.
 
-`ExpressiveScreen` (`lib/ui/expressive/expressive_screen.dart`) stays for the
+`ExpressiveScreen` (`lib/shared/expressive/expressive_screen.dart`) stays for the
 full-screen viewers it already frames (document, image, browser view, the
 install page). The rules below apply to it. Never a bare
 `Scaffold` with a Material `AppBar`.
@@ -143,7 +143,7 @@ ExpressiveScreen(
 - **Actions**: right, `FloatingHeaderButton`s, same chip as back.
 - Content scrolls UP BEHIND the bar. That is the whole point of the veil.
 
-### 2.1 The component library: `lib/ui/components/components.dart`
+### 2.1 The component library: `lib/shared/components/components.dart`
 
 One import for the chrome. Every header, close and overlay target in the app
 comes from here, so a button looks the same on every page. The settings
@@ -174,7 +174,7 @@ so the painted chips keep the settings header's spacing.
 The owner found two faults on many screens. A row showed one shape on hover
 and a different shape when pressed or selected. Text that scrolled under a
 page header stayed legible next to the title. Two shared parts in
-`lib/ui/components/` now remove both faults. Use them. Do not copy them.
+`lib/shared/components/` now remove both faults. Use them. Do not copy them.
 
 **The page header.** `FloatingAppBar` is the one header row: the back chip
 on the left, the title pill, the actions, and in a settings surface the
@@ -184,14 +184,14 @@ the document reader all draw it. The title style is
 `pageHeaderTitleStyle(theme)`: 15 px, weight 800, the app font.
 
 **The header material.** `PageHeaderBackdrop`
-(`lib/ui/components/page_header.dart`) is behind every header and behind
+(`lib/shared/components/page_header.dart`) is behind every header and behind
 `TopVeil`. It blurs what scrolls under it (`kPageHeaderBlur`) and puts the
 page colour over the blur (`kPageHeaderTint`, 0.82). With nothing under
 it, it looks like the page. With text under it, the text is a soft shadow
 and you cannot read it. It takes the taps on its area.
 
 **The list item.** `StateSurface`
-(`lib/ui/components/state_surface.dart`) is the interactive surface of a
+(`lib/shared/components/state_surface.dart`) is the interactive surface of a
 row: sidebar items, settings rows (`ExpressiveTile`), menu rows
 (`MenuActionRow`), the settings rail, the phone menu tiles. It has one
 `borderRadius`. Rest, hover, focus, press and selection all paint in that
@@ -213,7 +213,7 @@ you move a row to `StateSurface`, lower the baseline
 
 ## 3. The veil, top and bottom
 
-`lib/ui/expressive/top_veil.dart`. Since 2026-11-20 the top veil stands on
+`lib/shared/expressive/top_veil.dart`. Since 2026-11-20 the top veil stands on
 the header material (`PageHeaderBackdrop`, §2.2) with a short fade under
 it. The gradient below is only the bottom veil and `topVeilDecoration`.
 
@@ -228,7 +228,7 @@ it. The gradient below is only the bottom veil and `topVeilDecoration`.
 ## 4. Navigation
 
 Phone (owner's design, 2026-11-05): no drawer and no bottom navigation bar.
-`lib/platform_specific/mobile/mobile_top_bar.dart` is the one top bar of both
+`lib/app/shell/mobile/mobile_top_bar.dart` is the one top bar of both
 halves: the menu chip, the Chats | Agents switch, the add button, and under
 them the title strip (`chat_title_strip.dart`) that names the place in view.
 A horizontal swipe (`swipe_chat_pager.dart`) moves to the previous or next
@@ -270,15 +270,15 @@ Adding an icon:
 2. Run `python3 tool/generate_hugeicons.py <unpacked @hugeicons/core-free-icons>`.
    The script rewrites every listed SVG; keep only the new files if a newer
    package version changes existing ones.
-3. Add the constant to `lib/widgets/icons/huge_icon.dart` (the name is the
-   file stem). `lib/ui/expressive/huge_icon.dart` only re-exports it.
+3. Add the constant to `lib/shared/icons/huge_icon.dart` (the name is the
+   file stem). `lib/shared/icons/huge_icon.dart` only re-exports it.
 
 Using one:
 
 - `HugeIcon(HugeIcons.sheet, size: 20, color: …)` — behaves like `Icon`.
 - `ExpressiveIconButton(hugeIcon: HugeIcons.share01, …)` for a target.
 - `AppIcon(Icons.download)` where a call site already holds an `IconData`: it
-  looks the glyph up in `lib/widgets/icons/icon_map.dart` and draws the app icon,
+  looks the glyph up in `lib/shared/icons/icon_map.dart` and draws the app icon,
   falling back to Material when the table has no entry. **New code should not add
   Material glyphs** — extend the table or name the HugeIcon directly.
 
@@ -288,7 +288,7 @@ screens must not pick different glyphs for the same idea.
 
 A lab logo is a brand mark, not an icon, so it does not break the one-set rule.
 The model menu shows one in front of each model (`ModelLogo` in
-`lib/widgets/icons/model_logo.dart`): the same SVGs as the website, bundled in
+`lib/shared/icons/model_logo.dart`): the same SVGs as the website, bundled in
 `assets/model_logos/`, drawn 14 px in the 18 px icon column as a one-colour
 silhouette in the colour of the row's name. A lab with no logo keeps the empty
 slot, so the names stay in line. The lab comes from the model id prefix
@@ -296,7 +296,7 @@ slot, so the names stay in line. The lab comes from the model id prefix
 
 File kinds get their own glyph and their own colour, read from the extension
 first and the mime type second (`FileKind` and `FileKindTile` in
-`lib/ui/expressive/file_kind.dart`, used by the file message and the files
+`lib/shared/expressive/file_kind.dart`, used by the file message and the files
 list). The colour is a fixed hue per kind on a quiet tonal tile (PDF red,
 sheet green, document blue, slides orange, code purple, archive amber,
 image pink, video violet, audio cyan), flat, no glow. The glyphs: sheet for tables, text for markdown,
@@ -310,13 +310,13 @@ presentation, zip, database, image, video, book.
 | Header / overlay icon action (back, close, share, save, screen, files) | `FloatingHeaderButton`, 42 px circle, 48 px press (§2.1) |
 | Icon action inside page content | `ExpressiveIconButton`, 48 px, corner ≈ size × 0.34 |
 | Labelled action | `ExpressiveButton`, same corner family |
-| Navigation pill / filter pill | `PillGeometry` — outer 30, segment capsule 22, inset 8, segment height 44, whole pill 60. Both controls read those numbers from `lib/ui/expressive/pill_geometry.dart`; the outer radius is half the outer height, so the curves are concentric and the end segments follow the shell. A segment takes 4 of the ring above and below as tap slop, so what a finger hits is 52 even though the capsule paints 44. A pill segment SELECTS ON POINTER DOWN (`MorphTap(instant: true)`) — a recognised tap is lost to the list the pill sits over — so a press springs and fills at once and never draws an outline for a selection that has not happened. |
+| Navigation pill / filter pill | `PillGeometry` — outer 30, segment capsule 22, inset 8, segment height 44, whole pill 60. Both controls read those numbers from `lib/shared/expressive/pill_geometry.dart`; the outer radius is half the outer height, so the curves are concentric and the end segments follow the shell. A segment takes 4 of the ring above and below as tap slop, so what a finger hits is 52 even though the capsule paints 44. A pill segment SELECTS ON POINTER DOWN (`MorphTap(instant: true)`) — a recognised tap is lost to the list the pill sits over — so a press springs and fills at once and never draws an outline for a selection that has not happened. |
 | Card, sheet, attachment row, panel | 14–18 |
 | File message row | 18, full lane width |
-| Dropdown, overflow menu, long-press action sheet | `MenuTileGroup` (`widgets/menu_tile_group.dart`) — the official M3 Expressive vertical menu: each group is ONE container (`surfaceContainerLow`, corner 20, small neutral shadow, 4 inset top and bottom), groups split by a 4 gap instead of a divider line (the spec allows one or two gaps per menu), no outline. Row ink and the selected pill sit 4 in from the container edge with corner 16. The chosen row is the vibrant selection: `tertiaryContainer` pill, `onTertiaryContainer` content, emphasized label, a check leading it (or after the label when the row has a logo). The menu expands from its anchor on the spatial default spring. The anchored dropdown and the message menu share this surface. |
+| Dropdown, overflow menu, long-press action sheet | `MenuTileGroup` (`shared/widgets/menu_tile_group.dart`) — the official M3 Expressive vertical menu: each group is ONE container (`surfaceContainerLow`, corner 20, small neutral shadow, 4 inset top and bottom), groups split by a 4 gap instead of a divider line (the spec allows one or two gaps per menu), no outline. Row ink and the selected pill sit 4 in from the container edge with corner 16. The chosen row is the vibrant selection: `tertiaryContainer` pill, `onTertiaryContainer` content, emphasized label, a check leading it (or after the label when the row has a logo). The menu expands from its anchor on the spatial default spring. The anchored dropdown and the message menu share this surface. |
 | Dialog | `kRadiusDialog` |
-| Chat bubble | chuk_chat's bubble (`lib/widgets/message_bubble/layout.dart`): user bubble 16, the tail corner 5 on the last bubble of a run. The AI answer has no bubble in chuk_chat and a bubble of the same shape in an Agents thread (§9). `ui/expressive/bubble_shape.dart` (22 / 7) is no longer drawn by the thread. |
-| Agent face | the expressive silhouette family (`ui/expressive/shapes.dart`) |
+| Chat bubble | chuk_chat's bubble (`lib/features/chat/messages/bubble/layout.dart`): user bubble 16, the tail corner 5 on the last bubble of a run. The AI answer has no bubble in chuk_chat and a bubble of the same shape in an Agents thread (§9). `shared/expressive/bubble_shape.dart` (22 / 7) is no longer drawn by the thread. |
+| Agent face | the expressive silhouette family (`shared/expressive/shapes.dart`) |
 
 Never a bare `IconButton`, `IconButton.filledTonal` or `CircleAvatar` in a new
 surface: they are the old idiom and they do not match what sits next to them.
@@ -324,7 +324,7 @@ surface: they are the old idiom and they do not match what sits next to them.
 ### 6.1 Radius by height
 
 The table above wins for the shapes it names. For every other surface, take
-the corner from the scale in `lib/constants.dart`. Do not write a new literal
+the corner from the scale in `lib/shared/theme/constants.dart`. Do not write a new literal
 such as 6, 7, 9, 10 or 18.
 
 | Height of the element | Corner | Constant |
@@ -362,7 +362,7 @@ such as 6, 7, 9, 10 or 18.
 - **On an accent fill** (selected pill, filled button, switch thumb, user
   bubble) the text and glyph colour is `colorScheme.onPrimary`, or
   `readableOnFill(fill, iconFg)` for a fill that is not exactly `primary`
-  (`lib/utils/theme_extensions.dart`). Rule: the user's icon colour stays
+  (`lib/shared/theme/theme_extensions.dart`). Rule: the user's icon colour stays
   unless it is below 2 : 1 on the fill; then black or white, whichever reads
   better. White on an orange accent stays white; the near-white default on the
   pastel blue default becomes black.
@@ -380,7 +380,7 @@ such as 6, 7, 9, 10 or 18.
 - **No gradient on a control.** Buttons are flat fills.
 - Translucency only where content has to stay readable underneath: the veils and
   the agent pill. Nothing decorative.
-- Motion is the official M3 Expressive spring scheme (`ui/expressive/motion.dart`,
+- Motion is the official M3 Expressive spring scheme (`shared/expressive/motion.dart`,
   values from `material_ui` `Springs`): spatial fast for a press or a thumb,
   spatial default for menus and sheets, spatial slow for full-screen moves,
   effects springs (no overshoot) for colour and opacity. `SpringCurve` turns a
@@ -467,7 +467,7 @@ group. The thread does the same. The bubble itself is chuk_chat's
   time ("Today 8:39 PM", "Yesterday 9:03 AM", "Wed, Nov 4 8:39 PM", the
   year when it is another year) above the first message of a day and above
   the first message after a pause of `kTimeDividerPause` (1 hour)
-  (`MessageTimeDivider`, `lib/widgets/message_time_label.dart`;
+  (`MessageTimeDivider`, `lib/features/chat/messages/message_time_label.dart`;
   `messageOpensTimeDivider` in `chat_ui_helpers.dart`). No bubble carries
   its own stamp. A chuk_chat chat draws no time line.
 - **Retry and Resend (CHAT-32).** No message offers Resend. Only an answer
@@ -712,13 +712,13 @@ in `mobile_chat_chrome.dart`), so both layouts read the same.
 ### 14.10 Where it lives
 
 - The frame, the pane widths, the keyboard and the right pane:
-  `lib/pages/agents_desktop_layout.dart` (a part of the messenger shell).
+  `lib/app/shell/agents_desktop_layout.dart` (a part of the messenger shell).
   Widths, the folded roster and the open details pane persist per device.
-- The numbers above: `lib/widgets/agents_desktop/desktop_metrics.dart`. The
+- The numbers above: `lib/features/agents/desktop/desktop_metrics.dart`. The
   bar button, the hairline and the resize handle: `desktop_controls.dart`.
   The quick switcher and the centred dialogs sit next to them. The right
   pane's header is the settings header (`FloatingAppBar`), see 14.1.
-- The roster: `lib/widgets/agent_roster_view.dart` (desktop only; the phone
+- The roster: `lib/features/agents/widgets/agent_roster_view.dart` (desktop only; the phone
   inbox is `MobileAgentList`). The title bar: the non-dense shape of
   `AgentsThreadHeader`. The composer: chuk_chat's `_buildSearchBar` in
   `chat_ui_desktop.dart`.

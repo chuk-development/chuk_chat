@@ -1262,24 +1262,24 @@ the inventory pass). Cut the demo/loopback files; trim `signOut`; reimplement th
 auth gate + login.
 
 ```
-lib/web_env.dart
-lib/platform_config.dart
-lib/utils/io_helper_stub.dart · io_helper_io.dart · io_helper.dart
-lib/env_loader.dart
-lib/supabase_config.dart
-lib/services/api_config_base.dart · api_config_service_io.dart ·
+lib/app/config/web_env.dart
+lib/app/config/platform_config.dart
+lib/core/platform/io_helper_stub.dart · io_helper_io.dart · io_helper.dart
+lib/app/config/env_loader.dart
+lib/app/config/supabase_config.dart
+lib/core/network/api_config_base.dart · api_config_service_io.dart ·
   api_config_service_stub.dart · api_config_service.dart
-lib/services/network_status_service.dart
-lib/services/supabase_service.dart
-lib/utils/certificate_pinning.dart · certificate_pinning_io.dart   (rotate pins)
-lib/services/websocket_connector_web.dart · websocket_connector_io.dart ·
+lib/core/network/network_status_service.dart
+lib/core/database/supabase_service.dart
+lib/core/network/certificate_pinning.dart · certificate_pinning_io.dart   (rotate pins)
+lib/core/network/websocket_connector_web.dart · websocket_connector_io.dart ·
   websocket_connector.dart
-lib/models/chat_stream_event.dart
-lib/services/tool_result_cache_registry.dart
-lib/services/multiplex_connection.dart · multiplex_session.dart
-lib/services/encryption_service.dart
-lib/services/auth_service.dart            (trim signOut → drop sandbox/cache deps)
-lib/services/agents/agents_frame.dart · agents_replay_guard.dart ·
+lib/features/chat/models/chat_stream_event.dart
+lib/features/tools/services/tool_result_cache_registry.dart
+lib/core/network/multiplex_connection.dart · multiplex_session.dart
+lib/core/encryption/encryption_service.dart
+lib/features/authentication/services/auth_service.dart            (trim signOut → drop sandbox/cache deps)
+lib/features/agents/relay/agents_frame.dart · agents_replay_guard.dart ·
   agents_device_keys.dart · agents_approved_devices.dart · agents_frame_codec.dart
 ```
 
@@ -1288,8 +1288,8 @@ shared_preferences, web_socket_channel, uuid, http` (+ `dio` only if cert
 pinning stays). Required env: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (+ optional API
 routing + `FEATURE_LINUX_KEYRING`).
 
-Do NOT copy: `widgets/auth_gate.dart` (drags full app bootstrap),
-`pages/login_page.dart` (reference only), `websocket_chat_service.dart` (drags
+Do NOT copy: `features/authentication/widgets/auth_gate.dart` (drags full app bootstrap),
+`features/authentication/screens/login_page.dart` (reference only), `websocket_chat_service.dart` (drags
 image storage — port only if wanted, cut the image branch), and all of
 `agents/agents_executor_bridge.dart` + `agents_demo_server*.dart` (the discarded
 demo).

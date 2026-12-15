@@ -1,7 +1,7 @@
 // The rail counts what a person wrote, and never more than a readable number.
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/chat_turn_rail.dart';
+import 'package:chuk_chat/features/chat/messages/chat_turn_rail.dart';
 
 void main() {
   test('a prompt nobody typed is not a strip', () {

@@ -8,10 +8,10 @@ in `app/lib/platform_specific/mobile/` (analyze 0, tests green).
 ## Imports (add)
 
 ```dart
-import 'package:chuk_chat/platform_specific/mobile/mobile_agent_list.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_agent_sheet.dart';
+import 'package:chuk_chat/features/agents/mobile/mobile_agent_list.dart';
+import 'package:chuk_chat/features/agents/mobile/mobile_agent_sheet.dart';
 import 'package:chuk_chat/platform_specific/mobile/mobile_chat_screen.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
+import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
 ```
 
 ## build(): the `thread` local becomes a builder

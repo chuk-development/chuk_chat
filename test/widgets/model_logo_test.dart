@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/icons/model_logo.dart';
+import 'package:chuk_chat/shared/icons/model_logo.dart';
 
 void main() {
   group('modelLogoAsset', () {

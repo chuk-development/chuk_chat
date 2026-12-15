@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_device_keys.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/skills/skill_proposal.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/tools/skills/skill_proposal.dart';
 
-import 'agents_relay_client_test.dart' show FakeExecutorHost, FakeRelaySocket;
+import '../../features/agents/relay/agents_relay_client_test.dart'
+    show FakeExecutorHost, FakeRelaySocket;
 
 /// Skill proposals over the real sealed channel (docs/WIRE_CONTRACT.md,
 /// "Skill proposals"; bead chuk_chat-al2u): a `skill_proposal` from the run

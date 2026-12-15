@@ -17,7 +17,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/openui/openui.dart';
+import 'package:chuk_chat/features/openui/openui.dart';
 
 /// Where the generated skill goes.
 const String kOpenUiSkillPath = 'assets/skills/openui/SKILL.md';
@@ -418,10 +418,9 @@ String buildOpenUiSkillMarkdown(OpenUiLibrary library) {
       ..writeln()
       ..writeln('### $group');
     for (final def in byGroup[group]!) {
-      final description =
-          (_kSkillNotes[def.name] ?? def.description)
-              .replaceAll(RegExp(r'\s+'), ' ')
-              .trim();
+      final description = (_kSkillNotes[def.name] ?? def.description)
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
       final signature = openUiSkillSignature(def, aliases);
       out.writeln(
         description.isEmpty ? signature : '$signature — $description',

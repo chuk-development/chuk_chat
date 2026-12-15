@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/ui/expressive/icon_map.dart';
-import 'package:chuk_chat/utils/format_bytes.dart';
-import 'package:chuk_chat/widgets/agents_action_approval_card.dart';
-import 'package:chuk_chat/widgets/ask_user_card.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/text/format_bytes.dart';
+import 'package:chuk_chat/features/agents/approvals/agents_action_approval_card.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/ask_user_card.dart';
 
 /// A host request which blocks the run until the user answers.
 class _ThreadRequest extends StatelessWidget {

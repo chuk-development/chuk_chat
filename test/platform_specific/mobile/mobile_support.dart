@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
 
 import '../../support/test_app.dart';
 
@@ -17,9 +17,9 @@ const EdgeInsets kPhonePadding = EdgeInsets.only(top: 47, bottom: 34);
 /// Finds the `Semantics(identifier: id)` widget the mobile layer wraps each
 /// control in. A widget predicate, so no semantics handle is needed.
 Finder findId(String id) => find.byWidgetPredicate(
-      (Widget w) => w is Semantics && w.properties.identifier == id,
-      description: 'Semantics identifier "$id"',
-    );
+  (Widget w) => w is Semantics && w.properties.identifier == id,
+  description: 'Semantics identifier "$id"',
+);
 
 /// Pumps [child] into a phone-shaped, localised app.
 Future<void> pumpPhone(
@@ -60,20 +60,18 @@ AgentsAgent agent({
   DateTime? lastActivity,
   List<AgentsThreadInfo>? threads,
   bool onHost = false,
-}) =>
-    AgentsAgent(
-      id: id,
-      name: name,
-      role: role,
-      brief: brief,
-      running: running,
-      onHost: onHost,
-      lastActivity: lastActivity,
-      threads: threads ??
-          <AgentsThreadInfo>[
-            AgentsThreadInfo(key: '$id-main', title: 'default'),
-          ],
-    );
+}) => AgentsAgent(
+  id: id,
+  name: name,
+  role: role,
+  brief: brief,
+  running: running,
+  onHost: onHost,
+  lastActivity: lastActivity,
+  threads:
+      threads ??
+      <AgentsThreadInfo>[AgentsThreadInfo(key: '$id-main', title: 'default')],
+);
 
 LocalAgentRosterSource rosterWith(List<AgentsAgent> agents) =>
     LocalAgentRosterSource(seed: agents);

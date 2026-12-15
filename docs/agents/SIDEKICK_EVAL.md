@@ -107,4 +107,4 @@ So the answer check is the lever; the rules and the skill help it.
   sentence; a progress line per phase would help.
 
 - More task types in the set (travel, a product spec, a local service, news).
-- The same ideas for the normal chat (Dart loop, `lib/services/tool_call_handler.dart`).
+- The same ideas for the normal chat (Dart loop, `lib/features/tools/services/tool_call_handler.dart`).

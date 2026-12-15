@@ -1,0 +1,485 @@
+/// Setting an agent's profile: its picture, its colour, its name, its role
+/// line and its standing brief.
+///
+/// Where each field goes:
+///
+///  * the NAME is roster data and travels: the page calls back into the shell's
+///    rename path, which writes the roster and sends `agent_rename` to the host;
+///  * the PICTURE, the COLOUR, the ROLE and the BRIEF have no wire frame, so
+///    they are written to [AgentProfileStore] and stay on this device. The page
+///    says that under the fields rather than implying the host learns them.
+library;
+
+import 'package:flutter/material.dart';
+
+import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
+import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/roster/agent_profile_store.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/shared/expressive/agent_face.dart';
+import 'package:chuk_chat/shared/expressive/feedback.dart';
+import 'package:chuk_chat/shared/expressive/motion.dart';
+import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
+import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
+import 'package:chuk_chat/features/settings/widgets/settings_surface.dart';
+
+class AgentProfileEditPage extends StatefulWidget {
+  const AgentProfileEditPage({
+    super.key,
+    required this.agent,
+    required this.source,
+    this.onRename,
+    this.profiles,
+    this.imagePicker,
+  });
+
+  final AgentsAgent agent;
+  final AgentRosterSource source;
+
+  /// The rename path of the shell — the only field that reaches the host. Null
+  /// hides the name field.
+  final void Function(AgentsAgent agent)? onRename;
+
+  final AgentProfileStore? profiles;
+
+  /// Injectable for tests; defaults to a real [ImagePicker].
+  final ImagePicker? imagePicker;
+
+  static Future<void> open(
+    BuildContext context, {
+    required AgentsAgent agent,
+    required AgentRosterSource source,
+    void Function(AgentsAgent agent)? onRename,
+    AgentProfileStore? profiles,
+  }) {
+    return openSettingsSurface(
+      context,
+      (BuildContext context) => AgentProfileEditPage(
+        agent: agent,
+        source: source,
+        onRename: onRename,
+        profiles: profiles,
+      ),
+    );
+  }
+
+  @override
+  State<AgentProfileEditPage> createState() => _AgentProfileEditPageState();
+}
+
+class _AgentProfileEditPageState extends State<AgentProfileEditPage> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.agent.name,
+  );
+  late final TextEditingController _role = TextEditingController(
+    text: _initialRole(),
+  );
+  late final TextEditingController _brief = TextEditingController(
+    text: _initialBrief(),
+  );
+
+  AgentProfileStore get _store => widget.profiles ?? AgentProfileStore.instance;
+
+  /// The colour picked in this session; null means "keep what is stored".
+  int? _color;
+  AgentAvatarShape? _shape;
+
+  /// The avatar figure picked in this session (true round, false square);
+  /// null means "keep what is stored".
+  bool? _round;
+  bool _clearColor = false;
+  bool _busy = false;
+
+  String _initialRole() =>
+      _store.profileOf(widget.agent.id).roleOver(widget.agent.role) ?? '';
+
+  String _initialBrief() =>
+      _store.profileOf(widget.agent.id).briefOver(widget.agent.brief) ?? '';
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _role.dispose();
+    _brief.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickPhoto() async {
+    final ImagePicker picker = widget.imagePicker ?? ImagePicker();
+    try {
+      final XFile? file = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1024,
+        maxHeight: 1024,
+      );
+      if (file == null) return;
+      final String? stored = await _store.setPhotoFromFile(
+        widget.agent.id,
+        file.path,
+      );
+      if (!mounted) return;
+      if (stored == null) {
+        pillToast(
+          context,
+          'Could not store that picture',
+          icon: Icons.error_outline_rounded,
+        );
+        return;
+      }
+      setState(() {});
+    } catch (error) {
+      if (!mounted) return;
+      pillToast(
+        context,
+        'Could not open the gallery',
+        icon: Icons.error_outline_rounded,
+      );
+      debugPrint('⚠️ [AgentProfileEdit] pickPhoto failed: $error');
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    await _store.update(widget.agent.id, clearPhoto: true);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final String name = _name.text.trim();
+    final String role = _role.text.trim();
+    final String brief = _brief.text.trim();
+
+    // The name first: it is the one field with a host behind it.
+    if (widget.onRename != null &&
+        name.isNotEmpty &&
+        name != widget.agent.name) {
+      widget.onRename!(widget.agent.copyWith(name: name));
+    }
+
+    final String? roleValue = AgentProfile.storedText(role, widget.agent.role);
+    final String? briefValue = AgentProfile.storedText(
+      brief,
+      widget.agent.brief,
+    );
+    await _store.update(
+      widget.agent.id,
+      role: roleValue,
+      brief: briefValue,
+      clearRole: roleValue == null,
+      clearBrief: briefValue == null,
+      colorValue: _color,
+      clearColor: _clearColor,
+      shape: _shape,
+      round: _round,
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    pillToast(context, 'Profile saved', icon: Icons.check_rounded);
+    Navigator.of(context).maybePop();
+  }
+
+  /// A text field in the settings field shape ([ExpressiveField]).
+  Widget _field(
+    TextEditingController controller, {
+    required String hint,
+    int minLines = 1,
+    int maxLines = 1,
+  }) => ExpressiveField(
+    child: TextField(
+      controller: controller,
+      minLines: minLines,
+      maxLines: maxLines,
+      decoration: InputDecoration(
+        hintText: hint,
+        border: InputBorder.none,
+        filled: false,
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+      ),
+    ),
+  );
+
+  /// The quiet line under a field.
+  Widget _note(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _store,
+      builder: (BuildContext context, Widget? _) {
+        final AgentsAgent agent =
+            widget.source.byId(widget.agent.id) ?? widget.agent;
+        final int? storedColor = _store.profileOf(agent.id).colorValue;
+        final int? shownColor = _clearColor ? null : (_color ?? storedColor);
+        // chuk's page frame: the floating header over a page that runs on
+        // under it.
+        return FloatingPageScaffold(
+          appBar: FloatingAppBar(
+            title: const Text('Edit profile'),
+            actions: <Widget>[
+              TextButton(
+                onPressed: _busy ? null : _save,
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+          // chuk's settings list and rows (docs/DESIGN.md §2): the room for
+          // the floating header is reserved inside the list.
+          body: Builder(
+            builder: (BuildContext context) => SettingsListView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: <Widget>[
+                Center(
+                  child: Column(
+                    children: <Widget>[
+                      // The face reads the store, so a new picture or colour shows
+                      // the moment it is written.
+                      _FacePreview(
+                        agent: agent,
+                        store: _store,
+                        overrideColor: shownColor,
+                        shape: _shape ?? _store.profileOf(agent.id).shape,
+                        round:
+                            _round ?? _store.profileOf(agent.id).round ?? false,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          ExpressiveButton(
+                            icon: Icons.photo_camera_rounded,
+                            label: 'Picture',
+                            tonal: true,
+                            onTap: _pickPhoto,
+                          ),
+                          if (_store.profileOf(agent.id).photoPath != null) ...[
+                            const SizedBox(width: 10),
+                            ExpressiveIconButton(
+                              icon: Icons.delete_outline_rounded,
+                              size: 46,
+                              tooltip: 'Remove the picture',
+                              onTap: _removePhoto,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const ExpressiveSectionHeader('Figure'),
+                // The colour and its reset, in one group.
+                ExpressiveGroup(
+                  children: <Widget>[
+                    ExpressiveCard(
+                      padding: const EdgeInsets.all(14),
+                      child: _ColorRow(
+                        selected: shownColor,
+                        onPick: (int value) => setState(() {
+                          _color = value;
+                          _clearColor = false;
+                        }),
+                        onReset: () => setState(() {
+                          _color = null;
+                          _clearColor = true;
+                        }),
+                      ),
+                    ),
+                    ExpressiveCard(
+                      key: const ValueKey('avatar_figure'),
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              'Body',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                          SegmentedButton<bool>(
+                            showSelectedIcon: false,
+                            segments: const <ButtonSegment<bool>>[
+                              ButtonSegment<bool>(
+                                value: false,
+                                label: Text('Square'),
+                              ),
+                              ButtonSegment<bool>(
+                                value: true,
+                                label: Text('Round'),
+                              ),
+                            ],
+                            selected: <bool>{
+                              _round ??
+                                  _store.profileOf(agent.id).round ??
+                                  false,
+                            },
+                            onSelectionChanged: (Set<bool> v) =>
+                                setState(() => _round = v.first),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ExpressiveRow(
+                      key: const ValueKey('avatar_reset_default'),
+                      icon: Icons.restart_alt_rounded,
+                      title: 'Reset to default',
+                      subtitle: 'The colour and the body the app picked',
+                      onTap: () => setState(() {
+                        _color = null;
+                        _clearColor = true;
+                        _shape = AgentAvatarShape.expressive;
+                        _round = false;
+                      }),
+                    ),
+                  ],
+                ),
+                if (widget.onRename != null) ...<Widget>[
+                  const ExpressiveSectionHeader('Name'),
+                  _field(_name, hint: 'Agent name'),
+                  _note(
+                    'The host keeps the name, so it survives a fresh install.',
+                  ),
+                ],
+                const ExpressiveSectionHeader('Role'),
+                _field(_role, hint: 'researcher, release manager, …'),
+                const ExpressiveSectionHeader('Standing brief'),
+                _field(
+                  _brief,
+                  hint: 'What this agent takes care of',
+                  minLines: 3,
+                  maxLines: 8,
+                ),
+                const SizedBox(height: 16),
+                const ExpressiveInfoCard(
+                  text:
+                      'Picture, figure, colour, role and brief are kept on '
+                      'this device. The relay carries names only.',
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The face as it will look, with the colour the user is trying out.
+class _FacePreview extends StatelessWidget {
+  const _FacePreview({
+    required this.agent,
+    required this.store,
+    required this.overrideColor,
+    required this.shape,
+    required this.round,
+  });
+
+  final AgentsAgent agent;
+  final AgentProfileStore store;
+  final int? overrideColor;
+  final AgentAvatarShape? shape;
+  final bool round;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(6),
+      child: AgentFace(
+        agent: agent,
+        size: 104,
+        store: store,
+        showPresence: false,
+        profileOverride: store
+            .profileOf(agent.id)
+            .copyWith(
+              colorValue: overrideColor,
+              clearColor: overrideColor == null,
+              shape: shape,
+              round: round,
+            ),
+      ),
+    );
+  }
+}
+
+/// The colour palette, plus a "back to the derived colour" target.
+class _ColorRow extends StatelessWidget {
+  const _ColorRow({
+    required this.selected,
+    required this.onPick,
+    required this.onReset,
+  });
+
+  final int? selected;
+  final ValueChanged<int> onPick;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: <Widget>[
+        for (final Color color in kAgentAccents)
+          GestureDetector(
+            key: ValueKey('avatar_color_${color.toARGB32()}'),
+            onTap: () => onPick(color.toARGB32()),
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: selected == color.toARGB32()
+                    ? Border.all(color: scheme.onSurface, width: 3)
+                    : null,
+              ),
+              child: selected == color.toARGB32()
+                  ? const AppIcon(
+                      Icons.check_rounded,
+                      size: 20,
+                      color: Colors.white,
+                    )
+                  : null,
+            ),
+          ),
+        GestureDetector(
+          key: const ValueKey('avatar_color_default'),
+          onTap: onReset,
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest,
+              shape: BoxShape.circle,
+              border: selected == null
+                  ? Border.all(color: scheme.onSurface, width: 3)
+                  : null,
+            ),
+            child: AppIcon(
+              Icons.auto_awesome_rounded,
+              size: 18,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

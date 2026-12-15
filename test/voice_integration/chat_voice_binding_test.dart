@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/voice/voice_task_delegates.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/voice/voice_task_delegates.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
-import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_binding.dart';
-import 'package:chuk_chat/platform_specific/chat/voice/voice_call_aftercare.dart';
-import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
-import 'package:chuk_chat/voice/voice_call_controller.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/chat/voice/chat_voice_binding.dart';
+import 'package:chuk_chat/features/chat/voice/voice_call_aftercare.dart';
+import 'package:chuk_chat/features/chat/voice/voice_turn_queue.dart';
+import 'package:chuk_chat/features/voice/voice_call_controller.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
 
 /// A binding over a fake screen. No LiveKit: the test build has no token
 /// server, so a started call fails at once, which is all these tests need.

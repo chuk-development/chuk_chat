@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/pages/forgot_password_page.dart';
-import 'package:chuk_chat/pages/login_page.dart';
-import 'package:chuk_chat/pages/otp_verification_page.dart';
-import 'package:chuk_chat/pages/set_new_password_page.dart';
-import 'package:chuk_chat/services/auth_service.dart';
+import 'package:chuk_chat/features/authentication/screens/forgot_password_page.dart';
+import 'package:chuk_chat/features/authentication/screens/login_page.dart';
+import 'package:chuk_chat/features/authentication/screens/otp_verification_page.dart';
+import 'package:chuk_chat/features/authentication/screens/set_new_password_page.dart';
+import 'package:chuk_chat/features/authentication/services/auth_service.dart';
 
 import '../layout/layout_harness.dart';
 import '../support/test_app.dart';

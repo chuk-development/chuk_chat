@@ -22,7 +22,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
-import 'package:chuk_chat/widgets/display_size_image.dart';
+import 'package:chuk_chat/features/media/widgets/display_size_image.dart';
 
 class _Site {
   const _Site(this.name, this.w, this.h, {this.cover = false});

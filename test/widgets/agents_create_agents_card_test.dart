@@ -7,8 +7,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/widgets/agents_action_approval_card.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/approvals/agents_action_approval_card.dart';
 
 AgentsRelayApprovalRequest _request(List<Map<String, dynamic>> bots) =>
     AgentsRelayApprovalRequest(

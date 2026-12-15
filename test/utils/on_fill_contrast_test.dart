@@ -4,8 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 
 // The pastel-blue look these rules were written for (the app default until
 // the Plane pack, now the Aya pack's dark variant).

@@ -4,10 +4,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/voice/voice_call_controller.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
-import 'package:chuk_chat/voice/widgets/voice_call_dock.dart';
-import 'package:chuk_chat/voice/widgets/voice_call_fullscreen_page.dart';
+import 'package:chuk_chat/features/voice/voice_call_controller.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/voice/widgets/voice_call_dock.dart';
+import 'package:chuk_chat/features/voice/widgets/voice_call_fullscreen_page.dart';
 
 Widget _host(Widget child) => MaterialApp(
   home: Scaffold(body: Center(child: child)),

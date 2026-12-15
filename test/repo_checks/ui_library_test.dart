@@ -1,4 +1,4 @@
-// The UI library (lib/ui/components/) is the one place that draws page
+// The UI library (lib/shared/components/) is the one place that draws page
 // headers and the interactive surface of a list item. docs/DESIGN.md §2.2.
 //
 // A text scan of lib/. It fails on:
@@ -25,16 +25,16 @@ const String _baselinePath = 'test/repo_checks/ui_library_baseline.json';
 
 /// The library itself, and the chrome widgets it is built from.
 const Set<String> _libraryFiles = <String>{
-  'lib/ui/components/page_header.dart',
-  'lib/ui/components/state_surface.dart',
-  'lib/widgets/floating_app_bar.dart',
+  'lib/shared/components/page_header.dart',
+  'lib/shared/components/state_surface.dart',
+  'lib/shared/layout/floating_app_bar.dart',
 };
 
 /// Uses of a blur that are not a page header: a menu that blurs the chat
 /// behind it, the assistant overlay.
 const Set<String> _blurAllowed = <String>{
-  'lib/assistant/assistant_overlay.dart',
-  'lib/widgets/messenger_context_menu.dart',
+  'lib/features/assistant/assistant_overlay.dart',
+  'lib/features/chat/messages/messenger_context_menu.dart',
 };
 
 final RegExp _ownInk = RegExp(r'(?<![\w.])(InkWell|InkResponse|ListTile)\(');
@@ -93,7 +93,7 @@ Widget b() => InkResponse(onTap: f);
 Widget c() => StateSurface(borderRadius: r, child: x);
 ''';
       expect(countOwnInk('lib/x.dart', src), 3);
-      expect(countOwnInk('lib/ui/components/state_surface.dart', src), 0);
+      expect(countOwnInk('lib/shared/components/state_surface.dart', src), 0);
     });
 
     test('finds a SliverAppBar and a BackdropFilter', () {
@@ -103,7 +103,10 @@ Widget b() => BackdropFilter(filter: f, child: x);
 ''';
       expect(findHeaderCopies('lib/x.dart', src), hasLength(2));
       expect(
-        findHeaderCopies('lib/widgets/messenger_context_menu.dart', src),
+        findHeaderCopies(
+          'lib/features/chat/messages/messenger_context_menu.dart',
+          src,
+        ),
         hasLength(1),
       );
     });
@@ -149,7 +152,7 @@ Widget b() => BackdropFilter(filter: f, child: x);
       isEmpty,
       reason:
           'A list row draws its own ink. Use StateSurface '
-          '(lib/ui/components/state_surface.dart): one shape for rest, '
+          '(lib/shared/components/state_surface.dart): one shape for rest, '
           'hover, focus, press and selection.',
     );
     expect(

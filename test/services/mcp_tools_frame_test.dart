@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart'
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart'
     show AgentsSecureKeyValueStore;
-import 'package:chuk_chat/services/mcp/mcp_connection.dart';
-import 'package:chuk_chat/services/mcp/mcp_service.dart';
-import 'package:chuk_chat/services/mcp/mcp_store.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_connection.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_store.dart';
 
 class _MemorySecrets implements AgentsSecureKeyValueStore {
   final Map<String, String> map = <String, String>{};
@@ -112,32 +112,35 @@ void main() {
     expect((await McpService.store.load()).single.checkedAt, isNotNull);
   });
 
-  test('an unreachable server keeps its error until it answers again', () async {
-    await McpService.store.upsert(
-      const McpConnection(id: 'canva', name: 'Canva', url: 'https://c/mcp'),
-    );
-    await McpService.applyToolsFrame(<String, dynamic>{
-      'servers': <Map<String, dynamic>>[
-        {'id': 'canva', 'connected': false, 'tools': [], 'error': '401'},
-      ],
-    });
-    expect((await McpService.store.load()).single.lastError, '401');
+  test(
+    'an unreachable server keeps its error until it answers again',
+    () async {
+      await McpService.store.upsert(
+        const McpConnection(id: 'canva', name: 'Canva', url: 'https://c/mcp'),
+      );
+      await McpService.applyToolsFrame(<String, dynamic>{
+        'servers': <Map<String, dynamic>>[
+          {'id': 'canva', 'connected': false, 'tools': [], 'error': '401'},
+        ],
+      });
+      expect((await McpService.store.load()).single.lastError, '401');
 
-    await McpService.applyToolsFrame(<String, dynamic>{
-      'servers': <Map<String, dynamic>>[
-        {
-          'id': 'canva',
-          'connected': true,
-          'tools': [
-            {'name': 'export-design'},
-          ],
-        },
-      ],
-    });
-    final McpConnection healed = (await McpService.store.load()).single;
-    expect(healed.lastError, isNull);
-    expect(healed.tools.single.name, 'export-design');
-  });
+      await McpService.applyToolsFrame(<String, dynamic>{
+        'servers': <Map<String, dynamic>>[
+          {
+            'id': 'canva',
+            'connected': true,
+            'tools': [
+              {'name': 'export-design'},
+            ],
+          },
+        ],
+      });
+      final McpConnection healed = (await McpService.store.load()).single;
+      expect(healed.lastError, isNull);
+      expect(healed.tools.single.name, 'export-design');
+    },
+  );
 
   test('a server the host could not reach keeps no stale tools', () async {
     await McpService.store.upsert(
@@ -187,47 +190,50 @@ void main() {
 
   // Regression: a secure-storage read that threw while masking the host's
   // error text aborted the whole frame, so later connectors stayed stale.
-  test('a failed secret lookup hides the error and the frame goes on', () async {
-    McpService.resetForTest(
-      store: McpStore(secrets: _FailingSecrets(McpStore.secretKey('broken'))),
-    );
-    await McpService.store.upsert(
-      const McpConnection(
-        id: 'broken',
-        name: 'Broken',
-        url: 'https://broken.example.com/mcp',
-      ),
-    );
-    await McpService.store.upsert(
-      const McpConnection(
-        id: 'fine',
-        name: 'Fine',
-        url: 'https://fine.example.com/mcp',
-      ),
-    );
+  test(
+    'a failed secret lookup hides the error and the frame goes on',
+    () async {
+      McpService.resetForTest(
+        store: McpStore(secrets: _FailingSecrets(McpStore.secretKey('broken'))),
+      );
+      await McpService.store.upsert(
+        const McpConnection(
+          id: 'broken',
+          name: 'Broken',
+          url: 'https://broken.example.com/mcp',
+        ),
+      );
+      await McpService.store.upsert(
+        const McpConnection(
+          id: 'fine',
+          name: 'Fine',
+          url: 'https://fine.example.com/mcp',
+        ),
+      );
 
-    final applied = await McpService.applyToolsFrame(<String, dynamic>{
-      'servers': <Map<String, dynamic>>[
-        {
-          'id': 'broken',
-          'tools': [],
-          'error': 'GET https://broken.example.com/mcp?token=abc failed',
-        },
-        {
-          'id': 'fine',
-          'tools': [
-            {'name': 'search'},
-          ],
-        },
-      ],
-    });
+      final applied = await McpService.applyToolsFrame(<String, dynamic>{
+        'servers': <Map<String, dynamic>>[
+          {
+            'id': 'broken',
+            'tools': [],
+            'error': 'GET https://broken.example.com/mcp?token=abc failed',
+          },
+          {
+            'id': 'fine',
+            'tools': [
+              {'name': 'search'},
+            ],
+          },
+        ],
+      });
 
-    expect(applied, 2);
-    final stored = await McpService.store.load();
-    final broken = stored.firstWhere((c) => c.id == 'broken');
-    final fine = stored.firstWhere((c) => c.id == 'fine');
-    expect(broken.lastError, McpService.hiddenHostError);
-    expect(fine.tools.map((t) => t.name), ['search']);
-    expect(McpService.connections.value.map((c) => c.id), contains('fine'));
-  });
+      expect(applied, 2);
+      final stored = await McpService.store.load();
+      final broken = stored.firstWhere((c) => c.id == 'broken');
+      final fine = stored.firstWhere((c) => c.id == 'fine');
+      expect(broken.lastError, McpService.hiddenHostError);
+      expect(fine.tools.map((t) => t.name), ['search']);
+      expect(McpService.connections.value.map((c) => c.id), contains('fine'));
+    },
+  );
 }

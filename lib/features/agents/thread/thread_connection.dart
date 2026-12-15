@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/ui/expressive/icon_map.dart';
+import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// Only dev builds supply a manual pairing callback.
 class ThreadPairingBar extends StatelessWidget {

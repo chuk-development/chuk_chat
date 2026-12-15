@@ -17,9 +17,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/link_preview_service.dart';
-import 'package:chuk_chat/widgets/link_preview_card.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
+import 'package:chuk_chat/features/chat/services/link_preview_service.dart';
+import 'package:chuk_chat/features/chat/messages/link_preview_card.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
 
 import 'charts/chart_test_support.dart';
 

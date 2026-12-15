@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/voice/voice_call.dart';
+import 'package:chuk_chat/features/voice/voice_call.dart';
 
 final DateTime _t0 = DateTime(2026, 9, 29, 14, 5);
 

@@ -4,9 +4,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
 
 void main() {
   const sessionKey = 'thread-1';
@@ -16,35 +16,40 @@ void main() {
 
   /// A frame as a current host sends it (tool_events.py).
   Map<String, dynamic> currentHostFrame() => <String, dynamic>{
-        'type': 'tool',
-        'name': 'run_command',
-        'call_id': 'call_7',
-        'arguments': <String, dynamic>{'command': 'ls /tmp', 'timeout': 30},
-        'command': 'ls /tmp',
-        'result': '{"exit_code":0,"stdout":"a\\nb","stderr":"","timed_out":false}',
-        'exit_code': 0,
-        'stdout': 'a\nb',
-        'stderr': '',
-        'timed_out': false,
-        'status': 'completed',
-        'started_at': 1757040001.25,
-        'completed_at': 1757040003.75,
-        'duration_ms': 2500,
-      };
+    'type': 'tool',
+    'name': 'run_command',
+    'call_id': 'call_7',
+    'arguments': <String, dynamic>{'command': 'ls /tmp', 'timeout': 30},
+    'command': 'ls /tmp',
+    'result': '{"exit_code":0,"stdout":"a\\nb","stderr":"","timed_out":false}',
+    'exit_code': 0,
+    'stdout': 'a\nb',
+    'stderr': '',
+    'timed_out': false,
+    'status': 'completed',
+    'started_at': 1757040001.25,
+    'completed_at': 1757040003.75,
+    'duration_ms': 2500,
+  };
 
   test('a current host frame decodes its arguments, clock and verdict', () {
     final event = AgentsRelayTool.fromPayload(currentHostFrame());
 
     expect(event.name, 'run_command');
     expect(event.callId, 'call_7');
-    expect(event.argumentMap, <String, dynamic>{'command': 'ls /tmp', 'timeout': 30});
+    expect(event.argumentMap, <String, dynamic>{
+      'command': 'ls /tmp',
+      'timeout': 30,
+    });
     expect(event.arguments, 'ls /tmp');
     expect(event.result, contains('"exit_code":0'));
     expect(event.detail, 'a\nb');
     expect(event.failed, isFalse);
     expect(event.startedAt, isNotNull);
-    expect(event.completedAt!.difference(event.startedAt!),
-        const Duration(milliseconds: 2500));
+    expect(
+      event.completedAt!.difference(event.startedAt!),
+      const Duration(milliseconds: 2500),
+    );
   });
 
   test("the host's error verdict wins even with exit code 0", () {
@@ -86,7 +91,10 @@ void main() {
       'timed_out': false,
     });
     final call = toolCallFromRelay(event, now: now);
-    expect(call.arguments, <String, dynamic>{'command': 'ls /nope', 'exit_code': 2});
+    expect(call.arguments, <String, dynamic>{
+      'command': 'ls /nope',
+      'exit_code': 2,
+    });
     expect(call.status, ToolCallStatus.error);
     expect(call.result, 'ls: /nope: No such file');
     expect(call.startedAt, now);
@@ -121,23 +129,25 @@ void main() {
     expect(closed.completedAt, event.completedAt);
   });
 
-  test('a frame with another call id never fills an open line of that name',
-      () {
-    ledger.begin(sessionKey);
-    final other = ledger.openTool(
-      sessionKey,
-      'run_command',
-      arguments: 'sleep 60',
-      callId: 'call_6',
-    );
-    final event = AgentsRelayTool.fromPayload(currentHostFrame());
-    final recorded = ledger.recordTool(sessionKey, event);
+  test(
+    'a frame with another call id never fills an open line of that name',
+    () {
+      ledger.begin(sessionKey);
+      final other = ledger.openTool(
+        sessionKey,
+        'run_command',
+        arguments: 'sleep 60',
+        callId: 'call_6',
+      );
+      final event = AgentsRelayTool.fromPayload(currentHostFrame());
+      final recorded = ledger.recordTool(sessionKey, event);
 
-    expect(identical(other, recorded), isFalse);
-    expect(other.status, ToolCallStatus.running);
-    expect(ledger.runFor(sessionKey)!.toolCalls, hasLength(2));
-    expect(recorded.id, 'call_7');
-  });
+      expect(identical(other, recorded), isFalse);
+      expect(other.status, ToolCallStatus.running);
+      expect(ledger.runFor(sessionKey)!.toolCalls, hasLength(2));
+      expect(recorded.id, 'call_7');
+    },
+  );
 
   test('without a host id an open line of the same name is filled', () {
     ledger.begin(sessionKey);

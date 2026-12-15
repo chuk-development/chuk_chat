@@ -31,7 +31,7 @@ only when the relay says that the host is offline.
 
 ## How each drop is handled
 
-All in `lib/services/agents/agents_cloud_relay.dart` unless named.
+All in `lib/features/agents/relay/agents_cloud_relay.dart` unless named.
 
 | Drop | Detection | Then |
 |---|---|---|
@@ -43,7 +43,7 @@ All in `lib/services/agents/agents_cloud_relay.dart` unless named.
 | Host offline at dial time | presence snapshot | the socket stays open and waits for `online: true` (presence query every 10 s, at most 60 s, then one more try) |
 | Dial or session refresh with no answer | 20 s limit (`_bounded`) | the dial fails, the thread view dials again |
 
-Redial (`lib/widgets/agents_thread_view.dart`, `_scheduleAutoReconnect`):
+Redial (`lib/features/agents/thread/agents_thread_view.dart`, `_scheduleAutoReconnect`):
 250 ms, 500 ms, 1 s, 2 s, then 4 s at most. A refused sign-in waits 30 s.
 Secondary computers (`agents_host_links.dart`) use the same curve and dial
 on the drop itself, not on the 15 s tick.
@@ -98,7 +98,7 @@ say "offline" only for a host in this set. A dial that fails says
   clock.
 - `test/services/agents/agents_cloud_relay_stuck_dial_test.dart`: the dial
   limit.
-- `test/widgets/agents_thread_view_test.dart` (group "persistent
+- `test/features/agents/thread/agents_thread_view_test.dart` (group "persistent
   pairing"): redial times and the offline bar.
 - `test/services/agents/agents_relay_links_test.dart`: secondary computers.
 - `test/services/agents/agents_outbox_rejoin_test.dart`: outbox and marks.

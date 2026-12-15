@@ -91,7 +91,7 @@ dependencies:
   highlight: ^0.7.0
   web_socket_channel: ^3.0.1
   archive: ^4.0.7
-  # Spreadsheet preview: xlsx parts are XML (lib/services/spreadsheet/).
+  # Spreadsheet preview: xlsx parts are XML (lib/features/artifacts/spreadsheet/).
   xml: ^7.0.1
   yaml: ^3.1.3  # SKILL.md frontmatter — already in the tree via pdfrx
   desktop_drop: ^0.8.0
@@ -119,7 +119,7 @@ dependencies:
   # (ci/linux_full/, webview_cef) is retired.
   flutter_inappwebview: ^6.1.5
   # Linux inline view for HTML artifacts: the system WebKitGTK 4.1 in a
-  # GtkOverlay (lib/widgets/artifact_html/linux_inline_webview.dart). Only the
+  # GtkOverlay (lib/features/artifacts/html/linux_inline_webview.dart). Only the
   # Linux implementation of webview_all, on purpose: the app-facing package
   # would also pull in its own Android/iOS/Windows plugins next to
   # flutter_inappwebview and webview_flutter. The plugin loads at runtime. The
@@ -157,7 +157,7 @@ dependencies:
 
   # Material motion: the container transform that grows a chat out of its
   # inbox row, and the shared-axis transition between filters. Used by the
-  # expressive UI layer (lib/ui/expressive/**).
+  # expressive UI layer (lib/shared/expressive/**).
   animations: ^3.0.0
 
   # The agent's screen on phones and tablets: noVNC runs inside this WebView
@@ -188,14 +188,14 @@ dependencies:
   firebase_messaging: ^17.0.0
 
   # Voice call (FEATURE_VOICE_CALL, owner-only test, off by default): the
-  # LiveKit room the voice worker joins. lib/voice/ is the only user. Pulls in
+  # LiveKit room the voice worker joins. lib/features/voice/ is the only user. Pulls in
   # flutter_webrtc; builds on Linux and Android.
   livekit_client: ^2.13.0
   flutter_webrtc: ^1.6.2+hotfix.4 # Per-track playback volume on desktop/iOS.
   # The agent calls the user (FEATURE_VOICE_CALL, spec §6.3): the incoming-call
   # screen over the lock screen, and the self-managed ConnectionService whose
   # phoneCall + microphone foreground service keeps a call's microphone alive
-  # in the background. lib/voice/incoming/ is the only user.
+  # in the background. lib/features/voice/incoming/ is the only user.
   flutter_callkit_incoming: ^3.1.6
   audioplayers: ^6.8.1
   # Push on Android phones without Google Play (docs/agents/NOTIFICATIONS.md).
@@ -234,7 +234,7 @@ flutter:
     - assets/icons/
     - assets/icons/hugeicons/
     # The agent's-screen viewer page and the noVNC client it drives. Served to
-    # the WebView by the loopback server in lib/widgets/vnc_local_server.dart,
+    # the WebView by the loopback server in lib/features/agents/browser/vnc_local_server.dart,
     # never fetched from the network. Asset folders are not recursive, so
     # every subfolder of the vendored library is listed by hand.
     - assets/vnc/
@@ -248,7 +248,7 @@ flutter:
     - assets/novnc/vendor/pako/lib/utils/
     - assets/novnc/vendor/pako/lib/zlib/
     # Pinned three.js / Chart.js / D3 for HTML artifacts, served to the
-    # artifact page by lib/widgets/artifact_html/artifact_local_server.dart
+    # artifact page by lib/features/artifacts/html/artifact_local_server.dart
     # (native) or from the web app's assets. Licenses in LICENSES.txt.
     - assets/artifact_libs/
     - assets/mcp_icons/

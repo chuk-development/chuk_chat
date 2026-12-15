@@ -6,18 +6,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/agents/agents_context_rows.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/agents/agents_thread_modes.dart';
-import 'package:chuk_chat/services/agents/agents_tool_row_info.dart';
-import 'package:chuk_chat/services/automations/agents_automation.dart';
-import 'package:chuk_chat/services/automations/automation_ledger.dart';
-import 'package:chuk_chat/services/chat_turn_stats.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_model.dart';
-import 'package:chuk_chat/widgets/agent_activity/agents_live_status.dart';
-import 'package:chuk_chat/widgets/automation_card.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/thread/agents_context_rows.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_modes.dart';
+import 'package:chuk_chat/features/agents/thread/agents_tool_row_info.dart';
+import 'package:chuk_chat/features/automations/services/agents_automation.dart';
+import 'package:chuk_chat/features/automations/services/automation_ledger.dart';
+import 'package:chuk_chat/features/chat/services/chat_turn_stats.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_model.dart';
+import 'package:chuk_chat/features/agents/activity/agents_live_status.dart';
+import 'package:chuk_chat/features/automations/widgets/automation_card.dart';
 
 void main() {
   group('(a) tool row title and +a -r', () {

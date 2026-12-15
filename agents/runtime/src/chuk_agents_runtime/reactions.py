@@ -21,7 +21,7 @@ from .registry import ToolRegistry
 from .sources import SOURCE_REACTION
 
 #: The emoji the app's picker offers (``kMessengerReactions`` in
-#: ``lib/widgets/messenger_context_menu.dart``). The agent may only use these,
+#: ``lib/features/chat/messages/messenger_context_menu.dart``). The agent may only use these,
 #: so every reaction it sends has a place in the picker and a meaning.
 REACTION_EMOJI: tuple[str, ...] = (
     "👍", "👎", "❤️", "😂", "😮", "🙏", "🔥", "🎉", "✅", "💡", "🤔", "👀",

@@ -11,10 +11,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_device_keys.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
-import 'agents_relay_client_test.dart' show FakeExecutorHost, FakeRelaySocket;
+import '../../features/agents/relay/agents_relay_client_test.dart'
+    show FakeExecutorHost, FakeRelaySocket;
 
 void main() {
   const int ts = 1723478400000;

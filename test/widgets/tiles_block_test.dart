@@ -4,8 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/icons/huge_icon.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
 
 Future<void> _pump(WidgetTester tester, String markdown, double width) async {
   await tester.pumpWidget(

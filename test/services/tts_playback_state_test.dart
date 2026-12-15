@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/tts_audio_service.dart';
+import 'package:chuk_chat/features/voice/services/tts_audio_service.dart';
 
 /// A fake native player: it keeps a position, so a test can see whether a
 /// resume continues or starts the audio again.

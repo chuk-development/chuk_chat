@@ -1,7 +1,7 @@
 // CHAT-294: on Linux without FEATURE_LINUX_KEYRING the secure key/value
 // store must not touch the keyring (libsecret blocks the GTK thread), and
 // must carry an old keyring value over once.
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';

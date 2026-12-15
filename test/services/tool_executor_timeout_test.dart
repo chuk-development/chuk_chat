@@ -2,9 +2,9 @@
 
 import 'dart:async';
 
-import 'package:chuk_chat/models/client_tool.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
-import 'package:chuk_chat/services/tool_executor.dart';
+import 'package:chuk_chat/features/tools/models/client_tool.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/services/tool_executor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

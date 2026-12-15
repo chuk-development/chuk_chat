@@ -22,7 +22,7 @@ call. Claude.ai voice mode cannot do this.
 ### 2.1 The voice worker has its own tools
 
 The voice LLM (`glm-5.3-flash`, `api_server/voice/agent.py:109`) does not use
-the text chat registry (`lib/services/tool_registry.dart`). It has a fixed
+the text chat registry (`lib/features/tools/services/tool_registry.dart`). It has a fixed
 Python toolset:
 
 - `ALL_TOOLS`, `api_server/voice/tools.py:1415`: weather, web search, read
@@ -31,7 +31,7 @@ Python toolset:
   `stay_silent`.
 - `build_tools`, `tools.py:1437`: adds `delegate_task` only when the app
   says `delegate_available` (`tools.py:1455`; the app sets it at
-  `lib/voice/voice_call_controller.dart:384`). Also `check_tasks` and
+  `lib/features/voice/voice_call_controller.dart:384`). Also `check_tasks` and
   `end_call`.
 
 The worker has no shell, no files and no image tools of its own.
@@ -41,14 +41,14 @@ The worker has no shell, no files and no image tools of its own.
 `delegate_task` (`tools.py:1331`) sends `chuk.delegate` RPC to the app and
 returns at once (`api_server/voice/delegation.py:1-17`). The app gives the
 task to the chat screen that owns the call
-(`lib/platform_specific/chat/voice/voice_task_delegates.dart`):
+(`lib/features/chat/voice/voice_task_delegates.dart`):
 
 - Normal chat: `ChatVoiceDelegate` (`voice_task_delegates.dart:134`). The
   task is a normal user message. The hosted model runs with the full text
   chat tool loop (`ToolCallHandler.forChat`,
-  `lib/services/tool_call_handler.dart:650`). The only shell there is the
+  `lib/features/tools/services/tool_call_handler.dart:650`). The only shell there is the
   local `bash` tool in a sandbox folder on this device
-  (`lib/services/tool_registry.dart:1135`, `lib/services/tool_executor.dart:866`).
+  (`lib/features/tools/services/tool_registry.dart:1135`, `lib/features/tools/services/tool_executor.dart:866`).
   It does not reach a paired host.
 - Agents thread: `AgentsVoiceDelegate` (`voice_task_delegates.dart:140`). The
   task goes over the relay to the host. The host has `run_command`, file
@@ -71,7 +71,7 @@ call runs in an Agents thread.**
   (`api_server/voice/agent.py:1329-1360`,
   `api_server/voice/background.py` `speak_when_idle`, waits max 120 s).
 - Tasks of one chat run one after the other, not in parallel
-  (`lib/platform_specific/chat/voice/voice_turn_queue.dart:3`). In an Agents
+  (`lib/features/chat/voice/voice_turn_queue.dart:3`). In an Agents
   thread a task can wait 30 min and run 60 min
   (`chat_voice_binding.dart:90-91`).
 
@@ -83,13 +83,13 @@ call runs in an Agents thread.**
 - The app lifts images from a finished chat turn into the call
   (`chat_voice_binding.dart:466-479`). It reads only `generate_image` /
   `fetch_image` tool results, `<image>` blocks and the `images` field
-  (`lib/voice/voice_image_cards.dart:59-72`).
+  (`lib/features/voice/voice_image_cards.dart:59-72`).
 - Image cards load only `http(s)` URLs (`voice_image_cards.dart:24-38`,
-  `lib/voice/widgets/voice_call_stage.dart:249`, `:285`).
+  `lib/features/voice/widgets/voice_call_stage.dart:249`, `:285`).
 - A host file arrives as a `file` relay event
-  (`lib/services/agents/agents_relay_client.dart:4140`) and becomes a
+  (`lib/features/agents/relay/agents_relay_client.dart:4140`) and becomes a
   `sandboxArtifact` block with a local blob path
-  (`lib/services/agents/agents_run_ledger.dart:426`, `:1171`). The voice code
+  (`lib/features/agents/storage/agents_run_ledger.dart:426`, `:1171`). The voice code
   never reads these blocks.
 
 Result: a PNG that the host renders goes into the thread, but **it does not
@@ -105,7 +105,7 @@ thread as an artifact. The call stage does not show it.
 
 Final voice turns are written as normal chat rows, also when the user moves
 to another chat (`chat_voice_binding.dart:382-440`; screen side
-`lib/platform_specific/chat/chat_ui_desktop.dart:2109`). The worker keeps no
+`lib/features/chat/screens/chat_ui_desktop.dart:2109`). The worker keeps no
 transcript of its own (`agent.py:1089`). Delegated tasks are normal user
 messages, so the host and the hosted model see them.
 

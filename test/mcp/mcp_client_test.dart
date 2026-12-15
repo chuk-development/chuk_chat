@@ -8,13 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/services/mcp/mcp_client.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_client.dart';
 
 http.Response _json(Object body, {Map<String, String> headers = const {}}) =>
-    http.Response(jsonEncode(body), 200, headers: {
-      'content-type': 'application/json',
-      ...headers,
-    });
+    http.Response(
+      jsonEncode(body),
+      200,
+      headers: {'content-type': 'application/json', ...headers},
+    );
 
 void main() {
   final endpoint = Uri.parse('https://mcp.example.com/mcp');
@@ -28,14 +29,17 @@ void main() {
           return http.Response('', 202);
         }
         expect(request.headers['accept'], contains('text/event-stream'));
-        return _json({
-          'jsonrpc': '2.0',
-          'id': body['id'],
-          'result': {
-            'protocolVersion': '2025-06-18',
-            'serverInfo': {'name': 'example', 'title': 'Example'},
+        return _json(
+          {
+            'jsonrpc': '2.0',
+            'id': body['id'],
+            'result': {
+              'protocolVersion': '2025-06-18',
+              'serverInfo': {'name': 'example', 'title': 'Example'},
+            },
           },
-        }, headers: {'mcp-session-id': 'abc123'});
+          headers: {'mcp-session-id': 'abc123'},
+        );
       }),
     );
 
@@ -54,13 +58,16 @@ void main() {
         if (body['method'] == 'notifications/initialized') {
           return http.Response('', 202);
         }
-        return _json({
-          'jsonrpc': '2.0',
-          'id': body['id'],
-          'result': body['method'] == 'initialize'
-              ? {'serverInfo': <String, dynamic>{}}
-              : {'tools': <dynamic>[]},
-        }, headers: {'mcp-session-id': 's-1'});
+        return _json(
+          {
+            'jsonrpc': '2.0',
+            'id': body['id'],
+            'result': body['method'] == 'initialize'
+                ? {'serverInfo': <String, dynamic>{}}
+                : {'tools': <dynamic>[]},
+          },
+          headers: {'mcp-session-id': 's-1'},
+        );
       }),
     );
 
@@ -143,10 +150,13 @@ void main() {
     final client = McpClient(
       endpoint: endpoint,
       httpClient: MockClient(
-        (_) async => http.Response('', 401, headers: {
-          'www-authenticate':
-              'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"',
-        }),
+        (_) async => http.Response(
+          '',
+          401,
+          headers: {
+            'www-authenticate': 'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"',
+          },
+        ),
       ),
     );
 

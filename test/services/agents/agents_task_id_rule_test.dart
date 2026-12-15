@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_chat_transport.dart';
-import 'package:chuk_chat/services/agents/agents_task_outbox.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
+import 'package:chuk_chat/features/agents/storage/agents_task_outbox.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 /// #106: the host dedupes by `task_id`. Every resend of ONE outbox entry
 /// carries that entry's id, so a copy that did arrive is a `duplicate`, never

@@ -7,15 +7,15 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/voice/chat_voice_binding.dart';
-import 'package:chuk_chat/platform_specific/chat/voice/voice_turn_queue.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/notifications/notification_router.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call_starter.dart';
-import 'package:chuk_chat/voice/voice_call_controller.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/chat/voice/chat_voice_binding.dart';
+import 'package:chuk_chat/features/chat/voice/voice_turn_queue.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/core/notifications/notification_router.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_starter.dart';
+import 'package:chuk_chat/features/voice/voice_call_controller.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
 
 import 'fakes.dart';
 

@@ -1,14 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/client_tool.dart';
-import 'package:chuk_chat/services/mcp/mcp_availability.dart';
-import 'package:chuk_chat/services/mcp/mcp_catalogue.dart';
-import 'package:chuk_chat/services/mcp/mcp_connection.dart';
-import 'package:chuk_chat/services/mcp/mcp_service.dart';
-import 'package:chuk_chat/services/tool_executor.dart';
-import 'package:chuk_chat/services/tool_prompt_builder.dart';
-import 'package:chuk_chat/services/tool_registry.dart';
-import 'package:chuk_chat/tool_handlers/find_tools_handler.dart' as find_tools;
+import 'package:chuk_chat/features/tools/models/client_tool.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_availability.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_connection.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
+import 'package:chuk_chat/features/tools/services/tool_executor.dart';
+import 'package:chuk_chat/features/tools/services/tool_prompt_builder.dart';
+import 'package:chuk_chat/features/tools/services/tool_registry.dart';
+import 'package:chuk_chat/features/tools/handlers/find_tools_handler.dart'
+    as find_tools;
 
 McpConnection _connection(String id) =>
     McpConnection(id: id, name: id, url: 'https://mcp.$id.com/mcp');
@@ -93,8 +94,13 @@ void main() {
         unconnectedMcpServers: [notion],
         connectedMcpServerNames: const [],
       );
-      expect(prompt, contains('Connected (their tools are available via '
-          'find_tools): none'));
+      expect(
+        prompt,
+        contains(
+          'Connected (their tools are available via '
+          'find_tools): none',
+        ),
+      );
     });
   });
 
@@ -108,15 +114,17 @@ void main() {
       );
     });
 
-    test('returns the MCP_CONNECT_REQUEST marker for a valid, unconnected id',
-        () async {
-      final result = await executor.execute('request_mcp_server', {
-        'id': 'notion',
-      });
-      expect(result.isError, isFalse);
-      expect(result.output, contains('MCP_CONNECT_REQUEST: notion'));
-      expect(result.output, contains('Connect button'));
-    });
+    test(
+      'returns the MCP_CONNECT_REQUEST marker for a valid, unconnected id',
+      () async {
+        final result = await executor.execute('request_mcp_server', {
+          'id': 'notion',
+        });
+        expect(result.isError, isFalse);
+        expect(result.output, contains('MCP_CONNECT_REQUEST: notion'));
+        expect(result.output, contains('Connect button'));
+      },
+    );
 
     test('errors on an unknown id', () async {
       final result = await executor.execute('request_mcp_server', {
@@ -153,12 +161,14 @@ void main() {
       );
     }
 
-    test('appends an AVAILABLE (NOT CONNECTED) line when the query matches',
-        () {
-      final out = run('notion', [catalogueEntryById('notion')!]);
-      expect(out, contains('AVAILABLE (NOT CONNECTED): Notion'));
-      expect(out, contains('request_mcp_server(id="notion")'));
-    });
+    test(
+      'appends an AVAILABLE (NOT CONNECTED) line when the query matches',
+      () {
+        final out = run('notion', [catalogueEntryById('notion')!]);
+        expect(out, contains('AVAILABLE (NOT CONNECTED): Notion'));
+        expect(out, contains('request_mcp_server(id="notion")'));
+      },
+    );
 
     test('adds nothing when no unconnected server matches', () {
       final out = run('notion', const []);

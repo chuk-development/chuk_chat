@@ -94,7 +94,7 @@ stands at HEAD, then delete the transcript around it.
    an obligation into a suggestion, a plan into a shipped feature, or drop
    the evidence ("measured") behind a number.
 4. Fix: comments in place; user- or model-visible strings
-   (`lib/l10n/`, prompts in `lib/services/tool_prompt_builder.dart`,
+   (`lib/l10n/`, prompts in `lib/features/tools/services/tool_prompt_builder.dart`,
    `assets/skills/`) only with evidence that the wording change is wanted.
 5. Verify: rerun the probes, expect only the keeps above; then
    `flutter analyze <touched files>` and `dart run tool/verify_doc_refs.dart`

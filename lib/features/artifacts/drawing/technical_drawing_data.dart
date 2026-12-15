@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:chuk_chat/widgets/technical_drawing_layers.dart';
+import 'package:chuk_chat/features/artifacts/drawing/technical_drawing_layers.dart';
 
 /// Sheet dimensions, origin and paint order shared by the canvas and SVG.
 class TechDrawData {

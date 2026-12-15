@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'package:chuk_chat/services/agents/agents_permissions_service.dart';
+import 'package:chuk_chat/features/agents/services/agents_permissions_service.dart';
 
 /// A stand-in for the host connection: what it sends, whether a host is
 /// attached, and what the host said it can do.

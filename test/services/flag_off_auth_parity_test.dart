@@ -18,13 +18,13 @@ void main() {
   String source(String path) => File(path).readAsStringSync();
 
   test('gotrue auto refresh is off only in an Agents build', () {
-    final s = source('lib/services/supabase_service.dart');
+    final s = source('lib/core/database/supabase_service.dart');
     expect(s, contains('autoRefreshToken: !kFeatureAgents'));
     expect(s, isNot(contains('autoRefreshToken: false')));
   });
 
   test('the Agents refresh scheduler starts only in an Agents build', () {
-    final s = source('lib/services/supabase_service.dart');
+    final s = source('lib/core/database/supabase_service.dart');
     final starts = RegExp(r'SessionRefreshScheduler\.instance\.start\(\)')
         .allMatches(s)
         .toList();

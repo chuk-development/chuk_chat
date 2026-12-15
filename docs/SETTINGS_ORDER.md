@@ -9,12 +9,12 @@ ist besser") and the Grok review (their bot profile: 3 rows + 1 switch).
 
 - Each settings screen shows only what a normal user changes.
 - Everything else goes into ONE fold per screen: "Advanced" / "Erweitert"
-  (`ExpressiveAdvancedSection`, `lib/widgets/expressive_settings.dart`,
+  (`ExpressiveAdvancedSection`, `lib/features/settings/widgets/expressive_settings.dart`,
   l10n key `settingsAdvanced`). It is closed when the screen opens. One tap
   opens it in place, with the old section headers inside.
 - Nothing is deleted or renamed. Pages, storage keys, row keys and tour
   anchors stay the same.
-- Desktop rail (`lib/pages/desktop_settings_modal.dart`): the same split. The
+- Desktop rail (`lib/features/settings/screens/desktop_settings_modal.dart`): the same split. The
   fold is a rail row with a chevron. A search opens it (a search for
   "advanced"/"erweitert" lists all of it). The modal opens with the fold open
   when `initialSectionId` names a page inside it.

@@ -86,7 +86,7 @@ def test_the_heal_channel_is_256_bits_url_safe_and_deterministic():
 
 
 def test_the_heal_channel_matches_the_apps_derivation():
-    # The same vector is asserted in test/services/agents/agents_heal_channel_test.dart.
+    # The same vector is asserted in test/features/agents/relay/agents_heal_channel_test.dart.
     assert (
         derive_heal_channel(bytes(range(32)), "0123456789abcdef")
         == "P6dK7KJxfD_xxCQuKe-OjUhdpol5n_UHLtRlMQPHnHk"

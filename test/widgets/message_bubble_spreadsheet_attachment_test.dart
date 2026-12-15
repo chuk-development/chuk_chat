@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/widgets/chat_file_card.dart';
-import 'package:chuk_chat/widgets/document_viewer.dart';
-import 'package:chuk_chat/widgets/linkified_text.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
-import 'package:chuk_chat/widgets/spreadsheet/spreadsheet_viewer.dart';
+import 'package:chuk_chat/features/chat/documents/chat_file_card.dart';
+import 'package:chuk_chat/features/media/widgets/document_viewer.dart';
+import 'package:chuk_chat/shared/text/linkified_text.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/features/artifacts/spreadsheet/widgets/spreadsheet_viewer.dart';
 
 import '../support/test_app.dart';
 

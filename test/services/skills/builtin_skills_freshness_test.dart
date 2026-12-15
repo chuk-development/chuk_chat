@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/skills/builtin_skills.g.dart';
+import 'package:chuk_chat/features/tools/skills/builtin_skills.g.dart';
 
 import '../../../tool/gen_skills.dart' as gen;
 
@@ -37,9 +37,10 @@ void main() {
     });
 
     test('every skill directory produced a skill', () {
-      final dirCount = Directory(
-        gen.kSkillsDir,
-      ).listSync().whereType<Directory>().length;
+      final dirCount = Directory(gen.kSkillsDir)
+          .listSync()
+          .whereType<Directory>()
+          .length;
 
       expect(kBuiltinSkills, hasLength(dirCount));
       expect(kBuiltinSkills, isNotEmpty);

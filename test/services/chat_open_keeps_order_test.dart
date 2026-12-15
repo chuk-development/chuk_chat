@@ -13,13 +13,13 @@
 // Now the chat as it was opened is the copy a save compares with: the same
 // payload saves nothing and uploads nothing.
 
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/platform_specific/chat/handlers/chat_persistence_handler.dart';
-import 'package:chuk_chat/services/chat_dirty_store.dart';
-import 'package:chuk_chat/services/chat_storage_crud.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_persistence_handler.dart';
+import 'package:chuk_chat/features/chat/storage/chat_dirty_store.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_crud.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const String oldChatId = '0a1b2c3d-0000-4000-8000-000000000001';

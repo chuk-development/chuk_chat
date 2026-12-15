@@ -35,13 +35,13 @@ trap 'rm -f "$SK" "$CH"' EXIT
 
 make test/widgets/messenger_shell_test.dart tool/phone_screens/sidekicks.dart.part "$SK" \
   's#show findId;#show findId, loadRealFonts;#' \
-  "1i import 'package:chuk_chat/services/agents/thread_preview_store.dart';"
+  "1i import 'package:chuk_chat/features/agents/thread/thread_preview_store.dart';"
 make test/platform_specific/root_wrapper_mobile_swipe_test.dart tool/phone_screens/chats.dart.part "$CH" \
   's#show findId;#show findId, loadRealFonts;#' \
-  "1i import 'package:chuk_chat/constants.dart';" \
-  "1i import 'package:chuk_chat/services/app_mode_service.dart';" \
-  "1i import 'package:chuk_chat/services/app_theme_service.dart';" \
-  "1i import 'package:chuk_chat/widgets/app_mode_switch.dart';"
+  "1i import 'package:chuk_chat/shared/theme/constants.dart';" \
+  "1i import 'package:chuk_chat/app/shell/app_mode_service.dart';" \
+  "1i import 'package:chuk_chat/features/settings/services/app_theme_service.dart';" \
+  "1i import 'package:chuk_chat/app/shell/app_mode_switch.dart';"
 
 for t in "$SK" "$CH"; do
   flutter test "$t" --update-goldens 2>&1 | grep -E '^SCREEN |^SKIPPED |error •|Error:|\[E\]' | sort -u

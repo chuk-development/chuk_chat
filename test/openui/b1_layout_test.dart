@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/openui/openui.dart';
-import 'package:chuk_chat/ui/expressive/connected_group.dart';
+import 'package:chuk_chat/features/openui/openui.dart';
+import 'package:chuk_chat/shared/expressive/connected_group.dart';
 
 import 'openui_test_helper.dart';
 

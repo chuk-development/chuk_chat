@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:chuk_chat/models/chat_model.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/services/artifact_storage_service.dart';
-import 'package:chuk_chat/services/dictation_tracker.dart';
+import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
+import 'package:chuk_chat/features/chat/composer/dictation_tracker.dart';
 
 /// Build the bubble once. The outbox reuses its encoded attachments even
 /// after the composer clears. Prepared images can differ from stored paths.

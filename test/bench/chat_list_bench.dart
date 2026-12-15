@@ -22,15 +22,15 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/chat_dirty_store.dart';
-import 'package:chuk_chat/services/chat_storage_crud.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/services/image_delete_queue.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
-import 'package:chuk_chat/services/tray_menu_model.dart';
-import 'package:chuk_chat/widgets/sidebar/chat_search_index.dart';
-import 'package:chuk_chat/widgets/sidebar/sidebar_common.dart';
+import 'package:chuk_chat/features/chat/storage/chat_dirty_store.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_crud.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/media/services/image_delete_queue.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/app/desktop/tray_menu_model.dart';
+import 'package:chuk_chat/features/chat/sidebar/chat_search_index.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_common.dart';
 
 import '../support/kv_cache_test_env.dart';
 

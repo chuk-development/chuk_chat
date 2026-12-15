@@ -16,8 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
-import 'package:chuk_chat/ui/expressive/motion.dart';
+import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
+import 'package:chuk_chat/shared/expressive/motion.dart';
 
 import '../support/test_app.dart';
 
@@ -29,8 +29,7 @@ class LayoutSize {
   final Size size;
 
   @override
-  String toString() =>
-      '$name (${size.width.toInt()}x${size.height.toInt()})';
+  String toString() => '$name (${size.width.toInt()}x${size.height.toInt()})';
 }
 
 const List<LayoutSize> kLayoutSizes = <LayoutSize>[
@@ -76,9 +75,8 @@ Future<void> pumpAt(
       localizationsDelegates: kTestLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (BuildContext context, Widget? inner) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
         child: inner ?? const SizedBox.shrink(),
       ),
       home: child,
@@ -272,7 +270,8 @@ List<Bleed> findHorizontalBleed(WidgetTester tester, Size screen) {
         }
       }
     }
-    final bool nowExempt = exempt ||
+    final bool nowExempt =
+        exempt ||
         _scrollsHorizontally(element) ||
         _mayOverhang(element) ||
         _clipsChildren(element);
@@ -340,7 +339,8 @@ class SmallTarget {
   final Size size;
 
   @override
-  String toString() => '$what is '
+  String toString() =>
+      '$what is '
       '${size.width.toStringAsFixed(1)}x${size.height.toStringAsFixed(1)}';
 }
 
@@ -372,8 +372,9 @@ List<SmallTarget> findSmallTargets(WidgetTester tester) {
   // The same row repeated down a list says the same thing ten times.
   final List<SmallTarget> unique = <SmallTarget>[];
   for (final SmallTarget t in out) {
-    if (unique.any((SmallTarget seen) =>
-        seen.what == t.what && seen.size == t.size)) {
+    if (unique.any(
+      (SmallTarget seen) => seen.what == t.what && seen.size == t.size,
+    )) {
       continue;
     }
     unique.add(t);
@@ -413,7 +414,8 @@ List<TinyText> findTinyText(WidgetTester tester) {
       size = node.style?.fontSize ?? inherited;
       final String? text = node.text;
       if (text != null && text.trim().isNotEmpty && size < kMinFontSize) {
-        final bool isGlyph = text.runes.length == 1 &&
+        final bool isGlyph =
+            text.runes.length == 1 &&
             text.runes.first >= 0xE000 &&
             text.runes.first <= 0xF8FF;
         if (!isGlyph) out.add(TinyText(text, size));
@@ -438,7 +440,9 @@ List<TinyText> findTinyText(WidgetTester tester) {
   walk(tester.binding.rootElement!);
   final List<TinyText> unique = <TinyText>[];
   for (final TinyText t in out) {
-    if (unique.any((TinyText s) => s.text == t.text && s.fontSize == t.fontSize)) {
+    if (unique.any(
+      (TinyText s) => s.text == t.text && s.fontSize == t.fontSize,
+    )) {
       continue;
     }
     unique.add(t);

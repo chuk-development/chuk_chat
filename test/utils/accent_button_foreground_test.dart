@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 
 void main() {
   ThemeData themeWithIcon(Color iconColor) =>

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_scroll_mixin.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_scroll_mixin.dart';
 
 /// The bottom-anchored transcript (Agents).
 ///

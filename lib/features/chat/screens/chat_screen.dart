@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:chuk_chat/constants.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
 
 /// Shared inputs for a conversation. Each layout adds its own navigation
 /// and input options without having to duplicate the model defaults.

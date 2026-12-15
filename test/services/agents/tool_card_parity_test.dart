@@ -12,33 +12,33 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
-import 'package:chuk_chat/services/agents/agents_run_cost.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/services/agents/agents_tool_call_handler.dart';
-import 'package:chuk_chat/services/agents/agents_chat_transport.dart';
-import 'package:chuk_chat/services/tool_call_handler.dart';
-import 'package:chuk_chat/services/websocket_chat_service.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_cost.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/agents/thread/agents_tool_call_handler.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/chat/streaming/websocket_chat_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 import '../../support/fake_relay_controller.dart';
 
 /// The fields of a card the reader can see: everything the renderer reads
 /// except the per-instance id.
 Map<String, dynamic> _visible(Map<String, dynamic> call) => <String, dynamic>{
-      'name': call['name'],
-      'arguments': call['arguments'],
-      'status': call['status'],
-      'result': call['result'],
-      'startedAt': call['startedAt'],
-      'completedAt': call['completedAt'],
-    };
+  'name': call['name'],
+  'arguments': call['arguments'],
+  'status': call['status'],
+  'result': call['result'],
+  'startedAt': call['startedAt'],
+  'completedAt': call['completedAt'],
+};
 
 /// The host's clock, as a current host sends it: unix seconds.
 final DateTime _t0 = DateTime.fromMillisecondsSinceEpoch(1_757_040_000_000);
@@ -243,8 +243,15 @@ void main() {
     expect(replayCalls, hasLength(3));
     // The two command cards carry the host's clock: equal to the second.
     for (final i in <int>[0, 1]) {
-      expect(_visible(replayCalls[i].toJson()), _visible(liveCalls[i].toJson()));
-      expect(replayCalls[i].id, liveCalls[i].id, reason: 'call id is the host\'s');
+      expect(
+        _visible(replayCalls[i].toJson()),
+        _visible(liveCalls[i].toJson()),
+      );
+      expect(
+        replayCalls[i].id,
+        liveCalls[i].id,
+        reason: 'call id is the host\'s',
+      );
     }
     // The child-agent row carries no host clock on the wire (bead cowork-266
     // persists its state, not its timestamps): everything but its clock must
@@ -259,16 +266,23 @@ void main() {
     // Order and status are what the reader sees at a glance.
     expect(
       replayCalls.map((c) => '${c.name}:${c.status.name}').toList(),
-      <String>['run_command:completed', 'run_command:error', 'subagent:completed'],
+      <String>[
+        'run_command:completed',
+        'run_command:error',
+        'subagent:completed',
+      ],
     );
   });
 
-  test('both paths keep the run id on the answer, for the quiet fold', () async {
-    final liveCalls = await live(_liveRun);
-    final replayCalls = await replayed(_replayedRun);
-    expect(splitRunMeta(liveCalls, null).runId, 'run-1');
-    expect(splitRunMeta(replayCalls, null).runId, 'run-1');
-  });
+  test(
+    'both paths keep the run id on the answer, for the quiet fold',
+    () async {
+      final liveCalls = await live(_liveRun);
+      final replayCalls = await replayed(_replayedRun);
+      expect(splitRunMeta(liveCalls, null).runId, 'run-1');
+      expect(splitRunMeta(replayCalls, null).runId, 'run-1');
+    },
+  );
 
   test('a failed command carries its exit code on both paths', () async {
     final liveCalls = await live(_liveRun);

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:chuk_chat/services/session_manager_service.dart';
+import 'package:chuk_chat/features/authentication/services/session_manager_service.dart';
 
 void main() {
   group('SessionManagerService.isSignOutEvent', () {

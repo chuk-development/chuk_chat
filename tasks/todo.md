@@ -427,3 +427,10 @@ Four Sidekick accents and the theme fallback are covered. The desktop
 scroll test moved at all 104 positions after fixing wheel handling over
 the composer and floating controls. The desktop file reader retains the
 chat behind it and closes on Escape or a conversation change.
+
+## CHAT-306 to CHAT-310 · Feature-first Flutter layout
+
+- [x] Map every tracked Dart library to its owner. Keep main and l10n stable.
+- [x] Move sources and update imports, tests, generators, builds and active docs.
+- [ ] Share chat behavior across layouts and extract independent Agents components.
+- [ ] Check paths, run the full suite, analyze and verify builds and CI.

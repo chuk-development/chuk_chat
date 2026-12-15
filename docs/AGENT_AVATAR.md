@@ -1,7 +1,7 @@
 # Agent avatar (the round figure)
 
-Every agent face is `AgentAvatar` (`lib/ui/agent_avatar/agent_avatar.dart`).
-`AgentFace` and `ExpressiveFace` in `lib/ui/expressive/agent_face.dart` only
+Every agent face is `AgentAvatar` (`lib/shared/agent_avatar/agent_avatar.dart`).
+`AgentFace` and `ExpressiveFace` in `lib/shared/expressive/agent_face.dart` only
 forward to it. A picture that the user set for the agent replaces the figure.
 The agent can set its picture and switch round/cube itself
 (`set_appearance`, `docs/agents/SIDEKICK_SELF_SERVICE.md`).

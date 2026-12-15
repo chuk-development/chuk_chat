@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/models/chat_model.dart';
-import 'package:chuk_chat/services/file_conversion_service.dart';
+import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
+import 'package:chuk_chat/core/files/file_conversion_service.dart';
 
 /// A scanned PDF has no text layer, so the API returns its pages as image
 /// data URLs instead of markdown. Those URLs go straight into a chat
@@ -63,10 +63,7 @@ void main() {
     });
 
     test('empty list is treated as none, not as an empty attachment', () {
-      expect(
-        FileConversionService.extractPageImages({'images': []}),
-        isNull,
-      );
+      expect(FileConversionService.extractPageImages({'images': []}), isNull);
     });
 
     test('drops anything that is not an image data URL', () {
@@ -97,7 +94,10 @@ void main() {
     test('survives a malformed response body', () {
       expect(FileConversionService.extractPageImages(null), isNull);
       expect(FileConversionService.extractPageImages('boom'), isNull);
-      expect(FileConversionService.extractPageImages({'images': 'nope'}), isNull);
+      expect(
+        FileConversionService.extractPageImages({'images': 'nope'}),
+        isNull,
+      );
     });
   });
 

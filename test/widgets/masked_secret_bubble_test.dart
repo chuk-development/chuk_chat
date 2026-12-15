@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 
 const String _key = 'sk-proj-AbC123dEf456GhI789jKl012MnO345';
 const String _message = 'please use $_key for the test';

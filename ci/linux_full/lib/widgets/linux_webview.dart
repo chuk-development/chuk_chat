@@ -5,7 +5,7 @@
 // `webview_cef` (Chromium Embedded Framework) to render
 // user-provided HTML artifacts in a real browser engine.
 //
-// Public API matches `lib/widgets/linux_webview.dart` (slim) — keep
+// Public API matches `lib/shared/browser/linux_webview.dart` (slim) — keep
 // both files in lock-step when changing the surface, or CI "full"
 // builds will fail.
 //
@@ -38,8 +38,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_cef/webview_cef.dart';
 
-import 'package:chuk_chat/utils/theme_extensions.dart';
-import 'package:chuk_chat/widgets/html_artifact_view_source_fallback.dart';
+import 'package:chuk_chat/shared/theme/theme_extensions.dart';
+import 'package:chuk_chat/features/artifacts/preview/html_artifact_view_source_fallback.dart';
 
 /// One-shot CEF bootstrap. Idempotent and safe to call from multiple
 /// widgets — the underlying manager guards against double init.

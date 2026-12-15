@@ -16,8 +16,8 @@ on:
   push:
     branches: [master]
     paths:
-      - lib/services/system_tray_service_io.dart
-      - lib/services/tray_menu_model.dart
+      - lib/app/desktop/system_tray_service_io.dart
+      - lib/app/desktop/tray_menu_model.dart
       - macos/Runner/AppDelegate.swift
       - windows/runner/**
       - linux/runner/**

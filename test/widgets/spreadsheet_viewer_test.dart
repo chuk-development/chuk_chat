@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/spreadsheet/spreadsheet_parser.dart';
-import 'package:chuk_chat/widgets/spreadsheet/spreadsheet_viewer.dart';
+import 'package:chuk_chat/features/artifacts/spreadsheet/spreadsheet_parser.dart';
+import 'package:chuk_chat/features/artifacts/spreadsheet/widgets/spreadsheet_viewer.dart';
 
 import '../support/test_app.dart';
 import '../support/xlsx_fixture.dart';

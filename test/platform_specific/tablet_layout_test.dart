@@ -18,19 +18,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_ui_desktop.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_mobile.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
-import 'package:chuk_chat/platform_specific/root_wrapper.dart';
-import 'package:chuk_chat/platform_specific/root_wrapper_desktop.dart';
-import 'package:chuk_chat/platform_specific/root_wrapper_mobile.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/composer_draft_carry.dart';
-import 'package:chuk_chat/services/multiplex_session.dart';
-import 'package:chuk_chat/widgets/icons/icon_map.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_desktop.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
+import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
+import 'package:chuk_chat/app/shell/root_wrapper.dart';
+import 'package:chuk_chat/app/shell/root_wrapper_desktop.dart';
+import 'package:chuk_chat/app/shell/root_wrapper_mobile.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/composer/composer_draft_carry.dart';
+import 'package:chuk_chat/core/network/multiplex_session.dart';
+import 'package:chuk_chat/shared/icons/icon_map.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/theme/theme_presets.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
 
 import '../perf/chat_desktop_perf_fixture.dart';
 import '../perf/perf_support.dart' show silenceUnrelatedPlugins;

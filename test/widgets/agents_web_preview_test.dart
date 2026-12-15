@@ -3,11 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rfb/flutter_rfb.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/browser_presence.dart';
-import 'package:chuk_chat/services/artifacts/preview_actions.dart';
-import 'package:chuk_chat/widgets/agents_desktop/web_preview.dart';
-import 'package:chuk_chat/widgets/browser_view_page.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/browser/browser_presence.dart';
+import 'package:chuk_chat/features/artifacts/preview/preview_actions.dart';
+import 'package:chuk_chat/features/agents/desktop/web_preview.dart';
+import 'package:chuk_chat/shared/browser/browser_view_page.dart';
 
 import '../support/fake_relay_controller.dart';
 

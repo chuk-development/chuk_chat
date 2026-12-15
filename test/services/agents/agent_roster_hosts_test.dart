@@ -1,9 +1,9 @@
 // CHAT-177: every agent carries the computer it lives on, the roster cache
 // keeps it per agent, and the host agents of two computers do not collide.
 
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
-import 'package:chuk_chat/services/agents/agent_roster_store.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart'
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_store.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart'
     show AgentsHostAgentName;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

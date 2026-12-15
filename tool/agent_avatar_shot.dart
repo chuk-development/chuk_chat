@@ -11,9 +11,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/services/agents/agent_profile_store.dart';
-import 'package:chuk_chat/ui/agent_avatar/agent_avatar.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/roster/agent_profile_store.dart';
+import 'package:chuk_chat/shared/agent_avatar/agent_avatar.dart';
 
 final GlobalKey _shot = GlobalKey();
 

@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/services/agents/agents_cloud_box_api.dart';
-import 'package:chuk_chat/services/agents_plans.dart';
+import 'package:chuk_chat/features/agents/services/agents_cloud_box_api.dart';
+import 'package:chuk_chat/features/agents/services/agents_plans.dart';
 
 void main() {
   group('catalog', () {

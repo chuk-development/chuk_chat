@@ -9,8 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/services/mcp/mcp_client.dart';
-import 'package:chuk_chat/services/mcp/mcp_oauth.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_client.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_oauth.dart';
 
 http.Response _json(Object body, {int status = 200}) => http.Response(
   jsonEncode(body),

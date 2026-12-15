@@ -1,4 +1,4 @@
-// Generates lib/services/skills/builtin_skills.g.dart from the SKILL.md
+// Generates lib/features/tools/skills/builtin_skills.g.dart from the SKILL.md
 // files under assets/skills/.
 //
 // Run from the repo root:
@@ -22,11 +22,11 @@
 
 import 'dart:io';
 
-import 'package:chuk_chat/models/skill.dart';
-import 'package:chuk_chat/services/skills/skill_frontmatter_parser.dart';
+import 'package:chuk_chat/features/tools/skills/skill.dart';
+import 'package:chuk_chat/features/tools/skills/skill_frontmatter_parser.dart';
 
 const String kSkillsDir = 'assets/skills';
-const String kOutputPath = 'lib/services/skills/builtin_skills.g.dart';
+const String kOutputPath = 'lib/features/tools/skills/builtin_skills.g.dart';
 
 void main(List<String> args) {
   final skills = loadSkillsFromDisk(Directory(kSkillsDir));
@@ -134,7 +134,7 @@ String renderBuiltinSkillsFile(List<Skill> skills) {
     ..writeln()
     ..writeln('// ignore_for_file: lines_longer_than_80_chars')
     ..writeln()
-    ..writeln("import 'package:chuk_chat/models/skill.dart';")
+    ..writeln("import 'package:chuk_chat/features/tools/skills/skill.dart';")
     ..writeln()
     ..writeln('/// Skills authored in this repo and compiled into the binary.')
     ..writeln('///')

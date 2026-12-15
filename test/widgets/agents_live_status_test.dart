@@ -3,13 +3,13 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_timeline.dart';
-import 'package:chuk_chat/widgets/agent_activity/agents_live_status.dart';
-import 'package:chuk_chat/widgets/agent_activity/turn_status.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_timeline.dart';
+import 'package:chuk_chat/features/agents/activity/agents_live_status.dart';
+import 'package:chuk_chat/features/agents/activity/turn_status.dart';
 
 import '../support/fake_relay_controller.dart';
 

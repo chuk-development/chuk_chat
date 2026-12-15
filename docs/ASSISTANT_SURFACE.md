@@ -13,15 +13,15 @@ the chat already uses.
 
 | Layer | Files |
 |---|---|
-| Overlay UI | `lib/assistant/assistant_overlay.dart` |
-| Result cards | `lib/assistant/assistant_cards.dart`, `lib/assistant/assistant_result.dart` |
-| Turn loop | `lib/assistant/assistant_session.dart` |
-| Account handoff | `lib/assistant/assistant_account.dart` |
-| Endpointed mic | `lib/assistant/assistant_microphone.dart` |
-| Tools | `lib/assistant/assistant_tools.dart` |
-| Model pin + prefs | `lib/assistant/assistant_config.dart` |
-| Native channel wrappers | `lib/assistant/assistant_bridge.dart` |
-| Settings page | `lib/pages/assistant_settings_page.dart` |
+| Overlay UI | `lib/features/assistant/assistant_overlay.dart` |
+| Result cards | `lib/features/assistant/assistant_cards.dart`, `lib/features/assistant/assistant_result.dart` |
+| Turn loop | `lib/features/assistant/assistant_session.dart` |
+| Account handoff | `lib/features/assistant/assistant_account.dart` |
+| Endpointed mic | `lib/features/assistant/assistant_microphone.dart` |
+| Tools | `lib/features/assistant/assistant_tools.dart` |
+| Model pin + prefs | `lib/features/assistant/assistant_config.dart` |
+| Native channel wrappers | `lib/features/assistant/assistant_bridge.dart` |
+| Settings page | `lib/features/settings/screens/assistant_settings_page.dart` |
 | Kotlin | `android/app/src/main/kotlin/dev/chuk/chat/assist/` |
 
 Kotlin classes: `AssistantHostActivity` (the `chuk/assistant` MethodChannel —
@@ -96,7 +96,7 @@ pre-roll, requires 180 ms of voiced frames, ends after 560 ms of silence and
 caps the utterance at 30 s. The meter listens separately from the panel so
 it can repaint without rebuilding the answer.
 
-`test/assistant/assistant_session_test.dart` feeds PCM through the session,
+`test/features/assistant/assistant_session_test.dart` feeds PCM through the session,
 checks the multipart upload, and simulates transcription and model replies.
 `PendingAudioTest` covers the native queue. These tests do not measure
 hardware latency or exercise Android's permission dialog.
@@ -136,9 +136,9 @@ a tag costs a round trip and gets it wrong often enough to matter.
 
 Three edits, in this order:
 
-1. a wrapper in `lib/assistant/assistant_bridge.dart`,
+1. a wrapper in `lib/features/assistant/assistant_bridge.dart`,
 2. a handler branch in `AssistantHostActivity.kt`,
-3. an `AssistantTool` entry in `lib/assistant/assistant_tools.dart`.
+3. an `AssistantTool` entry in `lib/features/assistant/assistant_tools.dart`.
 
 ## Traps
 
@@ -151,7 +151,7 @@ Three edits, in this order:
   `getInitialRoute()` in `AssistOverlayActivity.kt`.
 - Screenshots go to a model, so `AssistAccessibilityService` scales the long
   edge to 1280 px and encodes JPEG. Full-resolution PNG is too large.
-- Nothing in `lib/assistant/` may carry its own palette. Every colour comes off
+- Nothing in `lib/features/assistant/` may carry its own palette. Every colour comes off
   `Theme.of(context).colorScheme`, which Chuk Chat derives from the user's
   accent, background and contrast.
 

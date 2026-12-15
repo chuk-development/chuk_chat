@@ -1,11 +1,11 @@
 // Widget tests of the B4 components: data display and card blocks
-// (lib/openui/components/data_cards.dart).
+// (lib/features/openui/components/data_cards.dart).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/openui/openui.dart';
-import 'package:chuk_chat/widgets/icons/huge_icon.dart';
+import 'package:chuk_chat/features/openui/openui.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
 
 import 'openui_test_helper.dart';
 

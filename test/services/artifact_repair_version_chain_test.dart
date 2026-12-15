@@ -1,16 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/artifact_storage_service.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
 
 void main() {
   group('ArtifactStorageService.repairVersionChain (no-op paths)', () {
     test('empty artifactId returns 0 without touching Supabase', () async {
       final result = await ArtifactStorageService.repairVersionChain('');
-      expect(
-        result,
-        0,
-        reason: 'empty id is filtered before any network call',
-      );
+      expect(result, 0, reason: 'empty id is filtered before any network call');
     });
 
     test(

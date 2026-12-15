@@ -10,13 +10,13 @@
 
 import 'dart:async';
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/models/stream_phase.dart';
-import 'package:chuk_chat/services/multiplex_connection.dart';
-import 'package:chuk_chat/services/streaming_manager.dart';
-import 'package:chuk_chat/utils/answer_blocks_parser.dart';
-import 'package:chuk_chat/utils/retry_backoff.dart';
-import 'package:chuk_chat/utils/stream_error_notice.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/chat/models/stream_phase.dart';
+import 'package:chuk_chat/core/network/multiplex_connection.dart';
+import 'package:chuk_chat/features/chat/streaming/streaming_manager.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/answer_blocks_parser.dart';
+import 'package:chuk_chat/core/network/retry_backoff.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 

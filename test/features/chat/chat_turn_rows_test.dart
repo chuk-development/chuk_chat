@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/features/chat/controllers/chat_turn_rows.dart';
 import 'package:chuk_chat/features/chat/controllers/restore_transcript.dart';
-import 'package:chuk_chat/models/chat_model.dart';
-import 'package:chuk_chat/services/dictation_tracker.dart';
-import 'package:chuk_chat/services/streaming_manager_base.dart';
+import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
+import 'package:chuk_chat/features/chat/composer/dictation_tracker.dart';
+import 'package:chuk_chat/features/chat/streaming/streaming_manager_base.dart';
 
 class _Streams extends StreamingManagerBase {
   List<Map<String, dynamic>>? snapshot;

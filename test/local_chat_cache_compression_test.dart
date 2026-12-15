@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
 
 import 'support/kv_cache_test_env.dart';
 
@@ -23,9 +23,10 @@ String _buildPayload({int messages = 6, int resultChars = 20000}) {
         {
           'role': i.isEven ? 'user' : 'assistant',
           'text': 'message number $i about quantensprung',
-          if (i.isOdd) 'toolCalls': jsonEncode([
-            {'id': 'call_$i', 'name': 'search', 'result': result},
-          ]),
+          if (i.isOdd)
+            'toolCalls': jsonEncode([
+              {'id': 'call_$i', 'name': 'search', 'result': result},
+            ]),
         },
     ],
   });
@@ -151,11 +152,15 @@ void main() {
     );
     await LocalChatCacheService.upsert(
       userId,
-      row('chat-2', jsonEncode({
-        'messages': [
-          {'role': 'user', 'text': 'nichts passendes hier'},
-        ],
-      }), title: 'Zweiter Chat'),
+      row(
+        'chat-2',
+        jsonEncode({
+          'messages': [
+            {'role': 'user', 'text': 'nichts passendes hier'},
+          ],
+        }),
+        title: 'Zweiter Chat',
+      ),
     );
 
     final byText = await LocalChatCacheService.search(userId, 'quantensprung');
@@ -236,9 +241,7 @@ void main() {
     expect(hits, hasLength(5));
 
     final db = await databaseFactory.openDatabase(dbPath);
-    final stored = await db.rawQuery(
-      'SELECT payload FROM chat_cache LIMIT 1',
-    );
+    final stored = await db.rawQuery('SELECT payload FROM chat_cache LIMIT 1');
     await db.close();
     expect(stored.first['payload'], isA<List<int>>());
   });

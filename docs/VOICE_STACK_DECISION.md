@@ -150,7 +150,7 @@ Inworld STT/TTS and GLM only; add Groq STT ($0.04/h, 10 s minimum), Cerebras tok
 
 chuk_chat:
 
-- `lib/voice/voice_call_controller.dart:82-83`, `:180-186`, `:971`, `:994`: hardcoded Inworld voice names (`Bastian` ... `Sabine`).
-- `lib/voice/voice_protocol.dart:305-312`: engine docs and `inworldS2S` engine.
+- `lib/features/voice/voice_call_controller.dart:82-83`, `:180-186`, `:971`, `:994`: hardcoded Inworld voice names (`Bastian` ... `Sabine`).
+- `lib/features/voice/voice_protocol.dart:305-312`: engine docs and `inworldS2S` engine.
 - `docs/PERSONAL_AGENT_SPEC.md` §3.1: stack table is stale.
 - `agents/voice/` holds only `session.txt` and an empty `tests/`; nothing to change.

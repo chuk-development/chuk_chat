@@ -5,12 +5,12 @@
 
 import 'dart:async';
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/models/queued_message.dart';
-import 'package:chuk_chat/services/client_request_ids.dart';
-import 'package:chuk_chat/services/offline_send_coordinator.dart';
-import 'package:chuk_chat/services/websocket_chat_service.dart';
-import 'package:chuk_chat/utils/stream_error_notice.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/chat/models/queued_message.dart';
+import 'package:chuk_chat/core/network/client_request_ids.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_coordinator.dart';
+import 'package:chuk_chat/features/chat/streaming/websocket_chat_service.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A scripted server: answers each send with the next list of events and

@@ -7,11 +7,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/voice/incoming/incoming_call_book.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call_mapping.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call_ports.dart';
-import 'package:chuk_chat/voice/incoming/incoming_call_service.dart';
-import 'package:chuk_chat/voice/voice_call_models.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_book.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_mapping.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_ports.dart';
+import 'package:chuk_chat/features/voice/incoming/incoming_call_service.dart';
+import 'package:chuk_chat/features/voice/voice_call_models.dart';
 
 import 'fakes.dart';
 

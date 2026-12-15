@@ -13,10 +13,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:chuk_chat/models/chat_message.dart';
-import 'package:chuk_chat/services/chat_payload_codec.dart';
-import 'package:chuk_chat/services/encryption_service.dart';
-import 'package:chuk_chat/services/payload_compression.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart';
+import 'package:chuk_chat/features/chat/storage/chat_payload_codec.dart';
+import 'package:chuk_chat/core/encryption/encryption_service.dart';
+import 'package:chuk_chat/core/database/payload_compression.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

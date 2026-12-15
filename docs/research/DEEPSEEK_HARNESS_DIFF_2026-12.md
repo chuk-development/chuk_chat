@@ -238,7 +238,7 @@ networks, (c) Agents UX.
   tool rules, memory, persona, MCP list). Today one changed part rebuilds
   the whole prompt and breaks the cache from byte 0. With sections, only
   the tail grows.
-- Where: C (`lib/services/tool_prompt_builder.dart`), AG
+- Where: C (`lib/features/tools/services/tool_prompt_builder.dart`), AG
   (`agents/runtime`, prompt assembly). API passes the extra system
   messages through.
 - Effort M. Priority **P1**.
@@ -264,7 +264,7 @@ networks, (c) Agents UX.
   `packages/mcp/mcp-client/src/tool-loading.ts`,
   `.agents/notes/implemented/feature/2026-10-08-mcp-on-demand-tool-loading.md`,
   `4426ed85bd`.
-- Why: our MCP connectors (`lib/services/mcp/`) send all tool schemas in
+- Why: our MCP connectors (`lib/features/connectors/mcp/`) send all tool schemas in
   every request. A big server costs more than the conversation. The
   catalog sits in a system section (#93), so it changes only when the
   server's tool list changes. Rejected alternatives in the note are useful:
@@ -398,7 +398,7 @@ networks, (c) Agents UX.
 - Why: on a flaky network the phone does not know if a send arrived. Our
   host (`agents/host/src/chuk_agents_host/serve.py`) makes its own
   `task-N` ids, so a resend can start the task twice. The chat outbox
-  (`lib/services/agents/agents_task_outbox.dart`) needs the same guarantee
+  (`lib/features/agents/storage/agents_task_outbox.dart`) needs the same guarantee
   from the far side.
 - Where: AG host (accept a client id), C (send a stable id from the
   outbox), API (same for chat sends). Effort S-M. Priority **P1**.
@@ -445,7 +445,7 @@ networks, (c) Agents UX.
 - Why: a phone app that returns from background often holds an MCP
   session that the server already dropped. Today that shows as a tool
   error.
-- Where: C (`lib/services/mcp/`), AG. Effort S. Priority **P1**.
+- Where: C (`lib/features/connectors/mcp/`), AG. Effort S. Priority **P1**.
 
 **110. Full failure-code table; retry `INVALID_TOOL_ARGUMENTS`.** Extends #18, #19.
 - Harness: `LLM_FAILURE_CODES` lists all codes. Codes with
@@ -469,7 +469,7 @@ networks, (c) Agents UX.
   32, one new request per second. An unknown cancel keeps the credentials
   and blocks a second request. `packages/client/remote-connection/README.md`
   ("Pairing requests"), `src/pairing-requests.ts`, `a4df6e5dbc`.
-- Why: our pairing restore (`lib/services/agents/agents_pairing_restore.dart`)
+- Why: our pairing restore (`lib/features/agents/pairing/agents_pairing_restore.dart`)
   and any approval round trip run over the relay from a phone. The
   "client-made id + secret, then poll" shape removes double requests and
   lost approvals.

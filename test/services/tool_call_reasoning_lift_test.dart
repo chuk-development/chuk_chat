@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/tool_call_handler.dart';
+import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
 
 void main() {
   group('trailingToolCallBlockStart', () {
@@ -55,10 +55,7 @@ void main() {
       const text =
           'reason '
           '<tool_call>{"name":"x","arguments":{}}</tool_call>   \n  ';
-      expect(
-        ToolCallHandler.trailingToolCallBlockStart(text),
-        isNotNull,
-      );
+      expect(ToolCallHandler.trailingToolCallBlockStart(text), isNotNull);
     });
   });
 }

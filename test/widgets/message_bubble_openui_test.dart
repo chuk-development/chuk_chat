@@ -5,9 +5,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/openui/openui.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
-import 'package:chuk_chat/widgets/openui_message_block.dart';
+import 'package:chuk_chat/features/openui/openui.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/features/openui/openui_message_block.dart';
 
 Finder _rich(String text) => find.textContaining(text, findRichText: true);
 

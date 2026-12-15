@@ -10,7 +10,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/openui/openui.dart';
+import 'package:chuk_chat/features/openui/openui.dart';
 
 Map<String, String> _signatures(String file) {
   final list = jsonDecode(

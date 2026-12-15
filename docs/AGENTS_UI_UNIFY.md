@@ -105,7 +105,7 @@ Desktop `AgentsThreadHeader` 48 px bar vs chuk's floating chips (C);
 
 ### 4. Sidebar
 
-chuk: `SidebarMobile` / `SidebarDesktop` on `widgets/sidebar/sidebar_chrome.dart`
+chuk: `SidebarMobile` / `SidebarDesktop` on `features/chat/sidebar/sidebar_chrome.dart`
 (`SbFloatingBar`, `SbRoundAction`, `SbBlock`, `SbNavCard`, `SbSearchField`,
 `SbChatTile`, `SbCard`, `SbGroupHeader`, `SbAccountLine`, `SbRailRow`,
 `SbHairline`).
@@ -117,7 +117,7 @@ Agents desktop: `AgentRosterView` re-implements all of it (`_header` 602,
 vs chuk's `ArtifactPanel` header and divider.
 
 Open and close (2026-12-05): one widget, `SidebarFrame`
-(`lib/ui/components/sidebar_frame.dart`). `RootWrapperDesktop` and the
+(`lib/shared/components/sidebar_frame.dart`). `RootWrapperDesktop` and the
 Agents roster (`agents_desktop_layout.dart`) both use it: 300 ms,
 easeInOutCubic, the panel fades at full width, the content glides. Do not
 add a second sidebar animation.
@@ -155,8 +155,8 @@ look settings not synced; wordmark as text instead of SVG.
 |---|---|
 | A composer + chat screens | `chat_ui_mobile.dart`, `chat_ui_desktop.dart`, `chat_mode_selector.dart`, `chat_message_list_item.dart`, `mobile_chat_widgets.dart`, `anchored_menu.dart`, `mobile_chat_screen.dart`, `ui/expressive/agent_theme.dart`, `chat_reply_preview.dart`, `ui/expressive/day_divider.dart` |
 | B bubbles + markdown + theme | `message_bubble.dart`, `message_bubble/*`, `markdown_message.dart`, `constants.dart`, `brand_wordmark.dart`, `app_theme_service.dart`, `ui/expressive/bubble_*.dart`, `ui/expressive/message_stamp.dart` |
-| C settings | `settings_page.dart`, `desktop_settings_modal.dart`, `expressive_settings.dart`, `settings_list_view.dart`, `theme_page.dart`, `customization_page.dart`, `account_settings_page.dart`, `pages/settings/*`, `mobile_agents_settings_page.dart`, Agents-only settings pages, `ui/expressive/expressive_screen.dart` |
-| D sidebar + desktop chrome + phone chat top bar | `agent_roster_view.dart`, `widgets/agents_desktop/*`, `agents_desktop_layout.dart`, `messenger_shell.dart`, `agents_shell_state.dart`, `agents_thread_view.dart`, `agents_thread_header.dart`, `mobile_chat_chrome.dart`, `widgets/sidebar/sidebar_chrome.dart` (additive only) |
+| C settings | `settings_page.dart`, `desktop_settings_modal.dart`, `expressive_settings.dart`, `settings_list_view.dart`, `theme_page.dart`, `customization_page.dart`, `account_settings_page.dart`, `pages/settings/*`, `mobile_agents_settings_page.dart`, Agents-only settings pages, `shared/expressive/expressive_screen.dart` |
+| D sidebar + desktop chrome + phone chat top bar | `agent_roster_view.dart`, `widgets/agents_desktop/*`, `agents_desktop_layout.dart`, `messenger_shell.dart`, `agents_shell_state.dart`, `agents_thread_view.dart`, `agents_thread_header.dart`, `mobile_chat_chrome.dart`, `features/chat/sidebar/sidebar_chrome.dart` (additive only) |
 
 ## Result (2026-09-28)
 
@@ -249,7 +249,7 @@ One record per agent, one page to change it, one app default.
 
 | What | Where it is set | Where it is stored |
 |---|---|---|
-| An agent's own model, provider, reasoning level | `AgentModelPage` (`lib/pages/agent_model_page.dart`), reached from the profile ("Model" row on phone and desktop), the desktop details pane and the phone "Host & activity" page. An Agents thread's composer has no model picker (CHAT-54). | `ChatModelSelectionService`, keyed by the thread key, on this device. `AgentModel` (`lib/services/agents/agent_model.dart`) resolves own-or-default. |
+| An agent's own model, provider, reasoning level | `AgentModelPage` (`lib/features/agents/screens/agent_model_page.dart`), reached from the profile ("Model" row on phone and desktop), the desktop details pane and the phone "Host & activity" page. An Agents thread's composer has no model picker (CHAT-54). | `ChatModelSelectionService`, keyed by the thread key, on this device. `AgentModel` (`lib/features/agents/roster/agent_model.dart`) resolves own-or-default. |
 | The agent default (every agent with no own model) | Fixed: DeepSeek V4 Flash (`deepseek/deepseek-v4-flash-0731`, `AgentModel.defaultConfig`). | Code constant. |
 | The app default (plain chats) | Settings → Model Selection (`ModelSelectorPage` unscoped): the Standard card (model and providers from the server, only the reasoning level is the reader's). | `ChatModeService`, account-wide mode. |
 | What the last run really used | Read only: "Last run" on the model page and in the details pane. | The host's status frame (`AgentModelChoice`). |

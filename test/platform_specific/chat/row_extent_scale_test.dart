@@ -4,7 +4,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/row_extent_cache.dart';
+import 'package:chuk_chat/features/chat/messages/row_extent_cache.dart';
 
 void main() {
   test('scale is 1 until a row with an estimate is measured', () {

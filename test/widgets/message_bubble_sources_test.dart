@@ -1,6 +1,6 @@
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,17 +9,14 @@ void main() {
   // "N sources" count. Only the web tools feed it — an image-generation URL is
   // not a source — so a turn with no web reads shows no pill.
   Widget wrap(List<ContentBlock> blocks) => MaterialApp(
-        home: Scaffold(
-          body: MessageBubble(
-            message: '',
-            isUser: false,
-            contentBlocks: blocks,
-          ),
-        ),
-      );
+    home: Scaffold(
+      body: MessageBubble(message: '', isUser: false, contentBlocks: blocks),
+    ),
+  );
 
-  testWidgets('a web_search turn shows a sources pill with the count',
-      (tester) async {
+  testWidgets('a web_search turn shows a sources pill with the count', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       wrap(<ContentBlock>[
         ContentBlock.toolCalls([
@@ -28,7 +25,8 @@ void main() {
             name: 'web_search',
             arguments: const {'query': 'kiel'},
             status: ToolCallStatus.completed,
-            result: '1. Example Title\n'
+            result:
+                '1. Example Title\n'
                 '   https://example.com/page\n'
                 '2. Second Title\n'
                 '   https://foo.org/bar\n',
@@ -42,8 +40,9 @@ void main() {
     expect(find.text('2 sources'), findsOneWidget);
   });
 
-  testWidgets('a single source reads "1 source", not "1 sources"',
-      (tester) async {
+  testWidgets('a single source reads "1 source", not "1 sources"', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       wrap(<ContentBlock>[
         ContentBlock.toolCalls([
@@ -63,8 +62,7 @@ void main() {
     expect(find.text('1 source'), findsOneWidget);
   });
 
-  testWidgets('an image-generation turn shows no sources pill',
-      (tester) async {
+  testWidgets('an image-generation turn shows no sources pill', (tester) async {
     await tester.pumpWidget(
       wrap(<ContentBlock>[
         ContentBlock.toolCalls([

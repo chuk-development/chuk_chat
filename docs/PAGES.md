@@ -26,11 +26,11 @@ Do not rename them: stored data, wire fields and old clients use them.
 
 | The user sees | Internal name | Where |
 |---|---|---|
-| Pages (chat build) | artifact, `ArtifactDocument`, `artifact_manager` tool, `<artifact>` tag | `lib/services/artifact_*`, `lib/widgets/artifact_panel.dart` |
-| Pages switch in settings | `FEATURE_ARTIFACTS`, `kFeatureArtifacts`, l10n key `toolArtifacts` | `lib/platform_config.dart`, `lib/l10n/` |
-| Pages tab in Media (chat build) | `_MediaFilter.artifacts` | `lib/pages/media_manager_page.dart` |
+| Pages (chat build) | artifact, `ArtifactDocument`, `artifact_manager` tool, `<artifact>` tag | `lib/services/artifact_*`, `lib/features/artifacts/widgets/artifact_panel.dart` |
+| Pages switch in settings | `FEATURE_ARTIFACTS`, `kFeatureArtifacts`, l10n key `toolArtifacts` | `lib/app/config/platform_config.dart`, `lib/l10n/` |
+| Pages tab in Media (chat build) | `_MediaFilter.artifacts` | `lib/features/media/screens/media_manager_page.dart` |
 | Pages of an agent | `chat_document` tool, table `chat_documents`, frames `documents_list` / `document_read`, mime `application/vnd.cowork.document+json` | `agents/runtime/src/chuk_agents_runtime/chat_documents.py` |
-| Pages tab in Media (Agents build) | `MediaKind.page` | `lib/services/agents/media_index.dart`, `lib/platform_specific/mobile/mobile_media_page.dart` |
+| Pages tab in Media (Agents build) | `MediaKind.page` | `lib/features/agents/files/media_index.dart`, `lib/features/media/screens/mobile_media_page.dart` |
 
 The model sees the old tool names. The tool descriptions tell the model to
 say "page" when it talks to the user.
@@ -97,7 +97,7 @@ the app shows the page correctly. No data migration is necessary.
   frame.
 - The chat build (no Agents) keeps its own pages in `artifacts`. The Agents
   Media tab does not show them.
-- here.now (`lib/services/herenow/`) publishes a page to a public URL. It does
+- here.now (`lib/features/connectors/herenow/`) publishes a page to a public URL. It does
   not yet take a page from the `chat_document` store.
 
 ## 8. Tests
@@ -106,5 +106,5 @@ the app shows the page correctly. No data migration is necessary.
 - `agents/executor/tests/test_pages.py`: write, list and read over the
   encrypted channel, and two agents that do not share pages.
 - `test/services/media_index_test.dart`, group "pages".
-- `test/platform_specific/mobile/mobile_media_page_test.dart`.
+- `test/features/media/screens/mobile_media_page_test.dart`.
 - `test/widgets/chat_document_view_html_test.dart`.

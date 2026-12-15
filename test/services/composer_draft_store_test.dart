@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/composer/composer_draft_store.dart';
-import 'package:chuk_chat/services/composer/composer_recall.dart';
+import 'package:chuk_chat/features/chat/composer/composer_draft_store.dart';
+import 'package:chuk_chat/features/chat/composer/composer_recall.dart';
 
 void main() {
   final Map<String, String> kv = <String, String>{};

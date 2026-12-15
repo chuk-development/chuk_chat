@@ -29,8 +29,8 @@ Iterable<File> _dartFilesIn(String directory) sync* {
 void main() {
   test('no cache implementation exposes a full-payload load', () {
     for (final relative in const [
-      'services/local_chat_cache_native.dart',
-      'services/local_chat_cache_web.dart',
+      'features/chat/storage/local_chat_cache_native.dart',
+      'features/chat/storage/local_chat_cache_web.dart',
     ]) {
       final source = _lib(relative).readAsStringSync();
       expect(
@@ -66,7 +66,8 @@ void main() {
   });
 
   test('the startup path reads cache metadata, not payloads', () {
-    final source = _lib('services/chat_storage_crud.dart').readAsStringSync();
+    final source = _lib('features/chat/storage/chat_storage_crud.dart')
+        .readAsStringSync();
 
     expect(
       source.contains('LocalChatCacheService.loadMeta('),

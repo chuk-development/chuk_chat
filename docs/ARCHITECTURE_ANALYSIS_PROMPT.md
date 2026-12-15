@@ -39,8 +39,8 @@ Analysiere diese Dateien parallel:
 | Agent | Dateien | Fokus |
 |-------|---------|-------|
 | 1 | `lib/main.dart` | Init flow, Auth handling |
-| 2 | `lib/services/chat_storage_service.dart` | Chat CRUD, Caching |
-| 3 | `lib/services/encryption_service.dart` | Crypto, Key management |
+| 2 | `lib/features/chat/storage/chat_storage_service.dart` | Chat CRUD, Caching |
+| 3 | `lib/core/encryption/encryption_service.dart` | Crypto, Key management |
 | 4 | `lib/services/project_storage_service.dart` | Project CRUD |
 | 5 | `lib/platform_specific/sidebar_*.dart` | UI initialization |
 | 6 | `lib/platform_specific/root_wrapper*.dart` | Platform routing |

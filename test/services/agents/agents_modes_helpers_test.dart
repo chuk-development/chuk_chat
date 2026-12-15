@@ -2,15 +2,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/agents/agents_command_prefix.dart';
-import 'package:chuk_chat/services/agents/agents_context_rows.dart';
-import 'package:chuk_chat/services/agents/agents_derived_threads.dart';
-import 'package:chuk_chat/services/agents/agents_permissions_service.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/agents/agents_tool_row_info.dart';
-import 'package:chuk_chat/services/automations/agents_automation.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/agents/thread/agents_command_prefix.dart';
+import 'package:chuk_chat/features/agents/thread/agents_context_rows.dart';
+import 'package:chuk_chat/features/agents/thread/agents_derived_threads.dart';
+import 'package:chuk_chat/features/agents/services/agents_permissions_service.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/agents/thread/agents_tool_row_info.dart';
+import 'package:chuk_chat/features/automations/services/agents_automation.dart';
 
 void main() {
   group('command prefix', () {

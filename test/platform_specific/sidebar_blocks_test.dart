@@ -6,12 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/models/stored_chat.dart';
-import 'package:chuk_chat/platform_specific/sidebar_desktop.dart';
-import 'package:chuk_chat/platform_specific/sidebar_mobile.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart';
-import 'package:chuk_chat/widgets/sidebar/sidebar_common.dart';
+import 'package:chuk_chat/features/chat/models/stored_chat.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_desktop.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_mobile.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_common.dart';
+
 import '../helpers/icon_finder.dart';
 
 /// Midnight at the start of the current local day — the anchor every seeded

@@ -4,8 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/openui/components/forms_buttons.dart';
-import 'package:chuk_chat/openui/openui.dart';
+import 'package:chuk_chat/features/openui/components/forms_buttons.dart';
+import 'package:chuk_chat/features/openui/openui.dart';
 
 import 'openui_test_helper.dart';
 
@@ -255,9 +255,7 @@ void main() {
       expect(field().obscureText, isFalse);
     });
 
-    testWidgets('model-written fields never ask for autofill', (
-      tester,
-    ) async {
+    testWidgets('model-written fields never ask for autofill', (tester) async {
       // A submit sends the values as a chat message, so a password
       // manager must not offer saved credentials here.
       await pumpOpenUi(

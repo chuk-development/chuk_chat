@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 /// A controller the test drives directly: set [set], push [emit] — no socket
 /// and no real pairing ceremony. Shared by the adapter, ledger, replay-loader
@@ -12,8 +12,8 @@ import 'package:chuk_chat/services/agents/agents_relay_client.dart';
 class FakeRelayController implements AgentsRelayController {
   final ValueNotifier<AgentsRelayState> _state =
       ValueNotifier<AgentsRelayState>(
-    const AgentsRelayState(phase: AgentsRelayPhase.idle),
-  );
+        const AgentsRelayState(phase: AgentsRelayPhase.idle),
+      );
   final StreamController<AgentsRelayInbound> _inbound =
       StreamController<AgentsRelayInbound>.broadcast(sync: true);
 
@@ -250,8 +250,9 @@ class FakeRelayController implements AgentsRelayController {
   }
 
   /// The session keys the view asked to replay, in order.
-  List<String> get replaySessionKeys =>
-      <String>[for (final request in replayRequests) request.$1];
+  List<String> get replaySessionKeys => <String>[
+    for (final request in replayRequests) request.$1,
+  ];
 
   @override
   Future<void> sendRunAck(String runId) async {

@@ -14,22 +14,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/agents/agent_file_saver.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/notifications/agents_notifications.dart';
-import 'package:chuk_chat/services/notifications/local_notifications.dart';
-import 'package:chuk_chat/services/notifications/run_notifications.dart';
-import 'package:chuk_chat/services/settings/verbose_service.dart';
-import 'package:chuk_chat/widgets/agents_thread_view.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/core/notifications/agents_notifications.dart';
+import 'package:chuk_chat/core/notifications/local_notifications.dart';
+import 'package:chuk_chat/core/notifications/run_notifications.dart';
+import 'package:chuk_chat/features/settings/services/verbose_service.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
-import '../services/notifications/local_notifications_test.dart' show FakeBackend;
+import '../core/notifications/local_notifications_test.dart' show FakeBackend;
 import '../support/fake_relay_controller.dart';
 
 class _FakeSessionSource implements AccountSessionSource {
@@ -37,10 +37,10 @@ class _FakeSessionSource implements AccountSessionSource {
 
   @override
   AccountSession? current() => const AccountSession(
-        accessToken: 'access-1',
-        refreshToken: 'refresh-1',
-        userId: 'user-1',
-      );
+    accessToken: 'access-1',
+    refreshToken: 'refresh-1',
+    userId: 'user-1',
+  );
 
   @override
   Future<AccountSession?> refresh() async => current();
@@ -52,15 +52,15 @@ class _NoopSaver implements AgentFileSaver {
 }
 
 Widget _app(Widget child) => MaterialApp(
-      localizationsDelegates: const <LocalizationsDelegate<Object>>[
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(body: child),
-    );
+  localizationsDelegates: const <LocalizationsDelegate<Object>>[
+    AppLocalizations.delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+  ],
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(body: child),
+);
 
 /// A controller that speaks the visible-ack frame (F1/F2).
 class _SeenAckController extends FakeRelayController
@@ -113,8 +113,7 @@ void main() {
         String? sessionKey,
         String? runId,
         required String consumedAt,
-      }) async =>
-          consumedSessions.add(sessionKey),
+      }) async => consumedSessions.add(sessionKey),
     );
     await AgentsNotifications.instance.initialize(
       localBackend: backend,
@@ -225,35 +224,38 @@ void main() {
   });
 
   testWidgets(
-      'a replayed while_away done consumes the row and clears the toast',
-      (tester) async {
-    final controller = await pumpPaired(tester);
-    AgentsNotifications.instance.lifecycleOverride = AppLifecycleState.paused;
+    'a replayed while_away done consumes the row and clears the toast',
+    (tester) async {
+      final controller = await pumpPaired(tester);
+      AgentsNotifications.instance.lifecycleOverride = AppLifecycleState.paused;
 
-    controller.emit(const AgentsRelayDone(
-      reason: 'finished',
-      replay: true,
-      whileAway: true,
-      runId: 'run-old',
-    ));
-    controller.emit(const AgentsRelayDone(reason: 'replay', replay: true));
-    await tester.pumpAndSettle();
+      controller.emit(
+        const AgentsRelayDone(
+          reason: 'finished',
+          replay: true,
+          whileAway: true,
+          runId: 'run-old',
+        ),
+      );
+      controller.emit(const AgentsRelayDone(reason: 'replay', replay: true));
+      await tester.pumpAndSettle();
 
-    expect(backend.shown, isEmpty, reason: 'a replay is never toasted');
-    expect(consumedSessions, <String?>['thread-1']);
-    expect(backend.cancelled.map((c) => c.$2), contains('thread-1'));
-    final cancelledBefore = backend.cancelled.length;
+      expect(backend.shown, isEmpty, reason: 'a replay is never toasted');
+      expect(consumedSessions, <String?>['thread-1']);
+      expect(backend.cancelled.map((c) => c.$2), contains('thread-1'));
+      final cancelledBefore = backend.cancelled.length;
 
-    // Acted on once (review F8): a later loader change — here the host's
-    // run_state — must not consume or cancel again, or a fresh toast for the
-    // NEXT run would be cancelled on sight.
-    controller.emit(
-      const AgentsRelayRunState(sessionKey: 'thread-1', state: 'idle'),
-    );
-    await tester.pumpAndSettle();
-    expect(consumedSessions, <String?>['thread-1']);
-    expect(backend.cancelled, hasLength(cancelledBefore));
-  });
+      // Acted on once (review F8): a later loader change — here the host's
+      // run_state — must not consume or cancel again, or a fresh toast for the
+      // NEXT run would be cancelled on sight.
+      controller.emit(
+        const AgentsRelayRunState(sessionKey: 'thread-1', state: 'idle'),
+      );
+      await tester.pumpAndSettle();
+      expect(consumedSessions, <String?>['thread-1']);
+      expect(backend.cancelled, hasLength(cancelledBefore));
+    },
+  );
 
   testWidgets(
     'F1: a done the user does not see sends no ack until the thread is seen',

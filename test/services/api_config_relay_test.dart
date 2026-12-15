@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_pairing_uri.dart';
-import 'package:chuk_chat/services/api_config_base.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_uri.dart';
+import 'package:chuk_chat/core/network/api_config_base.dart';
 
 /// The Agents relay follows the configured API base, so one dart-define points
 /// the whole app at a local API emulator. With no defines it must stay the

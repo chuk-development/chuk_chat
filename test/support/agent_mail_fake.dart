@@ -15,8 +15,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/services/agents/agent_mail_crypto.dart';
-import 'package:chuk_chat/services/agents/agent_mail_service.dart';
+import 'package:chuk_chat/features/agents/mail/agent_mail_crypto.dart';
+import 'package:chuk_chat/features/agents/mail/agent_mail_service.dart';
 
 const String kFakeMailBase = 'https://api.test';
 const String kFakeMailToken = 'jwt-test';

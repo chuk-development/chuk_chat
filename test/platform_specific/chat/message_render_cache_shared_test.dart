@@ -7,8 +7,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 
 List<Map<String, String>> _messages() => <Map<String, String>>[
   <String, String>{
@@ -83,7 +83,10 @@ void main() {
     for (int load = 0; load < 2; load++) {
       final message = _messages().single;
       final before = message['toolCalls'];
-      expect(ChatUiHelpers.finalizeStaleToolCallsInRawMessage(message), isFalse);
+      expect(
+        ChatUiHelpers.finalizeStaleToolCallsInRawMessage(message),
+        isFalse,
+      );
       expect(message['toolCalls'], before);
     }
   });

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/offline_retry_manager.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/offline/offline_retry_manager.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 /// The Retry button in the imported bubble calls
 /// `OfflineRetryManager.instance.retryNow()`. That method used to be an empty

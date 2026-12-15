@@ -53,12 +53,12 @@ Daten.
 ### Wie die Blöcke in die Architektur passen
 
 - **Rendering:** Blöcke sind heute `<tag>{JSON}</tag>` im Antworttext.
-  `lib/widgets/message_bubble.dart` erkennt sie über `_richBlockRegex` und
+  `lib/features/chat/messages/message_bubble.dart` erkennt sie über `_richBlockRegex` und
   `_visualBlockStartRegex` (Liste `chart|map|email|weather|news|image|diff`);
   `message_bubble/rich_blocks.dart` verzweigt nach `blockType` und parst das
   JSON nachsichtig (`_tryParseJson`). Ein neuer Block heißt also: Tag in beide
   Regexe, ein Zweig in `_buildVisualContent`, ein Widget.
-- **Prompt:** `lib/services/tool_prompt_builder.dart` enthält die Tag-Schemas.
+- **Prompt:** `lib/features/tools/services/tool_prompt_builder.dart` enthält die Tag-Schemas.
   Ist ein passender Skill im Katalog, lässt `_migratedToSkill()` den Block weg;
   im Prompt steht dann nur `name` + `description` (≤300 Zeichen), der Body
   kommt erst nach dem Aufruf des `skill`-Tools. Vorbilder: `news-cards`,
@@ -317,7 +317,7 @@ Dann die Blöcke:
 - **`<place>` in `<map>`**, nicht als eigener Tag: ein Parser, ein Widget, und
   das Modell muss sich keinen neuen Tag merken.
 - **Bei jedem neuen Tag:** `_richBlockRegex` und `_visualBlockStartRegex` in
-  `lib/widgets/message_bubble.dart` erweitern, Zweig in
+  `lib/features/chat/messages/message_bubble.dart` erweitern, Zweig in
   `message_bubble/rich_blocks.dart`, Fallback auf Markdown bei kaputtem JSON,
   Test für Parser und Streaming-Zwischenzustand. Nach dem Anlegen eines Skills
   `dart run tool/gen_skills.dart` laufen lassen.

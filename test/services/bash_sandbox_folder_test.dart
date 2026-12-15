@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/bash_sandbox.dart';
+import 'package:chuk_chat/features/tools/services/bash_sandbox.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));

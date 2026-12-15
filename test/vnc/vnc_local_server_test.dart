@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/vnc_local_server.dart';
+import 'package:chuk_chat/features/agents/browser/vnc_local_server.dart';
 
 /// The loopback server behind the noVNC viewer.
 ///
@@ -42,8 +42,9 @@ void main() {
   Future<HttpClientResponse> fetch(String path) async {
     final HttpClient client = HttpClient();
     try {
-      final HttpClientRequest request =
-          await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}$path'));
+      final HttpClientRequest request = await client.getUrl(
+        Uri.parse('http://127.0.0.1:${server.port}$path'),
+      );
       return await request.close();
     } finally {
       client.close(force: true);
@@ -59,8 +60,9 @@ void main() {
 
   group('the token', () {
     test('is long enough to be unguessable and is not reused', () async {
-      final VncLocalServer other =
-          await VncLocalServer.start(readAsset: fakeAsset);
+      final VncLocalServer other = await VncLocalServer.start(
+        readAsset: fakeAsset,
+      );
       addTearDown(other.close);
       // 32 bytes, base64url, padding stripped.
       expect(server.token.length, 43);
@@ -78,19 +80,23 @@ void main() {
       expect(socket.readyState, WebSocket.open);
     });
 
-    test('gates every asset, and a wrong one looks like a missing file',
-        () async {
-      final HttpClientResponse wrong =
-          await fetch('/not-the-token/vnc/viewer.html');
-      expect(wrong.statusCode, HttpStatus.notFound);
-      // Nothing was even read from the bundle.
-      expect(asked, isEmpty);
+    test(
+      'gates every asset, and a wrong one looks like a missing file',
+      () async {
+        final HttpClientResponse wrong = await fetch(
+          '/not-the-token/vnc/viewer.html',
+        );
+        expect(wrong.statusCode, HttpStatus.notFound);
+        // Nothing was even read from the bundle.
+        expect(asked, isEmpty);
 
-      final HttpClientResponse right =
-          await fetch('/${server.token}/vnc/viewer.html');
-      expect(right.statusCode, HttpStatus.ok);
-      expect(asked, <String>['assets/vnc/viewer.html']);
-    });
+        final HttpClientResponse right = await fetch(
+          '/${server.token}/vnc/viewer.html',
+        );
+        expect(right.statusCode, HttpStatus.ok);
+        expect(asked, <String>['assets/vnc/viewer.html']);
+      },
+    );
   });
 
   group('the WebSocket', () {
@@ -110,16 +116,18 @@ void main() {
       expect(first.readyState, WebSocket.open);
     });
 
-    test('reopens the slot after the page drops, so it can reconnect',
-        () async {
-      final WebSocket first = await connect();
-      await first.close();
-      // The close has to land on the server side before the slot is free.
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      final WebSocket second = await connect();
-      addTearDown(second.close);
-      expect(second.readyState, WebSocket.open);
-    });
+    test(
+      'reopens the slot after the page drops, so it can reconnect',
+      () async {
+        final WebSocket first = await connect();
+        await first.close();
+        // The close has to land on the server side before the slot is free.
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        final WebSocket second = await connect();
+        addTearDown(second.close);
+        expect(second.readyState, WebSocket.open);
+      },
+    );
 
     test('carries bytes from the tunnel to the page', () async {
       final WebSocket socket = await connect();
@@ -153,45 +161,52 @@ void main() {
       final WebSocket socket = await connect();
       addTearDown(socket.close);
       final List<Uint8List> seen = <Uint8List>[];
-      final StreamSubscription<Uint8List> sub = server.fromPage.listen(seen.add);
+      final StreamSubscription<Uint8List> sub = server.fromPage.listen(
+        seen.add,
+      );
       addTearDown(sub.cancel);
       socket.add('hello');
       socket.add(<int>[9]);
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(seen, <List<int>>[
-        <int>[9]
+        <int>[9],
       ]);
     });
   });
 
   group('the asset routes', () {
-    test('serve JavaScript as JavaScript, or the modules will not run',
-        () async {
-      final HttpClientResponse response =
-          await fetch('/${server.token}/novnc/core/rfb.js');
-      expect(response.statusCode, HttpStatus.ok);
-      expect(response.headers.contentType?.mimeType, 'text/javascript');
-    });
+    test(
+      'serve JavaScript as JavaScript, or the modules will not run',
+      () async {
+        final HttpClientResponse response = await fetch(
+          '/${server.token}/novnc/core/rfb.js',
+        );
+        expect(response.statusCode, HttpStatus.ok);
+        expect(response.headers.contentType?.mimeType, 'text/javascript');
+      },
+    );
 
     test('refuse a path that walks out of the viewer', () async {
-      final HttpClientResponse response =
-          await fetch('/${server.token}/vnc/..%2F..%2Fsecrets.txt');
+      final HttpClientResponse response = await fetch(
+        '/${server.token}/vnc/..%2F..%2Fsecrets.txt',
+      );
       expect(response.statusCode, HttpStatus.notFound);
       expect(asked, isEmpty);
     });
 
     test('refuse a root that is not the viewer or the library', () async {
-      final HttpClientResponse response =
-          await fetch('/${server.token}/fonts/Arimo-wght.ttf');
+      final HttpClientResponse response = await fetch(
+        '/${server.token}/fonts/Arimo-wght.ttf',
+      );
       expect(response.statusCode, HttpStatus.notFound);
       expect(asked, isEmpty);
     });
 
     test('forbid the page reaching anything but itself', () async {
-      final HttpClientResponse response =
-          await fetch('/${server.token}/vnc/viewer.html');
-      final String? policy =
-          response.headers.value('content-security-policy');
+      final HttpClientResponse response = await fetch(
+        '/${server.token}/vnc/viewer.html',
+      );
+      final String? policy = response.headers.value('content-security-policy');
       expect(policy, isNotNull);
       expect(policy, contains("default-src 'none'"));
       expect(policy, contains("frame-ancestors 'none'"));
@@ -212,79 +227,83 @@ void main() {
   });
 
   group('a lost page', () {
-    test('asks for a fresh executor stream, because the tunnel is stranded',
-        () async {
-      int restarts = 0;
-      final VncLocalServer restarting = await VncLocalServer.start(
-        readAsset: fakeAsset,
-        onStreamRestartNeeded: () async => restarts++,
-      );
-      addTearDown(restarting.close);
-      final WebSocket socket = await WebSocket.connect(
-        'ws://127.0.0.1:${restarting.port}/${restarting.token}/rfb',
-        headers: <String, dynamic>{
-          'Origin': 'http://127.0.0.1:${restarting.port}',
-        },
-      );
-      restarting.send(Uint8List.fromList(<int>[82, 70, 66]));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      await socket.close();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(restarts, 1);
-    });
+    test(
+      'asks for a fresh executor stream, because the tunnel is stranded',
+      () async {
+        int restarts = 0;
+        final VncLocalServer restarting = await VncLocalServer.start(
+          readAsset: fakeAsset,
+          onStreamRestartNeeded: () async => restarts++,
+        );
+        addTearDown(restarting.close);
+        final WebSocket socket = await WebSocket.connect(
+          'ws://127.0.0.1:${restarting.port}/${restarting.token}/rfb',
+          headers: <String, dynamic>{
+            'Origin': 'http://127.0.0.1:${restarting.port}',
+          },
+        );
+        restarting.send(Uint8List.fromList(<int>[82, 70, 66]));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await socket.close();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(restarts, 1);
+      },
+    );
 
-    test('is not asked for when the EXECUTOR was the one that restarted',
-        () async {
-      // resetStream is the executor's own recovery landing: a fresh RFB
-      // session is already on its way, so asking for another restart would
-      // throw that one away.
-      int restarts = 0;
-      final VncLocalServer executorSide = await VncLocalServer.start(
-        readAsset: fakeAsset,
-        onStreamRestartNeeded: () async => restarts++,
-      );
-      addTearDown(executorSide.close);
-      final WebSocket socket = await WebSocket.connect(
-        'ws://127.0.0.1:${executorSide.port}/${executorSide.token}/rfb',
-        headers: <String, dynamic>{
-          'Origin': 'http://127.0.0.1:${executorSide.port}',
-        },
-      );
-      // The page that was reading the dead session must be let go. Its own
-      // reader stands in for noVNC's, and the done it reports is the proof.
-      final Completer<void> oldPageGone = Completer<void>();
-      socket.listen(
-        (Object? _) {},
-        onError: (Object _) {},
-        onDone: () {
-          if (!oldPageGone.isCompleted) oldPageGone.complete();
-        },
-      );
-      executorSide.send(Uint8List.fromList(<int>[82, 70, 66]));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+    test(
+      'is not asked for when the EXECUTOR was the one that restarted',
+      () async {
+        // resetStream is the executor's own recovery landing: a fresh RFB
+        // session is already on its way, so asking for another restart would
+        // throw that one away.
+        int restarts = 0;
+        final VncLocalServer executorSide = await VncLocalServer.start(
+          readAsset: fakeAsset,
+          onStreamRestartNeeded: () async => restarts++,
+        );
+        addTearDown(executorSide.close);
+        final WebSocket socket = await WebSocket.connect(
+          'ws://127.0.0.1:${executorSide.port}/${executorSide.token}/rfb',
+          headers: <String, dynamic>{
+            'Origin': 'http://127.0.0.1:${executorSide.port}',
+          },
+        );
+        // The page that was reading the dead session must be let go. Its own
+        // reader stands in for noVNC's, and the done it reports is the proof.
+        final Completer<void> oldPageGone = Completer<void>();
+        socket.listen(
+          (Object? _) {},
+          onError: (Object _) {},
+          onDone: () {
+            if (!oldPageGone.isCompleted) oldPageGone.complete();
+          },
+        );
+        executorSide.send(Uint8List.fromList(<int>[82, 70, 66]));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      executorSide.resetStream();
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      expect(restarts, 0, reason: 'the executor already restarted');
-      expect(executorSide.hasClient, isFalse, reason: 'the page must redial');
+        executorSide.resetStream();
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(restarts, 0, reason: 'the executor already restarted');
+        expect(executorSide.hasClient, isFalse, reason: 'the page must redial');
 
-      // The stale tail of the dead session is gone, and the page can dial
-      // back in for a clean handshake.
-      final WebSocket again = await WebSocket.connect(
-        'ws://127.0.0.1:${executorSide.port}/${executorSide.token}/rfb',
-        headers: <String, dynamic>{
-          'Origin': 'http://127.0.0.1:${executorSide.port}',
-        },
-      );
-      addTearDown(again.close);
-      final Future<Object?> first = again.first;
-      executorSide.send(Uint8List.fromList(<int>[1, 2, 3]));
-      expect(await first, <int>[1, 2, 3]);
-      await expectLater(
-        oldPageGone.future.timeout(const Duration(seconds: 2)),
-        completes,
-      );
-    });
+        // The stale tail of the dead session is gone, and the page can dial
+        // back in for a clean handshake.
+        final WebSocket again = await WebSocket.connect(
+          'ws://127.0.0.1:${executorSide.port}/${executorSide.token}/rfb',
+          headers: <String, dynamic>{
+            'Origin': 'http://127.0.0.1:${executorSide.port}',
+          },
+        );
+        addTearDown(again.close);
+        final Future<Object?> first = again.first;
+        executorSide.send(Uint8List.fromList(<int>[1, 2, 3]));
+        expect(await first, <int>[1, 2, 3]);
+        await expectLater(
+          oldPageGone.future.timeout(const Duration(seconds: 2)),
+          completes,
+        );
+      },
+    );
 
     test('does not ask when no byte ever flowed', () async {
       int restarts = 0;
@@ -295,9 +314,7 @@ void main() {
       addTearDown(quiet.close);
       final WebSocket socket = await WebSocket.connect(
         'ws://127.0.0.1:${quiet.port}/${quiet.token}/rfb',
-        headers: <String, dynamic>{
-          'Origin': 'http://127.0.0.1:${quiet.port}',
-        },
+        headers: <String, dynamic>{'Origin': 'http://127.0.0.1:${quiet.port}'},
       );
       await socket.close();
       await Future<void>.delayed(const Duration(milliseconds: 100));

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/utils/theme_extensions.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 
 /// The theme has one side. The Agents build uses chuk_chat's theme as is: the
 /// on-accent colour, the pill SnackBar, the FAB, the type and the shape scale
@@ -41,7 +41,9 @@ void main() {
       );
       expect(
         dark.textTheme.headlineLarge?.fontWeight,
-        ThemeData(brightness: Brightness.dark).textTheme.headlineLarge
+        ThemeData(brightness: Brightness.dark)
+            .textTheme
+            .headlineLarge
             ?.fontWeight,
       );
     });

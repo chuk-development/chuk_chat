@@ -6,10 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_agent_list.dart';
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
-import 'package:chuk_chat/services/agents/roster_pins.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/mobile/mobile_agent_list.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/roster/roster_pins.dart';
 
 import 'mobile_support.dart';
 
@@ -78,10 +78,13 @@ void main() {
     expect(mainHeight, greaterThan(rowHeight));
   });
 
-  testWidgets('"Make main agent" in the row menu moves the agent to the top',
-      (tester) async {
+  testWidgets('"Make main agent" in the row menu moves the agent to the top', (
+    tester,
+  ) async {
     await pumpList(tester);
-    await tester.longPress(find.byKey(const ValueKey<String>('mobile-agent-jade')));
+    await tester.longPress(
+      find.byKey(const ValueKey<String>('mobile-agent-jade')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Make main agent'));
     await tester.pumpAndSettle();
@@ -90,7 +93,9 @@ void main() {
     expect(top(tester, 'jade'), lessThan(top(tester, 'host')));
 
     // The main agent's own menu does not offer it again.
-    await tester.longPress(find.byKey(const ValueKey<String>('mobile-agent-jade')));
+    await tester.longPress(
+      find.byKey(const ValueKey<String>('mobile-agent-jade')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Make main agent'), findsNothing);
   });

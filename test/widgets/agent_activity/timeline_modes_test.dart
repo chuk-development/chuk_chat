@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/tool_call.dart';
-import 'package:chuk_chat/services/settings/tool_detail_service.dart';
-import 'package:chuk_chat/widgets/agent_activity/agent_activity_timeline.dart';
-import 'package:chuk_chat/widgets/text_shimmer.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/settings/services/tool_detail_service.dart';
+import 'package:chuk_chat/features/agents/activity/agent_activity_timeline.dart';
+import 'package:chuk_chat/shared/feedback/text_shimmer.dart';
 
 final DateTime _t0 = DateTime.utc(2026, 11, 5, 10);
 

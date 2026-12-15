@@ -21,7 +21,7 @@ Backend (`api_server`, `/v2/ws` in `routers/multiplex.py`):
   (no trailing user turn appended).
 
 Client (`chuk_chat`):
-- `NativeToolCall` + `ChatStreamEvent.toolCalls` (`lib/models/chat_stream_event.dart`);
+- `NativeToolCall` + `ChatStreamEvent.toolCalls` (`lib/features/chat/models/chat_stream_event.dart`);
   `multiplex_connection.dart` parses the `tool_calls` frame; `streaming_manager_io`
   collects them, exposed via `getNativeToolCalls()`.
 - `websocket_chat_service` sends the `tools[]` payload; `streaming_message_handler`
@@ -152,15 +152,15 @@ Prompt-based today; layers and the migration touch-points:
 
 | Layer | File(s) | Change |
 |-------|---------|--------|
-| Tool model | `lib/models/client_tool.dart` | add `toOpenAiFunction()` |
-| Builtin defs | `lib/services/tool_registry.dart` | prose params → JSON Schema (47 tools) |
-| MCP defs | `lib/services/mcp/mcp_tool_bridge.dart` | already native `inputSchema` — no change |
-| Executor | `lib/services/tool_executor.dart`, `lib/tool_handlers/*` | unchanged (args arrive as Map either way) |
-| Enforcer | `lib/services/tool_enforcer.dart` | already schema-aware (`properties`) — minimal |
-| Prompt builder | `lib/services/tool_prompt_builder.dart` | strip `<tool_call>` protocol/"How to call" text; keep identity, skills, visual-output tags |
-| Request | `lib/services/streaming_chat_service.dart`, `websocket_chat_service.dart` | add structured `tools[]` field |
-| Stream event | `lib/models/chat_stream_event.dart` | add `toolCalls` variant |
-| Parse | `lib/utils/tool_parser.dart`, `tool_call_handler.dart:564` | consume native calls; keep text parser as fallback |
+| Tool model | `lib/features/tools/models/client_tool.dart` | add `toOpenAiFunction()` |
+| Builtin defs | `lib/features/tools/services/tool_registry.dart` | prose params → JSON Schema (47 tools) |
+| MCP defs | `lib/features/connectors/mcp/mcp_tool_bridge.dart` | already native `inputSchema` — no change |
+| Executor | `lib/features/tools/services/tool_executor.dart`, `lib/features/tools/handlers/*` | unchanged (args arrive as Map either way) |
+| Enforcer | `lib/features/tools/services/tool_enforcer.dart` | already schema-aware (`properties`) — minimal |
+| Prompt builder | `lib/features/tools/services/tool_prompt_builder.dart` | strip `<tool_call>` protocol/"How to call" text; keep identity, skills, visual-output tags |
+| Request | `lib/features/chat/streaming/streaming_chat_service.dart`, `websocket_chat_service.dart` | add structured `tools[]` field |
+| Stream event | `lib/features/chat/models/chat_stream_event.dart` | add `toolCalls` variant |
+| Parse | `lib/features/tools/parsing/tool_parser.dart`, `tool_call_handler.dart:564` | consume native calls; keep text parser as fallback |
 | Backend | `api_server` `routers/multiplex.py`, `routers/chat_ws.py`, `/v1/ai/chat` in `main.py` | accept + forward `tools[]`; accumulate `delta.tool_calls`; stream tool-call events |
 
 **Note on builtins:** built-in tool `parameters` were prose maps

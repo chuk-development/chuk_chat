@@ -7,7 +7,7 @@
 
 import 'dart:math';
 
-import 'package:chuk_chat/utils/tool_parser.dart';
+import 'package:chuk_chat/features/tools/parsing/tool_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const List<String> _pieces = <String>[

@@ -3,12 +3,12 @@
 // filterable by the typed query, nothing without a workspace.
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/models/skill.dart';
-import 'package:chuk_chat/models/workspace_model.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/composer/composer_trigger.dart';
-import 'package:chuk_chat/widgets/composer/chip_text_controller.dart';
-import 'package:chuk_chat/widgets/composer/composer_trigger_sources.dart';
+import 'package:chuk_chat/features/tools/skills/skill.dart';
+import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/composer/composer_trigger.dart';
+import 'package:chuk_chat/features/chat/composer/chip_text_controller.dart';
+import 'package:chuk_chat/features/chat/composer/composer_trigger_sources.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

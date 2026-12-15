@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/skill.dart';
-import 'package:chuk_chat/services/skills/builtin_skills.g.dart';
-import 'package:chuk_chat/services/skills/skill_registry.dart';
+import 'package:chuk_chat/features/tools/skills/skill.dart';
+import 'package:chuk_chat/features/tools/skills/builtin_skills.g.dart';
+import 'package:chuk_chat/features/tools/skills/skill_registry.dart';
 
 Skill _userSkill(String name, {String? id}) => Skill(
   name: name,

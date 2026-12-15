@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
-import 'package:chuk_chat/services/storage/agents_chat_store.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
+import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -87,10 +87,13 @@ void main() {
     expect(ChatStorageService.getChatById('offline-thread'), isNotNull);
   });
 
-  test('with no remembered id at all both entry points fail the same way', () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    expect(await AgentsChatStore.resolveCacheUserId(), isNull);
-    expect(await AgentsChatStore.hasThread('offline-thread'), isFalse);
-    expect(await AgentsChatStore.loadThread('offline-thread'), isNull);
-  });
+  test(
+    'with no remembered id at all both entry points fail the same way',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      expect(await AgentsChatStore.resolveCacheUserId(), isNull);
+      expect(await AgentsChatStore.hasThread('offline-thread'), isFalse);
+      expect(await AgentsChatStore.loadThread('offline-thread'), isNull);
+    },
+  );
 }

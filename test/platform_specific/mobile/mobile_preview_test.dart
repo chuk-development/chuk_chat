@@ -9,13 +9,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_agent_list.dart';
-import 'package:chuk_chat/models/chat_message.dart' show ChatMessageStatus;
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/mobile/mobile_agent_list.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart'
+    show ChatMessageStatus;
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 
 import 'mobile_support.dart';
 
@@ -31,53 +32,56 @@ void main() {
   final DateTime now = DateTime(2026, 9, 5, 14, 30);
 
   List<AgentsAgent> roster() => <AgentsAgent>[
-        agent(
-          id: 'chief',
-          name: 'Chief of Staff',
-          role: 'ops',
-          running: true,
-          lastActivity: now.subtract(const Duration(minutes: 3)),
-          threads: <AgentsThreadInfo>[
-            AgentsThreadInfo(key: 'chief-1', title: 'Morning digest'),
-          ],
-          onHost: true,
+    agent(
+      id: 'chief',
+      name: 'Chief of Staff',
+      role: 'ops',
+      running: true,
+      lastActivity: now.subtract(const Duration(minutes: 3)),
+      threads: <AgentsThreadInfo>[
+        AgentsThreadInfo(key: 'chief-1', title: 'Morning digest'),
+      ],
+      onHost: true,
+    ),
+    agent(
+      id: 'slmob',
+      name: 'SLMob',
+      role: 'Meal prepping',
+      lastActivity: now.subtract(const Duration(hours: 5)),
+      threads: <AgentsThreadInfo>[
+        AgentsThreadInfo(
+          key: 's-1',
+          title: 'Sunday mornings at 8:41 I will send the menu',
         ),
-        agent(
-          id: 'slmob',
-          name: 'SLMob',
-          role: 'Meal prepping',
-          lastActivity: now.subtract(const Duration(hours: 5)),
-          threads: <AgentsThreadInfo>[
-            AgentsThreadInfo(key: 's-1', title: 'Sunday mornings at 8:41 I will send the menu'),
-          ],
-        ),
-        agent(
-          id: 'design',
-          name: 'Design',
-          brief: 'Proposes UI directions',
-          lastActivity: now.subtract(const Duration(days: 1)),
-        ),
-        agent(
-          id: 'inbox',
-          name: 'Inbox Triage',
-          lastActivity: now.subtract(const Duration(days: 3)),
-          threads: <AgentsThreadInfo>[
-            AgentsThreadInfo(key: 'i-1', title: 'Sent to alex@example.com'),
-          ],
-        ),
-        agent(id: 'research', name: 'UX Research', role: 'Challenges'),
-      ];
+      ],
+    ),
+    agent(
+      id: 'design',
+      name: 'Design',
+      brief: 'Proposes UI directions',
+      lastActivity: now.subtract(const Duration(days: 1)),
+    ),
+    agent(
+      id: 'inbox',
+      name: 'Inbox Triage',
+      lastActivity: now.subtract(const Duration(days: 3)),
+      threads: <AgentsThreadInfo>[
+        AgentsThreadInfo(key: 'i-1', title: 'Sent to alex@example.com'),
+      ],
+    ),
+    agent(id: 'research', name: 'UX Research', role: 'Challenges'),
+  ];
 
   /// Neutral black/grey schemes, close to Grok Bot's look. The app's own
   /// theme service decides the real colours; the preview only avoids the
   /// purple a plain `colorSchemeSeed: Colors.black` would give.
   ThemeData mono(Brightness brightness) => ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.black,
-          brightness: brightness,
-          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
-        ),
-      );
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: Colors.black,
+      brightness: brightness,
+      dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+    ),
+  );
 
   Future<void> shoot(WidgetTester tester, String name) async {
     // Shadows on, so the chips read as they do on a device. Restored before

@@ -61,7 +61,7 @@ Zuletzt konsolidiert: **2026-02-13**
   *Quelle: Audit 2025-12*
 
 - [x] **Image Validation Bypass** — KRITISCH
-  `lib/services/image_compression_service.dart` — Dreifach-Validierung: Max Raw Input Size (50 MB), Magic-Byte-Prüfung, Post-Decode Dimensions-Check (max 10.000×10.000).
+  `lib/features/media/services/image_compression_service.dart` — Dreifach-Validierung: Max Raw Input Size (50 MB), Magic-Byte-Prüfung, Post-Decode Dimensions-Check (max 10.000×10.000).
   *Quelle: Greptile #3*
 
 - [x] **Keine Tests (0% Coverage)** — KRITISCH
@@ -113,7 +113,7 @@ Zuletzt konsolidiert: **2026-02-13**
 ### Hoch
 
 - [x] **Image-Cache ohne Memory-Limit** — HOCH
-  `lib/utils/lru_byte_cache.dart` + `lib/services/image_storage_service.dart` — LRU-Cache mit 50 MB Byte-Limit implementiert. Nutzt `dart:collection.LinkedHashMap` für O(1) Operationen. Älteste Einträge werden automatisch evicted. 12 Unit-Tests.
+  `lib/core/data/lru_byte_cache.dart` + `lib/features/media/services/image_storage_service.dart` — LRU-Cache mit 50 MB Byte-Limit implementiert. Nutzt `dart:collection.LinkedHashMap` für O(1) Operationen. Älteste Einträge werden automatisch evicted. 12 Unit-Tests.
   *Quelle: Audit 2025-12 + Greptile #7*
 
 - [x] **allowBackup nicht deaktiviert** — HOCH

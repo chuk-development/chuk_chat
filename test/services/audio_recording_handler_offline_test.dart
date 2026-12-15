@@ -11,10 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:chuk_chat/platform_specific/chat/chat_api_service.dart'
+import 'package:chuk_chat/features/chat/services/chat_api_service.dart'
     show ChatApiService, TranscriptionException;
-import 'package:chuk_chat/platform_specific/chat/handlers/audio_recording_handler.dart';
-import 'package:chuk_chat/services/voice_spool_service.dart';
+import 'package:chuk_chat/features/chat/composer/audio_recording_handler.dart';
+import 'package:chuk_chat/features/chat/offline/voice_spool_service.dart';
 
 void main() {
   late Directory tmp;

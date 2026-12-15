@@ -16,7 +16,7 @@
 # (package:test, very_good_analysis), which the app's package config does
 # not resolve, so a bare `flutter analyze` reports thousands of
 # unresolved-import errors there. Errors are fatal; infos and warnings are
-# not yet (lib/models/content_block.dart has one warning).
+# not yet (lib/features/chat/models/content_block.dart has one warning).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"

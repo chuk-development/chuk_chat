@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/agent_markdown.dart';
-import 'package:chuk_chat/widgets/chart_widget.dart';
+import 'package:chuk_chat/features/agents/widgets/agent_markdown.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/chart_widget.dart';
 
 const _electionChart = '''
 Stand 22:25 Uhr.
@@ -101,9 +101,7 @@ void main() {
         home: Scaffold(
           body: SizedBox(
             width: 600,
-            child: SingleChildScrollView(
-              child: AgentMarkdown(_electionChart),
-            ),
+            child: SingleChildScrollView(child: AgentMarkdown(_electionChart)),
           ),
         ),
       ),

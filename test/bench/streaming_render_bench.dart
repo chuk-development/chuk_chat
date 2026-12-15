@@ -23,11 +23,11 @@
 
 import 'dart:io' show Platform;
 
-import 'package:chuk_chat/utils/answer_blocks_parser.dart';
-import 'package:chuk_chat/utils/phone_linkify.dart';
-import 'package:chuk_chat/utils/tool_parser.dart';
-import 'package:chuk_chat/widgets/markdown_message.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/answer_blocks_parser.dart';
+import 'package:chuk_chat/shared/text/phone_linkify.dart';
+import 'package:chuk_chat/features/tools/parsing/tool_parser.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

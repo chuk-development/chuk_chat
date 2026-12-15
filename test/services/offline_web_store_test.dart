@@ -10,9 +10,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/services/image_storage_service.dart';
-import 'package:chuk_chat/services/offline_blob_handle.dart';
-import 'package:chuk_chat/services/voice_spool_service.dart';
+import 'package:chuk_chat/features/media/services/image_storage_service.dart';
+import 'package:chuk_chat/features/chat/offline/offline_blob_handle.dart';
+import 'package:chuk_chat/features/chat/offline/voice_spool_service.dart';
 
 class _MemBlobs implements OfflineBlobHandle {
   _MemBlobs({this.supported = true});

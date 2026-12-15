@@ -4,9 +4,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/chat_stream_event.dart';
-import 'package:chuk_chat/services/agents/agents_chat_transport.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 import '../support/fake_relay_controller.dart';
 import '../support/relay_test_env.dart';

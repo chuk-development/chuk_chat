@@ -15,21 +15,22 @@ import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show debugProfileLayoutsEnabled, debugProfilePaintsEnabled;
+import 'package:flutter/rendering.dart'
+    show debugProfileLayoutsEnabled, debugProfilePaintsEnabled;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart' show SemanticsBinding, SemanticsHandle;
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:chuk_chat/main.dart' as app;
-import 'package:chuk_chat/platform_specific/chat/chat_ui_mobile.dart';
-import 'package:chuk_chat/platform_specific/mobile/swipe_chat_pager.dart';
-import 'package:chuk_chat/platform_specific/sidebar_mobile.dart';
-import 'package:chuk_chat/services/chat_payload_codec.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
-import 'package:chuk_chat/services/model_cache_service.dart';
-import 'package:chuk_chat/services/supabase_service.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
+import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_mobile.dart';
+import 'package:chuk_chat/features/chat/storage/chat_payload_codec.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
+import 'package:chuk_chat/core/database/supabase_service.dart';
 
 import 'perf_bench/bench_agents.dart';
 import 'perf_bench/bench_crawler.dart';
@@ -56,7 +57,10 @@ const bool _semantics = bool.fromEnvironment(
 SemanticsHandle? _semanticsHandle;
 
 /// `bench` (default), `crawl` (chat half) or `crawl-agents`.
-const String _mode = String.fromEnvironment('BENCH_MODE', defaultValue: 'bench');
+const String _mode = String.fromEnvironment(
+  'BENCH_MODE',
+  defaultValue: 'bench',
+);
 
 /// With names of single widgets. Fills the timeline buffer fast, so a phase
 /// only keeps its last frames; without it, the frame phases of all of it.
@@ -108,9 +112,7 @@ Future<void> _seed() async {
   final DateTime base = DateTime.now().toUtc();
   int order = 0;
   Future<void> put(String id, String title, int count) {
-    final String at = base
-        .add(Duration(seconds: order++))
-        .toIso8601String();
+    final String at = base.add(Duration(seconds: order++)).toIso8601String();
     return LocalChatCacheService.upsert(
       _userId,
       LocalChatCacheService.buildPlaintextRow(
@@ -517,16 +519,20 @@ class _Runner {
   Future<void> _swipe({required bool next, double y = .5}) async {
     final Size s = _logical;
     final double dx = next ? -28 : 28;
-    final Offset from = Offset(next ? s.width * .85 : s.width * .15, s.height * y);
+    final Offset from = Offset(
+      next ? s.width * .85 : s.width * .15,
+      s.height * y,
+    );
     await _drag(from, Offset(dx, 0), 10);
     await _settle();
   }
 
   Future<void> _swipePhases() async {
     // The strip sits in the top bar, the chat body below it.
-    final double stripY = (MediaQueryData.fromView(
-              PlatformDispatcher.instance.views.first,
-            ).viewPadding.top +
+    final double stripY =
+        (MediaQueryData.fromView(PlatformDispatcher.instance.views.first)
+                .viewPadding
+                .top +
             90) /
         _logical.height;
     await _phase(
@@ -551,7 +557,11 @@ class _Runner {
       'swipe drag held, no commit',
       () async {
         final Size s = _logical;
-        await _drag(Offset(s.width * .5, s.height * .5), const Offset(-2, 0), 40);
+        await _drag(
+          Offset(s.width * .5, s.height * .5),
+          const Offset(-2, 0),
+          40,
+        );
         await _settle();
       },
       reps: 3,
@@ -571,7 +581,9 @@ class _Runner {
     if (at == null) {
       // The list may sit scrolled down; its first rows are the newest chats.
       final Element? e = _find(
-        (e) => e is StatefulElement && e.state is ScrollableState &&
+        (e) =>
+            e is StatefulElement &&
+            e.state is ScrollableState &&
             (e.state as ScrollableState).position.pixels > 0,
       );
       if (e != null) {
@@ -599,7 +611,9 @@ class _Runner {
     final Stopwatch w = Stopwatch()..start();
     while (w.elapsedMilliseconds < 10000) {
       final ChukChatUIMobileState? c = _chat();
-      if (c != null && c.widget.selectedChatId == id && c.transcriptRows.isNotEmpty) {
+      if (c != null &&
+          c.widget.selectedChatId == id &&
+          c.transcriptRows.isNotEmpty) {
         break;
       }
       await _wait(4);
@@ -607,7 +621,8 @@ class _Runner {
     if (w.elapsedMilliseconds >= 10000) {
       final ChukChatUIMobileState? c = _chat();
       emit(<String, Object?>{
-        'error': 'open timed out: wanted $id, '
+        'error':
+            'open timed out: wanted $id, '
             'has ${c?.widget.selectedChatId}, '
             'rows ${c?.transcriptRows.length}, '
             'sidebar ${c?.widget.isSidebarExpanded}, '
@@ -630,7 +645,11 @@ class _Runner {
     final Size size =
         PlatformDispatcher.instance.views.first.physicalSize /
         PlatformDispatcher.instance.views.first.devicePixelRatio;
-    await _drag(Offset(size.width - 40, size.height * .45), const Offset(-30, 0), 8);
+    await _drag(
+      Offset(size.width - 40, size.height * .45),
+      const Offset(-30, 0),
+      8,
+    );
     await _wait(320);
   }
 
@@ -677,7 +696,11 @@ class _Runner {
 
     await _phase('scroll up slow', () => drag(4, 200), note: '4 px per frame');
     await _phase('scroll down slow', () => drag(-4, 200), note: '4 px');
-    await _phase('scroll up fast', () => drag(40, 200), note: '40 px per frame');
+    await _phase(
+      'scroll up fast',
+      () => drag(40, 200),
+      note: '40 px per frame',
+    );
     await _phase('scroll down fast', () => drag(-40, 200), note: '40 px');
     await _phase(
       'fling up',
@@ -752,9 +775,10 @@ class _Runner {
         await _wait(500);
       }
       await _mark('pager switch short and long x2');
-      final double stripY = (MediaQueryData.fromView(
-                PlatformDispatcher.instance.views.first,
-              ).viewPadding.top +
+      final double stripY =
+          (MediaQueryData.fromView(PlatformDispatcher.instance.views.first)
+                  .viewPadding
+                  .top +
               90) /
           _logical.height;
       for (int i = 0; i < 2; i++) {
@@ -769,7 +793,8 @@ class _Runner {
     await _wait(500);
     final Offset? shortRow = _swipeMode ? null : _textCenter(kBenchShortTitle);
     emit(<String, Object?>{
-      'error': 'probe: short row $shortRow, '
+      'error':
+          'probe: short row $shortRow, '
           'loading ${ChatStorageService.isLoadingChat}',
     });
     if (_swipeMode) {
@@ -879,7 +904,11 @@ class _Runner {
       skip: RegExp(r'Sidebar chat|Bench (long|short) chat'),
     );
     await root('empty composer', () => sidebar(false), 2);
-    await root('short chat', () => inChat(kBenchShortTitle, kBenchShortChatId), 3);
+    await root(
+      'short chat',
+      () => inChat(kBenchShortTitle, kBenchShortChatId),
+      3,
+    );
     await root('long chat', () => inChat(kBenchLongTitle, kBenchLongChatId), 4);
     await root('sidebar rows', () => sidebar(true), 2);
     await c.report();
@@ -909,7 +938,12 @@ class _Runner {
     if (_swipeMode) {
       await _swipePhases();
     } else {
-      await _phase('sidebar open, long chat', _sidebarOpen, reps: 5, between: _sidebarClose);
+      await _phase(
+        'sidebar open, long chat',
+        _sidebarOpen,
+        reps: 5,
+        between: _sidebarClose,
+      );
     }
     await _phase(
       'chat switch short then long',

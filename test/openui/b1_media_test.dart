@@ -6,7 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/widgets/image_viewer.dart';
+import 'package:chuk_chat/features/media/widgets/image_viewer.dart';
 
 import 'openui_test_helper.dart';
 

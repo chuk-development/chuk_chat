@@ -7,8 +7,8 @@ blocks often and OpenUI never.
 
 | Part | Where |
 |---|---|
-| Parser, pure Dart | `lib/utils/answer_blocks_parser.dart` |
-| Widgets | `lib/widgets/answer_blocks.dart`, `visual_answer_blocks.dart`, `visual_answer_blocks_more.dart` |
+| Parser, pure Dart | `lib/features/chat/messages/answer_blocks/answer_blocks_parser.dart` |
+| Widgets | `lib/features/chat/messages/answer_blocks/answer_blocks.dart`, `visual_answer_blocks.dart`, `visual_answer_blocks_more.dart` |
 | Prompt | `ToolPromptBuilder._answerFormatSection` (budget in `answer_blocks_parser_test.dart`) |
 | Real-case tests | `test/utils/answer_blocks_real_cases_test.dart` |
 

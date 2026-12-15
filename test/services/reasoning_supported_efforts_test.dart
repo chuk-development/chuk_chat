@@ -8,9 +8,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/chat_mode_service.dart';
-import 'package:chuk_chat/services/model_cache_service.dart';
-import 'package:chuk_chat/services/model_capabilities_service.dart';
+import 'package:chuk_chat/features/chat/services/chat_mode_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
+import 'package:chuk_chat/features/model_selection/services/model_capabilities_service.dart';
 
 import '../support/kv_cache_test_env.dart';
 
@@ -67,10 +67,12 @@ void main() {
 
   group('supportedEffortsSync / reasoningDefaultEffortSync', () {
     test('return the cached server list verbatim', () {
-      expect(
-        ModelCapabilitiesService.supportedEffortsSync(graded),
-        <String>['none', 'low', 'high', 'max'],
-      );
+      expect(ModelCapabilitiesService.supportedEffortsSync(graded), <String>[
+        'none',
+        'low',
+        'high',
+        'max',
+      ]);
       expect(
         ModelCapabilitiesService.reasoningDefaultEffortSync(graded),
         'high',
@@ -90,10 +92,12 @@ void main() {
 
     test('the returned list is a copy the caller cannot mutate', () {
       ModelCapabilitiesService.supportedEffortsSync(graded).add('bogus');
-      expect(
-        ModelCapabilitiesService.supportedEffortsSync(graded),
-        <String>['none', 'low', 'high', 'max'],
-      );
+      expect(ModelCapabilitiesService.supportedEffortsSync(graded), <String>[
+        'none',
+        'low',
+        'high',
+        'max',
+      ]);
     });
   });
 

@@ -3,9 +3,9 @@
 // Agents claim, the Agents flag.
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/stored_chat.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/models/stored_chat.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 
 StoredChat _chat(String id, int minute) => StoredChat.forSidebar(
   id: id,

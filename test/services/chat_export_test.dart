@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/models/chat_message.dart';
-import 'package:chuk_chat/models/stored_chat.dart';
-import 'package:chuk_chat/services/chat_payload_codec.dart';
-import 'package:chuk_chat/services/chat_storage_mutations.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart';
+import 'package:chuk_chat/features/chat/models/stored_chat.dart';
+import 'package:chuk_chat/features/chat/storage/chat_payload_codec.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_mutations.dart';
 
 void main() {
   final createdAt = DateTime.utc(2026, 12, 12);

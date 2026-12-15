@@ -6,18 +6,18 @@
 import 'dart:convert';
 
 import 'package:archive/archive.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
-import 'package:chuk_chat/services/chat_dirty_store.dart';
-import 'package:chuk_chat/services/chat_payload_codec.dart';
-import 'package:chuk_chat/services/chat_save_digest.dart';
-import 'package:chuk_chat/services/chat_storage_crud.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/services/chat_storage_state.dart';
-import 'package:chuk_chat/services/chat_storage_sync.dart';
-import 'package:chuk_chat/services/local_chat_cache_service.dart';
-import 'package:chuk_chat/services/payload_compression.dart';
-import 'package:chuk_chat/services/prompt_cache/prompt_context.dart';
-import 'package:chuk_chat/services/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/storage/chat_dirty_store.dart';
+import 'package:chuk_chat/features/chat/storage/chat_payload_codec.dart';
+import 'package:chuk_chat/features/chat/storage/chat_save_digest.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_crud.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_sync.dart';
+import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
+import 'package:chuk_chat/core/database/payload_compression.dart';
+import 'package:chuk_chat/features/chat/prompt_cache/prompt_context.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const String chatId = '0a1b2c3d-0000-4000-8000-0000000c2290';

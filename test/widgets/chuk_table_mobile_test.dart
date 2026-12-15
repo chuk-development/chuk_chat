@@ -2,10 +2,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chuk_chat/widgets/chuk_table.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart';
 import 'package:flutter/services.dart';
-import 'package:chuk_chat/ui/expressive/huge_icon.dart';
-import 'package:chuk_chat/ui/expressive/motion.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
+import 'package:chuk_chat/shared/expressive/motion.dart';
 
 import 'charts/chart_test_support.dart';
 
@@ -35,7 +35,15 @@ ParsedTable _prices() => ParsedTable(
 
 /// Seven columns: more than a phone can honestly hold.
 ParsedTable _wide() => ParsedTable(
-  header: const ['Land', 'Gold', 'Silber', 'Bronze', 'Gesamt', 'Sportler', 'Quote'],
+  header: const [
+    'Land',
+    'Gold',
+    'Silber',
+    'Bronze',
+    'Gesamt',
+    'Sportler',
+    'Quote',
+  ],
   rows: const [
     ['Deutschland', '12', '9', '14', '35', '412', '8,5 %'],
     ['Frankreich', '16', '26', '22', '64', '573', '11,2 %'],
@@ -103,8 +111,10 @@ void main() {
     // The whole point of the format: run the eye down a column.
     expect(
       _leftOf(tester, 'Active 2 (Standard)'),
-      moreOrLessEquals(_leftOf(tester, 'Active 3 Premium (Nachfolger)'),
-          epsilon: 0.5),
+      moreOrLessEquals(
+        _leftOf(tester, 'Active 3 Premium (Nachfolger)'),
+        epsilon: 0.5,
+      ),
     );
     expect(
       _leftOf(tester, 'ab ~74,77 €'),
@@ -196,11 +206,7 @@ void main() {
               ['Active 3', '', 'nur über Drittanbieter'],
               ['Active 2', '99,90 €', 'ab 74,77 €'],
             ],
-            alignments: const [
-              TextAlign.left,
-              TextAlign.left,
-              TextAlign.left,
-            ],
+            alignments: const [TextAlign.left, TextAlign.left, TextAlign.left],
           ),
         ),
         360,
@@ -376,12 +382,7 @@ void _copyControlTests() {
   testWidgets('the copy control is a labelled 38 px button on the card edge', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _wrap(
-        _table(small()),
-        360,
-      ),
-    );
+    await tester.pumpWidget(_wrap(_table(small()), 360));
     await tester.pump();
 
     // It says what it does, and it is the expressive press surface, not a
@@ -460,12 +461,7 @@ void _copyControlTests() {
       ),
     );
 
-    await tester.pumpWidget(
-      _wrap(
-        _table(small()),
-        360,
-      ),
-    );
+    await tester.pumpWidget(_wrap(_table(small()), 360));
     await tester.pump();
 
     await tester.tap(find.text('Copy'));

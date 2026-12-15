@@ -97,7 +97,7 @@ this true:
 - The test deletes the old chats of the test user, so the chat list has one
   entry in each run.
 - `debugSbChatTimeOfDayOverride = '12:00'`
-  (`lib/widgets/sidebar/sidebar_chrome.dart`): the chat list shows a fixed
+  (`lib/features/chat/sidebar/sidebar_chrome.dart`): the chat list shows a fixed
   time for chats from today. Release builds ignore it.
 
 Give each run new, empty XDG folders (the `rm -rf "$H"` in the command

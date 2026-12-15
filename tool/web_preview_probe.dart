@@ -7,9 +7,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/services/artifacts/preview_actions.dart';
-import 'package:chuk_chat/widgets/desktop_chat_shortcuts.dart';
-import 'package:chuk_chat/widgets/site_preview_io.dart';
+import 'package:chuk_chat/features/artifacts/preview/preview_actions.dart';
+import 'package:chuk_chat/features/chat/widgets/desktop_chat_shortcuts.dart';
+import 'package:chuk_chat/features/artifacts/preview/site_preview_io.dart';
 
 void main() {
   // PROBE_URL opens that page at start, as an agent request does.
