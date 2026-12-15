@@ -905,6 +905,7 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
       // The open and the close are the shared SidebarFrame's: the panel
       // fades at its full width, the chat glides with it, the gear flies.
       body: SidebarFrame(
+        conversation: (chatId, isWorkspacesFullPage),
         expanded: _isSidebarExpanded,
         panelWidth: effectiveSidebarWidth,
         // Always keep chatArea in the tree to avoid GlobalKey

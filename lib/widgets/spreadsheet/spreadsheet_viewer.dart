@@ -15,6 +15,8 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/services/spreadsheet/spreadsheet_parser.dart';
 import 'package:chuk_chat/ui/components/components.dart';
 import 'package:chuk_chat/widgets/icons/icon_map.dart';
+import 'package:chuk_chat/widgets/file_viewer/desktop_document_host.dart';
+import 'package:chuk_chat/widgets/file_viewer/file_viewer_shell.dart';
 
 typedef SpreadsheetParseFn = Future<SpreadsheetDocument> Function(
   Uint8List bytes,
@@ -60,12 +62,7 @@ class SpreadsheetViewer extends StatefulWidget {
     required String fileName,
     required Uint8List bytes,
   }) {
-    return Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => SpreadsheetViewer(fileName: fileName, bytes: bytes),
-      ),
-    );
+    return _open(context, SpreadsheetViewer(fileName: fileName, bytes: bytes));
   }
 
   /// Opens the tables of a sent attachment's Markdown, for
@@ -75,13 +72,20 @@ class SpreadsheetViewer extends StatefulWidget {
     required String fileName,
     required SpreadsheetDocument document,
   }) {
-    return Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) =>
-            SpreadsheetViewer.document(fileName: fileName, document: document),
-      ),
+    return _open(
+      context,
+      SpreadsheetViewer.document(fileName: fileName, document: document),
     );
+  }
+
+  static Future<void> _open(BuildContext context, SpreadsheetViewer viewer) {
+    return DesktopDocumentHost.open<void>(context, (_) => viewer) ??
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) => viewer,
+          ),
+        );
   }
 
   /// The sheets of a sent attachment, or null when the attachment is not a
@@ -152,6 +156,13 @@ class _SpreadsheetViewerState extends State<SpreadsheetViewer> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopDocumentHost.closeAction(context) != null) {
+      return FileViewerShell(
+        fileName: widget.fileName,
+        fillHeight: true,
+        body: _body(context),
+      );
+    }
     return ExpressiveScreen(
       title: widget.fileName,
       builder: (BuildContext context) {

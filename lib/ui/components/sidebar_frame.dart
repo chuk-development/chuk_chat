@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/widgets/file_viewer/desktop_document_host.dart';
+
 /// Builds the layers of a [SidebarFrame] that need the open/close value.
 ///
 /// [progress] runs from 0 (folded) to 1 (open) on the frame's one curve.
@@ -39,6 +41,7 @@ class SidebarFrame extends StatefulWidget {
     required this.panelWidth,
     required this.panel,
     required this.content,
+    this.conversation,
     this.collapsedInset = 0,
     this.expandedInset,
     this.contentRight = 0,
@@ -64,6 +67,9 @@ class SidebarFrame extends StatefulWidget {
 
   /// What the sidebar sits next to (the chat, the thread).
   final Widget content;
+
+  /// The reader closes when this conversation changes.
+  final Object? conversation;
 
   /// The content's left edge while the sidebar is folded.
   final double collapsedInset;
@@ -183,7 +189,7 @@ class _SidebarFrameState extends State<SidebarFrame>
   Widget build(BuildContext context) {
     final double expandedInset = widget.expandedInset ?? widget.panelWidth;
     final double collapsedInset = widget.collapsedInset;
-    return Stack(
+    final frame = Stack(
       children: <Widget>[
         // The content moves with the sidebar: its left edge follows the
         // same value as the panel's fade, so opening or closing glides it
@@ -221,6 +227,11 @@ class _SidebarFrameState extends State<SidebarFrame>
           ),
         ...?widget.abovePanel?.call(context, _progress),
       ],
+    );
+    return DesktopDocumentHost(
+      conversation: widget.conversation,
+      left: widget.expanded ? expandedInset : collapsedInset,
+      child: frame,
     );
   }
 }

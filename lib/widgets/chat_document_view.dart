@@ -12,6 +12,8 @@ import 'package:chuk_chat/constants.dart';
 import 'package:chuk_chat/services/file_save_service.dart';
 import 'package:chuk_chat/utils/theme_extensions.dart';
 import 'package:chuk_chat/widgets/agent_markdown.dart';
+import 'package:chuk_chat/widgets/file_viewer/desktop_document_host.dart';
+import 'package:chuk_chat/widgets/file_viewer/file_viewer_shell.dart';
 import 'package:chuk_chat/widgets/chat_document_inline.dart';
 import 'package:chuk_chat/widgets/charts/chuk_chart.dart';
 import 'package:chuk_chat/ui/expressive/huge_icon.dart';
@@ -104,16 +106,40 @@ class ChatDocumentView extends StatefulWidget {
   /// good and nothing would ever show through the veil.
   final double topInset;
 
-  /// Show [document].
-  ///
-  /// On a phone this is a screen of its own, not a dialog: a document is read,
-  /// and reading it through a window with a margin on every side wastes the
-  /// width a table needs. A wide window keeps the dialog, where a full-screen
-  /// takeover would be the wrong weight.
+  /// Use the chat area on desktop and a separate page on phones.
   static Future<void> open(
     BuildContext context,
     Map<String, dynamic> document,
   ) {
+    final reader = DesktopDocumentHost.open<void>(
+      context,
+      (_) => FileViewerShell(
+        fileName: '${document['title'] ?? ''}',
+        subtitle: documentFreshness(document),
+        fillHeight: true,
+        actions: [
+          FloatingHeaderButton(
+            hugeIcon: HugeIcons.share01,
+            tooltip: 'Share',
+            onPressed: () => share(document),
+          ),
+          FloatingHeaderButton(
+            hugeIcon: HugeIcons.download01,
+            tooltip: 'Save',
+            onPressed: () => save(document),
+          ),
+        ],
+        body: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: ChatDocumentView(
+            document: document,
+            showActions: false,
+            topInset: 20,
+          ),
+        ),
+      ),
+    );
+    if (reader != null) return reader;
     final Size media = MediaQuery.sizeOf(context);
     if (media.width < 700) {
       return Navigator.of(context).push<void>(
@@ -199,7 +225,10 @@ class ChatDocumentView extends StatefulWidget {
         : documentIsHtml(document)
         ? 'html'
         : 'md';
-    final String name = '${documentFileStem(document['title'])}.$suffix';
+    final stem = documentFileStem(document['title']);
+    final name = stem.toLowerCase().endsWith('.$suffix')
+        ? stem
+        : '$stem.$suffix';
     return (Uint8List.fromList(utf8.encode(text)), name);
   }
 

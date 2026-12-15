@@ -648,6 +648,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
     // open roster fades in and out at its full width over the rail, and the
     // thread glides between the rail's edge and the roster's.
     final Widget body = SidebarFrame(
+      conversation: (_selectedThreadKey, _deskRoomId, home),
       expanded: !rail,
       panelWidth: rosterFull,
       collapsedInset: kDeskRailWidth,

@@ -1,7 +1,7 @@
 /// The one viewer for a text file the user attached: pasted text, a `.txt`,
 /// a code file, a converted document.
 ///
-/// On a desktop window it is a centred dialog, never a full-screen page; on
+/// In a desktop chat it fills the area beside the sidebar. On
 /// the phone it is a tall bottom sheet. Plain text reads as text: the app's
 /// body font, soft wrap, paragraphs kept, selectable. A code file keeps a
 /// monospace face but wraps too, so no line runs off the edge.
@@ -16,17 +16,19 @@ import 'package:chuk_chat/platform_specific/mobile/mobile_layout.dart';
 import 'package:chuk_chat/ui/expressive/file_kind.dart';
 import 'package:chuk_chat/utils/format_bytes.dart';
 import 'package:chuk_chat/widgets/agents_desktop/desktop_dialog.dart';
+import 'package:chuk_chat/widgets/file_viewer/desktop_document_host.dart';
 import 'package:chuk_chat/widgets/floating_app_bar.dart';
 
 /// The widest the viewer dialog gets on a desktop window.
 const double kFileViewerMaxWidth = 800;
 
-/// Opens the file viewer built by [builder]: a centred dialog on a desktop
-/// window, a tall bottom sheet on the phone.
+/// Desktop chats have an inline reader. Other screens use a dialog or sheet.
 Future<T?> showFileViewer<T>(
   BuildContext context, {
   required WidgetBuilder builder,
 }) {
+  final reader = DesktopDocumentHost.open<T>(context, builder);
+  if (reader != null) return reader;
   final Color scrim = Theme.of(context).colorScheme.scrim
       .withValues(alpha: 0.6);
   if (MobileLayout.isPhone(context)) {
@@ -141,6 +143,7 @@ class FileViewerShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final Color onSurface = theme.colorScheme.onSurface;
+    final closeReader = DesktopDocumentHost.closeAction(context);
     final Widget header = Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
       child: Row(
@@ -181,7 +184,7 @@ class FileViewerShell extends StatelessWidget {
           FloatingHeaderButton(
             icon: Icons.close_rounded,
             tooltip: AppLocalizations.of(context)?.close ?? 'Close',
-            onPressed: () => Navigator.of(context).maybePop(),
+            onPressed: closeReader ?? () => Navigator.of(context).maybePop(),
           ),
         ],
       ),
@@ -193,7 +196,22 @@ class FileViewerShell extends StatelessWidget {
       children: <Widget>[
         header,
         Divider(height: 1, color: onSurface.withValues(alpha: 0.1)),
-        if (fillHeight) Expanded(child: body) else Flexible(child: body),
+        if (closeReader != null && !fillHeight)
+          Expanded(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: kFileViewerMaxWidth,
+                ),
+                child: body,
+              ),
+            ),
+          )
+        else if (fillHeight)
+          Expanded(child: body)
+        else
+          Flexible(child: body),
       ],
     );
   }
