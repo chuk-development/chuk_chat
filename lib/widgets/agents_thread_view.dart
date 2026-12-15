@@ -8,7 +8,9 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/widgets/agent_thread_accent.dart';
 
-import 'package:chuk_chat/ui/expressive/icon_map.dart';
+import 'package:chuk_chat/features/agents/thread/thread_budget_sheet.dart';
+import 'package:chuk_chat/features/agents/thread/thread_connection.dart';
+import 'package:chuk_chat/features/agents/thread/thread_requests.dart';
 
 import 'package:chuk_chat/models/agents_agent.dart';
 import 'package:chuk_chat/models/app_shell_config.dart';
@@ -58,7 +60,6 @@ import 'package:chuk_chat/services/secrets/secrets_service.dart';
 import 'package:chuk_chat/services/settings/verbose_service.dart';
 import 'package:chuk_chat/services/automations/automations_source.dart';
 import 'package:chuk_chat/services/automations/agents_automation.dart';
-import 'package:chuk_chat/widgets/ask_user_card.dart';
 import 'package:chuk_chat/widgets/automation_card.dart';
 import 'package:chuk_chat/widgets/chat_documents_panel.dart';
 import 'package:chuk_chat/widgets/agents_thread_header.dart';
@@ -72,8 +73,6 @@ import 'package:chuk_chat/services/skills/skill_proposals_source.dart';
 import 'package:chuk_chat/widgets/agents_skill_proposal_card.dart';
 // ── end skill proposals ──
 import 'package:chuk_chat/widgets/agents_budget_notice.dart'; // F1
-import 'package:chuk_chat/widgets/agent_control_panel.dart' // F1
-    show WeeklyBudgetField;
 import 'package:chuk_chat/services/agents/agents_permissions_service.dart'; // F1
 import 'package:chuk_chat/services/agents/agents_approval_grants.dart';
 import 'package:chuk_chat/services/agents/agents_draft_history.dart';
@@ -329,10 +328,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// Settings reflows the transcript live, and it rides each task as
   /// `debug: true` so the executor echoes the raw model context.
   ///
-  /// The thinking block is part of verbose too: the quiet view shows only
-  /// the answer (owner, 2026-12-07), whatever chuk_chat's own "show
-  /// reasoning" setting says. The thoughts stay in the debug UI
-  /// (`agents-host debug`).
+  /// With verbose off, [agentsTranscriptFlags] follows the reader's settings.
   bool _verbose = false;
 
   /// The replay revision this view has painted for [AgentsThreadView.threadKey].
@@ -429,10 +425,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   // ── skill proposals ──
   final SkillProposalsSource _skillProposals = SkillProposalsSource.instance;
 
-  void _onSkillProposalsChanged() {
-    if (mounted) setState(() {});
-  }
-
   // ── end skill proposals ──
   bool _automationsCollapsed = true;
 
@@ -495,9 +487,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   AgentsLinkReport? _publishedLink;
   bool _linkWriteQueued = false;
 
-  /// The user tapped Disconnect: stay down until they act, no auto-reconnect.
-  bool _manuallyDisconnected = false;
-
   Timer? _autoReconnectTimer;
   int _reconnectAttempts = 0;
 
@@ -553,10 +542,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         offline.contains(pairing.peerDeviceId);
   }
 
-  void _onOfflineHostsChanged() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void initState() {
     super.initState();
@@ -576,7 +561,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     // The cards at the end of the thread read the app-wide source, which
     // keeps every proposal under its thread across thread switches.
     _skillProposals.attach();
-    _skillProposals.addListener(_onSkillProposalsChanged);
+    _skillProposals.addListener(_refreshView);
     // ── end skill proposals ──
     _running = _ledger.isRunning(widget.threadKey);
     _ledger.addListener(_onLedgerChanged);
@@ -594,13 +579,13 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     _reconcileOnOpen();
     _loader.addListener(_onLoaderChanged);
     _automations.attach();
-    _automations.addListener(_onAutomationsChanged);
-    AgentsBudgetNotices.instance.addListener(_onBudgetNotices); // F1
+    _automations.addListener(_refreshView);
+    AgentsBudgetNotices.instance.addListener(_refreshView); // F1
     // Agent modes: goal, plan, todo, questions, sandbox fallback.
     AgentsThreadModes.instance.addListener(_onModesChanged);
     // ── own browser ──
     _userBrowserService = AgentsPermissionsService.instance..attach();
-    _userBrowserService.addListener(_onUserBrowserChanged);
+    _userBrowserService.addListener(_refreshView);
     // ── end own browser ──
     _revision = _loader.revisionFor(widget.threadKey);
     _revisionAtMount = _revision;
@@ -618,10 +603,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     VerboseService.instance.addListener(_onVerboseChanged);
     _loadVerbose();
     // The "show reasoning" setting reflows the transcript live, like chuk.
-    AppThemeService.instance.addListener(_onThemeChanged);
-    MobileChatPreferences.instance.addListener(_onThemeChanged);
+    AppThemeService.instance.addListener(_refreshView);
+    MobileChatPreferences.instance.addListener(_refreshView);
     unawaited(MobileChatPreferences.instance.load());
-    AgentsCloudRelaySocket.offlineHosts.addListener(_onOfflineHostsChanged);
+    AgentsCloudRelaySocket.offlineHosts.addListener(_refreshView);
     // Safety net (see [_watchdogTimer]): re-arm reconnect on a slow cadence.
     _watchdogTimer = Timer.periodic(
       const Duration(seconds: 8),
@@ -701,12 +686,12 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     OfflineRetryManager.instance.registerReconnect(null);
     _autoReconnectTimer?.cancel();
     _watchdogTimer?.cancel();
-    AgentsCloudRelaySocket.offlineHosts.removeListener(_onOfflineHostsChanged);
+    AgentsCloudRelaySocket.offlineHosts.removeListener(_refreshView);
     _cancelResumeHostWait();
     VerboseService.instance.removeListener(_onVerboseChanged);
-    AppThemeService.instance.removeListener(_onThemeChanged);
-    _skillProposals.removeListener(_onSkillProposalsChanged); // skill proposals
-    MobileChatPreferences.instance.removeListener(_onThemeChanged);
+    AppThemeService.instance.removeListener(_refreshView);
+    _skillProposals.removeListener(_refreshView); // skill proposals
+    MobileChatPreferences.instance.removeListener(_refreshView);
     _ledger.removeListener(_onLedgerChanged);
     // Tear-offs of the same method on the same state object compare equal,
     // so this only clears the hook when it is still ours.
@@ -716,10 +701,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     }
     if (_ledger.onLinkSuspect == _onLinkSuspect) _ledger.onLinkSuspect = null;
     _loader.removeListener(_onLoaderChanged);
-    _automations.removeListener(_onAutomationsChanged);
-    AgentsBudgetNotices.instance.removeListener(_onBudgetNotices); // F1
+    _automations.removeListener(_refreshView);
+    AgentsBudgetNotices.instance.removeListener(_refreshView); // F1
     AgentsThreadModes.instance.removeListener(_onModesChanged);
-    _userBrowserService.removeListener(_onUserBrowserChanged); // own browser
+    _userBrowserService.removeListener(_refreshView); // own browser
     _controller?.state.removeListener(_onStateChanged);
     // The link must not keep pointing at a controller that is disposed
     // below: the background link (AgentsBackgroundLink) only opens a link
@@ -827,7 +812,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     if (!mounted) return;
     // Android may leave a suspended socket marked paired. Replace it on
     // resume rather than waiting for a heartbeat or an old backoff timer.
-    if (_storedPairing != null && !_manuallyDisconnected) {
+    if (_storedPairing != null) {
       unawaited(reconnect(force: true));
       return;
     }
@@ -875,7 +860,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       _resumeHostController = null;
       if (!mounted || !identical(watched, _controller)) return;
       AgentsResumeTrace.mark('resume: host did not answer, replacing');
-      if (_storedPairing != null && !_manuallyDisconnected) {
+      if (_storedPairing != null) {
         unawaited(reconnect(force: true));
       }
     });
@@ -996,7 +981,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     _autoReconnectTimer = null;
     _reconnectAttempts = 0;
     _failedReconnects = 0;
-    _manuallyDisconnected = false;
     setState(() {
       _storedPairing = next;
       _localError = null;
@@ -1101,21 +1085,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   }
 
   Future<void> _buildController() async {
-    final controller = await widget.controllerBuilder();
-    if (!mounted) {
-      controller.dispose();
-      return;
-    }
-    controller.state.addListener(_onStateChanged);
-    setState(() => _controller = controller);
-    _link.bind(controller);
-    widget.onController?.call(controller);
-  }
-
-  /// Tears down the live controller and spins up a fresh one, without touching
-  /// the stored pairing or the conversation.
-  Future<void> _rebuildController() async {
-    final old = _controller;
     // Build the replacement FIRST, then swap it in with a single setState. This
     // never leaves the tree pointing at a controller whose state notifier we are
     // about to dispose — repointing and disposing in the wrong order tears the
@@ -1125,15 +1094,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       controller.dispose();
       return;
     }
-    old?.state.removeListener(_onStateChanged);
-    controller.state.addListener(_onStateChanged);
-    setState(() => _controller = controller);
-    // Re-point the link. The open adapter / replay subscriptions ride the
-    // link's own long-lived stream, so a run in flight is never torn off.
-    _link.bind(controller);
-    widget.onController?.call(controller);
-    // Tear the old transport down in the background: it is fully detached now.
-    if (old != null) unawaited(old.dispose());
+    _swapController(
+      controller,
+      disposeOld: !identical(controller, _controller),
+    );
   }
 
   /// Watches the transport state for an unexpected drop after being paired, and
@@ -1206,8 +1170,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     _cancelResumeHostWait();
     OfflineRetryManager.instance.registerFlush(widget.threadKey, null);
     if ((phase == AgentsRelayPhase.closed || phase == AgentsRelayPhase.error) &&
-        _storedPairing != null &&
-        !_manuallyDisconnected) {
+        _storedPairing != null) {
       // A run belongs to the host process, not to this socket: a dropped
       // connection does NOT end it, so the run phase is left exactly as it is.
       _scheduleAutoReconnect();
@@ -1453,7 +1416,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       }());
     }
     if (widget.pairingStore == null || _storedPairing == null) return;
-    if (_manuallyDisconnected || _busy || _autoReconnectTimer != null) return;
+    if (_busy || _autoReconnectTimer != null) return;
     final phase = _controller?.state.value.phase;
     final down =
         phase == null ||
@@ -1482,10 +1445,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     if (mounted) setState(() {});
     _autoReconnectTimer = Timer(Duration(milliseconds: delayMs), () async {
       _autoReconnectTimer = null;
-      if (!mounted || _storedPairing == null || _manuallyDisconnected) return;
+      if (!mounted || _storedPairing == null) return;
       // A fresh controller per attempt: the client is single-shot per socket.
       try {
-        await _rebuildController();
+        await _buildController();
       } catch (error) {
         if (kDebugMode) {
           debugPrint(
@@ -1504,13 +1467,12 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   Future<void> _reconnect() async {
     final controller = _controller;
     final stored = _storedPairing;
-    // `mounted` too: the auto-reconnect timer awaits `_rebuildController`
+    // `mounted` too: the auto-reconnect timer awaits `_buildController`
     // first, and the view can be disposed during that await (review F6).
     if (!mounted || controller == null || stored == null || _busy) return;
     setState(() {
       _localError = null;
       _busy = true;
-      _manuallyDisconnected = false;
     });
     try {
       // The authenticated host may have migrated our loopback trust to its
@@ -1548,13 +1510,12 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     }
     _autoReconnectTimer?.cancel();
     _autoReconnectTimer = null;
-    _manuallyDisconnected = false;
     _reconnectAttempts = 0;
     _rebuildingForResume = true;
     if (mounted) setState(() {});
     try {
       AgentsResumeTrace.mark('forced reconnect: rebuilding controller');
-      await _rebuildController();
+      await _buildController();
       AgentsResumeTrace.mark('forced reconnect: controller built');
       await _reconnect();
       AgentsResumeTrace.mark('forced reconnect: done');
@@ -1620,40 +1581,11 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       store: widget.pairingStore,
       hostUrl: hostUrl,
     );
-    if (trust != null && mounted) {
-      setState(() => _storedPairing = trust);
-      _setPrimaryHost(trust.hostId);
-    }
+    _adoptTrust(trust);
   }
 
-  /// The QR path, and the whole of what a phone ever does to get linked: open
-  /// the camera, scan the code the computer shows, done. The typed code lands
-  /// here too — same invite, same ceremony, same result.
-  Future<void> _pairFromInvite(AgentsPairingInvite invite) async {
-    final controller = _controller;
-    if (controller == null || _busy) return;
-    setState(() {
-      _localError = null;
-      _busy = true;
-    });
-    // A pending auto-reconnect would rebuild the controller under the
-    // ceremony and dispose the one that runs it, as in [reconnect].
-    _autoReconnectTimer?.cancel();
-    _autoReconnectTimer = null;
-    try {
-      await _runInvitePairing(controller, invite);
-    } catch (error) {
-      if (mounted) setState(() => _localError = _pairingFailureText(error));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// The install page's way in: the same pairing as [_pairFromInvite], on this
-  /// view's own transport, so the view picks up the new trust exactly as it
-  /// does after a scan. Unlike the scan path it THROWS on failure, because the
-  /// install page shows the failure itself. Builds the transport first when
-  /// there is none yet.
+  /// The scanner and install page pair on this view's own transport.
+  /// Each caller presents errors in its own UI.
   Future<AgentsStoredPairing?> pairWithInvite(
     AgentsPairingInvite invite,
   ) async {
@@ -1663,12 +1595,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         code: 'busy',
       );
     }
-    if (_controller == null && !await _tryBuildController()) {
-      throw const AgentsCloudRelayException(
-        'Agents could not start the connection. Try again.',
-        code: 'no_transport',
-      );
-    }
+    if (_controller == null) await _tryBuildController();
     final controller = _controller;
     if (!mounted || controller == null) {
       throw const AgentsCloudRelayException(
@@ -1685,29 +1612,24 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     _autoReconnectTimer?.cancel();
     _autoReconnectTimer = null;
     try {
-      return await _runInvitePairing(controller, invite);
+      final trust = await pairAgentsFromInvite(
+        controller: controller,
+        invite: invite,
+        sessionSource: widget.sessionSource,
+        store: widget.pairingStore,
+      );
+      _adoptTrust(trust);
+      return trust;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// The shared sequence ([pairAgentsFromInvite]) plus this view's own record
-  /// of the trust it saved.
-  Future<AgentsStoredPairing?> _runInvitePairing(
-    AgentsRelayController controller,
-    AgentsPairingInvite invite,
-  ) async {
-    final trust = await pairAgentsFromInvite(
-      controller: controller,
-      invite: invite,
-      sessionSource: widget.sessionSource,
-      store: widget.pairingStore,
-    );
+  void _adoptTrust(AgentsStoredPairing? trust) {
     if (trust != null && mounted) {
       setState(() => _storedPairing = trust);
       _setPrimaryHost(trust.hostId);
     }
-    return trust;
   }
 
   /// One plain sentence for whatever went wrong. The user is not shown a code,
@@ -1742,44 +1664,19 @@ class AgentsThreadViewState extends State<AgentsThreadView>
 
   Future<void> _openPairingScreen() async {
     final invite = await AgentsPairingPage.show(context);
-    if (invite == null || !mounted) return;
-    await _pairFromInvite(invite);
+    if (invite == null || !mounted || _controller == null || _busy) return;
+    try {
+      await pairWithInvite(invite);
+    } catch (error) {
+      if (mounted) setState(() => _localError = _pairingFailureText(error));
+    }
   }
 
   /// Deletes the stored trust — the next connection needs a fresh code again —
   /// and drops the live connection.
-  /// Asks before removing the computer. The pairing is mirrored to the
-  /// account, so removing it here unlinks every device on this account; the
-  /// dialog says so, because one tap on an error bar used to do it silently.
-  Future<void> _confirmForget() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove this computer?'),
-        content: const Text(
-          'This unlinks your computer from your account on every device. '
-          'To use it again you have to add it once more.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const ValueKey<String>('agents-remove-computer-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) await _forget();
-  }
-
   Future<void> _forget() async {
     _autoReconnectTimer?.cancel();
     _autoReconnectTimer = null;
-    _manuallyDisconnected = false;
     _reconnectAttempts = 0;
     _failedReconnects = 0;
     final AgentsStoredPairing? removed = _storedPairing;
@@ -1822,21 +1719,22 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         _busy = false;
       });
     }
-    await _rebuildController();
+    await _buildController();
   }
 
   /// Load the persisted verbose flag once at startup. Never throws: a failure
   /// leaves the quiet default, so a normal send is unchanged.
   Future<void> _loadVerbose() async {
     await VerboseService.instance.load();
-    if (mounted) setState(() => _verbose = VerboseService.instance.enabled);
+    _onVerboseChanged();
   }
 
   void _onVerboseChanged() {
-    if (mounted) setState(() => _verbose = VerboseService.instance.enabled);
+    final enabled = VerboseService.instance.enabled;
+    if (mounted && _verbose != enabled) setState(() => _verbose = enabled);
   }
 
-  void _onThemeChanged() {
+  void _refreshView() {
     if (mounted) setState(() {});
   }
 
@@ -1905,7 +1803,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         setState(() {
           _clearSecretRequest();
           _secretRequest = event;
-          for (final name in event.names) {
+          for (final name in event.names.toSet()) {
             _secretFields[name] = TextEditingController();
           }
         });
@@ -2036,23 +1934,14 @@ class AgentsThreadViewState extends State<AgentsThreadView>
             taskId: event.taskId,
             runId: event.runId,
           );
-          unawaited(
-            AgentsPendingTasks.clear(
-              widget.threadKey,
-              event.taskId,
-            ).catchError((Object _) {}),
-          );
-        } else {
-          // Refused. The record goes either way: re-sending a frame the host
-          // has already refused for a reason it will refuse it for again is
-          // not a retry, it is a loop.
-          unawaited(
-            AgentsPendingTasks.clear(
-              widget.threadKey,
-              event.taskId,
-            ).catchError((Object _) {}),
-          );
         }
+        // Both accepted and refused tasks must leave the retry queue.
+        unawaited(
+          AgentsPendingTasks.clear(
+            widget.threadKey,
+            event.taskId,
+          ).catchError((Object _) {}),
+        );
       case AgentsRelayHeartbeat(:final phase, :final retry):
         // A host that says what the run is doing (`heartbeat.phase`) feeds
         // the status line above the answer; one that does not changes
@@ -2142,13 +2031,14 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// that is already set keeps the stored value; an empty field for an unset
   /// name stays missing. The frame carries the request id, so the blocked run
   /// continues whatever was (not) entered.
-  Future<void> _submitSecretRequest() async {
+  Future<void> _submitSecretRequest({bool skip = false}) async {
     final request = _secretRequest;
     if (request == null || _secretsBusy) return;
     setState(() => _secretsBusy = true);
     final entered = <String, String>{
-      for (final e in _secretFields.entries)
-        if (e.value.text.isNotEmpty) e.key: e.value.text,
+      if (!skip)
+        for (final e in _secretFields.entries)
+          if (e.value.text.isNotEmpty) e.key: e.value.text,
     };
     try {
       if (entered.isEmpty) {
@@ -2162,23 +2052,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     } catch (_) {
       // The host times out on its own; nothing to surface.
     }
-    if (!mounted) return;
-    setState(_clearSecretRequest);
-    _syncWaitingForUser();
-  }
-
-  /// The user does not have (or want to give) the keys: tell the host so the
-  /// run continues with `missing` instead of waiting out the timeout.
-  Future<void> _skipSecretRequest() async {
-    final request = _secretRequest;
-    if (request == null || _secretsBusy) return;
-    setState(() => _secretsBusy = true);
-    try {
-      await SecretsService.instance.answerUnchanged(request.requestId);
-    } catch (_) {
-      // See above.
-    }
-    if (!mounted) return;
+    if (!mounted || !identical(request, _secretRequest)) return;
     setState(_clearSecretRequest);
     _syncWaitingForUser();
   }
@@ -2698,10 +2572,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         // the page colour, as the phone's top bar does: the messages scroll
         // up behind it and disappear before they reach a chip. Only the
         // first row starts below the header's row, so nothing covers it.
-        final Widget chat = _buildChat(
-          context,
-          desktopTopInset: desktop ? kAgentsThreadHeaderInset : 0,
-        );
+        final Widget chat = _buildChat(context, desktop: desktop);
         final Widget body = desktop
             ? Stack(
                 children: [
@@ -2727,19 +2598,44 @@ class AgentsThreadViewState extends State<AgentsThreadView>
                 approval != null &&
                 !approval.isTakeover &&
                 !approval.hasOptions) // F1: those draw in the transcript
-              _buildApprovalBar(context, approval),
+              ThreadPublishRequest(
+                request: approval,
+                decision: _approvalDecision,
+                onDecide: _decideApproval,
+              ),
             if (connected && secretRequest != null)
-              _buildSecretRequestBar(context, secretRequest),
+              ThreadSecretRequest(
+                purpose: secretRequest.purpose,
+                fields: _secretFields,
+                savedNames: SecretsService.instance.names,
+                busy: _secretsBusy,
+                onSave: _submitSecretRequest,
+                onSkip: () => _submitSecretRequest(skip: true),
+              ),
             if (showCards) _buildAutomationCards(context, automations),
             Expanded(key: const ValueKey('persistent-chat'), child: body),
-            if (_useDesktopChat(context) &&
+            if (desktop &&
                 !connected &&
                 controller != null &&
                 // The status panel carries the product actions; only the
                 // developer's same-machine row still needs the bar there.
                 (!_showsEmptyState || widget.devHostUrl.isNotEmpty) &&
                 _showConnectBar)
-              _buildConnectBar(context, state),
+              if (widget.pairingStore != null && _storedPairing != null)
+                ThreadReconnectBar(
+                  busy: _busy,
+                  offline: _isHostOffline,
+                  onForget: _forget,
+                )
+              else
+                ThreadPairingBar(
+                  busy: _busy,
+                  error: _connectionBanner(state),
+                  onPair: _openPairingScreen,
+                  host: _hostController,
+                  code: _codeController,
+                  onConnect: widget.devHostUrl.isEmpty ? null : _connect,
+                ),
           ],
         );
       },
@@ -2853,9 +2749,8 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   ///    executor's session key and the cache row all name one thing.
   ///  * `toolCallingEnabled` / `toolDiscoveryMode` are **false**: the host runs
   ///    every tool, the client must never dispatch one.
-  ///  * the three "show" flags follow the verbose toggle — quiet by default,
-  ///    full log on demand.
-  Widget _buildChat(BuildContext context, {double desktopTopInset = 0}) {
+  ///  * both surfaces use [agentsTranscriptFlags] for activity and thinking.
+  Widget _buildChat(BuildContext context, {required bool desktop}) {
     // Do not mount the screen before the cache is readable: it would look its
     // thread up, miss, and throw the history away for the rest of the session
     // (see [_cacheReady]). Deliberately blank rather than a spinner — the wait
@@ -2871,13 +2766,15 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       return widget.emptyState ?? const SizedBox.expand();
     }
     if (!_cacheReady) return const SizedBox.expand();
-    final config = widget.shellConfig;
+    final autoSend = widget.shellConfig?.autoSendVoiceTranscription ?? false;
+    final runActive = _ledger.isRunning(widget.threadKey);
+    final above = _composerAbove(dense: desktop);
+    final seat = _composerSeat(context, dense: desktop);
     // The screen reads its rows once, on mount (and on a `selectedChatId`
     // change). A replay that rewrote the cache of the thread on screen bumps
     // the generation, which changes the key, which remounts it on fresh rows.
     // A thread switch keeps the key (see [_screenGeneration]).
     final key = ValueKey<String>('agents-chat-$_screenGeneration');
-    final bool desktop = _useDesktopChat(context);
     // A browser takeover is part of the run, so it sits where the run is: in
     // the transcript, after the last message. It scrolls with the messages,
     // covers none of them, and leaves the run status in view.
@@ -2912,18 +2809,17 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           showToolCalls: show.showToolCalls,
           toolCallingEnabled: false,
           toolDiscoveryMode: false,
-          autoSendVoiceTranscription:
-              config?.autoSendVoiceTranscription ?? false,
+          autoSendVoiceTranscription: autoSend,
           onOpenModelSettings: widget.onOpenModelScreen == null
               ? null
               : () async => widget.onOpenModelScreen!(),
           agentsThread: true,
           agentsTitle: widget.title,
-          topInset: desktopTopInset,
+          topInset: kAgentsThreadHeaderInset,
           transcriptFooter: takeover,
-          hostRunActive: _ledger.isRunning(widget.threadKey),
-          composerAbove: _composerAbove(dense: true),
-          composerSeat: _composerSeat(context, dense: true),
+          hostRunActive: runActive,
+          composerAbove: above,
+          composerSeat: seat,
           unreadSince: widget.unreadSince,
           onUnreadSeen: widget.onUnreadSeen,
         ),
@@ -2933,14 +2829,14 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       ChukChatUIMobile(
         key: key,
         messengerMode: true,
-        hostRunActive: _ledger.isRunning(widget.threadKey),
+        hostRunActive: runActive,
         // Reserve chrome inside the scrollable, not above its viewport: messages
         // can pass behind the floating contact pill like the messenger reference.
         // Action-required bars remain below the header and own their inset.
         topInset: _hasBarAboveChat ? 0 : widget.topInset,
         transcriptFooter: takeover,
-        composerAbove: _composerAbove(dense: false),
-        composerSeat: _composerSeat(context, dense: false),
+        composerAbove: above,
+        composerSeat: seat,
         agentsTitle: widget.title,
         unreadSince: widget.unreadSince,
         onUnreadSeen: widget.onUnreadSeen,
@@ -2954,7 +2850,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         showToolCalls: show.showToolCalls,
         toolCallingEnabled: false,
         toolDiscoveryMode: false,
-        autoSendVoiceTranscription: config?.autoSendVoiceTranscription ?? false,
+        autoSendVoiceTranscription: autoSend,
       ),
     );
   }
@@ -2989,27 +2885,12 @@ class AgentsThreadViewState extends State<AgentsThreadView>
 
   // --- how the connection shows -----------------------------------------------
 
-  /// The connection is not something the user manages. Once paired the socket
-  /// is simply up, it comes back on its own after a drop, and the app never
-  /// waits to be told to reconnect — so the whole state is the small dot in the
-  /// header: nothing sits on top of the chat, and a connect in flight no longer
-  /// draws a progress bar either. A bar that appears for a second on every
-  /// launch reads as breakage; the dot does not (bead cowork-y6q).
-
-  /// Whether the bottom bar has anything worth saying.
-  ///
-  /// A device with no pairing needs the code form — that is the one case where
-  /// the user must act. A paired device reconnects by itself, so the bar earns
-  /// its place only once that has visibly failed, or once the user disconnected
-  /// on purpose. Anything in between is chatter about a socket that is already
-  /// on its way back.
   /// The shell's status panel is on screen in place of the chat.
   bool get _showsEmptyState =>
       widget.threadKey.isEmpty && widget.emptyState != null;
 
-  /// What the link is, in the words the shell's status panel uses. The
-  /// bottom bar's own rule ([_showConnectBar]) decides when "connecting"
-  /// becomes "offline": after a few failed tries, or a manual disconnect.
+  /// Only the relay can confirm that a host is offline. Failed attempts
+  /// show the connection bar, but the shell keeps saying "connecting".
   AgentsLinkReport _linkReportFor(AgentsRelayState state) {
     if (!_pairingLoaded) return AgentsLinkReport.initial;
     final bool busy = _busy || _rebuildingForResume;
@@ -3027,10 +2908,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     if (_controller != null && state.phase == AgentsRelayPhase.paired) {
       return const AgentsLinkReport(AgentsLinkState.connected);
     }
-    // "Offline" only when it is true: the user disconnected, or the relay
-    // says the host is not there. A link that fails to dial is still
-    // "connecting" (CHAT-220).
-    if (_manuallyDisconnected || _isHostOffline) {
+    if (_isHostOffline) {
       final String? error = _localError;
       return AgentsLinkReport(
         AgentsLinkState.offline,
@@ -3060,116 +2938,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
 
   bool get _showConnectBar {
     if (_storedPairing == null) return true;
-    return _manuallyDisconnected || _failedReconnects >= 3 || _isHostOffline;
-  }
-
-  // --- the standing secret request --------------------------------------------
-
-  /// One field per name the model asked for. A name already set shows a
-  /// "set" badge and may be left blank; values are typed obscured and go
-  /// nowhere but [SecretsService]. Skip answers `missing` for the open names.
-  Widget _buildSecretRequestBar(
-    BuildContext context,
-    AgentsRelaySecretRequest request,
-  ) {
-    final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-        child: ValueListenableBuilder<List<String>>(
-          valueListenable: SecretsService.instance.names,
-          builder: (context, setNames, _) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    AppIcon(
-                      Icons.key_outlined,
-                      size: 18,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'The agent needs API keys',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (request.purpose.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    request.purpose,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                for (final name in request.names)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: TextField(
-                      key: ValueKey<String>('secret-field-$name'),
-                      controller: _secretFields[name],
-                      obscureText: true,
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      enabled: !_secretsBusy,
-                      decoration: InputDecoration(
-                        labelText: name,
-                        isDense: true,
-                        border: const OutlineInputBorder(),
-                        helperText: setNames.contains(name)
-                            ? 'Already set. Leave blank to keep it.'
-                            : null,
-                        suffixIcon: setNames.contains(name)
-                            ? const AppIcon(Icons.check, size: 18)
-                            : null,
-                      ),
-                      onSubmitted: (_) => _submitSecretRequest(),
-                    ),
-                  ),
-                Text(
-                  'The agent never sees a value; outputs show '
-                  '[REDACTED:NAME]. Values under 8 characters are not masked.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    FilledButton(
-                      onPressed: _secretsBusy ? null : _submitSecretRequest,
-                      child: const Text('Save keys'),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: _secretsBusy ? null : _skipSecretRequest,
-                      child: const Text('Skip'),
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
+    return _failedReconnects >= 3 || _isHostOffline;
   }
 
   // --- this thread's automations -----------------------------------------------
-
-  void _onAutomationsChanged() {
-    if (mounted) setState(() {});
-  }
 
   /// The active and paused automations of this thread, with Pause / Resume /
   /// Cancel — the list the header's chip opens. Nothing changes until the
@@ -3296,7 +3068,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           message: refusal.message,
           dense: dense,
           onRunAnyway: refusal.prompt == null ? null : _runAnyway,
-          onChangeBudget: _openBudgetSheet,
+          onChangeBudget: () => showThreadBudgetSheet(
+            context,
+            widget.agent?.id ?? widget.threadKey,
+          ),
         ),
       // An answered question, as the user's own bubble, while its run goes
       // on (the in-time answer is not a transcript row of its own).
@@ -3648,10 +3423,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     setState(() => _budgetRefusal = null);
   }
 
-  void _onBudgetNotices() {
-    if (mounted) setState(() {});
-  }
-
   // ── own browser ──
   /// The agent the user-browser status is about: its agent id, which is
   /// also its thread key.
@@ -3663,10 +3434,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     final String? agentId = widget.agent?.id;
     if (agentId == null) return;
     AgentsApprovalGrants.instance.registerThread(widget.threadKey, agentId);
-  }
-
-  void _onUserBrowserChanged() {
-    if (mounted) setState(() {});
   }
 
   /// A `run_state` for this thread says which browser the agent drives.
@@ -3699,336 +3466,4 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     );
   }
   // ── end own browser ──
-
-  /// "Change budget": the agent's weekly budget field in a sheet, the same
-  /// field the details pane shows. The host's answer fills it; a new value
-  /// applies from the next task.
-  Future<void> _openBudgetSheet() async {
-    final String agentId = widget.agent?.id ?? widget.threadKey;
-    final AgentsPermissionsService service = AgentsPermissionsService.instance;
-    service.attach();
-    unawaited(service.refresh(agentId));
-    final ThemeData theme = Theme.of(context);
-    final AppLocalizations? l = AppLocalizations.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: theme.colorScheme.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
-      ),
-      builder: (BuildContext sheetContext) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          20 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            key: const ValueKey<String>('agents-budget-sheet'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                l?.budgetWeeklyLabel ?? 'Weekly budget',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              WeeklyBudgetField(agentId: agentId, service: service),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ── end F1 ──────────────────────────────────────────────────────────────
-
-  // --- the standing approval --------------------------------------------------
-
-  /// A here.now publish the user must answer before the blocked run continues.
-  /// It reuses the imported [AskUserCard], so the two option buttons look and
-  /// behave exactly like the ones the renderer draws for an `ask_user` call.
-  Widget _buildApprovalBar(
-    BuildContext context,
-    AgentsRelayApprovalRequest request,
-  ) {
-    final theme = Theme.of(context);
-    final decision = _approvalDecision;
-    final files = request.fileCount == 1
-        ? '1 file'
-        : '${request.fileCount} files';
-    return Material(
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                AppIcon(
-                  Icons.public,
-                  size: 18,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Publish to the web?',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '${request.name.isEmpty ? request.path : request.name} · $files · '
-              '${_humanBytes(request.totalBytes)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (request.public)
-              Text(
-                'This site will be PUBLIC — anyone with the link can view it.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            if (decision == null)
-              AskUserCard(
-                options: const <String>['Publish', 'Deny'],
-                onSelect: (answer) => _decideApproval(answer == 'Publish'),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 4),
-                child: Row(
-                  children: [
-                    AppIcon(
-                      decision ? Icons.check_circle_outline : Icons.block,
-                      size: 16,
-                      color: decision
-                          ? theme.colorScheme.primary
-                          : theme.hintColor,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      decision
-                          ? 'Published'
-                          : (request.isDecided
-                                ? AgentsActionApprovalCard.closedLabel(
-                                    AppLocalizations.of(context),
-                                    request,
-                                  )
-                                : 'Denied'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: decision
-                            ? theme.colorScheme.primary
-                            : theme.hintColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 1024 -> "1.0 KB". A plain binary size, no locale or package dependency.
-  static String _humanBytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    const units = <String>['KB', 'MB', 'GB'];
-    double value = bytes / 1024;
-    var unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024;
-      unit++;
-    }
-    return '${value.toStringAsFixed(1)} ${units[unit]}';
-  }
-
-  // --- bottom bar: the connect affordance ------------------------------------
-
-  Widget _buildConnectBar(BuildContext context, AgentsRelayState state) {
-    final theme = Theme.of(context);
-    final banner = _connectionBanner(state);
-    // Already paired once: no code form. A compact reconnect + forget bar.
-    if (widget.pairingStore != null && _storedPairing != null) {
-      return _buildReconnectBar(context, banner);
-    }
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                'Add your computer to start chatting.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: theme.hintColor),
-              ),
-            ),
-            // The one path a person takes: scan the code the computer shows.
-            // A computer paired before is restored from the account after
-            // sign-in and never shows this bar.
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: FilledButton.icon(
-                key: const ValueKey<String>('agents-add-computer'),
-                onPressed: _busy ? null : _openPairingScreen,
-                icon: const AppIcon(Icons.qr_code_scanner),
-                label: const Text('Add your computer'),
-              ),
-            ),
-            if (banner != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    AppIcon(
-                      Icons.error_outline,
-                      size: 16,
-                      color: theme.colorScheme.error,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        banner,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            // The developer's same-machine path, only with AGENTS_DEV_HOST set
-            // at build time. No product build shows an address, a port or a
-            // code field.
-            if (widget.devHostUrl.isNotEmpty) _buildDevConnectRow(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDevConnectRow() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          flex: 5,
-          child: TextField(
-            controller: _hostController,
-            enabled: !_busy,
-            decoration: const InputDecoration(
-              labelText: 'Host',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          flex: 4,
-          child: TextField(
-            controller: _codeController,
-            enabled: !_busy,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Pairing code',
-              hintText: 'chan1234-428913',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onSubmitted: (_) => _connect(),
-          ),
-        ),
-        const SizedBox(width: 8),
-        FilledButton(
-          onPressed: _busy ? null : _connect,
-          child: _busy
-              ? const SizedBox(
-                  height: 18,
-                  width: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Connect'),
-        ),
-      ],
-    );
-  }
-
-  /// The bottom bar shown when the app is paired but not currently connected:
-  /// a status line plus Reconnect (keeps the pairing). Removing the computer
-  /// (deletes the pairing) is in the overflow menu, behind a confirmation.
-  Widget _buildReconnectBar(BuildContext context, String? banner) {
-    final theme = Theme.of(context);
-    final reconnecting = _busy;
-    // A paired device never shows why a dial failed (owner, 2026-11-12): the
-    // app keeps redialling on its own, so the bar only says that, calmly.
-    final String status = _isHostOffline
-        ? 'Your Sidekicks are offline. They connect again when your computer '
-              'is on.'
-        : 'Connecting…';
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                status,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 8),
-            // Removing the computer is rare and account-wide, so it is not a
-            // button next to Reconnect on an error bar. It sits one step away,
-            // behind a menu and a confirmation.
-            PopupMenuButton<String>(
-              key: const ValueKey<String>('agents-reconnect-more'),
-              tooltip: 'More',
-              enabled: !reconnecting,
-              icon: const Icon(Icons.more_vert),
-              onSelected: (_) => _confirmForget(),
-              itemBuilder: (context) => const <PopupMenuEntry<String>>[
-                PopupMenuItem<String>(
-                  value: 'remove',
-                  child: Text('Remove this computer…'),
-                ),
-              ],
-            ),
-            const SizedBox(width: 4),
-            // No Reconnect button (owner, 2026-11-12): the app redials on its
-            // own (_scheduleAutoReconnect), so the bar only shows that it does.
-            Icon(
-              Icons.sync,
-              key: const ValueKey<String>('agents-reconnect-spinner'),
-              size: 18,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 8),
-          ],
-        ),
-      ),
-    );
-  }
 }
