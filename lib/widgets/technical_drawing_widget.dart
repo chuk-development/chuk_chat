@@ -3,12 +3,11 @@
 // Renders DIN ISO 128 technical drawings from JSON produced by the AI.
 // Used inside ArtifactPanel when artifact type is technicalDrawing.
 
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:chuk_chat/widgets/technical_drawing_layers.dart';
+import 'package:chuk_chat/features/artifacts/drawing/technical_drawing_data.dart';
 
 // ---------------------------------------------------------------------------
 // Public widget
@@ -21,12 +20,13 @@ class TechnicalDrawingWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TechDrawData? data;
+    final TechDrawData? parsed;
     try {
-      data = TechDrawData.fromJson(jsonString);
+      parsed = TechDrawData.fromJson(jsonString);
     } catch (e) {
       return _ErrorCard(message: 'Drawing parse error: $e');
     }
+    final data = parsed;
     if (data == null) {
       return const _ErrorCard(message: 'Empty drawing data');
     }
@@ -36,10 +36,10 @@ class TechnicalDrawingWidget extends StatelessWidget {
         final availW = constraints.maxWidth;
         final availH = constraints.maxHeight.isFinite
             ? constraints.maxHeight
-            : availW * (data!.sheetH / data.sheetW);
+            : availW * (data.sheetH / data.sheetW);
 
         // Fit sheet into available space preserving aspect ratio.
-        final scaleX = availW / data!.sheetW;
+        final scaleX = availW / data.sheetW;
         final scaleY = availH / data.sheetH;
         final scale = math.min(scaleX, scaleY);
 
@@ -54,149 +54,6 @@ class TechnicalDrawingWidget extends StatelessWidget {
         );
       },
     );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Data model
-// ---------------------------------------------------------------------------
-
-class TechDrawData {
-  TechDrawData({
-    required this.meta,
-    required this.elements,
-    required this.sheetW,
-    required this.sheetH,
-    required this.originX,
-    required this.originY,
-  });
-
-  final Map<String, dynamic> meta;
-  final List<Map<String, dynamic>> elements;
-  final double sheetW; // mm
-  final double sheetH; // mm
-  final double originX; // mm offset added to every content coordinate
-  final double originY;
-
-  static TechDrawData? fromJson(String raw) {
-    final parsed = jsonDecode(raw.trim());
-    if (parsed is! Map<String, dynamic>) return null;
-
-    final meta = (parsed['meta'] as Map<String, dynamic>?) ?? {};
-    final rawElems = parsed['elements'] as List? ?? [];
-    final elems = rawElems.whereType<Map<String, dynamic>>().toList();
-
-    double minX = double.infinity, minY = double.infinity;
-    double maxX = double.negativeInfinity, maxY = double.negativeInfinity;
-
-    void include(double x, double y) {
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-
-    // Expansion to cover dim overshoot + text (~4mm each side of dim line).
-    const dimPad = 6.0;
-    // Rough note text bounds.
-    const notePadAbove = 4.0;
-    const noteCharW = 2.0;
-
-    for (final e in elems) {
-      final t = e['type'] as String? ?? '';
-      switch (t) {
-        case 'rect':
-          include(_d(e['x']), _d(e['y']));
-          include(_d(e['x']) + _d(e['w']), _d(e['y']) + _d(e['h']));
-        case 'circle':
-          final cx = _d(e['cx']);
-          final cy = _d(e['cy']);
-          final r = _d(e['r']);
-          include(cx - r, cy - r);
-          include(cx + r, cy + r);
-        case 'line':
-          include(_d(e['x1']), _d(e['y1']));
-          include(_d(e['x2']), _d(e['y2']));
-        case 'dimension':
-          final sub = e['subtype'] as String? ?? '';
-          if (sub == 'linear_h') {
-            final y = _d(e['y']);
-            final off = _d(e['offset']);
-            final dimY = y + off;
-            final sign = off >= 0 ? 1.0 : -1.0;
-            final extY = dimY + sign * dimPad;
-            include(_d(e['x1']), y);
-            include(_d(e['x2']), y);
-            include(_d(e['x1']), extY);
-            include(_d(e['x2']), extY);
-          } else if (sub == 'linear_v') {
-            final x = _d(e['x']);
-            final off = _d(e['offset']);
-            final dimX = x + off;
-            final sign = off >= 0 ? 1.0 : -1.0;
-            final extX = dimX + sign * dimPad;
-            include(x, _d(e['y1']));
-            include(x, _d(e['y2']));
-            include(extX, _d(e['y1']));
-            include(extX, _d(e['y2']));
-          } else if (sub == 'diameter') {
-            final cx = _d(e['cx']);
-            final cy = _d(e['cy']);
-            final r = _d(e['r']);
-            include(cx - r, cy - r);
-            include(cx + r, cy + r);
-          }
-        case 'note':
-          final x = _d(e['x']);
-          final y = _d(e['y']);
-          final text = e['text'] as String? ?? '';
-          include(x, y - notePadAbove);
-          include(x + text.length * noteCharW, y);
-      }
-    }
-
-    if (!minX.isFinite) {
-      minX = 0;
-      minY = 0;
-      maxX = 297;
-      maxY = 210;
-    }
-
-    // Margins: DIN A4 style — 20mm left/top, 15mm right, 10mm bottom above
-    // title block. Title block: 40mm reserved at sheet bottom for the frame.
-    const leftMargin = 20.0;
-    const topMargin = 15.0;
-    const rightMargin = 15.0;
-    const bottomMargin = 10.0;
-    const titleBlockH = 40.0;
-
-    final contentW = maxX - minX;
-    final contentH = maxY - minY;
-
-    var sheetW = contentW + leftMargin + rightMargin;
-    var sheetH = contentH + topMargin + bottomMargin + titleBlockH;
-
-    // Ensure reasonable minimums so single-element drawings still look OK.
-    if (sheetW < 210) sheetW = 210;
-    if (sheetH < 150) sheetH = 150;
-
-    final originX = leftMargin - minX;
-    final originY = topMargin - minY;
-
-    return TechDrawData(
-      meta: meta,
-      elements: elems,
-      sheetW: sheetW,
-      sheetH: sheetH,
-      originX: originX,
-      originY: originY,
-    );
-  }
-
-  static double _d(dynamic v) {
-    if (v is num) return v.toDouble();
-    if (v is String) return double.tryParse(v) ?? 0.0;
-    return 0.0;
   }
 }
 
@@ -254,10 +111,7 @@ class TechDrawPainter extends CustomPainter {
   // ── Elements ───────────────────────────────────────────────
 
   void _drawElements(Canvas canvas) {
-    final ordered = [...data.elements]
-      ..sort((a, b) => technicalDrawingLayerPriority(a).compareTo(technicalDrawingLayerPriority(b)));
-
-    for (final e in ordered) {
+    for (final e in data.elements) {
       final type = e['type'] as String? ?? '';
       switch (type) {
         case 'rect':
@@ -324,10 +178,10 @@ class TechDrawPainter extends CustomPainter {
   }
 
   void _drawRect(Canvas canvas, Map<String, dynamic> e) {
-    final x = _d(e['x']);
-    final y = _d(e['y']);
-    final w = _d(e['w']);
-    final h = _d(e['h']);
+    final x = drawingNumber(e['x']);
+    final y = drawingNumber(e['y']);
+    final w = drawingNumber(e['w']);
+    final h = drawingNumber(e['h']);
     final lineStyle = e['lineStyle'] as String? ?? 'solid';
     final paint = _elementPaint(e);
     final fill = _fillPaint(e);
@@ -347,9 +201,9 @@ class TechDrawPainter extends CustomPainter {
   }
 
   void _drawCircle(Canvas canvas, Map<String, dynamic> e) {
-    final cx = _d(e['cx']);
-    final cy = _d(e['cy']);
-    final r = _d(e['r']);
+    final cx = drawingNumber(e['cx']);
+    final cy = drawingNumber(e['cy']);
+    final r = drawingNumber(e['r']);
     final lineStyle = e['lineStyle'] as String? ?? 'solid';
     final paint = _elementPaint(e);
     final fill = _fillPaint(e);
@@ -364,10 +218,10 @@ class TechDrawPainter extends CustomPainter {
   }
 
   void _drawLine(Canvas canvas, Map<String, dynamic> e) {
-    final x1 = _d(e['x1']);
-    final y1 = _d(e['y1']);
-    final x2 = _d(e['x2']);
-    final y2 = _d(e['y2']);
+    final x1 = drawingNumber(e['x1']);
+    final y1 = drawingNumber(e['y1']);
+    final x2 = drawingNumber(e['x2']);
+    final y2 = drawingNumber(e['y2']);
     final lineStyle = e['lineStyle'] as String? ?? 'solid';
     final paint = _elementPaint(e);
 
@@ -482,10 +336,10 @@ class TechDrawPainter extends CustomPainter {
 
   /// Horizontal dimension line.
   void _drawDimLinearH(Canvas canvas, Map<String, dynamic> e) {
-    final x1 = _d(e['x1']);
-    final x2 = _d(e['x2']);
-    final y = _d(e['y']);
-    final offset = _d(e['offset']);
+    final x1 = drawingNumber(e['x1']);
+    final x2 = drawingNumber(e['x2']);
+    final y = drawingNumber(e['y']);
+    final offset = drawingNumber(e['offset']);
     final value = e['value'] as String? ?? '';
 
     final dimY = y + offset;
@@ -516,10 +370,10 @@ class TechDrawPainter extends CustomPainter {
 
   /// Vertical dimension line.
   void _drawDimLinearV(Canvas canvas, Map<String, dynamic> e) {
-    final y1 = _d(e['y1']);
-    final y2 = _d(e['y2']);
-    final x = _d(e['x']);
-    final offset = _d(e['offset']);
+    final y1 = drawingNumber(e['y1']);
+    final y2 = drawingNumber(e['y2']);
+    final x = drawingNumber(e['x']);
+    final offset = drawingNumber(e['offset']);
     final value = e['value'] as String? ?? '';
 
     final dimX = x + offset;
@@ -549,10 +403,10 @@ class TechDrawPainter extends CustomPainter {
 
   /// Diameter dimension.
   void _drawDimDiameter(Canvas canvas, Map<String, dynamic> e) {
-    final cx = _d(e['cx']);
-    final cy = _d(e['cy']);
-    final r = _d(e['r']);
-    final angle = _d(e['angle']) * math.pi / 180;
+    final cx = drawingNumber(e['cx']);
+    final cy = drawingNumber(e['cy']);
+    final r = drawingNumber(e['r']);
+    final angle = drawingNumber(e['angle']) * math.pi / 180;
     final value = e['value'] as String? ?? '';
 
     final thin = _thinPaint();
@@ -668,8 +522,8 @@ class TechDrawPainter extends CustomPainter {
   // ── Notes ──────────────────────────────────────────────────
 
   void _drawNote(Canvas canvas, Map<String, dynamic> e) {
-    final x = _d(e['x']);
-    final y = _d(e['y']);
+    final x = drawingNumber(e['x']);
+    final y = drawingNumber(e['y']);
     final text = e['text'] as String? ?? '';
 
     final fontSize = _mm(3.2);
@@ -816,13 +670,6 @@ class TechDrawPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant TechDrawPainter oldDelegate) =>
       data != oldDelegate.data || scale != oldDelegate.scale;
-
-  // Shorthand matching TechDrawData._d
-  static double _d(dynamic v) {
-    if (v is num) return v.toDouble();
-    if (v is String) return double.tryParse(v) ?? 0.0;
-    return 0.0;
-  }
 }
 
 // ---------------------------------------------------------------------------

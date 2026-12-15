@@ -3,117 +3,24 @@
 // Converts technical_drawing JSON artifacts into standalone SVG strings
 // so users can download their drawings in a universally supported format.
 
-import 'dart:convert';
 import 'dart:math' as math;
-import 'package:chuk_chat/widgets/technical_drawing_layers.dart';
+import 'package:chuk_chat/features/artifacts/drawing/technical_drawing_data.dart';
 
 /// Converts a technical_drawing JSON string into an SVG document string.
 ///
 /// Returns null if the JSON cannot be parsed.
 String? technicalDrawingToSvg(String jsonString) {
-  final Map<String, dynamic> data;
+  final TechDrawData? data;
   try {
-    final parsed = jsonDecode(jsonString.trim());
-    if (parsed is! Map<String, dynamic>) return null;
-    data = parsed;
+    data = TechDrawData.fromJson(jsonString);
   } catch (_) {
     return null;
   }
-
-  final meta = (data['meta'] as Map<String, dynamic>?) ?? {};
-  final rawElems = data['elements'] as List? ?? [];
-  final elements = rawElems.whereType<Map<String, dynamic>>().toList();
-
-  double minX = double.infinity, minY = double.infinity;
-  double maxX = double.negativeInfinity, maxY = double.negativeInfinity;
-
-  void include(double x, double y) {
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-  }
-
-  const dimPad = 6.0;
-  const notePadAbove = 4.0;
-  const noteCharW = 2.0;
-
-  for (final e in elements) {
-    final t = e['type'] as String? ?? '';
-    switch (t) {
-      case 'rect':
-        include(_d(e['x']), _d(e['y']));
-        include(_d(e['x']) + _d(e['w']), _d(e['y']) + _d(e['h']));
-      case 'circle':
-        final cx = _d(e['cx']);
-        final cy = _d(e['cy']);
-        final r = _d(e['r']);
-        include(cx - r, cy - r);
-        include(cx + r, cy + r);
-      case 'line':
-        include(_d(e['x1']), _d(e['y1']));
-        include(_d(e['x2']), _d(e['y2']));
-      case 'dimension':
-        final sub = e['subtype'] as String? ?? '';
-        if (sub == 'linear_h') {
-          final y = _d(e['y']);
-          final off = _d(e['offset']);
-          final dimY = y + off;
-          final sign = off >= 0 ? 1.0 : -1.0;
-          final extY = dimY + sign * dimPad;
-          include(_d(e['x1']), y);
-          include(_d(e['x2']), y);
-          include(_d(e['x1']), extY);
-          include(_d(e['x2']), extY);
-        } else if (sub == 'linear_v') {
-          final x = _d(e['x']);
-          final off = _d(e['offset']);
-          final dimX = x + off;
-          final sign = off >= 0 ? 1.0 : -1.0;
-          final extX = dimX + sign * dimPad;
-          include(x, _d(e['y1']));
-          include(x, _d(e['y2']));
-          include(extX, _d(e['y1']));
-          include(extX, _d(e['y2']));
-        } else if (sub == 'diameter') {
-          final cx = _d(e['cx']);
-          final cy = _d(e['cy']);
-          final r = _d(e['r']);
-          include(cx - r, cy - r);
-          include(cx + r, cy + r);
-        }
-      case 'note':
-        final x = _d(e['x']);
-        final y = _d(e['y']);
-        final text = e['text'] as String? ?? '';
-        include(x, y - notePadAbove);
-        include(x + text.length * noteCharW, y);
-    }
-  }
-
-  if (!minX.isFinite) {
-    minX = 0;
-    minY = 0;
-    maxX = 297;
-    maxY = 210;
-  }
-
-  const leftMargin = 20.0;
-  const topMargin = 15.0;
-  const rightMargin = 15.0;
-  const bottomMargin = 10.0;
-  const titleBlockH = 40.0;
-
-  final contentW = maxX - minX;
-  final contentH = maxY - minY;
-
-  var sheetW = contentW + leftMargin + rightMargin;
-  var sheetH = contentH + topMargin + bottomMargin + titleBlockH;
-  if (sheetW < 210) sheetW = 210;
-  if (sheetH < 150) sheetH = 150;
-
-  final originX = leftMargin - minX;
-  final originY = topMargin - minY;
+  if (data == null) return null;
+  final sheetW = data.sheetW;
+  final sheetH = data.sheetH;
+  final originX = data.originX;
+  final originY = data.originY;
 
   final sb = StringBuffer()
     ..writeln(
@@ -132,16 +39,13 @@ String? technicalDrawingToSvg(String jsonString) {
       '<g transform="translate(${_f(originX)},${_f(originY)})">',
     );
 
-  final ordered = [...elements]..sort(
-      (a, b) => technicalDrawingLayerPriority(a).compareTo(technicalDrawingLayerPriority(b)),
-    );
-  for (final e in ordered) {
+  for (final e in data.elements) {
     _writeElement(sb, e);
   }
 
   sb.writeln('</g>');
 
-  _writeTitleBlock(sb, meta, sheetW, sheetH);
+  _writeTitleBlock(sb, data.meta, sheetW, sheetH);
 
   sb.writeln('</svg>');
   return sb.toString();
@@ -201,23 +105,23 @@ String? _normalizeHex(dynamic v) {
 
 void _writeRect(StringBuffer sb, Map<String, dynamic> e) {
   sb.writeln(
-    '<rect x="${_f(_d(e['x']))}" y="${_f(_d(e['y']))}" '
-    'width="${_f(_d(e['w']))}" height="${_f(_d(e['h']))}" '
+    '<rect x="${_f(drawingNumber(e['x']))}" y="${_f(drawingNumber(e['y']))}" '
+    'width="${_f(drawingNumber(e['w']))}" height="${_f(drawingNumber(e['h']))}" '
     '${_strokeAttrs(e)}/>',
   );
 }
 
 void _writeCircle(StringBuffer sb, Map<String, dynamic> e) {
   sb.writeln(
-    '<circle cx="${_f(_d(e['cx']))}" cy="${_f(_d(e['cy']))}" '
-    'r="${_f(_d(e['r']))}" ${_strokeAttrs(e)}/>',
+    '<circle cx="${_f(drawingNumber(e['cx']))}" cy="${_f(drawingNumber(e['cy']))}" '
+    'r="${_f(drawingNumber(e['r']))}" ${_strokeAttrs(e)}/>',
   );
 }
 
 void _writeLine(StringBuffer sb, Map<String, dynamic> e) {
   sb.writeln(
-    '<line x1="${_f(_d(e['x1']))}" y1="${_f(_d(e['y1']))}" '
-    'x2="${_f(_d(e['x2']))}" y2="${_f(_d(e['y2']))}" '
+    '<line x1="${_f(drawingNumber(e['x1']))}" y1="${_f(drawingNumber(e['y1']))}" '
+    'x2="${_f(drawingNumber(e['x2']))}" y2="${_f(drawingNumber(e['y2']))}" '
     '${_strokeAttrs(e)}/>',
   );
 }
@@ -230,10 +134,10 @@ void _writeDimension(StringBuffer sb, Map<String, dynamic> e) {
   switch (subtype) {
     case 'linear_h':
       {
-        final x1 = _d(e['x1']);
-        final x2 = _d(e['x2']);
-        final y = _d(e['y']);
-        final offset = _d(e['offset']);
+        final x1 = drawingNumber(e['x1']);
+        final x2 = drawingNumber(e['x2']);
+        final y = drawingNumber(e['y']);
+        final offset = drawingNumber(e['offset']);
         final dimY = y + offset;
         final sign = offset >= 0 ? 1.0 : -1.0;
         final extStart = y + 1.0 * sign; // DIN gap from part edge
@@ -255,10 +159,10 @@ void _writeDimension(StringBuffer sb, Map<String, dynamic> e) {
       }
     case 'linear_v':
       {
-        final y1 = _d(e['y1']);
-        final y2 = _d(e['y2']);
-        final x = _d(e['x']);
-        final offset = _d(e['offset']);
+        final y1 = drawingNumber(e['y1']);
+        final y2 = drawingNumber(e['y2']);
+        final x = drawingNumber(e['x']);
+        final offset = drawingNumber(e['offset']);
         final dimX = x + offset;
         final sign = offset >= 0 ? 1.0 : -1.0;
         final extStart = x + 1.0 * sign;
@@ -280,10 +184,10 @@ void _writeDimension(StringBuffer sb, Map<String, dynamic> e) {
       }
     case 'diameter':
       {
-        final cx = _d(e['cx']);
-        final cy = _d(e['cy']);
-        final r = _d(e['r']);
-        final angle = _d(e['angle']) * math.pi / 180;
+        final cx = drawingNumber(e['cx']);
+        final cy = drawingNumber(e['cy']);
+        final r = drawingNumber(e['r']);
+        final angle = drawingNumber(e['angle']) * math.pi / 180;
         final dx = r * math.cos(angle);
         final dy = r * math.sin(angle);
         final p1x = cx - dx;
@@ -392,8 +296,8 @@ void _writeDimTextAbove(
 }
 
 void _writeNote(StringBuffer sb, Map<String, dynamic> e) {
-  final x = _d(e['x']);
-  final y = _d(e['y']);
+  final x = drawingNumber(e['x']);
+  final y = drawingNumber(e['y']);
   final text = _escapeXml(e['text'] as String? ?? '');
   final color = _normalizeHex(e['color']) ?? 'black';
   // Rough width estimate (3.2mm font ≈ 1.9mm/char).
@@ -464,12 +368,6 @@ void _writeTitleBlock(
 }
 
 // ── Helpers ───────────────────────────────────────────────────
-
-double _d(dynamic v) {
-  if (v is num) return v.toDouble();
-  if (v is String) return double.tryParse(v) ?? 0.0;
-  return 0.0;
-}
 
 String _f(double v) {
   if (v == v.truncateToDouble()) return v.toInt().toString();
