@@ -358,3 +358,15 @@ table widget. The other three take the shop domain from its Markdown link.
 All four icons rendered both from local PNGs and with the local files absent.
 The widget test covers changing layouts, returning to the overview and a
 narrow window. The chat renderer and prompt stay unchanged pending selection.
+
+## Temporary duplicate assistant bubble on Linux
+
+- [x] Trace live text and completed blocks through the desktop view.
+- [x] Reproduce the transition and cover the fix with a regression test.
+- [x] Verify the suite and the running Dev installation.
+
+### Review
+
+The regression test reproduced the duplicate before the fix. The live stream
+now keeps the persisted note when it repeats the buffered pass. All 8,261
+tests passed. The Linux Dev process loaded the rebuilt library.
