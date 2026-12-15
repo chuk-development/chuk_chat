@@ -10,6 +10,7 @@ import 'package:chuk_chat/widgets/floating_app_bar.dart';
 
 import 'package:chuk_chat/widgets/app_notification.dart';
 import 'package:chuk_chat/models/workspace_model.dart';
+import 'package:chuk_chat/features/workspaces/widgets/workspace_tab_scaffold.dart';
 import 'package:chuk_chat/services/chat_storage_service.dart';
 import 'package:chuk_chat/services/workspace_storage_service.dart';
 import 'package:chuk_chat/services/workspace_message_service.dart';
@@ -145,94 +146,17 @@ class _WorkspaceManagementPageState extends State<WorkspaceManagementPage>
         ThemeData.estimateBrightnessForColor(displayColor) == Brightness.dark
         ? Colors.white
         : Colors.black;
-    final isDark = theme.brightness == Brightness.dark;
 
-    return FloatingPageScaffold(
-      appBar: FloatingAppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: displayColor.withValues(alpha: isDark ? 0.2 : 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: AppIcon(_project!.displayIcon, color: displayColor, size: 16),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(_project!.name, overflow: TextOverflow.ellipsis),
-            ),
-          ],
-        ),
-        leading: FloatingHeaderButton(
-          icon: Icons.arrow_back_rounded,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
+    return WorkspaceTabScaffold(
+      workspace: _project!,
+      controller: _tabController,
+      filesIcon: Icons.folder_outlined,
+      files: _buildFilesTab(),
+      chats: _buildChatsTab(),
+      settings: _buildSettingsTab(),
+      actions: [
           FloatingHeaderButton(icon: Icons.edit, onPressed: _showEditProjectDialog, tooltip: 'Edit workspace', color: iconFg),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: displayColor,
-          labelColor: displayColor,
-          tabs: [
-            Tab(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const AppIcon(Icons.folder_outlined, size: 18),
-                  const SizedBox(width: 6),
-                  const Text('Files'),
-                  if (_project!.fileCount > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: WorkspaceCountBadge(
-                        count: _project!.fileCount,
-                        color: displayColor,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Tab(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const AppIcon(Icons.chat_bubble_outline, size: 18),
-                  const SizedBox(width: 6),
-                  const Text('Chats'),
-                  if (_project!.chatCount > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: WorkspaceCountBadge(
-                        count: _project!.chatCount,
-                        color: displayColor,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const Tab(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(Icons.settings_outlined, size: 18),
-                  SizedBox(width: 6),
-                  Text('Settings'),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [_buildFilesTab(), _buildChatsTab(), _buildSettingsTab()],
-      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _startNewChatWithProject,
         icon: const AppIcon(Icons.add_comment),
