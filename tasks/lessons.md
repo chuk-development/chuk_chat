@@ -185,3 +185,9 @@ the CC mark, Chuk Chat and Private. Secure. Always. on one vertical axis.
 Use the classic Markdown table with linked names and favicons. Keep fields
 in separate columns at every width. Do not stack a product below its vendor
 or provide a second price-first view.
+
+### Agents answer delivery
+
+The owner wants complete messages. A tool call or status update does not
+confirm the draft. Wait for the run result and keep explicit, complete
+messages separate from draft text.

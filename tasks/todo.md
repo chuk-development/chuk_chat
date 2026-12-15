@@ -385,3 +385,15 @@ of each linked name. The 28 focused Flutter tests include both tap targets,
 scrolling, the confirmation dialog, misplaced domains and older rows.
 All 43 Agents prompt tests and the full 8,261-test Flutter run passed.
 The comparison launcher and preview entrypoint have been removed.
+
+## Wait for complete Agents answers
+
+- [x] Keep drafts private across tool calls and status updates.
+- [x] Test final answers, interrupted runs and completed notes.
+- [x] Check the full suite and the installed Linux build.
+
+### Review
+
+Tool and status frames no longer display draft text. The 51 focused tests
+passed. The full suite passed after running the two timing-sensitive files
+separately. The installed Linux process loaded the rebuilt library.
