@@ -34,6 +34,7 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/table_cell_text.dart';
 
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
@@ -163,17 +164,6 @@ int chukVisibleLength(String raw) => chukVisibleText(raw).length;
 
 final RegExp _kMarkdownLinkRe = RegExp(r'\[([^\]]+)\]\(([^)\s]+)\)');
 final RegExp _kMarkdownMarkerRe = RegExp(r'[*_`]');
-
-/// Compiled once and shared by [ChukTable] and [ChukTableClassic] for inline
-/// cell markdown (**bold**, *italic*, `code`, [label](url)).
-final RegExp kChukTableInlinePattern = RegExp(
-  r'(\*\*(?<b>[^*]+)\*\*)'
-  r'|(__(?<b2>[^_]+)__)'
-  r'|(`(?<c>[^`]+)`)'
-  r'|(\[(?<lt>[^\]]+)\]\((?<lu>[^)]+)\))'
-  r'|(\*(?<i>[^*]+)\*)'
-  r'|(_(?<i2>[^_]+)_)',
-);
 
 /// The same thing as a string: markers dropped, a link reduced to its label.
 String chukVisibleText(String raw) => raw
@@ -1028,75 +1018,15 @@ class _ChukTableState extends State<ChukTable> {
   /// A link reads as a link — accent colour AND an underline — and opens on a
   /// tap (bead cowork-94s9). With no handler to open it, it is drawn as plain
   /// text instead: a dead underlined link is a promise the table cannot keep.
-  TextSpan _inlineSpans(String text, TextStyle base) {
-    final List<InlineSpan> spans = <InlineSpan>[];
-    int last = 0;
-    for (final RegExpMatch mtch in kChukTableInlinePattern.allMatches(text)) {
-      if (mtch.start > last) {
-        spans.add(
-          TextSpan(text: text.substring(last, mtch.start), style: base),
-        );
-      }
-      final String? b = mtch.namedGroup('b') ?? mtch.namedGroup('b2');
-      final String? code = mtch.namedGroup('c');
-      final String? link = mtch.namedGroup('lt');
-      final String? italic = mtch.namedGroup('i') ?? mtch.namedGroup('i2');
-      if (b != null) {
-        spans.add(
-          TextSpan(
-            text: b,
-            style: base.copyWith(fontWeight: FontWeight.w700),
-          ),
-        );
-      } else if (code != null) {
-        spans.add(
-          TextSpan(
-            text: code,
-            style: base.copyWith(
-              fontFamily: 'monospace',
-              fontSize: base.fontSize! - 0.5,
-              color: widget.accentColor,
-            ),
-          ),
-        );
-      } else if (link != null) {
-        final String? href = mtch.namedGroup('lu');
-        TapGestureRecognizer? tap;
-        final ValueChanged<String>? onTap = widget.onTapLink;
-        if (onTap != null && href != null && href.trim().isNotEmpty) {
-          tap = TapGestureRecognizer()..onTap = () => onTap(href.trim());
-          _linkTaps.add(tap);
-        }
-        spans.add(
-          TextSpan(
-            text: link,
-            recognizer: tap,
-            style: tap == null
-                ? base
-                : base.copyWith(
-                    color: widget.accentColor,
-                    decoration: TextDecoration.underline,
-                    decorationColor: widget.accentColor,
-                    decorationThickness: 1.2,
-                  ),
-          ),
-        );
-      } else if (italic != null) {
-        spans.add(
-          TextSpan(
-            text: italic,
-            style: base.copyWith(fontStyle: FontStyle.italic),
-          ),
-        );
-      }
-      last = mtch.end;
-    }
-    if (last < text.length) {
-      spans.add(TextSpan(text: text.substring(last), style: base));
-    }
-    if (spans.isEmpty) spans.add(TextSpan(text: text, style: base));
-    return TextSpan(children: spans);
-  }
+  TextSpan _inlineSpans(String text, TextStyle base) => tableCellText(
+    text,
+    base,
+    accent: widget.accentColor,
+    fontSize: widget.fontSize,
+    open: widget.onTapLink,
+    recognizers: _linkTaps,
+    classic: false,
+  );
 }
 
 /// The copy control under a table.

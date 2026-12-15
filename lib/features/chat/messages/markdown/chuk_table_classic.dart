@@ -17,13 +17,14 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/table_cell_text.dart';
 import 'package:flutter/services.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/features/chat/messages/answer_blocks/answer_blocks_parser.dart'
     show statusDomain;
 import 'package:chuk_chat/core/network/favicon.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart'
-    show ParsedTable, chukCellLink, chukVisibleText, kChukTableInlinePattern;
+    show ParsedTable, chukCellLink, chukVisibleText;
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// Upstream's rounded-card table: a shaded, bold header row, thin row
@@ -949,74 +950,16 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
   /// Links render as accent-coloured text; with [tappable] and
   /// [ChukTableClassic.onTapLink] set they open on tap. Measuring passes
   /// `tappable: false`, so it creates no recognizers.
-  TextSpan _inlineSpans(String text, TextStyle base, {bool tappable = false}) {
-    final List<InlineSpan> spans = <InlineSpan>[];
-    int last = 0;
-    for (final RegExpMatch mtch in kChukTableInlinePattern.allMatches(text)) {
-      if (mtch.start > last) {
-        spans.add(
-          TextSpan(text: text.substring(last, mtch.start), style: base),
-        );
-      }
-      final String? b = mtch.namedGroup('b') ?? mtch.namedGroup('b2');
-      final String? code = mtch.namedGroup('c');
-      final String? link = mtch.namedGroup('lt');
-      final String? url = mtch.namedGroup('lu');
-      final String? italic = mtch.namedGroup('i') ?? mtch.namedGroup('i2');
-      if (b != null) {
-        spans.add(
-          TextSpan(
-            text: b,
-            style: base.copyWith(fontWeight: FontWeight.w700),
-          ),
-        );
-      } else if (code != null) {
-        spans.add(
-          TextSpan(
-            text: code,
-            style: base.copyWith(
-              fontFamily: 'monospace',
-              fontSize: (base.fontSize ?? widget.fontSize) - 0.5,
-              color: widget.accentColor,
-            ),
-          ),
-        );
-      } else if (link != null) {
-        final ValueChanged<String>? open = widget.onTapLink;
-        TapGestureRecognizer? tap;
-        if (tappable && open != null && url != null && url.trim().isNotEmpty) {
-          final String href = url.trim();
-          tap = TapGestureRecognizer()..onTap = () => open(href);
-          _recognizers.add(tap);
-        }
-        spans.add(
-          TextSpan(
-            text: link,
-            style: base.copyWith(
-              color: widget.accentColor,
-              decoration: tap == null ? null : TextDecoration.underline,
-              decorationColor: widget.accentColor.withValues(alpha: 0.5),
-            ),
-            recognizer: tap,
-            mouseCursor: tap == null ? null : SystemMouseCursors.click,
-          ),
-        );
-      } else if (italic != null) {
-        spans.add(
-          TextSpan(
-            text: italic,
-            style: base.copyWith(fontStyle: FontStyle.italic),
-          ),
-        );
-      }
-      last = mtch.end;
-    }
-    if (last < text.length) {
-      spans.add(TextSpan(text: text.substring(last), style: base));
-    }
-    if (spans.isEmpty) spans.add(TextSpan(text: text, style: base));
-    return TextSpan(children: spans);
-  }
+  TextSpan _inlineSpans(String text, TextStyle base, {bool tappable = false}) =>
+      tableCellText(
+        text,
+        base,
+        accent: widget.accentColor,
+        fontSize: widget.fontSize,
+        open: tappable ? widget.onTapLink : null,
+        recognizers: _recognizers,
+        classic: true,
+      );
 }
 
 class _CopyButton extends StatelessWidget {
