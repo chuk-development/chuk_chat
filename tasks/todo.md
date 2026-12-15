@@ -344,3 +344,17 @@ pointer pass-through in Xvfb. Ran the click and movement test in Plasma
 and Xfce at 1920 × 1080 and opened both desktops through SSH and Remmina.
 Windows and mixed-DPI displays still need hardware validation.
 The full Flutter suite passed all 8,245 tests. Ruff and ShellCheck passed.
+
+## Markdown offer comparison
+
+- [x] Check how the status row picks its icon and verify all four favicon files.
+- [x] Read one Markdown table in a separate Flutter preview with four views.
+- [x] Check the layouts, links and fallback, then open the desktop comparison.
+
+### Review
+
+The desktop preview reads a local Markdown file. The first view uses the chat
+table widget. The other three take the shop domain from its Markdown link.
+All four icons rendered both from local PNGs and with the local files absent.
+The widget test covers changing layouts, returning to the overview and a
+narrow window. The chat renderer and prompt stay unchanged pending selection.
