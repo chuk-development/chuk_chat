@@ -7,10 +7,6 @@
 /// owns the chrome and nothing else: the field, the notices above it and the
 /// targets below it are all handed in, because those differ per screen while
 /// the shape must not.
-///
-/// The one-to-one chat still draws this shape inline in
-/// `features/chat/screens/chat_ui_mobile.dart`; that call site should move
-/// onto this widget so there is one copy of the numbers (bead cowork-4ciz).
 library;
 
 import 'package:flutter/material.dart';
@@ -46,26 +42,8 @@ class ChatComposerBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final Color iconFg = theme.resolvedIconColor;
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor.withValues(alpha: 0.98),
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: borderColor ?? iconFg.withValues(alpha: 0.25),
-          width: 2,
-        ),
-        // Neutral and small, never a coloured glow (docs/DESIGN.md §8).
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(8),
+    return ChatComposerFrame(
+      borderColor: borderColor,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -156,6 +134,38 @@ class ChatComposerField extends StatelessWidget {
           onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
         ),
       ),
+    );
+  }
+}
+
+/// Shared surface for a two-row composer or the chat's pinned send control.
+class ChatComposerFrame extends StatelessWidget {
+  const ChatComposerFrame({super.key, required this.child, this.borderColor});
+  final Widget child;
+  final Color? borderColor;
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Color iconFg = theme.resolvedIconColor;
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.scaffoldBackgroundColor.withValues(alpha: 0.98),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(
+          color: borderColor ?? iconFg.withValues(alpha: 0.25),
+          width: 2,
+        ),
+        // Neutral and small, never a coloured glow (docs/DESIGN.md §8).
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(8),
+      child: child,
     );
   }
 }

@@ -48,6 +48,38 @@ class ComposerSendButton extends StatelessWidget {
     this.sendTooltip,
   });
 
+  static const double chatWidth = 44;
+  static const double chatHeight = 36;
+  static const double chatInset = chatWidth + 8;
+
+  /// Pinned chat target shared by the desktop and phone layouts. Recording
+  /// always takes precedence over stopping a streaming answer.
+  ComposerSendButton.chat({
+    super.key,
+    required this.controller,
+    required bool hasAttachments,
+    required bool recording,
+    required bool busy,
+    required this.loading,
+    required this.onStop,
+    required VoidCallback sendRecording,
+    required VoidCallback sendText,
+    required this.onVoice,
+    this.semanticsId = 'send_button',
+    this.sendTooltip,
+  }) : hasOtherContent = hasAttachments || recording,
+       stopping = stopsWhile(busy: busy, micActive: recording),
+       onSend = recording ? sendRecording : sendText,
+       width = chatWidth,
+       height = chatHeight,
+       radius = 20,
+       sendIcon = Icons.arrow_upward_rounded,
+       iconSize = 26,
+       stopIconSize = 22,
+       sendIconScaleY = 0.95,
+       spinnerSize = 20,
+       spinnerStroke = 2.5;
+
   /// The composer's text. The face follows it as the user types.
   final TextEditingController controller;
 

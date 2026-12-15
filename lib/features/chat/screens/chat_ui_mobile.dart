@@ -13,6 +13,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:chuk_chat/features/chat/composer/composer_metrics.dart';
+import 'package:chuk_chat/features/chat/composer/chat_composer_box.dart';
+import 'package:chuk_chat/features/chat/composer/composer_notice.dart';
 import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
 import 'package:chuk_chat/features/tools/models/tool_call.dart';
 import 'package:chuk_chat/features/chat/models/chat_reply.dart';
@@ -124,15 +126,6 @@ class _WorkspaceChoice {
 @visibleForTesting
 String queuedMessagesForComposer(String pending, List<String> followUps) =>
     followUps.isEmpty ? pending : <String>[pending, ...followUps].join('\n\n');
-
-/// The composer's send / stop / voice target: the desktop composer's size
-/// (chat_ui_desktop.dart `_buildSearchBar`, btnW x btnH), so the phone draws
-/// the same target. Keep the two in step.
-const double _kComposerSendWidth = 44;
-const double _kComposerSendHeight = 36;
-
-/// The gap between the pinned target and the text beside it (desktop: 8).
-const double _kComposerSendGap = 8;
 
 class ChukChatUIMobile extends ChatScreen {
   final bool messengerMode;
@@ -3867,7 +3860,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                                         8,
                                       ),
                                     ) ??
-                                    _buildSearchBar(
+                                    _buildComposer(
                                       isCompactMode:
                                           isCompactModeForModelDropdown,
                                       theme: theme,
@@ -3974,12 +3967,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// keyboard-animation frame re-measured and rebuilt the whole screen and
   /// the composer lagged behind the keyboard. SafeArea stays outside the
   /// MeasureSize at the call site — do not move it back in.
-  Widget _buildSearchBar({
+  Widget _buildComposer({
     required bool isCompactMode,
     required ThemeData theme,
     required Color iconFg,
   }) {
-    final Color bg = theme.scaffoldBackgroundColor;
     final Color accent = theme.colorScheme.primary;
     final bool hasAttachments = _fileHandler.hasAttachments;
     // The Agents thread never turns send into a red stop: working is said by
@@ -3994,23 +3986,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         ? Colors.red.withValues(alpha: 0.4)
         : iconFg.withValues(alpha: 0.25);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: bg.withValues(alpha: 0.98),
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: borderColor, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-      // Send / stop / voice is pinned to the top right of the box, over the
-      // text, at the desktop composer's size: the two composers draw the
-      // same target in the same place (chat_ui_desktop.dart _buildSearchBar).
+    return ChatComposerFrame(
+      borderColor: borderColor,
       child: Stack(
         children: [
           Column(
@@ -4021,11 +3998,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
               // target, as on the desktop.
               Padding(
                 padding: const EdgeInsets.only(
-                  right: _kComposerSendWidth + _kComposerSendGap,
+                  right: ComposerSendButton.chatInset,
                 ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
-                    minHeight: _kComposerSendHeight,
+                    minHeight: ComposerSendButton.chatHeight,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -4041,8 +4018,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                           ),
                         ),
                       if (messageActionsHandler.isEditing)
-                        _buildComposerNotice(
-                          theme: theme,
+                        ComposerNotice(
                           icon: Icons.edit,
                           label: 'Editing message',
                           actionLabel: 'Cancel',
@@ -4052,8 +4028,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                       // one-line notice as an edit or a queued message.
                       if (widget.messengerMode)
                         if (_replyDrafts[_messengerChatKey] case final reply?)
-                          _buildComposerNotice(
-                            theme: theme,
+                          ComposerNotice(
                             icon: Icons.reply_rounded,
                             label:
                                 'Reply to ${reply.author}: '
@@ -4262,89 +4237,25 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
           Positioned(
             top: 0,
             right: 0,
-            child: ComposerSendButton(
+            child: ComposerSendButton.chat(
               controller: composerController,
-              hasOtherContent: hasAttachments || isRecording,
+              hasAttachments: hasAttachments,
+              recording: _audioHandler.isMicActive,
               loading: _audioHandler.isTranscribingAudio,
-              stopping: ComposerSendButton.stopsWhile(
-                busy: showStopAction,
-                micActive: isRecording,
-              ),
+              busy: showStopAction,
               onStop: _cancelCurrentOperation,
-              onSend: isRecording ? handleAudioSend : sendOrSubmitEdit,
-              // No call while a message is edited: the field is the edit.
+              sendRecording: handleAudioSend,
+              sendText: sendOrSubmitEdit,
               onVoice: messageActionsHandler.isEditing
                   ? null
                   : composerVoiceAction(
                       context,
                       _voice,
-                      agentName: widget.messengerMode
+                      agentName: widget.isAgentsChat
                           ? widget.agentsTitle
                           : null,
                     ),
-              // The desktop composer's numbers, one for one.
-              width: _kComposerSendWidth,
-              height: _kComposerSendHeight,
-              radius: 20,
-              sendIcon: Icons.arrow_upward_rounded,
-              iconSize: 26,
-              stopIconSize: 22,
-              sendIconScaleY: 0.95,
-              spinnerSize: 20,
-              spinnerStroke: 2.5,
               semanticsId: 'send_button',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// A one-line notice inside the composer: editing, or a queued message.
-  Widget _buildComposerNotice({
-    required ThemeData theme,
-    required IconData icon,
-    required String label,
-    required String actionLabel,
-    required VoidCallback onAction,
-  }) {
-    final Color color = theme.colorScheme.primary.withValues(alpha: 0.75);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4, right: 6),
-      child: Row(
-        children: [
-          AppIcon(icon, size: 12, color: color),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: onAction,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                actionLabel,
-                style: TextStyle(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
             ),
           ),
         ],

@@ -2247,7 +2247,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                                   // Search Bar (attachment bar is now inside)
                                   widget.composerSeat ??
                                       buildSharedQuestionSeat(dense: true) ??
-                                      _buildSearchBar(
+                                      _buildComposer(
                                         isCompactMode: widget.isCompactMode,
                                       ),
                                   ChatDisclaimerFooter(
@@ -2303,14 +2303,11 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     });
   }
 
-  // NEW: Extracted Attachment Bar Widget
-  Widget _buildSearchBar({required bool isCompactMode}) {
-    const btnH = 36.0, btnW = 44.0;
+  Widget _buildComposer({required bool isCompactMode}) {
     // Rounder than it was (23): the composer is the one box the reader looks
     // at all day, and the phone's is 26. The send button follows it up so the
     // two corners still belong to each other.
     const containerRadius = 30.0;
-    const buttonRadius = 20.0;
     final Color bg = Theme.of(context).scaffoldBackgroundColor;
     final Color accent = Theme.of(context).colorScheme.primary;
     final Color iconFg = Theme.of(context).resolvedIconColor;
@@ -2348,7 +2345,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                       padding: EdgeInsets.only(
                         bottom: 14,
                         left: 2,
-                        right: btnW + 8,
+                        right: ComposerSendButton.chatInset,
                       ),
                       child: AttachmentPreviewBar(
                         files: _fileHandler.attachedFiles,
@@ -2360,7 +2357,10 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                     Padding(
                       // Clear the floating top-right send button so the "Cancel"
                       // action isn't hidden underneath it.
-                      padding: EdgeInsets.only(bottom: 6, right: btnW + 8),
+                      padding: EdgeInsets.only(
+                        bottom: 6,
+                        right: ComposerSendButton.chatInset,
+                      ),
                       child: Row(
                         children: [
                           AppIcon(
@@ -2395,16 +2395,18 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                   // The `/` and `@` menu, while a trigger is open.
                   ComposerTriggerMenu(
                     controller: _trigger,
-                    trailingInset: btnW + 8,
+                    trailingInset: ComposerSendButton.chatInset,
                   ),
                   // "Continue generating" after a transient failure.
-                  buildSharedContinueDock(trailingInset: btnW + 8),
+                  buildSharedContinueDock(
+                    trailingInset: ComposerSendButton.chatInset,
+                  ),
                   // The queue dock: messages sent while the reply runs. They go
                   // out after it (queued) or into it at its next step (steer).
                   QueueDock(
                     queue: followUps.queue,
                     // Clear the floating top-right send/stop button.
-                    trailingInset: btnW + 8,
+                    trailingInset: ComposerSendButton.chatInset,
                     onEdit: (String id, String text) =>
                         setState(() => followUps.edit(id, text)),
                     onRemove: (String id) =>
@@ -2418,7 +2420,9 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                   // it, the phone's arrangement: the field keeps its slot, so the
                   // composer is exactly as tall recording as at rest.
                   Padding(
-                    padding: EdgeInsets.only(right: btnW + 8),
+                    padding: EdgeInsets.only(
+                      right: ComposerSendButton.chatInset,
+                    ),
                     child: ComposerInputRow(
                       isRecording: _audioHandler.isMicActive,
                       audioLevels: _audioHandler.audioLevels,
@@ -2624,39 +2628,24 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
           Positioned(
             top: 0,
             right: 0,
-            child: ComposerSendButton(
+            child: ComposerSendButton.chat(
               controller: composerController,
-              hasOtherContent: hasAttachments || _audioHandler.isMicActive,
+              hasAttachments: hasAttachments,
+              recording: _audioHandler.isMicActive,
               loading: _audioHandler.isTranscribingAudio,
-              // An open microphone keeps the send face, as on the phone: the
-              // recording is sent and queued, the stream is not stopped.
-              stopping: ComposerSendButton.stopsWhile(
-                busy: _isStreaming || _isSending,
-                micActive: _audioHandler.isMicActive,
-              ),
+              busy: _isStreaming || _isSending,
               onStop: _cancelCurrentOperation,
-              onSend: _audioHandler.isMicActive
-                  ? handleAudioSend
-                  : sendOrSubmitEdit,
-              // No call while a message is edited: the field is the edit.
+              sendRecording: handleAudioSend,
+              sendText: sendOrSubmitEdit,
               onVoice: messageActionsHandler.isEditing
                   ? null
                   : composerVoiceAction(
                       context,
                       _voice,
-                      agentName: widget.agentsThread
+                      agentName: widget.isAgentsChat
                           ? widget.agentsTitle
                           : null,
                     ),
-              width: btnW,
-              height: btnH,
-              radius: buttonRadius,
-              sendIcon: Icons.arrow_upward_rounded,
-              iconSize: 26,
-              stopIconSize: 22,
-              sendIconScaleY: 0.95,
-              spinnerSize: 20,
-              spinnerStroke: 2.5,
               semanticsId: 'desktop_send_button',
               sendTooltip: AppShortcuts.tooltip('Send', AppShortcuts.send),
             ),
