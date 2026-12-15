@@ -10,12 +10,10 @@
 // while the user types (debounced), writes the final text when the user
 // leaves a chat, and deletes the draft when a send went out.
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
-import 'package:chuk_chat/features/chat/offline/offline_outbox_cipher.dart';
+import 'package:chuk_chat/features/chat/composer/composer_cache.dart';
 
 abstract final class ComposerDraftStore {
   static const String prefix = 'composer.draft.';
@@ -27,94 +25,35 @@ abstract final class ComposerDraftStore {
   /// not a file store.
   static const int maxChars = 100000;
 
-  // Test seams for the key-value store.
-  @visibleForTesting
-  static Future<String?> Function(String key) read =
-      LocalChatCacheService.kvGet;
-  @visibleForTesting
-  static Future<void> Function(String key, String value) write =
-      LocalChatCacheService.kvSet;
-  @visibleForTesting
-  static Future<void> Function(String key) delete =
-      LocalChatCacheService.kvDelete;
-  @visibleForTesting
-  static Future<List<String>> Function(String prefix) keys =
-      LocalChatCacheService.kvKeys;
+  static ComposerCache _cache = ComposerCache(prefix);
 
   @visibleForTesting
-  static void resetSeams() {
-    read = LocalChatCacheService.kvGet;
-    write = LocalChatCacheService.kvSet;
-    delete = LocalChatCacheService.kvDelete;
-    keys = LocalChatCacheService.kvKeys;
-  }
+  static ComposerCache get debugCache => _cache;
+
+  @visibleForTesting
+  static void resetSeams() => _cache = ComposerCache(prefix);
 
   static String chatKey(String? chatId) =>
       chatId == null || chatId.isEmpty ? newChatKey : chatId;
 
-  static String _key(String? chatId) {
-    final String user = OutboxCipher.currentUserId() ?? 'anon';
-    return '$prefix$user.${chatKey(chatId)}';
-  }
-
   /// Keeps [text] as the draft of [chatId]. Blank text deletes it.
-  static Future<void> save(String? chatId, String text) async {
-    try {
-      final String key = _key(chatId);
-      if (text.trim().isEmpty) {
-        await delete(key);
-        return;
-      }
-      final String kept = text.length > maxChars
-          ? text.substring(0, maxChars)
-          : text;
-      final String? sealed = await OutboxCipher.seal(kept);
-      await write(
-        key,
-        jsonEncode(
-          sealed == null
-              ? <String, Object>{'plain': kept}
-              : <String, Object>{'sealed': sealed},
-        ),
-      );
-    } catch (e) {
-      if (kDebugMode) debugPrint('[ComposerDraft] save failed: $e');
-    }
+  static Future<void> save(String? chatId, String text) {
+    if (text.trim().isEmpty) return clear(chatId);
+    return _cache.save(
+      chatKey(chatId),
+      text.length > maxChars ? text.substring(0, maxChars) : text,
+    );
   }
 
-  /// The draft of [chatId], or null when there is none or it cannot be
-  /// opened (it is kept for a later try).
   static Future<String?> load(String? chatId) async {
-    try {
-      final String? raw = await read(_key(chatId));
-      if (raw == null || raw.isEmpty) return null;
-      final Object? decoded = jsonDecode(raw);
-      if (decoded is! Map) return null;
-      final Object? sealed = decoded['sealed'];
-      if (sealed is String) return await OutboxCipher.open(sealed);
-      final Object? plain = decoded['plain'];
-      return plain is String ? plain : null;
-    } catch (e) {
-      if (kDebugMode) debugPrint('[ComposerDraft] load failed: $e');
-      return null;
-    }
+    final value = await _cache.load(chatKey(chatId));
+    return value is String ? value : null;
   }
 
-  /// Deletes the draft of [chatId].
-  static Future<void> clear(String? chatId) async {
-    try {
-      await delete(_key(chatId));
-    } catch (_) {}
-  }
+  static Future<void> clear(String? chatId) =>
+      _cache.save(chatKey(chatId), null);
 
-  /// Sign-out: deletes every draft of [userId].
-  static Future<void> wipeUser(String userId) async {
-    try {
-      for (final String k in await keys('$prefix$userId.')) {
-        await delete(k);
-      }
-    } catch (_) {}
-  }
+  static Future<void> wipeUser(String userId) => _cache.wipeUser(userId);
 }
 
 /// One composer's connection to [ComposerDraftStore].

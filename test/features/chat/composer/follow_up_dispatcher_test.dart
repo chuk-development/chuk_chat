@@ -32,10 +32,10 @@ void main() {
     running = false;
     clock = DateTime(2026, 11, 4, 12);
     OutboxCipher.useFake(userId: 'u1');
-    FollowUpParkingService.read = (k) async => disk[k];
-    FollowUpParkingService.write = (k, v) async => disk[k] = v;
-    FollowUpParkingService.delete = (k) async => disk.remove(k);
-    FollowUpParkingService.keys = (prefix) async =>
+    FollowUpParkingService.debugCache.read = (k) async => disk[k];
+    FollowUpParkingService.debugCache.write = (k, v) async => disk[k] = v;
+    FollowUpParkingService.debugCache.delete = (k) async => disk.remove(k);
+    FollowUpParkingService.debugCache.keys = (prefix) async =>
         disk.keys.where((k) => k.startsWith(prefix)).toList();
     FollowUpDispatcher.isOnScreen = (_) => onScreen;
     FollowUpDispatcher.isTurnRunning = (_) => running;

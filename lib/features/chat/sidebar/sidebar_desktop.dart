@@ -20,15 +20,12 @@ import 'package:chuk_chat/features/chat/storage/chat_sync_service.dart';
 import 'package:chuk_chat/core/network/network_status_service.dart';
 import 'package:chuk_chat/app/shell/shortcut_registry.dart';
 import 'package:chuk_chat/features/chat/streaming/streaming_manager.dart';
-import 'package:chuk_chat/app/bootstrap/tour_key_registry.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/icons/brand_wordmark.dart';
-import 'package:chuk_chat/features/payments/widgets/credit_display.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:chuk_chat/features/chat/sidebar/chat_search_index.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_common.dart';
-import 'package:chuk_chat/app/shell/update_banner.dart';
 
 class SidebarDesktop extends StatefulWidget {
   final Function(String? chatId) onChatSelected;
@@ -325,50 +322,11 @@ class SidebarDesktopState extends State<SidebarDesktop>
             ),
           ),
         ],
-        footer: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const UpdateBanner(),
-            if (widget.footer != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  kSbBlockInset,
-                  6,
-                  kSbBlockInset,
-                  0,
-                ),
-                child: widget.footer,
-              ),
-            KeyedSubtree(
-              key: TourKeyRegistry.instance.anchorFor(TourSlots.settingsEntry),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  kSbBlockInset,
-                  6,
-                  kSbBlockInset,
-                  bottomInset,
-                ),
-                child: SbAccountLine(
-                  name: sidebarDisplayName(profile),
-                  onTap: widget.onSettingsTapped,
-                  onSettings: widget.onSettingsTapped,
-                  settingsSlot: !widget.showSettingsGear,
-                  balance: BalanceBadge(
-                    textStyle: TextStyle(
-                      color: accent,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    placeholderStyle: TextStyle(
-                      color: theme.m3.onSurfaceVariant,
-                      fontSize: 13,
-                    ),
-                    padding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
-            ),
-          ],
+        footer: buildSidebarFooter(
+          onSettings: widget.onSettingsTapped,
+          bottomInset: bottomInset,
+          extra: widget.footer,
+          settingsSlot: !widget.showSettingsGear,
         ),
       ),
     );
@@ -390,25 +348,13 @@ class SidebarDesktopState extends State<SidebarDesktop>
             ),
           ),
       ],
-      accent: accent,
       emptyTextColor: iconFg.withValues(alpha: 0.5),
-      itemBuilder: (chat, index, length) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-          kSbBlockInset,
-          kSbCardGap,
-          kSbBlockInset,
-          0,
-        ),
-        child: SbCardShape(
-          radius: sbBlockRadiusFor(index: index + 1, length: length + 1),
-          child: _buildDesktopChatItem(
-            chat,
-            onTap: () => _selectDesktopChat(chat),
-            onDelete: () => confirmAndDeleteSidebarChat(chat),
-            accentColor: accent,
-            iconFgColor: iconFg,
-          ),
-        ),
+      itemBuilder: (chat) => _buildDesktopChatItem(
+        chat,
+        onTap: () => _selectDesktopChat(chat),
+        onDelete: () => confirmAndDeleteSidebarChat(chat),
+        accentColor: accent,
+        iconFgColor: iconFg,
       ),
     );
   }

@@ -6,6 +6,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/app/bootstrap/tour_key_registry.dart';
+import 'package:chuk_chat/features/payments/widgets/credit_display.dart';
+import 'package:chuk_chat/app/shell/update_banner.dart';
+import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/app/config/platform_config.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
@@ -498,12 +502,62 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     );
   }
 
+  /// The desktop can insert a row above the account and reserve the gear
+  /// slot for its floating animation. Phones use their safe-area insets.
+  Widget buildSidebarFooter({
+    required VoidCallback onSettings,
+    required double bottomInset,
+    double sideInset = kSbBlockInset,
+    bool settingsSlot = false,
+    Widget? extra,
+  }) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const UpdateBanner(),
+        if (extra != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              kSbBlockInset,
+              6,
+              kSbBlockInset,
+              0,
+            ),
+            child: extra,
+          ),
+        KeyedSubtree(
+          key: TourKeyRegistry.instance.anchorFor(TourSlots.settingsEntry),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(sideInset, 6, sideInset, bottomInset),
+            child: SbAccountLine(
+              name: sidebarDisplayName(profile),
+              onTap: onSettings,
+              onSettings: onSettings,
+              settingsSlot: settingsSlot,
+              balance: BalanceBadge(
+                textStyle: TextStyle(
+                  color: theme.colorScheme.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+                placeholderStyle: TextStyle(
+                  color: theme.m3.onSurfaceVariant,
+                  fontSize: 13,
+                ),
+                padding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   List<Widget> buildSidebarChatSlivers({
     required List<Widget> leadingSlivers,
-    required Color accent,
     required Color emptyTextColor,
-    required Widget Function(StoredChat chat, int index, int length)
-    itemBuilder,
+    required Widget Function(StoredChat chat) itemBuilder,
   }) {
     final pinnedChats = filteredRecentChats.where((c) => c.isStarred).toList();
     final restChats = filteredRecentChats.where((c) => !c.isStarred).toList();
@@ -571,7 +625,7 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
   List<Widget> _buildSidebarGroup(
     String label,
     List<StoredChat> chats,
-    Widget Function(StoredChat chat, int index, int length) itemBuilder, {
+    Widget Function(StoredChat chat) itemBuilder, {
     int? total,
   }) {
     final collapsed = collapsedGroups.contains(label);
@@ -587,7 +641,22 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
       if (!collapsed)
         SliverList(
           delegate: SliverChildBuilderDelegate(
-            (context, index) => itemBuilder(chats[index], index, chats.length),
+            (context, index) => Padding(
+              padding: const EdgeInsets.fromLTRB(
+                kSbBlockInset,
+                kSbCardGap,
+                kSbBlockInset,
+                0,
+              ),
+              child: SbCardShape(
+                // The group header occupies the first place in the block.
+                radius: sbBlockRadiusFor(
+                  index: index + 1,
+                  length: chats.length + 1,
+                ),
+                child: itemBuilder(chats[index]),
+              ),
+            ),
             childCount: chats.length,
           ),
         ),

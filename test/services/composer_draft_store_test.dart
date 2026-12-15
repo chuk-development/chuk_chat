@@ -8,10 +8,11 @@ void main() {
 
   setUp(() {
     kv.clear();
-    ComposerDraftStore.read = (String k) async => kv[k];
-    ComposerDraftStore.write = (String k, String v) async => kv[k] = v;
-    ComposerDraftStore.delete = (String k) async => kv.remove(k);
-    ComposerDraftStore.keys = (String p) async =>
+    ComposerDraftStore.debugCache.read = (String k) async => kv[k];
+    ComposerDraftStore.debugCache.write = (String k, String v) async =>
+        kv[k] = v;
+    ComposerDraftStore.debugCache.delete = (String k) async => kv.remove(k);
+    ComposerDraftStore.debugCache.keys = (String p) async =>
         kv.keys.where((String k) => k.startsWith(p)).toList();
   });
 
