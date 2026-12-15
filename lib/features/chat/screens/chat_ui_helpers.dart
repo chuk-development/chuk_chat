@@ -14,14 +14,10 @@ import 'package:uuid/uuid.dart';
 import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
 import 'package:chuk_chat/features/chat/models/content_block.dart';
 import 'package:chuk_chat/features/tools/models/tool_call.dart';
-import 'package:chuk_chat/features/settings/screens/coming_soon_page.dart';
-import 'package:chuk_chat/app/config/platform_config.dart';
-import 'package:chuk_chat/features/artifacts/services/artifact_context_service.dart';
-import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart';
 import 'package:chuk_chat/features/authentication/services/current_user.dart';
 import 'package:chuk_chat/features/model_selection/services/model_capabilities_service.dart';
 import 'package:chuk_chat/features/model_selection/services/provider_resolution_service.dart';
-import 'package:chuk_chat/features/workspaces/services/workspace_message_service.dart';
 import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
 import 'package:chuk_chat/shared/expressive/bubble_shape.dart'
     show kBubbleGroupPause;
@@ -412,18 +408,6 @@ class ChatUiHelpers {
     AppNotifications.showOn(messenger, message);
   }
 
-  /// Navigate to Coming Soon page.
-  static void openComingSoonFeature(BuildContext context, String featureName) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ComingSoonPage(
-          title: featureName,
-          message: 'Stay tuned for $featureName.',
-        ),
-      ),
-    );
-  }
-
   /// Load provider slug for a model.
   static Future<String?> loadProviderSlugForModel(String modelId) async {
     if (modelId.isEmpty) return null;
@@ -455,82 +439,6 @@ class ChatUiHelpers {
         ? currentSlug
         : await loadProviderSlugForModel(selectedModelId);
     return ProviderResolutionService.resolveForSend(selectedModelId, slug);
-  }
-
-  /// Load system prompt from preferences.
-  static Future<String?> loadSystemPrompt() async {
-    try {
-      return await UserPreferencesService.loadSystemPrompt();
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Error loading system prompt: $e');
-      }
-      return null;
-    }
-  }
-
-  /// Resolve system prompt with workspace + artifact context.
-  static Future<String?> resolveSystemPromptForSend({
-    required String? cachedSystemPrompt,
-    required String? selectedWorkspaceId,
-    required String? activeChatId,
-  }) async {
-    String? basePrompt;
-    try {
-      // Fast path: in-memory / local cache, no per-send Supabase round-trip.
-      basePrompt = await UserPreferencesService.loadSystemPromptFast();
-    } catch (error) {
-      if (kDebugMode) {
-        debugPrint('Error resolving system prompt for send: $error');
-      }
-      basePrompt = cachedSystemPrompt;
-    }
-
-    var resolvedPrompt = basePrompt;
-
-    // If a workspace is active, prepend workspace context.
-    if (selectedWorkspaceId != null) {
-      try {
-        final projectContext =
-            await WorkspaceMessageService.buildProjectSystemMessage(
-              selectedWorkspaceId,
-            );
-        if (resolvedPrompt != null && resolvedPrompt.isNotEmpty) {
-          resolvedPrompt =
-              '$projectContext\n\n---\n\nAdditional User Instructions:\n$resolvedPrompt';
-        } else {
-          resolvedPrompt = projectContext;
-        }
-      } catch (error) {
-        if (kDebugMode) {
-          debugPrint('Error building workspace system message: $error');
-        }
-      }
-    }
-
-    // Inject active artifact context for this chat (when feature is enabled).
-    if (kFeatureArtifacts) {
-      final chatId = activeChatId ?? ChatStorageService.selectedChatId;
-      if (chatId != null && chatId.isNotEmpty) {
-        try {
-          final artifactContext =
-              await ArtifactContextService.buildArtifactsSystemMessage(chatId);
-          if (artifactContext != null && artifactContext.isNotEmpty) {
-            if (resolvedPrompt != null && resolvedPrompt.isNotEmpty) {
-              resolvedPrompt = '$artifactContext\n\n---\n\n$resolvedPrompt';
-            } else {
-              resolvedPrompt = artifactContext;
-            }
-          }
-        } catch (error) {
-          if (kDebugMode) {
-            debugPrint('Error building artifact system message: $error');
-          }
-        }
-      }
-    }
-
-    return resolvedPrompt;
   }
 
   /// Convert a [ChatMessage] to a raw `Map<String, String>`.

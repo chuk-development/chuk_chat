@@ -15,14 +15,15 @@
 // It runs inside [HeadlessTurnScope], so a tool that needs the screen fails
 // with a clear tool error, and the chat-scoped tools work on this chat.
 
-import 'package:chuk_chat/features/chat/services/chat_turn_stats.dart';
-
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:chuk_chat/features/chat/controllers/turn_prompt.dart';
+import 'package:chuk_chat/features/chat/services/chat_turn_stats.dart';
+import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
 import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
 import 'package:chuk_chat/features/chat/models/queued_message.dart';
 import 'package:chuk_chat/features/tools/models/tool_call.dart';
@@ -119,12 +120,12 @@ abstract final class HeadlessChatTurn {
   /// The system prompt of a row that was queued without one (a follow-up the
   /// app parked): resolved now, the way the screen resolves it at send time.
   static Future<String?> _defaultResolvePrompt(String chatId) =>
-      ChatUiHelpers.resolveSystemPromptForSend(
-        cachedSystemPrompt: null,
-        selectedWorkspaceId: workspacesEnabled
+      resolveTurnPrompt(
+        loadPrompt: UserPreferencesService.loadSystemPromptFast,
+        workspaceId: workspacesEnabled
             ? WorkspaceStorageService.selectedWorkspaceId
             : null,
-        activeChatId: chatId,
+        chatId: chatId,
       );
 
   /// Installs the turn as the executor's tool path.

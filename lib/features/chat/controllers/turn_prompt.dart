@@ -8,15 +8,17 @@ import 'package:chuk_chat/features/workspaces/services/workspace_message_service
 Future<String?> resolveTurnPrompt({
   required String? chatId,
   required String? workspaceId,
-  required String? overridePrompt,
-  required String? cachedPrompt,
-  required void Function(String?) onLoaded,
+  String? overridePrompt,
+  String? cachedPrompt,
+  void Function(String?)? onLoaded,
+  Future<String?> Function() loadPrompt =
+      UserPreferencesService.loadSystemPrompt,
 }) async {
   var prompt = overridePrompt;
   if (prompt == null) {
     try {
-      prompt = await UserPreferencesService.loadSystemPrompt();
-      onLoaded(prompt);
+      prompt = await loadPrompt();
+      onLoaded?.call(prompt);
     } catch (_) {
       prompt = cachedPrompt;
     }
