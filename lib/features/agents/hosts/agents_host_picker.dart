@@ -9,11 +9,8 @@ library;
 
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
-import 'package:chuk_chat/shared/expressive/motion.dart';
-import 'package:chuk_chat/features/agents/desktop/desktop_dialog.dart';
-import 'package:chuk_chat/features/agents/desktop/desktop_metrics.dart';
+import 'package:chuk_chat/features/agents/widgets/agent_setup_dialog.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
 
@@ -67,97 +64,35 @@ class _AgentHostPickerDialogState extends State<AgentHostPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    final TextTheme text = theme.textTheme;
-    final bool desk = isAgentsDesktop(context);
-    return Dialog(
-      backgroundColor: scheme.surfaceContainerHigh,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          desk ? kDeskDialogRadius : kRadiusDialog,
-        ),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: desk
-              ? const EdgeInsets.fromLTRB(22, 20, 22, 18)
-              : const EdgeInsets.fromLTRB(24, 24, 24, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                'Which computer?',
-                style: desk
-                    ? text.titleLarge?.copyWith(fontWeight: FontWeight.w700)
-                    : text.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                      ),
+    final scheme = Theme.of(context).colorScheme;
+    return AgentSetupDialog(
+      title: 'Which computer?',
+      subtitle: 'The new agent runs and keeps its files there.',
+      submitKey: const ValueKey<String>('agents-host-pick-next'),
+      submitLabel: 'Next',
+      onSubmit: () => Navigator.of(context).pop(_chosen),
+      scrollable: true,
+      child: MenuTileGroup.single(
+        color: scheme.surfaceContainerLow,
+        children: <Widget>[
+          for (final AgentsStoredPairing host in widget.hosts)
+            MenuActionRow(
+              key: ValueKey<String>('agents-host-pick-${host.hostId}'),
+              label: host.label,
+              subtitle: _subtitle(host),
+              leading: HugeIcon(
+                host.effectiveKind == AgentsHostKind.cloud
+                    ? HugeIcons.cloud
+                    : HugeIcons.computer,
+                size: 20,
+                color: host.hostId == _chosen
+                    ? scheme.onTertiaryContainer
+                    : scheme.onSurfaceVariant,
               ),
-              const SizedBox(height: 6),
-              Text(
-                'The new agent runs and keeps its files there.',
-                style: text.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: MenuTileGroup.single(
-                    color: scheme.surfaceContainerLow,
-                    children: <Widget>[
-                      for (final AgentsStoredPairing host in widget.hosts)
-                        MenuActionRow(
-                          key: ValueKey<String>(
-                            'agents-host-pick-${host.hostId}',
-                          ),
-                          label: host.label,
-                          subtitle: _subtitle(host),
-                          leading: HugeIcon(
-                            host.effectiveKind == AgentsHostKind.cloud
-                                ? HugeIcons.cloud
-                                : HugeIcons.computer,
-                            size: 20,
-                            color: host.hostId == _chosen
-                                ? scheme.onTertiaryContainer
-                                : scheme.onSurfaceVariant,
-                          ),
-                          selected: host.hostId == _chosen,
-                          onTap: () => setState(() => _chosen = host.hostId),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: <Widget>[
-                  ExpressiveButton(
-                    label: 'Cancel',
-                    color: scheme.surfaceContainerHighest,
-                    onColor: scheme.onSurfaceVariant,
-                    dense: desk,
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 10),
-                  ExpressiveButton(
-                    key: const ValueKey<String>('agents-host-pick-next'),
-                    label: 'Next',
-                    dense: desk,
-                    onTap: () => Navigator.of(context).pop(_chosen),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+              selected: host.hostId == _chosen,
+              onTap: () => setState(() => _chosen = host.hostId),
+            ),
+        ],
       ),
     );
   }

@@ -12,6 +12,7 @@
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/features/agents/thread/agents_notice_card.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
@@ -68,7 +69,6 @@ class AgentsTakeoverCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
     final AppLocalizations? l = AppLocalizations.of(context);
     final String name = agentName.trim().isEmpty
         ? (l?.takeoverSomeone ?? 'Your agent')
@@ -76,34 +76,21 @@ class AgentsTakeoverCard extends StatelessWidget {
 
     final Widget body = stage == AgentsTakeoverStage.continuing
         ? _continuing(theme, l, name)
-        : _waiting(context, theme, l, name);
+        : _waiting(theme, l, name);
 
-    return Semantics(
-      container: true,
+    return AgentsNoticeSurface(
       liveRegion: true,
-      child: Container(
-        key: const ValueKey<String>('agents-takeover-card'),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: AnimatedSize(
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topLeft,
-          child: body,
-        ),
+      cardKey: const ValueKey<String>('agents-takeover-card'),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topLeft,
+        child: body,
       ),
     );
   }
 
-  Widget _waiting(
-    BuildContext context,
-    ThemeData theme,
-    AppLocalizations? l,
-    String name,
-  ) {
+  Widget _waiting(ThemeData theme, AppLocalizations? l, String name) {
     final ColorScheme scheme = theme.colorScheme;
     final String site = request.site ?? (l?.takeoverThisSite ?? 'this site');
     final String instruction = switch (request.takeoverKind) {
@@ -115,105 +102,48 @@ class AgentsTakeoverCard extends StatelessWidget {
         l?.takeoverCaptcha(site) ?? 'Solve the check on $site, then tap Done.',
       _ => l?.takeoverOther(site) ?? 'Finish the step on $site, then tap Done.',
     };
-    final String? reason = request.reason;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: scheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: HugeIcon(
-                _iconFor(request.takeoverKind),
-                size: 20,
-                color: scheme.onSecondaryContainer,
-              ),
+
+    return AgentsNoticeBody(
+      icon: _iconFor(request.takeoverKind),
+      title: l?.takeoverTitle(name) ?? '$name needs you in the browser',
+      titleKey: const ValueKey<String>('agents-takeover-title'),
+      detail: instruction,
+      reason: request.reason,
+      // A button never grows wider than the card: on a narrow phone at a
+      // large text size it scales down instead of overflowing.
+      actions: <Widget>[
+        for (final Widget button in <Widget>[
+          ExpressiveButton(
+            key: const ValueKey<String>('agents-takeover-open'),
+            label: l?.takeoverOpen ?? 'Open browser',
+            icon: Icons.desktop_windows_rounded,
+            dense: dense,
+            // Never a dead tap: with no transport the view cannot open,
+            // and the press simply does nothing until the link is back.
+            onTap: onOpenBrowser ?? () {},
+            color: onOpenBrowser == null
+                ? scheme.primary.withValues(alpha: 0.38)
+                : null,
+          ),
+          if (visited)
+            ExpressiveButton(
+              key: const ValueKey<String>('agents-takeover-done'),
+              label: l?.takeoverDone ?? 'Done',
+              icon: Icons.check_circle_outline,
+              tonal: true,
+              dense: dense,
+              onTap: onDone,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    l?.takeoverTitle(name) ?? '$name needs you in the browser',
-                    key: const ValueKey<String>('agents-takeover-title'),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    instruction,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  if (reason != null) ...<Widget>[
-                    const SizedBox(height: 2),
-                    Text(
-                      reason,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          // A button never grows wider than the card: on a narrow phone at a
-          // large text size it scales down instead of overflowing.
-          children: <Widget>[
-            for (final Widget button in <Widget>[
-              ExpressiveButton(
-                key: const ValueKey<String>('agents-takeover-open'),
-                label: l?.takeoverOpen ?? 'Open browser',
-                icon: Icons.desktop_windows_rounded,
-                dense: dense,
-                // Never a dead tap: with no transport the view cannot open,
-                // and the press simply does nothing until the link is back.
-                onTap: onOpenBrowser ?? () {},
-                color: onOpenBrowser == null
-                    ? scheme.primary.withValues(alpha: 0.38)
-                    : null,
-              ),
-              if (visited)
-                ExpressiveButton(
-                  key: const ValueKey<String>('agents-takeover-done'),
-                  label: l?.takeoverDone ?? 'Done',
-                  icon: Icons.check_circle_outline,
-                  tonal: true,
-                  dense: dense,
-                  onTap: onDone,
-                ),
-              ExpressiveButton(
-                key: const ValueKey<String>('agents-takeover-skip'),
-                label: l?.takeoverSkip ?? 'Skip',
-                icon: Icons.skip_next_rounded,
-                tonal: true,
-                dense: dense,
-                onTap: onSkip,
-              ),
-            ])
-              FittedBox(fit: BoxFit.scaleDown, child: button),
-          ],
-        ),
+          ExpressiveButton(
+            key: const ValueKey<String>('agents-takeover-skip'),
+            label: l?.takeoverSkip ?? 'Skip',
+            icon: Icons.skip_next_rounded,
+            tonal: true,
+            dense: dense,
+            onTap: onSkip,
+          ),
+        ])
+          FittedBox(fit: BoxFit.scaleDown, child: button),
       ],
     );
   }

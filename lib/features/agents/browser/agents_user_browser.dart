@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:chuk_chat/features/agents/thread/agents_notice_card.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/agents/services/agents_permissions_service.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
@@ -254,85 +255,58 @@ class AgentsUserBrowserNoticeView extends StatelessWidget {
         notice.kind == UserBrowserNoticeKind.notConnected;
     final bool allowAgain =
         notice.kind == UserBrowserNoticeKind.stopped && onAllowAgain != null;
-    return Semantics(
-      container: true,
+
+    return AgentsNoticeSurface(
       liveRegion: true,
-      child: Container(
-        key: ValueKey<String>('agents-user-browser-${notice.kind.name}'),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: HugeIcon(
-                    icon,
-                    size: 20,
-                    color: scheme.onSecondaryContainer,
-                  ),
+      cardKey: ValueKey<String>('agents-user-browser-${notice.kind.name}'),
+      verticalPadding: 12,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          AgentsNoticeHeader(
+            icon: icon,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                text,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      text,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-            if (setup && onSetUp != null) ...<Widget>[
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.only(left: 48),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: ExpressiveButton(
-                    key: const ValueKey<String>(
-                      'agents-user-browser-setup-open',
-                    ),
-                    label: l.ubSetupHowTo,
-                    tonal: true,
-                    dense: dense,
-                    onTap: onSetUp!,
-                  ),
-                ),
-              ),
-            ],
-            // ── browser resume ──
-            if (allowAgain) ...<Widget>[
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.only(left: 48),
-                child: AgentsUserBrowserAllowAgainButton(
-                  onTap: onAllowAgain!,
-                  busy: allowAgainBusy,
+          ),
+          if (setup && onSetUp != null) ...<Widget>[
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(left: 48),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: ExpressiveButton(
+                  key: const ValueKey<String>('agents-user-browser-setup-open'),
+                  label: l.ubSetupHowTo,
+                  tonal: true,
                   dense: dense,
+                  onTap: onSetUp!,
                 ),
               ),
-            ],
-            // ── end browser resume ──
+            ),
           ],
-        ),
+          // ── browser resume ──
+          if (allowAgain) ...<Widget>[
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(left: 48),
+              child: AgentsUserBrowserAllowAgainButton(
+                onTap: onAllowAgain!,
+                busy: allowAgainBusy,
+                dense: dense,
+              ),
+            ),
+          ],
+          // ── end browser resume ──
+        ],
       ),
     );
   }
