@@ -45,6 +45,7 @@ def _rows():
             "content": {"ok": True, "query": "Merci Kiel", "results": [{"title": "Merci 250 g"}]},
         },
         {"role": "user", "content": "Merci, ist dir klar?", "steered": True},
+        {"role": "user", "content": "[runtime] Only 10 steps are left for this task."},
     ]
 
 

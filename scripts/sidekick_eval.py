@@ -2,9 +2,9 @@
 
 Runs real tasks through a real Executor (the host's code, this checkout),
 the account's real model route through api.chuk.chat and the host-side
-Playwright browser. Each task runs in a fresh scratch session. The account
-session is used WITHOUT a refresh token, so nothing can rotate the owner's
-login. Results go to ``_scratch/sidekick_eval/<stamp>/<task>.json``.
+Playwright browser. Each task runs in a fresh scratch session. The eval has
+an account session of its own (minted once like the host's), so it never
+rotates the host's or the app's login. Results go to ``_scratch/sidekick_eval/<stamp>/<task>.json``.
 
   agents/host/.venv/bin/python scripts/sidekick_eval.py [TASK_ID ...] \
       [--model deepseek/deepseek-v4.1-flash-1017] [--provider ionstream/flex] \
@@ -48,16 +48,46 @@ STATE = Path.home() / ".local/share/chuk-agents"
 TASKS = Path(__file__).with_name("sidekick_eval_tasks.json")
 
 
-def account() -> SupabaseSession:
-    from chuk_agents_host.account_store import AccountStore
+EVAL_SESSION = EVAL_HOME / "eval_session.json"
 
-    t = AccountStore(STATE / "account.json").token() or {}
-    assert t.get("expires_at", 0) > time.time() + 300, "account token too old: open the app once"
-    return SupabaseSession(
-        access_token=t["access_token"], refresh_token="",  # never refresh
-        supabase_url=t["supabase_url"], anon_key=t["anon_key"],
-        expires_at=float(t["expires_at"]),
-    )
+
+def _save_eval_session(sess: SupabaseSession) -> None:
+    data = {"access_token": sess.access_token, "refresh_token": sess.refresh_token,
+            "supabase_url": sess.supabase_url, "anon_key": sess.anon_key,
+            "expires_at": sess.expires_at}
+    EVAL_SESSION.write_text(json.dumps(data))
+    EVAL_SESSION.chmod(0o600)
+
+
+def account() -> SupabaseSession:
+    """A session of the eval's own (CHAT-302), so the eval never spends the
+    host's or the app's refresh token. Minted once through the API route the
+    app uses for the host (``POST /v2/agents/host-session``, with the host's
+    still valid access token), then refreshed on its own and saved back."""
+    if not EVAL_SESSION.exists():
+        from chuk_agents_host.account_store import AccountStore
+        import httpx
+
+        t = AccountStore(STATE / "account.json").token() or {}
+        assert t.get("expires_at", 0) > time.time() + 60, (
+            "no eval session yet and the host token is expired: open the app once, then retry")
+        r = httpx.post("https://api.chuk.chat/v2/agents/host-session",
+                       headers={"Authorization": f"Bearer {t['access_token']}"}, timeout=30)
+        r.raise_for_status()
+        j = r.json()
+        sess = SupabaseSession(access_token=j["access_token"], refresh_token=j["refresh_token"],
+                               supabase_url=t["supabase_url"], anon_key=t["anon_key"],
+                               expires_at=float(j.get("expires_at") or time.time() + 3000))
+        _save_eval_session(sess)
+    d = json.loads(EVAL_SESSION.read_text())
+    sess = SupabaseSession(access_token=d["access_token"], refresh_token=d["refresh_token"],
+                           supabase_url=d["supabase_url"], anon_key=d["anon_key"],
+                           expires_at=d.get("expires_at"))
+    sess.on_self_refreshed = _save_eval_session
+    if sess.is_expired(skew=300):
+        sess.refresh()
+        _save_eval_session(sess)
+    return sess
 
 
 def short(value, limit=600):

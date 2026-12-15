@@ -16,13 +16,20 @@ Merci Packungen in Kiel").
 Limits keep it cheap and finite:
 
 - only runs that used a web or browser tool are checked;
-- at most :data:`MAX_CHECK_ROUNDS` refusals per run;
-- no refusal with fewer than :data:`MIN_STEPS_LEFT` model steps left, or
-  after :data:`SOFT_TIME_LIMIT_S` seconds of work;
+- at most :data:`MAX_CHECK_ROUNDS` refusals per run; a refusal gives the run
+  room for :data:`EXTRA_STEPS` more model steps (the check comes when the run
+  is nearly out of steps);
+- no refusal after :data:`SOFT_TIME_LIMIT_S` seconds of work;
 - at most :data:`MAX_INPUT_CHARS` characters per check.
 
-The check fails open: a model error or an answer that is not the expected
-JSON accepts the draft. ``AGENTS_ANSWER_CHECK=0`` turns it off.
+The check runs on the task's own model with reasoning high (the aux model
+without reasoning passed filler). It fails open: a model error or an answer
+that is not the expected JSON accepts the draft. ``AGENTS_ANSWER_CHECK=0``
+turns it off.
+
+A planner brief at the start (meaning, conditions, sources) was tried and
+dropped: both the aux model and the thinking model read "goser mercie" as a
+beer or potato brand and sent the agent the wrong way.
 """
 
 from __future__ import annotations
@@ -41,6 +48,8 @@ logger = logging.getLogger(__name__)
 ENV_CHECK = "AGENTS_ANSWER_CHECK"
 MAX_CHECK_ROUNDS = 2
 MIN_STEPS_LEFT = 4
+#: Steps a refused run gets at least, to do the missing work.
+EXTRA_STEPS = 12
 SOFT_TIME_LIMIT_S = 720.0
 MAX_INPUT_CHARS = 32_000
 MAX_REASON_CHARS = 900
@@ -127,6 +136,12 @@ def _short(value: Any, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + " ..."
 
 
+_WRAPPER_KEYS = frozenset(
+    {"untrusted_data", "untrusted_data_end", "notice", "ok", "url", "query", "status",
+     "error", "path", "title"}
+)
+
+
 def _tool_result_line(row: dict) -> str:
     name = row.get("name") or "tool"
     content = row.get("content")
@@ -143,10 +158,27 @@ def _tool_result_line(row: dict) -> str:
     for key in ("url", "query", "status", "error", "path", "title"):
         if content.get(key):
             bits.append(f"{key}={_short(content.get(key), 160)}")
-    body = content.get("content") or content.get("text") or content.get("results") or content.get("matches")
+    body = None
+    for key in ("content", "text", "stdout", "output", "results", "matches", "result", "data"):
+        if content.get(key):
+            body = content.get(key)
+            break
+    if body is None:
+        # An unknown shape (an MCP tool): show the row without its wrapper.
+        rest = {k: v for k, v in content.items() if k not in _WRAPPER_KEYS}
+        body = rest or None
     if body:
-        bits.append("text: " + _short(body, 200))
+        bits.append("text: " + _short(body, 220))
+    if content.get("stderr"):
+        bits.append("stderr: " + _short(content.get("stderr"), 120))
     return f"  result {name}: " + " | ".join(bits)
+
+
+def _is_runtime_note(content: Any) -> bool:
+    """A user-side row the runtime wrote (a step-budget warning, a tagged
+    note), not a message of the user."""
+    text = content if isinstance(content, str) else ""
+    return text.lstrip().startswith(("[runtime]", "<answer_check>", "<goal_judge>"))
 
 
 def run_log(rows: list[dict]) -> tuple[str, list[str], str]:
@@ -160,6 +192,7 @@ def run_log(rows: list[dict]) -> tuple[str, list[str], str]:
             and row.get("role") == "user"
             and not row.get("steered")
             and not row.get("source")
+            and not _is_runtime_note(row.get("content"))
         ):
             start = i
             break
@@ -330,6 +363,33 @@ def _parse(text: Any) -> tuple[str, str, str] | None:
     return base[0], base[1], intent
 
 
+#: The reviewer thinks: reasoning high on the task's own model, room for the
+#: reasoning plus the JSON.
+REVIEW_EFFORT = "high"
+REVIEW_MAX_TOKENS = 8000
+
+
+def review_client_factory(model: Any):
+    """A factory of a thinking client on ``model``'s own model and session,
+    or ``None`` when ``model`` cannot clone itself (tests, mocks)."""
+    for _ in range(4):  # unwrap StreamingModelClient / MeteredClient
+        if callable(getattr(model, "routed_clone", None)):
+            break
+        inner = getattr(model, "inner", None)
+        inner = inner() if callable(inner) else inner
+        if inner is None or inner is model:
+            break
+        model = inner
+    routed = getattr(model, "routed_clone", None)
+    model_id = getattr(model, "model_id", None)
+    if not callable(routed) or not isinstance(model_id, str) or not model_id:
+        return None
+    from .model_routes import ModelRoute
+
+    route = ModelRoute(model_id=model_id, reasoning_effort=REVIEW_EFFORT)
+    return lambda: routed(route, max_tokens=REVIEW_MAX_TOKENS)
+
+
 def make_answer_check(source: Any) -> AnswerCheck | None:
     if source is None or not check_enabled():
         return None
@@ -346,5 +406,6 @@ __all__ = [
     "is_web_task",
     "make_answer_check",
     "nudge_text",
+    "review_client_factory",
     "run_log",
 ]
