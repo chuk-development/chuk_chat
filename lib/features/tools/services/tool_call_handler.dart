@@ -3,633 +3,66 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import 'package:chuk_chat/features/chat/models/chat_stream_event.dart'
-    show NativeToolCall;
-import 'package:chuk_chat/features/tools/models/client_tool.dart';
-import 'package:chuk_chat/features/chat/models/content_block.dart';
-import 'package:chuk_chat/features/tools/skills/skill.dart';
-import 'package:chuk_chat/features/tools/models/tool_call.dart';
 import 'package:chuk_chat/app/config/platform_config.dart';
+import 'package:chuk_chat/core/diagnostics/debug_trace_service.dart';
 import 'package:chuk_chat/features/agents/thread/agents_tool_call_handler.dart';
 import 'package:chuk_chat/features/artifacts/preview/preview_actions.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_tag_parser.dart';
 import 'package:chuk_chat/features/chat/composer/follow_up_queue.dart';
-import 'package:chuk_chat/features/model_selection/services/per_model_system_prompt_service.dart';
+import 'package:chuk_chat/features/chat/models/chat_stream_event.dart'
+    show NativeToolCall;
+import 'package:chuk_chat/features/chat/models/content_block.dart';
 import 'package:chuk_chat/features/chat/prompt_cache/prompt_context.dart';
 import 'package:chuk_chat/features/chat/prompt_cache/reasoning_replay.dart';
-import 'package:chuk_chat/features/tools/skills/skill_registry.dart';
-import 'package:chuk_chat/features/tools/skills/skills_catalog_service.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
-import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
-import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
-import 'package:chuk_chat/features/tools/services/tool_enforcer.dart';
-import 'package:chuk_chat/features/tools/services/tool_executor.dart';
-import 'package:chuk_chat/features/tools/services/tool_pairing_validator.dart';
-import 'package:chuk_chat/features/tools/services/tool_prompt_builder.dart';
 import 'package:chuk_chat/features/connectors/chukdoo/chukdoo_connector.dart';
 import 'package:chuk_chat/features/connectors/chukdoo/chukdoo_tool_bridge.dart';
-import 'package:chuk_chat/features/tools/computer/computer_tools.dart';
-import 'package:chuk_chat/core/diagnostics/debug_trace_service.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_availability.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_on_demand.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_sync_service.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_tool_bridge.dart';
-import 'package:chuk_chat/features/tools/services/tool_registry.dart';
+import 'package:chuk_chat/features/model_selection/services/per_model_system_prompt_service.dart';
+import 'package:chuk_chat/features/tools/computer/computer_tools.dart';
+import 'package:chuk_chat/features/tools/handlers/notes_tools.dart';
 import 'package:chuk_chat/features/tools/handlers/platform_tools.dart'
     as platform_tools;
-import 'package:chuk_chat/features/tools/handlers/notes_tools.dart';
-import 'package:chuk_chat/features/artifacts/services/artifact_tag_parser.dart';
+import 'package:chuk_chat/features/tools/models/client_tool.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
 import 'package:chuk_chat/features/tools/parsing/tool_parser.dart';
 import 'package:chuk_chat/features/tools/parsing/tool_sanitizer.dart';
+import 'package:chuk_chat/features/tools/services/tool_enforcer.dart';
+import 'package:chuk_chat/features/tools/services/tool_executor.dart';
+import 'package:chuk_chat/features/tools/services/tool_loop.dart';
+import 'package:chuk_chat/features/tools/services/tool_pairing_validator.dart';
+import 'package:chuk_chat/features/tools/services/tool_prompt_builder.dart';
+import 'package:chuk_chat/features/tools/services/tool_registry.dart';
+import 'package:chuk_chat/features/tools/services/tool_repeat_policy.dart';
+import 'package:chuk_chat/features/tools/services/tool_response_parsing.dart';
+import 'package:chuk_chat/features/tools/services/tool_turn_signals.dart';
+import 'package:chuk_chat/features/tools/skills/skill.dart';
+import 'package:chuk_chat/features/tools/skills/skill_registry.dart';
+import 'package:chuk_chat/features/tools/skills/skills_catalog_service.dart';
+import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
+
+export 'package:chuk_chat/features/tools/services/tool_loop.dart';
+export 'package:chuk_chat/features/tools/services/tool_turn_signals.dart';
+export 'package:chuk_chat/features/tools/services/tool_repeat_policy.dart';
 
 /// Tools that only read. A round made up entirely of these can run its
 /// calls at the same time — none of them changes state, so the order
 /// they finish in does not matter.
 const Set<String> _readOnlyToolNames = <String>{
-  'web_search',
-  'web_crawl',
-  'search_places',
-  'search_restaurants',
-  'geocode',
-  'get_route',
-  'road_closures',
-  'weather',
-  'search_chats',
+  ...repeatableLookupToolNames,
   'get_time',
-  'calculate',
   'find_tools',
-  'view_chat_images',
 };
-
-/// Read-only lookups whose result does not change within one turn: the same
-/// call with the same arguments returns the same data. A repeat of such a
-/// call is answered from the result the turn already holds instead of being
-/// run again. `get_time` is left out (the time moves on) and `find_tools`
-/// too (its result updates the discovered tool set).
-@visibleForTesting
-const Set<String> repeatableLookupToolNames = <String>{
-  'web_search',
-  'web_crawl',
-  'search_places',
-  'search_restaurants',
-  'geocode',
-  'get_route',
-  'road_closures',
-  'weather',
-  'search_chats',
-  'calculate',
-  'view_chat_images',
-};
-
-/// Prefix of a tool result that was answered from an identical earlier call
-/// in the same turn instead of being run again.
-@visibleForTesting
-const String kRepeatedToolCallNote =
-    '[REPEATED CALL] This exact call already ran in this turn. The result '
-    'below is the one it returned then. Do not call it again; answer the user '
-    'from it.';
-
-/// Added to [kRepeatedToolCallNote] on the round that closes the tools.
-@visibleForTesting
-const String kToolsClosedNote =
-    'Tools are now closed for this turn. Write the final answer for the user '
-    'from the results you have.';
-
-/// Most tool rounds one user turn may run. Every round re-sends the whole
-/// history, so the cost of a turn grows with the square of its rounds. On
-/// 2026-09-23 a weather question ran 24 rounds (the old cap) and re-sent
-/// about 400 kB of tool results on each of them. Real turns in the owner's
-/// 939 chats need at most 16 rounds.
-@visibleForTesting
-const int kMaxToolRoundsPerTurn = 16;
-
-/// Sent as the user turn of the forced final pass. When the round limit is
-/// reached (or the tools closed because the model repeated itself), the turn
-/// does not end with an apology: one more pass goes out with no tool
-/// definitions and this instruction, so the model answers from what it has.
-/// The api_server sends the same text (`chat/tool_history.py`).
-@visibleForTesting
-const String kForcedFinalAnswerNote =
-    'The tool limit for this turn is reached. Tools are now closed. '
-    'Write the final answer for the user now, from the tool results you '
-    'already have. Do not call any tool.';
 
 /// Forced final passes one turn may send before it ends with what it has.
 /// The second one only runs when the model ignored the first and asked for
 /// tools again.
 const int _maxForcedFinalPasses = 2;
-
-/// Tool results are capped ONCE, when they first go into the history
-/// ([capToolResultForModel]: head + tail in code points). The capped text is
-/// what every later pass re-sends, byte for byte. The loop used to shorten
-/// older rounds again once a newer round existed, which changed the history
-/// between passes and made the provider's prompt cache miss on everything
-/// after the first shortened result.
-
-/// A key that is equal for two calls with the same name and the same
-/// arguments, whatever the order of the argument keys.
-@visibleForTesting
-String toolCallIdentityKey(String name, Map<String, dynamic> arguments) =>
-    '$name ${jsonEncode(_canonicalJson(arguments))}';
-
-Object? _canonicalJson(Object? value) {
-  if (value is Map) {
-    final keys = value.keys.map((k) => k.toString()).toList()..sort();
-    return <String, Object?>{
-      for (final key in keys) key: _canonicalJson(value[key]),
-    };
-  }
-  if (value is List) return value.map(_canonicalJson).toList();
-  return value;
-}
-
-/// Counts of identical calls (same name, same key-sorted arguments) in one
-/// turn at which the loop appends [repeatCallAdvisory] to the result. Advice
-/// only: the call still runs (or, for a read-only lookup, is answered from
-/// the held result as before).
-@visibleForTesting
-const List<int> kRepeatCallAdvisoryThresholds = <int>[3, 5, 8];
-
-/// Most characters of the canonical arguments quoted in the detailed note.
-const int _kRepeatAdvisoryArgsPreview = 500;
-
-/// The note for the [count]th identical call of [name] in this turn, or null
-/// when [count] is not one of [kRepeatCallAdvisoryThresholds]. The first
-/// threshold gets a gentle hint, later ones name the tool and arguments.
-/// The text goes into the tool result once, when it enters the history, so
-/// every later pass re-sends the same bytes.
-@visibleForTesting
-String? repeatCallAdvisory(
-  String name,
-  Map<String, dynamic> arguments,
-  int count,
-) {
-  if (!kRepeatCallAdvisoryThresholds.contains(count)) return null;
-  if (count == kRepeatCallAdvisoryThresholds.first) {
-    return '[REPEAT NOTE] You are repeating the exact same tool call with '
-        'identical arguments. Carefully analyze the previous result before '
-        'calling again: if the task is not complete, try a different approach '
-        'or different arguments instead of repeating the call.';
-  }
-  String args = jsonEncode(_canonicalJson(arguments));
-  if (args.length > _kRepeatAdvisoryArgsPreview) {
-    final int more = args.length - _kRepeatAdvisoryArgsPreview;
-    args =
-        '${args.substring(0, _kRepeatAdvisoryArgsPreview)}… (+$more more chars)';
-  }
-  return '[REPEAT NOTE] Repeated tool call detected:\n'
-      '- tool: $name\n'
-      '- identical_calls: $count\n'
-      '- arguments: $args\n'
-      'The repeated calls are not making progress. Do not call this tool with '
-      'these exact arguments again. Inspect the latest result and choose a '
-      'different action, different arguments, or finish the task if enough '
-      'evidence has been gathered.';
-}
-
-class ToolLoopSession {
-  ToolLoopSession({
-    required this.latestUserMessage,
-    required this.history,
-    required this.accessToken,
-    required this.enforcer,
-    required this.toolCallingEnabled,
-    required this.discoveryMode,
-    this.baseSystemPrompt,
-    this.discoveryContextKey,
-    this.modelId,
-    this.skipIdentity = false,
-    this.nativeToolCalling = false,
-    this.userSentAt,
-    this.promptSnapshot,
-    this.promptEffective,
-    this.toolHistory = true,
-    List<String> loadedMcpTools = const <String>[],
-  }) : turnHistoryStart = history.length,
-       firstPassMessage = latestUserMessage,
-       loadedMcpTools = List<String>.of(loadedMcpTools);
-
-  String latestUserMessage;
-
-  /// The user message of this turn as the first pass must send it: with its
-  /// `[Sent: …]` line and any tagged notes (prompt_context.dart). Set by
-  /// [ToolCallHandler.buildInitialSystemPrompt]; the same text goes into the
-  /// history on the next pass, so the two requests share the prefix.
-  String firstPassMessage;
-
-  /// Length of [history] when the turn started. Entries from here on were
-  /// added by this turn's tool loop.
-  final int turnHistoryStart;
-
-  /// `sentAt` of the stored user message this turn sends. The `[Sent: …]`
-  /// line is made from it, and the turn's [turnContext] is stored under it.
-  final String? userSentAt;
-
-  /// The chat's frozen prompt inputs, from the history (null for a chat that
-  /// never stored one; the first request then takes it).
-  PromptState? promptSnapshot;
-
-  /// The prompt inputs after every note the history already holds.
-  final PromptState? promptEffective;
-
-  /// What this turn adds to its user message's `modelContext`.
-  final TurnPromptContext turnContext = TurnPromptContext();
-
-  /// Whether the chat replays earlier turns' tool rounds (from the history;
-  /// stored in the snapshot when this turn takes it).
-  final bool toolHistory;
-
-  /// Index in [history] of this turn's own user message, once a pass put it
-  /// there; null before. Later passes put the turn's images into this entry
-  /// ([ToolLoopStep.withTurnImages]), and the stored transcript starts
-  /// after it.
-  int? turnUserIndex;
-
-  /// The system prompt of this chat, built once per turn and re-sent on
-  /// every pass, byte for byte.
-  String? frozenSystemPrompt;
-
-  /// The chat's workspace persona sends its system prompt raw
-  /// (`Workspace.personaComplete`). Set by the send path before
-  /// [ToolCallHandler.buildInitialSystemPrompt]; read into the chat's
-  /// snapshot at its first request, after that the snapshot's value holds.
-  bool personaComplete = false;
-
-  /// The chat's workspace wants the `[Sent: …]` line on user messages
-  /// (`Workspace.includeRuntimeContext`). Same freezing as
-  /// [personaComplete].
-  bool includeRuntimeContext = true;
-
-  /// Whether this turn's user message carries its `[Sent: …]` line: the
-  /// snapshot's frozen value; without a snapshot (tool calling off) always
-  /// on, the same rule the history builder uses.
-  bool get runtimeContextOn => promptSnapshot?.runtimeContextOn ?? true;
-
-  /// Whether this chat frames injected context in `<system-reminder>`
-  /// blocks (frozen in the snapshot; off for older chats).
-  bool get remindersOn => promptSnapshot?.remindersOn ?? false;
-
-  /// Whether large MCP servers' tools load on demand in this chat: native
-  /// tool calling and a snapshot that records the catalog
-  /// (mcp_on_demand.dart). Older chats keep every MCP tool in `tools[]`.
-  bool get mcpOnDemand =>
-      nativeToolCalling && (promptSnapshot?.mcpOnDemand ?? false);
-
-  /// On-demand MCP tools loaded in this chat (registered names), in load
-  /// order. They follow the other tools in `tools[]`, in this order.
-  final List<String> loadedMcpTools;
-
-  /// Takes the persona flags of the chat's [workspace] (null: none, the
-  /// defaults). Call before [ToolCallHandler.buildInitialSystemPrompt].
-  void applyWorkspace(Workspace? workspace) {
-    personaComplete = workspace?.complete ?? false;
-    includeRuntimeContext = workspace?.includeRuntimeContext ?? true;
-  }
-
-  bool _contextPrepared = false;
-  final List<Map<String, dynamic>> history;
-  final String accessToken;
-  final ToolEnforcer enforcer;
-  final bool toolCallingEnabled;
-  final bool discoveryMode;
-  final String? baseSystemPrompt;
-  final String? discoveryContextKey;
-
-  /// Currently-selected model id. When set, the per-model system prompt
-  /// configuration (if any) is merged into the final system prompt.
-  final String? modelId;
-
-  /// When true, the identity section (Soul/User/Memory) is not injected
-  /// into the system prompt. Used for assistants with memory disabled.
-  final bool skipIdentity;
-
-  /// When true, tools are exposed to the model natively (the request carries a
-  /// `tools[]` array and the provider streams structured `tool_calls`), so the
-  /// system prompt omits the prompt-based `<tool_call>` protocol and per-tool
-  /// prose. When false, the legacy prompt-based scheme applies (fallback).
-  final bool nativeToolCalling;
-
-  final List<Map<String, dynamic>> discoveredTools = [];
-  final Set<String> discoveredToolNames = {};
-
-  /// Skills activated via the `skill` tool, oldest first. A body is sent
-  /// once, as a `<skill_content>` user message after the round that loaded
-  /// it, never in the system prompt. Ordered (not a Set) so eviction can drop
-  /// the least-recently activated one.
-  final List<String> activeSkillNames = [];
-
-  /// Skill bodies loaded in the round being run, appended to the history
-  /// after its tool results.
-  final List<SkillContent> pendingSkillContents = [];
-
-  final List<ToolCall> toolCalls = [];
-
-  /// Content blocks produced as side-effects of tool calls in this loop
-  /// (e.g. a places lookup emits a `<map>` block). These are
-  /// surfaced to the streaming handler via `ToolLoopResult.producedBlocks`,
-  /// which slices the new items off this list each round.
-  final List<ContentBlock> producedBlocks = [];
-
-  int emptyFinalRecoveryAttempts = 0;
-  int malformedToolProtocolRecoveryAttempts = 0;
-  int truncatedCompletionRecoveryAttempts = 0;
-  int deferredActionRecoveryAttempts = 0;
-  int nonFinalTurnRecoveryAttempts = 0;
-  int factCheckRecoveryAttempts = 0;
-
-  /// Rounds with at least one call that repeated a lookup this turn already
-  /// held. The first is answered from the held results with a note; a second
-  /// means the model ignored the note, and the tools close (see
-  /// [toolsClosed]). A round that mixes a repeat with a new call counts too,
-  /// or a model could add one new call per round and never be stopped.
-  int repeatedLookupRounds = 0;
-
-  /// Set when the model kept repeating lookups it already had. The next pass
-  /// goes out with no tool definitions, so the model can only answer.
-  bool toolsClosed = false;
-
-  /// Set by the stream driver when its own pass budget is nearly used up.
-  /// Acts like [toolsClosed]: the next tool request gets the forced final
-  /// pass instead of running.
-  bool finalAnswerRequested = false;
-
-  /// Forced final passes sent this turn (see [kForcedFinalAnswerNote]).
-  int forcedFinalPasses = 0;
-
-  /// True once the model may not call tools any more this turn.
-  bool get toolsShut => toolsClosed || finalAnswerRequested;
-
-  /// The tool-grounded candidate answer captured just before a fact-check
-  /// ([VERIFY]) pass, plus its reasoning. The verify pass keeps this as the
-  /// final answer unless it emits an explicit `[CORRECTED]` replacement — so a
-  /// model that merely acknowledges the check (instead of re-emitting the
-  /// answer) can never blank out a valid grounded answer. Consumed (set back to
-  /// null) when the fact-check resolves.
-  String? factCheckCandidate;
-  String factCheckCandidateReasoning = '';
-  List<ParsedArtifactTag> factCheckArtifacts = const [];
-}
-
-class ToolLoopStep {
-  const ToolLoopStep({
-    required this.message,
-    required this.history,
-    required this.systemPrompt,
-    this.turnUserIndex,
-    this.passImages,
-  });
-
-  final String message;
-  final List<Map<String, dynamic>> history;
-  final String? systemPrompt;
-
-  /// Index in [history] of the turn's own user message (null when no pass
-  /// put it there yet).
-  final int? turnUserIndex;
-
-  /// The images to send with [message]. Only set by [withTurnImages].
-  final List<String>? passImages;
-
-  /// This step with the turn's images ([images], storage paths or data
-  /// URLs) in the turn's own history entry, in their order, and none sent
-  /// with [message]. Sent with [message], the images landed on the tool
-  /// results (prompt-based mode) or on an empty user message (native mode),
-  /// and the turn's entry differed from the first pass's. When the turn's
-  /// entry is not in [history], the images go with [message] as before.
-  ToolLoopStep withTurnImages(List<String>? images) {
-    if (images == null || images.isEmpty) return this;
-    final index = turnUserIndex;
-    if (index == null || index < 0 || index >= history.length) {
-      return ToolLoopStep(
-        message: message,
-        history: history,
-        systemPrompt: systemPrompt,
-        turnUserIndex: turnUserIndex,
-        passImages: images,
-      );
-    }
-    final entry = history[index];
-    final content = entry['content'];
-    final out = List<Map<String, dynamic>>.of(history);
-    out[index] = <String, dynamic>{
-      ...entry,
-      'content': userContentWithImages(
-        content is String ? content : '',
-        images,
-      ),
-    };
-    return ToolLoopStep(
-      message: message,
-      history: out,
-      systemPrompt: systemPrompt,
-      turnUserIndex: index,
-    );
-  }
-}
-
-/// One segment in the model's interleaved output for a single round.
-///
-/// When the model emits text, then a tool_call, then more text, then
-/// another tool_call (and so on), the renderer needs the original order
-/// to display intro/outro text around each tool. A segment is either
-/// a text chunk or a single tool call.
-class RoundSegment {
-  const RoundSegment._({this.text, this.toolCall});
-
-  factory RoundSegment.text(String text) => RoundSegment._(text: text);
-  factory RoundSegment.toolCall(ToolCall tc) => RoundSegment._(toolCall: tc);
-
-  final String? text;
-  final ToolCall? toolCall;
-
-  bool get isText => text != null;
-  bool get isToolCall => toolCall != null;
-}
-
-class ToolLoopResult {
-  const ToolLoopResult._({
-    required this.shouldContinue,
-    this.nextStep,
-    this.finalContent,
-    this.inlineArtifacts = const [],
-    this.finalReasoning,
-    this.interimContent,
-    this.interimBeforeToolCalls = false,
-    this.toolCalls = const [],
-    this.interleavedSegments = const [],
-    this.producedBlocks = const [],
-  });
-
-  factory ToolLoopResult.continueWith({
-    required ToolLoopStep nextStep,
-    String? interimContent,
-    bool interimBeforeToolCalls = false,
-    List<ToolCall> toolCalls = const [],
-    List<RoundSegment> interleavedSegments = const [],
-    List<ContentBlock> producedBlocks = const [],
-  }) {
-    return ToolLoopResult._(
-      shouldContinue: true,
-      nextStep: nextStep,
-      interimContent: interimContent,
-      interimBeforeToolCalls: interimBeforeToolCalls,
-      toolCalls: toolCalls,
-      interleavedSegments: interleavedSegments,
-      producedBlocks: producedBlocks,
-    );
-  }
-
-  factory ToolLoopResult.finalAnswer({
-    required String content,
-    required String reasoning,
-    List<ParsedArtifactTag> inlineArtifacts = const [],
-    List<ToolCall> toolCalls = const [],
-    List<ContentBlock> producedBlocks = const [],
-  }) {
-    return ToolLoopResult._(
-      shouldContinue: false,
-      finalContent: content,
-      inlineArtifacts: inlineArtifacts,
-      finalReasoning: reasoning,
-      toolCalls: toolCalls,
-      producedBlocks: producedBlocks,
-    );
-  }
-
-  final bool shouldContinue;
-  final ToolLoopStep? nextStep;
-  final String? finalContent;
-
-  /// Complete pages kept separately from prose, so voice playback, chat
-  /// history and notifications never receive raw artifact markup.
-  final List<ParsedArtifactTag> inlineArtifacts;
-  final String? finalReasoning;
-  final String? interimContent;
-  final bool interimBeforeToolCalls;
-  final List<ToolCall> toolCalls;
-
-  /// Ordered list of text/tool segments produced this round. Empty when the
-  /// round was not interleaved (no text between tool calls). When non-empty,
-  /// renderers should prefer this over [interimContent] + [toolCalls] to
-  /// preserve the model's original ordering.
-  final List<RoundSegment> interleavedSegments;
-
-  /// New content blocks produced as side-effects of tool calls during this
-  /// round (e.g. a places lookup -> `<map>` block). Streaming
-  /// handlers should append these to the assistant message's content blocks
-  /// so the user sees the artifact inline.
-  final List<ContentBlock> producedBlocks;
-}
-
-/// Provider/tool-loop hints extracted from stream metadata.
-///
-/// When available, this enables Anthropic/OpenAI-style control flow:
-/// - `tool_use` / `tool_calls` => continue tool loop.
-/// - `end_turn` / `stop` => finalize answer.
-/// - `max_tokens` / `length` => request continuation pass.
-///
-/// If the backend does not provide these fields, fall back to local parsing.
-class ToolTurnSignals {
-  const ToolTurnSignals._({this.stopReason, this.finishReason, this.rawMeta});
-
-  final String? stopReason;
-  final String? finishReason;
-  final Map<String, dynamic>? rawMeta;
-
-  static const Set<String> _toolUseReasons = <String>{
-    'tool_use',
-    'tool_calls',
-    'function_call',
-    'function_calls',
-  };
-
-  static const Set<String> _finalReasons = <String>{
-    'stop',
-    'end_turn',
-    'stop_sequence',
-    'eos',
-  };
-
-  static const Set<String> _truncatedReasons = <String>{'max_tokens', 'length'};
-
-  bool get indicatesToolUse =>
-      _toolUseReasons.contains(stopReason) ||
-      _toolUseReasons.contains(finishReason);
-
-  bool get indicatesFinalStop =>
-      _finalReasons.contains(stopReason) ||
-      _finalReasons.contains(finishReason);
-
-  bool get indicatesTruncated =>
-      _truncatedReasons.contains(stopReason) ||
-      _truncatedReasons.contains(finishReason);
-
-  static ToolTurnSignals fromMeta(Map<String, dynamic>? meta) {
-    if (meta == null || meta.isEmpty) {
-      return const ToolTurnSignals._();
-    }
-
-    final finishReason = _firstLowercasedString(meta, const [
-      ['finish_reason'],
-      ['response', 'finish_reason'],
-      ['provider', 'finish_reason'],
-      ['choice', 'finish_reason'],
-      ['choices', 0, 'finish_reason'],
-    ]);
-    final stopReason = _firstLowercasedString(meta, const [
-      ['stop_reason'],
-      ['response', 'stop_reason'],
-      ['provider', 'stop_reason'],
-      ['choice', 'stop_reason'],
-      ['choices', 0, 'stop_reason'],
-    ]);
-
-    return ToolTurnSignals._(
-      stopReason: stopReason,
-      finishReason: finishReason,
-      rawMeta: Map<String, dynamic>.from(meta),
-    );
-  }
-
-  static String? _firstLowercasedString(
-    Map<String, dynamic> root,
-    List<List<Object>> paths,
-  ) {
-    for (final path in paths) {
-      final value = _readPath(root, path);
-      if (value is! String) continue;
-      final normalized = value.trim().toLowerCase();
-      if (normalized.isNotEmpty) {
-        return normalized;
-      }
-    }
-    return null;
-  }
-
-  static Object? _readPath(Object? current, List<Object> path) {
-    Object? cursor = current;
-    for (final segment in path) {
-      if (cursor is Map) {
-        cursor = cursor[segment];
-        continue;
-      }
-      if (cursor is List && segment is int) {
-        if (segment < 0 || segment >= cursor.length) {
-          return null;
-        }
-        cursor = cursor[segment];
-        continue;
-      }
-      return null;
-    }
-    return cursor;
-  }
-}
-
-/// Marks a call whose arguments did not parse, so the executor can report
-/// that instead of running the tool with nothing.
-const String _kMalformedArgumentsKey = '__malformed_arguments__';
 
 class ToolCallHandler {
   ToolCallHandler._internal() {
@@ -885,8 +318,7 @@ class ToolCallHandler {
   /// it and writes a tagged note for each change, then renders the turn's
   /// user message. Runs once per session.
   Future<void> _prepareTurnContext(ToolLoopSession session) async {
-    if (session._contextPrepared) return;
-    session._contextPrepared = true;
+    if (!session.beginContextPreparation()) return;
     final notes = <String>[];
     // The user text as this turn sends it (with document bodies, before the
     // notes and the `[Sent: …]` line). Stored, so the next turn replays
@@ -1058,7 +490,7 @@ class ToolCallHandler {
   Future<String> _systemPromptFor(ToolLoopSession session) async {
     final frozen = session.frozenSystemPrompt;
     if (frozen != null) return frozen;
-    if (!session._contextPrepared) await _prepareTurnContext(session);
+    if (!session.contextPrepared) await _prepareTurnContext(session);
     final prompt = await _buildSystemPrompt(session);
     session.frozenSystemPrompt = prompt;
     return prompt;
@@ -1191,7 +623,7 @@ class ToolCallHandler {
   }) async {
     session.toolsClosed = true;
     if (session.forcedFinalPasses >= _maxForcedFinalPasses) {
-      final written = _stripToolCallBlocks(content).trim();
+      final written = stripToolCallBlocksForDisplay(content).trim();
       return ToolLoopResult.finalAnswer(
         content: written.isNotEmpty
             ? written
@@ -1201,16 +633,33 @@ class ToolCallHandler {
       );
     }
     session.forcedFinalPasses++;
-    session.latestUserMessage = kForcedFinalAnswerNote;
+
+    return _continueTurn(session, kForcedFinalAnswerNote);
+  }
+
+  /// Every continuation stores the same message that the next request sends.
+  /// Set it before constructing the history, which also records the transcript.
+  Future<ToolLoopResult> _continueTurn(
+    ToolLoopSession session,
+    String message, {
+    String interimContent = '',
+    bool interimBeforeToolCalls = false,
+    List<RoundSegment> interleavedSegments = const [],
+    List<ContentBlock> producedBlocks = const [],
+  }) async {
+    session.latestUserMessage = message;
     return ToolLoopResult.continueWith(
       nextStep: ToolLoopStep(
-        message: kForcedFinalAnswerNote,
+        message: message,
         history: _stepHistory(session),
         turnUserIndex: session.turnUserIndex,
         systemPrompt: await _systemPromptFor(session),
       ),
-      interimContent: '',
+      interimContent: interimContent,
+      interimBeforeToolCalls: interimBeforeToolCalls,
       toolCalls: _cloneToolCalls(session.toolCalls),
+      interleavedSegments: interleavedSegments,
+      producedBlocks: producedBlocks,
     );
   }
 
@@ -1291,58 +740,15 @@ class ToolCallHandler {
     List<NativeToolCall> nativeToolCalls = const <NativeToolCall>[],
   }) async {
     final enforcer = session.enforcer;
-    // Some providers (e.g. Fireworks + Kimi) emit the entire assistant
-    // response — including <tool_call> blocks — inside `reasoning_content`
-    // while leaving the `content` stream empty. Rescue those tool calls by
-    // splitting the reasoning text at the first <tool_call> boundary and
-    // treating the remainder as real content.
-    var effectiveContent = content;
-    var effectiveReasoning = reasoning;
 
-    // Some providers (Kimi K2.5 on Fireworks) emit <thinking> blocks in the
-    // content channel while the actual tool calls end up in the reasoning
-    // channel.  Strip full <thinking>/<think> blocks (tags + inner text) to
-    // determine whether the content is *effectively* empty for rescue purposes.
-    final contentSansThinking = content
-        .replaceAll(
-          RegExp(r'<thinking>[\s\S]*?</thinking>', caseSensitive: false),
-          '',
-        )
-        .replaceAll(
-          RegExp(r'<think>[\s\S]*?</think>', caseSensitive: false),
-          '',
-        )
-        .trim();
-
-    if (contentSansThinking.isEmpty && reasoning.contains('<tool_call>')) {
-      final idx = reasoning.indexOf('<tool_call>');
-      effectiveReasoning = reasoning.substring(0, idx).trim();
-      effectiveContent = reasoning.substring(idx);
-    } else {
-      // Trailing-tool-call rescue: when reasoning ENDS with one or more
-      // </tool_call> blocks (the model "intended" to invoke a tool but emitted
-      // it into the reasoning channel after a normal answer), lift those
-      // trailing blocks into content so the parser can dispatch them.
-      // Only fires when the last non-whitespace content of reasoning is a
-      // closing tool_call tag — strong signal of "meant to call this".
-      final trimmedReasoning = effectiveReasoning.trimRight();
-      if (trimmedReasoning.toLowerCase().endsWith('</tool_call>')) {
-        final liftStart = _trailingToolCallBlockStart(trimmedReasoning);
-        if (liftStart != null) {
-          final lifted = trimmedReasoning.substring(liftStart);
-          effectiveReasoning = trimmedReasoning.substring(0, liftStart).trim();
-          effectiveContent = effectiveContent.isEmpty
-              ? lifted
-              : '${effectiveContent.trimRight()}\n$lifted';
-        }
-      }
-    }
-
+    final recovered = recoverToolCalls(content, reasoning);
+    final effectiveContent = recovered.content;
+    final effectiveReasoning = recovered.reasoning;
     final hallucinationCheck = enforcer.checkForHallucination(effectiveContent);
     // Strip literal `<thinking>` / `<think>` wrapper tags — some providers
     // emit them inline in the content stream, which then renders as visible
     // gibberish in the chat UI.
-    final cleanedContent = _stripThinkingTags(hallucinationCheck.cleanedContent)
+    final cleanedContent = stripThinkingTags(hallucinationCheck.cleanedContent)
         .trim();
 
     if (!session.toolCallingEnabled) {
@@ -1353,7 +759,7 @@ class ToolCallHandler {
       );
     }
 
-    final roundThinking = _extractRoundThinking(
+    final roundThinking = extractRoundThinking(
       content: cleanedContent,
       reasoning: effectiveReasoning,
     );
@@ -1378,20 +784,16 @@ class ToolCallHandler {
     final isNativeToolTurn =
         nativeToolCalls.isNotEmpty && !truncatedNativeRound;
 
-    if (isNativeToolTurn) {
-      // Record the user turn now — native turns skip the plain history append,
-      // and the assistant(tool_calls) + tool results are appended at
-      // round-trip time. Doing the user turn here (not in the round-trip) means
-      // it survives a turn that ends via an early rejection/return path before
-      // the round-trip is reached. On a continuation pass latestUserMessage is
-      // empty, so nothing is added twice.
-      final priorUser = session.latestUserMessage.trim();
-      if (priorUser.isNotEmpty) {
-        _noteTurnUserEntry(session, priorUser);
-        session.history.add({'role': 'user', 'content': priorUser});
-      }
-    } else {
-      _appendRoundToHistory(
+    // Both protocols record the user message before any early rejection.
+    // Native assistant messages are appended with their paired results later.
+    final userText = session.latestUserMessage.trim();
+    if (userText.isNotEmpty) {
+      _noteTurnUserEntry(session, userText);
+      session.history.add({'role': 'user', 'content': userText});
+    }
+
+    if (!isNativeToolTurn) {
+      _appendAssistantToHistory(
         session,
         assistantContent: cleanedContent,
         assistantReasoning: roundThinking,
@@ -1400,317 +802,19 @@ class ToolCallHandler {
 
     final List<Map<String, dynamic>> parsedCalls;
     if (isNativeToolTurn) {
-      parsedCalls = _nativeCallsToParsed(session, nativeToolCalls);
+      parsedCalls = nativeCallsToParsed(session, nativeToolCalls);
     } else if (truncatedNativeRound) {
       parsedCalls = const <Map<String, dynamic>>[];
     } else {
       parsedCalls = parseToolCalls(cleanedContent);
     }
     if (parsedCalls.isEmpty) {
-      final inlineArtifacts = <ParsedArtifactTag>[];
-      final displayContent = stripToolCallBlocksForDisplay(
-        cleanedContent,
-        collectArtifacts: kFeatureArtifacts ? inlineArtifacts : null,
-      );
-      final markerInContent = hasToolCallStartMarker(cleanedContent);
-      final markerInReasoning = hasToolCallStartMarker(effectiveReasoning);
-      final hasToolProtocolMarker = markerInContent || markerInReasoning;
-      final signaledToolUse = turnSignals?.indicatesToolUse ?? false;
-      final signaledTruncated = turnSignals?.indicatesTruncated ?? false;
-
-      final shouldRetryAfterMalformedToolProtocol =
-          !session.toolsShut &&
-          (signaledToolUse || hasToolProtocolMarker) &&
-          session.malformedToolProtocolRecoveryAttempts <
-              _maxMalformedToolProtocolRecoveryAttempts;
-
-      if (shouldRetryAfterMalformedToolProtocol) {
-        session.malformedToolProtocolRecoveryAttempts++;
-
-        const retryMessage =
-            'Tool Results:\n'
-            '[INFO] The previous response indicated tool usage, but no valid '
-            'tool call could be parsed.\n\n'
-            'If tools are needed, emit a valid <tool_call> now. '
-            'Otherwise, provide the final user-facing answer directly now.';
-
-        session.latestUserMessage = retryMessage;
-        return ToolLoopResult.continueWith(
-          nextStep: ToolLoopStep(
-            message: retryMessage,
-            history: _stepHistory(session),
-            turnUserIndex: session.turnUserIndex,
-            systemPrompt: await _systemPromptFor(session),
-          ),
-          interimContent: '',
-          toolCalls: _cloneToolCalls(session.toolCalls),
-        );
-      }
-
-      final shouldRetryAfterTruncatedCompletion =
-          signaledTruncated &&
-          session.truncatedCompletionRecoveryAttempts <
-              _maxTruncatedCompletionRecoveryAttempts;
-
-      if (shouldRetryAfterTruncatedCompletion) {
-        session.truncatedCompletionRecoveryAttempts++;
-        final retryMessage = truncatedNativeRound
-            ? 'Tool Results:\n'
-                  '[INFO] The previous response was cut off by the token '
-                  'limit while it was writing tool calls. None of those '
-                  'calls were run.\n\n'
-                  'If tools are still needed, call them again with complete '
-                  'arguments. Otherwise continue and complete the response '
-                  'for the user. Do not restart from the beginning.'
-            : 'Tool Results:\n'
-                  '[INFO] The previous response was cut off by the token '
-                  'limit.\n\n'
-                  'Continue from where you stopped and complete the response '
-                  'for the user. Do not restart from the beginning.';
-
-        session.latestUserMessage = retryMessage;
-        return ToolLoopResult.continueWith(
-          nextStep: ToolLoopStep(
-            message: retryMessage,
-            history: _stepHistory(session),
-            turnUserIndex: session.turnUserIndex,
-            systemPrompt: await _systemPromptFor(session),
-          ),
-          interimContent: displayContent,
-          toolCalls: _cloneToolCalls(session.toolCalls),
-        );
-      }
-
-      final shouldRetryAfterDeferredAction =
-          !session.toolsShut &&
-          inlineArtifacts.isEmpty &&
-          _looksLikeDeferredActionWithoutToolCall(displayContent) &&
-          session.deferredActionRecoveryAttempts <
-              _maxDeferredActionRecoveryAttempts;
-
-      if (shouldRetryAfterDeferredAction) {
-        session.deferredActionRecoveryAttempts++;
-        const retryMessage =
-            'Tool Results:\n'
-            '[INFO] Your previous response said you would perform an action '
-            '(search/check/lookup), but no tool call was emitted.\n\n'
-            'If external information is required, call the appropriate '
-            'tool(s) now. Otherwise, provide the final answer directly now '
-            'without saying you will do it later.';
-
-        session.latestUserMessage = retryMessage;
-        return ToolLoopResult.continueWith(
-          nextStep: ToolLoopStep(
-            message: retryMessage,
-            history: _stepHistory(session),
-            turnUserIndex: session.turnUserIndex,
-            systemPrompt: await _systemPromptFor(session),
-          ),
-          // Preserve interim "I'm checking..." text in the UI while the loop
-          // continues with the next tool round.
-          interimContent: displayContent,
-          toolCalls: _cloneToolCalls(session.toolCalls),
-        );
-      }
-
-      // Only treat the turn as "non-final" when the provider actually emitted
-      // a stop/finish reason that we recognize as non-final. Absent/unknown
-      // signals (Fireworks + Kimi often omit a finish_reason entirely) must
-      // NOT trigger a retry — otherwise the model gets asked to "continue"
-      // after a complete answer and re-emits the same response, surfacing as
-      // a duplicated/reformulated answer below the first one.
-      final hasExplicitTurnSignal =
-          (turnSignals?.stopReason?.isNotEmpty ?? false) ||
-          (turnSignals?.finishReason?.isNotEmpty ?? false);
-      final isNonFinalSignaledTurn =
-          (turnSignals != null) &&
-          hasExplicitTurnSignal &&
-          !signaledToolUse &&
-          !signaledTruncated &&
-          !(turnSignals.indicatesFinalStop);
-      final shouldRetryAfterNonFinalTurn =
-          !session.toolsShut &&
-          session.toolCalls.isNotEmpty &&
-          displayContent.trim().isNotEmpty &&
-          isNonFinalSignaledTurn &&
-          session.nonFinalTurnRecoveryAttempts <
-              _maxNonFinalTurnRecoveryAttempts;
-
-      if (shouldRetryAfterNonFinalTurn) {
-        session.nonFinalTurnRecoveryAttempts++;
-        const retryMessage =
-            'Tool Results:\n'
-            '[INFO] The previous assistant turn appears non-final while the '
-            'tool loop is active.\n\n'
-            'Continue this response now. If additional tools are required, '
-            'emit valid <tool_call> blocks. If no more tools are needed, '
-            'provide the final user-facing answer now.';
-
-        session.latestUserMessage = retryMessage;
-        return ToolLoopResult.continueWith(
-          nextStep: ToolLoopStep(
-            message: retryMessage,
-            history: _stepHistory(session),
-            turnUserIndex: session.turnUserIndex,
-            systemPrompt: await _systemPromptFor(session),
-          ),
-          interimContent: displayContent,
-          toolCalls: _cloneToolCalls(session.toolCalls),
-        );
-      }
-
-      final shouldRetryAfterEmptyResponse =
-          displayContent.trim().isEmpty &&
-          inlineArtifacts.isEmpty &&
-          session.toolCalls.isNotEmpty &&
-          // A pending fact-check candidate is a valid grounded answer — commit
-          // it (resolution below) instead of re-prompting for an empty reply.
-          session.factCheckCandidate == null &&
-          session.emptyFinalRecoveryAttempts < _maxEmptyFinalRecoveryAttempts;
-
-      if (shouldRetryAfterEmptyResponse) {
-        session.emptyFinalRecoveryAttempts++;
-
-        const retryMessage =
-            'Tool Results:\n'
-            '[INFO] The previous assistant response was empty.\n\n'
-            'Continue from the latest tool results and provide the final '
-            'answer to the user now. Do not repeat tool calls unless they '
-            'are absolutely required.';
-
-        session.latestUserMessage = retryMessage;
-        return ToolLoopResult.continueWith(
-          nextStep: ToolLoopStep(
-            message: retryMessage,
-            history: _stepHistory(session),
-            turnUserIndex: session.turnUserIndex,
-            systemPrompt: await _systemPromptFor(session),
-          ),
-          interimContent: '',
-          toolCalls: _cloneToolCalls(session.toolCalls),
-        );
-      }
-
-      // FACT-CHECK PASS — universal self-verification before a tool-grounded
-      // answer is committed. The model produced a candidate answer with no
-      // further tool calls. Force ONE verification round: re-check every
-      // factual claim against the tool results gathered this turn (entity
-      // identity, date/number plausibility, source support, contradictions).
-      // The model may correct the answer OR call a tool to resolve a gap —
-      // so this re-enters the tool loop rather than only re-prompting text.
-      //
-      // Gated on a fact-bearing tool having run (web_search, web_crawl, data
-      // lookups, …). Pure utility/action tools (dice, image gen, …) have
-      // nothing to verify, so the pass is skipped to avoid a needless round.
-      final usedFactBearingTool = session.toolCalls.any(
-        (tc) =>
-            tc.status != ToolCallStatus.error &&
-            !_nonFactualToolNames.contains(tc.name) &&
-            // The user's own Chukdoo data: nothing to check against sources.
-            !ChukdooConnector.isChukdooTool(tc.name),
-      );
-      // Not after the tools shut: the verify pass invites new tool calls,
-      // and the forced final answer is the end of the turn.
-      final shouldRunFactCheck =
-          !session.toolsShut &&
-          usedFactBearingTool &&
-          displayContent.trim().isNotEmpty &&
-          session.factCheckRecoveryAttempts < _maxFactCheckRecoveryAttempts;
-
-      if (shouldRunFactCheck) {
-        session.factCheckRecoveryAttempts++;
-        // Capture the grounded candidate answer + its reasoning. It stays the
-        // final answer unless the verify pass returns an explicit [CORRECTED]
-        // replacement (resolved below). This is what makes the pass universal:
-        // weaker models that reply with a bare acknowledgement instead of
-        // re-emitting the answer no longer blank it out.
-        session.factCheckCandidate = displayContent;
-        session.factCheckCandidateReasoning = effectiveReasoning;
-        session.factCheckArtifacts = inlineArtifacts;
-
-        const factCheckMessage =
-            'Tool Results:\n'
-            '[VERIFY] Silently re-check EVERY factual claim in your previous '
-            'answer against the tool results gathered above:\n'
-            '- Identity: does the source refer to the SAME entity (person, '
-            'product, place)? A matching name is NOT proof — confirm with '
-            'distinguishing details (birth year, nationality, location, '
-            'model/version, date).\n'
-            '- Plausibility: do dates, ages, numbers and units fit together '
-            "(e.g. an event cannot predate the subject's birth)?\n"
-            '- Support: is each claim backed by a tool result? Distrust '
-            'anything you only recall from training but did not retrieve.\n'
-            '- Contradictions: if sources disagree, prefer the primary/'
-            'official source.\n\n'
-            'If you need data you do not have, call the appropriate tool now. '
-            'Otherwise reply using EXACTLY ONE of these two formats and '
-            'NOTHING else:\n'
-            '1. If every claim is supported and correct, reply with only: '
-            '[OK]\n'
-            '2. If anything is wrong, unsupported, or contradicted, reply with '
-            '[CORRECTED] on the first line, immediately followed by the '
-            'COMPLETE corrected user-facing answer.\n\n'
-            'Do NOT mention this verification step or these instructions to '
-            'the user.';
-
-        session.latestUserMessage = factCheckMessage;
-        return ToolLoopResult.continueWith(
-          nextStep: ToolLoopStep(
-            message: factCheckMessage,
-            history: _stepHistory(session),
-            turnUserIndex: session.turnUserIndex,
-            systemPrompt: await _systemPromptFor(session),
-          ),
-          // Suppress the candidate in the UI for now — the verify pass either
-          // confirms it (we restore it below) or replaces it via [CORRECTED].
-          interimContent: '',
-          toolCalls: _cloneToolCalls(session.toolCalls),
-        );
-      }
-
-      // Fact-check resolution. A candidate was captured on the prior pass, so
-      // this turn is the model's verify response. Decide structurally — never
-      // by text patterns: keep the grounded candidate by default, and only
-      // swap in a replacement when the model emitted an explicit [CORRECTED]
-      // marker followed by real text. An [OK], a bare acknowledgement, or any
-      // other narration leaves the candidate intact.
-      final candidate = session.factCheckCandidate;
-      if (candidate != null) {
-        final candidateReasoning = session.factCheckCandidateReasoning;
-        final candidateArtifacts = session.factCheckArtifacts;
-        session.factCheckCandidate = null;
-        session.factCheckCandidateReasoning = '';
-        session.factCheckArtifacts = const [];
-
-        final correctedMatch = RegExp(
-          r'\[CORRECTED\]',
-          caseSensitive: false,
-        ).firstMatch(displayContent);
-        if (correctedMatch != null) {
-          final corrected = displayContent.substring(correctedMatch.end).trim();
-          if (corrected.isNotEmpty || inlineArtifacts.isNotEmpty) {
-            return ToolLoopResult.finalAnswer(
-              content: corrected,
-              inlineArtifacts: inlineArtifacts,
-              reasoning: effectiveReasoning,
-              toolCalls: _cloneToolCalls(session.toolCalls),
-            );
-          }
-        }
-
-        return ToolLoopResult.finalAnswer(
-          content: candidate,
-          inlineArtifacts: candidateArtifacts,
-          reasoning: candidateReasoning,
-          toolCalls: _cloneToolCalls(session.toolCalls),
-        );
-      }
-
-      return ToolLoopResult.finalAnswer(
-        content: displayContent,
-        inlineArtifacts: inlineArtifacts,
-        reasoning: effectiveReasoning,
-        toolCalls: _cloneToolCalls(session.toolCalls),
+      return _finishOrRetry(
+        session,
+        cleanedContent: cleanedContent,
+        effectiveReasoning: effectiveReasoning,
+        turnSignals: turnSignals,
+        truncatedNativeRound: truncatedNativeRound,
       );
     }
 
@@ -1775,17 +879,11 @@ class ToolCallHandler {
           '$rejectionLines\n\n'
           'Please use only available tools and try again.';
 
-      session.latestUserMessage = nextMessage;
-      return ToolLoopResult.continueWith(
-        nextStep: ToolLoopStep(
-          message: nextMessage,
-          history: _stepHistory(session),
-          turnUserIndex: session.turnUserIndex,
-          systemPrompt: await _systemPromptFor(session),
-        ),
-        interimContent: _stripToolCallBlocks(cleanedContent),
-        interimBeforeToolCalls: _hasInterimTextBeforeToolCalls(cleanedContent),
-        toolCalls: _cloneToolCalls(session.toolCalls),
+      return _continueTurn(
+        session,
+        nextMessage,
+        interimContent: stripToolCallBlocksForDisplay(cleanedContent),
+        interimBeforeToolCalls: hasInterimTextBeforeToolCalls(cleanedContent),
       );
     }
 
@@ -1806,7 +904,7 @@ class ToolCallHandler {
       );
     }
     bool isRepeat(EnforcedToolCall call) =>
-        !call.arguments.containsKey(_kMalformedArgumentsKey) &&
+        !call.arguments.containsKey(kMalformedArgumentsKey) &&
         priorResults.containsKey(
           toolCallIdentityKey(call.name, call.arguments),
         );
@@ -1821,19 +919,17 @@ class ToolCallHandler {
         enforceResult.validCalls.isNotEmpty &&
         enforceResult.validCalls.every(isRepeat);
     final bool anyRepeat = enforceResult.validCalls.any(isRepeat);
-    final pendingCandidate = session.factCheckCandidate;
-    if (pendingCandidate != null && onlyRepeats) {
-      final candidateReasoning = session.factCheckCandidateReasoning;
-      final candidateArtifacts = session.factCheckArtifacts;
-      session.factCheckCandidate = null;
-      session.factCheckCandidateReasoning = '';
-      session.factCheckArtifacts = const [];
-      return ToolLoopResult.finalAnswer(
-        content: pendingCandidate,
-        inlineArtifacts: candidateArtifacts,
-        reasoning: candidateReasoning,
-        toolCalls: _cloneToolCalls(session.toolCalls),
-      );
+
+    if (onlyRepeats) {
+      final candidate = session.takeFactCheckCandidate();
+      if (candidate != null) {
+        return ToolLoopResult.finalAnswer(
+          content: candidate.content,
+          inlineArtifacts: candidate.artifacts,
+          reasoning: candidate.reasoning,
+          toolCalls: _cloneToolCalls(session.toolCalls),
+        );
+      }
     }
 
     // Outside a fact-check the same model can do it before it ever answers:
@@ -1875,7 +971,7 @@ class ToolCallHandler {
     {
       final running = <String, int>{};
       for (final prior in session.toolCalls) {
-        if (prior.arguments.containsKey(_kMalformedArgumentsKey)) continue;
+        if (prior.arguments.containsKey(kMalformedArgumentsKey)) continue;
         final key = toolCallIdentityKey(prior.name, prior.arguments);
         final n = (running[key] ?? 0) + 1;
         running[key] = n;
@@ -1897,7 +993,14 @@ class ToolCallHandler {
     // collected in order below, so the model sees them exactly as before.
     // Anything that writes — notes, artifacts, the device — stays
     // sequential, because with those the order is part of the meaning.
-    final inFlight = <String, Future<dynamic>>{};
+    Future<ToolExecutionResult> execute(EnforcedToolCall call) =>
+        _toolExecutor.execute(
+          call.name,
+          call.arguments,
+          accessToken: session.accessToken,
+          chatId: session.discoveryContextKey,
+        );
+    final inFlight = <String, Future<ToolExecutionResult>>{};
     final startedThisRound = <String>{};
     if (enforceResult.validCalls.length > 1 &&
         enforceResult.validCalls.every(
@@ -1909,7 +1012,7 @@ class ToolCallHandler {
         // A call whose arguments did not parse is reported below instead of
         // being run, so starting it here would execute it anyway and leave
         // an unawaited future behind.
-        if (call.arguments.containsKey(_kMalformedArgumentsKey)) continue;
+        if (call.arguments.containsKey(kMalformedArgumentsKey)) continue;
         if (isRepeat(call)) continue;
         // The same lookup twice in one round runs once; the second copy is
         // answered from the first result in the loop below.
@@ -1919,12 +1022,8 @@ class ToolCallHandler {
             )) {
           continue;
         }
-        inFlight[call.callId] = _toolExecutor.execute(
-          call.name,
-          call.arguments,
-          accessToken: session.accessToken,
-          chatId: session.discoveryContextKey,
-        );
+
+        inFlight[call.callId] = execute(call);
       }
     }
 
@@ -1933,14 +1032,14 @@ class ToolCallHandler {
 
       String rawResult;
       bool isError;
-      if (call.arguments.containsKey(_kMalformedArgumentsKey)) {
+      if (call.arguments.containsKey(kMalformedArgumentsKey)) {
         // The provider's argument stream did not arrive as valid JSON. Saying
         // so beats running the tool with nothing, which answers "No URL
         // provided" and reads to the model like a correct call.
         rawResult =
             'Error: the arguments of this call were not valid JSON, so it '
             'was not run. Send the call again with complete arguments. '
-            'Received: ${call.arguments[_kMalformedArgumentsKey]}';
+            'Received: ${call.arguments[kMalformedArgumentsKey]}';
         isError = true;
       } else if (isRepeat(call)) {
         rawResult =
@@ -1964,13 +1063,7 @@ class ToolCallHandler {
         }
         try {
           final executionResult =
-              await (inFlight[call.callId] ??
-                  _toolExecutor.execute(
-                    call.name,
-                    call.arguments,
-                    accessToken: session.accessToken,
-                    chatId: session.discoveryContextKey,
-                  ));
+              await (inFlight[call.callId] ?? execute(call));
           rawResult = executionResult.output;
           isError = executionResult.isError;
           if (executionResult.producedBlocks.isNotEmpty) {
@@ -2068,7 +1161,7 @@ class ToolCallHandler {
             },
           },
       ];
-      final interim = _stripToolCallBlocks(cleanedContent).trim();
+      final interim = stripToolCallBlocksForDisplay(cleanedContent).trim();
       // Signed reasoning blocks of this pass (CHAT-207), stored on the
       // round's assistant entry. The send layer replays them only to the
       // same model after the same prefix (reasoning_replay.dart); the
@@ -2090,65 +1183,45 @@ class ToolCallHandler {
           'content': resultById[id] ?? kUnansweredToolCallResult,
         });
       }
-      // A skill loaded in this round: its body follows the tool results as
-      // a user message, appended (never put into the system prompt).
-      for (final skill in _takePendingSkillContents(session)) {
-        session.history.add({
-          'role': 'user',
-          'content': skillContentMessage(skill.name, skill.body),
-        });
-      }
-      // A steer the user sent while this turn ran goes in here, as a user
-      // message after the round (lib/features/chat/composer/follow_up_queue.dart).
-      // The history entry is what the model reads; the transcript stores it
-      // byte for byte. The block only draws it in the answer, at this place.
-      for (final steer in SteerInbox.take(session.discoveryContextKey)) {
-        session.history.add({
-          'role': 'user',
-          'content': SteerInbox.messageFor(steer.text),
-        });
-        session.producedBlocks.add(ContentBlock.steer(steer.text));
+    }
+    // A skill body precedes any user steers. Native requests send each as
+    // a separate user entry. Text requests append them to the tool results.
+    final followUps = [
+      for (final skill in _takePendingSkillContents(session))
+        skillContentMessage(skill.name, skill.body),
+    ];
+    for (final steer in SteerInbox.take(session.discoveryContextKey)) {
+      followUps.add(SteerInbox.messageFor(steer.text));
+      session.producedBlocks.add(ContentBlock.steer(steer.text));
+    }
+    if (isNativeToolTurn) {
+      for (final message in followUps) {
+        session.history.add({'role': 'user', 'content': message});
       }
       nextMessage = '';
-      session.latestUserMessage = '';
     } else {
-      final skillMessages = [
-        for (final skill in _takePendingSkillContents(session))
-          skillContentMessage(skill.name, skill.body),
-      ];
-      final steers = SteerInbox.take(session.discoveryContextKey);
-      for (final steer in steers) {
-        session.producedBlocks.add(ContentBlock.steer(steer.text));
-      }
       nextMessage = [
         enforcer.buildResultMessage(modelResults),
-        ...skillMessages,
-        for (final steer in steers) SteerInbox.messageFor(steer.text),
+        ...followUps,
       ].join('\n\n');
-      session.latestUserMessage = nextMessage;
     }
 
     final orderedUiCalls = enforceResult.validCalls
         .map((c) => uiCallsById[c.callId])
         .whereType<ToolCall>()
         .toList();
-    final interleaved = _splitInterleavedSegments(
+    final interleaved = splitInterleavedSegments(
       cleanedContent,
       orderedUiCalls,
     );
 
-    return ToolLoopResult.continueWith(
-      nextStep: ToolLoopStep(
-        message: nextMessage,
-        history: _stepHistory(session),
-        turnUserIndex: session.turnUserIndex,
-        systemPrompt: await _systemPromptFor(session),
-      ),
+    return _continueTurn(
+      session,
+      nextMessage,
       // Preserve all non-tool text from this pass (before/after tool blocks)
       // so assistant text is never lost across multi-pass tool loops.
-      interimContent: _stripToolCallBlocks(cleanedContent),
-      interimBeforeToolCalls: _hasInterimTextBeforeToolCalls(cleanedContent),
-      toolCalls: _cloneToolCalls(session.toolCalls),
+      interimContent: stripToolCallBlocksForDisplay(cleanedContent),
+      interimBeforeToolCalls: hasInterimTextBeforeToolCalls(cleanedContent),
       interleavedSegments: interleaved,
       // Forward any side-effect blocks emitted by tools this round
       // (e.g. a places lookup -> `<map>` block).
@@ -2160,164 +1233,269 @@ class ToolCallHandler {
     );
   }
 
-  /// Walks [content] in source order and splits it into text chunks /
-  /// individual tool calls based on the positions of `<tool_call>` blocks.
-  ///
-  /// Returns an empty list when interleaving cannot be reliably reconstructed
-  /// (mismatched span/tool count, or a single span with no surrounding text)
-  /// — callers fall back to the legacy bundled rendering in that case.
-  List<RoundSegment> _splitInterleavedSegments(
-    String content,
-    List<ToolCall> uiCalls,
-  ) {
-    if (uiCalls.isEmpty) return const [];
-
-    final spans = RegExp(
-      r'<tool_call>[\s\S]*?</tool_call>',
-      caseSensitive: false,
-    ).allMatches(content).toList();
-
-    // Mismatch (e.g. some tool calls were rejected, or the markdown form
-    // was used) → fall back to legacy rendering.
-    if (spans.length != uiCalls.length) return const [];
-
-    final segments = <RoundSegment>[];
-    var cursor = 0;
-    for (var i = 0; i < spans.length; i++) {
-      final span = spans[i];
-      final between = content.substring(cursor, span.start).trim();
-      if (between.isNotEmpty) {
-        segments.add(RoundSegment.text(between));
-      }
-      segments.add(RoundSegment.toolCall(uiCalls[i]));
-      cursor = span.end;
-    }
-    final tail = content.substring(cursor).trim();
-    if (tail.isNotEmpty) {
-      segments.add(RoundSegment.text(tail));
-    }
-
-    // Don't bother reporting an interleaved view when there was no genuine
-    // interleaving — legacy rendering handles "all tools, then optional
-    // tail text" cleanly.
-    final hasInterleavedText = segments.any(
-      (s) => s.isText && segments.indexOf(s) < segments.length - 1,
+  /// A pass with no parseable calls may require recovery before we can
+  /// accept its answer. The order of these checks determines the next pass.
+  Future<ToolLoopResult> _finishOrRetry(
+    ToolLoopSession session, {
+    required String cleanedContent,
+    required String effectiveReasoning,
+    required ToolTurnSignals? turnSignals,
+    required bool truncatedNativeRound,
+  }) async {
+    final inlineArtifacts = <ParsedArtifactTag>[];
+    final displayContent = stripToolCallBlocksForDisplay(
+      cleanedContent,
+      collectArtifacts: kFeatureArtifacts ? inlineArtifacts : null,
     );
-    final hasMultipleToolGroups = _countToolGroups(segments) > 1;
-    if (!hasInterleavedText && !hasMultipleToolGroups) return const [];
+    final markerInContent = hasToolCallStartMarker(cleanedContent);
+    final markerInReasoning = hasToolCallStartMarker(effectiveReasoning);
+    final hasToolProtocolMarker = markerInContent || markerInReasoning;
+    final signaledToolUse = turnSignals?.indicatesToolUse ?? false;
+    final signaledTruncated = turnSignals?.indicatesTruncated ?? false;
 
-    return segments;
-  }
+    final shouldRetryAfterMalformedToolProtocol =
+        !session.toolsShut &&
+        (signaledToolUse || hasToolProtocolMarker) &&
+        session.malformedToolProtocolRecoveryAttempts <
+            _maxMalformedToolProtocolRecoveryAttempts;
 
-  static int _countToolGroups(List<RoundSegment> segments) {
-    var groups = 0;
-    var inGroup = false;
-    for (final s in segments) {
-      if (s.isToolCall) {
-        if (!inGroup) {
-          groups += 1;
-          inGroup = true;
-        }
-      } else {
-        inGroup = false;
-      }
+    if (shouldRetryAfterMalformedToolProtocol) {
+      session.malformedToolProtocolRecoveryAttempts++;
+
+      const retryMessage =
+          'Tool Results:\n'
+          '[INFO] The previous response indicated tool usage, but no valid '
+          'tool call could be parsed.\n\n'
+          'If tools are needed, emit a valid <tool_call> now. '
+          'Otherwise, provide the final user-facing answer directly now.';
+
+      return _continueTurn(session, retryMessage);
     }
-    return groups;
-  }
 
-  /// Convert native (structured) tool calls into the parsed-call shape the
-  /// enforcer and executor consume. `arguments` arrives as a JSON string;
-  /// parse it defensively — providers occasionally emit malformed or truncated
-  /// JSON, in which case the call runs with empty args rather than crashing the
-  /// whole turn.
-  ///
-  /// Every call gets an id that is unique in this conversation: a missing id
-  /// gets one, and an id already used (twice in this round, or the server's
-  /// fallback `call_<n>` repeating every round) gets a `_2`, `_3`, ... suffix.
-  /// Two calls with one id overwrote each other in the running and result
-  /// maps. The new id is used for the assistant `tool_calls` and the tool
-  /// result alike, so the model sees a matching pair.
-  List<Map<String, dynamic>> _nativeCallsToParsed(
-    ToolLoopSession session,
-    List<NativeToolCall> calls,
-  ) {
-    final usedIds = _usedToolCallIds(session);
-    return calls.map((call) {
-      final id = uniqueToolCallId(
-        call.id.trim().isNotEmpty ? call.id.trim() : 'call_${usedIds.length}',
-        usedIds,
+    final shouldRetryAfterTruncatedCompletion =
+        signaledTruncated &&
+        session.truncatedCompletionRecoveryAttempts <
+            _maxTruncatedCompletionRecoveryAttempts;
+
+    if (shouldRetryAfterTruncatedCompletion) {
+      session.truncatedCompletionRecoveryAttempts++;
+      final retryMessage = truncatedNativeRound
+          ? 'Tool Results:\n'
+                '[INFO] The previous response was cut off by the token '
+                'limit while it was writing tool calls. None of those '
+                'calls were run.\n\n'
+                'If tools are still needed, call them again with complete '
+                'arguments. Otherwise continue and complete the response '
+                'for the user. Do not restart from the beginning.'
+          : 'Tool Results:\n'
+                '[INFO] The previous response was cut off by the token '
+                'limit.\n\n'
+                'Continue from where you stopped and complete the response '
+                'for the user. Do not restart from the beginning.';
+
+      return _continueTurn(
+        session,
+        retryMessage,
+        interimContent: displayContent,
       );
-      Map<String, dynamic> args = <String, dynamic>{};
-      final raw = call.arguments.trim();
-      if (raw.isNotEmpty) {
-        try {
-          final decoded = jsonDecode(raw);
-          if (decoded is Map<String, dynamic>) {
-            args = decoded;
-          } else if (decoded is Map) {
-            args = decoded.map((k, v) => MapEntry(k.toString(), v));
-          } else {
-            // Valid JSON, wrong shape: a list, a bare string, null. The tool
-            // would run with nothing, exactly as with unparseable input.
-            args = <String, dynamic>{
-              _kMalformedArgumentsKey: raw.length > 200
-                  ? '${raw.substring(0, 200)}…'
-                  : raw,
-            };
-          }
-        } on FormatException {
-          // Malformed argument JSON. Running with empty args makes the tool
-          // answer "No URL provided", which reads to the model as if it had
-          // called correctly, so it repeats the same call. Say what went
-          // wrong instead; the retry then carries real arguments.
-          args = <String, dynamic>{
-            _kMalformedArgumentsKey: raw.length > 200
-                ? '${raw.substring(0, 200)}…'
-                : raw,
-          };
+    }
+
+    final shouldRetryAfterDeferredAction =
+        !session.toolsShut &&
+        inlineArtifacts.isEmpty &&
+        isDeferredAction(displayContent) &&
+        session.deferredActionRecoveryAttempts <
+            _maxDeferredActionRecoveryAttempts;
+
+    if (shouldRetryAfterDeferredAction) {
+      session.deferredActionRecoveryAttempts++;
+      const retryMessage =
+          'Tool Results:\n'
+          '[INFO] Your previous response said you would perform an action '
+          '(search/check/lookup), but no tool call was emitted.\n\n'
+          'If external information is required, call the appropriate '
+          'tool(s) now. Otherwise, provide the final answer directly now '
+          'without saying you will do it later.';
+
+      return _continueTurn(
+        session,
+        retryMessage,
+        interimContent: displayContent,
+      );
+    }
+
+    // Only treat the turn as "non-final" when the provider actually emitted
+    // a stop/finish reason that we recognize as non-final. Absent/unknown
+    // signals (Fireworks + Kimi often omit a finish_reason entirely) must
+    // NOT trigger a retry — otherwise the model gets asked to "continue"
+    // after a complete answer and re-emits the same response, surfacing as
+    // a duplicated/reformulated answer below the first one.
+    final hasExplicitTurnSignal =
+        (turnSignals?.stopReason?.isNotEmpty ?? false) ||
+        (turnSignals?.finishReason?.isNotEmpty ?? false);
+    final isNonFinalSignaledTurn =
+        (turnSignals != null) &&
+        hasExplicitTurnSignal &&
+        !signaledToolUse &&
+        !signaledTruncated &&
+        !(turnSignals.indicatesFinalStop);
+    final shouldRetryAfterNonFinalTurn =
+        !session.toolsShut &&
+        session.toolCalls.isNotEmpty &&
+        displayContent.trim().isNotEmpty &&
+        isNonFinalSignaledTurn &&
+        session.nonFinalTurnRecoveryAttempts < _maxNonFinalTurnRecoveryAttempts;
+
+    if (shouldRetryAfterNonFinalTurn) {
+      session.nonFinalTurnRecoveryAttempts++;
+      const retryMessage =
+          'Tool Results:\n'
+          '[INFO] The previous assistant turn appears non-final while the '
+          'tool loop is active.\n\n'
+          'Continue this response now. If additional tools are required, '
+          'emit valid <tool_call> blocks. If no more tools are needed, '
+          'provide the final user-facing answer now.';
+
+      return _continueTurn(
+        session,
+        retryMessage,
+        interimContent: displayContent,
+      );
+    }
+
+    final shouldRetryAfterEmptyResponse =
+        displayContent.trim().isEmpty &&
+        inlineArtifacts.isEmpty &&
+        session.toolCalls.isNotEmpty &&
+        // A pending fact-check candidate is a valid grounded answer — commit
+        // it (resolution below) instead of re-prompting for an empty reply.
+        session.factCheckCandidate == null &&
+        session.emptyFinalRecoveryAttempts < _maxEmptyFinalRecoveryAttempts;
+
+    if (shouldRetryAfterEmptyResponse) {
+      session.emptyFinalRecoveryAttempts++;
+
+      const retryMessage =
+          'Tool Results:\n'
+          '[INFO] The previous assistant response was empty.\n\n'
+          'Continue from the latest tool results and provide the final '
+          'answer to the user now. Do not repeat tool calls unless they '
+          'are absolutely required.';
+
+      return _continueTurn(session, retryMessage);
+    }
+
+    // FACT-CHECK PASS — universal self-verification before a tool-grounded
+    // answer is committed. The model produced a candidate answer with no
+    // further tool calls. Force ONE verification round: re-check every
+    // factual claim against the tool results gathered this turn (entity
+    // identity, date/number plausibility, source support, contradictions).
+    // The model may correct the answer OR call a tool to resolve a gap —
+    // so this re-enters the tool loop rather than only re-prompting text.
+    //
+    // Gated on a fact-bearing tool having run (web_search, web_crawl, data
+    // lookups, …). Pure utility/action tools (dice, image gen, …) have
+    // nothing to verify, so the pass is skipped to avoid a needless round.
+    final usedFactBearingTool = session.toolCalls.any(
+      (tc) =>
+          tc.status != ToolCallStatus.error &&
+          !_nonFactualToolNames.contains(tc.name) &&
+          // The user's own Chukdoo data: nothing to check against sources.
+          !ChukdooConnector.isChukdooTool(tc.name),
+    );
+    // Not after the tools shut: the verify pass invites new tool calls,
+    // and the forced final answer is the end of the turn.
+    final shouldRunFactCheck =
+        !session.toolsShut &&
+        usedFactBearingTool &&
+        displayContent.trim().isNotEmpty &&
+        session.factCheckRecoveryAttempts < _maxFactCheckRecoveryAttempts;
+
+    if (shouldRunFactCheck) {
+      session.factCheckRecoveryAttempts++;
+      // Capture the grounded candidate answer + its reasoning. It stays the
+      // final answer unless the verify pass returns an explicit [CORRECTED]
+      // replacement (resolved below). This is what makes the pass universal:
+      // weaker models that reply with a bare acknowledgement instead of
+      // re-emitting the answer no longer blank it out.
+      session.factCheckCandidate = displayContent;
+      session.factCheckCandidateReasoning = effectiveReasoning;
+      session.factCheckArtifacts = inlineArtifacts;
+
+      const factCheckMessage =
+          'Tool Results:\n'
+          '[VERIFY] Silently re-check EVERY factual claim in your previous '
+          'answer against the tool results gathered above:\n'
+          '- Identity: does the source refer to the SAME entity (person, '
+          'product, place)? A matching name is NOT proof — confirm with '
+          'distinguishing details (birth year, nationality, location, '
+          'model/version, date).\n'
+          '- Plausibility: do dates, ages, numbers and units fit together '
+          "(e.g. an event cannot predate the subject's birth)?\n"
+          '- Support: is each claim backed by a tool result? Distrust '
+          'anything you only recall from training but did not retrieve.\n'
+          '- Contradictions: if sources disagree, prefer the primary/'
+          'official source.\n\n'
+          'If you need data you do not have, call the appropriate tool now. '
+          'Otherwise reply using EXACTLY ONE of these two formats and '
+          'NOTHING else:\n'
+          '1. If every claim is supported and correct, reply with only: '
+          '[OK]\n'
+          '2. If anything is wrong, unsupported, or contradicted, reply with '
+          '[CORRECTED] on the first line, immediately followed by the '
+          'COMPLETE corrected user-facing answer.\n\n'
+          'Do NOT mention this verification step or these instructions to '
+          'the user.';
+
+      return _continueTurn(session, factCheckMessage);
+    }
+
+    // Fact-check resolution. A candidate was captured on the prior pass, so
+    // this turn is the model's verify response. Decide structurally — never
+    // by text patterns: keep the grounded candidate by default, and only
+    // swap in a replacement when the model emitted an explicit [CORRECTED]
+    // marker followed by real text. An [OK], a bare acknowledgement, or any
+    // other narration leaves the candidate intact.
+
+    final candidate = session.takeFactCheckCandidate();
+    if (candidate != null) {
+      final correctedMatch = RegExp(
+        r'\[CORRECTED\]',
+        caseSensitive: false,
+      ).firstMatch(displayContent);
+      if (correctedMatch != null) {
+        final corrected = displayContent.substring(correctedMatch.end).trim();
+        if (corrected.isNotEmpty || inlineArtifacts.isNotEmpty) {
+          return ToolLoopResult.finalAnswer(
+            content: corrected,
+            inlineArtifacts: inlineArtifacts,
+            reasoning: effectiveReasoning,
+            toolCalls: _cloneToolCalls(session.toolCalls),
+          );
         }
       }
-      return <String, dynamic>{
-        'name': call.name,
-        'arguments': args,
-        // Carry the provider's native tool-call id (made unique above) so the
-        // enforcer uses it as the callId — the assistant.tool_calls[].id and
-        // role:"tool" tool_call_id then match.
-        'id': id,
-      };
-    }).toList();
+
+      return ToolLoopResult.finalAnswer(
+        content: candidate.content,
+        inlineArtifacts: candidate.artifacts,
+        reasoning: candidate.reasoning,
+        toolCalls: _cloneToolCalls(session.toolCalls),
+      );
+    }
+
+    return ToolLoopResult.finalAnswer(
+      content: displayContent,
+      inlineArtifacts: inlineArtifacts,
+      reasoning: effectiveReasoning,
+      toolCalls: _cloneToolCalls(session.toolCalls),
+    );
   }
 
-  /// Tool-call ids already used in [session]: in its history and its calls.
-  Set<String> _usedToolCallIds(ToolLoopSession session) {
-    final used = <String>{};
-    for (final message in session.history) {
-      final calls = message['tool_calls'];
-      if (calls is List) {
-        for (final call in calls) {
-          if (call is Map && call['id'] != null) {
-            used.add(call['id'].toString());
-          }
-        }
-      }
-    }
-    for (final call in session.toolCalls) {
-      used.add(call.id);
-    }
-    return used;
-  }
-
-  void _appendRoundToHistory(
+  void _appendAssistantToHistory(
     ToolLoopSession session, {
     required String assistantContent,
     String? assistantReasoning,
   }) {
-    final userText = session.latestUserMessage.trim();
-    if (userText.isNotEmpty) {
-      _noteTurnUserEntry(session, userText);
-      session.history.add({'role': 'user', 'content': userText});
-    }
-
     final reasoningText = assistantReasoning?.trim() ?? '';
     var assistantText = assistantContent.trim();
     if (reasoningText.isNotEmpty && assistantText.startsWith(reasoningText)) {
@@ -2453,105 +1631,23 @@ class ToolCallHandler {
     final rawBase = baseSystemPrompt?.trim() ?? '';
     if (snapshot.complete == true && rawBase.isNotEmpty) return rawBase;
 
-    String? soulText;
-    String? userInfoText;
-    String? memoryText;
-    Map<String, dynamic>? notesToolDef;
+    // allTools filters and sorts the entire registry. Use one snapshot for
+    // the declarations and for all the individually advertised definitions.
+    final enabled = _toolExecutor.allTools;
+    final byName = {for (final tool in enabled) tool.name: tool};
+    Map<String, dynamic>? definition(String name) => byName[name]?.toJson();
 
-    if (identityOn) {
-      soulText = snapshot.soul;
-      userInfoText = snapshot.user;
-      memoryText = snapshot.memory;
-
-      // Get the notes tool definition so it's always available.
-      notesToolDef = _toolExecutor.allTools
-          .where((t) => t.name == 'notes')
-          .map((t) => t.toJson())
-          .firstOrNull;
-    }
-
-    // ask_user is always available regardless of identity toggle.
-    final askUserToolDef = _toolExecutor.allTools
-        .where((t) => t.name == 'ask_user')
-        .map((t) => t.toJson())
-        .firstOrNull;
-
-    // request_mcp_server is always available: the model must be able to offer
-    // a Connect button for a server the request needs. The server lists come
-    // from the chat's snapshot; a later connect or disconnect reaches the
-    // model as a `[connectors updated]` note on the next user message.
-    final requestMcpServerToolDef = _toolExecutor.allTools
-        .where((t) => t.name == 'request_mcp_server')
-        .map((t) => t.toJson())
-        .firstOrNull;
     final unconnectedMcpServers = snapshot.mcpUnconnected
         .map(catalogueEntryById)
         .whereType<McpCatalogueEntry>()
         .toList();
     final connectedMcpServerNames = snapshot.mcpConnected;
-
-    // web_search and web_crawl are always available in discovery mode.
-    // web_search handles image search too (type="images") so the AI can
-    // reach for real photos without another tool registration.
-    final webSearchToolDef = _toolExecutor.allTools
-        .where((t) => t.name == 'web_search')
-        .map((t) => t.toJson())
-        .firstOrNull;
-    final webCrawlToolDef = _toolExecutor.allTools
-        .where((t) => t.name == 'web_crawl')
-        .map((t) => t.toJson())
-        .firstOrNull;
-    // Places sits next to web search rather than behind discovery: a
-    // question about a shop's hours wants both in the first response, and
-    // a tool the model must discover first cannot be part of that.
-    final searchPlacesToolDef = _toolExecutor.allTools
-        .where((t) => t.name == 'search_places')
-        .map((t) => t.toJson())
-        .firstOrNull;
-
-    // search_chats is always available: the AI must be able to recover the
-    // subject of a prior-conversation reference without a discovery round-trip.
-    final searchChatsToolDef = _toolExecutor.allTools
-        .where((t) => t.name == 'search_chats')
-        .map((t) => t.toJson())
-        .firstOrNull;
-
-    // update_project is always available when a workspace is active.
-    Map<String, dynamic>? projectToolDef;
-    if (WorkspaceStorageService.selectedWorkspaceId != null) {
-      projectToolDef = _toolExecutor.allTools
-          .where((t) => t.name == 'update_project')
-          .map((t) => t.toJson())
-          .firstOrNull;
-    }
-
-    // artifact_manager is always available when the feature is enabled —
-    // treat it like chart/map/email output, no discovery needed.
-    // Chat scoping happens at execute time (tool_executor.dart).
-    Map<String, dynamic>? artifactToolDef;
-    Map<String, dynamic>? artifactSchemaToolDef;
-    if (kFeatureArtifacts) {
-      artifactToolDef = _toolExecutor.allTools
-          .where((t) => t.name == 'artifact_manager')
-          .map((t) => t.toJson())
-          .firstOrNull;
-      artifactSchemaToolDef = _toolExecutor.allTools
-          .where((t) => t.name == 'artifact_schema')
-          .map((t) => t.toJson())
-          .firstOrNull;
-    }
-
     // Skills. The `skill` tool's presence in the executor is the single
     // source of truth for the catalog: a build that removed it (or a platform
     // that never registered it) emits no tool, no catalog and no gating.
-    final skillsEnabled = _toolExecutor.allTools.any((t) => t.name == 'skill');
-    Map<String, dynamic>? skillToolDef;
+    final skillToolDef = definition('skill');
     List<Skill> skillCatalog = const [];
-    if (skillsEnabled) {
-      skillToolDef = _toolExecutor.allTools
-          .where((t) => t.name == 'skill')
-          .map((t) => t.toJson())
-          .firstOrNull;
+    if (skillToolDef != null) {
       // From the chat's snapshot: a catalog change reaches the model as a
       // `[skills updated]` note on the next user message.
       final frozen = snapshot.skills;
@@ -2572,7 +1668,7 @@ class ToolCallHandler {
     // overwrite/delete memory. Identity text injection is already gated above.
     // Loader tools of on-demand MCP servers are only for the native path,
     // where `tools[]` carries them; the prompt never names them.
-    final tools = _toolExecutor.allTools
+    final tools = enabled
         .where((t) => !skipIdentity || t.name != 'notes')
         .where((t) => !isMcpLoaderTool(t))
         .map((t) => t.toJson())
@@ -2582,21 +1678,27 @@ class ToolCallHandler {
         .buildToolProtocolSection(
           tools: tools,
           nativeToolCalling: nativeToolCalling,
-          soulText: soulText,
-          userInfoText: userInfoText,
-          memoryText: memoryText,
-          notesToolDef: notesToolDef,
-          askUserToolDef: askUserToolDef,
-          requestMcpServerToolDef: requestMcpServerToolDef,
+          soulText: identityOn ? snapshot.soul : null,
+          userInfoText: identityOn ? snapshot.user : null,
+          memoryText: identityOn ? snapshot.memory : null,
+          notesToolDef: identityOn ? definition('notes') : null,
+          askUserToolDef: definition('ask_user'),
+          requestMcpServerToolDef: definition('request_mcp_server'),
           unconnectedMcpServers: unconnectedMcpServers,
           connectedMcpServerNames: connectedMcpServerNames,
-          webSearchToolDef: webSearchToolDef,
-          searchPlacesToolDef: searchPlacesToolDef,
-          webCrawlToolDef: webCrawlToolDef,
-          searchChatsToolDef: searchChatsToolDef,
-          projectToolDef: projectToolDef,
-          artifactToolDef: artifactToolDef,
-          artifactSchemaToolDef: artifactSchemaToolDef,
+          webSearchToolDef: definition('web_search'),
+          searchPlacesToolDef: definition('search_places'),
+          webCrawlToolDef: definition('web_crawl'),
+          searchChatsToolDef: definition('search_chats'),
+          projectToolDef: WorkspaceStorageService.selectedWorkspaceId != null
+              ? definition('update_project')
+              : null,
+          artifactToolDef: kFeatureArtifacts
+              ? definition('artifact_manager')
+              : null,
+          artifactSchemaToolDef: kFeatureArtifacts
+              ? definition('artifact_schema')
+              : null,
           skillToolDef: skillToolDef,
           skillCatalog: skillCatalog,
           framedContext: snapshot.remindersOn,
@@ -2648,199 +1750,19 @@ class ToolCallHandler {
     }
   }
 
-  String _stripToolCallBlocks(String content) {
-    return stripToolCallBlocksForDisplay(content);
-  }
-
-  String _extractPreToolText(String content) {
-    final toolStart = _indexOfFirstToolCallBlock(content);
-    if (toolStart == -1) {
-      return _stripToolCallBlocks(content);
-    }
-
-    final preText = content.substring(0, toolStart).trim();
-    return preText;
-  }
-
-  String? _extractRoundThinking({
-    required String content,
-    required String reasoning,
-  }) {
-    final providerReasoning = _stripThinkingTags(reasoning).trim();
-    if (providerReasoning.isNotEmpty) {
-      return providerReasoning;
-    }
-
-    final preToolText = _stripThinkingTags(_extractPreToolText(content)).trim();
-    if (preToolText.isEmpty) {
-      return null;
-    }
-
-    return preToolText;
-  }
-
-  /// Some providers (Kimi on Fireworks, DeepSeek) wrap reasoning in
-  /// `<thinking>…</thinking>` tags and stream it either inside
-  /// `reasoning_content` or inline before the tool calls. Rendering
-  /// those tags as literal text looks broken, so strip them.
-  static String _stripThinkingTags(String text) {
-    var out = text.replaceAll(
-      RegExp(r'</?thinking>', caseSensitive: false),
-      '',
-    );
-    out = out.replaceAll(RegExp(r'</?think>', caseSensitive: false), '');
-    return out;
-  }
-
   /// Returns the start index of the contiguous run of tool-call blocks
   /// (`<tool_call>…</tool_call>`) that terminate `text` (separated only by
   /// whitespace), or null if `text` does not end in a tool-call block.
   /// Used to lift accidental tool calls out of the reasoning channel.
   @visibleForTesting
   static int? trailingToolCallBlockStart(String text) =>
-      _trailingToolCallBlockStartImpl(text);
-
-  int? _trailingToolCallBlockStart(String text) =>
-      _trailingToolCallBlockStartImpl(text);
-
-  static int? _trailingToolCallBlockStartImpl(String text) {
-    final matches = RegExp(
-      r'<tool_call>[\s\S]*?</tool_call>',
-      caseSensitive: false,
-    ).allMatches(text).toList();
-    if (matches.isEmpty) return null;
-    if (text.substring(matches.last.end).trim().isNotEmpty) return null;
-    var start = matches.last.start;
-    var prevStart = matches.last.start;
-    for (var i = matches.length - 2; i >= 0; i--) {
-      final m = matches[i];
-      if (text.substring(m.end, prevStart).trim().isNotEmpty) break;
-      start = m.start;
-      prevStart = m.start;
-    }
-    return start;
-  }
-
-  int _indexOfFirstToolCallBlock(String content) {
-    final xmlIndex = content.indexOf('<tool_call>');
-    final markdownMatch = RegExp(
-      r'```(?:tool_call|toolcall|tool-call)\s*[\s\S]*?```',
-      caseSensitive: false,
-    ).firstMatch(content);
-    final markdownIndex = markdownMatch?.start ?? -1;
-
-    if (xmlIndex == -1) return markdownIndex;
-    if (markdownIndex == -1) return xmlIndex;
-    return xmlIndex < markdownIndex ? xmlIndex : markdownIndex;
-  }
-
-  bool _hasInterimTextBeforeToolCalls(String content) {
-    final firstToolCallIndex = _indexOfFirstToolCallBlock(content);
-    if (firstToolCallIndex == -1) {
-      return false;
-    }
-
-    final preToolText = content.substring(0, firstToolCallIndex).trim();
-    if (preToolText.isEmpty) {
-      return false;
-    }
-
-    final withoutThinkingBlocks = preToolText
-        .replaceAll(
-          RegExp(r'<thinking>[\s\S]*?</thinking>', caseSensitive: false),
-          '',
-        )
-        .trim();
-
-    return withoutThinkingBlocks.isNotEmpty;
-  }
+      trailingBlockStart(text);
 
   /// Detects "I'll search/check/lookup..." style deferred-action text that
   /// often appears when a model intends to call tools but emits no call.
   @visibleForTesting
   static bool looksLikeDeferredActionWithoutToolCall(String content) =>
-      _looksLikeDeferredActionWithoutToolCall(content);
-
-  static bool _looksLikeDeferredActionWithoutToolCall(String content) {
-    final text = content.trim();
-    if (text.isEmpty || text.length > 280) {
-      return false;
-    }
-
-    final normalized = text.toLowerCase();
-
-    // Multi-line / fenced output is a real answer, not a promise of one.
-    if (normalized.contains('\n') || normalized.contains('```')) {
-      return false;
-    }
-
-    // "Let me summarize: Magellan left in 1519." — the answer is delivered in
-    // the same breath as the announcement, so this is not a deferred action.
-    // A bare trailing colon ("Let me search for X:") still counts as deferred.
-    final colonIndex = normalized.indexOf(':');
-    if (colonIndex >= 0 &&
-        normalized.substring(colonIndex + 1).trim().isNotEmpty) {
-      return false;
-    }
-
-    // The promise is often preceded by a filler sentence ("I have enough
-    // information now. Let me write the summary."), so the last sentence is
-    // checked as well as the whole text.
-    return _isDeferredIntentSentence(normalized) ||
-        _isDeferredIntentSentence(_lastSentence(normalized));
-  }
-
-  /// Last sentence of [normalized], or the whole string when it has only one.
-  static String _lastSentence(String normalized) {
-    final parts = normalized
-        .split(RegExp(r'(?<=[.!?:])\s+'))
-        .map((p) => p.trim())
-        .where((p) => p.isNotEmpty)
-        .toList();
-    return parts.isEmpty ? normalized : parts.last;
-  }
-
-  static bool _isDeferredIntentSentence(String sentence) {
-    final startsWithIntent = RegExp(
-      r"^(ok[,\s]+|sure[,\s]+|alright[,\s]+|now[,\s]+)?"
-      r"(first[,\s]+)?"
-      r"(i\s*(?:will|'ll)|let me|i(?:’|')m going to|i need to|i should)\b",
-    ).hasMatch(sentence);
-    final startsWithIntentIntl = RegExp(
-      r'^(jetzt\s+)?'
-      r"(ich\s+(?:suche|werde|erstelle|schreibe|fasse|recherchiere)|"
-      r'lass(?:en\s+sie)?\s+mich|'
-      r'je\s+vais|'
-      r'voy\s+a|'
-      r'vado\s+a|'
-      r'eu\s+vou|'
-      r'wij\s+gaan|'
-      r'we\s+will)\b',
-    ).hasMatch(sentence);
-    if (!startsWithIntent && !startsWithIntentIntl) {
-      return false;
-    }
-
-    // Verbs that name work the model still owes the user — either a tool call
-    // (search/check) or the answer itself (write/summarize).
-    return RegExp(
-      r'\b(search|check|look up|lookup|verify|find|fetch|browse|compare|research|pull|'
-      r'write|create|draft|compile|prepare|put together|summari[sz]e|summary|'
-      // de
-      r'suche|recherchiere|erstelle[nr]?|schreibe[nr]?|verfasse[nr]?|'
-      r'zusammenfass\w*|pr(?:ü|ue)fe[nr]?|nachschauen|nachsehen|'
-      // fr
-      r'chercher|rechercher|v(?:é|e)rifier|consulter|r(?:é|e)diger|r(?:é|e)sumer|'
-      // es
-      r'buscar|investigar|revisar|verificar|escribir|resumir|'
-      // pt
-      r'procurar|pesquisar|escrever|resumir|'
-      // it
-      r'cercare|verificare|controllare|scrivere|riassumere|'
-      // nl
-      r'onderzoek|zoeken|opzoeken|nakijken|schrijven|samenvatten)\b',
-    ).hasMatch(sentence);
-  }
+      isDeferredAction(content);
 
   /// The history for the next pass: the session history as it is (nothing
   /// that was sent before is rewritten), cloned and pairing-checked.
