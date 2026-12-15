@@ -217,15 +217,20 @@ void main() {
     expect(opens, 0);
   });
 
-  test('default user_billing handler fires billingChanged', () async {
+  testWidgets('default user_billing handler fires billingChanged', (
+    tester,
+  ) async {
     svc.handlerOverrides.remove(UserSyncSignalService.tableUserBilling);
     var fired = 0;
     final sub = svc.billingChanged.listen((_) => fired++);
+    addTearDown(sub.cancel);
     await svc.start('u1');
     svc.handleSignal(signal(UserSyncSignalService.tableUserBilling));
     svc.handleSignal(signal(UserSyncSignalService.tableUserBilling));
-    await settle();
-    await sub.cancel();
+    expect(fired, 0);
+    await tester.pump(svc.debounce);
+    expect(fired, 1);
+    await tester.pump(svc.debounce);
     expect(fired, 1);
   });
 }
