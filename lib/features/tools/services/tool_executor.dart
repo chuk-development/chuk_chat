@@ -28,6 +28,7 @@ import 'package:chuk_chat/features/tools/handlers/find_tools_handler.dart'
     as find_tools;
 import 'package:chuk_chat/features/tools/handlers/file_fetch_tools.dart'
     as file_tools;
+import 'package:chuk_chat/features/image_generation/image_generation.dart';
 import 'package:chuk_chat/features/tools/handlers/image_tools.dart'
     as image_tools;
 import 'package:chuk_chat/features/tools/handlers/map_tools.dart' as map_tools;
@@ -530,7 +531,7 @@ class ToolExecutor {
     // for the relay); the outer limit sits above both.
     'computer_run': Duration(seconds: 660),
     'computer_send_files': Duration(seconds: 150),
-    // 120 s request timeout in image_tools.dart, plus the download.
+    // 120 s request timeout in image_generation.dart, plus the download.
     'generate_image': Duration(seconds: 180),
   };
 
@@ -855,7 +856,7 @@ class ToolExecutor {
         );
       case 'generate_image':
         return _wrapOutput(
-          await image_tools.executeGenerateImage(
+          await executeGenerateImage(
             serverHttpUrl: serverHttpUrl,
             accessToken: accessToken,
             args: args,

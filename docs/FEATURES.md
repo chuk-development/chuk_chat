@@ -55,7 +55,7 @@ OpenRouter with Zero Data Retention.
 
 Old keys still work as aliases: `quality`/`flux` -> `krea`, `ideogram` ->
 `seedream`, `k3` -> `edit` (`normalizeImageModel` in
-`lib/features/tools/handlers/image_tools.dart`).
+`lib/features/image_generation/image_generation.dart`).
 
 **Size:** `aspect_ratio` (1:1, 16:9, ...) or an `image_size` preset
 (square_hd, landscape_4_3, portrait_4_3, ...).

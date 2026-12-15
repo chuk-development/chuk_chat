@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/features/tools/services/tool_registry.dart';
-import 'package:chuk_chat/features/tools/handlers/image_tools.dart';
+import 'package:chuk_chat/features/image_generation/image_generation.dart';
 
 void main() {
   group('normalizeImageModel', () {

@@ -34,6 +34,7 @@ code. Look for an existing feature before adding a directory.
 | Model picker and provider preferences | `lib/features/model_selection/` |
 | Settings and workspace screens | `lib/features/settings/screens/`, `lib/features/workspaces/screens/` |
 | Voice calls and Android assistant | `lib/features/voice/`, `lib/features/assistant/` |
+| Generating and editing images | `lib/features/image_generation/` |
 | Media and map rendering | `lib/features/media/`, `lib/features/maps/` |
 | Scheduled tasks, dashboards and billing | `lib/features/automations/`, `lib/features/dashboard/`, `lib/features/payments/` |
 
