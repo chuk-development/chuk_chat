@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 /// Strip large binary/base64 data from tool results before sending to the
-/// model's text context. Images are only sent via the vision input when
-/// the model explicitly calls view_chat_images.
+/// model's text context. The user's own images reach a vision model as
+/// image parts of their message, not through a tool result.
 String sanitizeResultForModel(String result) {
   // Fetched images — strip the base64 data_uri, return clean metadata
   if (result.startsWith('IMAGE_DATA:')) {

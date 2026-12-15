@@ -35,6 +35,16 @@ class ChatProfileProvider {
   final String slug;
   final String name;
   final String? iconUrl;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatProfileProvider &&
+      other.slug == slug &&
+      other.name == name &&
+      other.iconUrl == iconUrl;
+
+  @override
+  int get hashCode => Object.hash(slug, name, iconUrl);
 }
 
 /// A server-chosen profile: one model and an ordered provider chain.
@@ -57,6 +67,30 @@ class ChatProfile {
   final String modelName;
   final String? modelIconUrl;
   final List<ChatProfileProvider> providers;
+
+  /// Equal when everything the app shows or sends is equal. The live
+  /// numbers of the server's answer (speed, pricing) are not part of it.
+  @override
+  bool operator ==(Object other) =>
+      other is ChatProfile &&
+      other.id == id &&
+      other.name == name &&
+      other.description == description &&
+      other.modelId == modelId &&
+      other.modelName == modelName &&
+      other.modelIconUrl == modelIconUrl &&
+      listEquals(other.providers, providers);
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    description,
+    modelId,
+    modelName,
+    modelIconUrl,
+    Object.hashAll(providers),
+  );
 
   /// `Wafer → inference.net → Ionstream`, without the `(US)` region tags.
   String get providerChainLabel => providers
@@ -157,26 +191,37 @@ class ChatProfileService {
           .get(Uri.parse('${ApiConfigService.apiBaseUrl}/v1/profiles'))
           .timeout(_httpTimeout);
       if (response.statusCode != 200 || response.body.isEmpty) return;
-      final Object? decoded = jsonDecode(response.body);
-      if (decoded is! Map) return;
-      final String defaultId = (decoded['default'] as String?) ?? standardId;
-      ChatProfile? found;
-      for (final Object? raw
-          in (decoded['profiles'] as List?) ?? const <Object?>[]) {
-        final ChatProfile? profile = ChatProfile.fromJson(raw);
-        if (profile != null && profile.id == defaultId) found = profile;
-      }
-      if (found == null) return;
-      standard.value = found;
-      final prefs = await SharedPreferences.getInstance();
-      final Map<String, Object?> raw = (decoded['profiles'] as List)
-          .whereType<Map>()
-          .map((m) => Map<String, Object?>.from(m))
-          .firstWhere((m) => m['id'] == defaultId);
-      await prefs.setString(_prefsKey, jsonEncode(raw));
+      await applyProfilesBody(response.body);
     } catch (e) {
       if (kDebugMode) debugPrint('[ChatProfile] refresh failed: $e');
     }
+  }
+
+  /// Takes the `/v1/profiles` body: stores the default profile and sets
+  /// [standard]. An answer equal to the profile in use (only the live speed
+  /// and price numbers differ) changes nothing, so [standard]'s listeners do
+  /// not fire. They reload the mode config, which prefetches the catalogue,
+  /// which refreshes the profile again: with a fresh object on every answer
+  /// that ran as an endless loop of `/v1/profiles` requests.
+  @visibleForTesting
+  static Future<void> applyProfilesBody(String body) async {
+    final Object? decoded = jsonDecode(body);
+    if (decoded is! Map) return;
+    final String defaultId = (decoded['default'] as String?) ?? standardId;
+    Map<String, Object?>? raw;
+    ChatProfile? found;
+    for (final Object? entry
+        in (decoded['profiles'] as List?) ?? const <Object?>[]) {
+      final ChatProfile? profile = ChatProfile.fromJson(entry);
+      if (profile != null && profile.id == defaultId && entry is Map) {
+        found = profile;
+        raw = Map<String, Object?>.from(entry);
+      }
+    }
+    if (found == null || raw == null || found == standard.value) return;
+    standard.value = found;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, jsonEncode(raw));
   }
 
   @visibleForTesting

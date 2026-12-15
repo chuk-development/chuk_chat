@@ -39,7 +39,6 @@ const Map<String, ToolCategory> toolCategoryMap = {
   'generate_image': ToolCategory.search,
   'fetch_image': ToolCategory.search,
   'fetch_files': ToolCategory.search,
-  'view_chat_images': ToolCategory.search,
   'weather': ToolCategory.search,
   'search_places': ToolCategory.map,
   'search_restaurants': ToolCategory.map,
@@ -945,28 +944,6 @@ final List<ClientTool> builtinTools = [
       'dateien',
       'herunterladen',
     ],
-  ),
-  ClientTool(
-    name: 'view_chat_images',
-    description:
-        'Analyze images already present in this chat using vision. ONLY call '
-        'when the user explicitly asks to look at, describe, or analyze an '
-        'image. Do NOT call automatically after generating or fetching images.',
-    parameters: {
-      'type': 'object',
-      'properties': {
-        'indices': {
-          'type': 'string',
-          'description':
-              'string (optional: comma-separated image indices to analyze, '
-              'e.g. "0,2")',
-        },
-      },
-      'required': <String>[],
-      'additionalProperties': false,
-    },
-    type: ToolType.builtin,
-    tags: ['image', 'vision', 'analyze', 'inspect', 'describe', 'bildanalyse'],
   ),
   // -- Maps --
   ClientTool(

@@ -175,4 +175,53 @@ void main() {
       expect(ChatProfileService.standard.value, isNull);
     });
   });
+
+  group('applyProfilesBody', () {
+    String body(Map<String, Object?> profile) => jsonEncode(<String, Object?>{
+      'default': 'standard',
+      'profiles': <Object?>[profile],
+    });
+
+    Map<String, Object?> withSpeed(double throughput) => <String, Object?>{
+      ..._json,
+      'providers': <Object?>[
+        <String, Object?>{
+          'slug': 'wafer',
+          'name': 'Wafer (US)',
+          'icon_url': 'https://example.com/w.svg',
+          'speed': <String, Object?>{'throughput': throughput},
+        },
+      ],
+    };
+
+    test('an unchanged answer does not notify again', () async {
+      int notified = 0;
+      void listener() => notified++;
+      ChatProfileService.standard.addListener(listener);
+      addTearDown(() => ChatProfileService.standard.removeListener(listener));
+
+      await ChatProfileService.applyProfilesBody(body(withSpeed(194)));
+      expect(notified, 1);
+      // Same profile, only the live speed moved: nothing to tell the UI.
+      await ChatProfileService.applyProfilesBody(body(withSpeed(201)));
+      await ChatProfileService.applyProfilesBody(body(withSpeed(201)));
+      expect(notified, 1);
+    });
+
+    test('a new model notifies and is stored', () async {
+      await ChatProfileService.applyProfilesBody(body(_json));
+      await ChatProfileService.applyProfilesBody(
+        body(<String, Object?>{
+          ..._json,
+          'model': <String, Object?>{'id': 'vendor/new', 'name': 'New'},
+        }),
+      );
+      expect(ChatProfileService.standardModelId, 'vendor/new');
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('chat_profile_standard_v1'),
+        contains('vendor/new'),
+      );
+    });
+  });
 }

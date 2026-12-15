@@ -91,7 +91,6 @@ class ToolExecutor {
     'generate_image',
     'fetch_image',
     'fetch_files',
-    'view_chat_images',
     'weather',
     'search_places',
     'search_restaurants',
@@ -343,8 +342,8 @@ class ToolExecutor {
   /// information; there is no useful reason to disable them.
   ///
   /// Named explicitly, NOT keyed off [ToolCategory.search] — that category also
-  /// holds optional and paid tools (generate_image, fetch_image,
-  /// view_chat_images, weather) which the user must stay free to disable.
+  /// holds optional and paid tools (generate_image, fetch_image, weather)
+  /// which the user must stay free to disable.
   static const Set<String> _alwaysOnTools = {'web_search', 'web_crawl'};
 
   static bool isAlwaysOnTool(String name) => _alwaysOnTools.contains(name);
@@ -857,8 +856,6 @@ class ToolExecutor {
         return _wrapOutput(await image_tools.executeFetchImage(args));
       case 'fetch_files':
         return _fetchFilesResult(await file_tools.executeFetchFiles(args));
-      case 'view_chat_images':
-        return _wrapOutput(image_tools.executeViewChatImagesUnsupported());
 
       // -- Maps --
       case 'search_places':

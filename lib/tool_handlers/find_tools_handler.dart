@@ -7,9 +7,8 @@ import 'package:chuk_chat/services/mcp/mcp_on_demand.dart';
 const companions = <String, List<String>>{
   'web_search': ['web_crawl'],
   'web_crawl': ['web_search'],
-  'generate_image': ['web_search', 'fetch_image', 'view_chat_images'],
-  'fetch_image': ['web_search', 'view_chat_images', 'web_crawl'],
-  'view_chat_images': ['fetch_image'],
+  'generate_image': ['web_search', 'fetch_image'],
+  'fetch_image': ['web_search', 'web_crawl'],
   'fetch_files': ['web_search', 'web_crawl'],
   'search_restaurants': ['web_search', 'web_crawl', 'get_route', 'geocode'],
   'search_places': ['web_search', 'web_crawl', 'get_route', 'geocode'],

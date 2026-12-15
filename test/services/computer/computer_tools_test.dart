@@ -533,4 +533,27 @@ void main() {
       );
     });
   });
+
+  group('uniqueAttachmentName', () {
+    test('two pasted screenshots get two files', () {
+      final Set<String> used = <String>{};
+      expect(
+        uniqueAttachmentName('clipboard_image.png', used),
+        'clipboard_image.png',
+      );
+      expect(
+        uniqueAttachmentName('clipboard_image.png', used),
+        'clipboard_image-2.png',
+      );
+      expect(
+        uniqueAttachmentName('Clipboard_Image.png', used),
+        'Clipboard_Image-3.png',
+      );
+    });
+
+    test('a name without an extension gets a plain suffix', () {
+      expect(uniqueAttachmentName('notes', <String>{'notes'}), 'notes-2');
+      expect(uniqueAttachmentName('.bashrc', <String>{'.bashrc'}), '.bashrc-2');
+    });
+  });
 }

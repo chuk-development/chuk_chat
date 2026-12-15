@@ -622,13 +622,32 @@ class ComputerToolRunner {
 Future<String> _uploadEncryptedOnly(Uint8List bytes) =>
     ImageStorageService.uploadEncryptedBytes(bytes, requireEncryption: true);
 
+/// [name], or `stem-2.ext`, `stem-3.ext`, ... when [used] already holds it
+/// (case-insensitive). Adds the result to [used]. Two pasted screenshots
+/// are both `clipboard_image.png`; under one name the second overwrote the
+/// first in `in/` and the model read the same picture twice.
+@visibleForTesting
+String uniqueAttachmentName(String name, Set<String> used) {
+  String candidate = name;
+  if (used.add(candidate.toLowerCase())) return candidate;
+  final int dot = name.lastIndexOf('.');
+  final bool hasExt = dot > 0;
+  final String stem = hasExt ? name.substring(0, dot) : name;
+  final String ext = hasExt ? name.substring(dot) : '';
+  for (int n = 2; ; n++) {
+    candidate = '$stem-$n$ext';
+    if (used.add(candidate.toLowerCase())) return candidate;
+  }
+}
+
 /// The user's attachments of [chatId]: pictures (decrypted from storage)
 /// and documents (their extracted text as `.md`; the original bytes are
-/// not kept by the app).
+/// not kept by the app). Every attachment gets its own file name.
 Future<List<ComputerAttachment>> chatAttachments(String chatId) async {
   final StoredChat? chat = await ChatStorageService.loadFullChat(chatId);
   if (chat == null) return const <ComputerAttachment>[];
   final List<ComputerAttachment> out = <ComputerAttachment>[];
+  final Set<String> usedNames = <String>{};
   final Set<String> seenImages = <String>{};
   int imageIndex = 0;
   for (final ChatMessage m in chat.messages) {
@@ -647,7 +666,7 @@ Future<List<ComputerAttachment>> chatAttachments(String chatId) async {
               out.add(
                 ComputerAttachment(
                   key: image,
-                  name: name,
+                  name: uniqueAttachmentName(name, usedNames),
                   load: () =>
                       ImageStorageService.downloadAndDecryptImage(image),
                 ),
@@ -665,7 +684,10 @@ Future<List<ComputerAttachment>> chatAttachments(String chatId) async {
               out.add(
                 ComputerAttachment(
                   key: 'text:${row['id'] ?? name}',
-                  name: keep ? name : '$name.md',
+                  name: uniqueAttachmentName(
+                    keep ? name : '$name.md',
+                    usedNames,
+                  ),
                   load: () async => Uint8List.fromList(utf8.encode(text)),
                 ),
               );
@@ -686,7 +708,7 @@ Future<List<ComputerAttachment>> chatAttachments(String chatId) async {
             out.add(
               ComputerAttachment(
                 key: path,
-                name: 'image-$imageIndex.png',
+                name: uniqueAttachmentName('image-$imageIndex.png', usedNames),
                 load: () => ImageStorageService.downloadAndDecryptImage(path),
               ),
             );

@@ -222,10 +222,6 @@ Future<String> executeFetchImage(
   }
 }
 
-String executeViewChatImagesUnsupported() {
-  return 'Error: view_chat_images is not available in this build yet.';
-}
-
 String _detectMimeType({required String contentType, required String url}) {
   if (contentType.contains('image/')) {
     return contentType.split(';').first.trim();

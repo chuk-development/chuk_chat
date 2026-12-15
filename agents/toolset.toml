@@ -25,7 +25,7 @@
 #   Ubuntu 24.04 renamed some libraries (t64); Debian bookworm did not.
 
 schema = 1
-version = "2026.12.11.1"
+version = "2026.12.15.1"
 
 [pins]
 uv = "0.9.28"
@@ -180,7 +180,7 @@ packages = [
 
 [[pip]]
 group = "data"
-packages = ["numpy", "matplotlib", "seaborn", "sympy"]
+packages = ["numpy", "scipy", "matplotlib", "seaborn", "sympy"]
 
 [[pip]]
 group = "web"
