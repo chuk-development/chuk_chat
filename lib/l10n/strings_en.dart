@@ -1727,6 +1727,8 @@ const Map<String, String> stringsEn = {
   'chatStatsContext': 'Context {used} of {limit}',
   'chatStatsPrompt': 'Prompt: {n}',
   'chatStatsCached': 'Cached: {n}',
+  'chatStatsCacheTurn': 'Cache hit over {passes} passes: {hit} ({cached} of {prompt})',
+  'chatStatsCacheLastPass': 'Last pass: {hit}',
   'chatStatsCompletion': 'Completion: {n}',
   'chatStatsUnknown': '—',
   'chatTurnRailLabel': 'Your messages',

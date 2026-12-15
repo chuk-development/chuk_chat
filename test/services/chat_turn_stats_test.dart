@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:chuk_chat/models/turn_usage.dart';
 import 'package:chuk_chat/services/chat_turn_stats.dart';
 import 'package:chuk_chat/utils/composer_focus_policy.dart';
 import 'package:flutter/foundation.dart';
@@ -29,6 +30,33 @@ void main() {
     expect(entry.usage!.cacheHitRatio, 0.5);
     expect(stats.of('b'), isNull);
     expect(notified, 3);
+  });
+
+  test('cache hit covers every pass of the reply, not only the last', () {
+    final Object pass1 = Object(), pass2 = Object(), pass3 = Object();
+    Map<String, dynamic> usage(int prompt, int cached) => <String, dynamic>{
+      'prompt_tokens': prompt,
+      'completion_tokens': 10,
+      'prompt_tokens_details': <String, dynamic>{'cached_tokens': cached},
+    };
+    // A pass can send several frames: the last one of each pass counts.
+    stats.recordUsage('a', usage(10000, 0), pass: pass1);
+    stats.recordUsage('a', usage(10000, 9600), pass: pass1);
+    stats.recordUsage('a', usage(20000, 19600), pass: pass2);
+    stats.recordUsage('a', usage(36000, 18000), pass: pass3); // one miss
+    final u = stats.usageOf('a')!;
+    expect(u.passes, 3);
+    expect(u.turnPromptTokens, 66000);
+    expect(u.turnCachedTokens, 47200);
+    expect(u.lastPassCacheHitRatio, 0.5);
+    expect(u.cacheHitRatio, closeTo(47200 / 66000, 1e-9));
+    // The totals survive the stored form (message['usage']).
+    final back = TurnUsage.tryDecode(u.encode())!;
+    expect(back.cacheHitRatio, closeTo(47200 / 66000, 1e-9));
+    stats.beginTurn('a');
+    stats.recordUsage('a', usage(1000, 900), pass: pass1);
+    expect(stats.usageOf('a')!.passes, 1);
+    expect(stats.usageOf('a')!.cacheHitRatio, 0.9);
   });
 
   // H2: a reply that brings no usage must not inherit the last one (the

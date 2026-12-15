@@ -499,8 +499,13 @@ abstract class StreamingManagerBase {
       activeStream.tps = event.tokensPerSecond;
       ChatTurnStats.instance.recordTps(chatId, event.tokensPerSecond);
     } else if (event is UsageEvent) {
-      // The stats row under the composer reads it; the last frame wins.
-      ChatTurnStats.instance.recordUsage(chatId, event.usage);
+      // The stats row under the composer reads it: per pass the last frame
+      // wins, over the passes of one reply the counts add up.
+      ChatTurnStats.instance.recordUsage(
+        chatId,
+        event.usage,
+        pass: activeStream,
+      );
     } else if (event is ToolCallsEvent) {
       // Native tool calls, assembled server-side. Collected here and read by
       // the tool loop after completion via getNativeToolCalls.

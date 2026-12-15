@@ -1709,6 +1709,18 @@ class AppLocalizations {
       _get('chatStatsPrompt').replaceAll('{n}', n);
   String chatStatsCached(String n) =>
       _get('chatStatsCached').replaceAll('{n}', n);
+  String chatStatsCacheTurn(
+    String hit,
+    String cached,
+    String prompt,
+    String passes,
+  ) => _get('chatStatsCacheTurn')
+      .replaceAll('{hit}', hit)
+      .replaceAll('{cached}', cached)
+      .replaceAll('{prompt}', prompt)
+      .replaceAll('{passes}', passes);
+  String chatStatsCacheLastPass(String hit) =>
+      _get('chatStatsCacheLastPass').replaceAll('{hit}', hit);
   String chatStatsCompletion(String n) =>
       _get('chatStatsCompletion').replaceAll('{n}', n);
   String get chatStatsUnknown => _get('chatStatsUnknown');

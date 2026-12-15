@@ -17,6 +17,9 @@ class TurnUsage {
     this.completionTokens,
     this.totalTokens,
     this.cachedTokens,
+    this.turnPromptTokens,
+    this.turnCachedTokens,
+    this.passes,
   });
 
   /// Tokens the model read, cached ones included. Null when unknown.
@@ -31,6 +34,16 @@ class TurnUsage {
   /// Prompt tokens served from the provider's cache. Null when the reply did
   /// not say: that is "unknown", not "no hit".
   final int? cachedTokens;
+
+  /// Prompt tokens summed over every pass of the whole reply (a tool loop
+  /// sends the conversation once per pass). Null for a one-pass reply.
+  final int? turnPromptTokens;
+
+  /// Cached prompt tokens summed over the same passes.
+  final int? turnCachedTokens;
+
+  /// How many model passes the reply took. Null when unknown.
+  final int? passes;
 
   /// Read a server `usage` object. Returns null when it holds no count at all.
   static TurnUsage? fromServer(Map<String, dynamic>? raw) {
@@ -60,12 +73,28 @@ class TurnUsage {
       completionTokens: completion,
       totalTokens: total,
       cachedTokens: cached,
+      turnPromptTokens: _int(raw['turn_prompt_tokens']),
+      turnCachedTokens: _int(raw['turn_cached_tokens']),
+      passes: _int(raw['passes']),
     );
   }
 
   /// Cached / prompt tokens, 0..1. Null when either side is unknown or the
   /// prompt was empty.
-  double? get cacheHitRatio {
+  double? get cacheHitRatio => turnCacheHitRatio ?? lastPassCacheHitRatio;
+
+  /// Cached / prompt over all passes of the reply, 0..1. This is the number
+  /// that tells what the cache saved: one pass that missed must not hide 40
+  /// passes that hit.
+  double? get turnCacheHitRatio {
+    final int? prompt = turnPromptTokens;
+    final int? cached = turnCachedTokens;
+    if (prompt == null || cached == null || prompt <= 0) return null;
+    return (cached / prompt).clamp(0.0, 1.0);
+  }
+
+  /// Cached / prompt of the last pass only, 0..1.
+  double? get lastPassCacheHitRatio {
     final int? prompt = promptTokens;
     final int? cached = cachedTokens;
     if (prompt == null || cached == null || prompt <= 0) return null;
@@ -77,7 +106,25 @@ class TurnUsage {
     if (completionTokens != null) 'completion_tokens': completionTokens,
     if (totalTokens != null) 'total_tokens': totalTokens,
     if (cachedTokens != null) 'cached_tokens': cachedTokens,
+    if (turnPromptTokens != null) 'turn_prompt_tokens': turnPromptTokens,
+    if (turnCachedTokens != null) 'turn_cached_tokens': turnCachedTokens,
+    if (passes != null) 'passes': passes,
   };
+
+  /// This usage (the last pass) with the totals of the whole reply.
+  TurnUsage withTurnTotals({
+    required int? prompt,
+    required int? cached,
+    required int passes,
+  }) => TurnUsage(
+    promptTokens: promptTokens,
+    completionTokens: completionTokens,
+    totalTokens: totalTokens,
+    cachedTokens: cachedTokens,
+    turnPromptTokens: prompt,
+    turnCachedTokens: cached,
+    passes: passes,
+  );
 
   /// The form stored in a message map (`message['usage']`).
   String encode() => jsonEncode(toJson());

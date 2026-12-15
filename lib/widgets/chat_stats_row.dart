@@ -140,7 +140,7 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
     final double? tps = entry.tps;
     final double? hit = usage?.cacheHitRatio;
     final String tpsText = tps == null ? unknown : tps.toStringAsFixed(1);
-    final String hitText = hit == null ? unknown : '${(hit * 100).round()}%';
+    final String hitText = _percent(hit, unknown);
 
     final int? used = _usedTokens(usage);
     final int? limit = _limit;
@@ -159,6 +159,21 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
           'Cached: ${_count(usage?.cachedTokens, unknown)}',
       l10n?.chatStatsCompletion(_count(usage?.completionTokens, unknown)) ??
           'Completion: ${_count(usage?.completionTokens, unknown)}',
+      // A tool loop sends the conversation once per pass: the hit shown is
+      // over all passes, the last pass alone is listed for comparison.
+      if (usage?.turnCacheHitRatio != null && (usage?.passes ?? 1) > 1) ...[
+        l10n?.chatStatsCacheTurn(
+              hitText,
+              _count(usage?.turnCachedTokens, unknown),
+              _count(usage?.turnPromptTokens, unknown),
+              '${usage?.passes}',
+            ) ??
+            'Cache hit over ${usage?.passes} passes: $hitText',
+        l10n?.chatStatsCacheLastPass(
+              _percent(usage?.lastPassCacheHitRatio, unknown),
+            ) ??
+            'Last pass: ${_percent(usage?.lastPassCacheHitRatio, unknown)}',
+      ],
     ];
 
     final countdown = _cacheCountdown(style);
@@ -258,6 +273,9 @@ class _ChatStatsRowState extends State<ChatStatsRow> {
     if (prompt == null && completion == null) return usage.totalTokens;
     return (prompt ?? 0) + (completion ?? 0);
   }
+
+  static String _percent(double? ratio, String unknown) =>
+      ratio == null ? unknown : '${(ratio * 100).round()}%';
 
   static String _count(int? value, String unknown) =>
       value == null ? unknown : formatTokenCount(value);

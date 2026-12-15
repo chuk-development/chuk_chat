@@ -17,7 +17,11 @@ import 'package:chuk_chat/services/model_cache_service.dart';
 /// The last reply's numbers in one chat.
 @immutable
 class ChatTurnStatsEntry {
-  const ChatTurnStatsEntry({this.tps, this.usage});
+  const ChatTurnStatsEntry({
+    this.tps,
+    this.usage,
+    this.passes = const <Object, TurnUsage>{},
+  });
 
   /// Tokens per second of the last reply. Null when unknown.
   final double? tps;
@@ -25,10 +29,21 @@ class ChatTurnStatsEntry {
   /// Token usage of the last reply. Null when the server sent none.
   final TurnUsage? usage;
 
+  /// The last usage of each pass of the running reply, keyed by the pass
+  /// (its stream). A pass can send several usage frames; the last one counts.
+  final Map<Object, TurnUsage> passes;
+
   bool get isEmpty => tps == null && usage == null;
 
-  ChatTurnStatsEntry copyWith({double? tps, TurnUsage? usage}) =>
-      ChatTurnStatsEntry(tps: tps ?? this.tps, usage: usage ?? this.usage);
+  ChatTurnStatsEntry copyWith({
+    double? tps,
+    TurnUsage? usage,
+    Map<Object, TurnUsage>? passes,
+  }) => ChatTurnStatsEntry(
+    tps: tps ?? this.tps,
+    usage: usage ?? this.usage,
+    passes: passes ?? this.passes,
+  );
 }
 
 /// Per-chat last tok/s and last usage. One process-wide instance.
@@ -106,14 +121,39 @@ class ChatTurnStats extends ChangeNotifier {
     );
   }
 
-  /// Record a server `usage` object for [chatId]. The last value wins: a
-  /// stream can send several, and the final one has the full counts.
-  void recordUsage(String chatId, Map<String, dynamic> raw) {
+  /// Record a server `usage` object for [chatId]. Within one [pass] (a
+  /// stream) the last value wins: a stream can send several, and the final
+  /// one has the full counts. Across passes the prompt and cached tokens add
+  /// up, so the cache hit covers the whole reply, not only its last pass.
+  void recordUsage(String chatId, Map<String, dynamic> raw, {Object? pass}) {
     final TurnUsage? usage = TurnUsage.fromServer(raw);
     if (usage == null) return;
+    final ChatTurnStatsEntry entry =
+        _byChat[chatId] ?? const ChatTurnStatsEntry();
+    final Map<Object, TurnUsage> passes = <Object, TurnUsage>{
+      ...entry.passes,
+      pass ?? '': usage,
+    };
+    int? prompt = 0, cached = 0;
+    for (final TurnUsage p in passes.values) {
+      final int? passPrompt = p.promptTokens, passCached = p.cachedTokens;
+      prompt = passPrompt == null || prompt == null
+          ? null
+          : prompt + passPrompt;
+      cached = passCached == null || cached == null
+          ? null
+          : cached + passCached;
+    }
     _put(
       chatId,
-      (_byChat[chatId] ?? const ChatTurnStatsEntry()).copyWith(usage: usage),
+      entry.copyWith(
+        usage: usage.withTurnTotals(
+          prompt: prompt,
+          cached: cached,
+          passes: passes.length,
+        ),
+        passes: passes,
+      ),
     );
   }
 
