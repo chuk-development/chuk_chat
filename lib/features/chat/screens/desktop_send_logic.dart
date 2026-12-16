@@ -1893,7 +1893,8 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     final payload = OfflineSendPayload(
       chatId: chatId,
       messageText: prepared.aiPromptContent!,
-      modelId: selectedModelId,
+      // Continuations can use a different model than the current picker.
+      modelId: modelId,
       providerSlug: provider,
       systemPrompt: prepared.effectiveSystemPrompt,
       imagesJson: images != null && images.isNotEmpty
