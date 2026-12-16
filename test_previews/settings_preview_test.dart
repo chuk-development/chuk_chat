@@ -14,28 +14,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/constants.dart';
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/pages/agent_host_activity_page.dart';
-import 'package:chuk_chat/pages/agent_profile_edit_page.dart';
-import 'package:chuk_chat/pages/desktop_settings_modal.dart';
-import 'package:chuk_chat/pages/mobile_agents_settings_page.dart';
-import 'package:chuk_chat/pages/settings/herenow_settings_page.dart';
-import 'package:chuk_chat/pages/settings_page.dart';
-import 'package:chuk_chat/services/agents/agent_control_source.dart';
-import 'package:chuk_chat/services/agents/agent_profile_store.dart';
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/settings/mobile_chat_preferences.dart';
-import 'package:chuk_chat/widgets/settings_surface.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/screens/agent_host_activity_page.dart';
+import 'package:chuk_chat/features/agents/screens/agent_profile_edit_page.dart';
+import 'package:chuk_chat/features/settings/screens/desktop_settings_modal.dart';
+import 'package:chuk_chat/features/agents/screens/mobile_agents_settings_page.dart';
+import 'package:chuk_chat/features/settings/screens/herenow_settings_page.dart';
+import 'package:chuk_chat/features/settings/screens/settings_page.dart';
+import 'package:chuk_chat/features/agents/roster/agent_control_source.dart';
+import 'package:chuk_chat/features/agents/roster/agent_profile_store.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/settings/services/mobile_chat_preferences.dart';
+import 'package:chuk_chat/features/settings/widgets/settings_surface.dart';
 
 import '../test/platform_specific/mobile/mobile_support.dart';
 import '../test/support/shell_config.dart';
 import '../test/support/test_app.dart';
 
 /// Switch to 'after' once the migration is in.
-const String _phase = 'after';
+const String _phase = String.fromEnvironment(
+  'PREVIEW_STAGE',
+  defaultValue: 'after',
+);
 const String _out = '../_scratch/agents_ui/$_phase';
 
 const Size _desk = Size(1400, 900);

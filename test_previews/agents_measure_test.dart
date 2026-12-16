@@ -12,8 +12,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/services/agents/roster_pins.dart';
-import 'package:chuk_chat/ui/expressive/agent_face.dart';
+import 'package:chuk_chat/features/agents/roster/roster_pins.dart';
+import 'package:chuk_chat/shared/expressive/agent_face.dart';
 
 import '../test/platform_specific/mobile/mobile_support.dart';
 import 'agents_list_preview_test.dart' as preview;

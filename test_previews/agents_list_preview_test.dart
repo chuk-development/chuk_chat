@@ -13,13 +13,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/agents_agent.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_agent_list.dart';
-import 'package:chuk_chat/services/agents/agent_read_marks.dart';
-import 'package:chuk_chat/services/agents/roster_pins.dart';
-import 'package:chuk_chat/services/agents/thread_preview_store.dart';
-import 'package:chuk_chat/widgets/agent_roster_view.dart';
-import 'package:chuk_chat/widgets/sidebar/sidebar_chrome.dart';
+import 'package:chuk_chat/features/agents/models/agents_agent.dart';
+import 'package:chuk_chat/features/agents/mobile/mobile_agent_list.dart';
+import 'package:chuk_chat/features/agents/thread/agent_read_marks.dart';
+import 'package:chuk_chat/features/agents/roster/roster_pins.dart';
+import 'package:chuk_chat/features/agents/thread/thread_preview_store.dart';
+import 'package:chuk_chat/features/agents/widgets/agent_roster_view.dart';
+import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 
 import '../test/platform_specific/mobile/mobile_support.dart';
 import '../test/support/test_app.dart';
