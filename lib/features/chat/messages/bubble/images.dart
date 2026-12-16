@@ -534,6 +534,7 @@ extension _MessageBubbleImages on _MessageBubbleState {
 
     final confirmed = await confirmImageDeletion(
       context,
+      cancelLabel: l.cancel,
       title: l.deleteImageTitle,
       content: Text(
         used

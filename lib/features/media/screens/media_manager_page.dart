@@ -363,6 +363,7 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
     final used = chatsUsingImage.isNotEmpty;
     final shouldDelete = await confirmImageDeletion(
       context,
+      cancelLabel: l.cancel,
       title: used ? l.imageUsedInChats : l.deleteImageTitle,
       confirmLabel: used ? l.deleteAnyway : l.delete,
       content: used
@@ -455,6 +456,7 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
     final used = usedCount > 0;
     final shouldDelete = await confirmImageDeletion(
       context,
+      cancelLabel: l.cancel,
       title: used ? l.someImagesUsedInChats : l.deleteSelectedImages,
       confirmLabel: used ? l.deleteAll : l.delete,
       content: used

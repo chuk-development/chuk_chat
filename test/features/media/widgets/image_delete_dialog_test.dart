@@ -16,6 +16,7 @@ void main() {
     for (final action in [null, l.cancel, l.deleteAnyway]) {
       final result = confirmImageDeletion(
         context,
+        cancelLabel: l.cancel,
         title: l.imageUsedInChats,
         content: Text(l.deleteImageShowDeleted),
         confirmLabel: l.deleteAnyway,
