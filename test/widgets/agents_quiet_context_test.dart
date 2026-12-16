@@ -36,7 +36,6 @@ Widget _item({
         showReasoningTokens: false,
         showModelInfo: false,
         showTps: false,
-        isEditing: false,
         actions: const <MessageBubbleAction>[],
         userMessageActions: const <MessageBubbleAction>[],
         onSwitchVariant: (_) {},

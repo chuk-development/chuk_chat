@@ -247,10 +247,6 @@ class MessageBubble extends StatefulWidget {
     this.modelProvider,
     this.tps,
     this.usage,
-    this.isEditing = false,
-    this.initialEditText,
-    this.onSubmitEdit,
-    this.onCancelEdit,
     this.showReasoningTokens,
     this.showModelInfo,
     this.showTps,
@@ -364,10 +360,6 @@ class MessageBubble extends StatefulWidget {
   /// server reported it. Null on older answers and while streaming.
   final TurnUsage? usage;
 
-  final bool isEditing;
-  final String? initialEditText;
-  final ValueChanged<String>? onSubmitEdit;
-  final VoidCallback? onCancelEdit;
   final bool? showReasoningTokens;
   final bool? showModelInfo;
   final bool? showTps;

@@ -205,7 +205,7 @@ void main() {
       );
     });
 
-    test('both desktop error paths hand the blocks to finalize', () {
+    test('desktop send and resend share a single fold with error blocks', () {
       final src = File('lib/features/chat/screens/desktop_send_logic.dart')
           .readAsStringSync();
       expect(
@@ -216,9 +216,21 @@ void main() {
         isFalse,
         reason: 'error blocks written after the fold',
       );
+      for (final entry in ['_sendMessage', '_submitEditedMessage']) {
+        final start = src.indexOf('Future<void> $entry(');
+        expect(start, isNonNegative);
+        final body = src.substring(start, src.indexOf('\n  }\n', start));
+        expect(body, contains('await _runDesktopTurn('), reason: entry);
+      }
+      final shared = src.substring(
+        src.indexOf('Future<void> _runDesktopTurn('),
+      );
       expect(
-        RegExp(r'contentBlocks: errorBlocksJson').allMatches(src).length,
-        2,
+        RegExp(
+          r'_finalizeAiMessage\(\s*placeholderIndex,\s*errorText,\s*'
+          r'contentBlocks: errorBlocksJson,',
+        ).allMatches(shared),
+        hasLength(1),
       );
     });
   });

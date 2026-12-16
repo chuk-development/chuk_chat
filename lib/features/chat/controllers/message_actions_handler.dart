@@ -12,9 +12,6 @@ import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
 class MessageActionsHandler {
   // Callbacks
   Function(String)? onShowSnackBar;
-  Function(int, String)? onSubmitEdit;
-  Function(int)? onResend;
-
   int? _editingMessageIndex;
 
   int? get editingMessageIndex => _editingMessageIndex;
@@ -62,34 +59,12 @@ class MessageActionsHandler {
     _editingMessageIndex = null;
   }
 
-  /// Submit edited message
-  Future<void> submitEdit(int index, String newText) async {
-    final String trimmedText = newText.trim();
-    if (trimmedText.isEmpty) {
-      onShowSnackBar?.call('Message empty');
-      return;
-    }
-
-    _editingMessageIndex = null;
-    onSubmitEdit?.call(index, trimmedText);
-  }
-
-  /// Resend message at index
-  Future<void> resend(int index, String text) async {
-    if (text.trim().isEmpty) {
-      onShowSnackBar?.call('Nothing to resend');
-      return;
-    }
-    onResend?.call(index);
-  }
-
   /// Build actions for AI messages (shown below the bubble).
   List<MessageBubbleAction> buildActionsForMessage({
     required int index,
     required String messageText,
     required bool isUser,
     required bool isStreaming,
-    required Function(int) onEdit,
     required Function(int) onResendMessage,
     Future<void> Function(int)? onRetryToolPass,
     bool canRetryToolPass = false,

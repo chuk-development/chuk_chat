@@ -54,7 +54,6 @@ class ChatMessageListItem extends StatelessWidget {
     required this.showReasoningTokens,
     required this.showModelInfo,
     required this.showTps,
-    required this.isEditing,
     required this.actions,
     required this.userMessageActions,
     required this.onSwitchVariant,
@@ -81,7 +80,6 @@ class ChatMessageListItem extends StatelessWidget {
   final bool showReasoningTokens;
   final bool showModelInfo;
   final bool showTps;
-  final bool isEditing;
   final List<MessageBubbleAction> actions;
   final List<MessageBubbleAction> userMessageActions;
   final ValueChanged<int> onSwitchVariant;
@@ -255,7 +253,6 @@ class ChatMessageListItem extends StatelessWidget {
       agentsAttachments: agentsFiles.isEmpty ? null : agentsFiles,
       actions: actions,
       userMessageActions: userMessageActions,
-      isEditing: isEditing,
       showReasoningTokens: showReasoningTokens,
       showModelInfo: showModelInfo,
       showTps: showTps,

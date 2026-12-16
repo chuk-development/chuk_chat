@@ -166,7 +166,6 @@ class _HostState extends State<ScrollPerfHost>
         showReasoningTokens: true,
         showModelInfo: true,
         showTps: false,
-        isEditing: false,
         actions: const [],
         userMessageActions: const [],
         onSwitchVariant: (_) {},

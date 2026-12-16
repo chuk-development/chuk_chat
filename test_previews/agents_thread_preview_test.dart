@@ -13,15 +13,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/models/chat_message.dart' show ChatMessageStatus;
-import 'package:chuk_chat/models/content_block.dart';
-import 'package:chuk_chat/platform_specific/chat/handlers/message_actions_handler.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/widgets/message_bubble.dart';
-import 'package:chuk_chat/widgets/message_time_label.dart';
-import 'package:chuk_chat/widgets/agent_thread_accent.dart';
-import 'package:chuk_chat/widgets/agents_bubble_hover_actions.dart';
-import 'package:chuk_chat/platform_specific/chat/chat_ui_helpers.dart';
+import 'package:chuk_chat/features/chat/models/chat_message.dart'
+    show ChatMessageStatus;
+import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/chat/controllers/message_actions_handler.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/features/chat/messages/message_time_label.dart';
+import 'package:chuk_chat/features/agents/thread/agent_thread_accent.dart';
+import 'package:chuk_chat/features/agents/thread/agents_bubble_hover_actions.dart';
+import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
 
 import '../test/platform_specific/mobile/mobile_support.dart';
 import '../test/support/test_app.dart';
@@ -56,7 +57,6 @@ void main() {
     messageText: text,
     isUser: false,
     isStreaming: false,
-    onEdit: (_) {},
     onResendMessage: (_) {},
     onBranch: (_) {},
     agentsThread: agents,

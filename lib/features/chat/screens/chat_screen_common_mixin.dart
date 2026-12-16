@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/features/chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/features/chat/screens/chat_screen.dart';
 import 'package:chuk_chat/features/tools/models/tool_call.dart';
 import 'package:chuk_chat/features/chat/services/chat_api_service.dart';
@@ -60,7 +61,26 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
     implements ChatDebugSnapshot {
   FollowUpQueue get commonFollowUpQueue;
   bool get commonIsStreaming;
-  bool get commonIsSending;
+
+  /// Per-chat send-in-flight flag, backed by the ChatRuntime for the
+  /// currently visible chat. Reads return false for chats with no runtime
+  /// yet (no send ever attempted). Writes are no-ops when there is no
+  /// active chat (the caller has nowhere to record state).
+  ///
+  /// Per-chat semantics are required for multi-chat parallel sends: a
+  /// send in chat A must not block a send in chat B.
+  bool get commonIsSending {
+    final cid = activeChatId;
+    if (cid == null) return false;
+    return ChatRuntimeRegistry.instance.lookup(cid)?.isSending.value ?? false;
+  }
+
+  set commonIsSending(bool value) {
+    final cid = activeChatId;
+    if (cid == null) return;
+    ChatRuntimeRegistry.instance.get(cid).isSending.value = value;
+  }
+
   final Set<String> commonSkippedQuestionIds = {};
   Future<String?> commonResolveSystemPrompt();
   Workspace? commonResolveWorkspace(String chatId);
@@ -68,7 +88,7 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   Future<void> commonSendVoiceOrSynthetic(String text);
   Future<void> commonContinueGenerationAt(int aiIndex);
   void commonOnQuestionSkipped();
-  void commonClearVoiceChatLink(String chatId);
+  String? voiceChatId;
 
   void newChat();
   FileAttachmentHandler get fileHandler;
@@ -78,7 +98,6 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   bool get reportMissingSession => false;
   Future<void> queueVoiceRecording(String path, int? durationMs);
   String? selectedWorkspaceId;
-  String? get triggerWorkspaceId => selectedWorkspaceId;
   String? systemPrompt;
   late final MessageRenderCache messageRenderCache = MessageRenderCache(
     shared: widget.isAgentsChat,
@@ -104,7 +123,7 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
       l: l,
       chatId: activeChatId,
       messages: messages,
-      workspaceId: triggerWorkspaceId,
+      workspaceId: selectedWorkspaceId,
       onCompact: widget.isAgentsChat || messages.isEmpty
           ? null
           : () => unawaited(compactChatNow()),
@@ -183,9 +202,6 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   List<Map<String, String>> get debugMessages =>
       messages.map((m) => Map<String, String>.from(m)).toList();
 
-  /// Current resolved system prompt (workspace or user default). Debug only.
-  String? get debugSystemPrompt => systemPrompt;
-
   /// Current model id used for outgoing requests. Debug only.
   @override
   String get debugModelId => selectedModelId;
@@ -197,10 +213,6 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   /// Current workspace id, if any. Debug only.
   @override
   String? get debugWorkspaceId => selectedWorkspaceId;
-
-  /// Whether reasoning is enabled for the active mode. Debug only.
-  bool get debugReasoningEnabled =>
-      reasoningEffort != ChatModeService.reasoningOff;
 
   /// Effort actually sent with each request — shown in the debug export,
   /// where "true/false" hid which of the two modes was running.
@@ -585,7 +597,7 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
         messages[existing] = {...messages[existing], ...row};
       }
     });
-    commonClearVoiceChatLink(chatId);
+    if (voiceChatId == chatId) voiceChatId = null;
     if (existing < 0) scrollChatToBottom(force: true);
     unawaited(persistChat());
     return true;

@@ -211,7 +211,6 @@ void main() {
                   showReasoningTokens: flags.showThinking,
                   showModelInfo: false,
                   showTps: false,
-                  isEditing: false,
                   actions: const <MessageBubbleAction>[],
                   userMessageActions: const <MessageBubbleAction>[],
                   onSwitchVariant: (_) {},

@@ -559,7 +559,6 @@ void main() {
           messageText: 'An answer',
           isUser: false,
           isStreaming: false,
-          onEdit: (_) {},
           onResendMessage: (_) {},
           failed: failed,
           agentsThread: agents,

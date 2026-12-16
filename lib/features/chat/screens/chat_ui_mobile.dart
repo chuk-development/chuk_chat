@@ -1,110 +1,88 @@
-import 'package:chuk_chat/features/chat/screens/chat_screen.dart';
-import 'package:chuk_chat/features/chat/offline/chat_outbox_mixin.dart';
-import 'package:chuk_chat/features/chat/controllers/chat_turn_rows.dart';
-import 'package:chuk_chat/features/chat/controllers/restore_transcript.dart';
-import 'package:chuk_chat/features/chat/streaming/streaming_manager.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
-import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
-import 'package:flutter/services.dart' show HardwareKeyboard;
-
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:chuk_chat/features/chat/composer/composer_metrics.dart';
-import 'package:chuk_chat/features/chat/composer/chat_composer_box.dart';
-import 'package:chuk_chat/features/chat/composer/composer_notice.dart';
-import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
-import 'package:chuk_chat/features/tools/models/tool_call.dart';
-import 'package:chuk_chat/features/chat/models/chat_reply.dart';
-import 'package:chuk_chat/features/chat/services/chat_compaction.dart';
-import 'package:chuk_chat/features/chat/services/chat_compaction_runner.dart';
-import 'package:chuk_chat/features/chat/streaming/stream_window_guard.dart';
-import 'package:chuk_chat/features/chat/streaming/turn_continuation.dart';
-import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
-import 'package:chuk_chat/features/chat/services/chat_reaction_service.dart';
-import 'package:chuk_chat/features/chat/messages/messenger_typing_indicator.dart';
-import 'package:chuk_chat/features/agents/activity/agents_live_status.dart';
-import 'package:chuk_chat/features/chat/offline/offline_send_coordinator.dart';
-import 'package:chuk_chat/features/chat/composer/follow_up_dispatcher.dart';
-import 'package:chuk_chat/features/chat/composer/follow_up_queue.dart';
-import 'package:chuk_chat/features/chat/composer/composer_trigger.dart';
-import 'package:chuk_chat/features/chat/composer/chip_text_controller.dart';
-import 'package:chuk_chat/features/chat/composer/composer_trigger_menu.dart';
-import 'package:chuk_chat/features/chat/composer/composer_bottom_band.dart';
-import 'package:chuk_chat/features/chat/composer/queue_dock.dart';
-import 'package:chuk_chat/features/chat/composer/composer_menu.dart';
-import 'package:chuk_chat/features/chat/offline/offline_send_bridge.dart';
-import 'package:chuk_chat/features/chat/services/chat_runtime_registry.dart';
-import 'package:chuk_chat/features/chat/composer/composer_focus_policy.dart';
-import 'package:chuk_chat/features/chat/services/chat_turn_stats.dart';
-import 'package:chuk_chat/features/chat/composer/chat_reference_picker.dart';
-import 'package:chuk_chat/features/agents/thread/agents_thread_composer.dart';
-import 'package:chuk_chat/core/share/share_intent_service.dart';
-import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
-import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
-import 'package:chuk_chat/features/voice/services/tts_audio_service.dart';
-import 'package:chuk_chat/features/chat/messages/bubble/read_aloud_action.dart';
-import 'package:chuk_chat/features/chat/composer/dictation_tracker.dart';
-import 'package:chuk_chat/core/network/network_status_service.dart';
-import 'package:chuk_chat/features/chat/composer/message_composition_service.dart';
-import 'package:chuk_chat/core/network/multiplex_session.dart';
-import 'package:chuk_chat/features/chat/services/title_generation_service.dart';
-import 'package:chuk_chat/features/tools/services/tool_call_handler.dart';
-import 'package:chuk_chat/app/bootstrap/app_lifecycle_service.dart';
-import 'package:chuk_chat/features/chat/composer/composer_caret_follower.dart';
-import 'package:chuk_chat/features/chat/composer/composer_recording.dart';
-import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
-import 'package:chuk_chat/shared/layout/measure_size.dart';
-import 'package:chuk_chat/shared/text/selection_copy_area.dart';
-import 'package:chuk_chat/features/chat/controllers/chat_scroll_mixin.dart';
-import 'package:chuk_chat/features/chat/messages/unread_jump_pill.dart';
-import 'package:chuk_chat/features/chat/controllers/chat_message_edit_mixin.dart';
-import 'package:chuk_chat/features/chat/offline/outbox_screen_turn.dart';
-import 'package:chuk_chat/features/chat/offline/offline_send_executor.dart';
-import 'package:chuk_chat/features/chat/controllers/chat_model_selection_mixin.dart';
-import 'package:chuk_chat/features/chat/controllers/model_provider_resolution_mixin.dart';
-import 'package:chuk_chat/features/chat/composer/attachment_preview_bar.dart';
-import 'package:chuk_chat/features/model_selection/services/model_capabilities_service.dart';
-import 'package:chuk_chat/features/model_selection/widgets/model_selection_dropdown.dart';
-import 'package:chuk_chat/app/bootstrap/tour_key_registry.dart';
-import 'package:chuk_chat/features/chat/services/chat_api_service.dart';
-import 'package:chuk_chat/shared/theme/theme_extensions.dart';
-import 'package:chuk_chat/features/tools/parsing/tool_history_formatter.dart';
-import 'package:uuid/uuid.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:image_picker/image_picker.dart';
+import 'package:uuid/uuid.dart';
 
-import 'dart:async';
-
-// Import new handlers
+import 'package:chuk_chat/app/bootstrap/app_lifecycle_service.dart';
+import 'package:chuk_chat/app/bootstrap/tour_key_registry.dart';
+import 'package:chuk_chat/core/network/network_status_service.dart';
+import 'package:chuk_chat/core/share/share_intent_service.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_composer.dart';
+import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
+import 'package:chuk_chat/features/chat/composer/attachment_preview_bar.dart';
 import 'package:chuk_chat/features/chat/composer/audio_recording_handler.dart';
-import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
+import 'package:chuk_chat/features/chat/composer/chat_composer_box.dart';
+import 'package:chuk_chat/features/chat/composer/chat_reference_picker.dart';
+import 'package:chuk_chat/features/chat/composer/composer_bottom_band.dart';
+import 'package:chuk_chat/features/chat/composer/composer_focus_policy.dart';
+import 'package:chuk_chat/features/chat/composer/composer_menu.dart';
+import 'package:chuk_chat/features/chat/composer/composer_metrics.dart';
+import 'package:chuk_chat/features/chat/composer/composer_notice.dart';
+import 'package:chuk_chat/features/chat/composer/composer_recording.dart';
+import 'package:chuk_chat/features/chat/composer/composer_send_button.dart';
+import 'package:chuk_chat/features/chat/composer/composer_trigger_menu.dart';
+import 'package:chuk_chat/features/chat/composer/dictation_tracker.dart';
+import 'package:chuk_chat/features/chat/composer/file_attachment_handler.dart';
+import 'package:chuk_chat/features/chat/composer/follow_up_dispatcher.dart';
+import 'package:chuk_chat/features/chat/composer/fullscreen_text_editor.dart';
+import 'package:chuk_chat/features/chat/composer/message_composition_service.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_message_edit_mixin.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_model_selection_mixin.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_persistence_handler.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_scroll_mixin.dart';
+import 'package:chuk_chat/features/chat/controllers/chat_turn_rows.dart';
+import 'package:chuk_chat/features/chat/controllers/mobile_workspace_handler.dart';
+import 'package:chuk_chat/features/chat/controllers/model_provider_resolution_mixin.dart';
+import 'package:chuk_chat/features/chat/controllers/regen_variant_seed.dart';
+import 'package:chuk_chat/features/chat/controllers/restore_transcript.dart';
+import 'package:chuk_chat/features/chat/models/chat_reply.dart';
+import 'package:chuk_chat/features/chat/offline/chat_outbox_mixin.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_bridge.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_coordinator.dart';
+import 'package:chuk_chat/features/chat/offline/offline_send_executor.dart';
+import 'package:chuk_chat/features/chat/offline/outbox_screen_turn.dart';
+import 'package:chuk_chat/features/chat/screens/chat_metrics_observer.dart';
+import 'package:chuk_chat/features/chat/screens/chat_screen.dart';
 import 'package:chuk_chat/features/chat/screens/chat_screen_common_mixin.dart';
 import 'package:chuk_chat/features/chat/screens/chat_screen_overlays.dart';
-import 'package:chuk_chat/features/chat/composer/file_attachment_handler.dart';
-import 'package:chuk_chat/features/chat/controllers/message_actions_handler.dart';
-import 'package:chuk_chat/features/agents/widgets/agents_checkpoints_sheet.dart'; // checkpoints
-import 'package:chuk_chat/features/chat/controllers/chat_persistence_handler.dart';
-import 'package:chuk_chat/features/chat/streaming/streaming_message_handler.dart';
-import 'package:chuk_chat/features/chat/screens/mobile_chat_widgets.dart';
+import 'package:chuk_chat/features/chat/screens/chat_session_mixin.dart';
+import 'package:chuk_chat/features/chat/screens/chat_transcript_mixin.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
-import 'package:chuk_chat/features/chat/messages/row_extent_cache.dart';
-import 'package:chuk_chat/features/chat/controllers/regen_variant_seed.dart';
-import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
-import 'package:chuk_chat/features/chat/controllers/mobile_workspace_handler.dart';
-import 'package:chuk_chat/features/chat/composer/fullscreen_text_editor.dart';
-import 'package:chuk_chat/features/chat/messages/chat_message_list_item.dart';
-import 'package:chuk_chat/features/chat/composer/composer_send_button.dart';
+import 'package:chuk_chat/features/chat/screens/mobile_chat_widgets.dart';
+import 'package:chuk_chat/features/chat/services/chat_api_service.dart';
+import 'package:chuk_chat/features/chat/services/chat_compaction.dart';
+import 'package:chuk_chat/features/chat/services/chat_compaction_runner.dart';
+import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
+import 'package:chuk_chat/features/chat/services/chat_reaction_service.dart';
+import 'package:chuk_chat/features/chat/services/chat_runtime_registry.dart';
+import 'package:chuk_chat/features/chat/services/chat_turn_stats.dart';
+import 'package:chuk_chat/features/chat/services/title_generation_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_window_guard.dart';
+import 'package:chuk_chat/features/chat/streaming/streaming_manager.dart';
+import 'package:chuk_chat/features/chat/streaming/streaming_message_handler.dart';
+import 'package:chuk_chat/features/chat/streaming/turn_continuation.dart';
+import 'package:chuk_chat/features/chat/voice/voice_turn_queue.dart';
+import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
+import 'package:chuk_chat/features/model_selection/services/model_capabilities_service.dart';
+import 'package:chuk_chat/features/settings/services/workspaces_setting.dart';
+import 'package:chuk_chat/features/tools/models/tool_call.dart';
+import 'package:chuk_chat/features/tools/parsing/tool_history_formatter.dart';
+import 'package:chuk_chat/features/voice/widgets/voice_call_dock.dart';
+import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
 import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/features/chat/screens/chat_metrics_observer.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
-import 'package:chuk_chat/features/chat/voice/chat_voice_binding.dart';
-import 'package:chuk_chat/features/chat/voice/chat_voice_call_button.dart';
-import 'package:chuk_chat/features/voice/widgets/voice_call_dock.dart';
-import 'package:chuk_chat/features/chat/voice/voice_turn_queue.dart';
-import 'package:chuk_chat/features/settings/services/workspaces_setting.dart';
+import 'package:chuk_chat/shared/layout/measure_size.dart';
+import 'package:chuk_chat/shared/text/selection_copy_area.dart';
+import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 
 /// What the plus menu can start.
 enum _AttachChoice { camera, photos, files, chatReference, workspace }
@@ -178,20 +156,9 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         OutboxScreenTurnMixin,
         RegenVariantSeedMixin<ChukChatUIMobile>,
         ChatScreenCommonMixin<ChukChatUIMobile>,
-        ChatOutboxMixin<ChukChatUIMobile> {
-  /// Keeps `/` and `@` picks as atomic chips (idea 68).
-  @override
-  final ChipTextEditingController composerController =
-      ChipTextEditingController();
-
-  /// The `/` and `@` menu over [composerController]. Taps on the phone.
-  late final ComposerTriggerController _trigger = ComposerTriggerController(
-    text: composerController,
-    source: buildTriggerSource,
-  );
-
-  final List<Map<String, String>> _messages = [];
-
+        ChatTranscriptMixin<ChukChatUIMobile>,
+        ChatOutboxMixin<ChukChatUIMobile>,
+        ChatSessionMixin<ChukChatUIMobile> {
   @override
   FileAttachmentHandler get fileHandler => _fileHandler;
   @override
@@ -201,15 +168,13 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   @override
   bool get commonIsStreaming => _isCurrentChatStreaming;
   @override
-  bool get commonIsSending => _isSendingMessage;
-  @override
   Future<String?> commonResolveSystemPrompt() => _resolveSystemPromptForSend();
   @override
   Workspace? commonResolveWorkspace(String chatId) =>
       WorkspaceStorageService.getWorkspaceForChat(chatId);
   @override
   void commonStoreCompaction(String chatId, CompactionOutcome outcome) {
-    if (_activeChatId == chatId && outcome.writeInto(_messages)) {
+    if (activeChatId == chatId && outcome.writeInto(messages)) {
       setState(() {});
       unawaited(persistChat());
     } else {
@@ -234,32 +199,18 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       _continueGenerationAt(aiIndex);
   @override
   void commonOnQuestionSkipped() {}
-  @override
-  void commonClearVoiceChatLink(String chatId) {
-    if (_voiceChatId == chatId) {
-      _voiceChatId = null;
-    }
-  }
-
   // --- Outbox on screen (docs/OFFLINE_SEND.md) ---
 
   @override
   bool outboxTurnRunningFor(String chatId) =>
       _streamingHandler.isSending ||
       _streamingHandler.isStreaming ||
-      _isSendingMessage ||
+      commonIsSending ||
       OfflineSendExecutor.isTurnRunning(chatId);
 
-  String? _activeChatId;
-
-  // Answer-version pager plumbing (seed stash/restore/fold) lives in
-  // RegenVariantSeedMixin, shared with the desktop State. This State supplies
-  // the two hooks it needs via [variantActiveChatId] and [variantChatIsLive].
-
-  final ScrollController _composerScrollController = ScrollController();
   @override
   final FocusNode composerFocusNode = FocusNode();
-  late final ComposerCaretFollower _composerCaretFollower;
+
   final FocusNode _rawKeyboardListenerFocusNode = FocusNode();
   final Uuid _uuid = const Uuid();
   bool _lastTextWasEmpty = true;
@@ -274,33 +225,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   @visibleForTesting
   AudioRecordingHandler get debugAudioHandler => _audioHandler;
   late final FileAttachmentHandler _fileHandler;
-  @override
-  late final MessageActionsHandler messageActionsHandler;
-  @override
-  late final ChatPersistenceHandler persistenceHandler;
-
-  // --- ChatMessageEditMixin plumbing -------------------------------------
-  // The mixin owns the edit/resend/branch/variant logic; the storage below
-  // stays here because the two States hold it differently.
-
-  @override
-  List<Map<String, String>> get messages => _messages;
-
-  @override
-  String? get activeChatId => _activeChatId;
-
-  @override
-  set activeChatId(String? value) => _activeChatId = value;
-
-  @override
-  Function(String?) get onChatIdChanged => widget.onChatIdChanged;
-
-  @override
-  List<AttachedFile> get composerAttachedFiles => _fileHandler.attachedFiles;
-
-  @override
-  void deleteComposerAttachment(String fileId) =>
-      _fileHandler.removeFile(fileId);
 
   /// Mobile focuses the composer as soon as an edit loads into it.
   @override
@@ -310,25 +234,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   String get nothingToResendMessage =>
       AppLocalizations.of(context)!.nothingToResend;
   late final StreamingMessageHandler _streamingHandler;
-
-  /// The voice call of this screen. Null unless the build offers calls
-  /// (`voiceCallUiEnabled`): with the flag off nothing is built or listened to.
-  ChatVoiceBinding? _voice;
-
-  /// Whether the call pill sits over this chat; makes room for it when it
-  /// comes or goes. Null when the build offers no calls.
-  VoiceCallDockPresence? _voiceDock;
-
-  /// The id [_ensureChatIdForVoice] made for a call from a new chat, until
-  /// the chat gets its first message or the id is given back.
-  String? _voiceChatId;
-
-  /// IDs of attachments restored into the composer when an edit started. These
-  /// belong to the saved message, so removing them must NOT delete from storage
-  /// (the original survives if the edit is cancelled); attachments uploaded
-  /// fresh during the edit are not in this set and ARE deleted on removal.
-  @override
-  final Set<String> restoredAttachmentIds = <String>{};
 
   /// UI key of the message that was just sent, so its list item plays the
   /// fly-up entrance once. Transient, never persisted.
@@ -372,31 +277,29 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// but the Agents composer offers them, as the original app did.
   bool get _workspacesEnabled => workspacesEnabled || widget.messengerMode;
 
-  late final VoidCallback _modelSelectionListener;
-
   // Stream subscriptions
 
   // Network and UI state
   bool _isOffline = false;
 
   @override
-  bool get composerBusy => _isCurrentChatStreaming || _isSendingMessage;
+  bool get composerBusy => _isCurrentChatStreaming || commonIsSending;
 
   /// Lets go of the running work's stream without stopping it, so the new
   /// message can stream its own reply (CHAT-80). The work goes on on the
   /// host and shows in the line at the bottom of the thread; its answer comes
   /// with the replay when it ends. An empty bubble of it is dropped.
   Future<void> _detachForSideSend() async {
-    final String? id = _activeChatId;
+    final String? id = activeChatId;
     if (id == null) return;
     await _streamingHandler.detachStream(id);
-    _isSendingMessage = false;
+    commonIsSending = false;
     AgentsChatTransport.markSideSend(id);
-    if (_messages.isNotEmpty) {
-      final Map<String, String> last = _messages.last;
+    if (messages.isNotEmpty) {
+      final Map<String, String> last = messages.last;
       if ((last['sender'] ?? 'ai') != 'user' &&
           (last['text'] ?? '').trim().isEmpty) {
-        _messages.removeLast();
+        messages.removeLast();
       }
     }
     if (mounted) setState(() {});
@@ -420,47 +323,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
   // Computed property - checks if CURRENT chat is streaming
   bool get _isCurrentChatStreaming =>
-      _activeChatId != null &&
-      _streamingHandler.isChatStreaming(_activeChatId!);
-
-  // Messenger mode: the thread opens at its bottom (see ChatScrollMixin).
-  @override
-  // Every chat, not only the Agents thread. The plain list opened a chat by
-  // walking to its bottom, row by row: the cost of opening grew with the chat.
-  bool get anchoredTranscript => true;
-
-  // Agents: the thread saves its model only when it changed (see
-  // ChatModelSelectionMixin).
-  @override
-  bool get skipRepeatedModelSave => widget.messengerMode;
-
-  @override
-  List<Map<String, String>> get transcriptRows => _messages;
-
-  @override
-  bool get transcriptStreaming => _isCurrentChatStreaming || _isSendingMessage;
+      activeChatId != null && _streamingHandler.isChatStreaming(activeChatId!);
 
   @override
   double get transcriptPxPerChar => 0.6;
-
-  /// Per-chat send-in-flight flag, backed by the ChatRuntime for the
-  /// currently visible chat. Reads return false for chats with no runtime
-  /// yet (no send ever attempted). Writes are no-ops when there is no
-  /// active chat (the caller has nowhere to record state).
-  ///
-  /// Per-chat semantics are required for multi-chat parallel sends: a
-  /// send in chat A must not block a send in chat B.
-  bool get _isSendingMessage {
-    final cid = _activeChatId;
-    if (cid == null) return false;
-    return ChatRuntimeRegistry.instance.lookup(cid)?.isSending.value ?? false;
-  }
-
-  set _isSendingMessage(bool value) {
-    final cid = _activeChatId;
-    if (cid == null) return;
-    ChatRuntimeRegistry.instance.get(cid).isSending.value = value;
-  }
 
   static const double _kMaxChatContentWidth = 760.0;
   static const double _kHorizontalPaddingSmall = 8.0;
@@ -468,60 +334,15 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// The gap between the composer and the call pill above it (CHAT-299).
   static const double _kVoiceDockGap = 12.0;
 
-  void _onWorkspacesSettingChanged() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void initState() {
     super.initState();
-    // Workspaces is a setting now: rebuild when it is switched.
-    WorkspacesSetting.instance.addListener(_onWorkspacesSettingChanged);
-    unawaited(ComposerBusySetting.load());
-    // chuk_chat's screen builds its tool loop on mount, as before, so the
-    // tools are ready by the first send. The Agents thread does not: the host
-    // runs every tool. Each send still picks its loop by chat id.
-    if (!widget.messengerMode) ToolCallHandler.warmUp();
     _initializeHandlers();
     _initializeListeners();
-    if (voiceCallUiEnabled) {
-      _voice = ChatVoiceBinding(
-        currentChatId: () => _activeChatId,
-        isAgentsScreen: widget.messengerMode,
-        // The agent's name (agents_thread_view hands it in as the title).
-        agentName: () => widget.messengerMode ? widget.agentsTitle : null,
-        messages: () => _messages,
-        onVoiceCallRow: upsertVoiceCallRow,
-        systemPrompt: _resolveSystemPromptForSend,
-        isBusy: () => _isSendingMessage || _isCurrentChatStreaming,
-        send: (String text, VoiceTurnStarted onStarted) => _sendComposerOrVoice(
-          voiceText: text,
-          onVoiceTurnStarted: onStarted,
-        ),
-        onRecordsChanged: () {
-          if (mounted) setState(() {});
-        },
-        ensureChatId: _ensureChatIdForVoice,
-        discardChat: _discardVoiceChat,
-      );
-    }
-    if (voiceCallUiEnabled) {
-      _voiceDock = VoiceCallDockPresence(
-        chatId: () => _activeChatId,
-        onChanged: () {
-          if (mounted) setState(() {});
-        },
-      );
-    }
-    // AGENTS: "Run anyway" on a budget refusal sends the refused prompt
-    // through this screen's own send path, as a normal turn of the thread.
-    if (widget.messengerMode) AgentsThreadComposer.attach(_agentsThreadSend);
-    // AGENTS: text the shell parked for this thread's composer (a Home
-    // widget opening the main agent), put in and not sent.
-    if (widget.messengerMode) {
-      AgentsThreadComposer.prefillChanges.addListener(_takeAgentsPrefill);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _takeAgentsPrefill());
-    }
+    bindChatSession(
+      (text, onStarted) =>
+          _sendComposerOrVoice(voiceText: text, onVoiceTurnStarted: onStarted),
+    );
     AppLifecycleService.instance.addOnResumeCallback(_handleAppResumed);
     AppLifecycleService.instance.addOnPauseCallback(_handleAppPaused);
     // The disclaimer under the composer steps aside while the field has the
@@ -566,7 +387,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
   /// The chat the reply drafts and reactions are stored under.
   String get _messengerChatKey =>
-      widget.selectedChatId ?? _activeChatId ?? 'default';
+      widget.selectedChatId ?? activeChatId ?? 'default';
 
   void _onMessengerStoreChanged() {
     if (mounted) setState(() {});
@@ -584,15 +405,15 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// same content count their occurrence, so each keeps its own reaction
   /// without depending on absolute list positions.
   String _reactionKeyAt(int index) {
-    final key = ChatReactionService.messageKey(_messages[index]);
+    final key = ChatReactionService.messageKey(messages[index]);
     if (!key.startsWith('legacy:') ||
-        (_messages[index]['sentAt']?.isNotEmpty ?? false) ||
-        (_messages[index]['startedAt']?.isNotEmpty ?? false)) {
+        (messages[index]['sentAt']?.isNotEmpty ?? false) ||
+        (messages[index]['startedAt']?.isNotEmpty ?? false)) {
       return key;
     }
     var occurrence = 0;
     for (var i = 0; i < index; i++) {
-      if (ChatReactionService.messageKey(_messages[i]) == key) occurrence++;
+      if (ChatReactionService.messageKey(messages[i]) == key) occurrence++;
     }
     return '$key:$occurrence';
   }
@@ -602,11 +423,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// answer runs, or the live `react` of that run; older ones keep what the
   /// replay stored on the row.
   String? _agentReactionAt(int index) {
-    final Map<String, String> row = _messages[index];
+    final Map<String, String> row = messages[index];
     if ((row['sender'] ?? row['role']) != 'user') return null;
     bool newest = true;
-    for (int i = index + 1; i < _messages.length; i++) {
-      if ((_messages[i]['sender'] ?? _messages[i]['role']) == 'user') {
+    for (int i = index + 1; i < messages.length; i++) {
+      if ((messages[i]['sender'] ?? messages[i]['role']) == 'user') {
         newest = false;
         break;
       }
@@ -644,8 +465,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// Quote message [index] in the composer. The quote travels as ordinary
   /// text ([ChatReply.compose]), so the host and replay keep it.
   void _replyToMessage(int index) {
-    if (index < 0 || index >= _messages.length) return;
-    final message = _messages[index];
+    if (index < 0 || index >= messages.length) return;
+    final message = messages[index];
     final text = (message['text'] ?? '').trim();
     if (text.isEmpty) return;
     setState(() {
@@ -663,7 +484,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// resolution mixin keeps that behaviour.
   @override
   String? get modelSelectionChatId =>
-      widget.messengerMode ? (widget.selectedChatId ?? _activeChatId) : null;
+      widget.messengerMode ? (widget.selectedChatId ?? activeChatId) : null;
 
   void _onChatModelChanged() {
     if (mounted) unawaited(_hydrateChatModel().catchError((Object _) {}));
@@ -705,44 +526,13 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
     _fileHandler = FileAttachmentHandler()
       ..isAgentsThread = (() =>
-          ChatOrigin.isAgentsThread(_activeChatId ?? widget.selectedChatId))
+          ChatOrigin.isAgentsThread(activeChatId ?? widget.selectedChatId))
       ..initialize(_chatApiService)
       ..onError = showSnackBar
       // Also while the microphone is open: the screen used to rebuild on
       // every level then and picked the change up that way (CHAT-246).
       ..onUpdate = () {
         if (mounted) setState(() {});
-      };
-
-    messageActionsHandler = MessageActionsHandler()
-      ..onShowSnackBar = showSnackBar
-      ..onSubmitEdit = (index, newText) {
-        unawaited(
-          submitEditedMessage(
-            index,
-            newText,
-            removeFollowingAssistant: false,
-            clearMessagesBelow: true,
-          ),
-        );
-      }
-      ..onResend = resendMessageAt;
-
-    persistenceHandler = ChatPersistenceHandler()
-      ..onShowSnackBar = showSnackBar
-      ..onChatIdAssigned = (chatId) {
-        if (mounted && _activeChatId != chatId) {
-          setState(() {
-            _activeChatId = chatId;
-          });
-          unawaited(
-            MultiplexSession.openForChat(chatId).catchError((e) {
-              if (kDebugMode) {
-                debugPrint('⚠️ MultiplexSession.openForChat failed: $e');
-              }
-            }),
-          );
-        }
       };
 
     _streamingHandler = StreamingMessageHandler()
@@ -755,13 +545,13 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       // The turn ended on an error after its retries: only this answer
       // offers Retry (MessageActionsHandler.buildActionsForMessage).
       ..onTurnError = (String chatId, int index, String _, String? code) {
-        if (!mounted || _activeChatId != chatId) return;
-        if (index < 0 || index >= _messages.length) return;
+        if (!mounted || activeChatId != chatId) return;
+        if (index < 0 || index >= messages.length) return;
         // A new map, so the row memo sees a changed row. The code decides
         // whether the composer offers Continue (turn_continuation.dart).
         setState(() {
-          _messages[index] = TurnContinuation.withFailureCode(
-            _messages[index],
+          messages[index] = TurnContinuation.withFailureCode(
+            messages[index],
             code,
           )..[kTurnErrorKey] = '1';
         });
@@ -771,7 +561,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       ..onContentBlocksUpdate = _updateContentBlocksForMessage
       ..onRequestPayloadUpdate = _updateRequestPayloadForMessage
       ..onBackgroundUpdate = (chatId, index, content, reasoning) {
-        if (_activeChatId != chatId || _isAppInBackground) {
+        if (activeChatId != chatId || _isAppInBackground) {
           unawaited(
             persistenceHandler
                 .updateBackgroundChatMessage(
@@ -784,7 +574,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                 .catchError((error) {
                   if (kDebugMode) {
                     debugPrint(
-                      'updateBackgroundChatMessage (onBackgroundUpdate) failed: $error',
+                      'updateBackgroundChatMessage (onBackgroundUpdate) failed: ${error.runtimeType}',
                     );
                   }
                 }),
@@ -807,12 +597,12 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     int index,
     Map<String, String> row,
   ) {
-    if (!mounted || _activeChatId != chatId) return;
+    if (!mounted || activeChatId != chatId) return;
     final String? record = row[ChatCompaction.fieldKey];
-    if (record == null || index < 0 || index >= _messages.length) return;
-    if (!ChatCompaction.sameMessage(_messages[index], row)) return;
+    if (record == null || index < 0 || index >= messages.length) return;
+    if (!ChatCompaction.sameMessage(messages[index], row)) return;
     setState(() {
-      _messages[index] = Map<String, String>.from(_messages[index])
+      messages[index] = Map<String, String>.from(messages[index])
         ..[ChatCompaction.fieldKey] = record;
     });
   }
@@ -850,7 +640,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
           )
           .catchError((error) {
             if (kDebugMode) {
-              debugPrint('persistStreamTick failed: $error');
+              debugPrint('persistStreamTick failed: ${error.runtimeType}');
             }
           }),
     );
@@ -861,13 +651,13 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// disposed mid-stream, user-cancel, etc). The UI uses this flag to show
   /// the "Continue generation" button.
   void _markAssistantMessageInterrupted(String chatId, int index) {
-    _voice?.failTurn(chatId, index);
+    voiceBinding?.failTurn(chatId, index);
     if (index < 0) return;
-    if (_activeChatId == chatId && mounted && index < _messages.length) {
+    if (activeChatId == chatId && mounted && index < messages.length) {
       setState(() {
-        final message = Map<String, String>.from(_messages[index]);
+        final message = Map<String, String>.from(messages[index]);
         message['status'] = 'interrupted';
-        _messages[index] = message;
+        messages[index] = message;
       });
     }
     // Always pipe through the debounced background persistence path so the
@@ -885,7 +675,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
           .catchError((error) {
             if (kDebugMode) {
               debugPrint(
-                'updateBackgroundChatMessage (markInterrupted) failed: $error',
+                'updateBackgroundChatMessage (markInterrupted) failed: ${error.runtimeType}',
               );
             }
           }),
@@ -903,12 +693,12 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
     // Snapshot active chat state so streaming/tool loops can persist updates
     // while the app is backgrounded or the device is locked.
-    if (_activeChatId != null &&
-        _streamingHandler.isChatStreaming(_activeChatId!)) {
-      final messagesCopy = _messages
+    if (activeChatId != null &&
+        _streamingHandler.isChatStreaming(activeChatId!)) {
+      final messagesCopy = messages
           .map((m) => Map<String, dynamic>.from(m))
           .toList();
-      _streamingHandler.setBackgroundMessages(_activeChatId!, messagesCopy);
+      _streamingHandler.setBackgroundMessages(activeChatId!, messagesCopy);
     }
   }
 
@@ -986,24 +776,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   }
 
   void _initializeListeners() {
-    // Scroll listener for scroll-to-bottom button
-    scrollController.addListener(onScrollChanged);
-    TtsAudioService.activeText.addListener(onSpeechPlaybackChanged);
-    TtsAudioService.phase.addListener(onSpeechPlaybackChanged);
-
     // Agents's, kept: re-pin the newest message when the keyboard resizes the
     // chat. See [_viewInsetRepin].
     WidgetsBinding.instance.addObserver(_viewInsetRepin);
 
-    // Text field focus listener — collapse mic & model buttons while typing
-
-    // Text controller listener
     composerController.addListener(_onControllerChanged);
-    _composerCaretFollower = ComposerCaretFollower(
-      controller: composerController,
-      focusNode: composerFocusNode,
-      scrollController: _composerScrollController,
-    );
 
     // Request focus if sidebar closed — never on a phone, see
     // [_mayAutoFocusComposer] in the Agents thread. Agents's rule, kept.
@@ -1016,21 +793,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     }
 
     // Model selection listener
-    _modelSelectionListener = () {
-      final String newModelId =
-          ModelSelectionDropdown.selectedModelNotifier.value;
-      if (newModelId != selectedModelId) {
-        setState(() {
-          selectedModelId = newModelId;
-        });
-      }
-      unawaited(refreshSelectedModelName(newModelId));
-      unawaited(loadProviderSlugForModel(newModelId));
-    };
-    ModelSelectionDropdown.selectedModelListenable.addListener(
-      _modelSelectionListener,
-    );
-
+    listenForModelSelection();
     // Provider changes from the model screen: ChatModelSelectionMixin.
 
     // Network status listener
@@ -1050,7 +813,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     final bool currentTextIsEmpty = composerController.text.trim().isEmpty;
     final String text = composerController.text;
     // The draft of this chat survives a switch and an app kill.
-    if (draftsOn) draftAutosave.typed(_activeChatId, text);
+    if (draftsOn) draftAutosave.typed(activeChatId, text);
 
     final int newlineCount = '\n'.allMatches(text).length;
     final bool shouldShowFullscreen = text.length > 66 || newlineCount >= 2;
@@ -1088,11 +851,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   @override
   void didUpdateWidget(covariant ChukChatUIMobile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A footer that just appeared (a takeover card) asks for the user: bring
-    // it into view, wherever the reader was.
-    if (widget.transcriptFooter != null && oldWidget.transcriptFooter == null) {
-      scrollChatToBottom(force: true);
-    }
     // While the sidebar covers the chat the composer must not hold or take
     // focus. Otherwise a menu, dialog or page that closes over the sidebar
     // hands focus back to the composer and the keyboard pops up unasked.
@@ -1103,70 +861,25 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // ID-BASED: Only react when the actual chat ID changes
     if (widget.selectedChatId != oldWidget.selectedChatId) {
       if (_messengerListening) _loadReactions();
-      // Skip if we're already on this chat
-      if (widget.selectedChatId == _activeChatId) {
-        if (kDebugMode) {
-          debugPrint('⚠️ [CHAT-UI-MOBILE] SKIP - already on this chat');
-        }
-        return;
-      }
-
-      // CRITICAL FIX: Don't clear an active chat just because parent sent null
-      // This can happen due to stale parent rebuilds. If we have an active chat
-      // with messages, keep it instead of switching to a blank "new" chat.
-      if (widget.selectedChatId == null &&
-          _activeChatId != null &&
-          _messages.isNotEmpty) {
-        if (kDebugMode) {
-          debugPrint(
-            '⚠️ [CHAT-UI-MOBILE] IGNORING null from parent - we have active chat: $_activeChatId',
-          );
-        }
-        // Sync the parent back to our active chat after this build pass.
-        final activeChatId = _activeChatId;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          if (activeChatId == null) return;
-          widget.onChatIdChanged(activeChatId);
-        });
-        return;
-      }
-
-      // CRITICAL: NO persist during chat switch!
-      // Persisting here causes data corruption because _messages may already contain
-      // the NEW chat's content by the time didUpdateWidget fires (due to async timing).
-      // Instead, we rely on:
-      // 1. Immediate persist after message send/receive
-      // 2. Persist in newChat() before clearing
-      // 3. Chats are already saved to Supabase during message operations
-      if (kDebugMode) {
-        debugPrint(
-          '│ 📝 [CHAT-UI-MOBILE] Chat switch - NOT persisting (already saved on message ops)',
-        );
-      }
-
+      if (!shouldSwitchChat(loading: _isLoadingChat)) return;
       // BACKGROUND STREAMING: If current chat is streaming, snapshot messages
       // to StreamingManager before clearing. This ensures the stream can
       // continue in background and persist correctly when complete.
-      if (_activeChatId != null &&
-          _streamingHandler.isChatStreaming(_activeChatId!)) {
-        final messagesCopy = _messages
+      if (!_isLoadingChat &&
+          activeChatId != null &&
+          _streamingHandler.isChatStreaming(activeChatId!)) {
+        final messagesCopy = messages
             .map((m) => Map<String, dynamic>.from(m))
             .toList();
-        _streamingHandler.setBackgroundMessages(_activeChatId!, messagesCopy);
-        if (kDebugMode) {
-          debugPrint(
-            '│ 📦 [CHAT-UI-MOBILE] Snapshotted ${messagesCopy.length} messages for background stream: $_activeChatId',
-          );
-        }
+        _streamingHandler.setBackgroundMessages(activeChatId!, messagesCopy);
       }
 
       // Keep the draft of the chat being left before the composer clears.
       if (draftsOn) {
-        unawaited(draftAutosave.leave(_activeChatId, composerController.text));
+        unawaited(draftAutosave.leave(activeChatId, composerController.text));
       }
       setState(() {
-        _messages.clear();
+        messages.clear();
         messageRenderCache.clear();
         rowMemo.clear();
         rowExtents.clear();
@@ -1176,31 +889,21 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         if (widget.messengerMode) _resetThreadTransientState();
         // Follow-ups typed in the chat being left stay parked under it and
         // go out from there (FollowUpDispatcher), never into the next chat.
-        followUps.leaveChat(_activeChatId);
+        followUps.leaveChat(activeChatId);
       });
       FollowUpDispatcher.instance.kick();
 
-      if (kDebugMode) {
-        debugPrint(
-          '│ 🔄 [CHAT-UI-MOBILE] About to call _loadChatById(${widget.selectedChatId})',
-        );
-      }
       _loadChatById(widget.selectedChatId);
       unawaited(restoreDraft(widget.selectedChatId));
       if (widget.messengerMode) {
         WidgetsBinding.instance.addPostFrameCallback(
-          (_) => _takeAgentsPrefill(),
-        );
-      }
-      if (kDebugMode) {
-        debugPrint(
-          '│ 🔄 [CHAT-UI-MOBILE] After _loadChatById, _activeChatId: $_activeChatId',
+          (_) => takeAgentsPrefill(),
         );
       }
 
       final bool newChatIsStreaming =
-          _activeChatId != null &&
-          _streamingHandler.isChatStreaming(_activeChatId!);
+          activeChatId != null &&
+          _streamingHandler.isChatStreaming(activeChatId!);
 
       if (newChatIsStreaming != _streamingHandler.isStreaming) {
         setState(() {});
@@ -1208,21 +911,14 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     }
   }
 
-  /// AGENTS: sends [text] into [chatId] when this screen shows it and is
-  /// free ([AgentsThreadComposer]).
-  /// AGENTS: the prefill parked for the thread on screen goes into the
-  /// composer, unsent, with the caret at its end ([AgentsThreadComposer]).
-  /// The composer takes the focus: the user came here to write.
-  void _takeAgentsPrefill() {
-    if (!mounted) return;
-    // The chat the shell asked for first: the active one can still be the
-    // thread being left while the switch loads.
-    final String? text =
-        AgentsThreadComposer.takePrefill(widget.selectedChatId) ??
-        AgentsThreadComposer.takePrefill(_activeChatId);
-    if (text == null) return;
-    // Files shared to this agent from the system share sheet ride along.
-    final String? shareChat = widget.selectedChatId ?? _activeChatId;
+  @override
+  bool get loadingAgentThread => _isLoadingChat;
+
+  @override
+  void onPersistedId(String chatId) => adoptChatId(chatId, notifyParent: false);
+
+  @override
+  void takeSharedAttachments(String? shareChat) {
     // Ready files of the screen this one replaced (a remount).
     final List<AttachedFile> carried = AgentsThreadComposer.takeCarriedFiles(
       shareChat,
@@ -1234,14 +930,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       shareChat,
     );
     if (files.isNotEmpty) _attachSharedFiles(files, chatId: shareChat);
-    // Empty: only the focus (Home's "Ask" pill); the draft stays.
-    if (text.isNotEmpty) {
-      composerController.value = TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      );
-    }
-    composerFocusNode.requestFocus();
   }
 
   /// Content shared into the app (system share sheet) goes into the
@@ -1281,7 +969,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     final String? target = _pendingSharedChatId;
     // A thread with no stored transcript yet loads as a "new chat": no
     // active id, the selected one is the thread.
-    if (target != null && (_activeChatId ?? widget.selectedChatId) != target) {
+    if (target != null && (activeChatId ?? widget.selectedChatId) != target) {
       return;
     }
     final List<SharedFile> files = _pendingSharedFiles;
@@ -1294,24 +982,14 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     );
   }
 
-  bool _agentsThreadSend(String chatId, String text) {
-    if (!mounted || _isSendingMessage || _isCurrentChatStreaming) return false;
-    // A thread that is still loading would wipe the message it is handed
-    // when its transcript lands; the caller tries again (Home's composer).
-    if (_isLoadingChat) return false;
-    if ((_activeChatId ?? widget.selectedChatId) != chatId) return false;
-    unawaited(_sendComposerOrVoice(voiceText: text));
-    return true;
-  }
-
   /// AGENTS: the thread view remounts this screen when the host's replay
   /// lands, about a second after a thread opens. What the composer holds
   /// then (typed text, a share, attachments) goes to the screen that
   /// replaces this one instead of being lost.
   void _carryDraftAcrossRemount() {
-    final String? chatId = _activeChatId ?? widget.selectedChatId;
+    final String? chatId = activeChatId ?? widget.selectedChatId;
     if (chatId == null || !AgentsThreadComposer.takeRemount(chatId)) return;
-    if (_isSendingMessage) return;
+    if (commonIsSending) return;
     final List<AttachedFile> attached = _fileHandler.attachedFiles;
     final List<AttachedFile> ready = <AttachedFile>[
       for (final AttachedFile f in attached)
@@ -1341,18 +1019,12 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
   @override
   void dispose() {
-    WorkspacesSetting.instance.removeListener(_onWorkspacesSettingChanged);
     if (widget.messengerMode) _carryDraftAcrossRemount();
-    AgentsThreadComposer.detach(_agentsThreadSend); // AGENTS
-    AgentsThreadComposer.prefillChanges.removeListener(_takeAgentsPrefill);
-    _trigger.dispose();
-    _fileHandler.dispose();
     WidgetsBinding.instance.removeObserver(_viewInsetRepin);
     AppLifecycleService.instance.removeOnResumeCallback(_handleAppResumed);
     AppLifecycleService.instance.removeOnPauseCallback(_handleAppPaused);
-    if (_activeChatId != null) {
-      _streamingHandler.cancelStream(_activeChatId);
-      MultiplexSession.closeForChat(_activeChatId!);
+    if (activeChatId != null) {
+      _streamingHandler.cancelStream(activeChatId);
     }
     // Tear down the streaming handler so its lifecycle observer
     // unregisters and the periodic snapshot timer is cancelled. Without
@@ -1360,34 +1032,20 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // callback — and `dispose()` is also our last chance to flush the
     // in-flight snapshot to disk.
     _streamingHandler.dispose();
-    persistenceHandler.dispose();
+
     NetworkStatusService.isOnlineListenable.removeListener(
       _networkStatusListener,
     );
-    scrollController.removeListener(onScrollChanged);
-    TtsAudioService.activeText.removeListener(onSpeechPlaybackChanged);
-    TtsAudioService.phase.removeListener(onSpeechPlaybackChanged);
     composerController.removeListener(_onControllerChanged);
-    if (draftsOn) unawaited(draftAutosave.flush());
-    draftAutosave.dispose();
-    _composerCaretFollower.dispose();
-    composerController.dispose();
-    scrollController.dispose();
-    _composerScrollController.dispose();
     WidgetsBinding.instance.removeObserver(_metricsObserver);
     if (_messengerListening) {
       ChatReactionService.instance.removeListener(_onMessengerStoreChanged);
       ChatModelSelectionService.instance.removeListener(_onChatModelChanged);
     }
-    composerFocusNode.dispose();
+
     _rawKeyboardListenerFocusNode.dispose();
-    ModelSelectionDropdown.selectedModelListenable.removeListener(
-      _modelSelectionListener,
-    );
     _audioHandler.onLevelsChanged = null;
-    _audioHandler.dispose();
-    _voice?.dispose();
-    _voiceDock?.dispose();
+    unawaited(_audioHandler.dispose());
     super.dispose();
   }
 
@@ -1410,51 +1068,38 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // Capture sidebar state NOW - before any async operations
     final bool sidebarWasExpanded = widget.isSidebarExpanded;
 
-    // Synchronous fast path: if the requested chat is already in cache and
-    // fully loaded, populate inline without entering async / showing the
-    // spinner. This avoids a one-frame loading flash when switching between
-    // already-loaded chats.
-    if (chatId != null) {
-      final StoredChat? cached = ChatStorageService.getChatById(chatId);
-      if (cached != null && cached.isFullyLoaded) {
-        if (kDebugMode) {
-          debugPrint(
-            '│ ⚡ [LOAD-CHAT-MOBILE] Sync fast path for $chatId (${cached.messages.length} msgs)',
-          );
-        }
-        _activeChatId = cached.id;
-        // Returning to a chat whose regenerate was still running in the
-        // background: re-arm its seed so the now-foreground answer folds.
-        restoreVariantSeedForChat(cached.id);
-        unawaited(
-          MultiplexSession.openForChat(cached.id).catchError((e) {
-            if (kDebugMode) {
-              debugPrint('⚠️ MultiplexSession.openForChat failed: $e');
-            }
-          }),
-        );
-        _applyLoadedChat(cached, sidebarWasExpanded);
-        return;
-      }
+    void apply(StoredChat chat) {
+      activeChatId = chat.id;
+      restoreVariantSeedForChat(chat.id);
+      openChatSession(chat.id);
+      _applyLoadedChat(chat, sidebarWasExpanded);
     }
 
-    // Slow path: cache miss or stale → show spinner, go async
-    setState(() {
-      _isLoadingChat = true;
-    });
-
-    // Use async function to handle lazy loading
-    _loadChatByIdAsync(chatId, sidebarWasExpanded);
+    unawaited(
+      chatLoader.select(
+        chatId,
+        onCached: apply,
+        onLoading: () => setState(() => _isLoadingChat = true),
+        onFetched: (chat, _) => apply(chat),
+        onEmpty: () {
+          setState(() {
+            messages.clear();
+            messageRenderCache.clear();
+            rowMemo.clear();
+            rowExtents.clear();
+            _fileHandler.clearAll();
+            messageActionsHandler.cancelEdit();
+            activeChatId = null;
+            _isLoadingChat = false;
+            showScrollToBottom = false;
+          });
+          _settleChat(sidebarWasExpanded);
+        },
+      ),
+    );
   }
 
-  /// Apply a fully-loaded [StoredChat] to UI state synchronously: rebuild
-  /// `_messages`, run stale-tool-call recovery, splice in any buffered
-  /// streaming content, and clear `_isLoadingChat` in a single `setState`.
-  ///
-  /// Assumes `_activeChatId` has already been set to `chat.id` by the caller
-  /// and `MultiplexSession.openForChat` has been triggered.
   void _applyLoadedChat(StoredChat chat, bool sidebarWasExpanded) {
-    if (!mounted) return;
     migrateLegacyVoiceHistory(chat.id);
 
     // Use the shared ChatMessage->raw-map bridge so mobile and desktop stay in
@@ -1465,8 +1110,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         .map(ChatUiHelpers.messageToRawMap)
         .toList();
 
-    final String? activeChatId = _activeChatId;
-
     final recoveredStaleCalls = restoreTranscript(
       newMessages,
       streams: StreamingManager(),
@@ -1475,7 +1118,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     );
 
     setState(() {
-      _messages
+      messages
         ..clear()
         ..addAll(newMessages);
       _isLoadingChat = false;
@@ -1488,7 +1131,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       unawaited(
         persistenceHandler
             .persistChat(
-              messages: _messages
+              messages: messages
                   .map((m) => Map<String, String>.from(m))
                   .toList(),
               chatId: activeChatId,
@@ -1498,160 +1141,41 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
             )
             .catchError((error) {
               if (kDebugMode) {
-                debugPrint('persistChat (recover stale) failed: $error');
+                debugPrint(
+                  'persistChat (recover stale) failed: ${error.runtimeType}',
+                );
               }
               return null;
             }),
       );
     }
 
-    // Opening an existing chat should *start* at the bottom, not animate.
-    scrollChatToBottom(force: true, animate: false);
-    // Use captured sidebar state to prevent focus when sidebar was open
-    if (_mayFocusOnLoad && !sidebarWasExpanded && !widget.isSidebarExpanded) {
-      composerFocusNode.requestFocus();
-    }
-    // Follow-ups typed during a turn that the app did not live to send.
+    _settleChat(sidebarWasExpanded);
     unawaited(restoreParkedFollowUps(chat.id));
   }
 
-  Future<void> _loadChatByIdAsync(
-    String? chatId,
-    bool sidebarWasExpanded,
-  ) async {
-    if (!mounted) return;
-
-    if (chatId == null) {
-      // New chat - clear everything
-      if (kDebugMode) {
-        debugPrint(
-          '│ 📂 [LOAD-CHAT-MOBILE] chatId is NULL - clearing for new chat',
-        );
-      }
-      setState(() {
-        _messages.clear();
-        messageRenderCache.clear();
-        rowMemo.clear();
-        rowExtents.clear();
-        _fileHandler.clearAll();
-        messageActionsHandler.cancelEdit();
-        _activeChatId = null;
-        _isLoadingChat = false;
-        showScrollToBottom = false;
-      });
-      scrollChatToBottom(force: true, animate: false);
-      if (_mayFocusOnLoad && !sidebarWasExpanded && !widget.isSidebarExpanded) {
-        composerFocusNode.requestFocus();
-      }
-      return;
-    }
-
-    // Find chat by ID
-    StoredChat? storedChat = ChatStorageService.getChatById(chatId);
-
-    if (storedChat != null) {
-      // LAZY LOADING: Check if chat is fully loaded
-      if (!storedChat.isFullyLoaded) {
-        if (kDebugMode) {
-          debugPrint(
-            '│ 📂 [LOAD-CHAT-MOBILE] Chat $chatId not fully loaded, fetching...',
-          );
-        }
-        storedChat = await ChatStorageService.loadFullChat(chatId);
-
-        // Check for stale load after async operation
-        if (!mounted) return;
-      }
-
-      if (storedChat != null && storedChat.isFullyLoaded) {
-        if (kDebugMode) {
-          debugPrint(
-            '│ 📂 [LOAD-CHAT-MOBILE] FOUND chat $chatId with ${storedChat.messages.length} messages',
-          );
-        }
-        if (kDebugMode) {
-          debugPrint(
-            '│ 📂 [LOAD-CHAT-MOBILE] Setting _activeChatId = ${storedChat.id}',
-          );
-        }
-        _activeChatId = storedChat.id;
-        // Returning to a chat whose regenerate was still running in the
-        // background: re-arm its seed so the now-foreground answer folds.
-        restoreVariantSeedForChat(storedChat.id);
-        unawaited(
-          MultiplexSession.openForChat(storedChat.id).catchError((e) {
-            if (kDebugMode) {
-              debugPrint('⚠️ MultiplexSession.openForChat failed: $e');
-            }
-          }),
-        );
-        _applyLoadedChat(storedChat, sidebarWasExpanded);
-        return;
-      }
-
-      // Chat load failed - treat as new chat
-      if (kDebugMode) {
-        debugPrint('│ ⚠️ [LOAD-CHAT-MOBILE] Chat $chatId load failed!');
-      }
-    } else {
-      // Chat not found - treat as new chat
-      if (kDebugMode) {
-        debugPrint('│ ⚠️ [LOAD-CHAT-MOBILE] Chat $chatId NOT FOUND!');
-      }
-      if (kDebugMode) {
-        debugPrint(
-          '│ ⚠️ [LOAD-CHAT-MOBILE] Available chats: ${ChatStorageService.savedChats.map((c) => c.id).take(5).toList()}...',
-        );
-      }
-      if (kDebugMode) {
-        debugPrint(
-          '│ ⚠️ [LOAD-CHAT-MOBILE] Treating as new chat, setting _activeChatId = null',
-        );
-      }
-    }
-
-    if (!mounted) return;
-    setState(() {
-      _messages.clear();
-      messageRenderCache.clear();
-      rowMemo.clear();
-      rowExtents.clear();
-      _fileHandler.clearAll();
-      messageActionsHandler.cancelEdit();
-      _activeChatId = null;
-      _isLoadingChat = false;
-      showScrollToBottom = false;
-    });
+  void _settleChat(bool sidebarWasExpanded) {
     scrollChatToBottom(force: true, animate: false);
     if (_mayFocusOnLoad && !sidebarWasExpanded && !widget.isSidebarExpanded) {
       composerFocusNode.requestFocus();
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Answer-version pager (OpenAI-style ‹ k/n › on regenerated answers).
-  // ---------------------------------------------------------------------------
-
-  // RegenVariantSeedMixin hook: the seed logic is shared with desktop; this
-  // State only has to name the chat that owns the visible message list.
   @override
-  String? get variantActiveChatId => _activeChatId;
+  String? get variantActiveChatId => activeChatId;
 
   @override
   void newChat() {
+    chatLoader.cancel();
+    _isLoadingChat = false;
     // Preserve the seed for a still-running turn on the chat we are leaving so
     // its background completion can still fold (mirrors _loadChatById).
     stashVariantSeedForBackground();
-    if (kDebugMode) {
-      debugPrint(
-        '🆕 [NewChat] Starting newChat(), current _activeChatId: $_activeChatId',
-      );
-    }
 
     // Capture current chat data for background persistence
-    final chatIdToSave = _activeChatId;
-    final messagesToSave = _messages.isNotEmpty
-        ? _messages.map((m) => Map<String, String>.from(m)).toList()
+    final chatIdToSave = activeChatId;
+    final messagesToSave = messages.isNotEmpty
+        ? messages.map((m) => Map<String, String>.from(m)).toList()
         : null;
     // A turn still running in the chat being left writes the cloud itself
     // when it ends; the save below is then a local checkpoint.
@@ -1671,16 +1195,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     _pinnedUiKey = null;
 
     if (draftsOn) {
-      unawaited(draftAutosave.leave(_activeChatId, composerController.text));
+      unawaited(draftAutosave.leave(activeChatId, composerController.text));
     }
     // Clear UI immediately for instant response
     setState(() {
-      _messages.clear();
+      messages.clear();
       messageRenderCache.clear();
       rowMemo.clear();
       rowExtents.clear();
-      _activeChatId = null;
-      _voiceChatId = null;
+      activeChatId = null;
+      voiceChatId = null;
       _fileHandler.clearAll();
       composerController.clear();
       messageActionsHandler.cancelEdit();
@@ -1688,49 +1212,17 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
     // Notify parent that we're now on a new chat (null ID)
     widget.onChatIdChanged(null);
-    if (kDebugMode) {
-      debugPrint('🆕 [NewChat] After setState, _activeChatId: $_activeChatId');
-    }
     scrollChatToBottom(force: true);
     if (_mayFocusOnLoad && !widget.isSidebarExpanded) {
       composerFocusNode.requestFocus();
     }
 
-    // Persist old chat in background (don't await).
-    // CRITICAL: Use silent=true to prevent onChatIdAssigned from changing
-    // the selected chat - we're now on a NEW chat!
-    // No need to call loadSavedChatsForSidebar() — persistChat() updates
-    // local state and fires notifyChanges(), which the sidebar picks up
-    // via its changes stream listener.
-    //
-    // Also: skip persisting if the old chat was just deleted. Without this,
-    // `_handleChatDeleted` → `newChat()` would schedule a save of the chat
-    // we just removed, and any race against the persistence handler's own
-    // `wasRecentlyDeleted` guard could resurrect it in Supabase.
-    if (messagesToSave != null &&
-        chatIdToSave != null &&
-        !ChatStorageState.wasRecentlyDeleted(chatIdToSave)) {
-      unawaited(
-        persistenceHandler
-            .persistChat(
-              messages: messagesToSave,
-              chatId: chatIdToSave,
-              waitForCompletion: false,
-              isOffline: _isOffline,
-              silent: true,
-              commit: !oldChatTurnRunning,
-            )
-            .catchError((error) {
-              if (kDebugMode) {
-                debugPrint('persistChat (newChat background) failed: $error');
-              }
-              return null;
-            }),
-      );
-    }
-    if (kDebugMode) {
-      debugPrint('🆕 [NewChat] Background operations started');
-    }
+    savePreviousChat(
+      chatIdToSave,
+      messagesToSave,
+      turnRunning: oldChatTurnRunning,
+      offline: _isOffline,
+    );
   }
 
   @override
@@ -1814,7 +1306,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       case _AttachChoice.chatReference:
         final file = await pickChatReference(
           context,
-          currentChatId: _activeChatId,
+          currentChatId: activeChatId,
         );
         if (file != null && mounted) _fileHandler.addReadyFile(file);
       case _AttachChoice.workspace:
@@ -1942,11 +1434,13 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       _startNewChatWithProject(workspaceId);
 
   void _startNewChatWithProject(String? workspaceId) {
+    chatLoader.cancel();
+    _isLoadingChat = false;
     // Clear current chat and set workspace
     setState(() {
-      _activeChatId = null;
-      _voiceChatId = null;
-      _messages.clear();
+      activeChatId = null;
+      voiceChatId = null;
+      messages.clear();
       messageRenderCache.clear();
       rowMemo.clear();
       rowExtents.clear();
@@ -1994,24 +1488,24 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   ) {
     final String toolCallsJson = ChatUiHelpers.encodeToolCalls(toolCalls);
 
-    final bool isActiveChat = _activeChatId == chatId;
+    final bool isActiveChat = activeChatId == chatId;
     // Never into a row that is not the answer (stream_window_guard.dart).
     if (mounted && isActiveChat && _streamRowReady(chatId, index)) {
       setState(() {
         ChatUiHelpers.replaceMessageField(
-          _messages,
+          messages,
           index,
           'toolCalls',
           toolCallsJson,
         );
       });
       unawaited(persistChat(commit: false));
-      _voice?.noteTurnTools(chatId, toolCallsJson);
+      voiceBinding?.noteTurnTools(chatId, toolCallsJson);
       return;
     }
 
     if (!isActiveChat) {
-      _voice?.noteTurnTools(chatId, toolCallsJson);
+      voiceBinding?.noteTurnTools(chatId, toolCallsJson);
       final bool hasInFlightCalls = toolCalls.any(
         (call) =>
             call.status == ToolCallStatus.running ||
@@ -2028,7 +1522,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
             .catchError((error) {
               if (kDebugMode) {
                 debugPrint(
-                  'updateBackgroundChatMessage (toolCalls) failed: $error',
+                  'updateBackgroundChatMessage (toolCalls) failed: ${error.runtimeType}',
                 );
               }
             }),
@@ -2047,7 +1541,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   ) {
     if (imagePaths.isEmpty) return;
 
-    final isActiveChat = _activeChatId == chatId;
+    final isActiveChat = activeChatId == chatId;
     final Map<String, String> images = <String, String>{
       'images': jsonEncode(imagePaths),
       'imageMetas': imageMetasJson,
@@ -2055,17 +1549,17 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     };
     if (imageCostEur != null) images['imageCostEur'] = imageCostEur;
     if (imageGeneratedAt != null) images['imageGeneratedAt'] = imageGeneratedAt;
-    if (mounted && isActiveChat && index >= 0 && index < _messages.length) {
+    if (mounted && isActiveChat && index >= 0 && index < messages.length) {
       final Map<String, String> message = Map<String, String>.from(
-        _messages[index],
+        messages[index],
       )..addAll(images);
       setState(() {
-        _messages[index] = message;
+        messages[index] = message;
       });
       unawaited(persistChat(commit: false));
-      _voice?.noteTurnImages(chatId, message);
+      voiceBinding?.noteTurnImages(chatId, message);
     } else if (!isActiveChat) {
-      _voice?.noteTurnImages(chatId, images);
+      voiceBinding?.noteTurnImages(chatId, images);
       unawaited(
         persistenceHandler
             .updateBackgroundChatMessage(
@@ -2081,7 +1575,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
             .catchError((error) {
               if (kDebugMode) {
                 debugPrint(
-                  'updateBackgroundChatMessage (toolImages) failed: $error',
+                  'updateBackgroundChatMessage (toolImages) failed: ${error.runtimeType}',
                 );
               }
             }),
@@ -2094,12 +1588,12 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     String contentBlocksJson,
     String chatId,
   ) {
-    final bool isActiveChat = _activeChatId == chatId;
+    final bool isActiveChat = activeChatId == chatId;
     if (mounted && isActiveChat && _streamRowReady(chatId, index)) {
       setState(() {
-        final message = Map<String, String>.from(_messages[index]);
+        final message = Map<String, String>.from(messages[index]);
         message['contentBlocks'] = contentBlocksJson;
-        _messages[index] = message;
+        messages[index] = message;
       });
       return;
     }
@@ -2115,7 +1609,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
             .catchError((error) {
               if (kDebugMode) {
                 debugPrint(
-                  'updateBackgroundChatMessage (contentBlocks) failed: $error',
+                  'updateBackgroundChatMessage (contentBlocks) failed: ${error.runtimeType}',
                 );
               }
             }),
@@ -2128,18 +1622,18 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     String requestPayloadJson,
     String chatId,
   ) {
-    final bool isActiveChat = _activeChatId == chatId;
-    if (!(mounted && isActiveChat && index >= 0 && index < _messages.length)) {
+    final bool isActiveChat = activeChatId == chatId;
+    if (!(mounted && isActiveChat && index >= 0 && index < messages.length)) {
       return;
     }
 
     setState(() {
       ChatUiHelpers.replaceMessageField(
-        _messages,
+        messages,
         index,
         'debugRequests',
         ChatUiHelpers.appendDebugRequest(
-          _messages[index]['debugRequests'],
+          messages[index]['debugRequests'],
           requestPayloadJson,
         ),
       );
@@ -2153,32 +1647,19 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     String chatId,
     double? tps,
   ) async {
-    _voice?.completeTurn(chatId, index, content);
+    voiceBinding?.completeTurn(chatId, index, content);
     // The turn is over (done, cut, stopped, failed): its payload must not
     // be queued later by another send of this chat.
     _sendsInFlight.remove(chatId);
-    if (kDebugMode) {
-      debugPrint(
-        '✅ [FinalizeMessage] chatId: $chatId, index: $index, _activeChatId: $_activeChatId',
-      );
-    }
 
     // CRITICAL: Clear flags now that streaming is complete
     // This allows realtime updates and didUpdateWidget to proceed
-    if (_isSendingMessage) {
-      _isSendingMessage = false;
-      if (kDebugMode) {
-        debugPrint('✅ [FinalizeMessage] Cleared _isSendingMessage flag');
-      }
+    if (commonIsSending) {
+      commonIsSending = false;
     }
     // RELEASE GLOBAL LOCK when streaming completes
     if (ChatStorageService.isMessageOperationInProgress) {
       ChatStorageService.isMessageOperationInProgress = false;
-      if (kDebugMode) {
-        debugPrint(
-          '🔓 [FinalizeMessage] GLOBAL LOCK RELEASED (stream complete)',
-        );
-      }
     }
 
     // Streaming ended: drop the per-token live snapshot so the finalized
@@ -2186,16 +1667,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     ChatRuntimeRegistry.instance.lookup(chatId)?.streamingLive.value = null;
 
     // Check if this is the active chat (for UI updates)
-    final bool isActiveChat = _activeChatId == chatId;
+    final bool isActiveChat = activeChatId == chatId;
 
     if (mounted && isActiveChat) {
-      // Only check bounds for active chat (where _messages belongs to this chat)
-      if (index < 0 || index >= _messages.length) return;
+      // Only check bounds for active chat (where messages belongs to this chat)
+      if (index < 0 || index >= messages.length) return;
 
       // Update UI only for active chat
       setState(() {
         final Map<String, String> message = Map<String, String>.from(
-          _messages[index],
+          messages[index],
         );
         message['text'] = content;
         message['reasoning'] = reasoning;
@@ -2216,7 +1697,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         // new variant. Content blocks / tool calls / images are written into
         // the message before finalize on mobile, so the snapshot is complete.
         foldRegenVariantOnto(message);
-        _messages[index] = message;
+        messages[index] = message;
       });
 
       settleScrollToBottomIfSticky();
@@ -2236,7 +1717,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
               .catchError((error) {
                 if (kDebugMode) {
                   debugPrint(
-                    'updateBackgroundChatMessage (background-final) failed: $error',
+                    'updateBackgroundChatMessage (background-final) failed: ${error.runtimeType}',
                   );
                 }
               }),
@@ -2246,8 +1727,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       // Drain the message queue — if the user typed while AI was responding.
       drainPendingMessage();
     } else if (!isActiveChat) {
-      // User switched to a different chat - _messages belongs to the OTHER chat!
-      // DO NOT check _messages.length - it's the wrong chat's message list.
+      // User switched to a different chat - messages belongs to the OTHER chat!
+      // DO NOT check messages.length - it's the wrong chat's message list.
       //
       // Persist the FULL message list from the streaming snapshot (captured at
       // send start, with the live buffer overlaid) and inject the final answer.
@@ -2286,7 +1767,9 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
               )
               .catchError((error) {
                 if (kDebugMode) {
-                  debugPrint('persistChat (chat-switched full) failed: $error');
+                  debugPrint(
+                    'persistChat (chat-switched full) failed: ${error.runtimeType}',
+                  );
                 }
                 return null;
               }),
@@ -2308,7 +1791,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
               .catchError((error) {
                 if (kDebugMode) {
                   debugPrint(
-                    'updateBackgroundChatMessage (chat-switched) failed: $error',
+                    'updateBackgroundChatMessage (chat-switched) failed: ${error.runtimeType}',
                   );
                 }
               }),
@@ -2340,7 +1823,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     try {
       final queueId = await OfflineSendCoordinator.enqueue(payload, kick: kick);
       void mark() => OfflineSendBridge.markQueued(
-        _messages,
+        messages,
         userIdx: userIdx,
         placeholderIdx: placeholderIdx,
         queueId: queueId,
@@ -2352,7 +1835,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         debugPrint('[Mobile-Send] enqueue failed: ${e.runtimeType}');
       }
       void fail() => OfflineSendBridge.markEnqueueFailed(
-        _messages,
+        messages,
         userIdx: userIdx,
         placeholderIdx: placeholderIdx,
         error: e.toString(),
@@ -2361,7 +1844,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     }
     unawaited(
       persistenceHandler.persistChat(
-        messages: _messages,
+        messages: messages,
         chatId: payload.chatId,
         isOffline: true,
       ),
@@ -2373,11 +1856,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// the server accepted it. Queue it instead of showing an error.
   Future<bool> _onSendNotAccepted(String chatId, int placeholderIndex) async {
     final payload = _sendsInFlight.remove(chatId);
-    if (payload == null || _activeChatId != chatId) return false;
+    if (payload == null || activeChatId != chatId) return false;
     final userIdx = placeholderIndex - 1;
     if (userIdx < 0 ||
-        userIdx >= _messages.length ||
-        _messages[userIdx]['sender'] != 'user') {
+        userIdx >= messages.length ||
+        messages[userIdx]['sender'] != 'user') {
       return false;
     }
     final ok = await _queueForLater(
@@ -2389,7 +1872,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       kick: true,
     );
     if (!ok) return false;
-    _isSendingMessage = false;
+    commonIsSending = false;
     ChatStorageService.isMessageOperationInProgress = false;
     drainPendingMessage();
     return true;
@@ -2398,16 +1881,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// Whether a stream update for row [index] can be written now, after a
   /// rebuild of the window when the row moved (stream_window_guard.dart).
   bool _streamRowReady(String chatId, int index) =>
-      StreamWindowGuard.canApply(_messages, index) ||
+      StreamWindowGuard.canApply(messages, index) ||
       (rebuildStreamWindow(chatId, index) &&
-          StreamWindowGuard.canApply(_messages, index));
+          StreamWindowGuard.canApply(messages, index));
 
   @override
   bool rebuildStreamWindow(String chatId, int index) {
     if (!mounted ||
         !StreamWindowGuard.mayRebuild(
           chatId,
-          'row $index of ${_messages.length} is not the answer',
+          'row $index of ${messages.length} is not the answer',
         )) {
       return false;
     }
@@ -2417,7 +1900,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     );
     if (rows == null) return false;
     setState(() {
-      _messages
+      messages
         ..clear()
         ..addAll(rows);
       messageRenderCache.clear();
@@ -2442,19 +1925,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // answered next to it, at once: no queue in an Agents thread.
     if (voiceText == null &&
         sendsNextToWork &&
-        (_isCurrentChatStreaming || _isSendingMessage) &&
+        (_isCurrentChatStreaming || commonIsSending) &&
         composerController.text.trim().isNotEmpty) {
       await _detachForSideSend();
     }
     // Prevent double-send on slow network (user tapping send repeatedly)
-    if (_isSendingMessage) return;
+    if (commonIsSending) return;
 
     // SET GLOBAL LOCK IMMEDIATELY - before any async operations or early returns
     // This prevents didUpdateWidget from loading a different chat during send
     ChatStorageService.isMessageOperationInProgress = true;
-    if (kDebugMode) {
-      debugPrint('🔒 [SendMessage] GLOBAL LOCK SET');
-    }
 
     if (_isCurrentChatStreaming) {
       // A voice task never queues here: the voice queue waits for the chat.
@@ -2468,11 +1948,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
           followUps.enqueue(text);
         }
         composerController.clear();
-        if (kDebugMode) {
-          debugPrint(
-            '📋 [SendMessage] Queued pending message (${text.length} chars)',
-          );
-        }
       }
       // Do NOT release the global lock — the original streaming operation
       // is still in progress and will release it upon completion.
@@ -2485,9 +1960,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     if (voiceText == null && _fileHandler.hasUploading) {
       showSnackBar('Upload in progress');
       ChatStorageService.isMessageOperationInProgress = false;
-      if (kDebugMode) {
-        debugPrint('🔓 [SendMessage] GLOBAL LOCK RELEASED (uploading)');
-      }
       return;
     }
 
@@ -2495,31 +1967,18 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     if (selectedModelId.isEmpty) {
       showSnackBar('Please select a model first');
       ChatStorageService.isMessageOperationInProgress = false;
-      if (kDebugMode) {
-        debugPrint('🔓 [SendMessage] GLOBAL LOCK RELEASED (no model selected)');
-      }
       return;
     }
 
     // Set flag to block realtime updates during send operation
-    _isSendingMessage = true;
-    if (kDebugMode) {
-      debugPrint(
-        '📨 [SendMessage] Starting send, _activeChatId BEFORE: $_activeChatId',
-      );
-    }
+    commonIsSending = true;
 
-    // CRITICAL FIX: Sync _activeChatId with widget.selectedChatId if out of sync
-    // This handles cases where _activeChatId was cleared but user is still on existing chat
-    if (_activeChatId == null && widget.selectedChatId != null) {
-      _activeChatId = widget.selectedChatId;
+    // CRITICAL FIX: Sync activeChatId with widget.selectedChatId if out of sync
+    // This handles cases where activeChatId was cleared but user is still on existing chat
+    if (activeChatId == null && widget.selectedChatId != null) {
+      activeChatId = widget.selectedChatId;
       // May be a return to a chat with a background regenerate still running.
       restoreVariantSeedForChat(widget.selectedChatId);
-      if (kDebugMode) {
-        debugPrint(
-          '⚠️ [SendMessage] SYNCED _activeChatId with widget.selectedChatId: $_activeChatId',
-        );
-      }
     }
 
     // Credit/free message checks are handled server-side (API returns 402)
@@ -2536,11 +1995,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         : typedInput;
 
     if (originalUserInput.isEmpty && !hasAttachments) {
-      _isSendingMessage = false;
+      commonIsSending = false;
       ChatStorageService.isMessageOperationInProgress = false;
-      if (kDebugMode) {
-        debugPrint('🔓 [SendMessage] GLOBAL LOCK RELEASED (empty input)');
-      }
       return;
     }
 
@@ -2559,47 +2015,28 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         );
 
     if (!validationResult.isValid) {
-      _isSendingMessage = false;
+      commonIsSending = false;
       ChatStorageService.isMessageOperationInProgress = false;
-      if (kDebugMode) {
-        debugPrint('🔓 [SendMessage] GLOBAL LOCK RELEASED (invalid message)');
-      }
       showSnackBar(validationResult.errorMessage ?? 'Invalid message');
       return;
     }
 
     // Check if widget was disposed during async operation
     if (!mounted) {
-      _isSendingMessage = false;
+      commonIsSending = false;
       ChatStorageService.isMessageOperationInProgress = false;
-      if (kDebugMode) {
-        debugPrint(
-          '🔓 [SendMessage] GLOBAL LOCK RELEASED (widget disposed during prepareMessage)',
-        );
-      }
       return;
     }
 
     // Generate chat ID if new chat and capture it immediately
     // CRITICAL: Capture the chatId in a local variable to prevent race conditions.
-    // _activeChatId could be changed by callbacks during async operations below.
+    // activeChatId could be changed by callbacks during async operations below.
     // An id a voice call made for a new chat is still a new chat here: it
     // is not stored yet and has no title.
-    final bool isNewChat =
-        _activeChatId == null || _activeChatId == _voiceChatId;
-    _voiceChatId = null;
-    _activeChatId ??= _uuid.v4();
-    final String chatIdForThisMessage = _activeChatId!;
-    if (kDebugMode) {
-      debugPrint(
-        '📨 [SendMessage] _activeChatId AFTER: $_activeChatId (isNewChat: $isNewChat)',
-      );
-    }
-    if (kDebugMode) {
-      debugPrint(
-        '📨 [SendMessage] Using chatIdForThisMessage: $chatIdForThisMessage',
-      );
-    }
+    final bool isNewChat = activeChatId == null || activeChatId == voiceChatId;
+    voiceChatId = null;
+    activeChatId ??= _uuid.v4();
+    final String chatIdForThisMessage = activeChatId!;
 
     // Extract prepared values from validation result
     final String displayMessageText = validationResult.displayMessageText!;
@@ -2610,11 +2047,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     final List<AttachedFile> attachedFilesForApi = voiceText == null
         ? List.from(_fileHandler.attachedFiles)
         : <AttachedFile>[];
-    if (kDebugMode) {
-      debugPrint(
-        '📎 [SendMessage] Captured ${attachedFilesForApi.length} attached files for API call',
-      );
-    }
 
     final userMessage = userTurnRow(
       text: displayMessageText,
@@ -2626,32 +2058,27 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     );
     setState(() {
       if (replyForSend != null) _replyDrafts.remove(_messengerChatKey);
-      _messages.add(userMessage);
+      messages.add(userMessage);
       // Mark this message so its list item flies up on entrance, and pin it:
       // the question goes to the top of the viewport and the answer arrives
       // underneath it, instead of the list staying glued to the bottom and
       // scrolling the question away after the first few lines.
       _flyInKey = ChatUiHelpers.stableUiKey(userMessage, _uuid);
       _pinnedUiKey = _flyInKey;
-      if (kDebugMode) {
-        debugPrint(
-          '💾 [MessageDebug] Message added to _messages list. Total messages: ${_messages.length}',
-        );
-      }
 
       // A voice task leaves the reader's draft and attachments alone.
       if (voiceText == null) {
         composerController.clear();
         // The text is a message now. A send the outbox refuses puts it
         // back, and the composer listener keeps it as the draft again.
-        if (draftsOn) unawaited(draftAutosave.sent(_activeChatId));
+        if (draftsOn) unawaited(draftAutosave.sent(activeChatId));
         // Always clear attachments after sending (not just uploaded ones)
         // Clear directly without relying on callback since we're already in setState
         if (_fileHandler.attachedFiles.isNotEmpty) {
           _fileHandler.attachedFiles.clear();
         }
       }
-      _messages.add({
+      messages.add({
         'sender': 'ai',
         'text': 'Thinking...',
         'reasoning': '',
@@ -2661,7 +2088,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       });
     });
 
-    final int placeholderIndex = _messages.length - 1;
+    final int placeholderIndex = messages.length - 1;
     // A phone closes the keyboard after a send, so the answer has the
     // screen; a hardware keyboard keeps the focus for the next message.
     if (voiceText == null) {
@@ -2726,11 +2153,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       if (isNewChat) {
         widget.onChatIdChanged(chatIdForThisMessage);
       }
-      _isSendingMessage = false;
+      commonIsSending = false;
       ChatStorageService.isMessageOperationInProgress = false;
-      if (kDebugMode) {
-        debugPrint('🔓 [SendMessage] GLOBAL LOCK RELEASED (queued offline)');
-      }
       return;
     }
 
@@ -2738,7 +2162,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // device only: the cloud gets the chat once, when the turn ends.
     // Use the captured chatIdForThisMessage to ensure consistency
     final storedChat = await persistenceHandler.persistChat(
-      messages: _messages,
+      messages: messages,
       chatId: chatIdForThisMessage,
       waitForCompletion: true,
       isOffline: _isOffline,
@@ -2747,63 +2171,20 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
     // Check if widget was disposed during persist operation
     if (!mounted) {
-      _isSendingMessage = false;
+      commonIsSending = false;
       ChatStorageService.isMessageOperationInProgress = false;
-      if (kDebugMode) {
-        debugPrint(
-          '🔓 [SendMessage] GLOBAL LOCK RELEASED (widget disposed during persistChat)',
-        );
-      }
       return;
     }
 
     // Verify the stored chat ID matches what we expected
-    if (storedChat != null && storedChat.id != chatIdForThisMessage) {
-      if (kDebugMode) {
-        debugPrint(
-          '⚠️ [ChatDebug] Chat ID mismatch! Expected: $chatIdForThisMessage, Got: ${storedChat.id}',
-        );
-      }
-    }
-
-    // Keep _activeChatId in sync (should already be correct, but ensure consistency)
     if (storedChat != null) {
       if (storedChat.id != chatIdForThisMessage) {
         ChatTurnStats.instance.rename(chatIdForThisMessage, storedChat.id);
       }
-      _activeChatId = storedChat.id;
+      activeChatId = storedChat.id;
 
       // ID-BASED: Notify parent when a new chat is created
       if (isNewChat) {
-        if (kDebugMode) {
-          debugPrint('');
-        }
-        if (kDebugMode) {
-          debugPrint(
-            '┌─────────────────────────────────────────────────────────────',
-          );
-        }
-        if (kDebugMode) {
-          debugPrint('│ 🆕 [SEND-MOBILE] NEW CHAT CREATED!');
-        }
-        if (kDebugMode) {
-          debugPrint('│ 🆕 [SEND-MOBILE] New chat ID: ${storedChat.id}');
-        }
-        if (kDebugMode) {
-          debugPrint(
-            '│ 🆕 [SEND-MOBILE] Calling widget.onChatIdChanged(${storedChat.id})',
-          );
-        }
-        if (kDebugMode) {
-          debugPrint(
-            '│ 🆕 [SEND-MOBILE] This should update ChatStorageService.selectedChatId',
-          );
-        }
-        if (kDebugMode) {
-          debugPrint(
-            '└─────────────────────────────────────────────────────────────',
-          );
-        }
         widget.onChatIdChanged(storedChat.id);
 
         // Auto-generate title for new chats (fire and forget)
@@ -2813,7 +2194,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
             displayMessageText,
           ).catchError((error) {
             if (kDebugMode) {
-              debugPrint('Title generation failed: $error');
+              debugPrint('Title generation failed: ${error.runtimeType}');
             }
           }),
         );
@@ -2823,38 +2204,19 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // Resolve system prompt with workspace context (if any)
     final resolvedSystemPrompt = await _resolveSystemPromptForSend();
 
-    // Send with streaming handler using the CAPTURED chatId, not _activeChatId
-    // This prevents race conditions where _activeChatId could be changed by callbacks
-    if (kDebugMode) {
-      debugPrint(
-        '📤 [ChatDebug] Sending to streaming handler with chatId: $chatIdForThisMessage',
-      );
-    }
-    if (kDebugMode) {
-      debugPrint(
-        '📤 [ChatDebug] Sending ${attachedFilesForApi.length} attached files to API',
-      );
-    }
-    if (selectedWorkspaceId != null) {
-      if (kDebugMode) {
-        debugPrint(
-          '📁 [ChatDebug] Workspace context included: $selectedWorkspaceId',
-        );
-      }
-    }
-    // Kept until the turn ends: a send that never reaches the server goes
-    // into the outbox with exactly these values ([_onSendNotAccepted]).
+    // Send with streaming handler using the CAPTURED chatId, not activeChatId
+    // This prevents race conditions where activeChatId could be changed by callbacks
     _sendsInFlight[chatIdForThisMessage] = payloadFor(resolvedSystemPrompt);
     // The turn is under way: a voice task learns which row answers it.
     onVoiceTurnStarted?.call(chatIdForThisMessage, placeholderIndex);
-    // NOTE: _isSendingMessage is cleared in _finalizeAiMessage() when streaming completes,
+    // NOTE: commonIsSending is cleared in _finalizeAiMessage() when streaming completes,
     // NOT here. This prevents race conditions where didUpdateWidget fires while streaming.
     await _streamingHandler.sendMessage(
       userInput: originalUserInput,
       attachedFiles: attachedFilesForApi,
       selectedModelId: selectedModelId,
       selectedProviderSlug: selectedProviderSlug,
-      messages: _messages,
+      messages: messages,
       systemPrompt: resolvedSystemPrompt,
       activeChatId: chatIdForThisMessage,
       placeholderIndex: placeholderIndex,
@@ -2875,7 +2237,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
   List<Map<String, dynamic>> _buildApiHistory() {
     final List<Map<String, dynamic>> history = <Map<String, dynamic>>[];
-    for (final Map<String, String> message in _messages) {
+    for (final Map<String, String> message in messages) {
       final String? sender = message['sender'];
       final String? text = message['text'];
 
@@ -2905,24 +2267,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
   void _updateCancelledMessage() {
     // Clear flags since stream was cancelled
-    if (_isSendingMessage) {
-      _isSendingMessage = false;
-      if (kDebugMode) {
-        debugPrint('🚫 [CancelledMessage] Cleared _isSendingMessage flag');
-      }
+    if (commonIsSending) {
+      commonIsSending = false;
     }
     // RELEASE GLOBAL LOCK when stream is cancelled
     if (ChatStorageService.isMessageOperationInProgress) {
       ChatStorageService.isMessageOperationInProgress = false;
-      if (kDebugMode) {
-        debugPrint(
-          '🔓 [CancelledMessage] GLOBAL LOCK RELEASED (stream cancelled)',
-        );
-      }
     }
 
     if (mounted) {
-      setState(() => markAnswerCancelled(_messages));
+      setState(() => markAnswerCancelled(messages));
       unawaited(persistChat());
     }
   }
@@ -2935,12 +2289,12 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
     if (_isCurrentChatStreaming) {
       // Stream is active - cancel via handler
-      await _streamingHandler.cancelStream(_activeChatId);
+      await _streamingHandler.cancelStream(activeChatId);
       _updateCancelledMessage();
-    } else if (_isSendingMessage) {
+    } else if (commonIsSending) {
       // Only sending flag is set (stream not yet started) - reset state
       _streamingHandler.resetState();
-      _isSendingMessage = false;
+      commonIsSending = false;
       if (ChatStorageService.isMessageOperationInProgress) {
         ChatStorageService.isMessageOperationInProgress = false;
       }
@@ -2965,7 +2319,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // second tap on Retry got past the streaming guard, cut the list, and the
     // first run came back with a stale index: a RangeError, or two sends.
     // Per chat: an edit waiting in chat A must not swallow a Retry in chat B.
-    final String? chatId = _activeChatId;
+    final String? chatId = activeChatId;
     if (!_submittingEdits.add(chatId)) return;
     try {
       await _submitEditedMessage(
@@ -2993,12 +2347,12 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     required bool isRegenerate,
     required bool applyDictation,
   }) async {
-    if (index < 0 || index >= _messages.length) return;
+    if (index < 0 || index >= messages.length) return;
     if (_streamingHandler.isStreaming || _streamingHandler.isSending) {
       showSnackBar('Please wait');
       return;
     }
-    final String? chatIdAtStart = _activeChatId;
+    final String? chatIdAtStart = activeChatId;
     // An edit, resend or outbox send is not the fresh send whose payload
     // may still be recorded: it must never queue that one.
     if (chatIdAtStart != null) _sendsInFlight.remove(chatIdAtStart);
@@ -3007,14 +2361,14 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       // Past the guard: the edit goes through. Voice keys first, they
       // compare against the old text.
       if (applyDictation) {
-        DictationTracker.instance.applyToEdit(_messages[index], newText);
+        DictationTracker.instance.applyToEdit(messages[index], newText);
       }
-      _messages[index]['text'] = newText;
+      messages[index]['text'] = newText;
       // Reflect the attachment set chosen during editing (the user may have
       // removed images) so the saved bubble and any future edit match it.
       if (attachedFilesOverride != null) {
         ChatUiHelpers.writeAttachmentsToMessage(
-          _messages[index],
+          messages[index],
           attachedFilesOverride,
         );
       }
@@ -3028,16 +2382,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         : null;
 
     final discarded = DiscardedTurns.cut(
-      _messages,
+      messages,
       index,
       clearMessagesBelow: clearMessagesBelow,
       removeFollowingAssistant: removeFollowingAssistant,
     );
 
     if (discarded.needsRollback) {
-      final target = EditTarget(chatIdAtStart, index, _messages);
+      final target = EditTarget(chatIdAtStart, index, messages);
       await rollbackEdit(target, discarded, isOffline: _isOffline);
-      if (!mounted || !target.stillCurrent(_activeChatId, _messages)) return;
+      if (!mounted || !target.stillCurrent(activeChatId, messages)) return;
     }
 
     // Resend with new text
@@ -3050,15 +2404,12 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     final String? providerToUse = selectedProviderSlug;
 
     // Update the user message with the new model/provider
-    _messages[index]['modelId'] = modelIdToUse;
-    _messages[index]['provider'] = providerToUse ?? '';
+    messages[index]['modelId'] = modelIdToUse;
+    messages[index]['provider'] = providerToUse ?? '';
 
     final List<AttachedFile> attachedFilesForResend =
         attachedFilesOverride ??
-        ChatUiHelpers.reconstructAttachedFilesForResend(
-          _messages[index],
-          _uuid,
-        );
+        ChatUiHelpers.reconstructAttachedFilesForResend(messages[index], _uuid);
     if (kDebugMode) {
       debugPrint(
         '[ResendDebug] Reconstructed ${attachedFilesForResend.length} attached files for resend',
@@ -3066,8 +2417,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     }
 
     // Generate chat ID if needed BEFORE persisting
-    _activeChatId ??= _uuid.v4();
-    final String chatId = _activeChatId!;
+    activeChatId ??= _uuid.v4();
+    final String chatId = activeChatId!;
 
     // Keep builtin tools (artifact_manager, typst_compile) pointing at
     // this chat even if widget.selectedChatId is transiently null
@@ -3086,7 +2437,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     // clear it when this is not a regenerate.
     armVariantSeed(regenVariantSeed, assistantMessageId);
     setState(() {
-      _messages.add({
+      messages.add({
         'sender': 'ai',
         'text': 'Thinking...',
         'reasoning': '',
@@ -3095,7 +2446,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         'messageId': assistantMessageId,
         'startedAt': DateTime.now().toIso8601String(),
       });
-      placeholderIndex = _messages.length - 1;
+      placeholderIndex = messages.length - 1;
     });
 
     // Persist immediately after editing - chat ID is now guaranteed to exist.
@@ -3113,7 +2464,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       attachedFiles: attachedFilesForResend,
       selectedModelId: modelIdToUse,
       selectedProviderSlug: providerToUse,
-      messages: _messages,
+      messages: messages,
       systemPrompt: resolvedSystemPrompt,
       activeChatId: chatId,
       placeholderIndex: placeholderIndex,
@@ -3140,7 +2491,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       return;
     }
     final request = ChatUiHelpers.prepareContinuation(
-      messages: _messages,
+      messages: messages,
       messageIndex: aiIndex,
       fallbackModelId: selectedModelId,
       fallbackProvider: selectedProviderSlug,
@@ -3152,8 +2503,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
     // Persist the active chat id even if widget.selectedChatId is null
     // during this async flow — same protection as resend.
-    _activeChatId ??= _uuid.v4();
-    final String chatId = _activeChatId!;
+    activeChatId ??= _uuid.v4();
+    final String chatId = activeChatId!;
     final runtime = ChatRuntimeRegistry.instance.get(chatId);
     if (runtime.isSending.value || _streamingHandler.isChatStreaming(chatId)) {
       showSnackBar('Please wait');
@@ -3166,28 +2517,28 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     _sendsInFlight.remove(chatId);
 
     final continuationKey = ChatUiHelpers.stableUiKey(
-      _messages[request.messageIndex],
+      messages[request.messageIndex],
       _uuid,
     );
-    final originalStatus = _messages[request.messageIndex]['status'];
+    final originalStatus = messages[request.messageIndex]['status'];
     var handedToStreamingHandler = false;
     setState(() {
       // Flip the status off immediately so the Continue button doesn't
       // double-trigger while the new stream is running.
-      final m = Map<String, String>.from(_messages[request.messageIndex]);
+      final m = Map<String, String>.from(messages[request.messageIndex]);
       m.remove('status');
-      _messages[request.messageIndex] = m;
+      messages[request.messageIndex] = m;
     });
 
     try {
       final resolvedSystemPrompt = await _resolveSystemPromptForSend();
       if (!mounted ||
-          _activeChatId != chatId ||
+          activeChatId != chatId ||
           _streamingHandler.isStreaming ||
           _streamingHandler.isSending ||
-          request.messageIndex != _messages.length - 1 ||
-          _messages[request.messageIndex]['sender'] != 'ai' ||
-          ChatUiHelpers.stableUiKey(_messages[request.messageIndex], _uuid) !=
+          request.messageIndex != messages.length - 1 ||
+          messages[request.messageIndex]['sender'] != 'ai' ||
+          ChatUiHelpers.stableUiKey(messages[request.messageIndex], _uuid) !=
               continuationKey) {
         return;
       }
@@ -3223,18 +2574,18 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       runtime.isSending.value = false;
       if (!handedToStreamingHandler &&
           mounted &&
-          _activeChatId == chatId &&
-          request.messageIndex < _messages.length) {
+          activeChatId == chatId &&
+          request.messageIndex < messages.length) {
         setState(() {
           final message = Map<String, String>.from(
-            _messages[request.messageIndex],
+            messages[request.messageIndex],
           );
           if (originalStatus == null) {
             message.remove('status');
           } else {
             message['status'] = originalStatus;
           }
-          _messages[request.messageIndex] = message;
+          messages[request.messageIndex] = message;
         });
       }
     }
@@ -3275,286 +2626,16 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     bool commit = true,
   }) async {
     return await persistenceHandler.persistChat(
-      messages: _messages,
-      chatId: _activeChatId,
+      messages: messages,
+      chatId: activeChatId,
       waitForCompletion: waitForCompletion,
       isOffline: _isOffline,
       commit: commit,
     );
   }
 
-  /// A voice call from a chat with no id yet. The chat gets its id the way
-  /// the first send gives it one: the selected chat (an Agents thread key)
-  /// when there is one, else a fresh UUID. Nothing is stored here: the
-  /// first message stores the chat, through the normal send path (storage
-  /// keeps no chat without messages).
-  Future<String?> _ensureChatIdForVoice() async {
-    if (!mounted) return null;
-    final String? current = _activeChatId ?? widget.selectedChatId;
-    if (current != null && current.isNotEmpty) {
-      if (_activeChatId != current) setState(() => _activeChatId = current);
-      return current;
-    }
-    final String chatId = _uuid.v4();
-    _voiceChatId = chatId;
-    setState(() {
-      _activeChatId = chatId;
-    });
-    widget.onChatIdChanged(chatId);
-    unawaited(
-      MultiplexSession.openForChat(chatId).catchError((e) {
-        if (kDebugMode) {
-          debugPrint('⚠️ MultiplexSession.openForChat failed: $e');
-        }
-      }),
-    );
-    return chatId;
-  }
-
-  /// The call that [_ensureChatIdForVoice] made [chatId] for is over and
-  /// the chat is still empty: give the id back, so no empty chat is left.
-  /// Only that id, and only while no message stored it.
-  Future<void> _discardVoiceChat(String chatId) async {
-    if (chatId != _voiceChatId) return;
-    _voiceChatId = null;
-    // A stored chat always has messages: it stays.
-    if (ChatStorageService.getChatById(chatId) != null) return;
-    if (!mounted || _activeChatId != chatId || _messages.isNotEmpty) return;
-    setState(() {
-      _activeChatId = null;
-    });
-    widget.onChatIdChanged(null);
-    MultiplexSession.closeForChat(chatId);
-  }
-
-  /// The message list. Upstream: the plain [ListView]. Messenger mode: the
-  /// bottom-anchored transcript ([ChatScrollMixin.buildAnchoredTranscript]),
-  /// which opens a thread at its bottom without laying out the rows above.
-
-  Widget _buildMessageList({
-    required EdgeInsets padding,
-    required double expandedInputWidth,
-    required bool showHostTyping,
-  }) {
-    final int firstUnreadIndex = firstUnreadMessageIndex;
-    rowMemo.trimTo(_messages.length);
-    // 1000 px built roughly two extra tall bubbles off each end of the
-    // viewport, and the viewport resizes while the keyboard animates.
-    const ScrollCacheExtent cacheExtent = ScrollCacheExtent.pixels(400.0);
-    final Widget? footer = widget.transcriptFooter;
-    final int footerIndex = _messages.length + (showHostTyping ? 1 : 0);
-    final int itemCount = footerIndex + (footer != null ? 1 : 0);
-    Widget rowBuilder(BuildContext _, int i) {
-      if (footer != null && i == footerIndex) {
-        return Padding(
-          key: const ValueKey<String>('transcript-footer'),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: footer,
-        );
-      }
-      if (i == _messages.length) {
-        final String? hostKey = _activeChatId ?? widget.selectedChatId;
-        return Padding(
-          key: const ValueKey<String>('host-run-typing'),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            // Only the dots. A tap on them opens what the host's run is
-            // doing, step by step, with its clock.
-            child: hostKey != null && hostKey.isNotEmpty
-                ? AgentsLiveStatusLine(sessionKey: hostKey)
-                : const MessengerTypingIndicator(),
-          ),
-        );
-      }
-      // Everything the row below reads besides its own message map. Equal
-      // inputs and an equal map hand back the row built last time, so a
-      // rebuild of this screen does not rebuild every bubble on it
-      // ([TranscriptRowMemo]).
-      final Map<String, String> raw = _messages[i];
-      final bool isLast = i == _messages.length - 1;
-      final bool isFlyInRow =
-          _flyInKey != null &&
-          raw['sender'] == 'user' &&
-          ChatUiHelpers.stableUiKey(raw, _uuid) == _flyInKey;
-      final String? activeTtsText = TtsAudioService.activeText.value;
-      final Object? rowTtsPhase =
-          activeTtsText != null &&
-              (raw['text'] ?? '').trimRight() == activeTtsText
-          ? TtsAudioService.phase.value
-          : null;
-      final bool rowNeedsStreamingFlag =
-          isLast || (widget.messengerMode && raw['sender'] == 'user');
-      final List<Object?> rowInputs = <Object?>[
-        _activeChatId,
-        isLast,
-        i == 0 ? null : _messages[i - 1]['sender'],
-        i + 1 < _messages.length ? _messages[i + 1]['sender'] : null,
-        rowNeedsStreamingFlag ? _isCurrentChatStreaming : false,
-        isLast ? _isSendingMessage : false,
-        expandedInputWidth,
-        isFlyInRow,
-        widget.showToolCalls,
-        widget.showReasoningTokens,
-        widget.showModelInfo,
-        widget.showTps,
-        widget.messengerMode,
-        messageActionsHandler.editingMessageIndex == i,
-        rowTtsPhase,
-        hasTopPin,
-        _pinnedUiKey,
-        i == firstUnreadIndex,
-        // The ask_user chips of the last answer hide while a question
-        // holds the composer's seat.
-        isLast ? commonOpenChatQuestion() != null : null,
-        widget.messengerMode
-            ? ChatReactionService.instance.peek(
-                _messengerChatKey,
-                _reactionKeyAt(i),
-              )
-            : null,
-        widget.messengerMode ? _agentReactionAt(i) : null,
-      ];
-      final Widget? kept = rowMemo.lookup(i, raw, rowInputs);
-      if (kept != null) return kept;
-      final data = messageRenderCache.build(
-        messages: _messages,
-        index: i,
-        isStreaming: _isCurrentChatStreaming,
-      );
-      final actions = withReadAloudAction(
-        messageActionsHandler.buildActionsForMessage(
-          index: i,
-          messageText: data.displayText,
-          isUser: data.isUser,
-          isStreaming: data.isStreamingMessage,
-          onEdit: editMessageAt,
-          onResendMessage: resendMessageAt,
-          onBranch: branchFromIndex,
-          failed:
-              isTurnError(_messages[i]) ||
-              data.status == ChatMessageStatus.interrupted,
-          agentsThread: ChatOrigin.isAgentsThread(_activeChatId),
-        ),
-        messageText: data.displayText,
-        isUser: data.isUser,
-        isStreaming: data.isStreamingMessage,
-        activeText: TtsAudioService.activeText.value,
-        phase: TtsAudioService.phase.value,
-        onSpeak: speakMessage,
-      );
-      final userActions = data.isUser
-          ? messageActionsHandler.buildUserMessageActions(
-              index: i,
-              messageText: data.displayText,
-              onEdit: editMessageAt,
-              forkFromHere: agentsForkAction(
-                context,
-                _activeChatId,
-                _messages[i],
-              ),
-            )
-          : const <MessageBubbleAction>[];
-      // The message the reader just sent carries
-      // the pin key, so the scroll mixin can put
-      // it at the top and hold it there while the
-      // answer arrives underneath.
-      final bool isPinned =
-          hasTopPin &&
-          _pinnedUiKey != null &&
-          ChatUiHelpers.stableUiKey(_messages[i], _uuid) == _pinnedUiKey;
-      final Widget item = ChatMessageListItem(
-        key: isPinned ? pinnedTopKey : null,
-        messages: _messages,
-        index: i,
-        data: data,
-        uuid: _uuid,
-        maxWidth: expandedInputWidth,
-        activeChatId: _activeChatId,
-        flyInKey: _flyInKey,
-        showToolCalls: widget.showToolCalls,
-        showReasoningTokens: widget.showReasoningTokens,
-        showModelInfo: widget.showModelInfo,
-        showTps: widget.showTps,
-        isEditing: messageActionsHandler.editingMessageIndex == i,
-        actions: actions,
-        userMessageActions: userActions,
-        onAskUserAnswer: askUserCallbackForMessage(i, data),
-        onConnectMcpServer: connectMcpCallbackForMessage(i, data),
-        onOpenUiMessage: sendOpenUiMessage,
-        onSwitchVariant: (variant) => switchVariantAt(i, variant),
-        onContinueGeneration:
-            !data.isUser &&
-                i == _messages.length - 1 &&
-                data.status == ChatMessageStatus.interrupted &&
-                !_isCurrentChatStreaming &&
-                !_isSendingMessage
-            ? () => _continueGenerationAt(i)
-            : null,
-        messengerMode: widget.messengerMode,
-        reaction: widget.messengerMode
-            ? ChatReactionService.instance.peek(
-                _messengerChatKey,
-                _reactionKeyAt(i),
-              )
-            : null,
-        onReaction: widget.messengerMode && !data.isStreamingMessage
-            ? (emoji) => unawaited(
-                _toggleReaction(
-                  _reactionKeyAt(i),
-                  emoji,
-                  // An agent message: the reaction is feedback it reads on
-                  // its next turn. The user's own message: only a badge.
-                  feedbackText: data.isUser ? null : data.displayText,
-                ),
-              )
-            : null,
-        agentReaction: widget.messengerMode ? _agentReactionAt(i) : null,
-        onReply: widget.messengerMode && data.displayText.trim().isNotEmpty
-            ? () => _replyToMessage(i)
-            : null,
-        onEditRequested:
-            widget.messengerMode && data.isUser && !_isCurrentChatStreaming
-            ? () => editMessageAt(i)
-            : null,
-      );
-      // Every row reports its height, so the list's length (and the
-      // scrollbar) stays put while scrolling (row_extent_cache.dart).
-      final Widget measured = RowExtentReporter(
-        cache: rowExtents,
-        rowKey: ChatUiHelpers.stableUiKey(_messages[i], _uuid),
-        estimate: estimateChatRowExtent(_messages[i]),
-        child: item,
-      );
-      // The first row the reader has not seen carries the unread pill's key.
-      final Widget row = i == firstUnreadIndex
-          ? KeyedSubtree(key: firstUnreadKey, child: measured)
-          : measured;
-      rowMemo.store(i, raw, rowInputs, row);
-      return row;
-    }
-
-    Widget itemBuilder(BuildContext context, int i) => rowBuilder(context, i);
-
-    // The pin room comes and goes; the bottom of the thread does not.
-    transcriptBottomInset = padding.bottom - pinnedExtraSpace;
-    transcriptTopInset = padding.top;
-    return buildAnchoredTranscript(
-      split: resolveTranscriptSplit(),
-      itemCount: itemCount,
-      padding: padding,
-      itemBuilder: itemBuilder,
-      scrollCacheExtent: cacheExtent,
-      addAutomaticKeepAlives: false,
-      extentOf: rowExtentOf,
-    );
-  }
-
-  // --- BUILD METHOD ---
-
   @override
   Widget build(BuildContext context) {
-    const bool isCompactModeForModelDropdown = true;
     final theme = Theme.of(context);
     final Color iconFg = theme.resolvedIconColor;
 
@@ -3597,7 +2678,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       iconFg: iconFg,
       expandedInputWidth: constrainedChatContentWidth,
       effectiveHorizontalPadding: effectiveHorizontalPadding,
-      isCompactModeForModelDropdown: isCompactModeForModelDropdown,
     );
   }
 
@@ -3608,23 +2688,14 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     required Color iconFg,
     required double expandedInputWidth,
     required double effectiveHorizontalPadding,
-    required bool isCompactModeForModelDropdown,
   }) {
     final bool hasAttachments = _fileHandler.hasAttachments;
-    final bool hasMessages = _messages.isNotEmpty;
+    final bool hasMessages = messages.isNotEmpty;
     // Messenger mode: the agent's run on the host outlives this screen's
     // own stream (a remount, a reconnect), so its typing bubble follows
     // [ChukChatUIMobile.hostRunActive] — unless the local stream already
     // shows the answer being written.
-    final bool hasLocalTypingBubble =
-        hasMessages &&
-        _messages.last['sender'] != 'user' &&
-        (_isCurrentChatStreaming || _isSendingMessage);
-    final bool showHostTyping =
-        widget.messengerMode && widget.hostRunActive && !hasLocalTypingBubble;
-    // Fallback estimate, used only for the first frame before MeasureSize
-    // reports the composer's real height. Kept close to the real value so
-    // there's no visible jump when the measured height lands.
+    final showHostTyping = showsHostTyping;
     final double composerEstimate =
         // 46 pill + 8 gap + ~10 disclaimer. Was 153 while the composer was the
         // tall boxed variant; leaving it there over-reserved the first frame.
@@ -3647,7 +2718,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
             : composerEstimate);
     // The call pill over the chat (CHAT-299): the transcript makes room for
     // it, so the last message can scroll clear of it.
-    final double voiceDockSpace = (_voiceDock?.shown ?? false)
+    final double voiceDockSpace = (voiceDock?.shown ?? false)
         ? VoiceCallDock.height + _kVoiceDockGap
         : 0;
     final double composerReservedSpace =
@@ -3712,7 +2783,32 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                                       scheduleScrollMetricsChanged();
                                       return false;
                                     },
-                                    child: _buildMessageList(
+                                    child: buildChatTranscript(
+                                      cacheExtent:
+                                          const ScrollCacheExtent.pixels(400),
+                                      uuid: _uuid,
+                                      flyInKey: _flyInKey,
+                                      pinnedUiKey: _pinnedUiKey,
+                                      messenger: widget.messengerMode
+                                          ? (
+                                              reactionAt: (i) =>
+                                                  ChatReactionService.instance
+                                                      .peek(
+                                                        _messengerChatKey,
+                                                        _reactionKeyAt(i),
+                                                      ),
+                                              agentReactionAt: _agentReactionAt,
+                                              react: (i, emoji, feedback) =>
+                                                  unawaited(
+                                                    _toggleReaction(
+                                                      _reactionKeyAt(i),
+                                                      emoji,
+                                                      feedbackText: feedback,
+                                                    ),
+                                                  ),
+                                              reply: _replyToMessage,
+                                            )
+                                          : null,
                                       padding: listPadding,
                                       expandedInputWidth: expandedInputWidth,
                                       showHostTyping: showHostTyping,
@@ -3750,24 +2846,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                         ),
                   // "N new": jumps to the first unread row (bead
                   // chuk_chat-f5wd).
-                  if (unreadPillCount > 0)
-                    Positioned(
-                      top: widget.topInset + 8,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: UnreadJumpPill(
-                          key: ValueKey<String>(
-                            'unread-pill-${widget.selectedChatId}',
-                          ),
-                          controller: scrollController,
-                          targetKey: firstUnreadKey,
-                          count: unreadPillCount,
-                          topInset: widget.topInset,
-                          onSeen: markUnreadSeen,
-                        ),
-                      ),
-                    ),
+                  if (unreadPillCount > 0) buildUnreadPill(),
                   // The band from the composer's top down to the screen
                   // edge: the transcript scrolls behind it and is not seen
                   // there, so the composer, the chips above it and the
@@ -3797,14 +2876,14 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                     ),
                   // The call pill, centred just above the composer
                   // (CHAT-299). Only there while this chat's call runs.
-                  if (_voiceDock != null)
+                  if (voiceDock != null)
                     Positioned(
                       key: const ValueKey<String>('mobile-voice-dock'),
                       top: MediaQuery.paddingOf(context).top + 8,
                       left: 0,
                       right: 0,
                       bottom: composerTop + _kVoiceDockGap,
-                      child: VoiceCallDockSlot(chatId: _activeChatId),
+                      child: VoiceCallDockSlot(chatId: activeChatId),
                     ),
                   Positioned(
                     left: effectiveHorizontalPadding,
@@ -3839,8 +2918,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                                       ),
                                     ) ??
                                     _buildComposer(
-                                      isCompactMode:
-                                          isCompactModeForModelDropdown,
                                       theme: theme,
                                       iconFg: iconFg,
                                     ),
@@ -3870,8 +2947,8 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                                     return ChatDisclaimerFooter(
                                       showStats:
                                           !widget.messengerMode &&
-                                          _messages.isNotEmpty,
-                                      chatId: _activeChatId,
+                                          messages.isNotEmpty,
+                                      chatId: activeChatId,
                                       modelId: selectedModelId,
                                       providerSlug: selectedProviderSlug,
                                       textColor: iconFg,
@@ -3907,32 +2984,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     );
   }
 
-  /// The composer's mode control: Fast or Thinking.
-  ///
-  /// The model list is one level deeper, inside the mode sheet. A reader
-  /// who has never heard of DeepSeek should not have to choose between
-  /// twenty model names before they can ask a question — and the merged
-  /// `[bulb | #model]` pill it replaces showed a bare `#` on a narrow
-  /// screen, which told them nothing at all.
-  Widget _buildModelControl({
-    required bool isCompactMode,
-    required Color iconFg,
-  }) => buildSharedModelControl(
-    height: ComposerMetrics.targetSize,
-    showLabel: false,
-  );
-
-  // NOTE: this is the pre-aef13a5 composer, restored deliberately.
-  //
-  // The 'one tall desktop-style box' redesign made the composer's height
-  // content-driven, which put it back into the MeasureSize -> setState ->
-  // full-screen rebuild loop on every keyboard frame (SafeArea sits inside
-  // MeasureSize, so the keyboard's inset change re-measures it). That is why
-  // it stopped rising instantly. It also deleted the AnimatedSize around the
-  // left pill, which is the animation that felt broken afterwards.
-  //
-  // The merged model/reasoning pill (_buildModelControl) is kept — only the
-  // layout is reverted.
   /// The composer: one rounded box, two rows.
   ///
   /// Row one is the text, row two the actions — the same shape the desktop
@@ -3945,18 +2996,14 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// keyboard-animation frame re-measured and rebuilt the whole screen and
   /// the composer lagged behind the keyboard. SafeArea stays outside the
   /// MeasureSize at the call site — do not move it back in.
-  Widget _buildComposer({
-    required bool isCompactMode,
-    required ThemeData theme,
-    required Color iconFg,
-  }) {
+  Widget _buildComposer({required ThemeData theme, required Color iconFg}) {
     final Color accent = theme.colorScheme.primary;
     final bool hasAttachments = _fileHandler.hasAttachments;
     // The Agents thread never turns send into a red stop: working is said by
     // the typing line in the thread, and a send while it works is queued.
     // That is the original app's composer.
     final bool showStopAction =
-        !widget.messengerMode && (_isCurrentChatStreaming || _isSendingMessage);
+        !widget.messengerMode && (_isCurrentChatStreaming || commonIsSending);
     final bool hasTypedText = composerController.text.trim().isNotEmpty;
     final bool isRecording = _audioHandler.isMicActive;
 
@@ -4017,21 +3064,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                             ),
                           ),
                       // The `/` and `@` menu, while a trigger is open.
-                      ComposerTriggerMenu(controller: _trigger),
+                      ComposerTriggerMenu(controller: composerTrigger),
                       // "Continue generating" after a transient failure.
                       buildSharedContinueDock(),
                       // The queue dock: messages sent while the reply runs.
-                      QueueDock(
-                        queue: followUps.queue,
-                        onEdit: (String id, String text) =>
-                            setState(() => followUps.edit(id, text)),
-                        onRemove: (String id) =>
-                            setState(() => followUps.remove(id)),
-                        onSteerNow: followUps.steerAvailable
-                            ? (String id) =>
-                                  setState(() => followUps.steerNow(id))
-                            : null,
-                      ),
+                      buildQueueDock(),
 
                       // ── Row one: what you are saying ──
                       //
@@ -4052,10 +3089,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                           controller: composerController,
                           onSend: () {
                             // A hardware Enter picks from the open menu.
-                            if (_trigger.isOpen &&
-                                _trigger.visible.isNotEmpty) {
-                              _trigger.pick(
-                                _trigger.visible[_trigger.highlight],
+                            if (composerTrigger.isOpen &&
+                                composerTrigger.visible.isNotEmpty) {
+                              composerTrigger.pick(
+                                composerTrigger.visible[composerTrigger
+                                    .highlight],
                               );
                               return;
                             }
@@ -4092,7 +3130,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                                   autofocus: false,
                                   keyboardType: TextInputType.multiline,
                                   textInputAction: TextInputAction.newline,
-                                  scrollController: _composerScrollController,
+                                  scrollController: composerScrollController,
                                   style: TextStyle(
                                     color: theme.colorScheme.onSurface,
                                     fontSize: composerFontSize(),
@@ -4161,9 +3199,9 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                     ),
                   ),
                   const SizedBox(width: ComposerMetrics.targetGap),
-                  _buildModelControl(
-                    isCompactMode: isCompactMode,
-                    iconFg: iconFg,
+                  buildSharedModelControl(
+                    height: ComposerMetrics.targetSize,
+                    showLabel: false,
                   ),
                   if (_workspacesEnabled && selectedWorkspaceId != null) ...[
                     const SizedBox(width: ComposerMetrics.targetGap),
@@ -4212,29 +3250,11 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
               ),
             ],
           ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: ComposerSendButton.chat(
-              controller: composerController,
-              hasAttachments: hasAttachments,
-              recording: _audioHandler.isMicActive,
-              loading: _audioHandler.isTranscribingAudio,
-              busy: showStopAction,
-              onStop: _cancelCurrentOperation,
-              sendRecording: handleAudioSend,
-              sendText: sendOrSubmitEdit,
-              onVoice: messageActionsHandler.isEditing
-                  ? null
-                  : composerVoiceAction(
-                      context,
-                      _voice,
-                      agentName: widget.isAgentsChat
-                          ? widget.agentsTitle
-                          : null,
-                    ),
-              semanticsId: 'send_button',
-            ),
+          buildSendButton(
+            hasAttachments: hasAttachments,
+            busy: showStopAction,
+            onStop: _cancelCurrentOperation,
+            semanticsId: 'send_button',
           ),
         ],
       ),
