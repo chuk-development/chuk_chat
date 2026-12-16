@@ -141,8 +141,8 @@ hit.length > 0 ? 'true' : 'false'
 
 
 def wait_for(pred, timeout, step=0.25):
-    end = time.time() + timeout
-    while time.time() < end:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
         try:
             if pred():
                 return True
@@ -154,11 +154,36 @@ def wait_for(pred, timeout, step=0.25):
 
 def screenshot(out_dir, name):
     path = os.path.join(out_dir, f"{name}.png")
-    rc = subprocess.run(["screencapture", "-x", path], capture_output=True, text=True)
+    # Screen Recording can block on a system prompt. A diagnostic capture
+    # must never stall the menu interaction waiting for that prompt.
+    try:
+        rc = subprocess.run(["screencapture", "-x", path], capture_output=True,
+                            text=True, timeout=8)
+    except subprocess.TimeoutExpired:
+        print(f"     (screenshot timed out: {name})", flush=True)
+        return
     if rc.returncode == 0 and os.path.exists(path):
         print(f"     screenshot: {path}", flush=True)
     else:
         print(f"     (screenshot failed: {rc.stderr.strip()} - needs Screen Recording)", flush=True)
+
+
+def click_and_read_menu(pid, frame, timeout):
+    x, y, w, h = frame
+    try:
+        right_click(x + w / 2, y + h / 2)
+    except (AXError, subprocess.TimeoutExpired) as e:
+        # osascript may have posted mouse-up before its reply timed out.
+        # Check the result before another click toggles the menu closed.
+        print(f"     (checking menu after right click error: {e})", flush=True)
+    names = None
+
+    def read():
+        nonlocal names
+        names = menu_items(pid)
+        return bool(names)
+
+    return names if wait_for(read, timeout) else None
 
 
 def main():
@@ -219,15 +244,7 @@ def main():
                 time.sleep(1)
         if frame is None:
             return None
-        x, y, w, h = frame
-        try:
-            right_click(x + w / 2, y + h / 2)
-        except (AXError, subprocess.TimeoutExpired) as e:
-            print(f"     (right click failed: {e})", flush=True)
-            return None
-        found = []
-        ok = wait_for(lambda: found.append(menu_items(pid)) or found[-1] is not None, timeout)
-        return found[-1] if ok else None
+        return click_and_read_menu(pid, frame, timeout)
 
     def use(label, shot=None):
         # Up to three opens: the menu or its item list can be missing for a
@@ -236,7 +253,8 @@ def main():
         for _ in range(3):
             if app.poll() is not None:
                 break
-            names = open_menu(timeout=8)
+            # A late AX reply on the preceding attempt can leave the menu open.
+            names = menu_items(pid) or open_menu(timeout=15)
             if names is not None and label in names:
                 break
             if names is not None:
@@ -266,8 +284,8 @@ def main():
 
         # First open: retry while the menu is still being built.
         names = None
-        end = time.time() + 30
-        while names is None and time.time() < end:
+        end = time.monotonic() + 30
+        while names is None and time.monotonic() < end:
             names = open_menu()
             if names is None:
                 time.sleep(1)
