@@ -15,8 +15,6 @@ import 'package:chuk_chat/features/chat/screens/chat_ui_desktop.dart';
 import 'package:chuk_chat/features/chat/composer/composer_send_button.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
-import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
 import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
@@ -27,11 +25,6 @@ import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 
 import '../../support/fake_relay_controller.dart';
 import '../../support/icon_finder.dart';
-
-class _NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
-}
 
 class _FakeSessionSource implements AccountSessionSource {
   const _FakeSessionSource();
@@ -91,7 +84,6 @@ void main() {
           controllerBuilder: () async => FakeRelayController(),
           sessionSource: const _FakeSessionSource(),
           threadKey: 'desktop-composer-layout',
-          fileSaver: _NoopSaver(),
         ),
       ),
     );

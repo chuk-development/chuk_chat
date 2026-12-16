@@ -15,7 +15,6 @@ import 'package:chuk_chat/features/authentication/services/account_session.dart'
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
 import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
 import 'package:chuk_chat/features/chat/services/chat_reaction_service.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
 import 'package:chuk_chat/features/agents/relay/agents_cloud_relay.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
@@ -33,6 +32,7 @@ import 'package:chuk_chat/features/chat/messages/answer_blocks/ask_user_card.dar
 import 'package:chuk_chat/features/chat/messages/message_bubble.dart'
     show MessageBubble;
 import 'package:chuk_chat/features/agents/thread/agents_thread_header.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_modes.dart';
 import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
@@ -51,12 +51,6 @@ class _MemoryStore implements AgentsSecureKeyValueStore {
 
   @override
   Future<void> delete(String key) async => map.remove(key);
-}
-
-/// A saver that never touches a filesystem.
-class _NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
 }
 
 class _FakeSessionSource implements AccountSessionSource {
@@ -135,7 +129,6 @@ void main() {
           controllerBuilder: () async => controller,
           sessionSource: const _FakeSessionSource(),
           threadKey: threadKey,
-          fileSaver: _NoopSaver(),
           onOpenModelScreen: onOpenModelScreen,
           onRunStateChanged: runStates == null
               ? null
@@ -150,6 +143,46 @@ void main() {
   // ==========================================================================
   // Pairing / connect / reconnect — the transport half.
   // ==========================================================================
+
+  testWidgets('only this thread’s questions replace the composer', (
+    tester,
+  ) async {
+    final modes = AgentsThreadModes.instance;
+    modes.reset();
+    addTearDown(modes.reset);
+    await pumpView(tester, threadKey: 'here');
+    final chat = find.byType(ChukChatUIDesktop);
+    final before = tester.widget<ChukChatUIDesktop>(chat);
+
+    void ask(String key) => modes.ingest(<String, dynamic>{
+      'type': 'question_request',
+      'question_id': 'ask-$key',
+      'session_key': key,
+      'questions': [
+        {
+          'id': 'choice',
+          'question': 'Which colour?',
+          'options': [
+            {'label': 'Red'},
+            {'label': 'Blue'},
+          ],
+        },
+      ],
+    });
+
+    ask('other');
+    await tester.pump();
+    expect(tester.widget<ChukChatUIDesktop>(chat), same(before));
+    expect(find.text('Which colour?'), findsNothing);
+
+    ask('here');
+    await tester.pump();
+    expect(find.text('Which colour?'), findsOneWidget);
+
+    modes.ingest(<String, dynamic>{'type': 'done', 'session_key': 'here'});
+    await tester.pump();
+    expect(find.text('Which colour?'), findsNothing);
+  });
 
   testWidgets('phone chat never displays the bottom transport form', (
     tester,
@@ -308,7 +341,6 @@ void main() {
         AgentsThreadView(
           controllerBuilder: () async => controller,
           sessionSource: const _FakeSessionSource(),
-          fileSaver: _NoopSaver(),
           onPaired: peers.add,
         ),
       ),
@@ -1339,7 +1371,6 @@ void main() {
             controllerBuilder: () async => controller,
             sessionSource: const _FakeSessionSource(),
             threadKey: threadKey,
-            fileSaver: _NoopSaver(),
           ),
         );
         tester.view.physicalSize = const Size(1400, 900);
@@ -1380,7 +1411,6 @@ void main() {
               controllerBuilder: () async => controller,
               sessionSource: const _FakeSessionSource(),
               threadKey: threadKey,
-              fileSaver: _NoopSaver(),
             ),
           );
           tester.view.physicalSize = phone

@@ -379,6 +379,43 @@ void main() {
   /// On a phone: picks the switch's Home segment. Home is no swipe page.
   Future<void> pickHome(WidgetTester tester) => pick(tester, 'Home');
 
+  for (final Size size in <Size>[kPhone, const Size(1280, 900)]) {
+    testWidgets('roster activity leaves Chats alone at $size', (tester) async {
+      final mode = AppModeService(initial: AppMode.chats)..show(AppMode.chats);
+      addTearDown(mode.dispose);
+      final roster = await pumpShell(tester, mode: mode, size: size);
+      final agent = roster.agents.first;
+      final chat = find.byType(_FakeChatHalf);
+      final before = tester.widget<_FakeChatHalf>(chat);
+
+      roster.markRunning(agent.id, true);
+      await tester.pump();
+
+      expect(tester.widget<_FakeChatHalf>(chat), same(before));
+      expect(
+        tester.widget<AgentsThreadView>(threadView).agent?.running,
+        isTrue,
+      );
+      expect(controllerBuilds, 1);
+    });
+  }
+
+  testWidgets('the phone sidebar slides without rebuilding the thread', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    final before = tester.widget<AgentsThreadView>(threadView);
+
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(sidekicksSidebar, findsOneWidget);
+    expect(tester.widget<AgentsThreadView>(threadView), same(before));
+
+    await closeSidebar(tester);
+    expect(sidekicksSidebar, findsNothing);
+    expect(tester.widget<AgentsThreadView>(threadView), same(before));
+  });
+
   group('AppModeSwitch', () {
     testWidgets('Chats on the left, Agents on the right; a press picks', (
       tester,

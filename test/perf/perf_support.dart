@@ -18,16 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
-import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/core/network/multiplex_session.dart';
 import 'package:chuk_chat/features/chat/storage/agents_chat_store.dart';
-
-/// A file saver that writes nowhere. No perf test hands a file to it.
-class NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
-}
 
 /// No Supabase session anywhere — the cold start proper.
 class FakeSessionSource implements AccountSessionSource {

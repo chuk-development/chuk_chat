@@ -170,7 +170,6 @@ void main() {
           controllerBuilder: () async => controller,
           sessionSource: const FakeSessionSource(),
           threadKey: threadKey,
-          fileSaver: NoopSaver(),
         ),
       ),
     );

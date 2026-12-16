@@ -1,11 +1,5 @@
 part of 'messenger_shell.dart';
 
-/// The default production relay controller ([buildDefaultAgentsRelayController]).
-Future<AgentsRelayController> _buildRelayController(
-  AgentsPairingStore store,
-  AccountSessionSource sessionSource,
-) => buildDefaultAgentsRelayController(store, sessionSource);
-
 /// Everything the shell OWNS, as opposed to how it lays it out.
 ///
 /// chuk_chat's root wrappers (`root_wrapper_desktop.dart`,
@@ -24,8 +18,6 @@ Future<AgentsRelayController> _buildRelayController(
 /// way `desktop_send_logic.dart` is a part of chuk's `chat_ui_desktop.dart`:
 /// one ownership unit, private names shared.
 mixin AgentsShellHost on State<MessengerShell> {
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-
   /// Owned by the state, not the widget: a parent rebuild must never hand the
   /// tree a fresh, empty roster or a second pairing store.
   late final AgentsPairingStore _pairingStore =
@@ -258,30 +250,36 @@ mixin AgentsShellHost on State<MessengerShell> {
     }
   }
 
-  /// Pairs the cloud computer the zero-click setup made. Without a computer
-  /// it is the view's own pairing (the box becomes the computer on screen).
-  /// With one, it pairs on a transport of its own, so the conversation on
-  /// screen keeps its socket: the box is added and gets a secondary link.
-  Future<void> _pairCloudBox(AgentsPairingInvite invite) async {
-    AgentsStoredPairing? trust;
-    if (_pairedHosts.value.isEmpty) {
-      trust = await _pairWithInvite(invite);
-    } else {
-      final AgentsRelayController controller =
-          await (widget.relayControllerBuilder ??
-              () =>
-                  _buildRelayController(_pairingStore, widget.sessionSource))();
-      try {
-        trust = await pairAgentsFromInvite(
-          controller: controller,
-          invite: invite,
-          sessionSource: widget.sessionSource,
-          store: _pairingStore,
-        );
-      } finally {
-        controller.dispose();
-      }
+  Future<AgentsRelayController> Function() get _relayBuilder =>
+      widget.relayControllerBuilder ??
+      () => buildDefaultAgentsRelayController(
+        _pairingStore,
+        widget.sessionSource,
+      );
+
+  /// Build a separate connection for an extra host or when no thread is mounted.
+  /// Its lifetime ends with pairing, even when the handshake fails.
+  Future<AgentsStoredPairing?> _pairSeparately(
+    AgentsPairingInvite invite,
+  ) async {
+    final controller = await _relayBuilder();
+    try {
+      return await pairAgentsFromInvite(
+        controller: controller,
+        invite: invite,
+        sessionSource: widget.sessionSource,
+        store: _pairingStore,
+      );
+    } finally {
+      controller.dispose();
     }
+  }
+
+  /// Keep an existing computer's conversation on its own socket.
+  Future<void> _pairCloudBox(AgentsPairingInvite invite) async {
+    final trust = _pairedHosts.value.isEmpty
+        ? await _pairWithInvite(invite)
+        : await _pairSeparately(invite);
     if (trust != null) {
       await _pairingStore.setHostKind(trust.hostId, AgentsHostKind.cloud);
     }
@@ -333,10 +331,7 @@ mixin AgentsShellHost on State<MessengerShell> {
   /// Re-binds to the controllers of all links (one came, went or changed
   /// computer) and publishes the labels again.
   void _watchHostLinks() {
-    for (final ValueListenable<AgentsRelayState> s in _watchedLinkStates) {
-      s.removeListener(_publishHostLabels);
-    }
-    _watchedLinkStates.clear();
+    _unwatchHostLinks();
     final AgentsRelayLinks links = AgentsRelayLinks.instance;
     for (final AgentsRelayLink link in <AgentsRelayLink>[
       links.primary,
@@ -416,18 +411,12 @@ mixin AgentsShellHost on State<MessengerShell> {
   /// Only a source this state created is this state's to dispose.
   late final bool _ownsControlSource = widget.controlSource == null;
 
-  /// The theme controller the app hands down. Kept alive as the bridge
-  /// `main.dart` and `auth_gate.dart` still take; chuk's settings surfaces
-  /// write the theme through `AppShellConfig` instead.
-  late final ThemeController _themeController =
-      widget.themeController ?? ThemeController();
-  late final bool _ownsThemeController = widget.themeController == null;
-
   /// Keeps the one live thread view (and its socket) alive when the layout
   /// moves it between the desktop stack and the phone screens. Not final: a
   /// one-time cloud-pairing restore (see [_restoreCloudPairing]) swaps in a
   /// fresh key so the thread view re-runs its bootstrap and reconnects.
-  GlobalKey _threadViewKey = GlobalKey();
+  GlobalKey<AgentsThreadViewState> _threadViewKey =
+      GlobalKey<AgentsThreadViewState>();
 
   String? _selectedAgentIdValue;
 
@@ -620,9 +609,7 @@ mixin AgentsShellHost on State<MessengerShell> {
     if (widget.multiHostLinks) {
       _hostLinks = AgentsHostLinks(
         store: _pairingStore,
-        build:
-            widget.relayControllerBuilder ??
-            () => _buildRelayController(_pairingStore, widget.sessionSource),
+        build: _relayBuilder,
         sessionSource: widget.sessionSource,
       )..start();
       _hostPeering = AgentsHostPeering(store: _pairingStore)..start();
@@ -1098,7 +1085,6 @@ mixin AgentsShellHost on State<MessengerShell> {
     _restoreReason.dispose();
     _hasComputer.dispose();
     if (_ownsControlSource) _controlSource.dispose();
-    if (_ownsThemeController) _themeController.dispose();
   }
 
   bool _isThreadOnScreen(String threadKey) =>
@@ -1262,7 +1248,7 @@ mixin AgentsShellHost on State<MessengerShell> {
     if (_pairingRestore != null || !mounted) return;
     Future<void> onRestored() async {
       if (!mounted) return;
-      setState(() => _threadViewKey = GlobalKey());
+      setState(() => _threadViewKey = GlobalKey<AgentsThreadViewState>());
     }
 
     final builder = widget.pairingRestoreBuilder;
@@ -1337,23 +1323,12 @@ mixin AgentsShellHost on State<MessengerShell> {
   Future<AgentsStoredPairing?> _pairWithInvite(
     AgentsPairingInvite invite,
   ) async {
-    final AgentsThreadViewState? view = _threadViewState;
+    final AgentsThreadViewState? view = _threadViewKey.currentState;
     if (view != null) return view.pairWithInvite(invite);
-    final AgentsRelayController controller =
-        await (widget.relayControllerBuilder ??
-            () => _buildRelayController(_pairingStore, widget.sessionSource))();
-    AgentsStoredPairing? trust;
-    try {
-      trust = await pairAgentsFromInvite(
-        controller: controller,
-        invite: invite,
-        sessionSource: widget.sessionSource,
-        store: _pairingStore,
-      );
-    } finally {
-      controller.dispose();
+    final trust = await _pairSeparately(invite);
+    if (mounted) {
+      setState(() => _threadViewKey = GlobalKey<AgentsThreadViewState>());
     }
-    if (mounted) setState(() => _threadViewKey = GlobalKey());
     return trust;
   }
 
@@ -1420,12 +1395,6 @@ mixin AgentsShellHost on State<MessengerShell> {
     }
   }
 
-  /// The live thread view's state, for the status panel's actions.
-  AgentsThreadViewState? get _threadViewState {
-    final state = _threadViewKey.currentState;
-    return state is AgentsThreadViewState ? state : null;
-  }
-
   /// What the shell shows while there is no conversation: the one status that
   /// [resolveAgentsShellStatus] picks, with its actions wired to the thread
   /// view (pairing, reconnect) and to the roster (a new agent).
@@ -1477,7 +1446,8 @@ mixin AgentsShellHost on State<MessengerShell> {
             // chats' sidebar, which the Agents build no longer has.
             onAddComputer: () => unawaited(_openInstallPage()),
             onReconnect: () => unawaited(
-              _threadViewState?.reconnect(force: true) ?? Future.value(),
+              _threadViewKey.currentState?.reconnect(force: true) ??
+                  Future.value(),
             ),
             onAddAgent: () => unawaited(_openOnboarding()),
           ),
@@ -1558,9 +1528,7 @@ mixin AgentsShellHost on State<MessengerShell> {
     final agent = _selectedAgent;
     return AgentsThreadView(
       key: _threadViewKey,
-      controllerBuilder:
-          widget.relayControllerBuilder ??
-          () => _buildRelayController(_pairingStore, widget.sessionSource),
+      controllerBuilder: _relayBuilder,
       sessionSource: widget.sessionSource,
       pairingStore: _pairingStore,
       // The open agent's computer (CHAT-177); the view moves its link there.

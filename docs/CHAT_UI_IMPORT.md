@@ -361,14 +361,11 @@ transcript shows it after the run ends.
   (returns the note to show: `'full chat copied'`, or `'copied the transcript'`
   for the plain-text fallback). It reads the transcript from the
   `ChatStorageService` cache and the raw model context from the ledger.
-  `AgentsThreadViewState.copyFullChat()` is the thin delegate that keeps the
-  action working from the view.
-- `AgentsThreadView`'s state class is public (`AgentsThreadViewState`), so a
-  `GlobalKey` can reach `copyFullChat()`.
+  The shell invokes the export directly for the active thread.
 - The view binds `AgentsRelayLink` itself (on controller build and on `paired`)
   and sets `link.sessionKey` on `paired` and on a `threadKey` change, so the shell
   needs no link wiring at all.
-- `fileSaver` is now unused: a relayed file lands in the blob store and renders as
+- A relayed file lands in the blob store and renders as
   the imported `sandboxArtifact` card, which has its own download action.
 
 ## P2b: test-harness notes

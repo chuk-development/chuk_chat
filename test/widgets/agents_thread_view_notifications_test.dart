@@ -16,7 +16,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
@@ -44,11 +43,6 @@ class _FakeSessionSource implements AccountSessionSource {
 
   @override
   Future<AccountSession?> refresh() async => current();
-}
-
-class _NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
 }
 
 Widget _app(Widget child) => MaterialApp(
@@ -150,7 +144,6 @@ void main() {
           controllerBuilder: () async => controller,
           sessionSource: const _FakeSessionSource(),
           threadKey: 'thread-1',
-          fileSaver: _NoopSaver(),
         ),
       ),
     );

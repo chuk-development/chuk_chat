@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:chuk_chat/features/settings/services/mobile_chat_preferences.dart';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, setEquals;
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/features/agents/thread/agent_thread_accent.dart';
@@ -24,9 +24,7 @@ import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 import 'package:chuk_chat/features/chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/features/chat/streaming/streaming_manager.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
 import 'package:chuk_chat/features/agents/roster/agent_profile_store.dart';
-import 'package:chuk_chat/features/agents/thread/chat_debug_export.dart';
 import 'package:chuk_chat/features/agents/screens/agents_login_vault_page.dart'
     show showLoginVaultSheet;
 import 'package:chuk_chat/features/agents/screens/agents_pairing_page.dart';
@@ -135,7 +133,6 @@ class AgentsThreadView extends StatefulWidget {
     this.hostId,
     this.devHostUrl = kAgentsDevHostUrl,
     this.threadKey = 'default',
-    this.fileSaver = const DownloadsAgentFileSaver(),
     this.onRunStateChanged,
     this.onActivity,
     this.onPaired,
@@ -213,13 +210,6 @@ class AgentsThreadView extends StatefulWidget {
   /// The executor-side session this view talks to (§4: many threads per agent),
   /// and the imported screen's chat id.
   final String threadKey;
-
-  /// Where a file card writes when the user saves.
-  ///
-  /// Kept for API compatibility with the callers. A relayed file now lands in
-  /// the local blob store and renders as the imported `sandboxArtifact` card,
-  /// which has its own download action, so nothing in this view reads it.
-  final AgentFileSaver fileSaver;
 
   /// Reports whether a run is in flight, and for which thread, so the roster can
   /// show "working" against the right agent. Driven off [AgentsRunLedger].
@@ -336,17 +326,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// rewrites the cache under it has to remount it — the revision is the key.
   int _revision = 0;
 
-  /// Extra turns of the same key, for rows that arrive from the CACHE rather
-  /// than from a replay. Only a completed replay moves the loader's revision,
-  /// so a screen that mounted on a cache miss — the SQLite read landed a beat
-  /// after the mount, which is the whole cold-start case — would keep its
-  /// empty transcript for the rest of the session (bead cowork-91pn).
-  int _cacheRevision = 0;
-
   /// The chat screen's identity. It moves ONLY when the screen has to read
   /// its rows again for the thread it already shows — a replay that rewrote
-  /// the cache ([_revision]) or rows that arrived after an empty mount
-  /// ([_cacheRevision]). A thread switch does not move it: the screen stays
+  /// the cache ([_revision]) or rows that arrived after an empty mount.
+  /// A thread switch does not move it: the screen stays
   /// mounted and loads the new thread through its own `selectedChatId`
   /// update, the way chuk_chat switches chats. Rebuilding the whole screen on
   /// every switch (element tree, render tree, semantics) was the biggest
@@ -356,16 +339,9 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// Watches the chat store for the late arrival described above.
   StreamSubscription<String?>? _storeSub;
 
-  /// Whether this thread already had rows in memory when the screen mounted.
-  /// True means the screen is showing a transcript, and a later cache write is
-  /// then the app's OWN write (a send, a live turn) — never a reason to remount
-  /// and throw away what the reader is looking at or typing.
-  bool _mountedWithRows = false;
-
-  /// The loader revision the screen was mounted at for this thread. A thread
-  /// opened by a switch mounts at whatever revision an earlier replay left,
-  /// not at 0, so "no revision painted yet" is "still at this one".
-  int _revisionAtMount = 0;
+  /// Remount on a late cache hit only while the screen still shows the
+  /// original empty transcript. A replay or a first cache hit ends that wait.
+  bool _waitingForRows = true;
 
   /// A here.now publish waiting on the user. The run is BLOCKED on the executor
   /// until it is answered, so it is a standing card, not a fleeting prompt.
@@ -588,7 +564,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     _userBrowserService.addListener(_refreshView);
     // ── end own browser ──
     _revision = _loader.revisionFor(widget.threadKey);
-    _revisionAtMount = _revision;
     _storeSub = ChatStorageService.changes.listen(_onChatStoreChanged);
     // The Retry button in the imported bubble calls
     // `OfflineRetryManager.instance.retryNow()`. With no host on the other end
@@ -635,15 +610,9 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         ChatStorageService.selectedChatId = widget.threadKey;
       }
       _revision = _loader.revisionFor(widget.threadKey);
-      _revisionAtMount = _revision;
-      _cacheRevision = 0;
-      _mountedWithRows = _threadHasRows;
-      _approval = null;
-      _approvalDecision = null;
-      _takeoverVisited = false;
-      _takeoverContinuing = false;
+      _waitingForRows = !_threadHasRows;
+      _resetApproval();
       _saveLoginOrigin = null; // CHAT-197
-      _approvalScope = null; // F1
       _budgetRefusal = null; // F1
       _browserTarget = null; // own browser
       _askedUserBrowser = false; // own browser
@@ -656,7 +625,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         if (mounted) _syncWaitingForUser();
       });
       _requestReplay();
-      if (!_mountedWithRows) unawaited(_readSwitchedThread(widget.threadKey));
+      if (_waitingForRows) unawaited(_readSwitchedThread(widget.threadKey));
     }
   }
 
@@ -666,15 +635,20 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// them; without this read a thread missing from memory stayed empty until
   /// the host happened to send something new.
   Future<void> _readSwitchedThread(String key) async {
+    await _readThreadCache(key);
+    if (mounted && widget.threadKey == key) _onChatStoreChanged(key);
+  }
+
+  Future<void> _readThreadCache(String key) async {
     try {
       await ChatStorageService.loadFullChat(key);
     } catch (error) {
       if (kDebugMode) {
-        debugPrint('[cowork-thread] thread cache read failed: $error');
+        debugPrint(
+          '[cowork-thread] thread cache read failed: ${error.runtimeType}',
+        );
       }
     }
-    if (!mounted || widget.threadKey != key) return;
-    _onChatStoreChanged(key);
   }
 
   @override
@@ -977,9 +951,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     final AgentsRelayController? old = _controller;
     final AgentsHostLinks? hostLinks = AgentsHostLinks.current;
     final AgentsRelayController? adopted = hostLinks?.takeController(hostId);
-    _autoReconnectTimer?.cancel();
-    _autoReconnectTimer = null;
-    _reconnectAttempts = 0;
+    _resetReconnectBackoff();
     _failedReconnects = 0;
     setState(() {
       _storedPairing = next;
@@ -1051,7 +1023,9 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       await ChatStorageService.loadFromCache();
     } catch (error) {
       if (kDebugMode) {
-        debugPrint('[cowork-thread] chat cache warm failed: $error');
+        debugPrint(
+          '[cowork-thread] chat cache warm failed: ${error.runtimeType}',
+        );
       }
     }
     // The metadata read above fills the sidebar, not this thread. The screen
@@ -1060,18 +1034,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     // before the gate opens: that is what puts the conversation on screen in
     // the first frame of a cold start, with no socket and no cloud (bead
     // cowork-91pn). A miss is not an error — the host's replay still fills it.
-    if (widget.threadKey.isNotEmpty) {
-      try {
-        await ChatStorageService.loadFullChat(widget.threadKey);
-      } catch (error) {
-        if (kDebugMode) {
-          debugPrint('[cowork-thread] thread cache read failed: $error');
-        }
-      }
-    }
+    if (widget.threadKey.isNotEmpty) await _readThreadCache(widget.threadKey);
     if (!mounted) return;
     setState(() {
-      _mountedWithRows = _threadHasRows;
+      if (_threadHasRows) _waitingForRows = false;
       _cacheReady = true;
     });
   }
@@ -1146,7 +1112,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       // what they see before removing it, so running both at the same moment
       // would hand the same prompt to the host twice — the claim a flush
       // holds on its thread is what makes that impossible.
-      unawaited(_flushAllThreads(controller, fresh: !wasPaired));
+      unawaited(AgentsOutboxFlusher.flushAllVia(controller, fresh: !wasPaired));
       // Only on the TRANSITION into `paired`: the notifier fires for other
       // reasons while the link stays up, and each of those would redo this
       // work.
@@ -1204,21 +1170,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       }
       return 0;
     }
-  }
-
-  /// Every thread's queued prompts, each into the conversation it was typed
-  /// in — not only this view's. The paired transition and the watchdog (a
-  /// backed-off send coming due) dial in here. [AgentsOutboxFlusher] does the
-  /// same app-wide; the per-session claim inside [AgentsTaskOutbox.flush] and
-  /// the stored `task_id` of every entry make a double run harmless.
-  ///
-  /// [fresh] marks the moment the link came back: then nothing waits out an
-  /// old backoff (CHAT-220).
-  Future<void> _flushAllThreads(
-    AgentsRelayController controller, {
-    bool fresh = false,
-  }) async {
-    await AgentsOutboxFlusher.flushAllVia(controller, fresh: fresh);
   }
 
   /// Sends every task of this thread the host has not acknowledged again.
@@ -1354,6 +1305,12 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   bool _replayAfterRun = false;
   Timer? _replayWhenIdleTimer;
 
+  bool get _localStreamActive {
+    final runtime = ChatRuntimeRegistry.instance.lookup(widget.threadKey);
+    return runtime?.isStreaming.value == true ||
+        runtime?.isSending.value == true;
+  }
+
   /// Ask for a FULL replay as soon as this thread streams nothing locally:
   /// a note the agent sent ([AgentsRelayMessage]) and the answer of work
   /// that ran next to a reply are drawn from the host's copy, each as its
@@ -1362,11 +1319,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     _replayWhenIdleTimer?.cancel();
     _replayWhenIdleTimer = Timer(const Duration(milliseconds: 600), () {
       if (!mounted) return;
-      final runtime = ChatRuntimeRegistry.instance.lookup(widget.threadKey);
-      final bool busy =
-          runtime?.isStreaming.value == true ||
-          runtime?.isSending.value == true;
-      if (busy && tries < 400) {
+      if (_localStreamActive && tries < 400) {
         _replayWhenIdle(tries: tries + 1);
         return;
       }
@@ -1411,7 +1364,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       // queues, so the watchdog does: anything due anywhere goes out now.
       unawaited(() async {
         if (await AgentsTaskOutbox.anyDue()) {
-          await _flushAllThreads(controller);
+          await AgentsOutboxFlusher.flushAllVia(controller);
         }
       }());
     }
@@ -1428,6 +1381,12 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     // refused sign-in keeps its long wait: a fast retry cannot fix it.
     if (!_lastDialRefused) _reconnectAttempts = 0;
     _scheduleAutoReconnect();
+  }
+
+  void _resetReconnectBackoff() {
+    _autoReconnectTimer?.cancel();
+    _autoReconnectTimer = null;
+    _reconnectAttempts = 0;
   }
 
   void _scheduleAutoReconnect() {
@@ -1447,18 +1406,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       _autoReconnectTimer = null;
       if (!mounted || _storedPairing == null) return;
       // A fresh controller per attempt: the client is single-shot per socket.
-      try {
-        await _buildController();
-      } catch (error) {
-        if (kDebugMode) {
-          debugPrint(
-            '[cowork-thread] transport rebuild failed: ${error.runtimeType}',
-          );
-        }
-        if (mounted) setState(() => _localError = _kComputerAway);
-        return;
-      }
-      await _reconnect();
+      if (await _tryBuildController()) await _reconnect();
     });
   }
 
@@ -1508,9 +1456,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         (!force && _controller?.state.value.isPaired == true)) {
       return;
     }
-    _autoReconnectTimer?.cancel();
-    _autoReconnectTimer = null;
-    _reconnectAttempts = 0;
+    _resetReconnectBackoff();
     _rebuildingForResume = true;
     if (mounted) setState(() {});
     try {
@@ -1528,17 +1474,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       _rebuildingForResume = false;
       if (mounted) setState(() {});
     }
-  }
-
-  /// Opens the "Add your computer" flow (the QR scan). Public so the shell's
-  /// status panel can start it; the pairing ceremony lives here with the
-  /// transport. Builds the transport first when an earlier build failed.
-  Future<void> openPairing() async {
-    if (_busy) return;
-    if (_controller == null && !await _tryBuildController()) return;
-    if (!mounted) return;
-    setState(() => _localError = null);
-    await _openPairingScreen();
   }
 
   Future<void> _connect() async {
@@ -1675,9 +1610,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// Deletes the stored trust — the next connection needs a fresh code again —
   /// and drops the live connection.
   Future<void> _forget() async {
-    _autoReconnectTimer?.cancel();
-    _autoReconnectTimer = null;
-    _reconnectAttempts = 0;
+    _resetReconnectBackoff();
     _failedReconnects = 0;
     final AgentsStoredPairing? removed = _storedPairing;
     final AgentsPairingStore? store = widget.pairingStore;
@@ -1697,29 +1630,20 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     } catch (_) {
       next = null;
     }
-    if (next != null) {
-      _setPrimaryHost(next.hostId);
-      if (mounted) {
-        setState(() {
-          _storedPairing = next;
-          _localError = null;
-          _busy = false;
-        });
-      }
-      await reconnect(force: true);
-      return;
-    }
-    _setPrimaryHost(null);
-    // Drop the trust from the UI in the same frame the store loses it, so the
-    // reconnect bar cannot outlive the pairing it belongs to.
+    _setPrimaryHost(next?.hostId);
+    // Drop the former trust immediately so its reconnect bar cannot linger.
     if (mounted) {
       setState(() {
-        _storedPairing = null;
+        _storedPairing = next;
         _localError = null;
         _busy = false;
       });
     }
-    await _buildController();
+    if (next != null) {
+      await reconnect(force: true);
+    } else {
+      await _buildController();
+    }
   }
 
   /// Load the persisted verbose flag once at startup. Never throws: a failure
@@ -1783,16 +1707,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           _onApprovalClosed(event);
           return;
         }
-        setState(() {
-          _approval = event;
-          _approvalPreviousDraft = previousDraft;
-          _approvalDecision = null;
-          _approvalScope = null; // F1
-          _takeoverVisited = false;
-          _takeoverContinuing = false;
-        });
-        _syncWaitingForUser();
-        _noteSeen(approval: event.approvalId);
+        _showApproval(event, previousDraft: previousDraft);
       case AgentsRelaySecretRequest():
         // The model asked for keys by name and the run waits on the answer.
         // Another agent's run asked: its own view prompts, not this one.
@@ -1846,10 +1761,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         // The run is over: a takeover it waited on has nothing left to wait
         // for.
         _clearTakeover();
-        final runtime = ChatRuntimeRegistry.instance.lookup(widget.threadKey);
-        final localStreamActive =
-            runtime?.isStreaming.value == true ||
-            runtime?.isSending.value == true;
+        final localStreamActive = _localStreamActive;
         // ── F1: approvals + cost ──
         _clearActionApproval();
         if (event.isBudgetExceeded) {
@@ -2144,11 +2056,26 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       // user already did with it.
       return;
     }
+    _showApproval(event);
+  }
+
+  void _resetApproval() {
+    _approval = null;
+    _approvalDecision = null;
+    _approvalPreviousDraft = null;
+    _approvalScope = null;
+    _takeoverVisited = false;
+    _takeoverContinuing = false;
+  }
+
+  void _showApproval(
+    AgentsRelayApprovalRequest event, {
+    AgentsDraft? previousDraft,
+  }) {
     setState(() {
+      _resetApproval();
       _approval = event;
-      _approvalDecision = null;
-      _takeoverVisited = false;
-      _takeoverContinuing = false;
+      _approvalPreviousDraft = previousDraft;
     });
     _syncWaitingForUser();
     _noteSeen(approval: event.approvalId);
@@ -2252,12 +2179,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   void _clearTakeover() {
     final AgentsRelayApprovalRequest? current = _approval;
     if (current == null || !current.isTakeover) return;
-    setState(() {
-      _approval = null;
-      _approvalDecision = null;
-      _takeoverVisited = false;
-      _takeoverContinuing = false;
-    });
+    setState(_resetApproval);
     _syncWaitingForUser();
   }
 
@@ -2315,23 +2237,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     }
   }
 
-  /// Copies the WHOLE thread to the clipboard for debugging (bd cowork-338):
-  /// the full transcript, every tool call and command, every artifact, and the
-  /// collected `debug_context` payloads, as one structured JSON blob.
-  ///
-  /// The export itself lives in [ChatDebugExport] so the shell's top-right
-  /// action and this view run the same code. Public so a caller holding a
-  /// `GlobalKey<AgentsThreadViewState>` can fire it.
-  Future<void> copyFullChat() async {
-    final note = await ChatDebugExport.copyToClipboard(
-      threadKey: widget.threadKey,
-    );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(note)));
-  }
-
   /// The ledger is the run's truth: it knows a run is in flight whether this
   /// client started it or adopted it from a `run_state` header.
   bool _running = false;
@@ -2346,8 +2251,11 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// sidebar for good, and one that started there never showed.
   void _reportRunStates() {
     final Set<String> now = _ledger.runningSessions.toSet();
-    final List<String> ended = _reportedRunning.difference(now).toList();
-    final List<String> started = now.difference(_reportedRunning).toList();
+    // A ledger update usually advances the current run without starting or
+    // ending one. Only allocate the two snapshots when the membership changes.
+    if (setEquals(now, _reportedRunning)) return;
+    final ended = _reportedRunning.difference(now);
+    final started = now.difference(_reportedRunning);
     _reportedRunning
       ..removeAll(ended)
       ..addAll(started);
@@ -2503,24 +2411,21 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     final key = widget.threadKey;
     if (key.isEmpty) return;
     if (changedId != null && changedId != key) return;
-    if (_ledger.isRunning(key)) return;
+    if (!_waitingForRows || _ledger.isRunning(key)) return;
     final chat = ChatStorageService.getChatById(key);
     if (chat == null || !chat.isFullyLoaded || chat.messages.isEmpty) return;
-    if (!_screenIsEmpty) return;
+    _remountTranscript(_revision);
+  }
+
+  void _remountTranscript(int revision) {
     // The composer's draft goes on to the new screen.
     AgentsThreadComposer.markRemount(widget.threadKey);
     setState(() {
-      _cacheRevision++;
+      _waitingForRows = false;
+      _revision = revision;
       _screenGeneration++;
     });
   }
-
-  /// Whether the screen on the tree is showing an empty transcript. The
-  /// imported screen owns its rows; what this view can say is that it has
-  /// painted no revision of them yet, which is exactly the mount-on-a-miss
-  /// case the remount is for.
-  bool get _screenIsEmpty =>
-      !_mountedWithRows && _revision == _revisionAtMount && _cacheRevision == 0;
 
   /// Adopt a new replay revision — but never while a run is in flight: the
   /// remount would throw away the answer streaming into the screen right now.
@@ -2533,12 +2438,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       return;
     }
     AgentsResumeTrace.mark('replay revision $revision painted (remount)');
-    // The composer's draft goes on to the new screen.
-    AgentsThreadComposer.markRemount(widget.threadKey);
-    setState(() {
-      _revision = revision;
-      _screenGeneration++;
-    });
+    _remountTranscript(revision);
   }
 
   // --- build -----------------------------------------------------------------
@@ -2550,6 +2450,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     if (widget.threadKey.isNotEmpty && checkpointAgent != null) {
       agentsThreadAgentNames[widget.threadKey] = checkpointAgent;
     }
+    _shownQuestion = AgentsThreadModes.instance.questionOf(widget.threadKey);
     final controller = _controller;
     return ValueListenableBuilder<AgentsRelayState>(
       valueListenable: controller?.state ?? _startupState,
@@ -3227,18 +3128,21 @@ class AgentsThreadViewState extends State<AgentsThreadView>
 
   // ── agent modes ──────────────────────────────────────────────────────────
 
+  // AgentsModeBar observes goals and todos directly. Only an immutable
+  // question for this thread changes the composer or transcript here.
+  AgentsQuestionRequest? _shownQuestion;
+
   void _onModesChanged() {
     if (!mounted) return;
-    setState(() {});
+    final question = AgentsThreadModes.instance.questionOf(widget.threadKey);
+    if (!identical(question, _shownQuestion)) setState(() {});
     _syncWaitingForUser();
   }
 
   /// The latest question of this thread, once answered, while its run goes
   /// on. Null otherwise.
   AgentsQuestionRequest? _answeredQuestion() {
-    final AgentsQuestionRequest? q = AgentsThreadModes.instance.questionOf(
-      widget.threadKey,
-    );
+    final q = _shownQuestion;
     if (q == null || !q.isAnswered || q.answers.isEmpty) return null;
     return _ledger.isRunning(widget.threadKey) ? q : null;
   }
@@ -3246,7 +3150,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// The goal strip, the todo card and the sandbox
   /// banner, above the composer.
   Widget? _composerAbove({required bool dense}) {
-    if (widget.threadKey.isEmpty) return null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3274,7 +3177,6 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// What takes the composer's seat while the run waits on the user: a plan
   /// review, a per-action approval, or a question. Null keeps the composer.
   Widget? _composerSeat(BuildContext context, {required bool dense}) {
-    if (widget.threadKey.isEmpty) return null;
     final AgentsRelayApprovalRequest? approval = _approval;
     if (approval != null && approval.hasOptions && !approval.isTakeover) {
       if (approval.isPlanReview) {
@@ -3299,8 +3201,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         keyboardShortcuts: dense,
       );
     }
-    final AgentsQuestionRequest? question = AgentsThreadModes.instance
-        .questionOf(widget.threadKey);
+    final question = _shownQuestion;
     if (question != null && question.isAnswerable) {
       return AgentsQuestionCard(
         key: ValueKey<String>('question-${question.questionId}'),
@@ -3358,11 +3259,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   void _clearActionApproval() {
     final AgentsRelayApprovalRequest? current = _approval;
     if (current == null || !current.hasOptions || current.isTakeover) return;
-    setState(() {
-      _approval = null;
-      _approvalDecision = null;
-      _approvalScope = null;
-    });
+    setState(_resetApproval);
     _syncWaitingForUser();
   }
 

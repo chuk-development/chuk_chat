@@ -218,8 +218,11 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
   }
 
   void _deskTabCommand(AgentPreviewTab command) {
-    if (!kFeatureArtifacts || !_agentsHalfInFront || _selectedThreadKey.isEmpty)
+    if (!kFeatureArtifacts ||
+        !_agentsHalfInFront ||
+        _selectedThreadKey.isEmpty) {
       return;
+    }
     final tabs = _deskTabs;
     // The host may address only its own handles, never a reader's tab.
     final id = 'agent:${command.tabId}';
@@ -538,6 +541,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
 
     // One roster for both shapes: the open pane and the folded rail are the
     // same view, [collapsed] picks the shape.
+    final Widget? modeSwitch = _agentsSidebarModeSwitch();
     AgentRosterView rosterView({required bool collapsed}) => AgentRosterView(
       source: _roster,
       readMarks: _readMarks,
@@ -574,9 +578,9 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
       homeSelected: home,
       // The roster carries the switch at its foot (owner, 2026-11-29), and
       // only there: nothing at the top of the window.
-      footer: _agentsSidebarModeSwitch(),
+      footer: modeSwitch,
       // The rail has no room for it: one icon back to Chats instead.
-      onOpenChats: _agentsSidebarModeSwitch() == null ? null : _agentsOpenChats,
+      onOpenChats: modeSwitch == null ? null : _agentsOpenChats,
     );
 
     final Widget centre = Stack(
@@ -849,12 +853,8 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
               AgentDetailsAction(
                 icon: Icons.history,
                 label: AppLocalizations.of(context)?.ckTitle ?? 'Checkpoints',
-                onTap: () {
-                  final State? thread = _threadViewKey.currentState;
-                  if (thread is AgentsThreadViewState) {
-                    unawaited(thread.openCheckpoints());
-                  }
-                },
+                onTap: () =>
+                    unawaited(_threadViewKey.currentState?.openCheckpoints()),
               ),
               AgentDetailsAction(
                 icon: Icons.copy_all_rounded,

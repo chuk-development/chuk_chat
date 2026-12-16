@@ -60,8 +60,7 @@
 ///
 /// ## Inside Agents: Home first
 ///
-/// The Agents half is a row of places ([AgentsHalfPage], in order
-/// [_agentsHalfPages]): Home (the dashboard the agents build, [DashboardPage],
+/// The Agents half has Home (the dashboard the agents build, [DashboardPage],
 /// docs/DASHBOARD.md), then the MAIN agent ([resolveMainAgent]: the user's
 /// "Make main agent" choice, else the first agent), the other agents (pinned
 /// first) and the rooms. Whether Home is in front is
@@ -72,9 +71,8 @@
 ///   thread is; the right pane closes while Home is in front. A pick in the
 ///   roster (or Ctrl+K, Ctrl+1 … Ctrl+9) leaves Home. The thread view stays
 ///   mounted behind Home: it owns the socket.
-/// * **Phone**: Home is the first place of the swipe, left of the main
-///   agent. A swipe, the strip's list or Android back reaches it. The thread
-///   view stays mounted, off stage, while Home is in front.
+/// * **Phone**: Home has its own switch segment. Android back reaches it.
+///   The thread stays mounted off stage while Home is in front.
 ///
 /// A Home widget opens the main agent with a prompt in its composer through
 /// [MainAgentLauncher].
@@ -473,7 +471,7 @@ class _MessengerShellState extends State<MessengerShell>
       _shownMode = _appMode.value;
       _chatModeBuilt = _shownMode == AppMode.chats;
       _appMode.addListener(_onModeChanged);
-      _hasComputer.addListener(_onHasComputerChanged);
+      _hasComputer.addListener(_refreshShell);
       ChatStorageService.selectedChatIdNotifier.addListener(
         _onSharedChatPointer,
       );
@@ -570,7 +568,7 @@ class _MessengerShellState extends State<MessengerShell>
     unawaited(_appMode.select(AppMode.agents));
   }
 
-  void _onHasComputerChanged() {
+  void _refreshShell() {
     if (!mounted) return;
     // chuk's sidebar entry follows the answer.
     setState(() {});
@@ -652,14 +650,13 @@ class _MessengerShellState extends State<MessengerShell>
   /// A device with no computer also gets chuk's sidebar entry "Add your
   /// computer" ([_addComputerAction]).
   Widget _buildChatMode(BuildContext context, bool phone) {
-    final Widget modeSwitch = _buildModeSwitch();
     final VoidCallback? addComputer = _addComputerAction;
     final builder = widget.chatModeBuilder;
     if (builder != null) {
       return builder(
         context,
         phone: phone,
-        modeSwitch: modeSwitch,
+        modeSwitch: _buildModeSwitch(),
         onAddComputer: addComputer,
       );
     }
@@ -667,7 +664,7 @@ class _MessengerShellState extends State<MessengerShell>
     if (phone && !kIsWeb) {
       return RootWrapperMobile(
         config: config,
-        headerCenter: modeSwitch,
+        headerCenter: _buildModeSwitch(),
         selectedChatIdReader: _readChatModeChatId,
         onAddComputer: addComputer,
         // The Agents build's phone: swipe between chats, the sidebar
@@ -701,42 +698,6 @@ class _MessengerShellState extends State<MessengerShell>
 
   @override
   bool get _agentsHalfInFront => _shownMode == AppMode.agents;
-
-  /// The places of the Agents half, in order: Home, the main agent, the
-  /// other agents (pinned first, then the roster's order), the rooms. The
-  /// order the desktop roster lists them in and the phone swipes through.
-  List<AgentsHalfPage> get _agentsHalfPages => <AgentsHalfPage>[
-    const AgentsHalfPage.home(),
-    for (final AgentsAgent agent in rosterMainOrder(
-      _roster.visibleAgents,
-      RosterPins.instance.ids,
-      RosterPins.instance.mainAgentId,
-    ))
-      AgentsHalfPage.agent(agent),
-    for (final AgentsRoom room in _rooms.rooms) AgentsHalfPage.room(room),
-  ];
-
-  /// Brings [page] to the front of the Agents half (and the Agents half to
-  /// the front of the app): Home, an agent's thread, or a room.
-  void _openAgentsHalfPage(AgentsHalfPage page) {
-    if (_shownMode != AppMode.agents) _appMode.show(AppMode.agents);
-    if (page.isHome) {
-      _showAgentsHome();
-      return;
-    }
-    final AgentsAgent? agent = page.agent;
-    if (agent != null) {
-      if (agent.threads.isEmpty) return;
-      if (!_isPhone) _deskCloseRoom();
-      _select(agent.id, agent.threads.first.key);
-      return;
-    }
-    final AgentsRoom? room = page.room;
-    if (room != null) {
-      _leaveAgentsHome();
-      unawaited(_openRoom(room.id));
-    }
-  }
 
   void _onAgentsHomeChanged() {
     if (!mounted) return;
@@ -797,8 +758,7 @@ class _MessengerShellState extends State<MessengerShell>
     });
   }
 
-  /// A computer with no agent at all gets one, named for its job
-  /// ([_firstAgentName]), once per session. "No agent at all" is only known
+  /// A computer with no agent at all gets one, once per session. This is known
   /// once the host has listed its agents: before that an empty roster may
   /// just be a cold cache. In practice the computer's own agent ("Your
   /// computer") is always there after a pairing, so this only runs when the
@@ -811,24 +771,10 @@ class _MessengerShellState extends State<MessengerShell>
     if (_roster.agents.isNotEmpty) return;
     _firstAgentCreated = true;
     final AgentsAgent agent = _roster.addAgent(
-      name: _firstAgentName(),
+      name: _l10n.agentsDefaultAssistantName,
       hostId: AgentsRelayLinks.instance.primaryHostId,
     );
     unawaited(_createOnHost(agent, null, startAutomation: false));
-  }
-
-  /// "Assistant" (localised): it is the user's main agent, so it is named for
-  /// that job, not with a random adjective-noun. A taken name gets a number.
-  String _firstAgentName() {
-    final String base = _l10n.agentsDefaultAssistantName;
-    final Set<String> taken = <String>{
-      for (final AgentsAgent a in _roster.agents) a.name,
-    };
-    if (!taken.contains(base)) return base;
-    for (int n = 2; ; n++) {
-      final String name = '$base $n';
-      if (!taken.contains(name)) return name;
-    }
   }
 
   // ── checkpoints ──
@@ -854,7 +800,7 @@ class _MessengerShellState extends State<MessengerShell>
     unawaited(_forkOpens?.cancel()); // checkpoints
     if (_chatListening) {
       _appMode.removeListener(_onModeChanged);
-      _hasComputer.removeListener(_onHasComputerChanged);
+      _hasComputer.removeListener(_refreshShell);
       ChatStorageService.selectedChatIdNotifier.removeListener(
         _onSharedChatPointer,
       );
@@ -878,6 +824,15 @@ class _MessengerShellState extends State<MessengerShell>
     super.dispose();
   }
 
+  bool _canShowPreview(String session) =>
+      mounted &&
+      !_browserViewVisible &&
+      !_isPhone &&
+      _threadIsOnScreen &&
+      session == _selectedThreadKey &&
+      _deskRoomId == null &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
   /// A transport arrived or changed: follow it with a fresh [BrowserPresence]
   /// (its replay re-derives the browser state), and repaint the button when the
   /// state flips.
@@ -892,43 +847,19 @@ class _MessengerShellState extends State<MessengerShell>
             controller,
             currentThread: () => _isPhone ? null : _selectedThreadKey,
             onPreviewTab: (session, command) {
-              if (!mounted ||
-                  _browserViewVisible ||
-                  _isPhone ||
-                  !_threadIsOnScreen ||
-                  session != _selectedThreadKey ||
-                  _deskRoomId != null ||
-                  _homeInFront ||
-                  (_deskRightPane != null && _deskRightPane != 'preview') ||
-                  !(ModalRoute.of(context)?.isCurrent ?? true)) {
+              if (!_canShowPreview(session) ||
+                  (_deskRightPane != null && _deskRightPane != 'preview')) {
                 return;
               }
               _deskTabCommand(command);
             },
             onLocalPreview: (session) {
-              if (!mounted ||
-                  _browserViewVisible ||
-                  _isPhone ||
-                  !_threadIsOnScreen ||
-                  session != _selectedThreadKey ||
-                  _deskRoomId != null ||
-                  _deskRightPane != null ||
-                  !(ModalRoute.of(context)?.isCurrent ?? true)) {
-                return;
-              }
+              if (!_canShowPreview(session) || _deskRightPane != null) return;
               _deskOpenPreview();
             },
           );
-    _browserPresence?.addListener(_onBrowserPresenceChanged);
-    if (mounted) setState(() {});
-  }
-
-  void _onBrowserPresenceChanged() {
-    // The screen target lights up on its own; that is the whole announcement.
-    // A banner over the thread interrupts the reader to say something the
-    // chrome already shows (bead cowork-egrg, reverted on request).
-    if (!mounted) return;
-    setState(() {});
+    _browserPresence?.addListener(_refreshShell);
+    _refreshShell();
   }
 
   @override
@@ -1007,11 +938,8 @@ class _MessengerShellState extends State<MessengerShell>
     final String key = _selectedThreadKey;
     if (agent == null || agent.threads.isEmpty || key.isEmpty) return;
     if (key == _phoneReadKey) return;
-    if (!_readMarks.isThreadUnread(agent, agent.threads.first)) {
-      _phoneReadKey = key;
-      return;
-    }
     _phoneReadKey = key;
+    if (!_readMarks.isThreadUnread(agent, agent.threads.first)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _selectedThreadKey != key || !_threadIsOnScreen) {
         if (_phoneReadKey == key) _phoneReadKey = null;
@@ -1280,51 +1208,31 @@ class _MessengerShellState extends State<MessengerShell>
 
   @override
   Widget build(BuildContext context) {
-    // The whole shell listens to the roster: the sidebar, the top-right row
-    // (which buttons apply) and the control panel all read from it.
-    return AnimatedBuilder(
-      animation: _roster,
-      // sizeOf, not a LayoutBuilder: the shell only needs the width, and a
-      // LayoutBuilder here ran on every keyboard frame and rebuilt both
-      // halves, the sidebar and its whole chat list included.
-      builder: (context, _) => Builder(
-        builder: (context) {
-          final Size window = MediaQuery.sizeOf(context);
-          final double width = window.width;
-          // The shortest side on a phone or tablet, the width on a desktop
-          // ([MobileLayout.isPhoneSize]): a tablet gets the wide layout in
-          // both orientations, a phone keeps the phone layout in both.
-          final bool phone = MobileLayout.isPhoneSize(window);
-          _isPhone = phone;
-          final agent = _selectedAgent;
-
-          final Widget agents = phone
-              ? _buildPhoneBody(context)
-              : _buildDesktopBody(context, width, agent);
-
-          return Scaffold(
-            key: _scaffoldKey,
-            // No end drawer any more: the agent controls are the desktop's
-            // details pane, in chuk's artifact panel slot.
-            endDrawerEnableOpenDragGesture: false,
-            // The two halves are peers: a switch shows the other one on the
-            // next frame, with no transition, and both stay mounted (see the
-            // library doc). The slots follow [AppMode]: Chats first, Agents
-            // second. Home is inside Agents.
-            body: _chatModeAvailable
-                ? KeptTabs(
-                    index: _shownMode.index,
-                    children: <Widget>[
-                      _chatModeBuilt
-                          ? _buildChatMode(context, phone)
-                          : const SizedBox.shrink(),
-                      agents,
-                    ],
-                  )
-                : agents,
+    // A keyboard animation must not rebuild both halves. Roster activity
+    // updates the agent controls and thread, never the independent Chats tab.
+    final Size window = MediaQuery.sizeOf(context);
+    final bool phone = MobileLayout.isPhoneSize(window);
+    _isPhone = phone;
+    final Widget agents = phone
+        ? _buildPhoneBody(context)
+        : ListenableBuilder(
+            listenable: _roster,
+            builder: (context, _) =>
+                _buildDesktopBody(context, window.width, _selectedAgent),
           );
-        },
-      ),
+    return Scaffold(
+      endDrawerEnableOpenDragGesture: false,
+      body: _chatModeAvailable
+          ? KeptTabs(
+              index: _shownMode.index,
+              children: <Widget>[
+                _chatModeBuilt
+                    ? _buildChatMode(context, phone)
+                    : const SizedBox.shrink(),
+                agents,
+              ],
+            )
+          : agents,
     );
   }
 
@@ -1365,7 +1273,7 @@ class _MessengerShellState extends State<MessengerShell>
       _selectedAgent == null || _roster.visibleAgents.isEmpty;
 
   /// The places the phone swipes through, as the strip draws them: the main
-  /// agent, the other agents, the rooms ([_agentsHalfPages]). Home is not
+  /// agent, the other agents, the rooms. Home is not
   /// one of them: it is the switch's own segment. With no conversation to
   /// show: the status alone.
   List<SwipeChatEntry> _phoneEntries(BuildContext context, bool status) {
@@ -1385,9 +1293,12 @@ class _MessengerShellState extends State<MessengerShell>
     }
     final String working = l?.chatSwipeWorking ?? 'working';
     return <SwipeChatEntry>[
-      for (final AgentsHalfPage page in _agentsHalfPages)
-        if (page.agent case final AgentsAgent agent
-            when agent.threads.isNotEmpty)
+      for (final AgentsAgent agent in rosterMainOrder(
+        _roster.visibleAgents,
+        RosterPins.instance.ids,
+        RosterPins.instance.mainAgentId,
+      ))
+        if (agent.threads.isNotEmpty)
           SwipeChatEntry(
             id: agent.id,
             title: agent.name,
@@ -1400,18 +1311,18 @@ class _MessengerShellState extends State<MessengerShell>
               showPresence: false,
               store: _agentProfiles,
             ),
-          )
-        else if (page.room case final AgentsRoom room)
-          SwipeChatEntry(
-            id: room.id,
-            title: room.name,
-            subtitle: roomMembersLabel(room),
-            leading: RoomFaces(
-              members: room.members,
-              size: 32,
-              store: _agentProfiles,
-            ),
           ),
+      for (final AgentsRoom room in _rooms.rooms)
+        SwipeChatEntry(
+          id: room.id,
+          title: room.name,
+          subtitle: roomMembersLabel(room),
+          leading: RoomFaces(
+            members: room.members,
+            size: 32,
+            store: _agentProfiles,
+          ),
+        ),
     ];
   }
 
@@ -1428,12 +1339,12 @@ class _MessengerShellState extends State<MessengerShell>
   /// new place.
   void _onPhoneSelected(String id) {
     if (id == _kPhoneStatusId) return;
-    for (final AgentsHalfPage page in _agentsHalfPages) {
-      if (page.id == id) {
-        _openAgentsHalfPage(page);
-        return;
-      }
+    for (final agent in _roster.visibleAgents) {
+      if (agent.id != id) continue;
+      if (agent.threads.isNotEmpty) _select(id, agent.threads.first.key);
+      return;
     }
+    if (_rooms.byId(id) != null) unawaited(_openRoom(id));
   }
 
   /// Media: every picture and file the agents have sent, as a route.
@@ -1575,7 +1486,7 @@ class _MessengerShellState extends State<MessengerShell>
         _agentProfiles,
         RosterPins.instance,
         ThreadPreviewStore.instance,
-        _phoneSidebarOpen,
+        _roster,
       ]),
       builder: (BuildContext context, Widget? _) {
         final AppLocalizations? l = AppLocalizations.of(context);
@@ -1659,72 +1570,75 @@ class _MessengerShellState extends State<MessengerShell>
           ],
         );
 
-        return PopScope(
-          // Android back on an agent (or a room's place) goes to Home; on
-          // Home it leaves the app. Behind chuk's chats it is not ours. An
-          // open sidebar closes first.
-          canPop:
-              _shownMode != AppMode.agents ||
-              (home && !_phoneSidebarOpen.value),
-          onPopInvokedWithResult: (bool didPop, Object? _) {
-            if (didPop || _shownMode != AppMode.agents) return;
-            if (_phoneSidebarOpen.value) {
-              _phoneSidebarOpen.value = false;
-              return;
-            }
-            _showAgentsHome();
-          },
-          child: _PhoneSidebarScaffold(
-            open: _phoneSidebarOpen,
-            onClose: () => _phoneSidebarOpen.value = false,
-            sidebarBuilder: _buildPhoneSidebar,
-            child: Stack(
-              children: <Widget>[
-                Positioned.fill(
-                  child: SwipeChatPager(
-                    key: const ValueKey<String>('phone-agents-pager'),
-                    entries: entries,
-                    selectedId: selectedId,
-                    onSelected: _onPhoneSelected,
-                    controller: _phonePager,
-                    enabled: !home,
-                    // Only the name in the strip moves (owner, 2026-11-05).
-                    moveChild: false,
-                    child: body,
-                  ),
+        final page = _PhoneSidebarScaffold(
+          open: _phoneSidebarOpen,
+          onClose: () => _phoneSidebarOpen.value = false,
+          sidebarBuilder: _buildPhoneSidebar,
+          child: Stack(
+            children: <Widget>[
+              Positioned.fill(
+                child: SwipeChatPager(
+                  key: const ValueKey<String>('phone-agents-pager'),
+                  entries: entries,
+                  selectedId: selectedId,
+                  onSelected: _onPhoneSelected,
+                  controller: _phonePager,
+                  enabled: !home,
+                  // Only the name in the strip moves (owner, 2026-11-05).
+                  moveChild: false,
+                  child: body,
                 ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: MobileTopBar(
-                    onMenu: _togglePhoneSidebar,
-                    menuBadge: unread,
-                    centre: _agentsModeSwitch(),
-                    onAdd: () => unawaited(_openOnboarding()),
-                    menuTooltip: l?.chatSwipeMenu ?? 'Menu',
-                    addTooltip: l?.agentsNewAgent ?? 'New agent',
-                    addIcon: Icons.person_add_alt_1_rounded,
-                    strip: home
-                        ? null
-                        : ChatTitleStrip(
-                            key: const ValueKey<String>('phone-agents-strip'),
-                            entries: entries,
-                            selectedId: selectedId,
-                            controller: _phonePager,
-                            // One way to an agent's settings: a tap on
-                            // its name (owner, 2026-11-13). A group's name
-                            // opens the group's details the same way.
-                            onTap: _openShownAgentSettings,
-                            semanticsHint:
-                                l?.agentsStripHint ?? 'Swipe to switch agents',
-                            workingLabel: l?.chatSwipeWorking ?? 'working',
-                            emptyTitle: l?.agentsModeAgents ?? 'Sidekicks',
-                          ),
-                  ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: MobileTopBar(
+                  onMenu: _togglePhoneSidebar,
+                  menuBadge: unread,
+                  centre: _agentsModeSwitch(),
+                  onAdd: () => unawaited(_openOnboarding()),
+                  menuTooltip: l?.chatSwipeMenu ?? 'Menu',
+                  addTooltip: l?.agentsNewAgent ?? 'New agent',
+                  addIcon: Icons.person_add_alt_1_rounded,
+                  strip: home
+                      ? null
+                      : ChatTitleStrip(
+                          key: const ValueKey<String>('phone-agents-strip'),
+                          entries: entries,
+                          selectedId: selectedId,
+                          controller: _phonePager,
+                          // One way to an agent's settings: a tap on
+                          // its name (owner, 2026-11-13). A group's name
+                          // opens the group's details the same way.
+                          onTap: _openShownAgentSettings,
+                          semanticsHint:
+                              l?.agentsStripHint ?? 'Swipe to switch agents',
+                          workingLabel: l?.chatSwipeWorking ?? 'working',
+                          emptyTitle: l?.agentsModeAgents ?? 'Sidekicks',
+                        ),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
+        );
+        // Only back navigation and the slide animation depend on the drawer.
+        return ValueListenableBuilder<bool>(
+          valueListenable: _phoneSidebarOpen,
+          builder: (context, open, _) => PopScope(
+            // Android back on an agent (or a room's place) goes to Home; on
+            // Home it leaves the app. Behind chuk's chats it is not ours. An
+            // open sidebar closes first.
+            canPop: _shownMode != AppMode.agents || (home && !open),
+            onPopInvokedWithResult: (bool didPop, Object? _) {
+              if (didPop || _shownMode != AppMode.agents) return;
+              if (_phoneSidebarOpen.value) {
+                _phoneSidebarOpen.value = false;
+                return;
+              }
+              _showAgentsHome();
+            },
+            child: page,
           ),
         );
       },
@@ -1977,34 +1891,13 @@ class _PhoneSidebarScaffoldState extends State<_PhoneSidebarScaffold>
   }
 }
 
-/// One place of the Agents half: Home, an agent or a room. The shell lists
-/// them in order ([_MessengerShellState._agentsHalfPages]): Home first, then
-/// the main agent, the other agents and the rooms.
-@immutable
-class AgentsHalfPage {
-  /// Home, the dashboard.
-  const AgentsHalfPage.home() : agent = null, room = null;
-
-  /// An agent's thread.
-  const AgentsHalfPage.agent(AgentsAgent this.agent) : room = null;
-
-  /// A room.
-  const AgentsHalfPage.room(AgentsRoom this.room) : agent = null;
-
-  /// The [id] of Home.
+/// Reserved id of Home, which is outside the phone swipe strip.
+abstract final class AgentsHalfPage {
   static const String homeId = '__home__';
-
-  final AgentsAgent? agent;
-  final AgentsRoom? room;
-
-  bool get isHome => agent == null && room == null;
-
-  /// A stable id: [homeId], the agent's id or the room's id.
-  String get id => agent?.id ?? room?.id ?? homeId;
 }
 
 /// The round icon an entry of the phone strip carries when it has no face:
-/// Home's house, the status page's computer. The size of an agent's face.
+/// the status page’s computer. The size of an agent’s face.
 class _PhoneEntryIcon extends StatelessWidget {
   const _PhoneEntryIcon({required this.icon, required this.color});
 

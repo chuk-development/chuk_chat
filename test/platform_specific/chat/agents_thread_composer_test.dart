@@ -12,8 +12,6 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
-import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
 import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
@@ -31,11 +29,6 @@ Finder findId(String id) => find.byWidgetPredicate(
   (Widget w) => w is Semantics && w.properties.identifier == id,
   description: 'Semantics identifier "$id"',
 );
-
-class _NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
-}
 
 class _FakeSessionSource implements AccountSessionSource {
   const _FakeSessionSource();
@@ -94,7 +87,6 @@ void main() {
           controllerBuilder: () async => FakeRelayController(),
           sessionSource: const _FakeSessionSource(),
           threadKey: 'composer-look',
-          fileSaver: _NoopSaver(),
         ),
       ),
     );

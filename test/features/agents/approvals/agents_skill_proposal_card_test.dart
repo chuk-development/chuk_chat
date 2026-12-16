@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
@@ -438,7 +437,6 @@ void main() {
               threadKey: 'thread-1',
               title: 'Ada',
               phoneLayout: phone,
-              fileSaver: _NoopSaver(),
             ),
           ),
         ),
@@ -526,11 +524,6 @@ void main() {
       await tester.pump(const Duration(minutes: 2));
     });
   });
-}
-
-class _NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
 }
 
 class _FakeSessionSource implements AccountSessionSource {

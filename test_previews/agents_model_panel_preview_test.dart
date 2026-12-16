@@ -13,25 +13,23 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/env_loader.dart';
-import 'package:chuk_chat/pages/messenger_shell.dart';
-import 'package:chuk_chat/services/agents/agent_read_marks.dart';
-import 'package:chuk_chat/widgets/text_shimmer.dart';
-import 'package:chuk_chat/platform_specific/mobile/mobile_chat_chrome.dart';
-import 'package:chuk_chat/services/account_session.dart';
-import 'package:chuk_chat/services/agents/agent_file_saver.dart';
-import 'package:chuk_chat/services/agents/agent_roster_source.dart';
-import 'package:chuk_chat/services/agents/agents_chat_core.dart';
-import 'package:chuk_chat/services/agents/agents_pairing_store.dart';
-import 'package:chuk_chat/services/agents/agents_relay_client.dart';
-import 'package:chuk_chat/services/agents/agents_relay_link.dart';
-import 'package:chuk_chat/services/agents/agents_replay_loader.dart';
-import 'package:chuk_chat/services/agents/agents_run_ledger.dart';
-import 'package:chuk_chat/services/agents/room_source.dart';
-import 'package:chuk_chat/services/agents/roster_pins.dart';
-import 'package:chuk_chat/services/app_mode_service.dart';
-import 'package:chuk_chat/services/chat_storage_service.dart';
-import 'package:chuk_chat/widgets/agents_thread_view.dart';
+import 'package:chuk_chat/app/config/env_loader.dart';
+import 'package:chuk_chat/app/shell/messenger_shell.dart';
+import 'package:chuk_chat/features/agents/thread/agent_read_marks.dart';
+import 'package:chuk_chat/shared/feedback/text_shimmer.dart';
+import 'package:chuk_chat/features/chat/screens/mobile_chat_chrome.dart';
+import 'package:chuk_chat/features/authentication/services/account_session.dart';
+import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
+import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
+import 'package:chuk_chat/features/agents/rooms/room_source.dart';
+import 'package:chuk_chat/features/agents/roster/roster_pins.dart';
+import 'package:chuk_chat/app/shell/app_mode_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart';
 
 import '../test/platform_specific/mobile/mobile_support.dart';
 import '../test/support/fake_relay_controller.dart';
@@ -39,11 +37,6 @@ import '../test/support/test_app.dart';
 
 final String _out =
     '../_scratch/agents_ui/${Platform.environment['PREVIEW_OUT'] ?? 'after'}';
-
-class _NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
-}
 
 class _MemoryStore implements AgentsSecureKeyValueStore {
   final Map<String, String> map = <String, String>{};
@@ -130,7 +123,6 @@ void main() {
           controllerBuilder: () async => FakeRelayController(),
           sessionSource: const _Session(),
           threadKey: 'preview-phone',
-          fileSaver: _NoopSaver(),
         ),
       ),
     );

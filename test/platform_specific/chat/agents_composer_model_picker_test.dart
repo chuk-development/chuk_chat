@@ -12,10 +12,8 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_desktop.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
 import 'package:chuk_chat/features/agents/roster/agent_model.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
-import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
 import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
@@ -26,11 +24,6 @@ import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart';
 import 'package:chuk_chat/features/chat/widgets/chat_mode_selector.dart';
 
 import '../../support/fake_relay_controller.dart';
-
-class _NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
-}
 
 class _FakeSessionSource implements AccountSessionSource {
   const _FakeSessionSource();
@@ -106,7 +99,6 @@ void main() {
           controllerBuilder: () async => FakeRelayController(),
           sessionSource: const _FakeSessionSource(),
           threadKey: 'no-picker',
-          fileSaver: _NoopSaver(),
         ),
       ),
     );

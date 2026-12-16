@@ -9,7 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
@@ -36,11 +35,6 @@ class _MemoryStore implements AgentsSecureKeyValueStore {
 
   @override
   Future<void> delete(String key) async => map.remove(key);
-}
-
-class _NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
 }
 
 class _FakeSessionSource implements AccountSessionSource {
@@ -132,7 +126,6 @@ void main() {
           controllerBuilder: () async => controller,
           sessionSource: const _FakeSessionSource(),
           threadKey: threadKey,
-          fileSaver: _NoopSaver(),
         ),
       ),
     );

@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
-import 'package:chuk_chat/features/agents/files/agent_file_saver.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 import 'package:chuk_chat/features/agents/services/agents_permissions_service.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
@@ -21,11 +20,6 @@ import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart';
 import '../agents_permissions/permissions_fakes.dart';
 import '../support/fake_relay_controller.dart';
 import '../support/test_app.dart';
-
-class _NoopSaver implements AgentFileSaver {
-  @override
-  Future<String> save(AgentsRelayFile file) async => '/dev/null/${file.name}';
-}
 
 class _FakeSessionSource implements AccountSessionSource {
   const _FakeSessionSource();
@@ -106,7 +100,6 @@ void main() {
             threadKey: 'thread-1',
             title: 'Ada',
             phoneLayout: phone,
-            fileSaver: _NoopSaver(),
           ),
         ),
       ),
