@@ -3,7 +3,7 @@
   "totals": {
     "ignore": 42,
     "as_dynamic": 0,
-    "bang": 1326,
+    "bang": 1309,
     "debug_print": 18
   },
   "files": {
@@ -24,9 +24,6 @@
     },
     "lib/app/shell/messenger_shell.dart": {
       "bang": 1
-    },
-    "lib/app/shell/mobile/mobile_container_transform.dart": {
-      "bang": 4
     },
     "lib/app/shell/root_wrapper_desktop.dart": {
       "bang": 1
@@ -110,7 +107,7 @@
       "ignore": 3
     },
     "lib/features/agents/mobile/mobile_agent_list.dart": {
-      "bang": 5
+      "bang": 4
     },
     "lib/features/agents/pairing/agents_device_keys.dart": {
       "bang": 1
@@ -442,20 +439,17 @@
       "bang": 2
     },
     "lib/features/chat/screens/chat_ui_desktop.dart": {
-      "bang": 13
+      "bang": 10
     },
     "lib/features/chat/screens/chat_ui_helpers.dart": {
       "bang": 46
     },
     "lib/features/chat/screens/chat_ui_mobile.dart": {
-      "bang": 18
+      "bang": 17
     },
     "lib/features/chat/screens/desktop_send_logic.dart": {
       "ignore": 1,
-      "bang": 26
-    },
-    "lib/features/chat/screens/mobile_chat_widgets.dart": {
-      "bang": 2
+      "bang": 20
     },
     "lib/features/chat/screens/swipe_chat_pager.dart": {
       "bang": 3

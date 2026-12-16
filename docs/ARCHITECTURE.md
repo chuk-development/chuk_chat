@@ -30,7 +30,10 @@ See `lib/app/config/platform_config.dart` for compile-time switches and
 
 Start with `docs/FILE_MAP.md`. Keep platform interaction in the two layouts.
 Both derive their input contract from `lib/features/chat/screens/chat_screen.dart`.
-They share the outbox lifecycle, transcript restoration and turn rows. The
+`ChatSessionMixin` binds listeners, voice and composer state.
+`ChatSelectionLoader` rejects stale chat loads. `ChatTranscriptMixin` builds
+message rows for both layouts. Desktop sends, edits, continuations and
+regenerations share one streaming loop in `desktop_send_logic.dart`. The
 chat origin determines transport, even when both halves are mounted.
 
 ## Services Architecture

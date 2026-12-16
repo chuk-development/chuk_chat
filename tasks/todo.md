@@ -451,3 +451,28 @@ The final single-worker run reported 8,328 passing tests. The OpenUI
 citation test passed on its automatic isolated rerun. Two timer tests now
 use the Flutter test clock. The agent-switch median remained below the
 unchanged threshold when measured without parallel builds.
+
+## Flutter simplification with unchanged UI and data contracts
+
+- [x] Measure tracked Dart sources, reachability and duplication at 2f5d92780.
+- [x] Consolidate the desktop send paths and common mobile and desktop state.
+- [x] Remove verified unused production paths and simplify feature ownership.
+- [x] Compare rendered output and test routing, storage, encryption and behavior.
+- [x] Run the full suite. Track release builds and CI in CHAT-325.
+
+Preserve widget keys, geometry, accessibility, message ordering, cancellation,
+retry identity and per-user isolation. Keep test coverage and build variants.
+
+### Review
+
+The desktop and mobile layouts share chat session setup, transcript rows and
+selection loading. A selection revision prevents slow loads replacing a newer
+chat. The desktop stream loop keeps the original model and provider on retry.
+Image usage checks without chat names request only one matching ID.
+All 136 reference PNGs matched byte for byte in the four gallery configurations.
+The gallery stages the conversation. Widget tests also exercise the mounted
+chat screens, including a delayed mobile load.
+The full suite passed 8,326 tests. The same duplicate scan found 1,589
+repeated lines, down from 1,979. The tracked Dart sources under lib lost
+3,283 lines net. The structure keeps both device layouts and separate
+platform transports.
