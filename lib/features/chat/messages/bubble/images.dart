@@ -524,38 +524,24 @@ extension _MessageBubbleImages on _MessageBubbleState {
   Future<void> _confirmDeleteImage(String path) async {
     final l = AppLocalizations.of(context)!;
 
-    List<ChatUsingImage> usedIn = const [];
+    bool used = false;
     try {
-      usedIn = await ImageStorageService.findChatsUsingImage(path);
+      used = await ImageStorageService.isImageUsed(path);
     } catch (_) {
       // Best-effort: if the usage lookup fails, fall back to a plain confirm.
     }
     if (!mounted) return;
 
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(l.deleteImageTitle),
-            content: Text(
-              usedIn.isNotEmpty
-                  ? '${l.deleteImageShowDeleted}\n\n${l.deleteImageConfirm}'
-                  : l.deleteImageBody,
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(l.cancel),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                style: TextButton.styleFrom(foregroundColor: Colors.red),
-                child: Text(usedIn.isNotEmpty ? l.deleteAnyway : l.delete),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    final confirmed = await confirmImageDeletion(
+      context,
+      title: l.deleteImageTitle,
+      content: Text(
+        used
+            ? '${l.deleteImageShowDeleted}\n\n${l.deleteImageConfirm}'
+            : l.deleteImageBody,
+      ),
+      confirmLabel: used ? l.deleteAnyway : l.delete,
+    );
 
     if (!confirmed || !mounted) return;
 

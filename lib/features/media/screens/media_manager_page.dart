@@ -16,6 +16,7 @@ import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.d
 import 'package:chuk_chat/core/files/file_save_service.dart';
 import 'package:chuk_chat/features/media/services/image_disk_cache.dart';
 import 'package:chuk_chat/features/media/services/image_display_loader.dart';
+import 'package:chuk_chat/features/media/widgets/image_delete_dialog.dart';
 import 'package:chuk_chat/features/media/services/image_storage_service.dart';
 import 'package:chuk_chat/features/media/services/media_provenance_service.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
@@ -358,107 +359,66 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
 
     if (!mounted) return;
 
-    bool shouldDelete = false;
-
     final l = AppLocalizations.of(context)!;
-
-    if (chatsUsingImage.isNotEmpty) {
-      // Show warning dialog with chat names
-      shouldDelete =
-          await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(l.imageUsedInChats),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l.imageUsedInChatsBody,
-                    style: const TextStyle(fontWeight: FontWeight.w500),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    constraints: const BoxConstraints(maxHeight: 150),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: chatsUsingImage
-                            .map(
-                              (chat) => Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const AppIcon(
-                                      Icons.chat_bubble_outline,
-                                      size: 16,
+    final used = chatsUsingImage.isNotEmpty;
+    final shouldDelete = await confirmImageDeletion(
+      context,
+      title: used ? l.imageUsedInChats : l.deleteImageTitle,
+      confirmLabel: used ? l.deleteAnyway : l.delete,
+      content: used
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l.imageUsedInChatsBody,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 150),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: chatsUsingImage
+                          .map(
+                            (chat) => Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  const AppIcon(
+                                    Icons.chat_bubble_outline,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      chat.chatName,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        chat.chatName,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                            )
-                            .toList(),
-                      ),
+                            ),
+                          )
+                          .toList(),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l.deleteImageShowDeleted,
-                    style: const TextStyle(
-                      color: Colors.orange,
-                      fontStyle: FontStyle.italic,
-                    ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  l.deleteImageShowDeleted,
+                  style: const TextStyle(
+                    color: Colors.orange,
+                    fontStyle: FontStyle.italic,
                   ),
-                  const SizedBox(height: 8),
-                  Text(l.deleteImageConfirm),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: Text(l.cancel),
                 ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: TextButton.styleFrom(foregroundColor: Colors.red),
-                  child: Text(l.deleteAnyway),
-                ),
+                const SizedBox(height: 8),
+                Text(l.deleteImageConfirm),
               ],
-            ),
-          ) ??
-          false;
-    } else {
-      // Simple confirmation dialog
-      shouldDelete =
-          await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(l.deleteImageTitle),
-              content: Text(l.deleteImageBody),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: Text(l.cancel),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: TextButton.styleFrom(foregroundColor: Colors.red),
-                  child: Text(l.delete),
-                ),
-              ],
-            ),
-          ) ??
-          false;
-    }
+            )
+          : Text(l.deleteImageBody),
+    );
 
     if (!shouldDelete || !mounted) return;
 
@@ -484,83 +444,42 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
     if (_selectedImages.isEmpty) return;
 
     // Check which selected images are used in chats
-    final Map<String, List<ChatUsingImage>> usageMap = {};
+    var usedCount = 0;
     for (final path in _selectedImages) {
-      final chats = await ImageStorageService.findChatsUsingImage(path);
-      if (chats.isNotEmpty) {
-        usageMap[path] = chats;
-      }
+      if (await ImageStorageService.isImageUsed(path)) usedCount++;
     }
 
     if (!mounted) return;
 
-    bool shouldDelete = false;
-
     final l = AppLocalizations.of(context)!;
-
-    if (usageMap.isNotEmpty) {
-      // Show warning about images used in chats
-      shouldDelete =
-          await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(l.someImagesUsedInChats),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${usageMap.length} of ${_selectedImages.length} selected images are used in chats.',
-                    style: const TextStyle(fontWeight: FontWeight.w500),
+    final used = usedCount > 0;
+    final shouldDelete = await confirmImageDeletion(
+      context,
+      title: used ? l.someImagesUsedInChats : l.deleteSelectedImages,
+      confirmLabel: used ? l.deleteAll : l.delete,
+      content: used
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$usedCount of ${_selectedImages.length} selected images are used in chats.',
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  l.deletedImagesWarning,
+                  style: const TextStyle(
+                    color: Colors.orange,
+                    fontStyle: FontStyle.italic,
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    l.deletedImagesWarning,
-                    style: const TextStyle(
-                      color: Colors.orange,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(l.deleteAllCount(_selectedImages.length)),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: Text(l.cancel),
                 ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: TextButton.styleFrom(foregroundColor: Colors.red),
-                  child: Text(l.deleteAll),
-                ),
+                const SizedBox(height: 8),
+                Text(l.deleteAllCount(_selectedImages.length)),
               ],
-            ),
-          ) ??
-          false;
-    } else {
-      shouldDelete =
-          await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(l.deleteSelectedImages),
-              content: Text(l.deleteSelectedCount(_selectedImages.length)),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: Text(l.cancel),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: TextButton.styleFrom(foregroundColor: Colors.red),
-                  child: Text(l.delete),
-                ),
-              ],
-            ),
-          ) ??
-          false;
-    }
+            )
+          : Text(l.deleteSelectedCount(_selectedImages.length)),
+    );
 
     if (!shouldDelete || !mounted) return;
 

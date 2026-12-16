@@ -517,72 +517,82 @@ class ImageStorageService {
     }
   }
 
-  /// Finds all chats that use a specific image
-  /// Returns a list of ChatUsingImage with chat ID and name
-  static Future<List<ChatUsingImage>> findChatsUsingImage(
-    String storagePath,
-  ) async {
+  /// Keep the user filter identical for the warning and the list of names.
+  static Future<PostgrestList> _imageReferences(
+    String storagePath, {
+    required bool includePayload,
+  }) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
       throw Exception('User must be authenticated');
     }
 
     try {
-      // Query encrypted_chats where image_paths contains this path
-      // Using the PostgreSQL array contains operator
-      final rows = await SupabaseService.client
+      final query = SupabaseService.client
           .from('encrypted_chats')
-          .select('id, encrypted_payload')
+          .select(includePayload ? 'id, encrypted_payload' : 'id')
           .eq('user_id', user.id)
           .contains('image_paths', [storagePath]);
-
-      final List<ChatUsingImage> result = [];
-
-      for (final row in rows) {
-        final chatId = row['id'] as String;
-        String chatName = 'Unnamed Chat';
-
-        // Try to decrypt the payload to get the chat name
-        final encryptedPayload = row['encrypted_payload'] as String?;
-        if (encryptedPayload != null && EncryptionService.hasKey) {
-          try {
-            final decrypted = await EncryptionService.decrypt(encryptedPayload);
-            final payload = jsonDecode(decrypted) as Map<String, dynamic>;
-            chatName = payload['customName'] as String? ?? 'Unnamed Chat';
-
-            // If no custom name, try to derive from first message
-            if (chatName == 'Unnamed Chat') {
-              final messages = payload['messages'] as List<dynamic>?;
-              if (messages != null && messages.isNotEmpty) {
-                final firstUserMsg = messages.firstWhere(
-                  (m) => m['role'] == 'user',
-                  orElse: () => null,
-                );
-                if (firstUserMsg != null) {
-                  final text = firstUserMsg['text'] as String? ?? '';
-                  chatName = text.length > 30
-                      ? '${text.substring(0, 30)}...'
-                      : text;
-                }
-              }
-            }
-          } catch (e) {
-            if (kDebugMode) {
-              debugPrint('Failed to decrypt chat name: $e');
-            }
-          }
-        }
-
-        result.add(ChatUsingImage(chatId: chatId, chatName: chatName));
-      }
-
-      return result;
+      return includePayload ? await query : await query.limit(1);
     } catch (e) {
       if (kDebugMode) {
         debugPrint('Failed to find chats using image: $e');
       }
       throw Exception('Failed to find chats using image: $e');
     }
+  }
+
+  /// Warnings without a list of chat names need just one matching ID.
+  static Future<bool> isImageUsed(String path) async =>
+      (await _imageReferences(path, includePayload: false)).isNotEmpty;
+
+  /// Finds all chats that use a specific image
+  /// Returns a list of ChatUsingImage with chat ID and name
+  static Future<List<ChatUsingImage>> findChatsUsingImage(
+    String storagePath,
+  ) async {
+    final rows = await _imageReferences(storagePath, includePayload: true);
+    final List<ChatUsingImage> result = [];
+
+    for (final row in rows) {
+      final chatId = row['id'] as String;
+      String chatName = 'Unnamed Chat';
+
+      // Try to decrypt the payload to get the chat name
+      final encryptedPayload = row['encrypted_payload'] as String?;
+      if (encryptedPayload != null && EncryptionService.hasKey) {
+        try {
+          final decrypted = await EncryptionService.decrypt(encryptedPayload);
+          final payload = jsonDecode(decrypted) as Map<String, dynamic>;
+          chatName = payload['customName'] as String? ?? 'Unnamed Chat';
+
+          // If no custom name, try to derive from first message
+          if (chatName == 'Unnamed Chat') {
+            final messages = payload['messages'] as List<dynamic>?;
+            if (messages != null && messages.isNotEmpty) {
+              final firstUserMsg = messages.firstWhere(
+                (m) => m['role'] == 'user',
+                orElse: () => null,
+              );
+              if (firstUserMsg != null) {
+                final text = firstUserMsg['text'] as String? ?? '';
+                chatName = text.length > 30
+                    ? '${text.substring(0, 30)}...'
+                    : text;
+              }
+            }
+          }
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('Failed to decrypt chat name: $e');
+          }
+        }
+      }
+
+      result.add(ChatUsingImage(chatId: chatId, chatName: chatName));
+    }
+
+    return result;
   }
 
   // ---------------------------------------------------------------------------

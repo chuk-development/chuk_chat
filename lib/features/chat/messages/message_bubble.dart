@@ -51,6 +51,7 @@ import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.d
 import 'package:chuk_chat/features/artifacts/preview/preview_document.dart';
 import 'package:chuk_chat/core/diagnostics/diagnostics_log_service.dart';
 import 'package:chuk_chat/core/files/file_save_service.dart';
+import 'package:chuk_chat/features/media/widgets/image_delete_dialog.dart';
 import 'package:chuk_chat/features/media/services/image_storage_service.dart';
 import 'package:chuk_chat/features/media/services/image_display_loader.dart';
 import 'package:chuk_chat/features/tools/parsing/ask_user_args.dart';
