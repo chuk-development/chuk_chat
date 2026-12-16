@@ -18,13 +18,12 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/table_cell_text.dart';
-import 'package:flutter/services.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/features/chat/messages/answer_blocks/answer_blocks_parser.dart'
     show statusDomain;
 import 'package:chuk_chat/core/network/favicon.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart'
-    show ParsedTable, chukCellLink, chukVisibleText;
+    show ParsedTable, TableCopyButton, chukCellLink, chukVisibleText;
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// Upstream's rounded-card table: a shaded, bold header row, thin row
@@ -253,8 +252,6 @@ String? _highlightOf(String trimmed) {
 }
 
 class _ChukTableClassicState extends State<ChukTableClassic> {
-  bool _copied = false;
-
   /// Shared by the horizontal Scrollbar and its SingleChildScrollView so the
   /// scrollbar thumb is draggable and the two stay in sync.
   final ScrollController _hCtrl = ScrollController();
@@ -280,27 +277,6 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
     super.dispose();
   }
 
-  String _asMarkdown() {
-    final ParsedTable t = widget.table;
-    String pipe(List<String> cells) => '| ${cells.join(' | ')} |';
-    final String sep =
-        '| ${List<String>.filled(t.columnCount, '---').join(' | ')} |';
-    final List<String> out = <String>[pipe(t.header), sep];
-    for (final List<String> r in t.rows) {
-      out.add(pipe(r));
-    }
-    return out.join('\n');
-  }
-
-  Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: _asMarkdown()));
-    if (!mounted) return;
-    setState(() => _copied = true);
-    Future<void>.delayed(const Duration(milliseconds: 1400), () {
-      if (mounted) setState(() => _copied = false);
-    });
-  }
-
   Color get _border => widget.textColor.withValues(alpha: 0.12);
   Color get _rule => widget.textColor.withValues(alpha: 0.08);
   Color get _headerRule => widget.textColor.withValues(alpha: 0.16);
@@ -316,10 +292,9 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
       child: Align(
         alignment: Alignment.centerRight,
         child: _CopyButton(
-          copied: _copied,
+          table: widget.table,
           color: widget.textColor,
           accent: widget.accentColor,
-          onTap: _copy,
         ),
       ),
     );
@@ -962,21 +937,18 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
       );
 }
 
-class _CopyButton extends StatelessWidget {
+class _CopyButton extends TableCopyButton {
   const _CopyButton({
-    required this.copied,
+    required super.table,
     required this.color,
     required this.accent,
-    required this.onTap,
   });
 
-  final bool copied;
   final Color color;
   final Color accent;
-  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildButton(BuildContext context, bool copied, VoidCallback onTap) {
     return Material(
       color: Colors.transparent,
       child: InkWell(

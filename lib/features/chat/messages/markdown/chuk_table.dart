@@ -53,6 +53,44 @@ class ParsedTable {
   final List<TextAlign> alignments;
 
   int get columnCount => header.length;
+
+  String asMarkdown() {
+    String pipe(List<String> cells) => '| ${cells.join(' | ')} |';
+    return [
+      pipe(header),
+      pipe(List<String>.filled(columnCount, '---')),
+      for (final row in rows) pipe(row),
+    ].join('\n');
+  }
+}
+
+/// Both table styles use the same clipboard format. Keep the confirmation
+/// local so copying never rebuilds the rows or replaces link recognizers.
+abstract class TableCopyButton extends StatefulWidget {
+  const TableCopyButton({super.key, required this.table});
+  final ParsedTable table;
+
+  Widget buildButton(BuildContext context, bool copied, VoidCallback onTap);
+
+  @override
+  State<TableCopyButton> createState() => _TableCopyButtonState();
+}
+
+class _TableCopyButtonState extends State<TableCopyButton> {
+  bool _copied = false;
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.table.asMarkdown()));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    Future<void>.delayed(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.buildButton(context, _copied, _copy);
 }
 
 /// Splits a single row of raw cell text on unescaped `|`, dropping the empty
@@ -271,8 +309,6 @@ class _Plan {
 }
 
 class _ChukTableState extends State<ChukTable> {
-  bool _copied = false;
-
   /// One recognizer per link span of the current build. Rebuilt with the
   /// spans and disposed with them: a recognizer outliving its span leaks the
   /// gesture arena entry it holds.
@@ -392,27 +428,6 @@ class _ChukTableState extends State<ChukTable> {
     _releaseLinkTaps();
     _hCtrl.dispose();
     super.dispose();
-  }
-
-  String _asMarkdown() {
-    final ParsedTable t = widget.table;
-    String pipe(List<String> cells) => '| ${cells.join(' | ')} |';
-    final String sep =
-        '| ${List<String>.filled(t.columnCount, '---').join(' | ')} |';
-    final List<String> out = <String>[pipe(t.header), sep];
-    for (final List<String> r in t.rows) {
-      out.add(pipe(r));
-    }
-    return out.join('\n');
-  }
-
-  Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: _asMarkdown()));
-    if (!mounted) return;
-    setState(() => _copied = true);
-    Future<void>.delayed(const Duration(milliseconds: 1400), () {
-      if (mounted) setState(() => _copied = false);
-    });
   }
 
   // ---------------------------------------------------------------- styles
@@ -717,10 +732,9 @@ class _ChukTableState extends State<ChukTable> {
             child: Align(
               alignment: Alignment.centerRight,
               child: _CopyButton(
-                copied: _copied,
+                table: widget.table,
                 color: widget.textColor,
                 accent: widget.accentColor,
-                onTap: _copy,
               ),
             ),
           ),
@@ -1043,25 +1057,22 @@ class _ChukTableState extends State<ChukTable> {
 ///
 /// The confirmation says the word: the glyph becomes a tick, the label becomes
 /// "Copied" and the fill takes the accent for a moment, then it all goes back.
-class _CopyButton extends StatelessWidget {
+class _CopyButton extends TableCopyButton {
   const _CopyButton({
-    required this.copied,
+    required super.table,
     required this.color,
     required this.accent,
-    required this.onTap,
   });
 
   /// The app's smallest labelled target. Big enough to hit, small enough that
   /// it does not compete with the table it belongs to.
   static const double _height = 38;
 
-  final bool copied;
   final Color color;
   final Color accent;
-  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildButton(BuildContext context, bool copied, VoidCallback onTap) {
     // The confirmation travels: fill and glyph move to the accent and back on
     // the expressive decelerate, rather than snapping between two states.
     return TweenAnimationBuilder<double>(
