@@ -47,7 +47,6 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/chat/screens/mobile_chat_chrome.dart'
     show kMobileChromeChip, kMobileChromeRow;
-import 'package:chuk_chat/app/shell/mobile/mobile_container_transform.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
@@ -109,8 +108,6 @@ class MobileAgentList extends StatefulWidget {
     this.now,
     this.readMarks,
     this.profiles,
-    this.onOpenFrom,
-    this.hiddenAgentId,
     this.rooms,
     this.onOpenRoom,
     this.onCreateRoom,
@@ -199,17 +196,6 @@ class MobileAgentList extends StatefulWidget {
   /// Injectable stores for tests; default to the app-wide ones.
   final AgentReadMarks? readMarks;
   final AgentProfileStore? profiles;
-
-  /// Where the tapped row is, and a copy of it — everything the chat-open
-  /// container transform needs to grow out of that row
-  /// (`mobile_container_transform.dart`). Called just before [onSelect]. Null
-  /// where the list is only a picker and nothing grows out of it.
-  final void Function(ContainerTransformSource source)? onOpenFrom;
-
-  /// The agent whose row is currently inside the growing container. Its row
-  /// keeps its space in the list but is not drawn, so the copy in the container
-  /// is the only one on screen — the package's `_Hideable`.
-  final String? hiddenAgentId;
 
   @override
   State<MobileAgentList> createState() => _MobileAgentListState();
@@ -486,16 +472,10 @@ class _MobileAgentListState extends State<MobileAgentList> {
     }
   }
 
-  /// One agent's row in the list: the row, hidden (not removed) while its
-  /// copy rides in the chat-open container, cascading in. [main] is the main
-  /// agent's larger row.
   Widget _agentRow(AgentsAgent agent, int index, {bool main = false}) {
-    // One description, built twice: the row in the list, and — when the chat
-    // grows out of it — the copy that rides inside the container while this
-    // one is hidden.
-    MobileAgentRow buildRow({required bool padded}) => MobileAgentRow(
+    final row = MobileAgentRow(
       about: widget.summaryLine,
-      key: padded ? ValueKey<String>('mobile-agent-${agent.id}') : null,
+      key: ValueKey<String>('mobile-agent-${agent.id}'),
       agent: agent,
       selected: agent.id == widget.selectedAgentId,
       unread: _marks.isUnread(agent),
@@ -504,31 +484,11 @@ class _MobileAgentListState extends State<MobileAgentList> {
       profiles: _profiles,
       pinned: !main && RosterPins.instance.isPinned(agent.id),
       main: main,
-      padded: padded,
       waitKind: agentsWaitKindFor(agent),
-      onTap: !padded || agent.threads.isEmpty
+      onTap: agent.threads.isEmpty
           ? null
-          : (Rect rect) {
-              widget.onOpenFrom?.call(
-                ContainerTransformSource(
-                  rect: rect,
-                  child: buildRow(padded: false),
-                ),
-              );
-              widget.onSelect(agent.id, agent.threads.first.key);
-            },
-      onLongPress: !padded
-          ? null
-          : (BuildContext rowContext) => _openRowMenu(rowContext, agent),
-    );
-    final Widget row = Visibility(
-      // Hidden, not removed: the list must not reflow under the growing
-      // container.
-      visible: agent.id != widget.hiddenAgentId,
-      maintainSize: true,
-      maintainAnimation: true,
-      maintainState: true,
-      child: buildRow(padded: true),
+          : () => widget.onSelect(agent.id, agent.threads.first.key),
+      onLongPress: (rowContext) => _openRowMenu(rowContext, agent),
     );
     // Chats an automation made of its own: one thread each, under the
     // owning agent.
@@ -1152,7 +1112,6 @@ class MobileAgentRow extends StatelessWidget {
     this.onLongPress,
     this.profiles,
     this.pinned = false,
-    this.padded = true,
     this.main = false,
     this.waitKind,
     this.about = false,
@@ -1189,19 +1148,12 @@ class MobileAgentRow extends StatelessWidget {
   /// the number on the badge.
   final int unreadThreads;
 
-  /// Opens the agent's thread. It is handed the row's own rounded rect, in
-  /// global coordinates: the chat grows out of exactly that rect
-  /// (`mobile_container_transform.dart`).
-  final void Function(Rect globalRect)? onTap;
+  final VoidCallback? onTap;
 
   /// Long press, with the row's own context so a menu can anchor to it.
   final void Function(BuildContext rowContext)? onLongPress;
 
   final AgentProfileStore? profiles;
-
-  /// False builds the row without the list's outer padding, so it fills the
-  /// rect [onTap] reported. That is the copy the container transform draws.
-  final bool padded;
 
   /// One row's minimum height. Tight enough that a screen holds the roster,
   /// loose enough for a 52 px face plus two lines of text.
@@ -1257,21 +1209,10 @@ class MobileAgentRow extends StatelessWidget {
       button: onTap != null,
       selected: selected,
       child: Padding(
-        padding: padded
-            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 1)
-            : EdgeInsets.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
         child: Builder(
           builder: (BuildContext rowContext) => MorphTap(
-            onTap: onTap == null
-                ? null
-                : () {
-                    // The box under this Builder is the MorphTap's own: the
-                    // rounded rect the user actually tapped, without the
-                    // list's padding around it.
-                    final RenderObject? box = rowContext.findRenderObject();
-                    if (box is! RenderBox || !box.hasSize) return;
-                    onTap!(box.localToGlobal(Offset.zero) & box.size);
-                  },
+            onTap: onTap,
             onLongPress: onLongPress == null
                 ? null
                 : () => onLongPress!(rowContext),
@@ -1510,7 +1451,6 @@ class MobileRoomRow extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.profiles,
-    this.padded = true,
   });
 
   final AgentsRoom room;
@@ -1522,9 +1462,6 @@ class MobileRoomRow extends StatelessWidget {
   final void Function(BuildContext rowContext)? onLongPress;
 
   final AgentProfileStore? profiles;
-
-  /// False drops the list's outer padding, matching [MobileAgentRow.padded].
-  final bool padded;
 
   /// The line under the name: who is in the room, by the handle they are
   /// mentioned with.
@@ -1539,9 +1476,7 @@ class MobileRoomRow extends StatelessWidget {
       identifier: 'mobile-room-row-${room.id}',
       button: onTap != null,
       child: Padding(
-        padding: padded
-            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 1)
-            : EdgeInsets.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
         child: Builder(
           builder: (BuildContext rowContext) => MorphTap(
             onTap: onTap,

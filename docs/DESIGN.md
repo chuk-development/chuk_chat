@@ -247,12 +247,7 @@ chat follows the finger, and on release it moves on 0.12 of a page and fades
 (90 ms), the next one fades in from 0.06 (150 ms). The title only slides
 56 px and fades. A swipe keeps the keyboard up.
 
-The menu chip's sheet (`showMobileMenuSheet`) is a Material 3 Expressive
-bottom sheet: `surfaceContainerLow`, top corners 28, the official 32 x 4
-handle. On top the app's pages as one connected row of large tonal tiles
-(`secondaryContainer`, outer corners 24, inner 8, `StateSurface`: a press
-keeps the corners). Under it, headed by the name of the chat or agent in view, its
-actions as one `ExpressiveGroup` of rows, delete last in the error colours.
+The menu chip opens the sidebar for the active half of the app.
 
 The filter control above a list (`ConnectedGroup`) is one pill, the selected
 segment a filled capsule in `primary` with `onPrimary`.

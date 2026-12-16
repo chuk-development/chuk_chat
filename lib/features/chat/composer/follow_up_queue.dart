@@ -134,15 +134,6 @@ class FollowUpQueue extends ChangeNotifier {
     return item;
   }
 
-  /// Puts [texts] at the front, in order (undelivered steers after a turn).
-  void prependQueued(List<String> texts) {
-    if (texts.isEmpty) return;
-    _items.insertAll(0, <QueuedFollowUp>[
-      for (final t in texts) QueuedFollowUp(id: _nextId(), text: t),
-    ]);
-    notifyListeners();
-  }
-
   QueuedFollowUp? byId(String id) {
     for (final i in _items) {
       if (i.id == id) return i;

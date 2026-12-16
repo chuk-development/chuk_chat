@@ -438,17 +438,6 @@ class ChatHistoryBuilder {
     }
   }
 
-  /// Resolves a JSON-encoded list of image storage paths to base64 data URLs.
-  /// An image that cannot be loaded is left out.
-  static Future<List<String>> resolveHistoryImages(String imagesJson) async {
-    final dataUrls = <String>[];
-    for (final url in _imageUrls(imagesJson)) {
-      final dataUrl = await resolveImageDataUrl(url);
-      if (dataUrl != null) dataUrls.add(dataUrl);
-    }
-    return dataUrls;
-  }
-
   /// The data URL of one image: a data URL as it is, a storage path
   /// downloaded, decrypted and labelled with its real type. Null when it
   /// cannot be loaded. The same image always gives the same bytes (the

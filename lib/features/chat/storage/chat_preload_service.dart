@@ -25,35 +25,15 @@ class ChatPreloadService {
 
   /// Whether preload is currently running
   static bool _isPreloading = false;
-  static bool get isPreloading => _isPreloading;
 
   /// Whether all chats have been fully loaded
   static bool _isPreloadComplete = false;
-  static bool get isPreloadComplete => _isPreloadComplete;
 
   /// Count of failed chat loads (for diagnostics)
   static int _failureCount = 0;
-  static int get failureCount => _failureCount;
 
   /// Completer for awaiting preload completion
   static Completer<void>? _preloadCompleter;
-
-  /// Progress value (0.0 - 1.0)
-  static double _progress = 0.0;
-  static double get progress => _progress;
-
-  /// Stream controller for progress updates
-  static final StreamController<double> _progressController =
-      StreamController<double>.broadcast();
-  static Stream<double> get progressStream => _progressController.stream;
-
-  /// Number of chats loaded so far
-  static int _loadedCount = 0;
-  static int get loadedCount => _loadedCount;
-
-  /// Total number of chats to load
-  static int _totalCount = 0;
-  static int get totalCount => _totalCount;
 
   /// Batch size for loading
   static const int _batchSize = 5;
@@ -95,8 +75,8 @@ class ChatPreloadService {
 
     _isPreloading = true;
     _preloadCompleter = Completer<void>();
-    _progress = 0.0;
-    _loadedCount = 0;
+    int loadedCount = 0;
+    int totalCount = 0;
     _failureCount = 0;
 
     if (kDebugMode) {
@@ -146,7 +126,7 @@ class ChatPreloadService {
           )
           .toList(growable: false);
 
-      _totalCount = chatsToFetch.length;
+      totalCount = chatsToFetch.length;
 
       if (chatsToFetch.isEmpty) {
         if (kDebugMode) {
@@ -155,8 +135,6 @@ class ChatPreloadService {
           );
         }
         _isPreloadComplete = true;
-        _progress = 1.0;
-        _progressController.add(1.0);
         unawaited(
           DiagnosticsLogService.timing(
             'preload',
@@ -171,7 +149,7 @@ class ChatPreloadService {
 
       if (kDebugMode) {
         debugPrint(
-          '📦 [Preload] Caching $_totalCount missing chats in batches of '
+          '📦 [Preload] Caching $totalCount missing chats in batches of '
           '$_batchSize...',
         );
       }
@@ -180,7 +158,7 @@ class ChatPreloadService {
       for (int i = 0; i < chatsToFetch.length; i += _batchSize) {
         if (!NetworkStatusService.isOnline) {
           if (kDebugMode) {
-            debugPrint('⏸️ [Preload] Offline — stopping after $_loadedCount');
+            debugPrint('⏸️ [Preload] Offline — stopping after $loadedCount');
           }
           break;
         }
@@ -190,10 +168,7 @@ class ChatPreloadService {
 
         await _fetchFromRemote(batchIds, user.id);
 
-        // Update progress
-        _loadedCount = batchEnd;
-        _progress = _loadedCount / _totalCount;
-        _progressController.add(_progress);
+        loadedCount = batchEnd;
 
         // Yield to UI thread
         if (batchEnd < chatsToFetch.length) {
@@ -204,14 +179,12 @@ class ChatPreloadService {
       stopwatch.stop();
       if (kDebugMode) {
         debugPrint(
-          '✅ [Preload] Complete: $_totalCount chats in ${stopwatch.elapsedMilliseconds}ms'
+          '✅ [Preload] Complete: $totalCount chats in ${stopwatch.elapsedMilliseconds}ms'
           '${_failureCount > 0 ? ' ($_failureCount failed)' : ''}',
         );
       }
 
       _isPreloadComplete = true;
-      _progress = 1.0;
-      _progressController.add(1.0);
       ChatStorageState.notifyChanges();
       unawaited(
         DiagnosticsLogService.timing(
@@ -219,8 +192,8 @@ class ChatPreloadService {
           'background_preload',
           stopwatch.elapsedMilliseconds,
           data: {
-            'total': _totalCount,
-            'loaded': _loadedCount,
+            'total': totalCount,
+            'loaded': loadedCount,
             'failures': _failureCount,
           },
         ),
@@ -233,8 +206,8 @@ class ChatPreloadService {
           error: e,
           data: {
             'elapsed_ms': stopwatch.elapsedMilliseconds,
-            'loaded': _loadedCount,
-            'total': _totalCount,
+            'loaded': loadedCount,
+            'total': totalCount,
           },
         ),
       );
@@ -381,20 +354,10 @@ class ChatPreloadService {
     await startBackgroundPreload();
   }
 
-  /// Get the number of fully loaded chats
-  static int get fullyLoadedCount {
-    return ChatStorageState.chatsById.values
-        .where((chat) => chat.isFullyLoaded)
-        .length;
-  }
-
   /// Reset preload state (call on logout)
   static void reset() {
     _isPreloading = false;
     _isPreloadComplete = false;
-    _progress = 0.0;
-    _loadedCount = 0;
-    _totalCount = 0;
     _failureCount = 0;
     _preloadCompleter?.complete();
     _preloadCompleter = null;
