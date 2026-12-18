@@ -290,6 +290,29 @@ mixin ChatSessionMixin<T extends ChatScreen> on ChatOutboxMixin<T> {
         : null,
   );
 
+  /// The composer's voice action: null while a message is edited or when
+  /// the chat cannot call.
+  VoidCallback? get composerVoice => messageActionsHandler.isEditing
+      ? null
+      : composerVoiceAction(
+          context,
+          voiceBinding,
+          agentName: widget.isAgentsChat ? widget.agentsTitle : null,
+        );
+
+  /// The right inset the composer keeps free for [buildSendButton]'s
+  /// targets: wider while the voice target stands beside stop (CHAT-335).
+  /// Pass the same [busy] as to [buildSendButton].
+  double sendTargetInset({required bool busy}) =>
+      ComposerSendButton.chatInsetFor(
+        stopping: ComposerSendButton.stopsWhile(
+          busy: busy,
+          micActive: audioHandler.isMicActive,
+        ),
+        loading: audioHandler.isTranscribingAudio,
+        voiceAvailable: composerVoice != null,
+      );
+
   Widget buildSendButton({
     required bool hasAttachments,
     required bool busy,
@@ -308,13 +331,11 @@ mixin ChatSessionMixin<T extends ChatScreen> on ChatOutboxMixin<T> {
       onStop: onStop,
       sendRecording: handleAudioSend,
       sendText: sendOrSubmitEdit,
-      onVoice: messageActionsHandler.isEditing
-          ? null
-          : composerVoiceAction(
-              context,
-              voiceBinding,
-              agentName: widget.isAgentsChat ? widget.agentsTitle : null,
-            ),
+      // While a reply streams this also draws the voice target beside stop.
+      // Starting the call there does not stop the reply: the call is a pill
+      // over the chat, and its spoken tasks queue behind the running turn
+      // (ChatVoiceBinding, VoiceTurnQueue.isBusy).
+      onVoice: composerVoice,
       semanticsId: semanticsId,
       sendTooltip: sendTooltip,
     ),

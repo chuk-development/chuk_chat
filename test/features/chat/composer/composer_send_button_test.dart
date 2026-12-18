@@ -246,4 +246,171 @@ void main() {
       ComposerSendFace.send,
     );
   });
+
+  group('voice beside stop (CHAT-335)', () {
+    final Finder beside = find.byKey(
+      const ValueKey<String>(ComposerSendButton.voiceBesideStopId),
+    );
+    final Finder primary = find.byKey(
+      const ValueKey<String>('composer-send-target'),
+    );
+
+    Future<void> pumpChat(
+      WidgetTester tester, {
+      bool busy = true,
+      bool recording = false,
+      bool loading = false,
+      bool voice = true,
+      bool settle = true,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: <Widget>[
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: ComposerSendButton.chat(
+                    controller: controller,
+                    hasAttachments: false,
+                    recording: recording,
+                    busy: busy,
+                    loading: loading,
+                    onStop: () => taps.stop++,
+                    sendRecording: () => taps.send++,
+                    sendText: () => taps.send++,
+                    onVoice: voice ? () => taps.voice++ : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (settle) await tester.pumpAndSettle();
+    }
+
+    testWidgets('streaming with a call: voice target left of stop', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+
+      expect(beside, findsOneWidget);
+      expect(_stopGlyph, findsOneWidget);
+      final Rect v = tester.getRect(beside);
+      final Rect s = tester.getRect(primary);
+      // Same size and centre line, 8 px apart, voice on the left.
+      expect(v.size, s.size);
+      expect(v.size, const Size(44, 36));
+      expect(v.center.dy, closeTo(s.center.dy, 0.01));
+      expect(s.left - v.right, closeTo(ComposerSendButton.chatGap, 0.01));
+      // The glyph sits in the centre of its target.
+      final Rect glyph = tester.getRect(
+        find.byKey(const ValueKey<String>('composer-voice-beside-glyph')),
+      );
+      expect((glyph.center.dx - v.center.dx).abs(), lessThan(0.5));
+      expect((glyph.center.dy - v.center.dy).abs(), lessThan(0.5));
+      // The whole row fits the inset the composer keeps free for it.
+      final Rect row = tester.getRect(find.byType(ComposerSendButton));
+      expect(
+        row.width + ComposerSendButton.chatGap,
+        ComposerSendButton.chatInsetWithVoice,
+      );
+    });
+
+    testWidgets('a tap on voice starts the call and does not stop', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+
+      await tester.tap(beside);
+      expect(taps.voice, 1);
+      expect(taps.stop, 0);
+
+      await tester.tap(primary);
+      expect(taps.stop, 1);
+      expect(taps.voice, 1);
+    });
+
+    testWidgets('the voice target has its own semantics', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await pumpChat(tester);
+
+      expect(
+        find.bySemanticsIdentifier(ComposerSendButton.voiceBesideStopId),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Voice call'), findsOneWidget);
+      expect(find.bySemanticsLabel('Stop'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('not while recording', (tester) async {
+      await pumpChat(tester, recording: true);
+      expect(beside, findsNothing);
+      expect(_stopGlyph, findsNothing);
+    });
+
+    testWidgets('not while transcribing', (tester) async {
+      // The spinner never settles: pump past the swap instead.
+      await pumpChat(tester, loading: true, settle: false);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(beside, findsNothing);
+    });
+
+    testWidgets('not when the chat cannot call', (tester) async {
+      await pumpChat(tester, voice: false);
+      expect(beside, findsNothing);
+      expect(_stopGlyph, findsOneWidget);
+    });
+
+    testWidgets('not when nothing streams', (tester) async {
+      await pumpChat(tester, busy: false);
+      expect(beside, findsNothing);
+      // The primary target is the voice face then, as before.
+      expect(_voiceGlyph, findsOneWidget);
+    });
+
+    testWidgets('fades in and out with the face swap', (tester) async {
+      await pumpChat(tester, busy: false);
+      expect(beside, findsNothing);
+
+      await pumpChat(tester, settle: false);
+      await tester.pump(const Duration(milliseconds: 75));
+      final FadeTransition fade = tester.widget<FadeTransition>(
+        find.ancestor(of: beside, matching: find.byType(FadeTransition)).first,
+      );
+      expect(fade.opacity.value, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(fade.opacity.value, 1);
+
+      await pumpChat(tester, busy: false);
+      expect(beside, findsNothing);
+    });
+
+    test('inset: wider only while voice stands beside stop', () {
+      expect(
+        ComposerSendButton.chatInsetFor(stopping: true, voiceAvailable: true),
+        ComposerSendButton.chatInsetWithVoice,
+      );
+      expect(
+        ComposerSendButton.chatInsetFor(stopping: true, voiceAvailable: false),
+        ComposerSendButton.chatInset,
+      );
+      expect(
+        ComposerSendButton.chatInsetFor(stopping: false, voiceAvailable: true),
+        ComposerSendButton.chatInset,
+      );
+      expect(
+        ComposerSendButton.chatInsetFor(
+          stopping: true,
+          voiceAvailable: true,
+          loading: true,
+        ),
+        ComposerSendButton.chatInset,
+      );
+      expect(ComposerSendButton.chatInsetWithVoice, 104);
+    });
+  });
 }

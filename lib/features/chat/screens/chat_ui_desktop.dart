@@ -29,7 +29,6 @@ import 'package:chuk_chat/features/chat/composer/composer_bottom_band.dart';
 import 'package:chuk_chat/features/chat/composer/composer_draft_store.dart';
 import 'package:chuk_chat/features/chat/composer/composer_menu.dart';
 import 'package:chuk_chat/features/chat/composer/composer_recording.dart';
-import 'package:chuk_chat/features/chat/composer/composer_send_button.dart';
 import 'package:chuk_chat/features/chat/composer/composer_trigger_menu.dart';
 import 'package:chuk_chat/features/chat/composer/desktop_clipboard_handler.dart';
 import 'package:chuk_chat/features/chat/composer/dictation_tracker.dart';
@@ -1431,6 +1430,9 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     final Color iconFg = Theme.of(context).resolvedIconColor;
 
     final bool hasAttachments = _fileHandler.attachedFiles.isNotEmpty;
+    final bool busy = _isStreaming || commonIsSending;
+    // Room for the pinned targets: wider while voice stands beside stop.
+    final double trailing = sendTargetInset(busy: busy);
 
     return Container(
       width:
@@ -1463,7 +1465,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                       padding: EdgeInsets.only(
                         bottom: 14,
                         left: 2,
-                        right: ComposerSendButton.chatInset,
+                        right: trailing,
                       ),
                       child: AttachmentPreviewBar(
                         files: _fileHandler.attachedFiles,
@@ -1475,10 +1477,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                     Padding(
                       // Clear the floating top-right send button so the "Cancel"
                       // action isn't hidden underneath it.
-                      padding: EdgeInsets.only(
-                        bottom: 6,
-                        right: ComposerSendButton.chatInset,
-                      ),
+                      padding: EdgeInsets.only(bottom: 6, right: trailing),
                       child: Row(
                         children: [
                           AppIcon(
@@ -1513,23 +1512,19 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                   // The `/` and `@` menu, while a trigger is open.
                   ComposerTriggerMenu(
                     controller: composerTrigger,
-                    trailingInset: ComposerSendButton.chatInset,
+                    trailingInset: trailing,
                   ),
                   // "Continue generating" after a transient failure.
-                  buildSharedContinueDock(
-                    trailingInset: ComposerSendButton.chatInset,
-                  ),
+                  buildSharedContinueDock(trailingInset: trailing),
                   // The queue dock: messages sent while the reply runs. They go
                   // out after it (queued) or into it at its next step (steer).
-                  buildQueueDock(trailingInset: ComposerSendButton.chatInset),
+                  buildQueueDock(trailingInset: trailing),
                   // Text field with right padding to avoid send button overlap.
                   // While the microphone is open the live waveform is drawn over
                   // it, the phone's arrangement: the field keeps its slot, so the
                   // composer is exactly as tall recording as at rest.
                   Padding(
-                    padding: EdgeInsets.only(
-                      right: ComposerSendButton.chatInset,
-                    ),
+                    padding: EdgeInsets.only(right: trailing),
                     child: ComposerInputRow(
                       isRecording: _audioHandler.isMicActive,
                       audioLevels: _audioHandler.audioLevels,
@@ -1733,7 +1728,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
           // phone composer draws the same widget.
           buildSendButton(
             hasAttachments: hasAttachments,
-            busy: _isStreaming || commonIsSending,
+            busy: busy,
             onStop: _cancelCurrentOperation,
             semanticsId: 'desktop_send_button',
             sendTooltip: AppShortcuts.tooltip('Send', AppShortcuts.send),

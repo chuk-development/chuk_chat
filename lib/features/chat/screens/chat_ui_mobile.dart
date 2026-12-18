@@ -3022,8 +3022,9 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
               // Everything above the action row keeps clear of the pinned
               // target, as on the desktop.
               Padding(
-                padding: const EdgeInsets.only(
-                  right: ComposerSendButton.chatInset,
+                padding: EdgeInsets.only(
+                  // Wider while the voice target stands beside stop.
+                  right: sendTargetInset(busy: showStopAction),
                 ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(

@@ -12,6 +12,12 @@
 //
 // The face changes with a short cross-fade and scale. The fill is flat: no
 // glow, no coloured shadow (docs/DESIGN.md).
+//
+// The chat composer ([ComposerSendButton.chat]) adds a second target while
+// the stop face shows and the chat can call (CHAT-335): the voice-call glyph
+// on a tonal, outlined target directly left of stop, so the user can switch
+// into the call while the answer keeps streaming. Stop stays where it is.
+// The composer reserves room for it with [ComposerSendButton.chatInsetFor].
 
 import 'package:flutter/material.dart';
 
@@ -46,11 +52,22 @@ class ComposerSendButton extends StatelessWidget {
     this.spinnerStroke = 2,
     this.semanticsId = 'send_button',
     this.sendTooltip,
+    this.voiceBesideStop = false,
   });
 
   static const double chatWidth = 44;
   static const double chatHeight = 36;
-  static const double chatInset = chatWidth + 8;
+
+  /// Gap between the two targets, and between the targets and the text.
+  static const double chatGap = 8;
+  static const double chatInset = chatWidth + chatGap;
+
+  /// The right inset of the composer content while the voice target stands
+  /// beside stop: both targets and their gaps.
+  static const double chatInsetWithVoice = chatInset + chatWidth + chatGap;
+
+  /// Semantics id and key of the voice target beside stop.
+  static const String voiceBesideStopId = 'composer_voice_while_streaming';
 
   /// Pinned chat target shared by the desktop and phone layouts. Recording
   /// always takes precedence over stopping a streaming answer.
@@ -67,7 +84,8 @@ class ComposerSendButton extends StatelessWidget {
     required this.onVoice,
     this.semanticsId = 'send_button',
     this.sendTooltip,
-  }) : hasOtherContent = hasAttachments || recording,
+  }) : voiceBesideStop = true,
+       hasOtherContent = hasAttachments || recording,
        stopping = stopsWhile(busy: busy, micActive: recording),
        onSend = recording ? sendRecording : sendText,
        width = chatWidth,
@@ -128,6 +146,42 @@ class ComposerSendButton extends StatelessWidget {
   /// registry. Null: no tooltip (the phone).
   final String? sendTooltip;
 
+  /// While the stop face shows and [onVoice] is set, a second target with
+  /// the voice-call glyph stands left of stop. The chat composer only.
+  final bool voiceBesideStop;
+
+  /// Whether the voice target stands beside stop for a composer state: the
+  /// stop face shows (not while recording or transcribing) and the chat can
+  /// call.
+  static bool showsVoiceBesideStop({
+    required bool stopping,
+    required bool voiceAvailable,
+    bool loading = false,
+  }) =>
+      voiceAvailable &&
+      faceFor(
+            hasContent: false,
+            voiceAvailable: voiceAvailable,
+            stopping: stopping,
+            loading: loading,
+          ) ==
+          ComposerSendFace.stop;
+
+  /// The right inset the chat composer keeps free for its targets, so text
+  /// never runs under them. Same inputs as [showsVoiceBesideStop].
+  static double chatInsetFor({
+    required bool stopping,
+    required bool voiceAvailable,
+    bool loading = false,
+  }) =>
+      showsVoiceBesideStop(
+        stopping: stopping,
+        voiceAvailable: voiceAvailable,
+        loading: loading,
+      )
+      ? chatInsetWithVoice
+      : chatInset;
+
   /// The face for a composer state. Loading wins, then stop, then content.
   /// Whether a busy chat (a response streams, or a send is in flight) makes
   /// the target the stop target. Not while the microphone is open: then the
@@ -184,17 +238,106 @@ class ComposerSendButton extends StatelessWidget {
       ComposerSendFace.send => 'Send',
     };
     final BorderRadius shape = BorderRadius.circular(radius);
-    final Widget target = _target(face, onTap, label, shape, fill, on);
+    Widget target = _target(face, onTap, label, shape, fill, on);
     final String? tip = sendTooltip;
-    if (tip == null) return target;
     // Always wrapped once a tooltip is asked for, so a face change does not
     // remount the target and drop the swap animation.
-    return Tooltip(
-      message: face == ComposerSendFace.send ? tip : label,
-      excludeFromSemantics: true,
-      child: target,
+    if (tip != null) {
+      target = Tooltip(
+        message: face == ComposerSendFace.send ? tip : label,
+        excludeFromSemantics: true,
+        child: target,
+      );
+    }
+    if (!voiceBesideStop) return target;
+    // Always the same row, so the voice target coming and going does not
+    // remount the primary target.
+    final VoidCallback? voice = onVoice;
+    final bool beside = face == ComposerSendFace.stop && voice != null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        AnimatedSwitcher(
+          duration: kComposerSendSwap,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: _swap,
+          child: beside
+              ? Padding(
+                  key: const ValueKey<String>('composer-voice-beside-slot'),
+                  padding: const EdgeInsets.only(right: chatGap),
+                  child: _voiceBeside(theme, voice, shape),
+                )
+              : const SizedBox.shrink(
+                  key: ValueKey<String>('composer-voice-beside-none'),
+                ),
+        ),
+        target,
+      ],
     );
   }
+
+  static Widget _swap(Widget child, Animation<double> a) => FadeTransition(
+    opacity: a,
+    child: ScaleTransition(
+      scale: Tween<double>(begin: 0.6, end: 1).animate(a),
+      child: child,
+    ),
+  );
+
+  /// The secondary voice target: same size and shape as the primary, a
+  /// tonal fill with an accent outline, the voice glyph in the accent. Not
+  /// filled, so stop stays the one strong target.
+  Widget _voiceBeside(ThemeData theme, VoidCallback onTap, BorderRadius shape) {
+    final Color accent = theme.colorScheme.primary;
+    final Color glyph = theme.accentForegroundOn();
+    return Tooltip(
+      message: 'Voice call',
+      excludeFromSemantics: true,
+      child: Semantics(
+        identifier: voiceBesideStopId,
+        button: true,
+        label: 'Voice call',
+        child: _ink(
+          key: const ValueKey<String>(voiceBesideStopId),
+          onTap: onTap,
+          shape: shape,
+          child: Container(
+            width: width,
+            height: height,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: shape,
+              border: Border.all(
+                color: accent.withValues(alpha: 0.55),
+                width: 1.5,
+              ),
+            ),
+            child: Center(
+              child: HugeIcon(
+                HugeIcons.voiceSolid,
+                key: const ValueKey<String>('composer-voice-beside-glyph'),
+                size: iconSize,
+                color: glyph,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The one press surface of both targets: same shape at rest and pressed.
+  static Widget _ink({
+    required Key key,
+    required VoidCallback? onTap,
+    required BorderRadius shape,
+    required Widget child,
+  }) => Material(
+    color: Colors.transparent,
+    borderRadius: shape,
+    child: InkWell(key: key, onTap: onTap, borderRadius: shape, child: child),
+  );
 
   Widget _target(
     ComposerSendFace face,
@@ -209,43 +352,32 @@ class ComposerSendButton extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       label: label,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: shape,
-        child: InkWell(
-          // One stable key: a key per face would remount the switcher and
-          // drop the swap animation.
-          key: const ValueKey<String>('composer-send-target'),
-          onTap: onTap,
-          borderRadius: shape,
-          child: AnimatedContainer(
+      // One stable key: a key per face would remount the switcher and drop
+      // the swap animation.
+      child: _ink(
+        key: const ValueKey<String>('composer-send-target'),
+        onTap: onTap,
+        shape: shape,
+        child: AnimatedContainer(
+          duration: kComposerSendSwap,
+          curve: Curves.easeOutCubic,
+          width: width,
+          height: height,
+          decoration: BoxDecoration(color: fill, borderRadius: shape),
+          child: AnimatedSwitcher(
             duration: kComposerSendSwap,
-            curve: Curves.easeOutCubic,
-            width: width,
-            height: height,
-            decoration: BoxDecoration(color: fill, borderRadius: shape),
-            child: AnimatedSwitcher(
-              duration: kComposerSendSwap,
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (Widget child, Animation<double> a) =>
-                  FadeTransition(
-                    opacity: a,
-                    child: ScaleTransition(
-                      scale: Tween<double>(begin: 0.6, end: 1).animate(a),
-                      child: child,
-                    ),
-                  ),
-              layoutBuilder: (Widget? current, List<Widget> previous) => Stack(
-                alignment: Alignment.center,
-                children: <Widget>[...previous, ?current],
-              ),
-              child: SizedBox(
-                key: ValueKey<ComposerSendFace>(face),
-                width: width,
-                height: height,
-                child: Center(child: _glyph(face, on)),
-              ),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: _swap,
+            layoutBuilder: (Widget? current, List<Widget> previous) => Stack(
+              alignment: Alignment.center,
+              children: <Widget>[...previous, ?current],
+            ),
+            child: SizedBox(
+              key: ValueKey<ComposerSendFace>(face),
+              width: width,
+              height: height,
+              child: Center(child: _glyph(face, on)),
             ),
           ),
         ),
