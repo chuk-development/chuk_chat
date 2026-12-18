@@ -13,6 +13,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import 'package:chuk_chat/features/connectors/mcp/mcp_catalogue.dart';
+import 'package:chuk_chat/features/connectors/mcp/mcp_client.dart'
+    show mcpToolIsReadOnly;
 
 /// The longest tool name providers accept (`^[a-zA-Z0-9_-]{1,64}$`).
 const int kMcpMaxToolName = 64;
@@ -75,10 +77,15 @@ class McpTool {
     required this.name,
     this.description = '',
     this.inputSchema = const <String, dynamic>{},
+    this.readOnly = false,
   });
 
   final String name;
   final String description;
+
+  /// The server marks the tool read-only (`mcpToolIsReadOnly`): its calls may
+  /// run beside other read-only calls of the same round.
+  final bool readOnly;
 
   /// The tool's JSON-Schema parameters, exactly as the server published them.
   ///
@@ -94,6 +101,7 @@ class McpTool {
     'name': name,
     'description': description,
     'inputSchema': inputSchema,
+    if (readOnly) 'readOnly': true,
   };
 
   static McpTool fromJson(Map<String, dynamic> json) => McpTool(
@@ -102,6 +110,7 @@ class McpTool {
     inputSchema: json['inputSchema'] is Map
         ? Map<String, dynamic>.from(json['inputSchema'] as Map)
         : const <String, dynamic>{},
+    readOnly: mcpToolIsReadOnly(json),
   );
 }
 

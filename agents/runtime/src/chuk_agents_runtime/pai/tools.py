@@ -63,8 +63,10 @@ TOOL_RETRIES = 1_000_000
 UNSET: Any = object()
 
 #: How many tool calls of one turn run at the same time, at most (research
-#: item 25). Only concurrency-safe tools overlap at all.
-MAX_PARALLEL_TOOLS = 4
+#: item 25). Only concurrency-safe tools overlap at all. 10 is Claude Code's
+#: default (``CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY``) and the chat app's
+#: (``kMaxParallelToolCalls``).
+MAX_PARALLEL_TOOLS = 10
 
 #: The result of a call that ran over its time limit (research item 24).
 TIMEOUT_MESSAGE = (

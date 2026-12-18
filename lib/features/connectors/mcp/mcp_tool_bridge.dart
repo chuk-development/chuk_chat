@@ -37,6 +37,7 @@ void syncMcpTools(ToolExecutor executor) {
           tags: _tagsFor(connection.name, connection.id, tool.name),
           config: <String, String>{
             kMcpCatalogLineConfigKey: mcpCatalogDescription(tool.description),
+            if (tool.readOnly) kMcpReadOnlyConfigKey: 'true',
           },
         ),
     ];
@@ -58,6 +59,18 @@ void syncMcpTools(ToolExecutor executor) {
     }
   }
 }
+
+/// Config key of an MCP tool its server marks read-only.
+const String kMcpReadOnlyConfigKey = 'mcp_read_only';
+
+/// Whether [tool] is an MCP tool its server marks read-only, so its calls
+/// may run beside other read-only calls of the same round. Browser tools
+/// never: they share one page.
+bool isMcpReadOnlyTool(ClientTool tool) =>
+    tool.type == ToolType.mcp &&
+    tool.config[kMcpReadOnlyConfigKey] == 'true' &&
+    !tool.name.startsWith('browser_') &&
+    !tool.name.contains('__browser_');
 
 /// Keep an executor in step with the connections for as long as it lives.
 void watchMcpConnections(ToolExecutor executor) {

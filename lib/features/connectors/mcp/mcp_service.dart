@@ -1549,6 +1549,7 @@ class McpService {
               name: tool.name,
               description: tool.description,
               inputSchema: tool.inputSchema,
+              readOnly: tool.readOnly,
             ),
       ];
       // Read again: a disconnect while the list was on its way wins.

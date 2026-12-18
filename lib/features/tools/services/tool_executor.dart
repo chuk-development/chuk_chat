@@ -598,6 +598,15 @@ class ToolExecutor {
     );
   }
 
+  /// Test hook: when set, every call of a registered tool runs here instead
+  /// of the real tool, so a test can see when each call starts and ends.
+  @visibleForTesting
+  Future<ToolExecutionResult> Function(
+    String toolName,
+    Map<String, dynamic> args,
+  )?
+  debugRunOverride;
+
   Future<ToolExecutionResult> _executeUntimed(
     String toolName,
     Map<String, dynamic> args, {
@@ -612,6 +621,8 @@ class ToolExecutor {
         isError: true,
       );
     }
+    final override = debugRunOverride;
+    if (override != null) return override(toolName, args);
 
     if (tool.type == ToolType.builtin &&
         !_builtinExecutableToolNames.contains(toolName)) {

@@ -332,6 +332,7 @@ class McpTool {
     required this.description,
     required this.inputSchema,
     this.title,
+    this.readOnly = false,
   });
 
   final String name;
@@ -341,10 +342,16 @@ class McpTool {
   /// The display name (2025-06-18 and later), if the server set one.
   final String? title;
 
+  /// The server marks the tool `readOnlyHint: true` and not
+  /// `destructiveHint: true` ([mcpToolIsReadOnly]): its calls may run beside
+  /// other read-only calls of the same round.
+  final bool readOnly;
+
   Map<String, dynamic> toJson() => {
     'name': name,
     'description': description,
     'inputSchema': inputSchema,
+    if (readOnly) 'readOnly': true,
   };
 
   static McpTool fromJson(Map<String, dynamic> json) => McpTool(
@@ -354,7 +361,21 @@ class McpTool {
         ? Map<String, dynamic>.from(json['inputSchema'] as Map)
         : const <String, dynamic>{},
     title: json['title']?.toString(),
+    readOnly: mcpToolIsReadOnly(json),
   );
+}
+
+/// Whether a `tools/list` entry (or a stored mirror of one) describes a tool
+/// that only reads: `annotations.readOnlyHint` is true and
+/// `annotations.destructiveHint` is not true (MCP 2025-03-26 and later), or a
+/// stored `readOnly: true`. Annotations are hints from the server; a tool
+/// without them is treated as one that writes.
+bool mcpToolIsReadOnly(Map<String, dynamic> json) {
+  if (json['readOnly'] == true) return true;
+  final annotations = json['annotations'];
+  if (annotations is! Map) return false;
+  return annotations['readOnlyHint'] == true &&
+      annotations['destructiveHint'] != true;
 }
 
 /// The outcome of a tools/call: the text the model gets, plus whether the

@@ -32,6 +32,7 @@ import 'package:chuk_chat/features/tools/models/client_tool.dart';
 import 'package:chuk_chat/features/tools/models/tool_call.dart';
 import 'package:chuk_chat/features/tools/parsing/tool_parser.dart';
 import 'package:chuk_chat/features/tools/parsing/tool_sanitizer.dart';
+import 'package:chuk_chat/features/tools/services/tool_concurrency.dart';
 import 'package:chuk_chat/features/tools/services/tool_enforcer.dart';
 import 'package:chuk_chat/features/tools/services/tool_executor.dart';
 import 'package:chuk_chat/features/tools/services/tool_loop.dart';
@@ -50,13 +51,19 @@ export 'package:chuk_chat/features/tools/services/tool_loop.dart';
 export 'package:chuk_chat/features/tools/services/tool_turn_signals.dart';
 export 'package:chuk_chat/features/tools/services/tool_repeat_policy.dart';
 
-/// Tools that only read. A round made up entirely of these can run its
-/// calls at the same time — none of them changes state, so the order
-/// they finish in does not matter.
+/// Built-in tools that only read. Their calls may run beside each other
+/// (tool_concurrency.dart): none of them changes state, so the order they
+/// finish in does not matter. Every other tool is a barrier.
 const Set<String> _readOnlyToolNames = <String>{
   ...repeatableLookupToolNames,
   'get_time',
   'find_tools',
+  'artifact_schema',
+  'flip_coin',
+  'roll_dice',
+  'random_number',
+  'uuid_generator',
+  'password_generator',
 };
 
 /// Forced final passes one turn may send before it ends with what it has.
@@ -589,6 +596,16 @@ class ToolCallHandler {
     return tool != null && isMcpLoaderTool(tool) ? tool : null;
   }
 
+  /// Whether calls of [name] may run beside other read-only calls of the
+  /// same round: a built-in lookup, a read-only Chukdoo tool, or an MCP
+  /// tool its server marks `readOnlyHint` (and not `destructiveHint`).
+  bool _isConcurrencySafeTool(String name) {
+    if (_readOnlyToolNames.contains(name)) return true;
+    if (ChukdooConnector.instance.isReadOnlyTool(name)) return true;
+    final tool = _toolExecutor.tools[name];
+    return tool != null && isMcpReadOnlyTool(tool);
+  }
+
   /// Adds [name] to the chat's loaded on-demand tools once.
   void _markMcpToolLoaded(ToolLoopSession session, String name) {
     if (session.loadedMcpTools.contains(name)) return;
@@ -987,47 +1004,73 @@ class ToolCallHandler {
     // return them via ToolLoopResult.producedBlocks.
     final producedBlocksBefore = session.producedBlocks.length;
 
-    // A round that only looks things up starts all of its calls at once.
+    // Calls that only read run at the same time; any other call is a
+    // barrier (tool_concurrency.dart, the rule Claude Code and Codex use).
     // "When is it open" wants a web search and a places lookup, and running
     // those back to back doubles the wait for nothing. Results are still
     // collected in order below, so the model sees them exactly as before.
-    // Anything that writes — notes, artifacts, the device — stays
-    // sequential, because with those the order is part of the meaning.
-    Future<ToolExecutionResult> execute(EnforcedToolCall call) =>
-        _toolExecutor.execute(
+    // Anything that writes — notes, artifacts, the device — runs alone,
+    // because with those the order is part of the meaning: a lookup after a
+    // write starts only once the write is done.
+    // A started call that fails becomes its error result on the future
+    // itself: a run's later calls are awaited only when the loop reaches
+    // them, and an error with no listener yet would surface as an uncaught
+    // async error.
+    Future<ToolExecutionResult> execute(EnforcedToolCall call) => _toolExecutor
+        .execute(
           call.name,
           call.arguments,
           accessToken: session.accessToken,
           chatId: session.discoveryContextKey,
+        )
+        .catchError(
+          (Object error) => ToolExecutionResult(
+            output: 'Error executing ${call.name}: $error',
+            isError: true,
+          ),
         );
+    final calls = enforceResult.validCalls;
     final inFlight = <String, Future<ToolExecutionResult>>{};
     final startedThisRound = <String>{};
-    if (enforceResult.validCalls.length > 1 &&
-        enforceResult.validCalls.every(
-          (call) =>
-              _readOnlyToolNames.contains(call.name) ||
-              ChukdooConnector.instance.isReadOnlyTool(call.name),
-        )) {
-      for (final call in enforceResult.validCalls) {
-        // A call whose arguments did not parse is reported below instead of
-        // being run, so starting it here would execute it anyway and leave
-        // an unawaited future behind.
-        if (call.arguments.containsKey(kMalformedArgumentsKey)) continue;
-        if (isRepeat(call)) continue;
-        // The same lookup twice in one round runs once; the second copy is
-        // answered from the first result in the loop below.
-        if (repeatableLookupToolNames.contains(call.name) &&
-            !startedThisRound.add(
-              toolCallIdentityKey(call.name, call.arguments),
-            )) {
-          continue;
-        }
+    bool startable(int i) {
+      final call = calls[i];
+      if (inFlight.containsKey(call.callId)) return false;
+      // A call whose arguments did not parse is reported below instead of
+      // being run, so starting it here would execute it anyway and leave an
+      // unawaited future behind.
+      if (call.arguments.containsKey(kMalformedArgumentsKey)) return false;
+      if (isRepeat(call)) return false;
+      // The same lookup twice in one round runs once; the second copy is
+      // answered from the first result in the loop below.
+      if (repeatableLookupToolNames.contains(call.name) &&
+          startedThisRound.contains(
+            toolCallIdentityKey(call.name, call.arguments),
+          )) {
+        return false;
+      }
+      return true;
+    }
 
+    // Starts call [index] and the read-only calls right after it, up to the
+    // next barrier. Called when the loop below reaches a read-only call that
+    // is not running yet, so everything before it has finished.
+    void startParallelRun(int index) {
+      for (final i in parallelRunFrom(
+        start: index,
+        length: calls.length,
+        isSafe: (i) => _isConcurrencySafeTool(calls[i].name),
+        isStartable: startable,
+      )) {
+        final call = calls[i];
+        if (repeatableLookupToolNames.contains(call.name)) {
+          startedThisRound.add(toolCallIdentityKey(call.name, call.arguments));
+        }
         inFlight[call.callId] = execute(call);
       }
     }
 
-    for (final call in enforceResult.validCalls) {
+    for (int index = 0; index < calls.length; index++) {
+      final call = calls[index];
       final uiCall = uiCallsById[call.callId]!;
 
       String rawResult;
@@ -1061,6 +1104,7 @@ class ToolCallHandler {
             _markMcpToolLoaded(session, call.name);
           }
         }
+        if (!inFlight.containsKey(call.callId)) startParallelRun(index);
         try {
           final executionResult =
               await (inFlight[call.callId] ?? execute(call));
