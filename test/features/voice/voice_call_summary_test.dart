@@ -6,6 +6,7 @@ import 'package:chuk_chat/features/chat/models/chat_message.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
 import 'package:chuk_chat/features/chat/services/chat_history_builder.dart';
 import 'package:chuk_chat/features/chat/storage/chat_payload_codec.dart';
+import 'package:chuk_chat/features/chat/storage/chat_storage_crud.dart';
 import 'package:chuk_chat/features/chat/services/chat_profile_service.dart';
 import 'package:chuk_chat/features/model_selection/services/provider_resolution_service.dart';
 import 'package:chuk_chat/features/voice/services/voice_call_summary_service.dart';
@@ -198,6 +199,28 @@ void main() {
       expect(text, startsWith(kVoiceCallMarker));
       expect(text, contains('S'));
       expect(text, contains('- Book Luigi'));
+    });
+
+    test('the stored title omits metadata and open tasks', () {
+      final row = voiceCallRow(
+        _record(
+          summary: 'Planung für Freitag',
+          openTasks: ['Details'],
+          state: VoiceSummaryState.done,
+        ),
+      );
+      final msg = ChatMessage.fromJson({...row, 'role': 'user'});
+      expect(
+        ChatStorageCrud.extractTitleFromMessages([msg]),
+        'Planung für Freitag',
+      );
+      expect(
+        ChatStorageCrud.extractTitleFromMessages([
+          ChatMessage(role: 'user', text: 'Original'),
+          msg,
+        ]),
+        'Original',
+      );
     });
 
     test('the row round-trips the record with its summary state', () {

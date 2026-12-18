@@ -513,6 +513,27 @@ void main() {
       );
     });
 
+    test('old call previews hide the history marker and keep manual names', () {
+      String title(String raw, {String? name}) => deriveSidebarChatTitle(
+        StoredChat.forSidebar(
+          id: 'voice',
+          createdAt: DateTime(2026),
+          isStarred: false,
+          title: raw,
+          customName: name,
+        ),
+      );
+      const old =
+          '[Voice call, 9 s. Summary:]\nMikrofontest\nOpen requests from the call:';
+      expect(title(old), 'Mikrofontest');
+      expect(title(old, name: 'Mein Gespräch'), 'Mein Gespräch');
+      expect(
+        title('[Voice call, 1 min. Summary pending.]'),
+        'Voice Call · 1 min',
+      );
+      expect(title('[Voice call, 9 s. No summary.]'), 'Voice Call · 9 s');
+    });
+
     test('prefers a custom name over the stored title and preview', () {
       final chat = StoredChat.forSidebar(
         id: 'title-test',

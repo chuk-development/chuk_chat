@@ -45,6 +45,7 @@ class _Harness {
         sent.add(text);
         return sendOk;
       },
+      onSummary: (record) => titles.add(record.summary),
       taskWait: const Duration(milliseconds: 200),
     );
   }
@@ -56,10 +57,28 @@ class _Harness {
   final List<Map<String, String>> rows = <Map<String, String>>[];
   final List<List<VoiceDelegatedTask>> summarized =
       <List<VoiceDelegatedTask>>[];
+  final List<String?> titles = [];
   final List<String> sent = <String>[];
 }
 
 void main() {
+  test('only a finished regular chat summary can seed a title, once', () async {
+    final h = _Harness(
+      summary: const VoiceCallSummary(summary: 'Mikrofontest'),
+    );
+    await h.aftercare.handle(
+      _record(chatId: 'sidekick', mode: VoiceCallMode.agents),
+    );
+    await h.aftercare.handle(_record(chatId: 'silent', userSpoke: false));
+    expect(h.titles, isEmpty);
+    await h.aftercare.handle(_record());
+    await h.aftercare.handle(_record());
+    expect(h.titles, ['Mikrofontest']);
+    final failed = _Harness();
+    await failed.aftercare.handle(_record());
+    expect(failed.titles, isEmpty);
+  });
+
   test(
     'open requests are handed to the chat once, after the summary',
     () async {

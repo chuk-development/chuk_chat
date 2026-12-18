@@ -59,12 +59,14 @@ class VoiceCallAftercare {
     required this.writeRow,
     required this.summarize,
     required this.takeOver,
+    this.onSummary,
     this.taskWait = const Duration(minutes: 3),
   });
 
   final VoiceCallRowWriter writeRow;
   final VoiceCallSummarizer summarize;
   final VoiceTakeoverSender takeOver;
+  final void Function(VoiceCallRecord record)? onSummary;
 
   /// How long the summary waits for handed-over tasks to finish.
   final Duration taskWait;
@@ -135,6 +137,10 @@ class VoiceCallAftercare {
                   ? VoiceTakeoverState.none
                   : VoiceTakeoverState.pending,
             );
+      if (current.mode == VoiceCallMode.chat &&
+          (current.summary?.trim().isNotEmpty ?? false)) {
+        onSummary?.call(current);
+      }
       if (current.takeover == VoiceTakeoverState.pending) {
         // Do not briefly expose a manual action before the automatic send.
         await sendTakeover(current);

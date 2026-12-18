@@ -217,6 +217,20 @@ String _length(Duration d) {
   return seconds < 60 ? '$seconds s' : '${(seconds / 60).round()} min';
 }
 
+// The first line is metadata for model history. Older sidebar caches may
+// contain only its first 100 characters, without the structured call record.
+final _callHeader = RegExp(
+  r'^\[Voice call, (\d+ (?:s|min))\. (?:Summary:|Summary pending\.|No summary\.)\]',
+);
+
+String voiceCallPreview(String text) {
+  if (!text.startsWith('[Voice call, ')) return text;
+  final header = _callHeader.firstMatch(text);
+  if (header == null) return text;
+  final summary = text.substring(header.end).trim().split('\n').first.trim();
+  return summary.isEmpty ? 'Voice Call · ${header[1]}' : summary;
+}
+
 /// The text of the call row: what the chat model reads about the call in
 /// the history. Never the transcript.
 String voiceCallHistoryText(VoiceCallRecord record) {

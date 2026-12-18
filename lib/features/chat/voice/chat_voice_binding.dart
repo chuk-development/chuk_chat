@@ -29,6 +29,7 @@ import 'package:chuk_chat/features/chat/voice/voice_task_delegates.dart';
 import 'package:chuk_chat/features/chat/voice/voice_turn_queue.dart';
 import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/services/title_generation_service.dart';
 import 'package:chuk_chat/core/network/network_status_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/voice/services/voice_call_summary_service.dart';
@@ -764,6 +765,22 @@ String voiceTurnMessageId(VoiceTurn turn) =>
 final VoiceCallAftercare sharedVoiceCallAftercare = VoiceCallAftercare(
   writeRow: _writeVoiceCallRow,
   summarize: VoiceCallSummaryService.summarize,
+  onSummary: (record) {
+    final screen = ChatVoiceSessions.instance.forChat(record.chatId);
+    final firstId = screen != null
+        ? (screen.messages().firstOrNull?['messageId'])
+        : ChatStorageService.getChatById(record.chatId)
+              ?.messagesOrNull
+              ?.firstOrNull
+              ?.messageId;
+    if (firstId != voiceCallMessageId(record)) return;
+    unawaited(
+      TitleGenerationService.generateAndApplyTitle(
+        record.chatId,
+        record.summary ?? '',
+      ),
+    );
+  },
   takeOver: (String chatId, String text) async {
     final ChatVoiceBinding? screen = ChatVoiceSessions.instance.forChat(chatId);
     return screen == null ? false : screen.sendIntoChat(chatId, text);

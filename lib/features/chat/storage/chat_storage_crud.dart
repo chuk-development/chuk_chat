@@ -4,6 +4,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:chuk_chat/features/chat/models/chat_message.dart';
+import 'package:chuk_chat/features/voice/voice_call_summary.dart'
+    show voiceCallPreview;
 import 'package:chuk_chat/features/chat/models/stored_chat.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_helpers.dart';
 import 'package:chuk_chat/features/chat/storage/chat_dirty_store.dart';
@@ -33,9 +35,10 @@ class ChatStorageCrud {
     for (final msg in messages) {
       if (msg.role == 'user' && msg.text.isNotEmpty) {
         // Truncate to reasonable title length (100 chars)
-        return msg.text.length > 100
-            ? '${msg.text.substring(0, 100)}...'
-            : msg.text;
+        final text = msg.voiceCall == null
+            ? msg.text
+            : voiceCallPreview(msg.text);
+        return text.length > 100 ? '${text.substring(0, 100)}...' : text;
       }
     }
     // Fall back to first message

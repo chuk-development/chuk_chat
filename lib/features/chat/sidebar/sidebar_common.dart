@@ -21,6 +21,8 @@ import 'package:chuk_chat/app/bootstrap/update_check_service.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
+import 'package:chuk_chat/features/voice/voice_call_summary.dart'
+    show voiceCallPreview;
 import 'package:chuk_chat/features/settings/services/workspaces_setting.dart';
 
 const int kSidebarPageSize = 40;
@@ -75,7 +77,8 @@ String _normalizeSidebarTitle(String title) {
 }
 
 String deriveSidebarChatTitle(StoredChat chat) {
-  final rawTitle = chat.customName ?? chat.title ?? chat.previewText;
+  final rawTitle =
+      chat.customName ?? voiceCallPreview(chat.title ?? chat.previewText);
   final normalized = normalizeSidebarTitle(rawTitle);
   return normalized.isEmpty ? 'New chat' : normalized;
 }
