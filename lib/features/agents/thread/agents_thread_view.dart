@@ -16,6 +16,7 @@ import 'package:chuk_chat/features/agents/models/agents_agent.dart';
 import 'package:chuk_chat/app/shell/app_shell_config.dart';
 import 'package:chuk_chat/app/config/platform_config.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_desktop.dart';
+import 'package:chuk_chat/shared/widgets/scroll_fallback_listener.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
@@ -335,6 +336,24 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// every switch (element tree, render tree, semantics) was the biggest
   /// frame of an agent switch.
   int _screenGeneration = 0;
+
+  /// Wraps the desktop screen, so the pane's wheel fallback can reach the
+  /// transcript of whichever screen is mounted. The screen keeps its own
+  /// generation key inside, so a remount still happens.
+  final GlobalKey _deskChatHostKey = GlobalKey(debugLabel: 'agents-desk-chat');
+
+  ScrollPosition? _deskTranscriptPosition() {
+    ChukChatUIDesktopState? screen;
+    _deskChatHostKey.currentContext?.visitChildElements((Element child) {
+      if (child is StatefulElement && child.state is ChukChatUIDesktopState) {
+        screen = child.state as ChukChatUIDesktopState;
+      }
+    });
+    final ScrollController? controller = screen?.scrollController;
+    return controller != null && controller.hasClients
+        ? controller.position
+        : null;
+  }
 
   /// Watches the chat store for the late arrival described above.
   StreamSubscription<String?>? _storeSub;
@@ -2474,21 +2493,27 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         // up behind it and disappear before they reach a chip. Only the
         // first row starts below the header's row, so nothing covers it.
         final Widget chat = _buildChat(context, desktop: desktop);
+        // The header floats over the transcript, so a wheel over it (or
+        // anything else above the list) scrolls the chat: right after
+        // folding the panes the pointer still rests on the header's toggle.
         final Widget body = desktop
-            ? Stack(
-                children: [
-                  Positioned.fill(child: chat),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: _buildHeader(
-                      context,
-                      state,
-                      showAutomations ? automations : null,
+            ? ScrollFallbackListener(
+                position: _deskTranscriptPosition,
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: chat),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: _buildHeader(
+                        context,
+                        state,
+                        showAutomations ? automations : null,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               )
             : chat;
         return Column(
@@ -2695,34 +2720,37 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         );
     if (desktop) {
       return withAccent(
-        ChukChatUIDesktop(
-          key: key,
-          onToggleSidebar: _noopToggleSidebar,
-          selectedChatId: widget.threadKey,
-          onChatIdChanged: _onChatIdChanged,
-          isSidebarExpanded: false,
-          isCompactMode: false,
-          showReasoningTokens: show.showThinking,
-          // An Agents answer names no model and no provider (CHAT-256); the
-          // bubble drops them in an Agents thread whatever this says.
-          showModelInfo: false,
-          showTps: false,
-          showToolCalls: show.showToolCalls,
-          toolCallingEnabled: false,
-          toolDiscoveryMode: false,
-          autoSendVoiceTranscription: autoSend,
-          onOpenModelSettings: widget.onOpenModelScreen == null
-              ? null
-              : () async => widget.onOpenModelScreen!(),
-          agentsThread: true,
-          agentsTitle: widget.title,
-          topInset: kAgentsThreadHeaderInset,
-          transcriptFooter: takeover,
-          hostRunActive: runActive,
-          composerAbove: above,
-          composerSeat: seat,
-          unreadSince: widget.unreadSince,
-          onUnreadSeen: widget.onUnreadSeen,
+        KeyedSubtree(
+          key: _deskChatHostKey,
+          child: ChukChatUIDesktop(
+            key: key,
+            onToggleSidebar: _noopToggleSidebar,
+            selectedChatId: widget.threadKey,
+            onChatIdChanged: _onChatIdChanged,
+            isSidebarExpanded: false,
+            isCompactMode: false,
+            showReasoningTokens: show.showThinking,
+            // An Agents answer names no model and no provider (CHAT-256); the
+            // bubble drops them in an Agents thread whatever this says.
+            showModelInfo: false,
+            showTps: false,
+            showToolCalls: show.showToolCalls,
+            toolCallingEnabled: false,
+            toolDiscoveryMode: false,
+            autoSendVoiceTranscription: autoSend,
+            onOpenModelSettings: widget.onOpenModelScreen == null
+                ? null
+                : () async => widget.onOpenModelScreen!(),
+            agentsThread: true,
+            agentsTitle: widget.title,
+            topInset: kAgentsThreadHeaderInset,
+            transcriptFooter: takeover,
+            hostRunActive: runActive,
+            composerAbove: above,
+            composerSeat: seat,
+            unreadSince: widget.unreadSince,
+            onUnreadSeen: widget.onUnreadSeen,
+          ),
         ),
       );
     }

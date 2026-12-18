@@ -297,6 +297,42 @@ void main() {
     await pad.panZoomEnd();
     expect(before - transcript.position.pixels, closeTo(64, 1));
 
+    // The pointer that just folded the right pane rests on the header's
+    // toggle. The header floats over the transcript: a wheel there scrolls
+    // the chat too, across its whole width (the "frozen" Sidekick).
+    for (final point in <Offset>[
+      pane.topRight + const Offset(-24, 24),
+      pane.topCenter + const Offset(0, 24),
+      pane.topLeft + const Offset(120, 24),
+    ]) {
+      final start = transcript.position.pixels;
+      await _wheel(tester, point, 1);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        start - transcript.position.pixels,
+        closeTo(53, 1),
+        reason: 'header at $point',
+      );
+    }
+
+    // A wheel glide never makes the rows ignore the pointer: with it, the
+    // whole chat stopped reacting to hover and clicks while it ran.
+    final TestPointer probe = TestPointer(9, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(probe.hover(pane.center));
+    await tester.sendEventToBinding(probe.scroll(const Offset(0, -120)));
+    await tester.pump(const Duration(milliseconds: 16));
+    final ScrollPosition glide = transcript.position;
+    expect(glide.isScrollingNotifier.value, isTrue);
+    expect(
+      // ignore: invalid_use_of_protected_member
+      glide.activity?.shouldIgnorePointer,
+      isFalse,
+    );
+    for (int i = 0; i < 60 && glide.isScrollingNotifier.value; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(glide.isScrollingNotifier.value, isFalse);
+
     // Folding both sidebars puts the floating controls under the pointer
     // on a wide monitor. The controls must not swallow a wheel notch.
     for (final key in [

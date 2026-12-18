@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
@@ -48,6 +47,7 @@ import 'package:chuk_chat/features/chat/controllers/regen_variant_seed.dart';
 import 'package:chuk_chat/features/chat/controllers/restore_transcript.dart';
 import 'package:chuk_chat/features/chat/controllers/turn_prompt.dart';
 import 'package:chuk_chat/features/chat/messages/chat_turn_rail.dart';
+import 'package:chuk_chat/shared/widgets/scroll_fallback_listener.dart';
 import 'package:chuk_chat/features/chat/models/chat_stream_event.dart'
     show StreamErrorCodes;
 import 'package:chuk_chat/features/chat/models/content_block.dart';
@@ -1395,12 +1395,15 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                       ),
                     ],
                   );
-                  // A centered composer, the jump button and the voice dock
-                  // sit above the list. A wheel over one of them misses the
-                  // list entirely. Let nested scrollables claim the signal
-                  // first, then pass any unused vertical motion to the chat.
-                  return Listener(
-                    onPointerSignal: _onTranscriptWheel,
+                  // A centered composer, the jump button, the message rail
+                  // and the voice dock sit above the list. A wheel or a
+                  // trackpad pan over one of them misses the list entirely.
+                  // Nested scrollables claim it first; whatever is left
+                  // moves the chat (ScrollFallbackListener).
+                  return ScrollFallbackListener(
+                    position: () => scrollController.hasClients
+                        ? scrollController.position
+                        : null,
                     child: pane,
                   );
                 },
@@ -1416,21 +1419,6 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
         ],
       ),
     );
-  }
-
-  void _onTranscriptWheel(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent ||
-        event.scrollDelta.dy == 0 ||
-        !scrollController.hasClients ||
-        HardwareKeyboard.instance.isShiftPressed) {
-      return;
-    }
-    final position = scrollController.position;
-    if (!position.physics.shouldAcceptUserOffset(position)) return;
-    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      position.pointerScroll(event.scrollDelta.dy);
-      event.respond(allowPlatformDefault: false);
-    });
   }
 
   Widget _buildComposer() {

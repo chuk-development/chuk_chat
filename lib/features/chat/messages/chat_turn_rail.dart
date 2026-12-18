@@ -572,24 +572,6 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
     return KeyEventResult.handled;
   }
 
-  // The rail sits above the transcript. Its hit box grows to include the
-  // whole preview while hovered. Keep clicks and selection on the card, but
-  // let the list handle vertical scrolling just as it does beside the rail.
-  void _scrollTranscript(double delta, {PointerScrollEvent? wheel}) {
-    final controller = widget.scrollController;
-    if (delta == 0 || controller == null || !controller.hasClients) return;
-    final position = controller.position;
-    if (!position.physics.shouldAcceptUserOffset(position)) return;
-    if (wheel == null) {
-      position.pointerScroll(delta);
-      return;
-    }
-    GestureBinding.instance.pointerSignalResolver.register(wheel, (_) {
-      position.pointerScroll(delta);
-      wheel.respond(allowPlatformDefault: false);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_ticks.length < kChatTurnRailMinItems) return const SizedBox.shrink();
@@ -598,15 +580,9 @@ class _ChatTurnRailState extends State<ChatTurnRail> {
     // repainted the whole window with the transcript in it. The rail shows
     // persistently only where the gutter is wide enough, which in a tiled
     // window is often only while the sidebar is folded (CHAT-274).
-    return Listener(
-      onPointerSignal: (event) {
-        if (event is PointerScrollEvent) {
-          _scrollTranscript(event.scrollDelta.dy, wheel: event);
-        }
-      },
-      onPointerPanZoomUpdate: (event) => _scrollTranscript(-event.panDelta.dy),
-      child: RepaintBoundary(child: _buildPane()),
-    );
+    // A wheel or a trackpad pan over the rail or its preview card moves the
+    // chat through the pane's ScrollFallbackListener.
+    return RepaintBoundary(child: _buildPane());
   }
 
   Widget _buildPane() {

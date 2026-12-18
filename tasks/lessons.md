@@ -209,3 +209,16 @@ user row margins with calls and attachment-only messages. Test consecutive rows.
 A colour named from an example is a reference to the current user's message
 theme. Resolve both foreground and fill with the shared chat palette, including
 the active Sidekick. Verify different accents instead of asserting a fixed hex.
+
+## 2026-12-18 · CHAT-339 · Do not forward the wheel overlay by overlay
+
+The folded-panes scroll bug came back three times, because each fix
+forwarded one more overlay (margins, rail, composer). The Sidekick header
+floats over the transcript and still swallowed every wheel notch across
+the full width. The pointer rests there right after the right pane is
+folded. `ScrollFallbackListener` now wraps the whole thread pane and the
+chat pane. Any wheel or trackpad pan that no nested scrollable takes moves
+the transcript. Do not add a new per-widget forwarder. Do not let a scroll
+activity set `shouldIgnorePointer`: the wheel glide blocked all hover and
+clicks while it ran, which reads as a frozen app. To check, scan a grid of
+wheel points over the whole pane, not a few spots.

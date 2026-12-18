@@ -785,6 +785,11 @@ const double kSmoothWheelMinDelta = 12;
 /// of these (about 135 ms), close to Chromium's smooth scroll.
 const Duration kSmoothWheelTau = Duration(milliseconds: 45);
 
+/// Longest a wheel glide runs before it lands on its target. A notch that
+/// arrives mid-glide moves the target, not the clock, so a long turn of the
+/// wheel is several glides back to back.
+const Duration kSmoothWheelMaxGlide = Duration(milliseconds: 600);
+
 /// A scroll position that glides a mouse-wheel notch instead of jumping.
 ///
 /// Flutter moves the list by the whole notch in one frame: on Linux GTK
@@ -836,15 +841,24 @@ class SmoothWheelScrollPosition extends ScrollPositionWithSingleContext {
 /// The glide of [SmoothWheelScrollPosition]: eases [pixels] towards a
 /// target that the next notch may move.
 class _WheelGlideActivity extends ScrollActivity {
-  _WheelGlideActivity(this._position, this.target, TickerProvider vsync)
+  _WheelGlideActivity(this._position, this._target, TickerProvider vsync)
     : super(_position) {
     _ticker = vsync.createTicker(_tick)..start();
   }
 
   final SmoothWheelScrollPosition _position;
 
-  /// Where the glide ends.
-  double target;
+  /// Where the glide ends. A new notch moves it and restarts the clock of
+  /// [kSmoothWheelMaxGlide].
+  double get target => _target;
+  double _target;
+  set target(double value) {
+    _target = value;
+    _retargeted = true;
+  }
+
+  bool _retargeted = false;
+  Duration _legStart = Duration.zero;
 
   late final Ticker _ticker;
   Duration _last = Duration.zero;
@@ -853,13 +867,22 @@ class _WheelGlideActivity extends ScrollActivity {
   void _tick(Duration elapsed) {
     // The first tick of a ticker reports zero time; count it as one frame,
     // or the first frame of every glide would stand still.
+    if (_retargeted) {
+      _retargeted = false;
+      _legStart = elapsed;
+    }
     double dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
     if (dt <= 0) dt = 1 / 60;
     final double from = _position.pixels;
     final double tau = kSmoothWheelTau.inMicroseconds / 1e6;
     double next = from + (target - from) * (1 - math.exp(-dt / tau));
-    final bool done = (target - next).abs() < 0.5;
+    // A glide is a few frames long. One that has not landed after
+    // [kSmoothWheelMaxGlide] (layout keeps correcting the offset while rows
+    // above get their real height) lands now instead of ticking on.
+    final bool done =
+        (target - next).abs() < 0.5 ||
+        elapsed - _legStart >= kSmoothWheelMaxGlide;
     if (done) next = target;
     _velocity = (next - from) / dt;
     final double overscroll = delegate.setPixels(next);
@@ -869,8 +892,12 @@ class _WheelGlideActivity extends ScrollActivity {
   @override
   bool get isScrolling => true;
 
+  // A wheel glide never blocks the transcript: hover, clicks and the next
+  // notch keep working while it runs. With `true` every row ignored the
+  // pointer for as long as a glide lasted, which a reader felt as a frozen
+  // chat (Sidekick, both panes folded).
   @override
-  bool get shouldIgnorePointer => true;
+  bool get shouldIgnorePointer => false;
 
   @override
   double get velocity => _velocity;
