@@ -12,6 +12,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/features/agents/thread/agent_thread_accent.dart';
+import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/widgets/waveform.dart';
 
 /// Row one of the mobile composer: the text field, and — while the microphone
@@ -81,10 +83,6 @@ class ComposerInputRow extends StatelessWidget {
 }
 
 /// The open microphone: the live waveform, and the elapsed time beside it.
-///
-/// Nothing else — no pulsing dot. The bars are the same rounded, round-capped
-/// bars a voice message is drawn with (see [LiveWaveform]), so dictating and
-/// listening look like one feature.
 class RecordingWaveformBar extends StatefulWidget {
   const RecordingWaveformBar({
     super.key,
@@ -133,8 +131,14 @@ class _RecordingWaveformBarState extends State<RecordingWaveformBar> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = accentForegroundFor(
+      AgentThreadAccent.colorOf(context) ?? widget.color,
+      scheme.surface,
+    );
     return Row(
       children: <Widget>[
+        const SizedBox(width: 6),
         Expanded(
           child: LayoutBuilder(
             builder: (BuildContext context, BoxConstraints constraints) {
@@ -144,21 +148,30 @@ class _RecordingWaveformBarState extends State<RecordingWaveformBar> {
               return LiveWaveform(
                 levels: widget.audioLevels,
                 repaint: widget.levelsListenable,
-                color: widget.color,
+                color: accent,
                 height: math.min(26, math.max(12, room)),
               );
             },
           ),
         ),
         const SizedBox(width: 10),
-        Text(
-          _format(_elapsed),
-          style: TextStyle(
-            color: widget.timeColor,
-            fontSize: 13,
-            height: 1.0,
-            fontWeight: FontWeight.w600,
-            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        DecoratedBox(
+          decoration: ShapeDecoration(
+            color: accent.withValues(alpha: 0.10),
+            shape: const StadiumBorder(),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            child: Text(
+              _format(_elapsed),
+              style: TextStyle(
+                color: widget.timeColor,
+                fontSize: 13,
+                height: 1.0,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 4),

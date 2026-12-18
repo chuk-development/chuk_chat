@@ -1,5 +1,6 @@
 // lib/features/chat/composer/audio_recording_handler.dart
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -41,7 +42,11 @@ class AudioRecordingHandler {
   ///
   /// Only the level meter subscribes ([RecordingWaveformBar]); the chat
   /// screen no longer rebuilds on a level change (CHAT-246).
-  final AudioLevelMeter _levelMeter = AudioLevelMeter();
+  // One level per 40 ms of speech, independent of recorder packet size.
+  final AudioLevelMeter _levelMeter = AudioLevelMeter(length: 160);
+  static const _windowSamples = _sampleRate ~/ 25;
+  int _samples = 0;
+  int _energy = 0;
 
   // Shared state.
   bool _isMicActive = false;
@@ -68,7 +73,7 @@ class AudioRecordingHandler {
   bool get isTranscribingAudio => _isTranscribingAudio;
   List<double> get audioLevels => _levelMeter.levels;
 
-  /// Fires once per new level (per PCM chunk). Listen with a painter's
+  /// Fires once per new level (per 40 ms window). Listen with a painter's
   /// `repaint:` so a level update repaints the meter and rebuilds nothing.
   Listenable get levelsListenable => _levelMeter;
 
@@ -582,18 +587,24 @@ class AudioRecordingHandler {
   void _computeAmplitudeFromPcm(Uint8List data) {
     if (data.length < 2) return;
     final byteData = ByteData.sublistView(data);
-    double maxSample = 0;
     for (int i = 0; i + 1 < data.length; i += 2) {
-      final sample = byteData.getInt16(i, Endian.little).abs().toDouble();
-      if (sample > maxSample) maxSample = sample;
+      final sample = byteData.getInt16(i, Endian.little);
+      _energy += sample * sample;
+      if (++_samples < _windowSamples) continue;
+      // RMS follows the voice instead of letting one click fill the meter.
+      final rms = math.sqrt(_energy / _windowSamples) / 32768;
+      _levelMeter.push(rms);
+      _energy = 0;
+      _samples = 0;
+      onLevelsChanged?.call();
     }
-    final double normalized = (maxSample / 32768.0).clamp(0.0, 1.0);
-
-    _levelMeter.push(normalized);
-    onLevelsChanged?.call();
   }
 
-  void _resetAudioLevels() => _levelMeter.reset();
+  void _resetAudioLevels() {
+    _samples = 0;
+    _energy = 0;
+    _levelMeter.reset();
+  }
 
   /// Test hook: marks the microphone open without the recorder plugin, so a
   /// widget test can drive the level meter through [debugFeedPcm].
@@ -639,7 +650,7 @@ class AudioRecordingHandler {
   }
 }
 
-/// The recorder's rolling level buffer (0..1, oldest first, 32 entries).
+/// The recorder's rolling level buffer (0..1, oldest first).
 ///
 /// [levels] is one list for the whole recording, changed in place; every
 /// [push] notifies. Several pushes before a frame still give one repaint,

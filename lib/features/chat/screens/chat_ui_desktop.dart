@@ -1546,7 +1546,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                       isRecording: _audioHandler.isMicActive,
                       audioLevels: _audioHandler.audioLevels,
                       levelsListenable: _audioHandler.levelsListenable,
-                      accentColor: Colors.red,
+                      accentColor: accent,
                       timeColor: iconFg.withValues(alpha: 0.7),
                       child: ConstrainedBox(
                         // Raised so the composer grows to a comfortable ~10 lines

@@ -476,3 +476,28 @@ The full suite passed 8,326 tests. The same duplicate scan found 1,589
 repeated lines, down from 1,979. The tracked Dart sources under lib lost
 3,283 lines net. The structure keeps both device layouts and separate
 platform transports.
+
+## CHAT-330 and CHAT-331 · Voice transcripts and chat titles
+
+- [x] Align the user's transcript lines right and the assistant's left, including wrapped text.
+- [x] Give chats that start with a call a title from the summary. Keep manual and existing titles.
+- [x] Check legacy sidebar previews, test the changes and verify the desktop install.
+
+## CHAT-333 and CHAT-334 · Linux restart and microphone levels
+
+- [x] Prevent helper processes from keeping the Linux single-instance lock.
+- [x] Give dictation a steady time scale, readable peaks, quiet dots and a compact timer.
+- [x] Test the recording layout, level repaint and installed lock flags.
+
+### Review
+
+The expanded call keeps the same header and summary. The transcript
+aligns each turn by speaker, including wrapped lines. A new chat that
+starts with a voice call uses its summary for the usual title request.
+Old sidebar previews strip call metadata without renaming conversations.
+
+Dictation uses 40 ms RMS windows with a short decay. Tests cover a split
+packet, silence, soft speech and peaks. The 330-message benchmark measured
+a median of zero widget rebuilds per update on both platforms. The installed
+Linux process loaded the matching release library and its single-instance
+descriptor has close-on-exec set.

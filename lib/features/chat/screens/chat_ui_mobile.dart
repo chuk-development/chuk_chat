@@ -3080,7 +3080,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                         isRecording: isRecording,
                         audioLevels: _audioHandler.audioLevels,
                         levelsListenable: _audioHandler.levelsListenable,
-                        accentColor: Colors.red,
+                        accentColor: theme.colorScheme.primary,
                         timeColor: theme.colorScheme.onSurface.withValues(
                           alpha: 0.7,
                         ),

@@ -5,6 +5,8 @@
 // bars it paints must be the bars the plain [LiveWaveform] paints for the
 // same buffer.
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,13 +80,30 @@ void main() {
     meter.push(1); // after dispose: ignored, no throw
   });
 
-  test('live bars: the newest levels, right-aligned, square-root lifted', () {
-    final List<double> levels = List<double>.generate(32, (int i) => i / 32);
-    final List<double> live = LiveWaveform.liveBars(levels, 24);
-    expect(live.length, 24);
-    // Bar 0 is level 8 (32 - 24); silence floors at 0.22.
-    expect(live.first, closeTo(0.95 * 0.5, 1e-9)); // sqrt(8/32) * 0.95
-    expect(live.last, closeTo(0.95 * 0.984250984251, 1e-6)); // sqrt(31/32)
-    expect(LiveWaveform.liveBars(<double>[0.0], 2), <double>[0.22, 0.22]);
+  test('silence stays quiet, soft speech is visible and peaks decay', () {
+    final bars = LiveWaveform.liveBars([0.001, 0.01, 0.1, 0.8, 0, 0], 8);
+    expect(bars.take(3), everyElement(0));
+    expect(bars[3], closeTo(1 / 3, 0.01));
+    expect(bars[4], closeTo(0.75, 0.01));
+    expect(bars[5], 1);
+    expect(bars[6], lessThan(bars[5]));
+    expect(bars[7], lessThan(bars[6]));
+    expect(LiveWaveform.liveBars([0.8, 0, 0], 2), [0, 0]);
+  });
+
+  test('dictation levels use equal audio windows across packet boundaries', () {
+    final handler = AudioRecordingHandler();
+    int updates = 0;
+    handler.levelsListenable.addListener(() => updates++);
+    final samples = Int16List.fromList([
+      ...List.filled(640, 16384),
+      ...List.filled(640, 0),
+    ]);
+    final data = samples.buffer.asUint8List();
+    handler.debugFeedPcm(Uint8List.sublistView(data, 0, 320));
+    expect(updates, 0);
+    handler.debugFeedPcm(Uint8List.sublistView(data, 320));
+    expect(updates, 2);
+    expect(handler.audioLevels.reversed.take(2), [0, 0.5]);
   });
 }

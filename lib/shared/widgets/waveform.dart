@@ -1,11 +1,4 @@
-/// The voice waveform: a row of rounded vertical bars.
-///
-/// The reference messenger draws a voice message this way — evenly spaced,
-/// round-capped bars with a comfortable minimum height, the played part in the
-/// foreground colour and the rest muted. Chuk Chat has no voice MESSAGE (the
-/// microphone dictates a message instead of attaching one), so the same painter
-/// draws the live level while the microphone is open: the reader sees their own
-/// voice in the same shape a voice note would have.
+/// Waveforms for saved voice messages and live dictation.
 library;
 
 import 'dart:math' as math;
@@ -57,16 +50,8 @@ class WaveformPainter extends CustomPainter {
       !listEquals(old.bars, bars);
 }
 
-/// The live level meter of an open microphone, in the waveform shape.
-///
-/// [levels] is the rolling buffer the recorder writes (0..1, oldest first); the
-/// newest level is the bar at the trailing edge, so the row scrolls to the left
-/// while the microphone is open. Quiet speech is lifted with a square root so a
-/// normal voice fills the shape instead of hugging the baseline. Silence still
-/// reads as a line, never as nothing.
-///
-/// [barCount] is optional: without it the bar count follows the width, so the
-/// bars keep the same spacing on a narrow phone and on a wide composer.
+/// Live dictation. Each bar spans the same time interval at every width.
+/// New speech enters at the right. Older speech fades toward the left.
 class LiveWaveform extends StatelessWidget {
   const LiveWaveform({
     super.key,
@@ -94,105 +79,85 @@ class LiveWaveform extends StatelessWidget {
   /// Distance from one bar to the next when [barCount] is not given.
   final double barSpacing;
 
-  /// The last [count] levels, right-aligned: the newest level is always the
-  /// bar at the trailing edge, so the row scrolls even before the buffer is
-  /// full. A left-aligned buffer left the last third of the row dead.
-  List<double> _bars(int count) => liveBars(levels, count);
-
-  /// The bar heights for the last [count] of [levels]; see [_bars].
+  /// A quiet floor below -56 dB and a soft ceiling near -8 dB leave
+  /// room for both quiet syllables and peaks without amplifying room noise.
   static List<double> liveBars(List<double> levels, int count) {
-    final int offset = levels.length - count;
-    return <double>[
-      for (int i = 0; i < count; i++)
-        () {
-          final int index = offset + i;
-          final double raw = (index >= 0 && index < levels.length)
-              ? levels[index]
-              : 0.0;
-          // The floor is a short tick, not a dot: silence has to read as a
-          // line across the row.
-          if (raw < 0.01) return 0.22;
-          return (math.sqrt(raw) * 0.95).clamp(0.22, 1.0);
-        }(),
-    ];
+    final bars = List<double>.filled(count, 0);
+    final offset = levels.length - count;
+    double envelope = 0;
+    for (int i = math.max(0, -offset); i < count; i++) {
+      final level = levels[offset + i];
+      final target = level <= 0.0016
+          ? 0.0
+          : ((20 * math.log(level) / math.ln10 + 56) / 48).clamp(0.0, 1.0);
+      // Fast onset and a short decay soften gaps between syllables.
+      envelope = math.max(target, envelope * 0.62);
+      bars[i] = envelope < 0.04 ? 0 : envelope;
+    }
+    return bars;
   }
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          final double width = constraints.maxWidth.isFinite
-              ? constraints.maxWidth
-              : 0;
-          // Never more bars than the recorder has levels: extra bars would
-          // only pad the row with silence and the shape would stop reading as
-          // a waveform.
-          final int count =
-              barCount ??
-              math.min(
-                math.max(levels.length, 12),
-                width <= 0 ? 24 : (width / barSpacing).floor().clamp(12, 64),
-              );
-          final Listenable? live = repaint;
-          if (live != null) {
-            // Its own layer: a level repaints these bars only, not the
-            // composer or the thread behind it.
-            return RepaintBoundary(
-              child: CustomPaint(
-                size: Size(width, height),
-                painter: _LiveLevelsPainter(
-                  levels: levels,
-                  count: count,
-                  color: color,
-                  barWidth: barWidth,
-                  repaint: live,
-                ),
-              ),
-            );
-          }
-          return CustomPaint(
-            size: Size(width, height),
-            painter: WaveformPainter(
-              bars: _bars(count),
-              progress: 1,
-              playedColor: color,
-              restColor: color.withValues(alpha: 0.32),
-              barWidth: barWidth,
-            ),
-          );
-        },
+  Widget build(BuildContext context) => SizedBox(
+    height: height,
+    width: double.infinity,
+    child: RepaintBoundary(
+      child: CustomPaint(
+        painter: _LiveLevelsPainter(
+          levels: levels,
+          count: barCount,
+          color: color,
+          barWidth: barWidth,
+          spacing: barSpacing,
+          repaint: repaint,
+        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// [LiveWaveform] with a `repaint:` listenable: reads the live buffer at
-/// paint time and draws exactly what [WaveformPainter] draws for it.
 class _LiveLevelsPainter extends CustomPainter {
   _LiveLevelsPainter({
     required this.levels,
     required this.count,
     required this.color,
     required this.barWidth,
-    required Listenable repaint,
-  }) : super(repaint: repaint);
+    required this.spacing,
+    required super.repaint,
+  });
 
   final List<double> levels;
-  final int count;
+  final int? count;
   final Color color;
   final double barWidth;
+  final double spacing;
 
   @override
   void paint(Canvas canvas, Size size) {
-    WaveformPainter(
-      bars: LiveWaveform.liveBars(levels, count),
-      progress: 1,
-      playedColor: color,
-      restColor: color.withValues(alpha: 0.32),
-      barWidth: barWidth,
-    ).paint(canvas, size);
+    if (size.isEmpty) return;
+    final n = count ?? math.max(1, (size.width / spacing).floor());
+    if (n <= 0) return;
+    final bars = LiveWaveform.liveBars(levels, n);
+    final step = size.width / n;
+    final stroke = math.min(barWidth, math.min(size.height, step * 0.6));
+    final paint = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = stroke;
+    final mid = size.height / 2;
+    for (int i = 0; i < n; i++) {
+      final x = (i + 0.5) * step;
+      final level = bars[i];
+      final fade = 0.35 + 0.65 * (i + 1) / n;
+      paint.color = color.withValues(
+        alpha: color.a * fade * (level == 0 ? 0.36 : 1),
+      );
+      if (level == 0) {
+        canvas.drawCircle(Offset(x, mid), stroke * 0.4, paint);
+      } else {
+        final dy = level * (size.height - stroke) / 2;
+        canvas.drawLine(Offset(x, mid - dy), Offset(x, mid + dy), paint);
+      }
+    }
   }
 
   @override
@@ -200,5 +165,6 @@ class _LiveLevelsPainter extends CustomPainter {
       !identical(old.levels, levels) ||
       old.count != count ||
       old.color != color ||
+      old.spacing != spacing ||
       old.barWidth != barWidth;
 }
