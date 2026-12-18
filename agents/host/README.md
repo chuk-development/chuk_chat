@@ -139,6 +139,25 @@ state store, so old chats work too). Runs is the per-run waterfall. JSON:
 Everything is read-only.
 Details: `docs/PYDANTIC_AI_LOOP.md`, section "Tracing".
 
+### Agents on the cloud box
+
+The page shows only the host it runs on. Agents on the cloud box (peer host
+"Cloud", for example "OSS Models") are empty in the PC's UI. To read them,
+run on the PC:
+
+```bash
+scripts/agents_box_debug.py       # http://127.0.0.1:8793/
+```
+
+It reaches the box's own debug UI as PC -> dps -> box over SSH (the ops admin
+key forbids port forwarding, so each GET is one `curl` on the box, about
+0.25 s). It starts `agents-host debug` on the box when it is not running (the
+box reboots every night). `--box` / `--ip` pick another box; the owner's box
+is the default. The box writes its trace because of the drop-in
+`/etc/systemd/system/chuk-agents-host.service.d/50-trace.conf`
+(`AGENTS_TRACE=1`, `AGENTS_TRACE_CONTENT=1`, set 2026-12-18, CHAT-336);
+remove it and restart `chuk-agents-host` to turn the trace off.
+
 ## The party protocol (the same on both pipes)
 
 - On connect a party sends `{"type":"join","channel":"<id>","role":"executor"|"controller"}`.
