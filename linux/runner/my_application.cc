@@ -51,7 +51,8 @@ bool acquire_single_instance_lock() {
   g_autofree gchar* lock_path =
       g_build_filename(lock_dir, "chuk_chat_single_instance.lock", nullptr);
 
-  const int fd = open(lock_path, O_RDWR | O_CREAT, 0666);
+  // Audio helpers can outlive the window. Only the app owns the lock.
+  const int fd = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
   if (fd == -1) {
     g_warning("Failed to open single-instance lock file: %s", lock_path);
     return false;
