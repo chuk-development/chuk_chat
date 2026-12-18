@@ -233,6 +233,20 @@ void main() {
         find.textContaining('What is on my list?', findRichText: true),
         findsOneWidget,
       );
+      final lines = find.byType(VoiceTurnLine);
+      // The final user turn fits on one line even with the wide test font.
+      final user = tester.getRect(lines.last);
+      final assistant = tester.getRect(lines.at(1));
+      expect(user.left, greaterThan(assistant.left));
+      expect(user.right, closeTo(assistant.right, 0.1));
+      expect(
+        tester.widget<VoiceTurnLine>(lines.first).textAlign,
+        TextAlign.right,
+      );
+      expect(
+        tester.widget<VoiceTurnLine>(lines.at(1)).textAlign,
+        TextAlign.left,
+      );
       // Agents mode labels the agent's lines "Agent".
       expect(find.textContaining('Agent', findRichText: true), findsWidgets);
 

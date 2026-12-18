@@ -147,10 +147,18 @@ class _VoiceCallRecordCardState extends State<VoiceCallRecordCard> {
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: switch (item) {
-                                final VoiceTurn turn => VoiceTurnLine(
-                                  turn: turn,
-                                  userLabel: l10n.voiceCallYou,
-                                  assistantLabel: assistant,
+                                final VoiceTurn turn => Align(
+                                  alignment: turn.isUser
+                                      ? Alignment.centerRight
+                                      : Alignment.centerLeft,
+                                  child: VoiceTurnLine(
+                                    turn: turn,
+                                    userLabel: l10n.voiceCallYou,
+                                    assistantLabel: assistant,
+                                    textAlign: turn.isUser
+                                        ? TextAlign.right
+                                        : TextAlign.left,
+                                  ),
                                 ),
                                 final VoiceCard card => VoiceAgentCard(
                                   card: card,

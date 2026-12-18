@@ -425,11 +425,13 @@ class VoiceTurnLine extends StatelessWidget {
     required this.turn,
     required this.assistantLabel,
     this.userLabel = 'You',
+    this.textAlign,
   });
 
   final VoiceTurn turn;
   final String assistantLabel;
   final String userLabel;
+  final TextAlign? textAlign;
 
   @override
   Widget build(BuildContext context) {
@@ -456,6 +458,7 @@ class VoiceTurnLine extends StatelessWidget {
           ),
         ],
       ),
+      textAlign: textAlign,
     );
   }
 }
