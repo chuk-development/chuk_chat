@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
+import 'package:chuk_chat/shared/components/state_surface.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
 
 /// The cancellation form for [languageCode]. German gets the German page,
@@ -78,20 +79,16 @@ class ContractFooterLinks extends StatelessWidget {
       fontSize: 11,
       color: color,
     );
-    Widget link(String label, String url) => InkWell(
+    // Small text, full 48 dp tap target.
+    Widget link(String label, String url) => StateSurface(
       borderRadius: BorderRadius.circular(6),
       onTap: () => _open(context, url),
-      // Small text, full 48 dp tap target.
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Align(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text(label, style: style),
-          ),
-        ),
+      minHeight: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Align(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(label, style: style),
       ),
     );
     final code = _languageCode(context);

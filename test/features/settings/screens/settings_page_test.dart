@@ -181,7 +181,11 @@ void main() {
     Future<void> open(String label, Type page, Type other) async {
       await pumpSettings(tester);
       final row = find.text(label);
-      await tester.scrollUntilVisible(row.first, 200);
+      // A row already on screen stays put: scrolling aligns it to the top,
+      // which is under the floating header.
+      if (row.hitTestable().evaluate().isEmpty) {
+        await tester.scrollUntilVisible(row.first, 200);
+      }
       await tester.tap(row.first);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -200,7 +204,11 @@ void main() {
     Future<void> open(String label, Type page) async {
       await pumpSettings(tester);
       final row = find.text(label);
-      await tester.scrollUntilVisible(row.first, 200);
+      // A row already on screen stays put: scrolling aligns it to the top,
+      // which is under the floating header.
+      if (row.hitTestable().evaluate().isEmpty) {
+        await tester.scrollUntilVisible(row.first, 200);
+      }
       await tester.tap(row.first);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
