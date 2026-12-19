@@ -818,7 +818,7 @@ class _PricingPageState extends State<PricingPage> with WidgetsBindingObserver {
           // Always visible, also without a subscription in this account:
           // the form works for any contract and needs no sign-in.
           const SizedBox(height: 16),
-          const CancelContractRows(),
+          const ContractFooterLinks(),
           const SizedBox(height: 24),
         ],
       ),

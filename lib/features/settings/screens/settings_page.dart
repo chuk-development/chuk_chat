@@ -192,10 +192,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                 ),
               ),
-              // § 312k BGB cancellation and Art. 11a withdrawal buttons,
-              // next to the subscription.
-              const CancelContractRow(),
-              const WithdrawContractRow(),
             ],
           ),
 
@@ -594,6 +590,10 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
+          // § 312k BGB cancellation and Art. 11a withdrawal: one small
+          // line at the end of the list.
+          const SizedBox(height: 4),
+          const ContractFooterLinks(),
         ],
       ),
     );

@@ -492,10 +492,10 @@ class _LoginPageState extends State<LoginPage> {
           onPressed: _isSubmitting ? null : _toggleMode,
           child: Text(_isSignInMode ? l.noAccountSignUp : l.haveAccountSignIn),
         ),
-        // § 312k BGB and Art. 11a withdrawal: both buttons must
-        // work without a sign-in, so they sit on this page too.
-        const SizedBox(height: 4),
-        const CancelContractLink(),
+        // § 312k BGB and Art. 11a withdrawal: both links must work
+        // without a sign-in, so a small footer line sits on this page too.
+        const SizedBox(height: 24),
+        const ContractFooterLinks(),
       ],
     );
   }

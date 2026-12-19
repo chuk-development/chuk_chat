@@ -4,7 +4,8 @@
 // function, Art. 11a Directive 2011/83/EU). German law requires clearly
 // visible buttons that work without a sign-in. The forms live on the website
 // and post to `POST /v1/contract/cancel` on the API server, so the app only
-// opens them. Shown in the subscription area and on the sign-in page.
+// opens them. Shown as a small footer line on the sign-in page, at the end of
+// the settings list and on the pricing page.
 
 import 'dart:async';
 
@@ -13,8 +14,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
-import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
-import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// The cancellation form for [languageCode]. German gets the German page,
 /// every other language the English one (the website has only these two).
@@ -62,89 +61,47 @@ void _open(BuildContext context, String url) {
   }());
 }
 
-/// Settings rows for the subscription area: cancel, then withdraw.
-class CancelContractRows extends StatelessWidget {
-  const CancelContractRows({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const ExpressiveGroup(
-      children: [CancelContractRow(), WithdrawContractRow()],
-    );
-  }
-}
-
-/// Settings row "Cancel contract here".
-class CancelContractRow extends StatelessWidget {
-  const CancelContractRow({super.key});
+/// "Cancel contract here" (§ 312k BGB) and "Withdraw from contract here"
+/// (Art. 11a) as one quiet line of small text links. It sits at the foot of
+/// the sign-in page, the settings list and the pricing page: always there,
+/// never in the way.
+class ContractFooterLinks extends StatelessWidget {
+  const ContractFooterLinks({super.key});
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     if (l == null) return const SizedBox.shrink();
-    return ExpressiveRow(
-      icon: Icons.cancel_outlined,
-      title: l.cancelContractHere,
-      subtitle: l.cancelContractHereSubtitle,
-      titleMaxLines: 2,
-      trailing: const AppIcon(Icons.open_in_new, size: 18),
-      onTap: () => _open(context, cancelContractUrl(_languageCode(context))),
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      fontSize: 11,
+      color: color,
     );
-  }
-}
-
-/// Settings row "Withdraw from contract".
-class WithdrawContractRow extends StatelessWidget {
-  const WithdrawContractRow({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    if (l == null) return const SizedBox.shrink();
-    return ExpressiveRow(
-      icon: Icons.arrow_back,
-      title: l.withdrawContract,
-      subtitle: l.withdrawContractSubtitle,
-      titleMaxLines: 2,
-      trailing: const AppIcon(Icons.open_in_new, size: 18),
-      onTap: () => _open(context, withdrawContractUrl(_languageCode(context))),
+    Widget link(String label, String url) => InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => _open(context, url),
+      // Small text, full 48 dp tap target.
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Align(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(label, style: style),
+          ),
+        ),
+      ),
     );
-  }
-}
-
-/// Text buttons for screens without a settings list (the sign-in page).
-class CancelContractLink extends StatelessWidget {
-  const CancelContractLink({super.key, this.color});
-
-  /// Text and icon colour. Defaults to the theme's primary colour.
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    if (l == null) return const SizedBox.shrink();
-    final style = color == null
-        ? null
-        : TextButton.styleFrom(foregroundColor: color);
-    const label = TextStyle(fontWeight: FontWeight.w600);
+    final code = _languageCode(context);
     return Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        TextButton.icon(
-          onPressed: () =>
-              _open(context, cancelContractUrl(_languageCode(context))),
-          style: style,
-          icon: const AppIcon(Icons.cancel_outlined, size: 18),
-          label: Text(l.cancelContractHere, style: label),
-        ),
-        TextButton.icon(
-          onPressed: () =>
-              _open(context, withdrawContractUrl(_languageCode(context))),
-          style: style,
-          icon: const AppIcon(Icons.arrow_back, size: 18),
-          label: Text(l.withdrawContract, style: label),
-        ),
+        link(l.cancelContractHere, cancelContractUrl(code)),
+        Text('·', style: style),
+        link(l.withdrawContract, withdrawContractUrl(code)),
       ],
     );
   }
