@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:chuk_chat/app/config/platform_config.dart';
+import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/agents/relay/agents_voice_call_frames.dart';
 import 'package:chuk_chat/features/voice/incoming/callkit_port.dart';
 import 'package:chuk_chat/features/voice/incoming/incoming_call_ports.dart';
@@ -56,14 +57,38 @@ abstract final class IncomingCallBootstrap {
     );
     _service = service;
     service.start();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _askWhenSignedIn());
+    if (kDebugMode) debugPrint('[incoming-call] listening');
+  }
+
+  /// The permission questions come only after the sign-in: the sign-in page
+  /// never shows a system prompt. Once per launch.
+  static void _askWhenSignedIn() {
+    var asked = false;
+    void ask() {
+      if (asked) return;
+      asked = true;
       unawaited(
         Future<void>.delayed(
           _permissionDelay,
           VoiceCallPermissions.requestUpFront,
         ),
       );
-    });
-    if (kDebugMode) debugPrint('[incoming-call] listening');
+    }
+
+    try {
+      if (SupabaseService.auth.currentUser != null) {
+        ask();
+        return;
+      }
+      StreamSubscription<dynamic>? sub;
+      sub = SupabaseService.auth.onAuthStateChange.listen((state) {
+        if (state.session == null) return;
+        unawaited(sub?.cancel());
+        ask();
+      });
+    } catch (_) {
+      // No Supabase client (tests, no credentials): no prompt.
+    }
   }
 }
