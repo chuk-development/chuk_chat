@@ -1,6 +1,5 @@
-/// The phone's top chrome in the Agents build: the same two rows in the
-/// Chats and the Sidekicks half, so a switch between the halves moves
-/// nothing on screen.
+/// The phone's top chrome in the Agents build: the same top row in every
+/// half, so a switch between the halves does not move the switch.
 ///
 /// ```
 /// [ menu ]   [ Home | Chats | Sidekicks ]   [ + ]    row, 48 px
@@ -10,11 +9,12 @@
 /// Owner, 2026-11-13: the switch stays on top in every place, also over a
 /// conversation; it is not in the sidebar. The menu chip opens the sidebar:
 /// the list of chats or Sidekicks, each with its last line and its unread
-/// mark. A dot on the chip says that something in that list is unread. The
-/// pill names the chat in view and is where the thumb swipes to the next
-/// one (it drives [SwipeChatPager]). The "..." chip holds what to do with
-/// this chat. Home has no pill row. The bar lies over the chat: the page
-/// colour holds it down behind the chips and fades out under them.
+/// mark. A dot on the chip says that something in that list is unread. In
+/// the Sidekicks half the pill names the Sidekick in view and is where the
+/// thumb swipes to the next one (it drives [SwipeChatPager]). Home and the
+/// Chats half have no pill row (owner, 2026-12-19: the round button is the
+/// one new-chat entry). The bar lies over the chat: the page colour holds it
+/// down behind the chips and fades out under them.
 library;
 
 import 'package:flutter/material.dart';
@@ -43,7 +43,7 @@ const double kMobileTopBarHeight =
     kChatTitleStripHeight +
     kMobileTopBarBottom;
 
-/// The height of the bar without a pill row (Home).
+/// The height of the bar without a pill row (Home, the Chats half).
 const double kMobileTopBarRowOnlyHeight =
     kMobileTopBarRowTop + kMobileTopBarRow + kMobileTopBarBottom;
 
@@ -78,7 +78,8 @@ class MobileTopBar extends StatelessWidget {
   /// What to do with the chat in view: the chip at the end of the pill row.
   /// Null hides it.
 
-  /// The [ChatTitleStrip] of the half. Null (Home) leaves the row alone.
+  /// The [ChatTitleStrip] of the half. Null (Home, the Chats half) leaves
+  /// the row alone.
   final Widget? strip;
 
   final String menuTooltip;

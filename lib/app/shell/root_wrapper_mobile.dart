@@ -13,7 +13,6 @@ import 'package:chuk_chat/features/workspaces/screens/workspaces_page.dart';
 import 'package:chuk_chat/features/media/screens/media_manager_page.dart';
 import 'package:chuk_chat/features/settings/screens/settings_page.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_top_bar.dart';
 import 'package:chuk_chat/app/shell/mobile/pull_up_to_create.dart';
 import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
@@ -22,7 +21,6 @@ import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.d
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
 import 'package:chuk_chat/features/settings/services/developer_options_service.dart';
 import 'package:chuk_chat/core/network/multiplex_session.dart';
-import 'package:chuk_chat/features/chat/streaming/streaming_manager.dart';
 import 'package:chuk_chat/features/chat/streaming/streaming_foreground_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/app/bootstrap/tour_key_registry.dart';
@@ -38,9 +36,6 @@ import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/icons/brand_wordmark.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/shared/layout/floating_chrome_surface.dart';
-import 'package:chuk_chat/shared/icons/huge_icon.dart';
-import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart'
-    show sbChatDateLine;
 import 'package:chuk_chat/features/chat/sidebar/sidebar_common.dart'
     show deriveSidebarChatTitle, sidebarListKey;
 import 'package:flutter/foundation.dart';
@@ -70,12 +65,12 @@ class RootWrapperMobile extends StatefulWidget {
   final VoidCallback? onAddComputer;
 
   /// The Agents build's phone layout for the Chats half (owner, 2026-11-05
-  /// and 2026-11-13). [MobileTopBar] holds the menu chip, a
-  /// [ChatTitleStrip] that names the chat in view, the "..." chip and the
-  /// new-chat button. A sideways swipe on the chat moves to the next or
+  /// and 2026-11-13). [MobileTopBar] holds the menu chip, [headerCenter]
+  /// (the switch between the halves) and the new-chat button; there is no
+  /// title pill under it (owner, 2026-12-19: the round button is the one
+  /// new-chat entry). A sideways swipe on the chat moves to the next or
   /// previous chat ([SwipeChatPager]) in the same chat view. The menu chip
-  /// opens the sidebar, with [headerCenter] (the switch between the halves)
-  /// at its top.
+  /// opens the sidebar.
   ///
   /// False, the default, is chuk_chat's layout unchanged: the floating top
   /// bar and the sliding sidebar.
@@ -312,9 +307,8 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
     _swipeController ??= SwipeChatPagerController();
     _chatListSubscription ??= ChatStorageService.changes.listen((_) {
       if (!mounted) return;
-      // A stream checkpoint changes only message text, which neither the
-      // pager nor the title pill shows: no rebuild of the whole wrapper
-      // (CHAT-247).
+      // A stream checkpoint changes only message text, which the pager does
+      // not show: no rebuild of the whole wrapper (CHAT-247).
       final List<Object>? shown = _swipeListKey;
       if (shown != null && listEquals(shown, _swipeKeyNow())) return;
       setState(() {});
@@ -642,11 +636,11 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
     return (t == null || t.isEmpty) ? null : t;
   }
 
-  /// What the pager and the title pill show, as [sidebarListKey] plus the
-  /// title of the chat in view. Compared on each chat change event.
+  /// What the pager pages through, as [sidebarListKey] plus the chat in
+  /// view. Compared on each chat change event.
   List<Object> _swipeKeyNow() => <Object>[
     ...sidebarListKey(ChatStorageService.savedChats),
-    (_selectedChatId, _currentChatTitle()),
+    ?_selectedChatId,
   ];
 
   /// The composer's top row, rebuilt as free-floating blocks: a round menu
@@ -842,83 +836,19 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
   /// The source is the sidebar's: [ChatStorageService.savedChats], which
   /// already leaves out Agents threads and sorts by last activity, and
   /// [ChatStorageService.changes] (see [_startSwipeNavigation]) for every
-  /// create, rename, delete and reorder. Titles go through the sidebar's
-  /// [deriveSidebarChatTitle]. Two differences: pinned chats are not pulled
-  /// to the front (a swipe follows time, not pins), and locked chats are left
-  /// out, because the sidebar does not open them either.
-  ///
-  /// The title and the date line of a chat are kept in [_swipeEntryMemo]:
-  /// this runs on every rebuild of the wrapper, and with a few hundred chats
-  /// formatting them all again was the biggest cost of a chat switch on a
-  /// phone. Only the working flag is read fresh each time.
+  /// create, rename, delete and reorder. Two differences: pinned chats are
+  /// not pulled to the front (a swipe follows time, not pins), and locked
+  /// chats are left out, because the sidebar does not open them either.
   List<SwipeChatEntry> _swipeEntries(BuildContext context) {
     final AppLocalizations? l = AppLocalizations.of(context);
-    final StreamingManager streaming = StreamingManager();
-    final DateTime now = DateTime.now();
-    final String scope =
-        '${Localizations.localeOf(context)}|'
-        '${MediaQuery.alwaysUse24HourFormatOf(context)}|'
-        '${now.year}-${now.month}-${now.day}';
-    if (scope != _swipeEntryScope) {
-      _swipeEntryScope = scope;
-      _swipeEntryMemo.clear();
-    }
-    final List<StoredChat> chats = ChatStorageService.savedChats;
     _swipeListKey = _swipeKeyNow();
-    final List<SwipeChatEntry> entries = <SwipeChatEntry>[
-      SwipeChatEntry(
-        id: _kNewChatEntryId,
-        title: l?.newChat ?? 'New chat',
-        leading: const _NewChatFace(),
-      ),
+    return <SwipeChatEntry>[
+      SwipeChatEntry(id: _kNewChatEntryId, title: l?.newChat ?? 'New chat'),
+      for (final StoredChat chat in ChatStorageService.savedChats)
+        if (!chat.isLocked)
+          SwipeChatEntry(id: chat.id, title: deriveSidebarChatTitle(chat)),
     ];
-    final Set<String> live = <String>{};
-    for (final StoredChat chat in chats) {
-      if (chat.isLocked) continue;
-      live.add(chat.id);
-      final DateTime at = chat.updatedAt ?? chat.createdAt;
-      final _SwipeEntryMemo? memo = _swipeEntryMemo[chat.id];
-      final SwipeChatEntry base;
-      if (memo != null &&
-          memo.customName == chat.customName &&
-          memo.title == chat.title &&
-          memo.at == at) {
-        base = memo.entry;
-      } else {
-        base = SwipeChatEntry(
-          id: chat.id,
-          title: deriveSidebarChatTitle(chat),
-          subtitle: sbChatDateLine(context, at, now: now),
-        );
-        _swipeEntryMemo[chat.id] = _SwipeEntryMemo(
-          customName: chat.customName,
-          title: chat.title,
-          at: at,
-          entry: base,
-        );
-      }
-      entries.add(
-        streaming.isStreaming(chat.id)
-            ? SwipeChatEntry(
-                id: base.id,
-                title: base.title,
-                subtitle: base.subtitle,
-                working: true,
-              )
-            : base,
-      );
-    }
-    if (_swipeEntryMemo.length > live.length) {
-      _swipeEntryMemo.removeWhere((String id, _) => !live.contains(id));
-    }
-    return entries;
   }
-
-  /// [_swipeEntries]' memo, by chat id. Cleared when [_swipeEntryScope]
-  /// (locale, clock format, day) changes, since the date line depends on it.
-  final Map<String, _SwipeEntryMemo> _swipeEntryMemo =
-      <String, _SwipeEntryMemo>{};
-  String? _swipeEntryScope;
 
   /// [_swipeKeyNow] as of the last [_swipeEntries], i.e. what is on screen.
   List<Object>? _swipeListKey;
@@ -938,9 +868,10 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
   /// bar lying over it. The sidebar slides over both ([build]).
   Widget _buildSwipeContent(BuildContext context) {
     final AppLocalizations? l = AppLocalizations.of(context);
-    // viewPaddingOf: see the plain build below.
+    // viewPaddingOf: see the plain build below. The bar has no title pill
+    // here, so the chat starts under its one row.
     final double topInset =
-        MediaQuery.viewPaddingOf(context).top + kMobileTopBarHeight;
+        MediaQuery.viewPaddingOf(context).top + kMobileTopBarRowOnlyHeight;
     final List<SwipeChatEntry> entries = _swipeEntries(context);
     final String selectedId = _selectedChatId ?? _kNewChatEntryId;
 
@@ -951,15 +882,6 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
       onAdd: _newChatFromAppBar,
       menuTooltip: l?.chatSwipeMenu ?? 'Menu',
       addTooltip: l?.newChat ?? 'New chat',
-      strip: ChatTitleStrip(
-        entries: entries,
-        selectedId: selectedId,
-        controller: _swipeController,
-        semanticsHint: l?.chatSwipeStripHint ?? 'Swipe to switch chats',
-        workingLabel: l?.chatSwipeWorking ?? 'working',
-        // A chat that is not in the list yet (saved a moment ago).
-        emptyTitle: _currentChatTitle() ?? (l?.newChat ?? 'New chat'),
-      ),
     );
     final ValueListenable<bool>? badge = widget.menuBadge;
 
@@ -971,7 +893,8 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
             selectedId: selectedId,
             controller: _swipeController,
             onSelected: _onSwipeSelected,
-            // Only the name in the strip moves (owner, 2026-11-05).
+            // The chat view stays still: a swipe only switches the chat
+            // (owner, 2026-11-05).
             moveChild: false,
             // At the end of a chat, a pull up starts a new one.
             child: PullUpToCreate(
@@ -1198,46 +1121,6 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
             );
           },
         ),
-      ),
-    );
-  }
-}
-
-/// The face of the "New chat" page in the title strip: the new-chat glyph in
-/// a 32 px circle.
-/// One chat's swipe entry with the inputs it was made from.
-class _SwipeEntryMemo {
-  const _SwipeEntryMemo({
-    required this.customName,
-    required this.title,
-    required this.at,
-    required this.entry,
-  });
-
-  final String? customName;
-  final String? title;
-  final DateTime at;
-  final SwipeChatEntry entry;
-}
-
-class _NewChatFace extends StatelessWidget {
-  const _NewChatFace();
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        shape: BoxShape.circle,
-      ),
-      alignment: Alignment.center,
-      child: HugeIcon(
-        HugeIcons.pencilEdit02,
-        size: 18,
-        color: scheme.onPrimaryContainer,
       ),
     );
   }

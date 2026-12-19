@@ -9,7 +9,7 @@
 // This file streams one 60 s answer (30 checkpoints, the first one moves
 // the chat to the top) into a list of 500 chats and counts:
 // - desktop sidebar rebuilds (a new `SbChatTile` object for the top row);
-// - phone root rebuilds (a new `ChatTitleStrip` object);
+// - phone root rebuilds (a new `SwipeChatPager` object);
 // and times each checkpoint's pump. It only uses APIs that also exist before
 // CHAT-247, so the same file runs on the old commit for the "before" numbers.
 //
@@ -24,7 +24,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
+import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
 import 'package:chuk_chat/app/shell/root_wrapper_mobile.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_desktop.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
@@ -209,7 +209,7 @@ void main() {
 
         final _Result result = await _stream(
           tester,
-          () => tester.widget(find.byType(ChatTitleStrip)),
+          () => tester.widget(find.byType(SwipeChatPager)),
           start,
         );
         // ignore: avoid_print

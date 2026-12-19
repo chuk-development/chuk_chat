@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
@@ -2825,20 +2826,25 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                           // looks for it.
                           child: Align(
                             alignment: Alignment.center,
-                            // The alpha lives in the tint colour instead of
-                            // an Opacity widget: Opacity pushes an offscreen
-                            // save layer on every paint, and cacheWidth stops
-                            // a 512 px asset being rescaled to 180 each time.
-                            // On an empty chat this watermark is the only
-                            // thing on screen while the keyboard animates.
+                            // The bare mark (assets/logo.svg), not the app
+                            // icon: Icon-512.png is an opaque rounded plate
+                            // since CHAT-241, and a srcIn tint turns the
+                            // whole plate into one grey square. The alpha
+                            // lives in the tint colour instead of an Opacity
+                            // widget: Opacity pushes an offscreen save layer
+                            // on every paint. On an empty chat this
+                            // watermark is the only thing on screen while
+                            // the keyboard animates.
                             child: RepaintBoundary(
-                              child: Image.asset(
-                                'web/icons/Icon-512.png',
+                              child: SvgPicture.asset(
+                                'assets/logo.svg',
                                 width: 180,
                                 height: 180,
-                                cacheWidth: 360,
-                                color: theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.08,
+                                colorFilter: ColorFilter.mode(
+                                  theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.08,
+                                  ),
+                                  BlendMode.srcIn,
                                 ),
                               ),
                             ),

@@ -229,8 +229,11 @@ it. The gradient below is only the bottom veil and `topVeilDecoration`.
 
 Phone (owner's design, 2026-11-05): no drawer and no bottom navigation bar.
 `lib/app/shell/mobile/mobile_top_bar.dart` is the one top bar of both
-halves: the menu chip, the Chats | Agents switch, the add button, and under
-them the title strip (`chat_title_strip.dart`) that names the place in view.
+halves: the menu chip, the Chats | Agents switch, the add button, and in the
+Sidekicks half under them the title strip (`chat_title_strip.dart`) that
+names the place in view. The Chats half has no strip (owner, 2026-12-19):
+the round add button is its one new-chat entry, and the chat starts under
+the row.
 A horizontal swipe (`swipe_chat_pager.dart`) moves to the previous or next
 place; a tap on the strip lists them all (`chat_switcher_sheet.dart`).
 Settings, Media and the other pages are rows of the menu chip's sheet. The
