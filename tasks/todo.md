@@ -522,3 +522,31 @@ to each account and leaves the saved pin, content and timestamp intact.
 Tests cover undo, reopening, the last page of completed pins and SQLite
 reloads. Both voice retry tests use simulated time. All 8,356 tests passed
 with three workers. The Linux release bundle includes the new actions.
+
+## CHAT-352 / CHAT-353 / CHAT-354 · Compact notifications and chat undo
+
+- [x] Match the open sidebar card width at bottom left even with the sidebar folded and preserve taps beside them.
+- [x] Keep long messages, actions, and mobile layouts usable. Route remaining app notices through the same component.
+- [x] Shorten completion feedback and add keyboard undo while leaving text undo to editors.
+- [x] Check the layouts, editor precedence and the full suite.
+- [x] Give the completion check a heavier stroke without widening its button.
+
+## CHAT-356 / CHAT-357 · Composer model picker
+
+- [x] Trace the two menus, provider preferences and reasoning capabilities.
+- [x] Show a searchable, anchored list with Standard, custom models, per-model options and the full catalogue.
+- [x] Verify keyboard, selection, model-specific effort and mobile layout.
+
+### Review
+
+Desktop notices align with the open sidebar cards even while the rail is
+folded. The shorter completion notice leaves room for the account row.
+Phone notices stay low to avoid covering actions on the settings page.
+The thicker check fits its old button. Keyboard undo still works after the
+notice disappears and lets a focused editor handle its own history.
+
+The composer opens the quick list in one click. Search covers all picked
+models. A model and its chosen effort are saved together and checked against
+the target provider. The submenu flips at the window edge. Tests cover
+desktop focus, the mobile keyboard and the pinned catalogue link. All
+8,362 tests passed with three workers.

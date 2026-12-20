@@ -238,6 +238,27 @@ void main() {
     );
 
     test(
+      'direct model and effort selection respects the target provider',
+      () async {
+        final picked = await ChatModeService.setModelForMode(
+          ChatMode.custom,
+          modelId: 'target/flash',
+          providerSlug: 'fireworks/serverless',
+          reasoningEffort: 'low',
+        );
+        expect(picked.reasoningEffort, 'low');
+        final clamped = await ChatModeService.setModelForMode(
+          ChatMode.custom,
+          modelId: 'target/flash',
+          providerSlug: 'fireworks/serverless',
+          reasoningEffort: 'xhigh',
+        );
+        expect(clamped.reasoningEffort, 'high');
+        expect(await ChatModeService.loadConfig(ChatMode.custom), clamped);
+      },
+    );
+
+    test(
       'setModelForMode keeps the current provider when given none',
       () async {
         // Custom starts pinned to a real provider.

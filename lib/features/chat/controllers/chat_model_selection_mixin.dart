@@ -60,13 +60,11 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
   /// model list has been cached — the menu then shows the raw id.
   String? selectedModelName;
 
-  /// Models the reader picked on the model screen, shown one level deeper.
+  /// Models available from the composer's quick picker.
   List<ChatModelChoice> pickedModels = const <ChatModelChoice>[];
 
-  /// Human name of the model Custom last ran, remembered across mode switches
-  /// so the Custom point in the mode menu names it even under Standard.
-  /// Null until Custom has been used at least once.
-  String? customModelName;
+  /// Keep the last custom model at the top when Standard is active.
+  String? customModelId;
 
   /// What Standard runs now, for the short line under Standard in the mode
   /// menu: `DeepSeek V4.1 Flash`, without the release suffix (`1214`) and
@@ -312,27 +310,16 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
     });
   }
 
-  /// Resolve the name of the model Custom last ran, so the Custom point in the
-  /// mode menu can name it even while Standard is active. Stays null
-  /// until Custom has a stored config (has been used at least once), so a fresh
-  /// install shows the neutral "Choose model" instead of the seed default.
-  Future<void> refreshCustomModelName() async {
-    final bool used = await ChatModeService.hasStoredConfig(ChatMode.custom);
-    if (!used) {
-      if (mounted && customModelName != null) {
-        setState(() => customModelName = null);
-      }
-      return;
-    }
-    final config = await ChatModeService.loadConfig(ChatMode.custom);
-    final name =
-        await ModelCacheService.displayNameFor(config.modelId) ??
-        prettyModelId(config.modelId);
-    if (!mounted || name == customModelName) return;
-    setState(() => customModelName = name);
+  /// A fresh install has no recent custom choice.
+  Future<void> refreshCustomModelId() async {
+    final used = await ChatModeService.hasStoredConfig(ChatMode.custom);
+    final id = used
+        ? (await ChatModeService.loadConfig(ChatMode.custom)).modelId
+        : null;
+    if (mounted && id != customModelId) setState(() => customModelId = id);
   }
 
-  /// The models this reader has picked, for the composer's second menu.
+  /// Models the reader has picked for the composer.
   ///
   /// Source of truth is `user_model_providers` in Supabase: a model lands
   /// there as soon as a provider is pinned for it on the model screen, so
@@ -396,7 +383,11 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
 
     final picked = <ChatModelChoice>[
       for (final id in ids)
-        ChatModelChoice(id: id, name: names[id] ?? prettyModelId(id)),
+        ChatModelChoice(
+          id: id,
+          name: names[id] ?? prettyModelId(id),
+          providerSlug: prefs[id] ?? '',
+        ),
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
     if (!mounted) return;
@@ -521,7 +512,7 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
   ///
   /// In an agent's thread the pick is the agent's own model instead; the
   /// account-wide Custom slot is left alone.
-  Future<void> applyModelSelection(String modelId) async {
+  Future<void> applyModelSelection(String modelId, {String? effort}) async {
     final String? chatId = modelSelectionChatId;
     if (chatId != null) {
       await _pickAgentModel(chatId, modelId);
@@ -543,6 +534,7 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
       ChatMode.custom,
       modelId: modelId,
       providerSlug: selectedProviderSlug ?? '',
+      reasoningEffort: effort,
     );
     if (mounted && config.reasoningEffort != reasoningEffort) {
       setState(() {
@@ -550,7 +542,7 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
       });
     }
     await refreshSelectedModelName(modelId);
-    await refreshCustomModelName();
+    await refreshCustomModelId();
     await refreshPickedModels();
   }
 
@@ -595,7 +587,7 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
     }
     if (!mounted) return;
     await refreshSelectedModelName(config.modelId);
-    await refreshCustomModelName();
+    await refreshCustomModelId();
     await refreshPickedModels();
   }
 

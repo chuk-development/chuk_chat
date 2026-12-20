@@ -45,7 +45,9 @@ const double _kMenuStartScale = 0.85;
 /// Returns the chosen value, or null when the menu is dismissed.
 Future<T?> showAnchoredMenu<T>(
   BuildContext anchorContext, {
-  required List<Widget> items,
+  List<Widget> items = const [],
+  // A bounded picker manages its own scrolling and fixed search/footer.
+  Widget? panel,
   required Color color,
   // Kept so the call sites read the same; the menu no longer draws a frame.
   Color? borderColor,
@@ -74,6 +76,7 @@ Future<T?> showAnchoredMenu<T>(
   // where the list ends.
   bool outlined = false,
 }) {
+  assert(panel == null || items.isEmpty);
   final RenderBox? box = anchorContext.findRenderObject() as RenderBox?;
   final NavigatorState navigator = Navigator.of(anchorContext);
   final RenderBox? overlay =
@@ -114,6 +117,7 @@ Future<T?> showAnchoredMenu<T>(
     _AnchoredMenuRoute<T>(
       anchor: anchor,
       items: items,
+      panel: panel,
       color: color,
       borderColor: borderColor,
       minWidth: minWidth,
@@ -138,6 +142,7 @@ class _AnchoredMenuRoute<T> extends PopupRoute<T> {
   _AnchoredMenuRoute({
     required this.anchor,
     required this.items,
+    required this.panel,
     required this.color,
     required this.borderColor,
     required this.minWidth,
@@ -158,6 +163,7 @@ class _AnchoredMenuRoute<T> extends PopupRoute<T> {
 
   final Rect anchor;
   final List<Widget> items;
+  final Widget? panel;
   final Color color;
 
   /// The frame's border, when [outlined]. Null on the call sites that keep
@@ -197,13 +203,24 @@ class _AnchoredMenuRoute<T> extends PopupRoute<T> {
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, _) {
+    // Search may open the software keyboard after the route is pushed.
+    final media = MediaQuery.of(context);
+    final bottom = panel == null
+        ? usableBottom
+        : math.min(
+            usableBottom,
+            media.size.height - media.viewInsets.bottom - _kEdgeMargin,
+          );
+    final visibleAnchor = panel == null || anchor.bottom <= bottom
+        ? anchor
+        : anchor.translate(0, bottom - anchor.bottom);
     return themes.wrap(
       CustomSingleChildLayout(
         delegate: _AnchoredMenuLayout(
-          anchor: anchor,
+          anchor: visibleAnchor,
           maxWidth: maxWidth,
           usableTop: usableTop,
-          usableBottom: usableBottom,
+          usableBottom: bottom,
           preferAbove: preferAbove,
           alignRight: alignRight,
           besideAnchor: besideAnchor,
@@ -216,28 +233,43 @@ class _AnchoredMenuRoute<T> extends PopupRoute<T> {
           animation,
           ConstrainedBox(
             constraints: BoxConstraints(minWidth: minWidth),
-            child: IntrinsicWidth(
-              child: Semantics(
-                role: SemanticsRole.menu,
-                scopesRoute: true,
-                namesRoute: true,
-                explicitChildNodes: true,
-                child: ScrollConfiguration(
-                  // No scrollbar over the menu — it looked messy on desktop.
-                  behavior: ScrollConfiguration.of(context)
-                      .copyWith(scrollbars: false),
-                  child: SingleChildScrollView(
-                    child: _frame(
-                      MenuTileGroup(
-                        groups: _splitOnDividers(items),
-                        color: color,
-                        outerRadius: borderRadius,
+            child: panel != null
+                ? Semantics(
+                    role: SemanticsRole.menu,
+                    scopesRoute: true,
+                    explicitChildNodes: true,
+                    child: Material(
+                      color: color,
+                      elevation: 2,
+                      shadowColor: Colors.black,
+                      surfaceTintColor: Colors.transparent,
+                      borderRadius: BorderRadius.circular(borderRadius),
+                      clipBehavior: Clip.antiAlias,
+                      child: panel,
+                    ),
+                  )
+                : IntrinsicWidth(
+                    child: Semantics(
+                      role: SemanticsRole.menu,
+                      scopesRoute: true,
+                      namesRoute: true,
+                      explicitChildNodes: true,
+                      child: ScrollConfiguration(
+                        // No scrollbar over the menu — it looked messy on desktop.
+                        behavior: ScrollConfiguration.of(context)
+                            .copyWith(scrollbars: false),
+                        child: SingleChildScrollView(
+                          child: _frame(
+                            MenuTileGroup(
+                              groups: _splitOnDividers(items),
+                              color: color,
+                              outerRadius: borderRadius,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            ),
           ),
         ),
       ),

@@ -422,7 +422,7 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
           modelLabel:
               selectedModelName ??
               (selectedModelId.isEmpty ? null : selectedModelId),
-          customModelLabel: customModelName,
+          customModelId: customModelId,
           standardDetail: standardDetail,
           pickedModels: pickedModels,
           reasoningEffort: ChatModeService.sanitizeReasoningForModel(
@@ -440,6 +440,8 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
           onReasoningEffortChanged: setReasoningEffort,
           onModeChanged: setChatMode,
           onModelSelected: applyModelSelection,
+          onModelWithEffort: (id, effort) =>
+              applyModelSelection(id, effort: effort),
           onOpenModelScreen: openModelScreen,
         ),
       ),

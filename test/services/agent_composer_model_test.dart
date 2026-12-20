@@ -40,7 +40,7 @@ class _ComposerState extends State<_Composer>
   @override
   Future<void> refreshSelectedModelName([String? modelId]) async {}
   @override
-  Future<void> refreshCustomModelName() async {}
+  Future<void> refreshCustomModelId() async {}
   @override
   Future<void> refreshPickedModels() async {}
 

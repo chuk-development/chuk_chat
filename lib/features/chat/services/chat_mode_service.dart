@@ -496,6 +496,7 @@ class ChatModeService {
     ChatMode mode, {
     required String modelId,
     required String providerSlug,
+    String? reasoningEffort,
   }) async {
     final current = await loadConfig(mode);
     // Standard's model and provider are the server's: nothing to store.
@@ -511,7 +512,7 @@ class ChatModeService {
       modelId: modelId,
       providerSlug: effectiveProvider,
       reasoningEffort: sanitizeReasoningForModel(
-        current.reasoningEffort,
+        reasoningEffort ?? current.reasoningEffort,
         modelId: modelId,
         providerSlug: effectiveProvider,
       ),

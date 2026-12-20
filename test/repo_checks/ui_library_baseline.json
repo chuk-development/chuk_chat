@@ -47,7 +47,7 @@
   "lib/features/chat/sidebar/sidebar_chrome.dart": 7,
   "lib/features/chat/sidebar/sidebar_mobile.dart": 1,
   "lib/features/chat/voice/chat_voice_call_button.dart": 1,
-  "lib/features/chat/widgets/chat_mode_selector.dart": 3,
+  "lib/features/chat/widgets/chat_mode_selector.dart": 1,
   "lib/features/maps/screens/fullscreen_map_page.dart": 1,
   "lib/features/maps/widgets/map_block_renderer.dart": 2,
   "lib/features/maps/widgets/map_features_block.dart": 2,
