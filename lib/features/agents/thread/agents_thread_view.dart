@@ -2250,9 +2250,8 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           notice.failure,
           name: notice.name,
         );
-        ScaffoldMessenger.maybeOf(context)
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(text)));
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        if (messenger != null) AppNotifications.showOn(messenger, text);
     }
   }
 

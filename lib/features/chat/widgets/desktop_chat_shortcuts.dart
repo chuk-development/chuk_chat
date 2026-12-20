@@ -16,12 +16,14 @@ class DesktopChatShortcuts extends StatefulWidget {
     required this.onNewChat,
     required this.onSearch,
     required this.onToggleSidebar,
+    this.onUndoCompletion,
     required this.child,
   });
 
   final VoidCallback onNewChat;
   final VoidCallback onSearch;
   final VoidCallback onToggleSidebar;
+  final bool Function()? onUndoCompletion;
   final Widget child;
 
   @override
@@ -57,6 +59,10 @@ class _DesktopChatShortcutsState extends State<DesktopChatShortcuts> {
       widget.onSearch();
     } else if (AppShortcuts.matches(AppShortcuts.toggleSidebar, event)) {
       widget.onToggleSidebar();
+    } else if (AppShortcuts.matches(AppShortcuts.undoCompletion, event)) {
+      if (widget.onUndoCompletion?.call() != true) {
+        return KeyEventResult.ignored;
+      }
     } else if (AppShortcuts.matches(AppShortcuts.showShortcuts, event)) {
       unawaited(showShortcutsDialog(context));
     } else {

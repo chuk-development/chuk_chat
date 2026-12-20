@@ -1668,14 +1668,14 @@ mixin AgentsShellHost on State<MessengerShell> {
       );
     }
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          outcome.agentFailed
-              // Names the agent: it is in the roster, not on the host
-              // (bead chuk_chat-az1g).
-              ? l.tplAgentCreateFailed(agent.name)
-              : l.tplStarterFailed(agent.name, outcome.starterError ?? ''),
-        ),
+      appNotificationSnackBar(
+        kind: AppNotificationKind.error,
+        duration: const Duration(seconds: 4),
+        message: outcome.agentFailed
+            // Names the agent: it is in the roster, not on the host
+            // (bead chuk_chat-az1g).
+            ? l.tplAgentCreateFailed(agent.name)
+            : l.tplStarterFailed(agent.name, outcome.starterError ?? ''),
       ),
     );
   }

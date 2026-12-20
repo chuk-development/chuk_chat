@@ -443,10 +443,10 @@ class SidebarDesktopState extends State<SidebarDesktop>
       return SizedBox.square(
         dimension: 28,
         child: IconButton(
-          icon: AppIcon(
+          icon: sidebarActionIcon(
             icon,
-            size: 16,
-            color: active ? accentColor : iconFgColor.withValues(alpha: 0.75),
+            size: icon == Icons.check_rounded ? 19 : 16,
+            color: active ? accentColor : iconFgColor.withValues(alpha: 0.85),
           ),
           padding: EdgeInsets.zero,
           splashRadius: 16,
@@ -591,7 +591,7 @@ class SidebarDesktopState extends State<SidebarDesktop>
           value: done ? 'restore' : 'complete',
           child: Row(
             children: [
-              AppIcon(
+              sidebarActionIcon(
                 done ? Icons.undo_rounded : Icons.check_rounded,
                 color: iconFgColor,
                 size: 20,

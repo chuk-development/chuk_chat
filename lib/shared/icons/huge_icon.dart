@@ -156,6 +156,7 @@ abstract final class HugeIcons {
   static const HugeIconData sun01 = HugeIconData('sun01');
   static const HugeIconData terminal = HugeIconData('terminal');
   static const HugeIconData text = HugeIconData('text');
+  static const HugeIconData tickBold = HugeIconData('tick-bold');
   static const HugeIconData tick02 = HugeIconData('tick02');
   static const HugeIconData timer01 = HugeIconData('timer01');
   static const HugeIconData user = HugeIconData('user');

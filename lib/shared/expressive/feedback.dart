@@ -4,43 +4,18 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 import 'package:chuk_chat/shared/expressive/motion.dart';
 
 /// A floating pill toast — the expressive replacement for a flat SnackBar.
 void pillToast(BuildContext context, String message, {IconData? icon}) {
-  final ColorScheme scheme = Theme.of(context).colorScheme;
-  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-  messenger.clearSnackBars();
-  messenger.showSnackBar(
-    SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: scheme.inverseSurface,
-      elevation: 6,
-      duration: const Duration(milliseconds: 1800),
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-      shape: const StadiumBorder(),
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            AppIcon(icon, color: scheme.onInverseSurface, size: 20),
-            const SizedBox(width: 12),
-          ],
-          Flexible(
-            child: Text(
-              message,
-              style: TextStyle(
-                color: scheme.onInverseSurface,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
+  AppNotifications.show(
+    context,
+    message,
+    icon: icon,
+    duration: const Duration(milliseconds: 1800),
   );
 }
 

@@ -20,12 +20,21 @@ import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/app/bootstrap/update_check_service.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 import 'package:chuk_chat/features/voice/voice_call_summary.dart'
     show voiceCallPreview;
 import 'package:chuk_chat/features/settings/services/workspaces_setting.dart';
 
 const int kSidebarPageSize = 40;
+
+Widget sidebarActionIcon(
+  IconData icon, {
+  required Color color,
+  required double size,
+}) => icon == Icons.check_rounded
+    ? HugeIcon(HugeIcons.tickBold, size: size, color: color)
+    : AppIcon(icon, size: size, color: color);
 
 final RegExp _kTitlePrefix = RegExp(r'^\s*title\s*:\s*', caseSensitive: false);
 final RegExp _kHeadingPrefix = RegExp(r'^\s*#+\s*');
@@ -190,6 +199,8 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
   static const _doneSearchGroup = 'completed-search-results';
   final Set<String> collapsedGroups = <String>{_doneGroup};
   bool _hasMoreChats = false;
+  final List<String> _completionHistory = [];
+  String? _completionNoticeId;
 
   String searchQuery = '';
   List<StoredChat> filteredRecentChats = <StoredChat>[];
@@ -325,10 +336,31 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
         : l?.markChatDone ?? 'Mark as done';
   }
 
+  // The keyboard command outlives the short visual confirmation. Only
+  // explicit checks in this sidebar belong to its undo history.
+  bool undoChatCompletion() {
+    while (_completionHistory.isNotEmpty) {
+      final id = _completionHistory.removeLast();
+      final chat = ChatStorageService.getChatById(id);
+      if (chat == null || !ChatStorageService.completedChats.contains(id)) {
+        continue;
+      }
+      unawaited(setSidebarChatDone(chat, false));
+      return true;
+    }
+    return false;
+  }
+
   Future<void> setSidebarChatDone(StoredChat chat, bool done) async {
     if (!mounted || ChatStorageService.getChatById(chat.id) == null) return;
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    _completionHistory.remove(chat.id);
+    if (done) {
+      _completionHistory.add(chat.id);
+    } else if (_completionNoticeId == chat.id) {
+      messenger.hideCurrentSnackBar();
+    }
     try {
       await ChatStorageService.completedChats.setCompleted(chat.id, done);
     } catch (_) {
@@ -346,16 +378,17 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
         !ChatStorageService.completedChats.contains(chat.id)) {
       return;
     }
-    AppNotifications.showOn(
+    if (_completionHistory.lastOrNull != chat.id) return;
+    _completionNoticeId = chat.id;
+    final notice = AppNotifications.showOn(
       messenger,
-      l?.chatMarkedDone ?? 'Chat marked as done',
-      duration: const Duration(seconds: 4),
+      l?.chatMarkedDone ?? 'Chat done',
+      kind: AppNotificationKind.success,
       actionLabel: l?.undoChatCompletion ?? 'Undo',
-      onAction: () {
-        messenger.hideCurrentSnackBar();
-        unawaited(setSidebarChatDone(chat, false));
-      },
+      onAction: () => unawaited(setSidebarChatDone(chat, false)),
     );
+    await notice.closed;
+    if (_completionNoticeId == chat.id) _completionNoticeId = null;
   }
 
   Future<void> toggleSidebarChatStarred(StoredChat chat) async {

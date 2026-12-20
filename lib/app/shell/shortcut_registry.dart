@@ -52,6 +52,7 @@ class ShortcutEntry {
 /// The registry. Static: there is one set of shortcuts per app.
 abstract final class AppShortcuts {
   static const String newChat = 'chat.newChat';
+  static const String undoCompletion = 'chat.undoCompletion';
   static const String searchChats = 'chat.search';
   static const String toggleSidebar = 'chat.toggleSidebar';
   static const String send = 'chat.send';
@@ -80,6 +81,12 @@ abstract final class AppShortcuts {
       id: searchChats,
       keys: 'Ctrl+K',
       descriptionKey: 'searchChatsHint',
+      scope: ShortcutScope.chat,
+    ),
+    ShortcutEntry(
+      id: undoCompletion,
+      keys: 'Ctrl+Z',
+      descriptionKey: 'shortcutUndoCompletion',
       scope: ShortcutScope.chat,
     ),
     ShortcutEntry(

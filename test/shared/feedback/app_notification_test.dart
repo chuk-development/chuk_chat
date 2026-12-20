@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/layout/floating_chrome_surface.dart';
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
 
@@ -41,6 +42,64 @@ void main() {
     final SnackBar bar = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(bar.backgroundColor, Colors.transparent);
     expect(bar.elevation, 0);
+  });
+
+  testWidgets(
+    'a notice keeps the sidebar width and leaves the rest clickable',
+    (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  taps++;
+                  AppNotifications.show(context, 'Saved');
+                },
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tapAt(const Offset(100, 100));
+      await tester.pumpAndSettle();
+      final rect = tester.getRect(find.byType(FloatingChromeSurface));
+      expect(rect.left, kSidebarCardInset);
+      expect(rect.right, kDesktopSidebarWidth - kSidebarCardInset);
+      expect(rect.height, lessThan(44));
+      await tester.tapAt(Offset(600, rect.center.dy));
+      expect(taps, 2);
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('long text and an action fit a narrow phone', (tester) async {
+    tester.view.physicalSize = const Size(300, 620);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var pressed = false;
+    await tester.pumpWidget(
+      host(
+        (c) => AppNotifications.error(
+          c,
+          'The connection was interrupted. Please check the network and try again.',
+          actionLabel: 'Try again',
+          onAction: () => pressed = true,
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byType(FloatingChromeSurface)).right,
+      lessThanOrEqualTo(288),
+    );
+    await tester.tap(find.text('Try again'));
+    expect(pressed, isTrue);
   });
 
   testWidgets('an error carries the error glyph colour', (tester) async {

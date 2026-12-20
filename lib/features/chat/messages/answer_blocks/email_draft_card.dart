@@ -13,6 +13,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 
 /// The fixed strings of the card. Kept here, next to the card, in the app's
@@ -250,7 +251,9 @@ class EmailDraftCard extends StatelessWidget {
                   final ScaffoldMessengerState? messenger =
                       ScaffoldMessenger.maybeOf(context);
                   await Clipboard.setData(ClipboardData(text: plainText));
-                  messenger?.showSnackBar(SnackBar(content: Text(t.copied)));
+                  if (messenger != null && messenger.mounted) {
+                    AppNotifications.showOn(messenger, t.copied);
+                  }
                 },
                 child: Text(t.copy),
               ),

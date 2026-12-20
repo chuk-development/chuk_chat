@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/chat/models/chat_message.dart'
     show ChatMessageStatus;
@@ -125,7 +126,10 @@ class _OutboxStatusLineState extends State<OutboxStatusLine> {
       if (mounted) {
         final loc = AppLocalizations.of(context);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(loc?.messageFailed ?? 'Failed to send')),
+          appNotificationSnackBar(
+            message: loc?.messageFailed ?? 'Failed to send',
+            kind: AppNotificationKind.error,
+          ),
         );
       }
     } finally {

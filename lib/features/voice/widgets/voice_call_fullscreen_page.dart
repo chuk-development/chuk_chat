@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/features/voice/voice_audio_output.dart';
 import 'package:chuk_chat/features/voice/voice_call_controller.dart';
@@ -546,8 +547,10 @@ Future<void> runVoiceCallAction(
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(
-          content: Text('Could not update the call. Please try again.'),
+        appNotificationSnackBar(
+          message: 'Could not update the call. Please try again.',
+          kind: AppNotificationKind.error,
+          duration: const Duration(seconds: 4),
         ),
       );
     }

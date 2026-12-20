@@ -10,6 +10,7 @@ import 'package:chuk_chat/features/chat/sidebar/sidebar_mobile.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_state.dart';
 import 'package:chuk_chat/features/chat/storage/completed_chats.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
 
 import '../../../support/kv_cache_test_env.dart';
 import '../../../support/test_app.dart';
@@ -117,6 +118,15 @@ void main() {
       await mouse.moveTo(tester.getCenter(find.text('Alpha')));
       await tester.pumpAndSettle();
       final tile = find.widgetWithText(SbChatTile, 'Alpha');
+      final check = find.descendant(
+        of: tile,
+        matching: find.byTooltip('Mark as done'),
+      );
+      final glyph = tester.widget<HugeIcon>(
+        find.descendant(of: check, matching: find.byType(HugeIcon)),
+      );
+      expect(glyph.icon, HugeIcons.tickBold);
+      expect(glyph.size, 19);
       await _tap(
         tester,
         find.descendant(of: tile, matching: find.byTooltip('Mark as done')),

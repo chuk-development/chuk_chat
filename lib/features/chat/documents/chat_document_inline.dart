@@ -25,6 +25,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/expressive/bubble_kind.dart';
 import 'package:chuk_chat/shared/expressive/bubble_shape.dart'
     show kBubbleRadiusBig;
@@ -331,8 +332,7 @@ Future<void> openDocumentLink(BuildContext context, String href) async {
     mode: LaunchMode.externalApplication,
   );
   if (!opened && context.mounted) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Could not open link')));
+    AppNotifications.error(context, 'Could not open link');
   }
 }
 

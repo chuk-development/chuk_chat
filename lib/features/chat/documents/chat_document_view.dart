@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -598,8 +599,7 @@ class _DocumentCell extends StatelessWidget {
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: value));
             if (context.mounted) {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(const SnackBar(content: Text('Link copied')));
+              AppNotifications.show(context, 'Link copied');
             }
           },
         ),
@@ -614,9 +614,7 @@ class _DocumentCell extends StatelessWidget {
               mode: LaunchMode.externalApplication,
             );
             if (!opened && context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Could not open link')),
-              );
+              AppNotifications.error(context, 'Could not open link');
             }
           },
         ),

@@ -1122,6 +1122,8 @@ class _RootWrapperDesktopState extends State<RootWrapperDesktop> {
       onNewChat: _handleNewChatFromSidebar,
       onSearch: _searchChats,
       onToggleSidebar: _toggleSidebar,
+      onUndoCompletion: () =>
+          _sidebarKey.currentState?.undoChatCompletion() ?? false,
       child: _tabletBack(showPanel: showPanel, child: window),
     );
   }

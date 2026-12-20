@@ -14,6 +14,8 @@
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/layout/floating_chrome_surface.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
@@ -41,12 +43,14 @@ class AppNotification extends StatelessWidget {
     super.key,
     required this.message,
     this.kind = AppNotificationKind.info,
+    this.icon,
     this.actionLabel,
     this.onAction,
   });
 
   final String message;
   final AppNotificationKind kind;
+  final IconData? icon;
 
   /// The one thing the reader can do about it — "Undo", "Retry". Null for a
   /// message that is only a message.
@@ -68,40 +72,123 @@ class AppNotification extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final action = actionLabel;
     return FloatingChromeSurface(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      radius: 16,
+      baseColor: theme.m3.surfaceContainerHigh,
+      fillAlpha: 1,
+      padding: action == null
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 9)
+          : const EdgeInsets.fromLTRB(12, 3, 5, 3),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          AppIcon(_glyph, size: 18, color: _glyphColor(theme)),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              message,
-              style: TextStyle(
-                color: theme.resolvedIconColor,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                height: 1.3,
-              ),
+          AppIcon(icon ?? _glyph, size: 17, color: _glyphColor(theme)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 8,
+              overflowAlignment: OverflowBarAlignment.start,
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    vertical: action == null ? 0 : 6,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.25,
+                    ),
+                    child: SingleChildScrollView(
+                      primary: false,
+                      child: Text(
+                        message,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.resolvedIconColor,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (action != null)
+                  TextButton(
+                    onPressed: onAction,
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.accentForegroundOn(
+                        theme.m3.surfaceContainerHigh,
+                      ),
+                      textStyle: theme.textTheme.labelLarge,
+                      minimumSize: const Size(40, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(action),
+                  ),
+              ],
             ),
           ),
-          if (actionLabel != null) ...[
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: onAction,
-              style: TextButton.styleFrom(
-                foregroundColor: theme.colorScheme.primary,
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                shape: const StadiumBorder(),
-              ),
-              child: Text(actionLabel!),
-            ),
-          ] else
-            const SizedBox(width: 4),
         ],
+      ),
+    );
+  }
+}
+
+/// Scaffold gives the bar the full window width. Shrink the actual Material
+/// and its swipe target, so the space beside the notice still takes taps.
+class _CompactBar extends SnackBar {
+  const _CompactBar({
+    super.key,
+    super.animation,
+    required super.content,
+    required super.duration,
+  }) : super(behavior: SnackBarBehavior.floating);
+
+  @override
+  SnackBar withAnimation(Animation<double> newAnimation, {Key? fallbackKey}) =>
+      _CompactBar(
+        key: key ?? fallbackKey,
+        animation: newAnimation,
+        content: content,
+        duration: duration,
+      );
+
+  @override
+  State<SnackBar> createState() => _CompactBarState();
+}
+
+class _CompactBarState extends State<SnackBar> {
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final phone = MobileLayout.isPhoneWidth(size.width);
+    final inset = kSidebarCardInset + (phone ? kPhoneSidebarExtraInset : 0);
+    // Keep the open panel's edges even while the sidebar folds to a rail.
+    return Align(
+      alignment: Alignment.bottomLeft,
+      heightFactor: 1,
+      child: SizedBox(
+        width: phone ? double.infinity : kDesktopSidebarWidth,
+        child: SnackBar(
+          animation: widget.animation,
+          duration: widget.duration,
+          behavior: SnackBarBehavior.floating,
+          // Leave the account row and composer controls reachable.
+          margin: EdgeInsets.fromLTRB(
+            inset,
+            0,
+            inset,
+            phone || size.height < 400 ? 12 : 76,
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          padding: EdgeInsets.zero,
+          dismissDirection: DismissDirection.horizontal,
+          content: widget.content,
+        ),
       ),
     );
   }
@@ -116,21 +203,18 @@ SnackBar appNotificationSnackBar({
   required String message,
   AppNotificationKind kind = AppNotificationKind.info,
   Duration duration = const Duration(seconds: 2),
+  IconData? icon,
   String? actionLabel,
   VoidCallback? onAction,
 }) {
-  return SnackBar(
+  return _CompactBar(
     content: AppNotification(
+      icon: icon,
       message: message,
       kind: kind,
       actionLabel: actionLabel,
       onAction: onAction,
     ),
-    // The SnackBar is the mechanism, not the look: it contributes nothing
-    // visible, so the pill is the whole of it.
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    padding: EdgeInsets.zero,
     duration: duration,
   );
 }
@@ -147,6 +231,7 @@ abstract final class AppNotifications {
     String message, {
     AppNotificationKind kind = AppNotificationKind.info,
     Duration duration = const Duration(seconds: 2),
+    IconData? icon,
     String? actionLabel,
     VoidCallback? onAction,
   }) {
@@ -154,6 +239,7 @@ abstract final class AppNotifications {
       ScaffoldMessenger.of(context),
       message,
       kind: kind,
+      icon: icon,
       duration: duration,
       actionLabel: actionLabel,
       onAction: onAction,
@@ -167,14 +253,16 @@ abstract final class AppNotifications {
     String message, {
     AppNotificationKind kind = AppNotificationKind.info,
     Duration duration = const Duration(seconds: 2),
+    IconData? icon,
     String? actionLabel,
     VoidCallback? onAction,
   }) {
-    messenger.hideCurrentSnackBar();
+    messenger.clearSnackBars();
     return messenger.showSnackBar(
       appNotificationSnackBar(
         message: message,
         kind: kind,
+        icon: icon,
         duration: duration,
         actionLabel: actionLabel,
         onAction: onAction,

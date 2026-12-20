@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
 import 'package:chuk_chat/core/diagnostics/debug_trace_models.dart';
@@ -72,9 +73,9 @@ class _DebugPanelState extends State<DebugPanel> {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(
-        content: Text('Copied'),
-        duration: Duration(milliseconds: 900),
+      appNotificationSnackBar(
+        message: 'Copied',
+        duration: const Duration(milliseconds: 900),
       ),
     );
   }

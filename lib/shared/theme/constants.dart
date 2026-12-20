@@ -700,6 +700,8 @@ const double kCompactModeBreakpoint = 600.0;
 /// Both halves use this one number, so the switch between them does not move
 /// the content.
 const double kDesktopSidebarWidth = 320.0;
+const double kSidebarCardInset = 8.0;
+const double kPhoneSidebarExtraInset = 4.0;
 const double kTabletBreakpoint = 800.0; // NEW: Define tablet breakpoint
 
 /* ---------- MAIN UI LAYOUT CONSTANTS ---------- */

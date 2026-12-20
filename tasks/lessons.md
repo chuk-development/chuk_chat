@@ -222,3 +222,19 @@ the transcript. Do not add a new per-widget forwarder. Do not let a scroll
 activity set `shouldIgnorePointer`: the wheel glide blocked all hover and
 clicks while it ran, which reads as a frozen app. To check, scan a grid of
 wheel points over the whole pane, not a few spots.
+
+## CHAT-352 · Size feedback to the action
+
+A brief sidebar action should leave the composer free. Check the actual
+notification width and hit area in a wide window and on a phone. Keep
+undo available from the keyboard after the visual confirmation has gone.
+
+### Sidebar icon weight
+
+Check a new row action beside the existing pin at its actual display size.
+A thin tick can disappear even if it shares the other icons' nominal size.
+
+### Notification alignment
+
+Align both edges to the sidebar cards. Keep the open sidebar width even
+with the rail folded so short messages and actions stay in the same place.

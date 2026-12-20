@@ -18,7 +18,6 @@ import 'package:chuk_chat/features/chat/streaming/streaming_manager.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/widgets/anchored_menu.dart';
 import 'package:chuk_chat/shared/icons/brand_wordmark.dart';
-import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_common.dart';
 
@@ -568,7 +567,7 @@ class _SidebarMobileState extends State<SidebarMobile>
         child: Row(
           children: [
             const SizedBox(width: 18),
-            AppIcon(icon, color: iconColor, size: 21),
+            sidebarActionIcon(icon, color: iconColor, size: 21),
             const SizedBox(width: 16),
             Expanded(
               child: Text(

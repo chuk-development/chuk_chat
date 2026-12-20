@@ -10,6 +10,7 @@ import 'package:chuk_chat/features/chat/sidebar/sidebar_desktop.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
 import 'package:chuk_chat/features/chat/widgets/desktop_chat_shortcuts.dart';
 import 'package:chuk_chat/shared/layout/kept_tabs.dart';
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/features/settings/widgets/shortcuts_dialog.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 
@@ -81,10 +82,52 @@ void main() {
     await tester.pump();
     final search = tester.widget<SbSearchField>(find.byType(SbSearchField));
     expect(search.focusNode.hasFocus, isTrue);
+    // A check moves the selected chat without closing it. Ctrl+Z works
+    // even after the notification disappears.
+    final sidebar = tester.state<SidebarDesktopState>(
+      find.byType(SidebarDesktop),
+    );
+    final saved = ChatStorageService.getChatById(desktopPerfChatId)!;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final notice = sidebar.setSidebarChatDone(saved, true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Undo'), findsOneWidget);
+    final noticeRect = tester.getRect(find.byType(AppNotification));
+    final sidebarRect = tester.getRect(find.byType(SidebarDesktop));
+    expect(noticeRect.left, sidebarRect.left + kSbBlockInset);
+    expect(noticeRect.right, sidebarRect.right - kSbBlockInset);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Undo'), findsNothing);
+    await notice;
+    expect(
+      ChatStorageService.completedChats.contains(desktopPerfChatId),
+      isTrue,
+    );
+    await _press(tester, LogicalKeyboardKey.keyZ);
+    expect(
+      ChatStorageService.completedChats.contains(desktopPerfChatId),
+      isFalse,
+    );
+    expect(chat.debugActiveChatId, desktopPerfChatId);
+
+    sidebar.focusSearch();
+    await tester.pump();
+    await tester.pump();
     await _press(tester, LogicalKeyboardKey.keyB);
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(SidebarDesktop), findsNothing);
     expect(chat.composerFocusNode.hasFocus, isTrue);
+    AppNotifications.show(
+      tester.element(find.byType(ChukChatUIDesktop)),
+      'Saved',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final foldedRect = tester.getRect(find.byType(AppNotification));
+    expect(foldedRect.left, noticeRect.left);
+    expect(foldedRect.right, noticeRect.right);
 
     await _press(tester, LogicalKeyboardKey.keyN, shift: true);
     expect(chat.debugActiveChatId, desktopPerfChatId);
@@ -114,6 +157,10 @@ void main() {
             onNewChat: () => commands.add('new'),
             onToggleSidebar: () => commands.add('sidebar'),
             onSearch: () => commands.add('search'),
+            onUndoCompletion: () {
+              commands.add('undo chat');
+              return true;
+            },
             child: _editor(),
           ),
         ),
@@ -125,6 +172,14 @@ void main() {
       await _press(tester, LogicalKeyboardKey.keyK);
       expect(commands, ['new', 'sidebar', 'search']);
       expect(find.text('Draft\nline two'), findsOneWidget);
+      await _press(tester, LogicalKeyboardKey.keyZ);
+      expect(commands, ['new', 'sidebar', 'search']);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await _press(tester, LogicalKeyboardKey.keyZ, shift: true);
+      expect(commands, hasLength(3));
+      await _press(tester, LogicalKeyboardKey.keyZ);
+      expect(commands.last, 'undo chat');
     }, variant: TargetPlatformVariant.only(platform));
   }
 

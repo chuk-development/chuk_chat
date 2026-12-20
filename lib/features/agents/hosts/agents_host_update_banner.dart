@@ -10,6 +10,7 @@
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_host_update.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
@@ -118,7 +119,10 @@ class AgentsHostUpdateBanner extends StatelessWidget {
       await store.requestInstall();
     } catch (_) {
       messenger?.showSnackBar(
-        const SnackBar(content: Text('Your computer is not connected.')),
+        appNotificationSnackBar(
+          message: 'Your computer is not connected.',
+          kind: AppNotificationKind.error,
+        ),
       );
     }
   }

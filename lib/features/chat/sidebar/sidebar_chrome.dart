@@ -45,7 +45,7 @@ Color sbPanelBackground(BuildContext context) => floatingChromeBase(context);
 const double kSbCardGap = 3.0;
 
 /// Horizontal inset of every block from the sidebar edge.
-const double kSbBlockInset = 8.0;
+const double kSbBlockInset = kSidebarCardInset;
 
 /// Corner radius of a lone card, and of the outward corners of a block.
 /// Smaller than the settings pages' 26 px because the sidebar is roughly half
@@ -1779,7 +1779,7 @@ const double kSbPhoneHeadGap = 8.0;
 
 /// How far the head, the navigation block and the account line sit in from
 /// the block inset the chat groups use.
-const double kSbPhoneEdge = 4.0;
+const double kSbPhoneEdge = kPhoneSidebarExtraInset;
 
 /// Air between the last row of a sidebar list, scrolled to its end, and the
 /// floating foot under it. The same 10 px a group header keeps from the

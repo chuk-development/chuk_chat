@@ -17,6 +17,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/features/openui/openui.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
@@ -137,9 +138,7 @@ class _GalleryPageState extends State<_GalleryPage> {
   }
 
   void _show(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    AppNotifications.show(context, text);
   }
 
   @override
