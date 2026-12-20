@@ -44,6 +44,16 @@ const bool kFeatureMyFeature = bool.fromEnvironment(
 2. Update corresponding service model
 3. Run migration in Supabase SQL Editor
 
+## iOS Simulator
+
+Needs a Mac with Xcode. See `docs/IOS_BUILD.md`.
+
+```bash
+scripts/ios_simulator.sh start
+./run.sh ios-vm
+scripts/ios_simulator.sh shot _scratch/ios.png
+```
+
 ## Building Release APK
 ```bash
 # Fast (single arch, ~30s):

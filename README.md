@@ -166,7 +166,7 @@ cp .env.example .env
 # Edit .env with your Supabase credentials
 
 flutter pub get
-./run.sh linux    # or: android, android-x64, android-vm [avd_name], windows, macos, ios, web
+./run.sh linux    # or: android, android-x64, android-vm [avd_name], ios, ios-vm, windows, macos, web
 ```
 
 ### Build

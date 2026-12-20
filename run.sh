@@ -5,7 +5,7 @@ set -e
 
 show_usage() {
   cat <<EOF
-Usage: ./run.sh [device|android-vm] [avd_name]
+Usage: ./run.sh [device|android-vm|ios-vm] [avd_or_simulator]
 
 Examples:
   ./run.sh linux
@@ -13,6 +13,8 @@ Examples:
   ./run.sh android-x64
   ./run.sh android-vm
   ./run.sh android-vm Pixel_7_API_31
+  ./run.sh ios
+  ./run.sh ios-vm
 
 Tip:
   ./run.sh android resolves to connected android-x64 first.
@@ -21,6 +23,7 @@ Tip:
   Set ANDROID_VM_GPU_MODE to override emulator rendering mode
   (Linux defaults to swiftshader_indirect for stability):
   ANDROID_VM_GPU_MODE=host ./run.sh android-vm
+  ./run.sh ios-vm needs macOS and Xcode. IOS_SIMULATOR_NAME picks the device.
 EOF
 }
 
@@ -85,9 +88,10 @@ resolve_device_alias() {
   local first_android_device=""
   local android_x64_device=""
   local android_arm64_device=""
+  local first_ios_device=""
 
   case "$requested" in
-    android|android-x64|android-arm64)
+    android|android-x64|android-arm64|ios)
       ;;
     *)
       printf '%s\n' "$requested"
@@ -131,6 +135,12 @@ resolve_device_alias() {
             android_arm64_device="$current_id"
           fi
         fi
+
+        if [ "$current_supported" = "true" ] && [ "$current_platform" = "ios" ] && [ -n "$current_id" ]; then
+          if [ -z "$first_ios_device" ]; then
+            first_ios_device="$current_id"
+          fi
+        fi
         ;;
     esac
   done <<<"$devices_json"
@@ -159,6 +169,13 @@ resolve_device_alias() {
         printf '%s\n' "$android_arm64_device"
       elif [ -n "$first_android_device" ]; then
         printf '%s\n' "$first_android_device"
+      else
+        printf '%s\n' "$requested"
+      fi
+      ;;
+    ios)
+      if [ -n "$first_ios_device" ]; then
+        printf '%s\n' "$first_ios_device"
       else
         printf '%s\n' "$requested"
       fi
@@ -353,6 +370,22 @@ start_android_vm() {
   exit 1
 }
 
+start_ios_vm() {
+  local repo_root=""
+  repo_root="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
+  if [ "$(uname -s)" != "Darwin" ]; then
+    echo "Error: iOS Simulator needs macOS and Xcode. This host is $(uname -s)." >&2
+    exit 1
+  fi
+
+  if [ -n "${1:-}" ]; then
+    export IOS_SIMULATOR_NAME="$1"
+  fi
+
+  "$repo_root/scripts/ios_simulator.sh" start
+}
+
 # Default to linux if no device specified
 TARGET="${1:-linux}"
 
@@ -376,6 +409,9 @@ fi
 case "$TARGET" in
   android-vm)
     DEVICE="$(start_android_vm "${2:-}")"
+    ;;
+  ios-vm)
+    DEVICE="$(start_ios_vm "${2:-}")"
     ;;
   *)
     DEVICE="$(resolve_device_alias "$TARGET")"

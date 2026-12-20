@@ -579,6 +579,7 @@ Management API query endpoint; the steps are in `docs/DATABASE.md`
 | `docs/VOICE_FISH_REALTIME.md` | Plan: replace the LiveKit voice stack with Fish Audio Realtime1-Mini (full duplex, tools, no images); key `FISH_API_KEY`, design, open items before live (ZDR!) |
 | `docs/CHAT_PAYLOAD_FORMAT.md` | Chat payload v3 (no duplicates), compression frame, envelope `v:"2"`, old-client behaviour, the one-time migration behind the blocking maintenance screen |
 | `docs/LINUX_BUILDS.md` | Fastlane packaging (DEB, RPM, AppImage, Flatpak) |
+| `docs/IOS_BUILD.md` | iOS Simulator and unsigned iOS builds |
 | `docs/REMOTE_DEV_SETUP.md` | Agent on `claudecode`, app on the laptop: `flutter-remote` / `flutter-hotd` |
 | `docs/FASTLANE.md` | Fastlane: generated store screenshots, Play + F-Droid metadata, upload lanes |
 | `docs/SCREENSHOTS.md` | **Read before recapturing any screenshot** — the seven gallery shots, the store frames, the painted backdrop, the traps |
@@ -728,6 +729,11 @@ scripts/build_apk.sh          # arm64 release + adb install + launch
   `scripts/emulator.sh stop`. Do not leave it running "for the next test";
   it holds about 5 GB RAM. Only when the owner asks to see the app:
   `scripts/emulator.sh start --tablet --window` (a window on his screen).
+
+### iOS Simulator
+
+- Needs a Mac with Xcode. `scripts/ios_simulator.sh start`, then
+  `./run.sh ios-vm`. Details: `docs/IOS_BUILD.md`.
 
 ## Arbeitsweise: Subagenten machen die Arbeit, ich pruefe das Bild
 
