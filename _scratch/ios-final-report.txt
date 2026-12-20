@@ -1,0 +1,50 @@
+PUBGET_EXIT=0
+POD_INSTALL_EXIT=0
+BUILD_EXIT=0
+INSTALL_EXIT=0
+LAUNCH_EXIT=0
+SPM=disabled
+BUILD_PATH=CocoaPods
+
+=== identity ===
+CFBundleIdentifier=dev.chuk.chat
+CFBundleDisplayName=Chuk Chat
+CFBundleName=Chuk Chat
+MinimumOSVersion=15.0
+
+=== simulator ===
+udid:  9C97C980-DAD3-41AB-B4DE-0B8E5A081795
+    iPhone 18 Pro (9C97C980-DAD3-41AB-B4DE-0B8E5A081795) (Booted) 
+
+=== process ===
+31801 /Users/lume/Library/Developer/CoreSimulator/Devices/9C97C980-DAD3-41AB-B4DE-0B8E5A081795/data/Containers/Bundle/Application/FF6B8582-73A7-4F60-B540-743F39FCB5B7/Runner.app/Runner
+
+=== git status -sb ===
+## master...origin/master
+M  .env.example
+M  CLAUDE.md
+M  README.md
+M  docs/COMMON_TASKS.md
+A  docs/IOS_BUILD.md
+MM ios/Flutter/AppFrameworkInfo.plist
+M  ios/Flutter/Debug.xcconfig
+M  ios/Flutter/Release.xcconfig
+A  ios/Podfile
+A  ios/Podfile.lock
+MM ios/Runner.xcodeproj/project.pbxproj
+M  ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme
+M  ios/Runner.xcworkspace/contents.xcworkspacedata
+M  ios/Runner/AppDelegate.swift
+M  ios/Runner/Info.plist
+A  ios/Runner/SceneDelegate.swift
+M  run.sh
+A  scripts/ios_simulator.sh
+?? macos/Podfile
+
+=== git diff --stat ===
+ ios/Flutter/AppFrameworkInfo.plist   |   2 -
+ ios/Runner.xcodeproj/project.pbxproj | 130 +++++++++++++++++++++++++++++++++++
+ 2 files changed, 130 insertions(+), 2 deletions(-)
+
+=== visual description of _scratch/ios-final.png ===
+Portrait iPhone simulator screenshot, dark UI. Status bar shows "6:25" (simulator local clock, America/Los_Angeles), a location arrow, cellular bars, Wi-Fi, and a battery icon. Centered rounded card titled "Welcome to Chuk Chat" with subtitle "Sign in with your email". Amber banner: "Supabase credentials are not configured. Update them before running a production build." Behind the modal, a field label starts with "E" and a "?" is visible on the right. System alert covers the form: "\"Chuk Chat\" Would Like to Send You Notifications" / "Notifications may include alerts, sounds, and icon badges. These can be configured in Settings." Buttons: "Don't Allow" and "Allow". Below the card: "Don't have an account? Sign up" and footer "Cancel contract here · Withdraw from contract here". Home indicator area is dark. No leftover "Ui Elements Flutter" branding. No crash screen.
