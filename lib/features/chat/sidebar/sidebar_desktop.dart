@@ -432,6 +432,32 @@ class SidebarDesktopState extends State<SidebarDesktop>
         : deriveSidebarChatTitle(chat);
     final bool isLocked = chat.isLocked;
     final bool isPinned = chat.isStarred;
+    final done = ChatStorageService.completedChats.contains(chat.id);
+
+    Widget action(
+      IconData icon,
+      String label,
+      VoidCallback onPressed, {
+      bool active = false,
+    }) {
+      return SizedBox.square(
+        dimension: 28,
+        child: IconButton(
+          icon: AppIcon(
+            icon,
+            size: 16,
+            color: active ? accentColor : iconFgColor.withValues(alpha: 0.75),
+          ),
+          padding: EdgeInsets.zero,
+          splashRadius: 16,
+          visualDensity: VisualDensity.compact,
+          tooltip: label,
+          constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+          onPressed: onPressed,
+        ),
+      );
+    }
+
     return SbChatTile(
       title: title,
       dateLine: sbChatDateLine(context, chat.updatedAt ?? chat.createdAt),
@@ -451,24 +477,24 @@ class SidebarDesktopState extends State<SidebarDesktop>
               iconFgColor: iconFgColor,
               onDelete: onDelete,
             ),
-      // Pin stays a one-click toggle on hover; the same action is in the
-      // menu for anyone who never hovers.
-      hoverTrailing: SizedBox(
-        width: 28,
-        height: 28,
-        child: IconButton(
-          icon: AppIcon(
-            isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-            size: 16,
-            color: isPinned ? accentColor : iconFgColor.withValues(alpha: 0.75),
-          ),
-          padding: EdgeInsets.zero,
-          splashRadius: 16,
-          visualDensity: VisualDensity.compact,
-          tooltip: isPinned ? 'Unpin chat' : 'Pin chat',
-          constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-          onPressed: () => toggleSidebarChatStarred(chat),
-        ),
+      hoverTrailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!isLocked)
+            action(
+              done ? Icons.undo_rounded : Icons.check_rounded,
+              completionLabel(done),
+              () => unawaited(setSidebarChatDone(chat, !done)),
+              active: done,
+            ),
+          if (!done)
+            action(
+              isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+              isPinned ? 'Unpin chat' : 'Pin chat',
+              () => unawaited(toggleSidebarChatStarred(chat)),
+              active: isPinned,
+            ),
+        ],
       ),
       trailing: Builder(
         builder: (btnContext) {
@@ -525,7 +551,7 @@ class SidebarDesktopState extends State<SidebarDesktop>
         overlayBox.size.width - bottomRight.dx,
         overlayBox.size.height - bottomRight.dy,
       ),
-      items: _buildMenuItems(iconFgColor: iconFgColor),
+      items: _buildMenuItems(chat, iconFgColor: iconFgColor),
     ).then((value) {
       if (value != null) {
         _handleMenuSelection(value, chat, onDelete);
@@ -540,8 +566,9 @@ class SidebarDesktopState extends State<SidebarDesktop>
     VoidCallback? onDelete,
   ) {
     switch (value) {
-      case 'pin':
-        unawaited(toggleSidebarChatStarred(chat));
+      case 'complete':
+      case 'restore':
+        unawaited(setSidebarChatDone(chat, value == 'complete'));
         break;
       case 'edit':
         unawaited(renameSidebarChat(chat));
@@ -553,10 +580,27 @@ class SidebarDesktopState extends State<SidebarDesktop>
   }
 
   // Build menu items for both the three-dot button and the right-click menu.
-  List<PopupMenuEntry<String>> _buildMenuItems({required Color iconFgColor}) {
-    // No pin entry here: the tile carries the pin as a one-click toggle on
-    // hover, and the same action twice in one row is one too many.
+  List<PopupMenuEntry<String>> _buildMenuItems(
+    StoredChat chat, {
+    required Color iconFgColor,
+  }) {
+    final done = ChatStorageService.completedChats.contains(chat.id);
     return [
+      if (!chat.isLocked)
+        PopupMenuItem(
+          value: done ? 'restore' : 'complete',
+          child: Row(
+            children: [
+              AppIcon(
+                done ? Icons.undo_rounded : Icons.check_rounded,
+                color: iconFgColor,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Flexible(child: Text(completionLabel(done))),
+            ],
+          ),
+        ),
       PopupMenuItem(
         value: 'edit',
         child: Row(
@@ -603,7 +647,7 @@ class SidebarDesktopState extends State<SidebarDesktop>
         position.dx + 1,
         position.dy + 1,
       ),
-      items: _buildMenuItems(iconFgColor: iconFgColor),
+      items: _buildMenuItems(chat, iconFgColor: iconFgColor),
     ).then((value) {
       if (value != null) {
         _handleMenuSelection(value, chat, onDelete);

@@ -51,6 +51,7 @@ class ChatStorageSidebar {
   static Future<void> loadSavedChatsForSidebar() async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
+      ChatStorageState.completedChats.reset();
       ChatStorageState.chatsById.clear();
       ChatStorageState.notifyChangesImmediate();
       return;
@@ -79,7 +80,10 @@ class ChatStorageSidebar {
     try {
       // Load from local cache FIRST (instant UI)
       // ChatSyncService will handle network sync after this completes
-      await _loadTitlesFromCache(user.id);
+      await Future.wait([
+        ChatStorageState.completedChats.load(user.id),
+        _loadTitlesFromCache(user.id),
+      ]);
 
       // Notify UI immediately WITHOUT debounce - critical for instant sidebar
       ChatStorageState.notifyChangesImmediate();
@@ -274,7 +278,10 @@ class ChatStorageSidebar {
           const <String>{},
         );
         if (gone.isNotEmpty) {
-          gone.forEach(ChatStorageState.chatsById.remove);
+          for (final id in gone) {
+            ChatStorageState.chatsById.remove(id);
+            unawaited(ChatStorageState.completedChats.forget(id));
+          }
           hasChanges = true;
         }
         if (hasChanges) ChatStorageState.notifyChanges();
@@ -403,6 +410,7 @@ class ChatStorageSidebar {
       final deletedIds = idsGoneFromServer(oldIds, newIds);
       if (deletedIds.isNotEmpty) {
         for (final id in deletedIds) {
+          unawaited(ChatStorageState.completedChats.forget(id));
           ChatStorageState.chatsById.remove(id);
         }
         hasChanges = true;

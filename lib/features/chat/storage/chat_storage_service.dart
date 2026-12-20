@@ -82,6 +82,8 @@ class ChatStorageService {
   static set isLoadingChat(bool value) =>
       ChatStorageState.isLoadingChat = value;
 
+  static final completedChats = ChatStorageState.completedChats;
+
   /// Get chats as a sorted list (most recent first)
   static List<StoredChat> get savedChats => ChatStorageState.savedChats;
 

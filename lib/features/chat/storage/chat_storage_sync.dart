@@ -558,6 +558,7 @@ class ChatStorageSync {
         debugPrint('🗑️ [ChatStorage] Removing locally deleted chat: $chatId');
       }
 
+      unawaited(ChatStorageState.completedChats.forget(chatId));
       ChatStorageState.markDeleted(chatId);
       ChatStorageState.chatsById.remove(chatId);
       ChatStorageState.savingChats.remove(chatId);

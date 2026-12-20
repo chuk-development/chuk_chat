@@ -860,6 +860,12 @@ class AppLocalizations {
   String get thisWeek => _get('thisWeek');
   String get thisMonth => _get('thisMonth');
   String get pinned => _get('pinned');
+  String get completedChats => _get('completedChats');
+  String get markChatDone => _get('markChatDone');
+  String get restoreChat => _get('restoreChat');
+  String get chatMarkedDone => _get('chatMarkedDone');
+  String get undoChatCompletion => _get('undoChatCompletion');
+  String get chatCompletionFailed => _get('chatCompletionFailed');
   String get searchChatsHint => _get('searchChatsHint');
   String get hideSidebar => _get('hideSidebar');
   String get checkForUpdates => _get('checkForUpdates');

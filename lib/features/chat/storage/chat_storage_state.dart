@@ -5,6 +5,7 @@ import 'dart:collection';
 
 import 'package:chuk_chat/features/chat/models/stored_chat.dart';
 import 'package:chuk_chat/features/chat/storage/chat_dirty_store.dart';
+import 'package:chuk_chat/features/chat/storage/completed_chats.dart';
 import 'package:chuk_chat/features/chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/features/chat/storage/chat_save_digest.dart';
 import 'package:chuk_chat/features/chat/storage/chat_titles_prefs_cleanup.dart';
@@ -62,6 +63,8 @@ String chatTitlesCacheKey(String userId) => 'chat_titles_v1_$userId';
 /// Note: Internal state is exposed via getters for use by other chat_storage_* modules.
 /// These should not be accessed directly from outside the chat storage module group.
 class ChatStorageState {
+  static final completedChats = CompletedChats();
+
   // SINGLE SOURCE OF TRUTH - all chats stored here
   // Exposed for internal module access
   //
@@ -333,6 +336,7 @@ class ChatStorageState {
     lastWrite.clear();
     localDigest.clear();
     ChatSaveDigest.clear();
+    completedChats.reset();
     ChatDirtyStore.reset();
     ImageDeleteQueue.reset();
     for (final timer in _deletedChatTimers.values) {

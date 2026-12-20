@@ -18,3 +18,7 @@ test/perf/chat_scroll_extent_stability_test.dart
 # Mounts the whole shell with a 330-row chat and wheels it with the
 # sidebar open and folded, profiling every paint (CHAT-274).
 test/perf/sidebar_closed_scroll_test.dart
+
+# The sidebar persistence test opens a real SQLite cache. In a shared
+# process it timed out after 60 seconds, alone it passed (CHAT-347).
+test/features/chat/sidebar/completed_chats_test.dart

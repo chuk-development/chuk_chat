@@ -557,6 +557,7 @@ class ChatStorageCrud {
     } else {
       final user = SupabaseService.auth.currentUser;
       if (user == null) {
+        ChatStorageState.completedChats.reset();
         ChatStorageState.chatsById.clear();
         ChatStorageState.notifyChanges();
         return;
@@ -584,6 +585,7 @@ class ChatStorageCrud {
       // opened (see [loadFullChat]). Reading every payload here is what
       // made startup pull the whole history into memory, and on Android
       // it exceeded what a single platform-channel result can allocate.
+      await ChatStorageState.completedChats.load(userId);
       final rows = await LocalChatCacheService.loadMeta(userId);
       if (rows.isEmpty) {
         if (kDebugMode) {
@@ -1930,6 +1932,7 @@ class ChatStorageCrud {
       ChatStorageState.selectedChatId = null;
     }
 
+    unawaited(ChatStorageState.completedChats.forget(chatId));
     unawaited(ChatDirtyStore.forget(userId, chatId));
     unawaited(LocalChatCacheService.delete(userId, chatId));
 

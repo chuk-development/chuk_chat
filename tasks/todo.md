@@ -501,3 +501,24 @@ packet, silence, soft speech and peaks. The 330-message benchmark measured
 a median of zero widget rebuilds per update on both platforms. The installed
 Linux process loaded the matching release library and its single-instance
 descriptor has close-on-exec set.
+
+## CHAT-346 / CHAT-347 · Completed chats
+
+- [x] Trace sidebar ordering, search, pins and pagination on both platforms.
+- [x] Add a reversible completion action and a folded group after active chats.
+- [x] Verify persistence, pin restoration, search, long histories and mobile actions.
+- [x] Run the full suite and build the Linux desktop bundle.
+
+## CHAT-348 · Voice retry timing
+
+- [x] Replace the wall-clock wait with the widget test clock in both retry tests.
+- [x] Verify retry counts with the controller tests and the full suite.
+
+### Review
+
+The desktop check and phone menu move a chat to a folded group after the
+active history. Search shows completed matches. The local mark is scoped
+to each account and leaves the saved pin, content and timestamp intact.
+Tests cover undo, reopening, the last page of completed pins and SQLite
+reloads. Both voice retry tests use simulated time. All 8,356 tests passed
+with three workers. The Linux release bundle includes the new actions.

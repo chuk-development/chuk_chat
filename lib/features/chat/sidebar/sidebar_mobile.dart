@@ -496,6 +496,7 @@ class _SidebarMobileState extends State<SidebarMobile>
     required Color iconColor,
   }) {
     final bool isPinned = chat.isStarred;
+    final done = ChatStorageService.completedChats.contains(chat.id);
     final theme = Theme.of(context);
 
     unawaited(
@@ -507,14 +508,24 @@ class _SidebarMobileState extends State<SidebarMobile>
         minWidth: 216,
         items: [
           _chatOptionRow(
-            icon: isPinned ? Icons.push_pin : Icons.push_pin_outlined,
-            iconColor: isPinned ? accentColor : iconColor,
-            label: isPinned ? 'Unpin chat' : 'Pin chat',
+            icon: done ? Icons.undo_rounded : Icons.check_rounded,
+            iconColor: done ? accentColor : iconColor,
+            label: completionLabel(done),
             onTap: () {
               Navigator.of(context).pop();
-              unawaited(toggleSidebarChatStarred(chat));
+              unawaited(setSidebarChatDone(chat, !done));
             },
           ),
+          if (!done)
+            _chatOptionRow(
+              icon: isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+              iconColor: isPinned ? accentColor : iconColor,
+              label: isPinned ? 'Unpin chat' : 'Pin chat',
+              onTap: () {
+                Navigator.of(context).pop();
+                unawaited(toggleSidebarChatStarred(chat));
+              },
+            ),
           _chatOptionRow(
             icon: Icons.edit_outlined,
             iconColor: iconColor,

@@ -186,7 +186,10 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
   final TextEditingController searchController = TextEditingController();
   final ScrollController scrollController = ScrollController();
   final FocusNode searchFocus = FocusNode();
-  final Set<String> collapsedGroups = <String>{};
+  static const _doneGroup = 'completed-chats';
+  static const _doneSearchGroup = 'completed-search-results';
+  final Set<String> collapsedGroups = <String>{_doneGroup};
+  bool _hasMoreChats = false;
 
   String searchQuery = '';
   List<StoredChat> filteredRecentChats = <StoredChat>[];
@@ -209,6 +212,7 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
   Future<void> applyChatFilter();
 
   void initSidebarCommon() {
+    ChatStorageService.completedChats.addListener(_onCompletionChanged);
     scrollController.addListener(onScrollForAutoLoad);
     isOfflineMode = !NetworkStatusService.isOnline;
     unawaited(loadSidebarProfile());
@@ -236,6 +240,7 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
   /// Called by the platform filter each time it fills [filteredRecentChats]:
   /// [unfiltered] is the list it came from, or null for a search result.
   void rememberShownList(List<StoredChat>? unfiltered) {
+    if (unfiltered != null) collapsedGroups.remove(_doneSearchGroup);
     _shownListKey = unfiltered == null ? null : sidebarListKey(unfiltered);
   }
 
@@ -248,6 +253,7 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     NetworkStatusService.isOnlineListenable.removeListener(
       onSidebarNetworkStatusChanged,
     );
+    ChatStorageService.completedChats.removeListener(_onCompletionChanged);
     scrollController.removeListener(onScrollForAutoLoad);
     scrollController.dispose();
     searchController.dispose();
@@ -267,8 +273,7 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     final position = scrollController.position;
     if (position.pixels < position.maxScrollExtent - 240) return;
 
-    final restLength = filteredRecentChats.where((c) => !c.isStarred).length;
-    if (restLength <= displayLimit) return;
+    if (!_hasMoreChats) return;
     setState(() => displayLimit += kSidebarPageSize);
   }
 
@@ -307,6 +312,50 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
   }) {
     if (!mounted) return;
     AppNotifications.showOn(messenger, message, kind: kind);
+  }
+
+  void _onCompletionChanged() {
+    setState(() {});
+  }
+
+  String completionLabel(bool done) {
+    final l = AppLocalizations.of(context);
+    return done
+        ? l?.restoreChat ?? 'Mark as active'
+        : l?.markChatDone ?? 'Mark as done';
+  }
+
+  Future<void> setSidebarChatDone(StoredChat chat, bool done) async {
+    if (!mounted || ChatStorageService.getChatById(chat.id) == null) return;
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ChatStorageService.completedChats.setCompleted(chat.id, done);
+    } catch (_) {
+      if (mounted) {
+        showSidebarNotification(
+          messenger,
+          l?.chatCompletionFailed ?? 'Could not save chat status.',
+          kind: AppNotificationKind.error,
+        );
+      }
+      return;
+    }
+    if (!mounted ||
+        !done ||
+        !ChatStorageService.completedChats.contains(chat.id)) {
+      return;
+    }
+    AppNotifications.showOn(
+      messenger,
+      l?.chatMarkedDone ?? 'Chat marked as done',
+      duration: const Duration(seconds: 4),
+      actionLabel: l?.undoChatCompletion ?? 'Undo',
+      onAction: () {
+        messenger.hideCurrentSnackBar();
+        unawaited(setSidebarChatDone(chat, false));
+      },
+    );
   }
 
   Future<void> toggleSidebarChatStarred(StoredChat chat) async {
@@ -562,11 +611,23 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     required Color emptyTextColor,
     required Widget Function(StoredChat chat) itemBuilder,
   }) {
-    final pinnedChats = filteredRecentChats.where((c) => c.isStarred).toList();
-    final restChats = filteredRecentChats.where((c) => !c.isStarred).toList();
+    final pinnedChats = <StoredChat>[];
+    final restChats = <StoredChat>[];
+    final completed = <StoredChat>[];
+    for (final chat in filteredRecentChats) {
+      // Completion takes precedence without changing the saved pin.
+      if (ChatStorageService.completedChats.contains(chat.id)) {
+        completed.add(chat);
+      } else if (chat.isStarred) {
+        pinnedChats.add(chat);
+      } else {
+        restChats.add(chat);
+      }
+    }
     final slivers = <Widget>[...leadingSlivers];
+    _hasMoreChats = false;
 
-    if (pinnedChats.isEmpty && restChats.isEmpty) {
+    if (filteredRecentChats.isEmpty) {
       slivers.add(
         SliverToBoxAdapter(
           child: Padding(
@@ -604,10 +665,18 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
       weekLabel: l?.thisWeek ?? 'This week',
       thisMonthLabel: l?.thisMonth ?? 'This month',
     );
+    // Search exposes completed hits without opening the normal history.
+    final doneKey = searchQuery.isEmpty ? _doneGroup : _doneSearchGroup;
+    final doneGroup = SbChatGroup(l?.completedChats ?? 'Done', completed);
+    if (completed.isNotEmpty) groups.add(doneGroup);
     var budget = displayLimit;
     for (final group in groups) {
-      final folded = collapsedGroups.contains(group.label);
-      if (!folded && budget <= 0) break;
+      final key = group == doneGroup ? doneKey : group.label;
+      final folded = collapsedGroups.contains(key);
+      if (!folded && budget <= 0) {
+        _hasMoreChats = true;
+        break;
+      }
       final shown = folded ? 0 : math.min(budget, group.items.length);
       budget -= shown;
       slivers.addAll(
@@ -616,8 +685,13 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
           group.items.take(shown).toList(),
           itemBuilder,
           total: group.items.length,
+          groupKey: key,
         ),
       );
+      if (!folded && shown < group.items.length) {
+        _hasMoreChats = true;
+        break;
+      }
     }
 
     // No spacer after the last group: the sidebar's SbFloatingList puts the
@@ -630,15 +704,17 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     List<StoredChat> chats,
     Widget Function(StoredChat chat) itemBuilder, {
     int? total,
+    String? groupKey,
   }) {
-    final collapsed = collapsedGroups.contains(label);
+    final key = groupKey ?? label;
+    final collapsed = collapsedGroups.contains(key);
     return <Widget>[
       SliverToBoxAdapter(
         child: SbGroupHeader(
           label: label,
           count: total ?? chats.length,
           collapsed: collapsed,
-          onToggle: () => toggleSidebarGroup(label),
+          onToggle: () => toggleSidebarGroup(key),
         ),
       ),
       if (!collapsed)
