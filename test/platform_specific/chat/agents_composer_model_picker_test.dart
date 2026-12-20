@@ -167,6 +167,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ChatModeSelector), findsOneWidget);
     });
+
+    testWidgets(
+      'a docked desktop composer makes room below its button and returns',
+      (tester) async {
+        _silenceRecorder(tester);
+        tester.view.physicalSize = const Size(840, 420);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          _app(
+            ChukChatUIDesktop(
+              onToggleSidebar: () {},
+              selectedChatId: null,
+              onChatIdChanged: (_) {},
+              isSidebarExpanded: false,
+              isCompactMode: false,
+              showReasoningTokens: false,
+              showModelInfo: false,
+              showTps: false,
+              transcriptFooter: const Text('A reply'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final button = find.byType(ChatModeSelector);
+        final docked = tester.getRect(button);
+        expect(docked.bottom, greaterThan(320));
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        final raised = tester.getRect(button);
+        expect(raised.top, greaterThan(0));
+        expect(raised.bottom, lessThan(docked.bottom));
+        final search = find.byType(TextField).last;
+        expect(tester.getRect(search).top, greaterThan(raised.bottom));
+        expect(tester.getRect(find.text('More models')).bottom, lessThan(420));
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        expect(find.text('More models'), findsNothing);
+        expect(tester.getRect(button), docked);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    );
   });
 
   group('the agent default model', () {

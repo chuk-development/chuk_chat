@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/shared/components/state_surface.dart';
-import 'package:chuk_chat/shared/widgets/menu_tile_group.dart'
-    show MenuActionRow;
 import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
 import 'package:chuk_chat/features/chat/services/chat_mode_service.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
@@ -34,8 +32,8 @@ class ChatModeSelector extends StatelessWidget {
     this.reasoningLevels = const <String>[ChatModeService.reasoningOff],
     this.onReasoningEffortChanged,
     this.height = MobileLayout.minTouchTarget,
-    this.menuAbove = false,
     this.standardDetail,
+    this.onDropdownLift,
   });
 
   /// What Standard runs now, e.g. `DeepSeek V4.1 Flash`.
@@ -84,8 +82,9 @@ class ChatModeSelector extends StatelessWidget {
 
   final double height;
 
-  /// Open the menus above the pill whenever they fit there.
-  final bool menuAbove;
+  /// Desktop makes space below the control until dismissal (null).
+  /// Phone placement follows the keyboard.
+  final ValueChanged<double?>? onDropdownLift;
 
   static IconData iconFor(ChatMode mode) => switch (mode) {
     ChatMode.standard => Icons.bolt,
@@ -183,13 +182,15 @@ class ChatModeSelector extends StatelessWidget {
   }
 
   Future<void> _openModeMenu(BuildContext context) async {
+    final panel = _ModelPicker(selector: this);
+    final lift = onDropdownLift;
     final pick = await showAnchoredMenu<VoidCallback>(
       context,
-      panel: _ModelPicker(selector: this),
+      panel: panel,
+      dropdown: lift == null ? null : (height: panel.height, onLift: lift),
       color: Theme.of(context).colorScheme.surfaceContainerLow,
-      minWidth: 312,
-      maxWidth: 312,
-      preferAbove: menuAbove,
+      minWidth: 328,
+      maxWidth: 328,
     );
     if (context.mounted) pick?.call();
   }
@@ -241,8 +242,42 @@ class ChatModelChoice {
 
 /// The search field and the catalogue link stay in place as the list scrolls.
 class _ModelPicker extends StatefulWidget {
-  const _ModelPicker({required this.selector});
+  _ModelPicker({required this.selector}) : models = _orderedModels(selector);
   final ChatModeSelector selector;
+  final List<ChatModelChoice> models;
+
+  /// Keep the current (or most recent custom) choice near the trigger.
+  /// The server's Standard profile is distinct from choosing its model directly.
+  static List<ChatModelChoice> _orderedModels(ChatModeSelector selector) {
+    if (selector.onModelSelected == null) return const [];
+    final choices = [...selector.pickedModels];
+    final custom = selector.mode == ChatMode.custom;
+    final index = choices.indexWhere(
+      (m) => custom
+          ? m.id == selector.selectedModelId
+          : m.id == selector.customModelId,
+    );
+    if (index >= 0) {
+      choices.insert(0, choices.removeAt(index));
+    } else if (selector.selectedModelId case final String id
+        when custom && id.isNotEmpty) {
+      choices.insert(
+        0,
+        ChatModelChoice(id: id, name: selector.modelLabel ?? prettyModelId(id)),
+      );
+    }
+    return choices;
+  }
+
+  // Size against all choices so filtering never moves the search field.
+  double get height {
+    final total =
+        60 +
+        (selector.onOpenModelScreen == null ? 0 : 51) +
+        (models.length + 1) * _PickerRow.height +
+        (selector.standardDetail == null ? 0 : 6);
+    return total.clamp(160.0, 418.0);
+  }
 
   @override
   State<_ModelPicker> createState() => _ModelPickerState();
@@ -258,29 +293,6 @@ class _ModelPickerState extends State<_ModelPicker> {
   void dispose() {
     _search.dispose();
     super.dispose();
-  }
-
-  /// Keep the current (or most recent custom) choice near the trigger.
-  /// The server's Standard profile is distinct from choosing its model directly.
-  List<ChatModelChoice> get _models {
-    if (picker.onModelSelected == null) return const [];
-    final choices = [...picker.pickedModels];
-    final custom = picker.mode == ChatMode.custom;
-    final index = choices.indexWhere(
-      (m) => custom
-          ? m.id == picker.selectedModelId
-          : m.id == picker.customModelId,
-    );
-    if (index >= 0) {
-      choices.insert(0, choices.removeAt(index));
-    } else if (picker.selectedModelId case final String id
-        when custom && id.isNotEmpty) {
-      choices.insert(
-        0,
-        ChatModelChoice(id: id, name: picker.modelLabel ?? prettyModelId(id)),
-      );
-    }
-    return choices;
   }
 
   void _pick(ChatModelChoice? model) {
@@ -327,7 +339,7 @@ class _ModelPickerState extends State<_ModelPicker> {
         ),
         for (final level in levels)
           Builder(
-            builder: (context) => MenuActionRow(
+            builder: (context) => _PickerRow(
               label: _effortLabel(context, level),
               selected: active && picker.reasoningEffort == level,
               onTap: () => Navigator.pop(context, level),
@@ -381,70 +393,27 @@ class _ModelPickerState extends State<_ModelPicker> {
         AppLocalizations.of(context)?.pickerReasoning ?? 'Reasoning';
 
     return Builder(
-      builder: (row) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5),
-        child: StateSurface(
-          borderRadius: BorderRadius.circular(12),
-          selected: active,
-          selectedColor: theme.m3.selection,
-          hoverColor: theme.m3.surfaceContainerHigh,
-          onTap: () => _pick(model),
-          onHover: (over) {
-            if (!adjustable || active) return;
-            if (over || _hovered == model?.id) {
-              setState(() => _hovered = over ? model?.id : null);
-            }
-          },
-          minHeight: MobileLayout.isTouchPlatform ? 48 : 38,
-          padding: const EdgeInsets.only(left: 11, right: 6),
-          child: Row(
-            children: [
-              if (standard)
-                AppIcon(Icons.bolt, size: 18, color: fg)
-              else
-                ModelLogo(modelId: model.id, color: fg),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: fg,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                    ),
-                    if (detail != null && detail.isNotEmpty)
-                      Text(
-                        detail,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: fg.withValues(alpha: 0.72),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (active && adjustable) ...[
-                const SizedBox(width: 6),
-                Text(
-                  _effortLabel(context, picker.reasoningEffort),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: fg.withValues(alpha: 0.75),
-                  ),
-                ),
-              ],
-              if (active) ...[
-                const SizedBox(width: 6),
-                AppIcon(Icons.check, color: fg, size: 17),
-              ],
-              if (adjustable && showOptions)
-                IconButton(
+      builder: (row) => _PickerRow(
+        label: label,
+        detail: detail,
+        leading: standard
+            ? AppIcon(Icons.bolt, size: 18, color: fg)
+            : ModelLogo(modelId: model.id, color: fg),
+        selected: active,
+        value: active && adjustable
+            ? _effortLabel(context, picker.reasoningEffort)
+            : null,
+        onTap: () => _pick(model),
+        onHover: (over) {
+          if (!adjustable || active) return;
+          if (over || _hovered == model?.id) {
+            setState(() => _hovered = over ? model?.id : null);
+          }
+        },
+        trailing: adjustable && showOptions
+            ? SizedBox.square(
+                dimension: _PickerRow.height,
+                child: IconButton(
                   tooltip: '$optionLabel · $label',
                   icon: HugeIcon(
                     HugeIcons.slidersHorizontal,
@@ -452,17 +421,10 @@ class _ModelPickerState extends State<_ModelPicker> {
                     color: fg,
                   ),
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 34,
-                    height: 34,
-                  ),
                   onPressed: () => _options(row, model, levels, active),
-                )
-              else if (active)
-                const SizedBox(width: 8),
-            ],
-          ),
-        ),
+                ),
+              )
+            : null,
       ),
     );
   }
@@ -471,7 +433,7 @@ class _ModelPickerState extends State<_ModelPicker> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l = AppLocalizations.of(context);
-    final models = _models;
+    final models = widget.models;
     final matches = models
         .where(
           (model) => '${model.name} ${model.id}'.toLowerCase().contains(_query),
@@ -523,16 +485,8 @@ class _ModelPickerState extends State<_ModelPicker> {
       ),
     );
     final more = picker.onOpenModelScreen;
-    // Size from the unfiltered list. An upward-opening menu must keep the
-    // search field under the pointer when the result count changes.
-    final rowHeight = MobileLayout.isTouchPlatform ? 48.0 : 38.0;
-    final height =
-        60 +
-        (more == null ? 0 : 51) +
-        (models.length + 1) * rowHeight +
-        (picker.standardDetail == null ? 0 : 6);
     return SizedBox(
-      height: height.clamp(160.0, 418.0),
+      height: widget.height,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -593,6 +547,101 @@ class _ModelPickerState extends State<_ModelPicker> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Models and reasoning levels keep their labels in place when selected.
+class _PickerRow extends StatelessWidget {
+  const _PickerRow({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.onHover,
+    this.leading,
+    this.detail,
+    this.value,
+    this.trailing,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final ValueChanged<bool>? onHover;
+  final Widget? leading;
+  final String? detail;
+  final String? value;
+  final Widget? trailing;
+
+  static double get height => MobileLayout.isTouchPlatform ? 48 : 38;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fg = selected ? theme.m3.onSelection : theme.colorScheme.onSurface;
+    return Semantics(
+      selected: selected,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: StateSurface(
+          borderRadius: BorderRadius.circular(12),
+          selected: selected,
+          selectedColor: theme.m3.selection,
+          hoverColor: theme.m3.surfaceContainerHigh,
+          onTap: onTap,
+          onHover: onHover,
+          minHeight: height,
+          padding: EdgeInsets.only(left: 11, right: trailing == null ? 11 : 6),
+          child: Row(
+            children: [
+              if (leading case final icon?) ...[
+                icon,
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: fg,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                    if (detail case final text? when text.isNotEmpty)
+                      Text(
+                        text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: fg.withValues(alpha: 0.72),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (value case final text?) ...[
+                const SizedBox(width: 6),
+                Text(
+                  text,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: fg.withValues(alpha: 0.75),
+                  ),
+                ),
+              ],
+              if (selected) ...[
+                const SizedBox(width: 6),
+                HugeIcon(HugeIcons.tickBold, color: fg, size: 19),
+              ],
+              ?trailing,
+            ],
+          ),
+        ),
       ),
     );
   }

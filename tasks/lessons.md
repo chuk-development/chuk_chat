@@ -238,3 +238,14 @@ A thin tick can disappear even if it shares the other icons' nominal size.
 
 Align both edges to the sidebar cards. Keep the open sidebar width even
 with the rail folded so short messages and actions stay in the same place.
+
+### CHAT-358 · Model picker consistency
+
+Compare the picker and its open submenu together. Use the same selection
+glyph as the sidebar and keep the text origin, size and weight constant
+when the selection changes. Check the first and last options at the lower
+window edge.
+
+When the desktop dropdown must open down, check a chat with the composer
+docked at the bottom. Make room under the button before showing the list.
+An empty chat with a centred composer will not catch a direction flip.

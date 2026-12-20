@@ -406,7 +406,7 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   Widget buildSharedModelControl({
     required double height,
     bool showLabel = true,
-    bool menuAbove = false,
+    ValueChanged<double?>? onDropdownLift,
   }) {
     if (widget.isAgentsChat) return const SizedBox.shrink();
     return ValueListenableBuilder<int>(
@@ -417,7 +417,7 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
           mode: chatMode,
           showLabel: showLabel,
           height: height,
-          menuAbove: menuAbove,
+          onDropdownLift: onDropdownLift,
           selectedModelId: selectedModelId,
           modelLabel:
               selectedModelName ??

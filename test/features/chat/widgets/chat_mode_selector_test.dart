@@ -11,7 +11,11 @@ import 'package:chuk_chat/features/chat/services/chat_mode_service.dart';
 import 'package:chuk_chat/features/chat/services/chat_profile_service.dart';
 import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
 import 'package:chuk_chat/features/chat/widgets/chat_mode_selector.dart';
+import 'package:chuk_chat/shared/components/state_surface.dart';
+import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/icons/model_logo.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
+import 'package:chuk_chat/shared/theme/theme_presets.dart';
 
 import '../../../support/kv_cache_test_env.dart';
 import '../../../helpers/icon_finder.dart';
@@ -26,6 +30,7 @@ Future<void> _pump(
   ValueChanged<String>? onModelSelected,
   void Function(String, String)? onModelWithEffort,
   Alignment alignment = Alignment.center,
+  ThemeData? theme,
   String reasoningEffort = 'none',
   List<String> reasoningLevels = _fireworksLevels,
   ValueChanged<String>? onReasoningEffortChanged,
@@ -37,6 +42,7 @@ Future<void> _pump(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme,
       home: Scaffold(
         body: Align(
           alignment: alignment,
@@ -59,6 +65,10 @@ Future<void> _pump(
     ),
   );
 }
+
+Finder _checks() => find.byWidgetPredicate(
+  (widget) => widget is HugeIcon && widget.icon == HugeIcons.tickBold,
+);
 
 void main() {
   group('mode semantics', () {
@@ -167,7 +177,7 @@ void main() {
 
       expect(find.text('Standard'), findsNWidgets(2)); // pill + menu row
       expect(find.text('More models'), findsOneWidget);
-      expect(findIcon(Icons.check), findsOneWidget);
+      expect(_checks(), findsOneWidget);
     });
 
     testWidgets('shows the standard detail line only when given', (
@@ -291,6 +301,72 @@ void main() {
   });
 
   group('model choices and options', () {
+    testWidgets(
+      'model and effort share the sidebar check and regular aligned labels',
+      (tester) async {
+        await _pump(
+          tester,
+          alignment: Alignment.topLeft,
+          theme: buildAppTheme(
+            accent: kDefaultAccentColor,
+            iconFg: kDefaultIconFgColor,
+            bg: kDefaultBgColor,
+            brightness: Brightness.dark,
+            palette: kPlaneDarkPalette,
+          ),
+          selectedModelId: 'test/flash',
+          modelLabel: 'Flash',
+          reasoningLevels: const ['none', 'low', 'high', 'max'],
+          onModelSelected: (_) {},
+          onReasoningEffortChanged: (_) {},
+        );
+        await tester.tap(find.text('Flash'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(find.byType(TextField)).top,
+          greaterThan(tester.getRect(find.byType(ChatModeSelector)).bottom),
+        );
+        final model = find.text('Flash').last;
+        final modelRect = tester.getRect(
+          find.ancestor(of: model, matching: find.byType(StateSurface)).first,
+        );
+        expect(modelRect.height, 38);
+        await tester.tap(find.byTooltip('Reasoning · Flash'));
+        await tester.pumpAndSettle();
+        expect(_checks(), findsNWidgets(2));
+        for (final check in tester.widgetList<HugeIcon>(_checks())) {
+          expect(check.size, 19);
+        }
+        final off = find.text('Off').last;
+        final nameStyle = tester.widget<Text>(model).style;
+        expect(nameStyle?.fontWeight, FontWeight.w400);
+        for (final label in [
+          off,
+          find.text('Low'),
+          find.text('High'),
+          find.text('Max'),
+        ]) {
+          final style = tester.widget<Text>(label).style;
+          expect(style?.fontSize, nameStyle?.fontSize);
+          expect(style?.fontWeight, nameStyle?.fontWeight);
+          expect(tester.getTopLeft(label).dx, tester.getTopLeft(off).dx);
+          final rect = tester.getRect(
+            find.ancestor(of: label, matching: find.byType(StateSurface)).first,
+          );
+          expect(rect.height, modelRect.height);
+        }
+        expect(
+          tester.getCenter(_checks().last).dx,
+          greaterThan(tester.getTopRight(off).dx),
+        );
+        expect(
+          tester.getTopLeft(find.text('Reasoning')).dy,
+          greaterThanOrEqualTo(modelRect.top),
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    );
+
     testWidgets('options only show supported levels and ignore a repeat', (
       tester,
     ) async {

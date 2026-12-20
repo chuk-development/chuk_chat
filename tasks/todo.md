@@ -550,3 +550,19 @@ models. A model and its chosen effort are saved together and checked against
 the target provider. The submenu flips at the window edge. Tests cover
 desktop focus, the mobile keyboard and the pinned catalogue link. All
 8,362 tests passed with three workers.
+
+## CHAT-358 / CHAT-359 · Model and reasoning menu consistency
+
+- [x] Compare the two row styles, the sidebar check and the available space.
+- [x] Share row metrics, regular labels, selection fill and a trailing sidebar check.
+- [x] Always open below the desktop button. Lift the docked composer only for the missing space.
+- [x] Check that closing restores the composer and the phone still avoids its keyboard.
+- [x] Verify desktop and phone layouts and selection callbacks.
+- [x] Run the complete test suite.
+
+### Review
+
+The model and reasoning lists use the same row and right-aligned check.
+In a 420 px tall desktop chat, opening the picker made room under the
+button and dismissing it restored the original position. The phone test
+kept the catalogue link above the keyboard. All 8,364 tests passed.

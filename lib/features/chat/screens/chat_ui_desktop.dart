@@ -202,6 +202,11 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   @override
   late final FocusNode composerFocusNode;
   late final VoidCallback _unbindPreviewDraft;
+  double? _modelMenuLift;
+
+  void _setModelMenuLift(double? lift) {
+    if (mounted) setState(() => _modelMenuLift = lift);
+  }
 
   /// Focus of the message-list selection region. Held here so a pointer down on
   /// the message list can hand the focus to the selection instead of leaving it
@@ -1076,6 +1081,12 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     // On desktop, it centers when empty.
     final bool showInputAreaCentered = isChatEmpty && !voiceDockShown;
 
+    final composerBottom =
+        (_modelMenuLift ?? 0) +
+        (showInputAreaCentered
+            ? (screenHeight / 2 - inputAreaVisualHeight / 2)
+            : effectiveHorizontalPadding);
+
     // Determine the target width for the input area
     final double targetInputWidth = showInputAreaCentered
         ? centeredInputWidth
@@ -1311,7 +1322,8 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                           right: 0,
                           bottom: 0,
                           height:
-                              inputAreaTotalHeight -
+                              inputAreaTotalHeight +
+                              (_modelMenuLift ?? 0) -
                               8 +
                               ComposerBottomBand.fadeHeight,
                           child: ComposerBottomBand(color: bg),
@@ -1344,10 +1356,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                           left: 0,
                           right: 0,
                           bottom:
-                              (showInputAreaCentered
-                                  ? (screenHeight / 2 -
-                                        (inputAreaVisualHeight / 2))
-                                  : effectiveHorizontalPadding) +
+                              composerBottom +
                               (composerHeight > 0
                                   ? composerHeight
                                   : inputAreaVisualHeight) +
@@ -1358,10 +1367,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                         key: const ValueKey<String>('desktop-chat-input-area'),
                         left: 0,
                         right: 0,
-                        // Position at the bottom if not empty, otherwise calculate center position
-                        bottom: showInputAreaCentered
-                            ? (screenHeight / 2 - (inputAreaVisualHeight / 2))
-                            : effectiveHorizontalPadding, // Always keep padding from bottom edge
+                        bottom: composerBottom,
                         child: Center(
                           // Centers horizontally
                           child: SizedBox(
@@ -1379,12 +1385,17 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                                   widget.composerSeat ??
                                       buildSharedQuestionSeat(dense: true) ??
                                       _buildComposer(),
-                                  ChatDisclaimerFooter(
-                                    showStats: !isChatEmpty,
-                                    chatId: activeChatId,
-                                    modelId: selectedModelId,
-                                    providerSlug: selectedProviderSlug,
-                                    textColor: iconFg,
+                                  // Keep the footer's layout slot, but don't
+                                  // leave half a line behind the dropdown.
+                                  Opacity(
+                                    opacity: _modelMenuLift == null ? 1 : 0,
+                                    child: ChatDisclaimerFooter(
+                                      showStats: !isChatEmpty,
+                                      chatId: activeChatId,
+                                      modelId: selectedModelId,
+                                      providerSlug: selectedProviderSlug,
+                                      textColor: iconFg,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -1695,12 +1706,9 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
                                             );
                                           },
                                         ),
-                                        // Reasoning toggle + model selector,
-                                        // merged into one rounded segmented pill
-                                        // when the model supports reasoning.
                                         buildSharedModelControl(
                                           height: 36,
-                                          menuAbove: true,
+                                          onDropdownLift: _setModelMenuLift,
                                         ),
                                       ],
                                     ),

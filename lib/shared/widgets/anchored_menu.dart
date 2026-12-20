@@ -48,6 +48,9 @@ Future<T?> showAnchoredMenu<T>(
   List<Widget> items = const [],
   // A bounded picker manages its own scrolling and fixed search/footer.
   Widget? panel,
+  // A desktop toolbar that can move to make room for a fixed-height panel.
+  // Reserve the space below the button for the lifetime of the popup.
+  ({double height, ValueChanged<double?> onLift})? dropdown,
   required Color color,
   // Kept so the call sites read the same; the menu no longer draws a frame.
   Color? borderColor,
@@ -77,6 +80,7 @@ Future<T?> showAnchoredMenu<T>(
   bool outlined = false,
 }) {
   assert(panel == null || items.isEmpty);
+  assert(dropdown == null || (panel != null && !preferAbove && !besideAnchor));
   final RenderBox? box = anchorContext.findRenderObject() as RenderBox?;
   final NavigatorState navigator = Navigator.of(anchorContext);
   final RenderBox? overlay =
@@ -97,7 +101,7 @@ Future<T?> showAnchoredMenu<T>(
   // A press anchors the menu where the finger was, not to the whole row: a
   // long press on a list tile should open under the thumb, not at the tile's
   // corner or at the bottom of the screen.
-  final Rect anchor = anchorPoint == null
+  Rect anchor = anchorPoint == null
       ? topLeft & box.size
       : Rect.fromLTWH(
           anchorPoint.dx - overlayTopLeft.dx,
@@ -113,11 +117,33 @@ Future<T?> showAnchoredMenu<T>(
     overlayMedia.padding.bottom,
   ].reduce(math.max);
 
-  return navigator.push(
+  final usableTop =
+      math.max(media.padding.top, overlayMedia.padding.top) + _kEdgeMargin;
+  final usableBottom = overlay.size.height - bottomInset - _kEdgeMargin;
+  double? dropdownHeight;
+  if (dropdown != null) {
+    // In a short window scroll the list instead of pushing the composer
+    // off screen. Keep the button visible even in a very shallow pane.
+    final height = math.min(
+      dropdown.height,
+      math.max(160.0, (usableBottom - usableTop) * 2 / 3),
+    );
+    final missing = anchor.bottom + _kAnchorGap + height - usableBottom;
+    final double lift = missing.clamp(
+      0.0,
+      math.max(0.0, anchor.top - usableTop),
+    );
+    dropdown.onLift(lift);
+    anchor = anchor.translate(0, -lift);
+    dropdownHeight = height;
+  }
+
+  final result = navigator.push(
     _AnchoredMenuRoute<T>(
       anchor: anchor,
       items: items,
       panel: panel,
+      dropdownHeight: dropdownHeight,
       color: color,
       borderColor: borderColor,
       minWidth: minWidth,
@@ -127,15 +153,16 @@ Future<T?> showAnchoredMenu<T>(
       alignRight: alignRight,
       besideAnchor: besideAnchor,
       outlined: outlined,
-      usableTop:
-          math.max(media.padding.top, overlayMedia.padding.top) + _kEdgeMargin,
-      usableBottom: overlay.size.height - bottomInset - _kEdgeMargin,
+      usableTop: usableTop,
+      usableBottom: usableBottom,
       themes: InheritedTheme.capture(
         from: anchorContext,
         to: navigator.context,
       ),
     ),
   );
+  if (dropdown == null) return result;
+  return result.whenComplete(() => dropdown.onLift(null));
 }
 
 class _AnchoredMenuRoute<T> extends PopupRoute<T> {
@@ -143,6 +170,7 @@ class _AnchoredMenuRoute<T> extends PopupRoute<T> {
     required this.anchor,
     required this.items,
     required this.panel,
+    required this.dropdownHeight,
     required this.color,
     required this.borderColor,
     required this.minWidth,
@@ -164,6 +192,7 @@ class _AnchoredMenuRoute<T> extends PopupRoute<T> {
   final Rect anchor;
   final List<Widget> items;
   final Widget? panel;
+  final double? dropdownHeight;
   final Color color;
 
   /// The frame's border, when [outlined]. Null on the call sites that keep
@@ -190,7 +219,8 @@ class _AnchoredMenuRoute<T> extends PopupRoute<T> {
   /// the anchor is in the lower half of the usable area. Only the growth
   /// origin depends on it; the layout delegate still decides the position.
   bool get _growsUpwards =>
-      preferAbove || anchor.center.dy > (usableTop + usableBottom) / 2;
+      dropdownHeight == null &&
+      (preferAbove || anchor.center.dy > (usableTop + usableBottom) / 2);
 
   @override
   bool get barrierDismissible => true;
@@ -211,15 +241,22 @@ class _AnchoredMenuRoute<T> extends PopupRoute<T> {
             usableBottom,
             media.size.height - media.viewInsets.bottom - _kEdgeMargin,
           );
-    final visibleAnchor = panel == null || anchor.bottom <= bottom
+    // Keep room for the dropdown if the window shrinks while it is open.
+    final height = dropdownHeight;
+    final anchorLimit = height == null
+        ? bottom
+        : math.max(usableTop, bottom - _kAnchorGap - height);
+    final visibleAnchor = panel == null || anchor.bottom <= anchorLimit
         ? anchor
-        : anchor.translate(0, bottom - anchor.bottom);
+        : anchor.translate(0, anchorLimit - anchor.bottom);
     return themes.wrap(
       CustomSingleChildLayout(
         delegate: _AnchoredMenuLayout(
           anchor: visibleAnchor,
           maxWidth: maxWidth,
-          usableTop: usableTop,
+          usableTop: dropdownHeight == null
+              ? usableTop
+              : visibleAnchor.bottom + _kAnchorGap,
           usableBottom: bottom,
           preferAbove: preferAbove,
           alignRight: alignRight,
@@ -362,8 +399,7 @@ class _AnchoredMenuLayout extends SingleChildLayoutDelegate {
   final bool besideAnchor;
 
   /// Open above the anchor whenever the menu fits there, even when there is
-  /// more room below. The desktop composer sits at the bottom of a tall
-  /// window: a menu that drops down covers the box it belongs to.
+  /// more room below.
   final bool preferAbove;
 
   double get _roomBelow => usableBottom - anchor.bottom - _kAnchorGap;
