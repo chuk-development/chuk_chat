@@ -155,7 +155,9 @@ void main() {
       c.dispose();
     });
 
-    test('a result is retried until the RPC goes through', () async {
+    testWidgets('a result is retried until the RPC goes through', (
+      tester,
+    ) async {
       int attempts = 0;
       final VoiceCallController c = VoiceCallController.forTesting(
         sendResult: (_) async => ++attempts == 3,
@@ -171,12 +173,16 @@ void main() {
       delegate.controller.add(
         const VoiceTaskResult(taskId: 'task-1', status: 'done', result: 'ok'),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await tester.pump();
+      expect(attempts, 1);
+      await tester.pump(tick * 4);
       expect(attempts, 3);
       c.dispose();
     });
 
-    test('retries stop at three and never run once the call ended', () async {
+    testWidgets('retries stop at three and never run once the call ended', (
+      tester,
+    ) async {
       int attempts = 0;
       final VoiceCallController c = VoiceCallController.forTesting(
         sendResult: (_) async {
@@ -194,7 +200,9 @@ void main() {
       delegate.controller.add(
         const VoiceTaskResult(taskId: 't', status: 'done', result: 'ok'),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await tester.pump();
+      expect(attempts, 1);
+      await tester.pump(tick * 4);
       expect(attempts, 4, reason: 'one try and three retries');
 
       c.debugSetState(phase: VoiceCallPhase.ended, chatId: 'c1');
