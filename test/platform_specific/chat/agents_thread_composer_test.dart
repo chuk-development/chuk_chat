@@ -165,6 +165,6 @@ void main() {
     await pumpPhoneThread(tester);
 
     expect(find.byType(ChatModeSelector), findsNothing);
-    expect(find.text('More models'), findsNothing);
+    expect(find.text('Manage models'), findsNothing);
   });
 }

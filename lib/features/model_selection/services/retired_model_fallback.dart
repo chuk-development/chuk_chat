@@ -34,3 +34,26 @@ String? replacementForRetiredModel(
   }
   return successor ?? fallbackModelId;
 }
+
+/// Retired id (lower case) → the catalog model that serves it now, read
+/// from every entry's `replaces` tag. Empty when [catalog] is.
+Map<String, String> retiredModelSuccessors(List<Map<String, dynamic>> catalog) {
+  final Map<String, String> successors = <String, String>{};
+  for (final Map<String, dynamic> entry in catalog) {
+    final Object? id = entry['id'];
+    final Object? replaces = entry['replaces'];
+    if (id is! String || replaces is! List) continue;
+    for (final Object? retired in replaces) {
+      if (retired is String && retired.trim().isNotEmpty) {
+        successors.putIfAbsent(retired.trim().toLowerCase(), () => id);
+      }
+    }
+  }
+  return successors;
+}
+
+/// [modelId] as the catalog knows it today: its successor when it is
+/// retired, else [modelId] unchanged. Unlike [replacementForRetiredModel]
+/// this never falls back to a default; an id nobody replaced stays itself.
+String currentModelId(String modelId, Map<String, String> successors) =>
+    successors[modelId.trim().toLowerCase()] ?? modelId;

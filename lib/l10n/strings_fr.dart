@@ -490,7 +490,9 @@ const Map<String, String> stringsFr = {
   // ── Model selector ─────────────────────────────────────────
   'models': 'Modèles',
   'searchModels': 'Rechercher des modèles...',
-  'pickerMoreModels': 'Plus de modèles',
+  'pickerManageModels': 'Gérer les modèles',
+  'pickerYourModels': 'Vos modèles',
+  'pickerAllModels': 'Tous les modèles',
   'pickerNoMatches': 'Aucun modèle correspondant',
   'pickerReasoning': 'Raisonnement',
   'pickerEffort_none': 'Désactivé',

@@ -30,6 +30,7 @@ import 'package:chuk_chat/features/chat/services/chat_profile_service.dart';
 import 'package:chuk_chat/features/chat/services/chat_model_selection_service.dart';
 import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
 import 'package:chuk_chat/features/model_selection/services/model_prefetch_service.dart';
+import 'package:chuk_chat/features/model_selection/services/retired_model_fallback.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
 import 'package:chuk_chat/features/chat/widgets/chat_mode_selector.dart';
@@ -62,6 +63,12 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
 
   /// Models available from the composer's quick picker.
   List<ChatModelChoice> pickedModels = const <ChatModelChoice>[];
+
+  /// Every other model the catalogue serves, below the picked ones.
+  List<ChatModelChoice> otherModels = const <ChatModelChoice>[];
+
+  /// Retired id → successor, from the catalogue the menu was built from.
+  Map<String, String> _modelSuccessors = const <String, String>{};
 
   /// Keep the last custom model at the top when Standard is active.
   String? customModelId;
@@ -348,8 +355,14 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
   }
 
   /// Turn provider preferences into the menu's model list.
+  ///
+  /// Every id is first mapped to the model that serves it today: a pin or a
+  /// saved selection of a retired id (`deepseek/deepseek-v4.1-flash`, now
+  /// served by `…-1017`) is the same model as its successor and must not
+  /// show as a second row under a made-up name. The mapping comes from the
+  /// catalog's `replaces` tags (api_server `retired_models.py`), by id only.
   Future<void> applyPickedModels(Map<String, String> prefs) async {
-    final ids = <String>{
+    final rawIds = <String>{
       // Standard's model, so it stays reachable as a Custom pick too.
       ChatModeService.defaultConfig(ChatMode.standard).modelId,
       if (selectedModelId.isNotEmpty) selectedModelId,
@@ -365,7 +378,10 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
         for (final model in list)
           if (model['id'] is String) model['id'] as String,
       };
-      return ids.any((id) => !known.contains(id));
+      final successors = retiredModelSuccessors(list);
+      return rawIds.any(
+        (id) => !known.contains(currentModelId(id, successors)),
+      );
     }
 
     // A name the catalogue does not carry would be shown as the raw
@@ -375,26 +391,66 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
       catalogue = await ModelCacheService.loadAvailableModels();
     }
 
+    final successors = retiredModelSuccessors(catalogue);
     final names = <String, String>{
       for (final model in catalogue)
         if (model['id'] is String && model['name'] is String)
           model['id'] as String: model['name'] as String,
     };
+    // What has to be on the menu even when the catalogue does not list it:
+    // Standard's model and the model in use.
+    final keep = <String>{
+      currentModelId(
+        ChatModeService.defaultConfig(ChatMode.standard).modelId,
+        successors,
+      ),
+      if (selectedModelId.isNotEmpty)
+        currentModelId(selectedModelId, successors),
+    };
+    final ids = <String>{
+      for (final id in rawIds)
+        if (currentModelId(id, successors) case final current
+            when names.isEmpty ||
+                names.containsKey(current) ||
+                keep.contains(current))
+          current,
+    };
+
+    int byName(ChatModelChoice a, ChatModelChoice b) =>
+        a.name.toLowerCase().compareTo(b.name.toLowerCase());
 
     final picked = <ChatModelChoice>[
       for (final id in ids)
         ChatModelChoice(
           id: id,
           name: names[id] ?? prettyModelId(id),
-          providerSlug: prefs[id] ?? '',
+          // The successor's own pin only: a retired id's provider need
+          // not serve the successor, so it is not carried over.
+          providerSlug: prefs[id]?.trim() ?? '',
         ),
-    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    ]..sort(byName);
+
+    // The rest of the catalogue: every model the server serves, so the
+    // menu offers all of them, not only the pinned ones (CHAT-360).
+    final everything = <ChatModelChoice>[
+      for (final model in catalogue)
+        if (model['id'] case final String id
+            when id.isNotEmpty && !ids.contains(id))
+          ChatModelChoice(id: id, name: names[id] ?? prettyModelId(id)),
+    ]..sort(byName);
 
     if (!mounted) return;
     setState(() {
       pickedModels = picked;
+      otherModels = everything;
+      _modelSuccessors = successors;
     });
   }
+
+  /// [id] as the menu lists it: its successor when the catalogue retired
+  /// it, so the row of the model in use is the one marked current.
+  String menuModelId(String id) =>
+      id.isEmpty ? id : currentModelId(id, _modelSuccessors);
 
   /// The full model screen: add models, pin providers.
   Future<void> openModelScreen() async {

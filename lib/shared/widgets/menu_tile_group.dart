@@ -265,16 +265,7 @@ Future<T?> showMenuSheet<T>(
     mainAxisSize: MainAxisSize.min,
     children: <Widget>[
       if (handle) ...<Widget>[
-        Center(
-          child: Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: scheme.outlineVariant,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
+        const MenuSheetHandle(),
         const SizedBox(height: 14),
       ],
       if (header != null) ...<Widget>[header, const SizedBox(height: 10)],
@@ -313,23 +304,62 @@ Future<T?> showMenuSheet<T>(
     );
   }
 
+  return showMenuSheetRoute<T>(
+    context,
+    builder: (BuildContext sheetContext) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+      child: body(handle: true),
+    ),
+  );
+}
+
+/// Top corner of the house bottom sheet.
+const double kMenuSheetRadius = 36;
+
+/// The drag handle of the house bottom sheet: a short bar in
+/// `outlineVariant`, centred.
+class MenuSheetHandle extends StatelessWidget {
+  const MenuSheetHandle({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 36,
+      height: 4,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.outlineVariant,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    ),
+  );
+}
+
+/// The house bottom sheet with any content: `surfaceContainerLow`, 36 px
+/// top corners, at most [maxHeightFactor] of the screen, above the system
+/// bar. [showMenuSheet] and pickers with their own state (the composer's
+/// model menu) both open through it, so every phone sheet is one surface.
+/// The content draws its own [MenuSheetHandle].
+Future<T?> showMenuSheetRoute<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  double maxHeightFactor = 0.8,
+}) {
+  final ColorScheme scheme = Theme.of(context).colorScheme;
+  final Size screen = MediaQuery.sizeOf(context);
   return showModalBottomSheet<T>(
     context: context,
     // A long list scrolls inside the sheet instead of pushing it to the top
     // of the screen.
-    constraints: BoxConstraints(maxHeight: screen.height * 0.8),
+    constraints: BoxConstraints(maxHeight: screen.height * maxHeightFactor),
     backgroundColor: scheme.surfaceContainerLow,
     showDragHandle: false,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
-    ),
-    isScrollControlled: true,
-    builder: (BuildContext sheetContext) => SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-        child: body(handle: true),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(kMenuSheetRadius),
       ),
     ),
+    isScrollControlled: true,
+    builder: (BuildContext sheetContext) =>
+        SafeArea(top: false, child: builder(sheetContext)),
   );
 }

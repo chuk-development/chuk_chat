@@ -146,4 +146,82 @@ void main() {
     // Not Standard's model: that one always stays reachable.
     expect(key.currentState!.pickedModels.any((m) => m.id == _glm), isFalse);
   });
+
+  // CHAT-360: the menu showed "DeepSeek V4.1 Flash 1017" and "Deepseek v4.1
+  // Flash". The second was a pin on the retired `deepseek/deepseek-v4.1-flash`,
+  // which the catalogue no longer lists (its successor 1017 `replaces` it), so
+  // the menu printed the slug as a name next to the real model.
+  testWidgets('a pin on a retired id collapses into its successor', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => ModelCacheService.saveAvailableModels(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': _flash,
+          'name': 'DeepSeek: V4.1 Flash 1017',
+          'replaces': <String>['deepseek/deepseek-v4.1-flash'],
+        },
+        <String, dynamic>{'id': _glm, 'name': 'Z.ai: GLM 5.3 Flash'},
+        <String, dynamic>{
+          'id': 'qwen/qwen3.8-27b',
+          'name': 'Qwen: Qwen3.8 27B',
+        },
+      ]),
+    );
+    final key = GlobalKey<_RealMenuState>();
+    await tester.pumpWidget(MaterialApp(home: _RealMenu(key: key)));
+
+    await tester.runAsync(
+      () => key.currentState!.applyPickedModels(<String, String>{
+        _flash: 'relace/fp4',
+        'deepseek/deepseek-v4.1-flash': 'runanywhere/serverless',
+        'gone/never-served': 'some/provider',
+      }),
+    );
+    await tester.pump();
+
+    final state = key.currentState!;
+    final ids = state.pickedModels.map((m) => m.id).toList();
+    expect(ids.where((id) => id == _flash), hasLength(1));
+    expect(ids, isNot(contains('deepseek/deepseek-v4.1-flash')));
+    // A pin on a model the catalogue does not serve at all is not a row.
+    expect(ids, isNot(contains('gone/never-served')));
+    // The successor keeps its own provider, not the retired id's.
+    expect(
+      state.pickedModels.firstWhere((m) => m.id == _flash).providerSlug,
+      'relace/fp4',
+    );
+    // Everything else the catalogue serves is offered below.
+    expect(state.otherModels.map((m) => m.id), contains('qwen/qwen3.8-27b'));
+    expect(state.otherModels.map((m) => m.id), isNot(contains(_flash)));
+    // A saved selection of the retired id marks the successor's row.
+    expect(state.menuModelId('deepseek/deepseek-v4.1-flash'), _flash);
+  });
+
+  testWidgets('a pin on only the retired id lists the successor once', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => ModelCacheService.saveAvailableModels(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': _flash,
+          'name': 'DeepSeek: V4.1 Flash 1017',
+          'replaces': <String>['deepseek/deepseek-v4.1-flash'],
+        },
+      ]),
+    );
+    final key = GlobalKey<_RealMenuState>();
+    await tester.pumpWidget(MaterialApp(home: _RealMenu(key: key)));
+    await tester.runAsync(
+      () => key.currentState!.applyPickedModels(<String, String>{
+        'deepseek/deepseek-v4.1-flash': 'runanywhere/serverless',
+      }),
+    );
+    await tester.pump();
+
+    final flash = key.currentState!.pickedModels.where((m) => m.id == _flash);
+    expect(flash, hasLength(1));
+    expect(flash.single.name, 'DeepSeek: V4.1 Flash 1017');
+    expect(flash.single.providerSlug, isEmpty);
+  });
 }

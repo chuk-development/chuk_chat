@@ -136,4 +136,39 @@ void main() {
       expect(config.providerSlug, 'some/provider');
     });
   });
+
+  group('currentModelId (CHAT-360)', () {
+    final catalog = <Map<String, dynamic>>[
+      {
+        'id': 'deepseek/deepseek-v4.1-flash-1017',
+        'replaces': [
+          'deepseek/deepseek-v4.1-flash',
+          'DeepSeek/DeepSeek-V4-Flash',
+        ],
+      },
+      {'id': 'z-ai/glm-5.3-flash'},
+    ];
+
+    test('a retired id becomes the model that serves it, by id', () {
+      final successors = retiredModelSuccessors(catalog);
+      expect(
+        currentModelId('deepseek/deepseek-v4.1-flash', successors),
+        'deepseek/deepseek-v4.1-flash-1017',
+      );
+      expect(
+        currentModelId('deepseek/deepseek-v4-flash', successors),
+        'deepseek/deepseek-v4.1-flash-1017',
+      );
+    });
+
+    test('a served or unknown id stays itself, with no default', () {
+      final successors = retiredModelSuccessors(catalog);
+      expect(
+        currentModelId('z-ai/glm-5.3-flash', successors),
+        'z-ai/glm-5.3-flash',
+      );
+      expect(currentModelId('old/unknown', successors), 'old/unknown');
+      expect(retiredModelSuccessors(const []), isEmpty);
+    });
+  });
 }

@@ -418,13 +418,18 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
           showLabel: showLabel,
           height: height,
           onDropdownLift: onDropdownLift,
-          selectedModelId: selectedModelId,
+          // A retired id is shown as the model that serves it now.
+          selectedModelId: menuModelId(selectedModelId),
           modelLabel:
               selectedModelName ??
               (selectedModelId.isEmpty ? null : selectedModelId),
-          customModelId: customModelId,
+          customModelId: switch (customModelId) {
+            final String id => menuModelId(id),
+            null => null,
+          },
           standardDetail: standardDetail,
           pickedModels: pickedModels,
+          otherModels: otherModels,
           reasoningEffort: ChatModeService.sanitizeReasoningForModel(
             reasoningEffort,
             modelId: selectedModelId,

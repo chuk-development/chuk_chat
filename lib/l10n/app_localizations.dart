@@ -814,7 +814,9 @@ class AppLocalizations {
   // ── Model selector ─────────────────────────────────────────
   String get models => _get('models');
   String get searchModels => _get('searchModels');
-  String get pickerMoreModels => _get('pickerMoreModels');
+  String get pickerManageModels => _get('pickerManageModels');
+  String get pickerYourModels => _get('pickerYourModels');
+  String get pickerAllModels => _get('pickerAllModels');
   String get pickerNoMatches => _get('pickerNoMatches');
   String get pickerReasoning => _get('pickerReasoning');
   String? pickerEffort(String level) => _strings['pickerEffort_$level'];

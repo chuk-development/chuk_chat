@@ -16,6 +16,8 @@ import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/icons/model_logo.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/theme/theme_presets.dart';
+import 'package:chuk_chat/shared/widgets/menu_tile_group.dart'
+    show MenuSheetHandle;
 
 import '../../../support/kv_cache_test_env.dart';
 import '../../../helpers/icon_finder.dart';
@@ -38,6 +40,7 @@ Future<void> _pump(
   String? selectedModelId,
   String? modelLabel,
   List<ChatModelChoice> pickedModels = const <ChatModelChoice>[],
+  List<ChatModelChoice> otherModels = const <ChatModelChoice>[],
   String? standardDetail,
 }) async {
   await tester.pumpWidget(
@@ -58,6 +61,7 @@ Future<void> _pump(
             selectedModelId: selectedModelId,
             modelLabel: modelLabel,
             pickedModels: pickedModels,
+            otherModels: otherModels,
             standardDetail: standardDetail,
           ),
         ),
@@ -176,7 +180,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Standard'), findsNWidgets(2)); // pill + menu row
-      expect(find.text('More models'), findsOneWidget);
+      expect(find.text('Manage models'), findsOneWidget);
       expect(_checks(), findsOneWidget);
     });
 
@@ -330,7 +334,7 @@ void main() {
         final modelRect = tester.getRect(
           find.ancestor(of: model, matching: find.byType(StateSurface)).first,
         );
-        expect(modelRect.height, 38);
+        expect(modelRect.height, 44);
         await tester.tap(find.byTooltip('Reasoning · Flash'));
         await tester.pumpAndSettle();
         expect(_checks(), findsNWidgets(2));
@@ -483,7 +487,7 @@ void main() {
         await tester.pumpAndSettle();
         final field = find.byType(TextField);
         final pill = tester.getRect(find.byType(ChatModeSelector));
-        final footer = tester.getRect(find.text('More models'));
+        final footer = tester.getRect(find.text('Manage models'));
         final start = tester.getRect(field).top;
         expect(footer.bottom, lessThan(pill.top));
         expect(tester.getRect(field).right, lessThanOrEqualTo(pill.right));
@@ -491,7 +495,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('No matching models'), findsOneWidget);
         expect(tester.getRect(field).top, start);
-        expect(find.text('More models'), findsOneWidget);
+        expect(find.text('Manage models'), findsOneWidget);
         await tester.enterText(field, ' LAB/ID-54 ');
         await tester.pumpAndSettle();
         expect(find.text('Model 54'), findsOneWidget);
@@ -523,7 +527,7 @@ void main() {
       await tester.tap(find.byType(TextField));
       tester.view.viewInsets = const FakeViewPadding(bottom: 340);
       await tester.pumpAndSettle();
-      expect(tester.getRect(find.text('More models')).bottom, lessThan(360));
+      expect(tester.getRect(find.text('Manage models')).bottom, lessThan(360));
       expect(tester.getRect(find.byType(TextField)).top, greaterThan(0));
       expect(tester.takeException(), isNull);
     });
@@ -552,17 +556,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Kimi K3'), findsOneWidget);
+      await tester.ensureVisible(find.text('Kimi K3'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Kimi K3'));
       await tester.pumpAndSettle();
       expect(picked, ['moonshotai/kimi-k3']);
     });
 
     testWidgets(
-      'each model row carries its lab logo, an unknown lab an empty slot',
+      'each model row carries its lab logo, an unknown lab its initial',
       (tester) async {
         await _pump(
           tester,
           mode: ChatMode.custom,
+          alignment: Alignment.topLeft,
           reasoningLevels: const ['none'],
           selectedModelId: 'deepseek/deepseek-v4-flash',
           modelLabel: 'DeepSeek: V4 Flash',
@@ -613,17 +620,19 @@ void main() {
           );
         }
 
-        // An unknown lab keeps the slot, empty.
-        expect(logoIn('Foo 1'), findsOneWidget);
-        expect(pictureIn('Foo 1'), findsNothing);
-        expect(tester.getSize(logoIn('Foo 1')), const Size(18, 18));
+        // An unknown lab shows its initial in the same round tile.
+        expect(logoIn('Foo 1'), findsNothing);
+        expect(
+          find.descendant(of: rowOf('Foo 1'), matching: find.text('A')),
+          findsOneWidget,
+        );
 
         // So every name starts at the same x, and lines up with the row
         // below that carries an icon.
         final double nameX = tester.getTopLeft(find.text('Kimi K3')).dx;
         expect(tester.getTopLeft(find.text('Foo 1')).dx, nameX);
         expect(tester.getTopLeft(find.text('V4 Flash').last).dx, nameX);
-        expect(tester.getTopLeft(find.text('More models')).dx, nameX);
+        expect(tester.getTopLeft(find.text('Manage models')).dx, nameX);
       },
     );
 
@@ -642,8 +651,8 @@ void main() {
 
       await tester.tap(find.text('Standard'));
       await tester.pumpAndSettle();
-      expect(find.text('More models'), findsOneWidget);
-      await tester.tap(find.text('More models'));
+      expect(find.text('Manage models'), findsOneWidget);
+      await tester.tap(find.text('Manage models'));
       await tester.pumpAndSettle();
       expect(opened, 1);
     });
@@ -663,9 +672,116 @@ void main() {
 
       await tester.tap(find.text('Standard'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('More models'));
+      await tester.tap(find.text('Manage models'));
       await tester.pumpAndSettle();
 
+      expect(opened, 1);
+    });
+  });
+
+  group('the whole catalogue and the phone sheet (CHAT-360)', () {
+    testWidgets('lists every other model under All models and picks it', (
+      tester,
+    ) async {
+      final picked = <String>[];
+      await _pump(
+        tester,
+        mode: ChatMode.standard,
+        alignment: Alignment.topLeft,
+        reasoningLevels: const ['none'],
+        pickedModels: const [
+          ChatModelChoice(id: 'moonshotai/kimi-k3', name: 'Moonshot: Kimi K3'),
+        ],
+        otherModels: const [
+          // Already picked: listed once, under Your models.
+          ChatModelChoice(id: 'moonshotai/kimi-k3', name: 'Moonshot: Kimi K3'),
+          ChatModelChoice(id: 'qwen/qwen3.8-27b', name: 'Qwen: Qwen3.8 27B'),
+        ],
+        onModelSelected: picked.add,
+        onOpenModelScreen: () {},
+      );
+      await tester.tap(find.text('Standard'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your models'), findsOneWidget);
+      expect(find.text('All models'), findsOneWidget);
+      expect(find.text('Kimi K3'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Qwen3.8 27B')).dy,
+        greaterThan(tester.getTopLeft(find.text('All models')).dy),
+      );
+      await tester.enterText(find.byType(TextField), 'qwen');
+      await tester.pumpAndSettle();
+      expect(find.text('Kimi K3'), findsNothing);
+      await tester.tap(find.text('Qwen3.8 27B'));
+      await tester.pumpAndSettle();
+      expect(picked, ['qwen/qwen3.8-27b']);
+    });
+
+    testWidgets('a phone opens the house sheet with 48 dp rows', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 892);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var opened = 0;
+      await _pump(
+        tester,
+        mode: ChatMode.standard,
+        alignment: Alignment.bottomRight,
+        standardDetail: 'DeepSeek V4.1 Flash',
+        reasoningEffort: 'low',
+        pickedModels: [
+          for (var i = 0; i < 4; i++)
+            ChatModelChoice(id: 'lab/$i', name: 'Model $i'),
+        ],
+        otherModels: [
+          for (var i = 4; i < 30; i++)
+            ChatModelChoice(id: 'lab/$i', name: 'Model $i'),
+        ],
+        onModelSelected: (_) {},
+        onReasoningEffortChanged: (_) {},
+        onOpenModelScreen: () => opened++,
+      );
+      await tester.tap(find.text('Standard'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(MenuSheetHandle), findsOneWidget);
+      // The keyboard stays down until the field is tapped.
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isFalse,
+      );
+      for (final label in ['Standard', 'Model 0', 'Manage models']) {
+        final rect = tester.getRect(
+          find
+              .ancestor(
+                of: find.text(label).last,
+                matching: find.byType(StateSurface),
+              )
+              .first,
+        );
+        expect(rect.height, greaterThanOrEqualTo(48), reason: label);
+      }
+      // The level of the mode in use is on its row, as a dial.
+      expect(find.byTooltip('Reasoning · Standard'), findsOneWidget);
+      expect(find.text('Low'), findsOneWidget);
+
+      // A search with the keyboard up keeps the foot above it.
+      await tester.tap(find.byType(TextField));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.text('Manage models')).bottom,
+        lessThan(892 - 340),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Manage models'));
+      await tester.pumpAndSettle();
       expect(opened, 1);
     });
   });

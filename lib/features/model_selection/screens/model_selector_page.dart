@@ -35,6 +35,7 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/model_selection/widgets/per_model_system_prompt_sheet.dart';
 import 'package:chuk_chat/features/chat/prompt_cache/provider_cache_affinity.dart';
 import 'package:chuk_chat/features/model_selection/services/provider_resolution_service.dart';
+import 'package:chuk_chat/features/model_selection/services/retired_model_fallback.dart';
 import 'package:chuk_chat/features/model_selection/widgets/model_selection_dropdown.dart'
     show kAutoCheapestProviderSlug, ModelProviderSummary;
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
@@ -548,6 +549,7 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
 
       if (response.models case final List<Map<String, dynamic>> catalogue) {
         stopApiAvailabilityPolling();
+        await _moveRetiredPins(catalogue);
         final List<CustomModelInfo> fetchedModels = catalogue
             .map(CustomModelInfo.fromJson)
             .toList();
@@ -621,6 +623,34 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
     } catch (error) {
       rethrow;
     }
+  }
+
+  /// A pin on a model the server retired (`replaces` in the catalogue) is
+  /// a pin on its successor: this page never lists the retired id, so the
+  /// pin could not be seen or removed here, and the composer listed it as a
+  /// second copy of the successor (CHAT-360). The retired row goes; the
+  /// successor keeps its own pin or, without one, is pinned to Auto.
+  Future<void> _moveRetiredPins(List<Map<String, dynamic>> catalogue) async {
+    final Map<String, String> successors = retiredModelSuccessors(catalogue);
+    if (successors.isEmpty) return;
+    final Map<String, String> prefs = _lastSavedPreferences;
+    final List<String> retired = <String>[
+      for (final String id in prefs.keys)
+        if (currentModelId(id, successors) != id) id,
+    ];
+    if (retired.isEmpty) return;
+    for (final String id in retired) {
+      final String successor = currentModelId(id, successors);
+      if ((prefs[successor] ?? '').isEmpty) {
+        await UserPreferencesService.saveSelectedProvider(
+          successor,
+          kAutoCheapestProviderSlug,
+        );
+      }
+      await UserPreferencesService.clearSelectedProvider(id);
+    }
+    _lastSavedPreferences =
+        await UserPreferencesService.loadAllProviderPreferences();
   }
 
   Future<void> _handleApiUnavailable(String debugDetails) async {

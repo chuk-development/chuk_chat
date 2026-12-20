@@ -804,7 +804,9 @@ const Map<String, String> stringsDe = {
   // ── Model selector ─────────────────────────────────────────
   'models': 'Modelle',
   'searchModels': 'Modelle suchen...',
-  'pickerMoreModels': 'Weitere Modelle',
+  'pickerManageModels': 'Modelle verwalten',
+  'pickerYourModels': 'Deine Modelle',
+  'pickerAllModels': 'Alle Modelle',
   'pickerNoMatches': 'Keine passenden Modelle',
   'pickerReasoning': 'Denkstufe',
   'pickerEffort_none': 'Aus',

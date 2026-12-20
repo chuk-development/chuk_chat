@@ -779,7 +779,9 @@ const Map<String, String> stringsEn = {
   // ── Model selector ─────────────────────────────────────────
   'models': 'Models',
   'searchModels': 'Search models...',
-  'pickerMoreModels': 'More models',
+  'pickerManageModels': 'Manage models',
+  'pickerYourModels': 'Your models',
+  'pickerAllModels': 'All models',
   'pickerNoMatches': 'No matching models',
   'pickerReasoning': 'Reasoning',
   'pickerEffort_none': 'Off',
