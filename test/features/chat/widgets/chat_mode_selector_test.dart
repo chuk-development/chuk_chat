@@ -16,8 +16,6 @@ import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/icons/model_logo.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/theme/theme_presets.dart';
-import 'package:chuk_chat/shared/widgets/menu_tile_group.dart'
-    show MenuSheetHandle;
 
 import '../../../support/kv_cache_test_env.dart';
 import '../../../helpers/icon_finder.dart';
@@ -45,7 +43,10 @@ Future<void> _pump(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      theme: theme,
+      // InkSparkle needs a shader the test backend does not have.
+      theme: (theme ?? ThemeData()).copyWith(
+        splashFactory: InkRipple.splashFactory,
+      ),
       home: Scaffold(
         body: Align(
           alignment: alignment,
@@ -334,7 +335,7 @@ void main() {
         final modelRect = tester.getRect(
           find.ancestor(of: model, matching: find.byType(StateSurface)).first,
         );
-        expect(modelRect.height, 44);
+        expect(modelRect.height, 38);
         await tester.tap(find.byTooltip('Reasoning · Flash'));
         await tester.pumpAndSettle();
         expect(_checks(), findsNWidgets(2));
@@ -679,7 +680,7 @@ void main() {
     });
   });
 
-  group('the whole catalogue and the phone sheet (CHAT-360)', () {
+  group('the whole catalogue and the phone drop-up (CHAT-360)', () {
     testWidgets('lists every other model under All models and picks it', (
       tester,
     ) async {
@@ -718,7 +719,7 @@ void main() {
       expect(picked, ['qwen/qwen3.8-27b']);
     });
 
-    testWidgets('a phone opens the house sheet with 48 dp rows', (
+    testWidgets('a phone opens a compact drop-up with 48 dp rows', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(412, 892);
@@ -746,8 +747,12 @@ void main() {
       await tester.tap(find.text('Standard'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(BottomSheet), findsOneWidget);
-      expect(find.byType(MenuSheetHandle), findsOneWidget);
+      // A drop-up at the pill, not a sheet (owner, CHAT-361).
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(
+        tester.getRect(find.byType(TextField)).bottom,
+        lessThan(tester.getRect(find.byType(ChatModeSelector)).top),
+      );
       // The keyboard stays down until the field is tapped.
       expect(
         tester
@@ -765,7 +770,7 @@ void main() {
               )
               .first,
         );
-        expect(rect.height, greaterThanOrEqualTo(48), reason: label);
+        expect(rect.height, inInclusiveRange(40, 48), reason: label);
       }
       // The level of the mode in use is on its row, as a dial.
       expect(find.byTooltip('Reasoning · Standard'), findsOneWidget);

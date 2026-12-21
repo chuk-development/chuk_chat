@@ -41,7 +41,8 @@ ThemeData _theme(Brightness brightness) {
     brightness: brightness,
     contrast: v.contrast,
     palette: v.palette,
-  );
+    // InkSparkle needs a shader the test backend does not have.
+  ).copyWith(splashFactory: InkRipple.splashFactory);
 }
 
 const List<ChatModelChoice> _picked = <ChatModelChoice>[
@@ -66,6 +67,11 @@ const List<ChatModelChoice> _others = <ChatModelChoice>[
   ChatModelChoice(id: 'amazon/ergo-1.0', name: 'Amazon Ergo'),
   ChatModelChoice(id: 'google/gemma-4-31b-it', name: 'Google: Gemma 4 31B'),
   ChatModelChoice(
+    id: 'inclusionai/ling-3.2-air',
+    name: 'inclusionAI: Ling 3.2 Air',
+  ),
+  ChatModelChoice(id: 'meta/muse-spark-open', name: 'Meta: Muse Spark Open'),
+  ChatModelChoice(
     id: 'meta-llama/llama-4-maverick',
     name: 'Meta: Llama 4 Maverick',
   ),
@@ -81,6 +87,16 @@ const List<ChatModelChoice> _others = <ChatModelChoice>[
   ),
   ChatModelChoice(id: 'openai/gpt-oss-120b', name: 'OpenAI: gpt-oss-120b'),
   ChatModelChoice(id: 'qwen/qwen3.8-27b', name: 'Qwen: Qwen3.8 27B'),
+  ChatModelChoice(
+    id: 'reflection/beam-1.0-501b-a23b',
+    name: 'Reflection: Beam 1.0 501B A23B',
+  ),
+  ChatModelChoice(id: 'stepfun/step-5', name: 'StepFun: Step 5'),
+  ChatModelChoice(id: 'tencent/hy4', name: 'Tencent: Hy4'),
+  ChatModelChoice(
+    id: 'thinkingmachines/inkling-2-mini',
+    name: 'Thinking Machines: Inkling 2 Mini',
+  ),
   ChatModelChoice(id: 'xiaomi/mimo-v2.6-pro', name: 'Xiaomi: MiMo-V2.6-Pro'),
   ChatModelChoice(id: 'z-ai/glm-5.4', name: 'Z.ai: GLM 5.4'),
 ];
