@@ -566,3 +566,16 @@ The model and reasoning lists use the same row and right-aligned check.
 In a 420 px tall desktop chat, opening the picker made room under the
 button and dismissing it restored the original position. The phone test
 kept the catalogue link above the keyboard. All 8,364 tests passed.
+
+## CHAT-366 / CHAT-367 · Chuk Chat model reel
+
+- [x] Match the desktop conversation and picker to Flutter in HTML.
+- [x] Cut the chart, model and brand shots to the reference frames.
+- [x] Check the local export, audio packets and full suite.
+- [x] Replace the market example with a private conversation and the Chuk brand.
+
+### Review
+
+The final film follows one private farewell message. The full 1,210-frame
+export keeps the downloaded AAC packets intact. Chromium played and sought
+the standalone HTML. All 8,425 tests passed.

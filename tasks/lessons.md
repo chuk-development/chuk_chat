@@ -249,3 +249,9 @@ window edge.
 When the desktop dropdown must open down, check a chat with the composer
 docked at the bottom. Make room under the button before showing the list.
 An empty chat with a centred composer will not catch a direction flip.
+
+### CHAT-367 · Reference edits
+
+Separate pacing and sound from subject matter. Lead with a real Chuk Chat
+use case and its visual identity. A trading reel can guide timing without
+bringing market charts, metrics or a trading narrative into the campaign.
