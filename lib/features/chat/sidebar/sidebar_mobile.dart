@@ -480,6 +480,31 @@ class _SidebarMobileState extends State<SidebarMobile>
       // three-dot button had no finger position, so its menu always opened
       // at the same fixed spot, whatever chat it belonged to.
       onLongPressAt: isLocked ? null : openMenu,
+      // "Mark as done" is used often, so it is always on the row: a long
+      // press for it was too slow. Pin, rename and delete stay in the menu.
+      trailing: isLocked ? null : _doneButton(chat, accentColor, theme),
+    );
+  }
+
+  /// The check at the right end of a chat row: marks the chat done, or
+  /// active again when it is done. A full 48 dp touch target.
+  Widget _doneButton(StoredChat chat, Color accentColor, ThemeData theme) {
+    final bool done = ChatStorageService.completedChats.contains(chat.id);
+    return SizedBox.square(
+      dimension: 48,
+      child: IconButton(
+        icon: sidebarActionIcon(
+          done ? Icons.undo_rounded : Icons.check_rounded,
+          size: 20,
+          color: done
+              ? accentColor
+              : theme.m3.onSurfaceVariant.withValues(alpha: 0.85),
+        ),
+        padding: EdgeInsets.zero,
+        tooltip: completionLabel(done),
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        onPressed: () => unawaited(setSidebarChatDone(chat, !done)),
+      ),
     );
   }
 
