@@ -274,3 +274,9 @@ Use the reference to set the bar for craft and momentum. Build the actual
 shots from Chuk's capabilities and distinctive assets. Before rendering,
 remove any visuals that would still read as another product, including
 market-like marks with renamed labels. Show real Sidekick poses.
+
+### CHAT-376 · Cut against the recording
+
+When a reference track is requested, identify the recording and measure
+its downbeats before composing the shots. Use the actual audio during the
+edit. Make the subject's action land on the beat and review in motion.
