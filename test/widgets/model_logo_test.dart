@@ -24,6 +24,14 @@ void main() {
         'google/gemma-4-31b-it': 'google',
         'xiaomi/mimo-v2-flash': 'xiaomi',
         'black-forest-labs/flux-2-pro': 'bfl',
+        'meta/muse-spark-open': 'meta',
+        'amazon/ergo-1.0': 'amazon',
+        'inclusionai/ling-3.2-air': 'inclusionai',
+        'nvidia/nemotron-3.5-super-vl': 'nvidia',
+        'reflection/beam-1.0-501b-a23b': 'reflection',
+        'stepfun/step-5': 'stepfun',
+        'tencent/hy4': 'tencent',
+        'thinkingmachines/inkling-2-mini': 'thinkingmachines',
       };
       expected.forEach((id, stem) {
         expect(modelLogoAsset(id), 'assets/model_logos/$stem.svg', reason: id);

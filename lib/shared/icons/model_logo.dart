@@ -2,7 +2,10 @@
 ///
 /// The SVGs in `assets/model_logos/` are the same files the website uses
 /// (chuk.chat `static/logos/models/`), so the app and the site draw the same
-/// marks. They are bundled: nothing is fetched at run time. Each one is drawn
+/// marks. Labs the site has no file for came from the lobehub icon set
+/// (`@lobehub/icons-static-svg`), Simple Icons (Amazon) or the lab's own
+/// favicon (Thinking Machines; inclusionAI traced from its avatar). They are
+/// bundled: nothing is fetched at run time. Each one is drawn
 /// as a single-colour silhouette in the colour of the row's text, the way the
 /// website masks them, so a brand's own colours never enter the menu.
 library;
@@ -23,6 +26,14 @@ const Map<String, String> kModelLogoByLab = <String, String>{
   'google': 'google',
   'xiaomi': 'xiaomi',
   'black-forest-labs': 'bfl',
+  'meta': 'meta',
+  'amazon': 'amazon',
+  'inclusionai': 'inclusionai',
+  'nvidia': 'nvidia',
+  'reflection': 'reflection',
+  'stepfun': 'stepfun',
+  'tencent': 'tencent',
+  'thinkingmachines': 'thinkingmachines',
 };
 
 /// The bundled logo for [modelId], or null when its lab has no logo.
