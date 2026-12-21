@@ -366,9 +366,9 @@
       else if (t < 36.45) {
         let d = t - 33.98;
         icon("square-lock02", 720, 246, 86 * out(d / 0.45));
-        text("Your chats.", 720, 391, 90, white, 590, "center");
+        text("Your chats are encrypted", 720, 391, 78, white, 590, "center");
         c.globalAlpha = out((d - 0.27) / 0.57);
-        text("End-to-end encrypted.", 720, 496, 84, accent, 540, "center");
+        text("before cloud storage.", 720, 496, 76, accent, 540, "center");
       } else close(t - 36.45);
     });
     for (let cut of [
