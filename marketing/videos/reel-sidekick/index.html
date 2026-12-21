@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <style>
+    @font-face {
+      font-family: Inter;
+      src: url(capture/Inter-wght.ttf);
+    }
+    @font-face {
+      font-family: Mono;
+      src: url(capture/JetBrainsMono-wght.ttf);
+    }
+    body {
+      margin: 0;
+      background: #08080d;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+  <body>
+    <main
+      id="film"
+      data-composition-id="sidekick"
+      data-width="1920"
+      data-height="1080"
+      data-start="0"
+      data-duration="40.233333"
+    >
+      <canvas id="screen" width="1920" height="1080"></canvas>
+      <audio
+        id="mix"
+        class="clip"
+        src="mix.m4a"
+        data-track-index="1"
+        data-start="0"
+        data-duration="40.233333"
+      ></audio>
+    </main>
+    <script src="capture/gsap.min.js"></script>
+    <script src="hero.js"></script>
+    <script src="compare.js"></script>
+    <script src="film.js"></script>
+  </body>
+</html>

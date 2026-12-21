@@ -261,3 +261,9 @@ bringing market charts, metrics or a trading narrative into the campaign.
 Start with a provocative test of what the viewer would share. Let a
 Sidekick solve the problem in that story. Keep screens out of the film.
 Write a new score around the edits and leave room for sound effects.
+
+### CHAT-371 · Reference fidelity
+
+When the owner asks for the original edit with product substitutions,
+keep its shot order, length, camera moves, typography and audio cues.
+Replace the subject inside each shot. Check aligned frames before delivery.
