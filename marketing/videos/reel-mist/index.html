@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>Chuk Chat · Mist</title>
+  <style>
+    @font-face {
+      font-family: Mono;
+      src: url(media/JetBrainsMono-wght.ttf);
+    }
+    @font-face {
+      font-family: Inter;
+      src: url(media/Inter-wght.ttf);
+      font-weight: 100 900;
+    }
+    @font-face {
+      font-family: Anton;
+      src: url(media/Anton-Regular.ttf);
+    }
+    body {
+      margin: 0;
+      background: #050609;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+  <body>
+    <main
+      id="film"
+      data-composition-id="mist"
+      data-width="1920"
+      data-height="1080"
+      data-start="0"
+      data-duration="28.066667"
+    >
+      <canvas width="1920" height="1080"></canvas>
+      <audio
+        id="sound"
+        class="clip"
+        src="mix.m4a"
+        data-track-index="1"
+        data-start="0"
+        data-duration="28.066667"
+      ></audio>
+    </main>
+    <script src="media/gsap.min.js"></script>
+    <script src="motion.js"></script>
+  </body>
+</html>

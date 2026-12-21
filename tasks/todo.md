@@ -622,3 +622,16 @@ Reviewed the opening, storage wording, provider marks, dictation and device
 handoff. Separated agent names from task labels. The primary music and
 effects are original. Live calls have a separate internal preview. The
 master soundtrack measures −14.3 LUFS. All 8,425 repository tests passed.
+
+## CHAT-375 / CHAT-376 · Beat edit
+
+- [x] Check the identity, tempo and phrase boundaries of the source recording.
+- [x] Rebuild the edit with motivated cuts and real product assets.
+- [x] Decode the export and check action timing against the source.
+
+### Review
+
+All three audio fingerprints matched Mist by EsDeeKid and Rico Ace.
+Five bars were removed ahead of a shared downbeat. The delivered edit
+keeps the original tempo. Checked the full decode, model switches,
+device handoff and Sidekick actions. All 8,425 tests passed.
