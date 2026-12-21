@@ -69,7 +69,7 @@ jobs:
       # Gemfile.lock is committed, so bundler-cache restores exactly those
       # versions. BUNDLE_FROZEN makes a lock that drifted fail the job instead
       # of quietly resolving something else. fastlane wants Ruby >= 3.3.
-      - uses: ruby/setup-ruby@e5517072e87f198d9533967ae13d97c11b604005 # v1.99.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: '3.3'
           bundler-cache: true
@@ -139,7 +139,7 @@ jobs:
 
       - name: Upload generated screenshots
         if: inputs.lane == 'screenshots'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: store-screenshots
           path: fastlane/metadata/android/*/images/**
