@@ -21,7 +21,7 @@ for group, names in [
     ("model_logos", "deepseek qwen mistral openai moonshot zai meta google minimax"),
     (
         "icons/hugeicons",
-        "mic01 call-end01 volume-high cancel01 check tick-double02 security-check square-lock02 sent search01 mail01 attachment01 globe02",
+        "mic01 call-end01 volume-high check globe02",
     ),
 ]:
     for name in names.split():
@@ -45,10 +45,12 @@ a[:, :, :3] = rng.integers(0, 256, (640, 640, 1))
 Image.fromarray(a).save(media / "grain.png")
 for name in ["laptop", "letter", "binoculars", "cheer", "lock"]:
     path = build / name if name == "lock" else build / "avatars" / name
-    if path.exists() and not (media / name).exists():
-        (media / name).symlink_to(
-            os.path.relpath(path, media), target_is_directory=True
-        )
+    # Keep every requested image inside the composition's media root.
+    if (media / name).is_symlink():
+        (media / name).unlink()
+    (media / name).mkdir(exist_ok=True)
+    for frame in path.glob("[0-9][0-9][0-9].png"):
+        shutil.copy(frame, media / name / frame.name)
 if "sync" in sys.argv:
     (media / "sync").mkdir(exist_ok=True)
     with sync_playwright() as pw:

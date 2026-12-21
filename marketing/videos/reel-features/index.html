@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>Chuk Chat · Your move</title>
+  <style>
+    @font-face {
+      font-family: Inter;
+      src: url(media/Inter-wght.ttf);
+      font-weight: 100 900;
+    }
+    @font-face {
+      font-family: Display;
+      src: url(media/Newsreader-Disp600.ttf);
+    }
+    body {
+      margin: 0;
+      background: #050609;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+  <body>
+    <main
+      id="film"
+      data-composition-id="features"
+      data-width="1920"
+      data-height="1080"
+      data-start="0"
+      data-duration="40.35"
+    >
+      <canvas width="1920" height="1080"></canvas>
+      <audio
+        id="sound"
+        class="clip"
+        src="mix.m4a"
+        data-track-index="1"
+        data-start="0"
+        data-duration="40.35"
+      ></audio>
+    </main>
+    <script src="media/gsap.min.js"></script>
+    <script src="motion.js"></script>
+  </body>
+</html>

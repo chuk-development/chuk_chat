@@ -608,3 +608,17 @@ frame. Both videos contain 1,207 frames and 40.354 seconds of audio.
 Checked the model menus, cursor reveal, surface and heat map, comparison,
 approval and logo. The replacement data and application are illustrative.
 The full suite passed all 8,425 tests.
+
+## CHAT-373 / CHAT-374 · Chuk Chat product film
+
+- [x] Export the Flutter avatar poses and the three-dimensional lock.
+- [x] Animate voice, model choice, Sidekicks and cross-device sync as one story.
+- [x] Mix the original cut, verify feature claims and review the completed film.
+
+### Review
+
+Rendered 321 Flutter avatar poses and 96 transparent Blender frames.
+Reviewed the opening, storage wording, provider marks, dictation and device
+handoff. Separated agent names from task labels. The primary music and
+effects are original. Live calls have a separate internal preview. The
+master soundtrack measures −14.3 LUFS. All 8,425 repository tests passed.
