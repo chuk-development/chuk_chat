@@ -35,6 +35,7 @@ class ChatModeSelector extends StatelessWidget {
     this.height = MobileLayout.minTouchTarget,
     this.standardDetail,
     this.onDropdownLift,
+    this.menuAbove,
   });
 
   /// What Standard runs now, e.g. `DeepSeek V4.1 Flash`.
@@ -91,6 +92,11 @@ class ChatModeSelector extends StatelessWidget {
   /// Desktop makes space below the control until dismissal (null).
   /// Phone placement follows the keyboard.
   final ValueChanged<double?>? onDropdownLift;
+
+  /// The box the menu must open above, not only the pill: the phone
+  /// composer card, so the menu never covers the text being typed. Null
+  /// anchors the menu at the pill (desktop).
+  final GlobalKey? menuAbove;
 
   static IconData iconFor(ChatMode mode) => switch (mode) {
     ChatMode.standard => Icons.bolt,
@@ -187,20 +193,37 @@ class ChatModeSelector extends StatelessWidget {
     );
   }
 
-  /// One compact menu at the pill on every form factor: a drop-down on a
-  /// desktop, a drop-up above the composer on a phone.
+  /// One compact menu on every form factor: a drop-down at the pill on a
+  /// desktop, a drop-up above the whole composer on a phone.
   Future<void> _openModeMenu(BuildContext context) async {
     final panel = _ModelPicker(selector: this);
-    final lift = onDropdownLift;
+    final Offset? above = menuAnchorAbove(context, menuAbove);
+    final lift = above == null ? onDropdownLift : null;
     final pick = await showAnchoredMenu<VoidCallback>(
       context,
       panel: panel,
       dropdown: lift == null ? null : (height: panel.height, onLift: lift),
+      anchorPoint: above,
+      preferAbove: above != null,
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       minWidth: _ModelPicker.popupWidth,
       maxWidth: _ModelPicker.popupWidth,
     );
     if (context.mounted) pick?.call();
+  }
+
+  /// Where the menu hangs when it has to clear [box]: the top edge of
+  /// [box], at the pill's left edge (global). Null without a laid-out box.
+  @visibleForTesting
+  static Offset? menuAnchorAbove(BuildContext pill, GlobalKey? box) {
+    final RenderObject? frame = box?.currentContext?.findRenderObject();
+    final RenderObject? self = pill.findRenderObject();
+    if (frame is! RenderBox || !frame.hasSize) return null;
+    if (self is! RenderBox || !self.hasSize) return null;
+    return Offset(
+      self.localToGlobal(Offset.zero).dx,
+      frame.localToGlobal(Offset.zero).dy,
+    );
   }
 
   /// `DeepSeek: DeepSeek V4 Flash` → `DeepSeek V4 Flash`, the way the model

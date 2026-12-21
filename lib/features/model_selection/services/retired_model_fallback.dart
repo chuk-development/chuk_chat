@@ -57,3 +57,67 @@ Map<String, String> retiredModelSuccessors(List<Map<String, dynamic>> catalog) {
 /// this never falls back to a default; an id nobody replaced stays itself.
 String currentModelId(String modelId, Map<String, String> successors) =>
     successors[modelId.trim().toLowerCase()] ?? modelId;
+
+/// The writes that bring a reader's pins (model id → provider slug) in line
+/// with [catalog], without ever unpinning a model the reader picked.
+///
+/// - A pin on a retired id is cleared, and its successor stays (or becomes)
+///   pinned: its own pin when the catalog still serves that provider,
+///   otherwise the retired pin's provider when the successor serves it,
+///   otherwise [autoSlug].
+/// - A pin whose provider the catalog no longer lists for that model is
+///   moved to [autoSlug], not removed: the model stays in the reader's list
+///   (CHAT-360, a vanished provider once wiped the `…-1017` pin).
+/// - A model the catalog does not carry at all, or carries without any
+///   provider, is left alone: that is no evidence the pin is wrong.
+///
+/// Only ids that are retired are ever in `clear`; a successor's own row is
+/// only ever re-saved.
+({Map<String, String> save, List<String> clear}) planPinRepairs(
+  List<Map<String, dynamic>> catalog,
+  Map<String, String> prefs, {
+  required String autoSlug,
+}) {
+  final Map<String, Set<String>> served = <String, Set<String>>{
+    for (final Map<String, dynamic> entry in catalog)
+      if (entry['id'] case final String id)
+        id: <String>{
+          if (entry['providers'] case final List<dynamic> providers)
+            for (final Object? p in providers)
+              if (p is Map && p['slug'] is String) p['slug'] as String,
+        },
+  };
+  final Map<String, String> successors = retiredModelSuccessors(catalog);
+
+  bool valid(String id, String slug) =>
+      slug == autoSlug || (served[id]?.contains(slug) ?? false);
+
+  final Map<String, String> save = <String, String>{};
+  final List<String> clear = <String>[];
+  // Successor → providers its retired ids were pinned to, in prefs order.
+  final Map<String, List<String>> inherited = <String, List<String>>{};
+
+  prefs.forEach((String id, String rawSlug) {
+    final String slug = rawSlug.trim();
+    if (slug.isEmpty) return;
+    final String current = currentModelId(id, successors);
+    if (current != id && !served.containsKey(id)) {
+      clear.add(id);
+      inherited.putIfAbsent(current, () => <String>[]).add(slug);
+    } else if ((served[id]?.isNotEmpty ?? false) && !valid(id, slug)) {
+      // An entry without providers (a partial catalog) proves nothing.
+      save[id] = autoSlug;
+    }
+  });
+
+  inherited.forEach((String successor, List<String> slugs) {
+    final String own = (prefs[successor] ?? '').trim();
+    if (own.isNotEmpty && valid(successor, own)) return;
+    save[successor] = slugs.firstWhere(
+      (String slug) => valid(successor, slug),
+      orElse: () => autoSlug,
+    );
+  });
+
+  return (save: save, clear: clear);
+}

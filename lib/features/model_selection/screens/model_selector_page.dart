@@ -549,7 +549,7 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
 
       if (response.models case final List<Map<String, dynamic>> catalogue) {
         stopApiAvailabilityPolling();
-        await _moveRetiredPins(catalogue);
+        await _repairPins(catalogue);
         final List<CustomModelInfo> fetchedModels = catalogue
             .map(CustomModelInfo.fromJson)
             .toList();
@@ -558,9 +558,14 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
         final Map<String, ModelProviderInfo?> initialSelections =
             picks.selections;
         final Map<String, ModelProviderInfo> autoSelected = picks.auto;
+        // [_repairPins] already moved gone providers to Auto; anything left
+        // (a failed write) goes to Auto too. Never unpin the model.
         final List<Future<void>> cleanupFutures = <Future<void>>[
           for (final String id in picks.invalid)
-            UserPreferencesService.clearSelectedProvider(id),
+            UserPreferencesService.saveSelectedProvider(
+              id,
+              kAutoCheapestProviderSlug,
+            ),
         ];
 
         if (cleanupFutures.isNotEmpty) {
@@ -625,28 +630,22 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
     }
   }
 
-  /// A pin on a model the server retired (`replaces` in the catalogue) is
-  /// a pin on its successor: this page never lists the retired id, so the
-  /// pin could not be seen or removed here, and the composer listed it as a
-  /// second copy of the successor (CHAT-360). The retired row goes; the
-  /// successor keeps its own pin or, without one, is pinned to Auto.
-  Future<void> _moveRetiredPins(List<Map<String, dynamic>> catalogue) async {
-    final Map<String, String> successors = retiredModelSuccessors(catalogue);
-    if (successors.isEmpty) return;
-    final Map<String, String> prefs = _lastSavedPreferences;
-    final List<String> retired = <String>[
-      for (final String id in prefs.keys)
-        if (currentModelId(id, successors) != id) id,
-    ];
-    if (retired.isEmpty) return;
-    for (final String id in retired) {
-      final String successor = currentModelId(id, successors);
-      if ((prefs[successor] ?? '').isEmpty) {
-        await UserPreferencesService.saveSelectedProvider(
-          successor,
-          kAutoCheapestProviderSlug,
-        );
-      }
+  /// Brings the saved pins in line with the catalogue (see
+  /// [planPinRepairs]): a pin on a retired id moves to its successor, a pin
+  /// on a provider that is gone moves to Auto. A model the reader picked is
+  /// never unpinned here; only retired ids are cleared, and only after the
+  /// successor's pin is written.
+  Future<void> _repairPins(List<Map<String, dynamic>> catalogue) async {
+    final plan = planPinRepairs(
+      catalogue,
+      _lastSavedPreferences,
+      autoSlug: kAutoCheapestProviderSlug,
+    );
+    if (plan.save.isEmpty && plan.clear.isEmpty) return;
+    for (final MapEntry<String, String> pin in plan.save.entries) {
+      await UserPreferencesService.saveSelectedProvider(pin.key, pin.value);
+    }
+    for (final String id in plan.clear) {
       await UserPreferencesService.clearSelectedProvider(id);
     }
     _lastSavedPreferences =

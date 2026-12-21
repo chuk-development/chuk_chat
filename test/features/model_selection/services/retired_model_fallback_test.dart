@@ -171,4 +171,80 @@ void main() {
       expect(retiredModelSuccessors(const []), isEmpty);
     });
   });
+
+  group('planPinRepairs', () {
+    const auto = '__auto__';
+    const flash = 'deepseek/deepseek-v4.1-flash-1017';
+    const retired = 'deepseek/deepseek-v4.1-flash';
+    Map<String, dynamic> model(
+      String id,
+      List<String> slugs, {
+      List? replaces,
+    }) => <String, dynamic>{
+      'id': id,
+      'providers': [
+        for (final s in slugs) {'slug': s},
+      ],
+      'replaces': ?replaces,
+    };
+    final catalog = <Map<String, dynamic>>[
+      model(flash, ['relace', 'runanywhere/serverless'], replaces: [retired]),
+      model('z-ai/glm-5.3-flash', ['fireworks/serverless']),
+      model('partial/no-providers', []),
+    ];
+
+    // The owner's account, 2026-12-21 02:51 UTC: the successor's own pin
+    // (relace/fp4) was gone from the catalog, the retired pin's provider was
+    // not. The old code deleted both rows and the model fell out of the menu.
+    test('never clears the successor; a gone provider moves, not vanishes', () {
+      final plan = planPinRepairs(catalog, {
+        flash: 'relace/fp4',
+        retired: 'runanywhere/serverless',
+        'z-ai/glm-5.3-flash': 'fireworks/serverless',
+      }, autoSlug: auto);
+      expect(plan.clear, [retired]);
+      expect(plan.save, {flash: 'runanywhere/serverless'});
+    });
+
+    test('a successor with a valid own pin keeps it', () {
+      final plan = planPinRepairs(catalog, {
+        flash: 'relace',
+        retired: 'runanywhere/serverless',
+      }, autoSlug: auto);
+      expect(plan.clear, [retired]);
+      expect(plan.save, isEmpty);
+    });
+
+    test('a retired pin alone pins the successor, to Auto if not served', () {
+      expect(
+        planPinRepairs(catalog, {retired: 'gone/x'}, autoSlug: auto).save,
+        {flash: auto},
+      );
+      expect(
+        planPinRepairs(catalog, {retired: 'relace'}, autoSlug: auto).save,
+        {flash: 'relace'},
+      );
+    });
+
+    test('a gone provider goes to Auto; Auto, unknown and unpinned stay', () {
+      final plan = planPinRepairs(catalog, {
+        'z-ai/glm-5.3-flash': 'gone/provider',
+        flash: auto,
+        'not/in-catalog': 'x',
+        'partial/no-providers': 'y',
+        'unpinned/model': '',
+      }, autoSlug: auto);
+      expect(plan.clear, isEmpty);
+      expect(plan.save, {'z-ai/glm-5.3-flash': auto});
+    });
+
+    test('an empty catalog changes nothing', () {
+      final plan = planPinRepairs(const [], {
+        flash: 'x',
+        retired: 'y',
+      }, autoSlug: auto);
+      expect(plan.save, isEmpty);
+      expect(plan.clear, isEmpty);
+    });
+  });
 }

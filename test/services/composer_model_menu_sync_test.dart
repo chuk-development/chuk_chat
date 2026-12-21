@@ -224,4 +224,40 @@ void main() {
     expect(flash.single.name, 'DeepSeek: V4.1 Flash 1017');
     expect(flash.single.providerSlug, isEmpty);
   });
+
+  // CHAT-360 follow-up: a pinned model stays under "Your models" even when
+  // Standard runs the same model; the old menu listed it there too.
+  testWidgets('a pin on the model Standard runs stays a picked row', (
+    tester,
+  ) async {
+    const standardModel = 'deepseek/deepseek-v4.1-flash-1214';
+    await tester.runAsync(
+      () => ModelCacheService.saveAvailableModels(<Map<String, dynamic>>[
+        <String, dynamic>{'id': _flash, 'name': 'DeepSeek: V4.1 Flash 1017'},
+        <String, dynamic>{
+          'id': standardModel,
+          'name': 'DeepSeek: V4.1 Flash 1214',
+        },
+        <String, dynamic>{'id': _glm, 'name': 'Z.ai: GLM 5.3 Flash'},
+      ]),
+    );
+    final key = GlobalKey<_RealMenuState>();
+    await tester.pumpWidget(MaterialApp(home: _RealMenu(key: key)));
+    await tester.runAsync(
+      () => key.currentState!.applyPickedModels(<String, String>{
+        _flash: 'runanywhere/serverless',
+        standardModel: 'cloudflare',
+        _glm: 'fireworks/serverless',
+      }),
+    );
+    await tester.pump();
+
+    final state = key.currentState!;
+    expect(state.pickedModels.map((m) => m.id), <String>[
+      _flash,
+      standardModel,
+      _glm,
+    ]);
+    expect(state.otherModels, isEmpty);
+  });
 }

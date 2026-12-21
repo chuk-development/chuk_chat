@@ -160,6 +160,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         ChatTranscriptMixin<ChukChatUIMobile>,
         ChatOutboxMixin<ChukChatUIMobile>,
         ChatSessionMixin<ChukChatUIMobile> {
+  /// The composer box. The model menu opens above all of it, so it never
+  /// covers the text being typed (CHAT-360).
+  final GlobalKey _composerFrameKey = GlobalKey(debugLabel: 'composerFrame');
+
   @override
   FileAttachmentHandler get fileHandler => _fileHandler;
   @override
@@ -3018,6 +3022,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
         : iconFg.withValues(alpha: 0.25);
 
     return ChatComposerFrame(
+      key: _composerFrameKey,
       borderColor: borderColor,
       child: Stack(
         children: [
@@ -3209,6 +3214,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
                   buildSharedModelControl(
                     height: ComposerMetrics.targetSize,
                     showLabel: false,
+                    menuAbove: _composerFrameKey,
                   ),
                   if (_workspacesEnabled && selectedWorkspaceId != null) ...[
                     const SizedBox(width: ComposerMetrics.targetGap),

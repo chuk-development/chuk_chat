@@ -407,6 +407,7 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
     required double height,
     bool showLabel = true,
     ValueChanged<double?>? onDropdownLift,
+    GlobalKey? menuAbove,
   }) {
     if (widget.isAgentsChat) return const SizedBox.shrink();
     return ValueListenableBuilder<int>(
@@ -418,6 +419,7 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
           showLabel: showLabel,
           height: height,
           onDropdownLift: onDropdownLift,
+          menuAbove: menuAbove,
           // A retired id is shown as the model that serves it now.
           selectedModelId: menuModelId(selectedModelId),
           modelLabel:

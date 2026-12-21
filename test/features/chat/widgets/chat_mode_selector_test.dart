@@ -791,6 +791,81 @@ void main() {
     });
   });
 
+  group('the phone menu clears the composer', () {
+    testWidgets('opens fully above the composer box, not over its text', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 892);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final frame = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(splashFactory: InkRipple.splashFactory),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Container(
+                  key: frame,
+                  padding: const EdgeInsets.all(8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        height: 72,
+                        child: Text('Ask me anything'),
+                      ),
+                      Row(
+                        children: [
+                          const SizedBox(width: 48),
+                          ChatModeSelector(
+                            mode: ChatMode.standard,
+                            onModeChanged: (_) {},
+                            onModelSelected: (_) {},
+                            onOpenModelScreen: () {},
+                            showLabel: false,
+                            menuAbove: frame,
+                            pickedModels: [
+                              for (var i = 0; i < 20; i++)
+                                ChatModelChoice(id: 'lab/$i', name: 'M $i'),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(ChatModeSelector));
+      await tester.pumpAndSettle();
+
+      final Rect box = tester.getRect(find.byKey(frame));
+      final Rect foot = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('Manage models'),
+              matching: find.byType(StateSurface),
+            )
+            .first,
+      );
+      expect(foot.bottom, lessThan(box.top));
+      // The search field is in the menu, above the composer as well.
+      expect(tester.getRect(find.byType(TextField)).bottom, lessThan(box.top));
+      // It stays at the pill's side of the screen.
+      expect(
+        tester.getRect(find.byType(TextField)).left,
+        lessThan(tester.getRect(find.byType(ChatModeSelector)).right),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('a model id the catalogue does not know', () {
     test('reads as a name, not as a slug', () {
       expect(prettyModelId('deepseek/deepseek-v4-pro'), 'Deepseek v4 Pro');

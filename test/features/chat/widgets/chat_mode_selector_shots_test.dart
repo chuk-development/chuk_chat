@@ -1,5 +1,5 @@
-// CHAT-360: the composer's model menu on a phone (the house bottom sheet)
-// and on a desktop (the popup at the pill), dark and light.
+// CHAT-360: the composer's model menu on a phone (a drop-up above the
+// composer box) and on a desktop (the popup at the pill), dark and light.
 //
 // Every run checks that the menu lays out without overflow at both sizes.
 // `MODEL_MENU_SHOTS=<dir>` also writes one PNG per case, to look at:
@@ -15,6 +15,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:chuk_chat/features/chat/composer/chat_composer_box.dart';
 import 'package:chuk_chat/features/chat/services/chat_mode_service.dart';
 import 'package:chuk_chat/features/chat/widgets/chat_mode_selector.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
@@ -137,43 +138,77 @@ Future<void> _open(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final bool phone = size.width < 600;
+  final GlobalKey frame = GlobalKey();
+  final Widget selector = ChatModeSelector(
+    mode: mode,
+    height: phone ? 40 : 36,
+    showLabel: !phone,
+    menuAbove: phone ? frame : null,
+    onModeChanged: (_) {},
+    onModelSelected: (_) {},
+    onModelWithEffort: (_, _) {},
+    onReasoningEffortChanged: (_) {},
+    onOpenModelScreen: () {},
+    selectedModelId: mode == ChatMode.custom
+        ? 'z-ai/glm-5.3-flash'
+        : 'deepseek/deepseek-v4.1-flash-1214',
+    modelLabel: mode == ChatMode.custom
+        ? 'Z.ai: GLM 5.3 Flash'
+        : 'DeepSeek: DeepSeek V4.1 Flash 1214',
+    standardDetail: 'DeepSeek V4.1 Flash',
+    reasoningEffort: 'low',
+    reasoningLevels: const <String>['none', 'low', 'high'],
+    pickedModels: _picked,
+    otherModels: _others,
+  );
+  // On the phone the pill sits in the composer box, as in the app, so the
+  // shot shows that the menu clears the box.
+  final Widget body = phone
+      ? Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            child: ChatComposerFrame(
+              key: frame,
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(8, 8, 8, 14),
+                      child: Text('Ask me anything'),
+                    ),
+                    Row(
+                      children: [
+                        const SizedBox.square(
+                          dimension: 40,
+                          child: Icon(Icons.add_rounded),
+                        ),
+                        const SizedBox(width: 6),
+                        selector,
+                        const Spacer(),
+                        const SizedBox.square(
+                          dimension: 40,
+                          child: Icon(Icons.mic_none_rounded),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        )
+      : Align(alignment: const Alignment(0, 0.2), child: selector);
   await tester.pumpWidget(
     RepaintBoundary(
       key: const ValueKey<String>('shot'),
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: _theme(brightness),
-        home: Scaffold(
-          body: Align(
-            alignment: phone ? Alignment.bottomRight : const Alignment(0, 0.2),
-            child: Padding(
-              padding: phone
-                  ? const EdgeInsets.fromLTRB(16, 16, 72, 24)
-                  : EdgeInsets.zero,
-              child: ChatModeSelector(
-                mode: mode,
-                height: phone ? 40 : 36,
-                showLabel: !phone,
-                onModeChanged: (_) {},
-                onModelSelected: (_) {},
-                onModelWithEffort: (_, _) {},
-                onReasoningEffortChanged: (_) {},
-                onOpenModelScreen: () {},
-                selectedModelId: mode == ChatMode.custom
-                    ? 'z-ai/glm-5.3-flash'
-                    : 'deepseek/deepseek-v4.1-flash-1214',
-                modelLabel: mode == ChatMode.custom
-                    ? 'Z.ai: GLM 5.3 Flash'
-                    : 'DeepSeek: DeepSeek V4.1 Flash 1214',
-                standardDetail: 'DeepSeek V4.1 Flash',
-                reasoningEffort: 'low',
-                reasoningLevels: const <String>['none', 'low', 'high'],
-                pickedModels: _picked,
-                otherModels: _others,
-              ),
-            ),
-          ),
-        ),
+        home: Scaffold(body: body),
       ),
     ),
   );
@@ -204,6 +239,13 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(find.text('Your models'), findsOneWidget);
           expect(find.text('All models'), findsOneWidget);
+          if (form == 'phone') {
+            // The whole menu clears the composer box.
+            expect(
+              tester.getRect(find.text('Manage models')).bottom,
+              lessThan(tester.getRect(find.byType(ChatComposerFrame)).top),
+            );
+          }
           await _shoot(tester, '${form}_${tone}_${mode.name}');
         });
       }
