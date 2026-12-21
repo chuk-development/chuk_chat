@@ -255,3 +255,9 @@ An empty chat with a centred composer will not catch a direction flip.
 Separate pacing and sound from subject matter. Lead with a real Chuk Chat
 use case and its visual identity. A trading reel can guide timing without
 bringing market charts, metrics or a trading narrative into the campaign.
+
+### CHAT-368 · Sell privacy
+
+Start with a provocative test of what the viewer would share. Let a
+Sidekick solve the problem in that story. Keep screens out of the film.
+Write a new score around the edits and leave room for sound effects.
