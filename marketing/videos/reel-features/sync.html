@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Chuk Chat · Continue on any device</title>
+<style>
+@font-face{font-family:Inter;src:url(../../../assets/fonts/Inter-wght.ttf);font-weight:100 900}
+*{box-sizing:border-box}
+body{margin:0;width:1920px;height:1080px;overflow:hidden;font:450 18px/1.45 Inter,sans-serif;color:#e4e6e7;letter-spacing:-.3px}
+#stage{position:absolute;inset:0;perspective:3400px;perspective-origin:50% 55%}
+#desktop,#phone{position:absolute;transform-style:preserve-3d;will-change:transform}
+#desktop{width:1150px;height:715px;left:521px;top:251px}
+#phone{width:363px;height:752px;left:218px;top:264px}
+.shell,.rim,.face,.glass,.surface,.camera,.edge,.light{position:absolute}
+.shell,.rim,.face,.glass,.surface,.light{inset:0}
+.shell{border-radius:29px 29px 12px 12px;background:linear-gradient(125deg,#828590,#2e303d 9%,#44434c 30%,#121216 58%,#32333c 80%,#888997);box-shadow:inset 0 1px 2px #fff8,0 12px 32px #0007}
+.rim{border-radius:inherit;background:linear-gradient(120deg,#676674,#b1b2c7 12%,#555663 35%,#30303d 50%,#888997 79%,#eee 93%,#3b3a43);box-shadow:inset 0 1px 1px #fffd}
+.face{inset:3px;border-radius:26px 26px 9px 9px;background:#060608;box-shadow:0 0 2px 1px #000b}
+.glass{inset:16px 13px 22px;overflow:hidden;border-radius:15px 15px 3px 3px;background:#141415}
+.light{pointer-events:none;border-radius:inherit;background:linear-gradient(117deg,#fff1,transparent 17%,transparent 61%,#e0deff06 75%,transparent 92%);mix-blend-mode:screen}
+.camera{width:8px;height:8px;border-radius:100%;top:4px;left:50%;background:radial-gradient(circle at 54% 37%,#7f83aa 2%,#171823 15%,#07070a 36%,#2b2c37 50%,#151514 70%);box-shadow:0 0 2px #8080893d}
+.deck{position:absolute;width:1320px;height:270px;left:-85px;top:706px;transform-origin:50% 0;transform:rotateX(88deg);border-radius:19px;background:linear-gradient(92deg,#3b3b40,#71707b 30%,#43434b 80%,#83818d);box-shadow:inset 0 0 7px #dce1ff}
+.keys{position:absolute;inset:12px 105px 100px;background:repeating-linear-gradient(90deg,transparent 0 56px,#626268 56px 59px),repeating-linear-gradient(#161618 0 24px,#63636a 24px 28px);border-radius:8px}
+.pad{position:absolute;width:430px;bottom:15px;left:465px;height:83px;border:2px solid #22232877;border-radius:11px}
+.lip{position:absolute;width:1320px;height:26px;left:-85px;top:715px;transform:translateZ(270px);background:linear-gradient(90deg,#676773,#d0d1dc 1%,#5a5865 3%,#858592 5%,#51515c 21%,#373742 50%,#52515b 80%,#7b7a82 94%,#454550 96%,#c4c6cc 99%,#45414d);border-radius:2px 2px 43px 43px/1px 1px 22px 22px;box-shadow:inset 0 1px 1px #f7f8ff99,inset 0 -7px 5px #0007}
+.lip::before{content:'';position:absolute;left:41%;width:18%;height:11px;border-radius:0 0 40px 40px;background:linear-gradient(90deg,#272732,#75747d 6%,#6a6b75 94%,#a7a5af);box-shadow:inset 0 -2px 2px #252532}
+#phone .shell,#phone .rim{border-radius:60px}
+#phone .shell{background:linear-gradient(175deg,#292933,#aeb0bc 6%,#33333e 12%,#16161e 22%,#656773 37%,#22222e 70%,#72737f 90%,#171719);box-shadow:inset 0 0 0 1px #9a99a577}
+#phone .rim{background:linear-gradient(60deg,#575663,#eee 3%,#5b5c68 9%,#1d1b25 26%,#6c6d78 59%,#eceff2 83%,#61616d 95%,#a8a7ae);box-shadow:inset 0 0 2px 2px #b4b1bf99}
+#phone .face{inset:4px;border-radius:56px;box-shadow:0 0 0 1px #1b1924,inset 0 0 1px 1px #313139}
+#phone .glass{inset:9px;border-radius:48px;background:#141415}
+#phone .camera{width:16px;height:16px;left:calc(50% - 8px);top:12px;border:3px solid #060607}
+#phone .edge{height:94px;top:224px;width:7px;right:-4px;box-shadow:0 0 2px 1px #030306;border-radius:4px;background:linear-gradient(90deg,#242129,#8d8c99);transform:translateZ(-10px)}
+#phone .edge.volume{top:128px;height:76px}
+#phone .edge.power{top:251px;height:72px;right:auto;left:-4px}
+#phone .light{background:linear-gradient(119deg,#e7eaff14,transparent 21%,transparent 41%,#ced7ff0b 51%,transparent 65%)}
+.status{position:absolute;inset:11px 22px auto 23px;font:650 13px Inter;letter-spacing:.1px;display:flex;align-items:center;gap:4px}
+.spacer{flex:1}
+.island{position:absolute;bottom:8px;left:35%;width:30%;height:4px;border-radius:4px;background:#fafafaab}
+i{display:inline-block;width:1em;height:1em;background:currentColor;mask:var(--src) center/contain no-repeat;flex-shrink:0}
+.logo{object-fit:contain;filter:invert(1)}
+header,nav,.tools,.actions,.line,.tabs{display:flex;align-items:center}
+header{height:62px;padding:0 20px;gap:16px}
+header .logo{width:34px}
+header .brand{font-weight:670;font-size:19px;letter-spacing:-.8px;margin-left:-13px}
+nav{flex-direction:column;position:absolute;left:14px;top:76px;bottom:24px;gap:24px;width:28px;color:#b1b1b8}
+.tabs{background:#26262e;color:#a7a6ab;gap:6px;border-radius:40px;padding:4px;font-size:13px;font-weight:600;letter-spacing:0}
+.tabs span{padding:6px 15px;border-radius:40px}
+.tabs .active{color:#16171c;background:#c1c7f7}
+main,.composer{position:absolute;left:17%;width:66%}
+main{top:120px;font-size:26px;line-height:1.55;letter-spacing:-.8px}
+.question{width:max-content;margin-left:auto;padding:13px 21px;border-radius:27px 27px 6px;background:#28282f;border:1px solid #3c3b48}
+.reply{margin-top:28px}
+.reply strong{font-weight:630;color:#d1d6ff}
+.actions{font-size:21px;color:#a2a3ae;gap:20px;margin-top:19px}
+.composer{bottom:42px;border:2px solid #e4e6e74d;border-radius:31px;height:128px;padding:13px 15px;display:flex;flex-direction:column;justify-content:space-between}
+.line{justify-content:space-between;color:#c5c6cf;font-size:17px}
+.tools{gap:9px}
+.control{border:1.4px solid #e4e6e74d;border-radius:40px;display:flex;align-items:center;justify-content:center;height:36px;min-width:40px;padding:0 10px;gap:5px;font-size:17px}
+.control.voice{background:#c1c7f7;color:#15161e;border:none;font-size:22px}
+.control.mode{font-size:13px}
+#phone header{margin-top:39px;padding:0 12px;gap:9px;height:44px}
+#phone .tabs{font-size:11px;padding:3px;gap:1px}
+#phone .tabs span{padding:6px 10px}
+#phone header .logo{width:24px}
+#phone main,#phone .composer{width:calc(100% - 24px);left:12px}
+#phone main{top:151px;font-size:17px;line-height:1.48;letter-spacing:-.55px}
+#phone .question{padding:9px 14px;border-radius:18px 18px 5px}
+#phone .reply{margin-top:21px}
+#phone .actions{font-size:15px;gap:14px;margin-top:15px}
+#phone .composer{height:104px;bottom:32px;border-width:1.4px;border-radius:22px;padding:10px}
+#phone .control{font-size:15px;height:30px;min-width:33px;padding:0 8px}
+#phone .mode{font-size:11px}
+#phone .line{font-size:14px}
+.sweep{position:absolute;inset:0;background:linear-gradient(105deg,transparent 27%,#e9ebff12 40%,#fff2 43%,#e9ebff07 47%,transparent 56%)}
+.shadow{position:absolute;height:55px;top:958px;background:radial-gradient(ellipse,#000c 0,transparent 67%);filter:blur(7px)}
+#floor{left:300px;width:1620px}
+#contact{left:92px;top:990px;width:540px}
+</style>
+<body>
+<div id="stage">
+<div id="floor" class="shadow"></div><div id="contact" class="shadow"></div>
+<section id="desktop"></section>
+<section id="phone"></section>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const icon=name=>'<i style="--src:url(../../../assets/icons/hugeicons/'+name+'.svg)"></i>';
+const control=(name, cls='')=>'<div class="control '+cls+'">'+icon(name)+'</div>';
+function device(name){
+ const mobile=name==='phone';
+ const depth=mobile?27:13;
+ const shell=Array.from({length:depth},(_,i)=>'<div class="shell" style="transform:translateZ('+(-depth+i)+'px)"></div>').join('');
+ const hardware=mobile?'<div class="edge volume"></div><div class="edge"></div><div class="edge power"></div>':'<div class="deck"><div class="keys"></div><div class="pad"></div></div><div class="lip"></div>';
+ const status=mobile?'<div class="status">9:41<div class="spacer"></div>'+icon('wifi01')+icon('battery-full')+'</div><div class="island"></div>':'';
+ const tabs='<div class="tabs"><span class="active">Chat</span><span>Sidekicks</span></div>';
+ const logo='<img class="logo" src="../../../assets/logo.svg">';
+ const header='<header>'+icon('menu01')+(mobile?tabs:logo+'<span class="brand">Chuk Chat</span>')+'<div class="spacer"></div>'+(mobile?logo+icon('pencil-edit02'):tabs+icon('copy01'))+'</header>';
+ const rail=mobile?'':'<nav>'+icon('pencil-edit02')+icon('search01')+icon('image01')+'<div class="spacer"></div>'+icon('settings02')+'</nav>';
+ const main='<main><div class="question">Can I afford to go freelance?</div><div class="reply">You have <strong>six months of savings.</strong><br>Start with one client before you quit.</div><div class="actions">'+['copy01','volume-high','refresh','more-horizontal'].map(icon).join('')+'</div></main>';
+ const composer='<div class="composer"><div class="line">Ask me anything'+control('voice-solid','voice')+'</div><div class="tools">'+control('add01')+'<div class="spacer"></div><div class="control mode">'+icon('flash')+'Standard'+icon('arrow-down01')+'</div>'+control('mic02')+'</div></div>';
+ $('#'+name).innerHTML=shell+hardware+'<div class="rim"><div class="face"><div class="glass">'+status+header+rail+main+composer+'<div class="sweep"></div></div><div class="camera"></div><div class="light"></div></div></div>';
+}
+device('phone');device('desktop');
+const unit=x=>Math.min(1,Math.max(0,x));
+const ease=t=>unit(t)**2*(3-2*unit(t));
+const easeOut=t=>1-(1-unit(t))**4;
+function reveal(el,v){let a=easeOut(v);el.style.opacity=a;el.style.transform='translate3d(0,'+((1-a)*22)+'px,0) scale('+(0.95+a*.05)+')';}
+window.seek=t=>{
+ const pull=ease((t-.5)/.96);
+ const drift=ease((t-1.6)/4);
+ const tilt=1-pull;
+ const x=536*tilt-33*drift;
+ const y=249*tilt-14*drift;
+ const scale=1+2.35*tilt;
+ $('#phone').style.transform='translate3d('+x+'px,'+y+'px,65px) rotateZ('+(-4*tilt-2+2*drift)+'deg) rotateY('+(16-8*drift)+'deg) rotateX('+(2+3*tilt)+'deg) scale('+scale+')';
+ const arrival=easeOut((t-.92)/1.13);
+ $('#desktop').style.transform='translate3d('+(925*(1-arrival)-21*drift)+'px,'+((1-arrival)*110-12*drift)+'px,'+(-400*(1-arrival))+'px) rotateY('+(-23+18*arrival+3*drift)+'deg) rotateX('+(-1+.6*drift)+'deg) scale('+(1-.27*(1-arrival))+')';
+ $('#desktop').style.opacity=unit((t-.82)/.33);
+ $('#floor').style.opacity=arrival;
+ $('#contact').style.opacity=pull;
+ for (let id of ['phone','desktop']){
+   const isPhone=id==='phone';
+   const start=isPhone?-.45:1.87;
+   reveal($('#'+id+' .question'),(t-start)/.48);
+   reveal($('#'+id+' .reply'),(t-start-.53)/.58);
+   reveal($('#'+id+' .actions'),(t-start-.79)/.45);
+   $('#'+id+' .sweep').style.transform='translateX('+(-85+187*ease((t-(isPhone?.31:1.65))/1.41))+'%)';
+ }
+};
+window.seek(0);
+</script>
+</body></html>

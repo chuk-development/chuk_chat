@@ -267,3 +267,10 @@ Write a new score around the edits and leave room for sound effects.
 When the owner asks for the original edit with product substitutions,
 keep its shot order, length, camera moves, typography and audio cues.
 Replace the subject inside each shot. Check aligned frames before delivery.
+
+### CHAT-373 · Quality reference, original product direction
+
+Use the reference to set the bar for craft and momentum. Build the actual
+shots from Chuk's capabilities and distinctive assets. Before rendering,
+remove any visuals that would still read as another product, including
+market-like marks with renamed labels. Show real Sidekick poses.
