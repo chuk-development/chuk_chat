@@ -77,8 +77,7 @@ const Map<String, String> stringsDe = {
   'autoSendVoice': 'Sprachnachrichten automatisch senden',
   'autoSendVoiceSubtitle':
       'Transkribierte Sprachnachrichten ohne Bestätigung senden',
-  'autoSendVoiceInfo':
-      'Wenn aktiviert, werden Sprachtranskriptionen sofort gesendet. Wenn deaktiviert (Standard), erscheinen Transkriptionen im Textfeld zur Überprüfung.',
+  'autoSendVoiceInfo': 'Wenn aktiviert, werden Sprachtranskriptionen sofort gesendet. Wenn deaktiviert (Standard), erscheinen Transkriptionen im Textfeld zur Überprüfung.',
   'messageDisplay': 'Nachrichtenanzeige',
   'showReasoningTokens': 'Reasoning-Tokens anzeigen',
   'showReasoningTokensSubtitle': 'Denkprozess-Tokens in KI-Antworten anzeigen',
@@ -91,8 +90,7 @@ const Map<String, String> stringsDe = {
   'chatFontSizeSubtitle':
       'Textgröße der Chatnachrichten anpassen für bessere Lesbarkeit',
   'uiScale': 'UI-Skalierung',
-  'uiScaleSubtitle':
-      'Skaliert die gesamte App-Oberfläche — nützlich auf hochauflösenden Bildschirmen',
+  'uiScaleSubtitle': 'Skaliert die gesamte App-Oberfläche — nützlich auf hochauflösenden Bildschirmen',
   'uiScalePercentage': 'UI-Skalierung: {percent}%',
   'fontSizePreview':
       'Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.',
@@ -131,8 +129,7 @@ const Map<String, String> stringsDe = {
   'downloadsDefaultFolderUnset': 'Nicht festgelegt — jeder Download fragt nach',
   'downloadsChooseFolderDialog': 'Standard-Download-Ordner wählen',
   'downloadsClear': 'Löschen',
-  'downloadsInfo':
-      'Diese Einstellungen gelten für jeden Download in der App — Chat-Bilder, Medien-Manager-Exporte, Seiten-Downloads und Chat-Backups.',
+  'downloadsInfo': 'Diese Einstellungen gelten für jeden Download in der App — Chat-Bilder, Medien-Manager-Exporte, Seiten-Downloads und Chat-Backups.',
   'aiContext': 'KI-Kontext',
   'recentImagesInContext': 'Aktuelle Bilder im Kontext',
   'recentImagesInContextSubtitle':
@@ -144,28 +141,22 @@ const Map<String, String> stringsDe = {
   'reasoningInContextSubtitle':
       'KI-Denkprozess in den Gesprächsverlauf einbeziehen',
   'toolResultsInContext': 'Tool-Ergebnisse im Kontext',
-  'toolResultsInContextSubtitle':
-      'Frühere Tool-Aufrufe und ihre Ergebnisse mitsenden, damit die KI bereits geholte Daten wiederverwendet, statt dieselben Tools erneut auszuführen',
-  'aiContextInfo':
-      'Aktuelle Bilder sendet die Bilder der letzten 6 Nachrichten. Alle Bilder sendet jedes Bild der Unterhaltung. Reasoning bezieht den Denkprozess der KI als Kontext für Folgenachrichten ein.',
+  'toolResultsInContextSubtitle': 'Frühere Tool-Aufrufe und ihre Ergebnisse mitsenden, damit die KI bereits geholte Daten wiederverwendet, statt dieselben Tools erneut auszuführen',
+  'aiContextInfo': 'Aktuelle Bilder sendet die Bilder der letzten 6 Nachrichten. Alle Bilder sendet jedes Bild der Unterhaltung. Reasoning bezieht den Denkprozess der KI als Kontext für Folgenachrichten ein.',
   'chatTitles': 'Chat-Titel',
   'autoGenerateTitles': 'Chat-Titel automatisch generieren',
   'autoGenerateTitlesSubtitle':
       'KI zum Generieren von Titeln für neue Chats verwenden',
   'notificationsSection': 'Benachrichtigungen',
   'settingSaveFailed': 'Einstellung konnte nicht gespeichert werden',
-  'notificationAnswerPreview':
-      'Antwortvorschau in Benachrichtigungen',
-  'notificationAnswerPreviewSubtitle':
-      'Zeigt den Anfang der Antwort in der Benachrichtigung. Aus: Die Benachrichtigung sagt nur, wer fertig ist.',
+  'notificationAnswerPreview': 'Antwortvorschau in Benachrichtigungen',
+  'notificationAnswerPreviewSubtitle': 'Zeigt den Anfang der Antwort in der Benachrichtigung. Aus: Die Benachrichtigung sagt nur, wer fertig ist.',
   'notificationPushUnavailable': 'Kein Push auf diesem Telefon',
-  'notificationPushUnavailableSubtitle':
-      'Dieses Telefon hat keine Google-Play-Dienste. Für Benachrichtigungen bei geschlossener App installiere einen UnifiedPush-Verteiler wie ntfy und öffne die App dann erneut.',
+  'notificationPushUnavailableSubtitle': 'Dieses Telefon hat keine Google-Play-Dienste. Für Benachrichtigungen bei geschlossener App installiere einen UnifiedPush-Verteiler wie ntfy und öffne die App dann erneut.',
   'titleGenerationPrompt': 'Titelgenerierungs-Prompt',
   'usingCustomPrompt': 'Benutzerdefinierter Prompt aktiv',
   'usingDefaultPrompt': 'Standard-Prompt aktiv',
-  'titleGenInfo':
-      'Wenn aktiviert, wird automatisch ein kurzer Titel für neue Chats basierend auf Ihrer ersten Nachricht generiert. Verwendet ein schnelles, leichtgewichtiges KI-Modell (qwen3-8b).',
+  'titleGenInfo': 'Wenn aktiviert, wird automatisch ein kurzer Titel für neue Chats basierend auf Ihrer ersten Nachricht generiert. Verwendet ein schnelles, leichtgewichtiges KI-Modell (qwen3-8b).',
   'systemPromptSaved': 'Systemprompt gespeichert',
   'systemPromptResetToDefault': 'Systemprompt auf Standard zurückgesetzt',
   'reset': 'Zurücksetzen',
@@ -173,8 +164,7 @@ const Map<String, String> stringsDe = {
 
   // ── Pro-Modell Systemprompt ────────────────────────────────
   'perModelPromptTitle': 'Modellspezifischer Systemprompt',
-  'perModelPromptHint':
-      'Eine zusätzliche Anweisung, die nur greift, wenn dieses Modell ausgewählt ist. Wird verschlüsselt gespeichert.',
+  'perModelPromptHint': 'Eine zusätzliche Anweisung, die nur greift, wenn dieses Modell ausgewählt ist. Wird verschlüsselt gespeichert.',
   'perModelPromptPlaceholder':
       'Beispiel: Antworte stets förmlich auf Deutsch und nenne Quellen.',
   'perModelPromptEdit': 'Systemprompt festlegen',
@@ -189,14 +179,10 @@ const Map<String, String> stringsDe = {
   'perModelPromptModeAppend': 'Anhängen',
   'perModelPromptModePrepend': 'Voranstellen',
   'perModelPromptModeReplace': 'Ersetzen',
-  'perModelPromptModeOffHint':
-      'Der modellspezifische Prompt wird ignoriert — nur die globalen und Workspace-Prompts werden gesendet.',
-  'perModelPromptModeAppendHint':
-      'Wird nach dem globalen / Workspace-Prompt gesendet, durch einen Trenner abgesetzt.',
-  'perModelPromptModePrependHint':
-      'Wird vor dem globalen / Workspace-Prompt gesendet, durch einen Trenner abgesetzt.',
-  'perModelPromptModeReplaceHint':
-      'Ersetzt die globalen und Workspace-Prompts vollständig, solange dieses Modell ausgewählt ist.',
+  'perModelPromptModeOffHint': 'Der modellspezifische Prompt wird ignoriert — nur die globalen und Workspace-Prompts werden gesendet.',
+  'perModelPromptModeAppendHint': 'Wird nach dem globalen / Workspace-Prompt gesendet, durch einen Trenner abgesetzt.',
+  'perModelPromptModePrependHint': 'Wird vor dem globalen / Workspace-Prompt gesendet, durch einen Trenner abgesetzt.',
+  'perModelPromptModeReplaceHint': 'Ersetzt die globalen und Workspace-Prompts vollständig, solange dieses Modell ausgewählt ist.',
 
   // ── Theme page ─────────────────────────────────────────────
   'darkMode': 'Dunkelmodus',
@@ -222,7 +208,8 @@ const Map<String, String> stringsDe = {
   'searchWorkspacesHint': 'Arbeitsbereiche suchen...',
   'newWorkspace': 'Neuer Arbeitsbereich',
   'editedAt': 'Bearbeitet {date}',
-  'aiDisclaimer': 'Du chattest mit einer KI/LLM — Fehler möglich, Wichtiges prüfen.',
+  'aiDisclaimer':
+      'Du chattest mit einer KI/LLM — Fehler möglich, Wichtiges prüfen.',
   // The Agents thread's line: the original app's wording.
   'agentsAiDisclaimer':
       'Du chattest mit einer KI — Fehler möglich, Wichtiges prüfen.',
@@ -288,7 +275,8 @@ const Map<String, String> stringsDe = {
   'agentsCwSchedulesSubtitle': 'Nur Zeitpläne und Beobachter für diesen Chat',
   'agentsCwConnections': 'Verbindungen & Zugriff',
   'agentsCwConnectedApps': 'Verbundene Apps',
-  'agentsCwConnectedAppsSubtitle': 'Slack, Mail, Kalender und mehr, für alle Agenten',
+  'agentsCwConnectedAppsSubtitle':
+      'Slack, Mail, Kalender und mehr, für alle Agenten',
   'agentsCwApiKeys': 'API-Schlüssel',
   'agentsCwControlRooms': 'Gruppen',
   'agentsCwOpenScreen': 'Bildschirm öffnen',
@@ -303,7 +291,8 @@ const Map<String, String> stringsDe = {
   'takeoverSomeone': 'Dein Agent',
   'takeoverThisSite': 'dieser Seite',
   'takeoverLogin': 'Melde dich bei {site} an und tippe dann auf Fertig.',
-  'takeoverTwoFactor': 'Gib den Sicherheitscode für {site} ein und tippe dann auf Fertig.',
+  'takeoverTwoFactor':
+      'Gib den Sicherheitscode für {site} ein und tippe dann auf Fertig.',
   'takeoverCaptcha': 'Löse die Prüfung auf {site} und tippe dann auf Fertig.',
   'takeoverOther': 'Erledige den Schritt auf {site} und tippe dann auf Fertig.',
   'takeoverOpen': 'Browser öffnen',
@@ -326,8 +315,7 @@ const Map<String, String> stringsDe = {
   'showToolActivity': 'Tool-Aktivität im Chat anzeigen',
   'showToolActivitySubtitle':
       'Laufende/abgeschlossene Tool-Chips in Assistenten-Nachrichten anzeigen',
-  'toolCallingTip':
-      'Tipp: Tools nur deaktivieren, wenn der Assistent aus eigenem Wissen antworten soll, ohne zu suchen oder Aktionen auszuführen.',
+  'toolCallingTip': 'Tipp: Tools nur deaktivieren, wenn der Assistent aus eigenem Wissen antworten soll, ohne zu suchen oder Aktionen auszuführen.',
   'toolAlwaysOn': 'Immer an',
   'toolArtifacts': 'Seiten',
   'toolArtifactsSubtitle': 'Bearbeitbarer Code, Dokumente und Zeichnungen',
@@ -351,9 +339,11 @@ const Map<String, String> stringsDe = {
   'agentsReconnectBusy': 'Melde dich im gerade geöffneten Browser-Tab an…',
   'mcpSignInExpiredNamed': '{name}: Anmeldung abgelaufen. Neu anmelden: Ein Browser-Tab öffnet sich, dort anmelden, dann hierher zurück.',
   'mcpNoAnswerDetail': 'Server antwortet nicht: {reason}',
-  'mcpHostErrorDetail': 'Der Host konnte diesen Connector nicht nutzen: {reason}',
+  'mcpHostErrorDetail':
+      'Der Host konnte diesen Connector nicht nutzen: {reason}',
   // ── Chukdoo connector ──
-  'chukdooConnectorSubtitle': 'Deine Aufgaben, Termine, Notizen und Gewohnheiten',
+  'chukdooConnectorSubtitle':
+      'Deine Aufgaben, Termine, Notizen und Gewohnheiten',
   'chukdooConnectorDescription': 'Der Assistent kann deine Aufgaben, Termine, Notizen und Gewohnheiten in Chukdoo lesen und ändern. Gespeichert bleiben sie Ende-zu-Ende-verschlüsselt. Was ein Tool liest, geht als Teil des Chats an das KI-Modell.',
   'chukdooConnect': 'Verbinden',
   'chukdooDisconnect': 'Trennen',
@@ -373,7 +363,8 @@ const Map<String, String> stringsDe = {
   'chukdooPairedSince': 'Gekoppelt am {date}',
   'chukdooTools': 'Tools',
   'chukdooPairStartFailed': 'Kopplung konnte nicht gestartet werden.',
-  'chukdooDisconnectFailed': 'Trennen hat nicht geklappt. Versuch es noch einmal.',
+  'chukdooDisconnectFailed':
+      'Trennen hat nicht geklappt. Versuch es noch einmal.',
   'chukdooDisconnectConfirmTitle': 'Chukdoo trennen?',
   'chukdooDisconnectConfirmBody': 'Chuk Chat verliert auf allen deinen Geräten den Zugriff auf Chukdoo. Deine Chukdoo-Daten bleiben unverändert.',
   'loadingToolSettings': 'Tool-Einstellungen werden geladen...',
@@ -386,8 +377,7 @@ const Map<String, String> stringsDe = {
   'catGitHub': 'GitHub',
   'catSlack': 'Slack',
   'catGoogleCalGmail': 'Google (Kalender / Gmail)',
-  'catSearchWebDesc':
-      'Web durchsuchen, Seiten abrufen, Bilder generieren und Daten nachschlagen',
+  'catSearchWebDesc': 'Web durchsuchen, Seiten abrufen, Bilder generieren und Daten nachschlagen',
   'catUtilitiesDesc':
       'Rechner, Uhr, Notizen, QR-Codes und andere Hilfsprogramme',
   'catMapsLocationDesc':
@@ -429,8 +419,7 @@ const Map<String, String> stringsDe = {
   'toolNotes': 'Notizen',
   'toolQrGen': 'QR-Generator',
   'resetToolSettingsTitle': 'Tool-Einstellungen zurücksetzen?',
-  'resetToolSettingsBody':
-      'Alle Tools werden wieder aktiviert und alle benutzerdefinierten Tool-Prompts zurückgesetzt.',
+  'resetToolSettingsBody': 'Alle Tools werden wieder aktiviert und alle benutzerdefinierten Tool-Prompts zurückgesetzt.',
   'resetAllToolPrefs': 'Alle Tool-Einstellungen zurücksetzen',
 
   // ── Account settings page ──────────────────────────────────
@@ -451,30 +440,25 @@ const Map<String, String> stringsDe = {
       '{count} Chat mit einem früheren Passwort verschlüsselt.',
   'lockedChatsPlural':
       '{count} Chats mit einem früheren Passwort verschlüsselt.',
-  'recoverOldChatsAvailable':
-      'Du hast Chats, die mit einem früheren Passwort verschlüsselt sind. Gib dein altes Passwort ein, um sie zu entsperren.',
+  'recoverOldChatsAvailable': 'Du hast Chats, die mit einem früheren Passwort verschlüsselt sind. Gib dein altes Passwort ein, um sie zu entsperren.',
   'chatsFromPreviousPassword': 'Chats von einem früheren Passwort',
   'recoverChats': 'Chats wiederherstellen',
-  'deleteAccountWarning':
-      'Das Löschen Ihres Kontos beendet alle Abonnements, entfernt Ihre Daten und kann nicht rückgängig gemacht werden.',
+  'deleteAccountWarning': 'Das Löschen Ihres Kontos beendet alle Abonnements, entfernt Ihre Daten und kann nicht rückgängig gemacht werden.',
   'deleteAccount': 'Konto löschen',
   'unableToLoadProfile': 'Ihr Profil kann derzeit nicht geladen werden.',
   'retry': 'Erneut versuchen',
   'saved': 'Gespeichert',
-  'emailUpdated':
-      'E-Mail aktualisiert. Bestätigen Sie die Änderung über den Link, den Supabase an {email} gesendet hat.',
+  'emailUpdated': 'E-Mail aktualisiert. Bestätigen Sie die Änderung über den Link, den Supabase an {email} gesendet hat.',
   'failedToLoadProfile': 'Profil konnte nicht geladen werden: {error}',
   'failedToSaveProfile': 'Profil konnte nicht gespeichert werden: {error}',
   'emailCannotBeEmpty': 'E-Mail darf nicht leer sein.',
   'passwordsDoNotMatch': 'Neue Passwörter stimmen nicht überein.',
   'failedToChangePassword': 'Passwort konnte nicht geändert werden: {error}',
   'deleteAccountQuestion': 'Konto löschen?',
-  'deleteAccountConfirmBody':
-      'Sind Sie sicher, dass Sie Ihr Konto löschen möchten?\n\nDies wird unwiderruflich löschen:\n  \u2022 Alle Ihre Chats und Nachrichten\n  \u2022 Alle gespeicherten Erinnerungen\n  \u2022 Ihr Profil und Ihre Einstellungen\n  \u2022 Alle aktiven Abonnements\n\nDiese Aktion ist unwiderruflich. Ihre Daten können nicht wiederhergestellt werden.',
+  'deleteAccountConfirmBody': 'Sind Sie sicher, dass Sie Ihr Konto löschen möchten?\n\nDies wird unwiderruflich löschen:\n  \u2022 Alle Ihre Chats und Nachrichten\n  \u2022 Alle gespeicherten Erinnerungen\n  \u2022 Ihr Profil und Ihre Einstellungen\n  \u2022 Alle aktiven Abonnements\n\nDiese Aktion ist unwiderruflich. Ihre Daten können nicht wiederhergestellt werden.',
   'yesDelete': 'Ja, ich möchte löschen',
   'thisIsPermanent': 'Dies ist endgültig',
-  'finalDeleteWarning':
-      'Dies ist Ihre letzte Chance umzukehren.\n\nNach dem Löschen gibt es absolut keine Möglichkeit, Ihr Konto, Ihre Chats, Erinnerungen oder andere zugehörige Daten wiederherzustellen.\n\nAlles wird für immer verschwunden sein.\n\nMöchten Sie trotzdem fortfahren?',
+  'finalDeleteWarning': 'Dies ist Ihre letzte Chance umzukehren.\n\nNach dem Löschen gibt es absolut keine Möglichkeit, Ihr Konto, Ihre Chats, Erinnerungen oder andere zugehörige Daten wiederherzustellen.\n\nAlles wird für immer verschwunden sein.\n\nMöchten Sie trotzdem fortfahren?',
   'noKeepMyAccount': 'Nein, Konto behalten',
   'deleteEverything': 'Alles löschen',
   'confirmYourPassword': 'Passwort bestätigen',
@@ -491,26 +475,18 @@ const Map<String, String> stringsDe = {
   'identityActive': 'Seele, Benutzer und Gedächtnis sind aktiv',
   'identityDisabled': 'Deaktiviert \u2014 KI hat keine persistente Identität',
   'soul': 'Seele',
-  'soulHint':
-      'Definieren Sie die Persönlichkeit, den Ton und die Grenzen der KI. Dies prägt die Kommunikation über alle Unterhaltungen hinweg.',
-  'soulExample':
-      'Beispiel:\n\u2022 Direkt und prägnant sein\n\u2022 Sprache und Energie des Benutzers anpassen\n\u2022 Meinungen haben, nicht alles abschwächen\n\u2022 Datenschutz zuerst: vor externen Aktionen fragen',
+  'soulHint': 'Definieren Sie die Persönlichkeit, den Ton und die Grenzen der KI. Dies prägt die Kommunikation über alle Unterhaltungen hinweg.',
+  'soulExample': 'Beispiel:\n\u2022 Direkt und prägnant sein\n\u2022 Sprache und Energie des Benutzers anpassen\n\u2022 Meinungen haben, nicht alles abschwächen\n\u2022 Datenschutz zuerst: vor externen Aktionen fragen',
   'user': 'Benutzer',
-  'userHint':
-      'Fakten über Sie. Die KI liest dies bei jeder Nachricht und kann es aktualisieren, wenn sie Neues über Sie erfährt.',
-  'userExample':
-      'Beispiel:\n\u2022 Name: Alex\n\u2022 Zeitzone: Europe/Berlin\n\u2022 Sprache: Deutsch/Englisch gemischt\n\u2022 Bevorzugt knappe, technische Antworten',
+  'userHint': 'Fakten über Sie. Die KI liest dies bei jeder Nachricht und kann es aktualisieren, wenn sie Neues über Sie erfährt.',
+  'userExample': 'Beispiel:\n\u2022 Name: Alex\n\u2022 Zeitzone: Europe/Berlin\n\u2022 Sprache: Deutsch/Englisch gemischt\n\u2022 Bevorzugt knappe, technische Antworten',
   'memory': 'Gedächtnis',
-  'memoryHint':
-      'Langzeitwissen, das die KI über Unterhaltungen hinweg behält. Die KI kann dies auch aktualisieren, wenn sie wichtige Fakten oder Entscheidungen erfährt.',
-  'memoryExample':
-      'Beispiel:\n\u2022 Bevorzugt Dart/Flutter für Mobilgeräte\n\u2022 Lizenz: BSL für alle Projekte\n\u2022 Aktuelles Projekt: chuk_chat\n\u2022 Dark-Mode-Enthusiast',
+  'memoryHint': 'Langzeitwissen, das die KI über Unterhaltungen hinweg behält. Die KI kann dies auch aktualisieren, wenn sie wichtige Fakten oder Entscheidungen erfährt.',
+  'memoryExample': 'Beispiel:\n\u2022 Bevorzugt Dart/Flutter für Mobilgeräte\n\u2022 Lizenz: BSL für alle Projekte\n\u2022 Aktuelles Projekt: chuk_chat\n\u2022 Dark-Mode-Enthusiast',
   'importFromAnotherAi': 'Von einer anderen KI importieren',
   'systemPrompt': 'Systemprompt',
-  'systemPromptHint':
-      'Benutzerdefinierte Anweisungen, die mit jeder Unterhaltung gesendet werden. Verschlüsselt mit Ihrem Chat-Verschlüsselungsschlüssel.',
-  'systemPromptExample':
-      'Beispiel: Du bist ein hilfreicher Assistent. Gib präzise und genaue Antworten.',
+  'systemPromptHint': 'Benutzerdefinierte Anweisungen, die mit jeder Unterhaltung gesendet werden. Verschlüsselt mit Ihrem Chat-Verschlüsselungsschlüssel.',
+  'systemPromptExample': 'Beispiel: Du bist ein hilfreicher Assistent. Gib präzise und genaue Antworten.',
   'characters': 'Zeichen',
   'saving': 'Wird gespeichert...',
   'saveChanges': 'Änderungen speichern',
@@ -538,8 +514,7 @@ const Map<String, String> stringsDe = {
 
   // ── Pricing page ───────────────────────────────────────────
   'subscription': 'Abonnement',
-  'openUsageDetailsInfo':
-      'Nutzungsdetails öffnen, um jede Anfrage, monatliche Gesamtwerte und Modellkosten zu sehen.',
+  'openUsageDetailsInfo': 'Nutzungsdetails öffnen, um jede Anfrage, monatliche Gesamtwerte und Modellkosten zu sehen.',
   'openUsageDetails': 'Nutzungsdetails öffnen',
   'currentPlan': 'Aktueller Plan',
   'plus': 'Plus',
@@ -547,8 +522,7 @@ const Map<String, String> stringsDe = {
   'monthlyCredits': 'Monatliches KI-Guthaben: 16,00\u00a0\u20ac',
   'unusedCreditsExpire': 'Ungenutztes Guthaben verfällt am Ende jedes Monats.',
   'manageBilling': 'Abrechnung verwalten',
-  'manageBillingSubtitle':
-      'Verwenden Sie das Abrechnungsportal, um Ihr Abonnement zu kündigen oder Zahlungsmethoden zu aktualisieren.',
+  'manageBillingSubtitle': 'Verwenden Sie das Abrechnungsportal, um Ihr Abonnement zu kündigen oder Zahlungsmethoden zu aktualisieren.',
   'paymentsDisabledInBuild':
       'Direkte Zahlungen sind in diesem Build deaktiviert.',
   'active': 'AKTIV',
@@ -557,10 +531,8 @@ const Map<String, String> stringsDe = {
   'imageGeneration': 'Bildgenerierung',
   'voiceMode': 'Sprachmodus',
   'textChatReasoning': 'Text-Chat mit Reasoning',
-  'creditsExplanation':
-      'Ihre 16\u00a0\u20ac KI-Guthaben werden pro Token basierend auf dem gewählten Modell verbraucht. Ungenutztes Guthaben verfällt am Ende jedes Monats.',
-  'immediateAccessAck':
-      'Ich verlange ausdrücklich, dass Chuk Chat vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei einem Widerruf Wertersatz für die bis dahin erbrachte Leistung zahle. Informationen zum ',
+  'creditsExplanation': 'Ihre 16\u00a0\u20ac KI-Guthaben werden pro Token basierend auf dem gewählten Modell verbraucht. Ungenutztes Guthaben verfällt am Ende jedes Monats.',
+  'immediateAccessAck': 'Ich verlange ausdrücklich, dass Chuk Chat vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei einem Widerruf Wertersatz für die bis dahin erbrachte Leistung zahle. Informationen zum ',
   'rightOfWithdrawal': 'Widerrufsrecht',
   'onceServiceBegins': '. Ich stimme den ',
   'subscribeNow': 'Zahlungspflichtig abonnieren',
@@ -575,15 +547,13 @@ const Map<String, String> stringsDe = {
       'Link konnte nicht geöffnet werden. Öffnen Sie ihn selbst: {url}',
   'alreadySubscribed': 'Sie haben bereits ein aktives Abonnement.',
   'opening': 'Wird geöffnet...',
-  'agreeToTermsFirst':
-      'Bitte stimmen Sie den Bedingungen zu und bestätigen Sie den Verlust des Widerrufsrechts.',
+  'agreeToTermsFirst': 'Bitte stimmen Sie den Bedingungen zu und bestätigen Sie den Verlust des Widerrufsrechts.',
 
   // ── Login page ─────────────────────────────────────────────
   'welcomeToChukChat': 'Willkommen bei Chuk Chat',
   'signInWithEmail': 'Mit E-Mail anmelden',
   'createAccountWithEmail': 'Konto mit E-Mail & Passwort erstellen',
-  'supabaseNotConfigured':
-      'Supabase-Zugangsdaten sind nicht konfiguriert. Aktualisieren Sie sie vor einem Produktions-Build.',
+  'supabaseNotConfigured': 'Supabase-Zugangsdaten sind nicht konfiguriert. Aktualisieren Sie sie vor einem Produktions-Build.',
   'howOthersSeeYou': 'So sehen andere Sie',
   'email': 'E-Mail',
   'emailPlaceholder': 'sie@beispiel.de',
@@ -598,18 +568,15 @@ const Map<String, String> stringsDe = {
   'agreeToTerms': 'Ich stimme den ',
   'andText': ' und der ',
   'confirmAge16': 'Ich bestätige, dass ich mindestens 16 Jahre alt bin',
-  'mustAgreeToTerms':
-      'Sie müssen den Nutzungsbedingungen und der Datenschutzrichtlinie zustimmen, um ein Konto zu erstellen.',
+  'mustAgreeToTerms': 'Sie müssen den Nutzungsbedingungen und der Datenschutzrichtlinie zustimmen, um ein Konto zu erstellen.',
   'mustBe16':
       'Sie müssen mindestens 16 Jahre alt sein, um diesen Dienst zu nutzen.',
   'unexpectedError': 'Unerwarteter Fehler: {error}',
 
   // ── Email OTP verification (signup + recovery) ─────────────
   'verifyEmailTitle': 'Code eingeben',
-  'verifySignupBody':
-      'Wir haben einen 6-stelligen Code an {email} gesendet. Gib ihn unten ein, um dein Konto zu bestätigen.',
-  'verifyRecoveryBody':
-      'Wir haben einen 6-stelligen Code an {email} gesendet. Gib ihn unten ein, um dein Passwort zurückzusetzen.',
+  'verifySignupBody': 'Wir haben einen 6-stelligen Code an {email} gesendet. Gib ihn unten ein, um dein Konto zu bestätigen.',
+  'verifyRecoveryBody': 'Wir haben einen 6-stelligen Code an {email} gesendet. Gib ihn unten ein, um dein Passwort zurückzusetzen.',
   'verificationCode': 'Bestätigungscode',
   'verificationCodeHint': '6-stelliger Code',
   'verifyButton': 'Bestätigen',
@@ -630,22 +597,18 @@ const Map<String, String> stringsDe = {
   'recoverEncryptedChats': 'Verschlüsselte Chats wiederherstellen',
   'noLockedChats': 'Keine gesperrten Chats',
   'allChatsAccessible': 'Alle Ihre Chats sind zugänglich.',
-  'recoverChatsInfo':
-      'Einige Chats sind mit einem früheren Passwort verschlüsselt. Geben Sie Ihr altes Passwort ein, um sie wiederherzustellen, oder löschen Sie sie dauerhaft.',
+  'recoverChatsInfo': 'Einige Chats sind mit einem früheren Passwort verschlüsselt. Geben Sie Ihr altes Passwort ein, um sie wiederherzustellen, oder löschen Sie sie dauerhaft.',
   'encryptedWithVersion': 'Verschlüsselt mit Passwort-Version {version}',
   'oldPassword': 'Altes Passwort',
   'enterOldPassword': 'Geben Sie das zuvor verwendete Passwort ein',
   'lockedChatCountSingular': '{count} gesperrter Chat',
   'lockedChatCountPlural': '{count} gesperrte Chats',
   'deleteLockedChatsTitle': 'Gesperrte Chats löschen?',
-  'deleteLockedChatsBodySingular':
-      'Dies wird {count} Chat, der mit Ihrem alten Passwort verschlüsselt ist, dauerhaft löschen.\n\nDieser Chat kann nach dem Löschen nicht wiederhergestellt werden. Sie verlieren alle Nachrichten, Bilder und Anhänge.',
-  'deleteLockedChatsBodyPlural':
-      'Dies wird {count} Chats, die mit Ihrem alten Passwort verschlüsselt sind, dauerhaft löschen.\n\nDiese Chats können nach dem Löschen nicht wiederhergestellt werden. Sie verlieren alle Nachrichten, Bilder und Anhänge.',
+  'deleteLockedChatsBodySingular': 'Dies wird {count} Chat, der mit Ihrem alten Passwort verschlüsselt ist, dauerhaft löschen.\n\nDieser Chat kann nach dem Löschen nicht wiederhergestellt werden. Sie verlieren alle Nachrichten, Bilder und Anhänge.',
+  'deleteLockedChatsBodyPlural': 'Dies wird {count} Chats, die mit Ihrem alten Passwort verschlüsselt sind, dauerhaft löschen.\n\nDiese Chats können nach dem Löschen nicht wiederhergestellt werden. Sie verlieren alle Nachrichten, Bilder und Anhänge.',
   'deletePermanently': 'Dauerhaft löschen',
   'areYouSure': 'Sind Sie sicher?',
-  'confirmDeleteChats':
-      'Sie sind dabei, {count} Chats zu löschen. Geben Sie LÖSCHEN ein, um zu bestätigen.',
+  'confirmDeleteChats': 'Sie sind dabei, {count} Chats zu löschen. Geben Sie LÖSCHEN ein, um zu bestätigen.',
   'typeDelete': 'LÖSCHEN eingeben',
   'confirmDelete': 'Löschen bestätigen',
   'pleaseEnterOldPassword': 'Bitte geben Sie Ihr altes Passwort ein.',
@@ -663,23 +626,18 @@ const Map<String, String> stringsDe = {
 
   // ── Set new password page ──────────────────────────────────
   'setNewPassword': 'Neues Passwort festlegen',
-  'setNewPasswordInfo':
-      'Wählen Sie ein starkes Passwort für Ihr Konto. Ihre alten Chats bleiben zugänglich, wenn Sie sich an Ihr vorheriges Passwort erinnern.',
+  'setNewPasswordInfo': 'Wählen Sie ein starkes Passwort für Ihr Konto. Ihre alten Chats bleiben zugänglich, wenn Sie sich an Ihr vorheriges Passwort erinnern.',
   'setNewPasswordButton': 'Neues Passwort festlegen',
   'noAuthenticatedUser':
       'Kein authentifizierter Benutzer nach Passwort-Aktualisierung.',
-  'failedToPreserveEncryption':
-      'Alte Verschlüsselungsdaten konnten nicht erhalten werden. Bitte überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
-  'failedToSetNewPassword':
-      'Neues Passwort konnte nicht festgelegt werden. Bitte versuchen Sie es erneut.',
+  'failedToPreserveEncryption': 'Alte Verschlüsselungsdaten konnten nicht erhalten werden. Bitte überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+  'failedToSetNewPassword': 'Neues Passwort konnte nicht festgelegt werden. Bitte versuchen Sie es erneut.',
 
   // ── Diagnostics page ───────────────────────────────────────
   'devOptionsToggle': 'Entwickleroptionen',
-  'devOptionsToggleSubtitle':
-      'Diagnose- und Debug-Werkzeuge freischalten. Deaktivieren, um alle Entwickler-Einstellungen auszublenden.',
+  'devOptionsToggleSubtitle': 'Diagnose- und Debug-Werkzeuge freischalten. Deaktivieren, um alle Entwickler-Einstellungen auszublenden.',
   'enableDiagnosticsLogging': 'Diagnose-Protokollierung aktivieren',
-  'enableDiagnosticsSubtitle':
-      'Funktioniert in Release-Builds. Protokolliert App-/Laufzeit-Metadaten zur Fehlerbehebung.',
+  'enableDiagnosticsSubtitle': 'Funktioniert in Release-Builds. Protokolliert App-/Laufzeit-Metadaten zur Fehlerbehebung.',
   'diagnosticsEnabled': 'Diagnose-Protokollierung aktiviert',
   'diagnosticsDisabled': 'Diagnose-Protokollierung deaktiviert',
   'notInitializedYet': 'Noch nicht initialisiert',
@@ -699,8 +657,7 @@ const Map<String, String> stringsDe = {
   'diagnosticsLogCleared': 'Diagnose-Log gelöscht',
   'failedToClearLog': 'Diagnose-Log konnte nicht gelöscht werden: {error}',
   'devOptionsDisabledMsg': 'Entwickleroptionen deaktiviert.',
-  'noLogsYet':
-      'Noch keine Logs. Aktivieren Sie die Diagnose-Protokollierung und verwenden Sie die App, um Daten zu sammeln.',
+  'noLogsYet': 'Noch keine Logs. Aktivieren Sie die Diagnose-Protokollierung und verwenden Sie die App, um Daten zu sammeln.',
 
   // ── Connector detail page ──────────────────────────────────
   'back': 'Zurück',
@@ -717,12 +674,10 @@ const Map<String, String> stringsDe = {
   'usageDetails': 'Nutzungsdetails',
   'unableToLoadUsage': 'Nutzungsdetails können derzeit nicht geladen werden.',
   'usageAndBilling': 'Nutzung und Abrechnung',
-  'usageReadOnly':
-      'Dieser Bildschirm ist schreibgeschützt und wird aus Ihren Nutzungsprotokollen abgerufen.',
+  'usageReadOnly': 'Dieser Bildschirm ist schreibgeschützt und wird aus Ihren Nutzungsprotokollen abgerufen.',
   'period': 'Zeitraum',
   'totals': 'Gesamtwerte',
-  'mediaRequestsNote':
-      'Bild- und Audio-Anfragen werden als Medien-Anfragen behandelt und von den Text-Token-Gesamtwerten ausgeschlossen.',
+  'mediaRequestsNote': 'Bild- und Audio-Anfragen werden als Medien-Anfragen behandelt und von den Text-Token-Gesamtwerten ausgeschlossen.',
   'noRequestsFound': 'Keine Anfragen für diesen Zeitraum gefunden.',
   'cachedTokens': 'Gecachte Tokens',
 
@@ -841,15 +796,12 @@ const Map<String, String> stringsDe = {
   'newChat': 'Neuer Chat',
   'workspaces': 'Arbeitsbereiche',
   'workspacesEnable': 'Arbeitsbereiche nutzen',
-  'workspacesEnableSubtitle':
-      'Eigene KI-Personas mit eigenem Prompt, Dateien und Gedächtnis. Zeigt Arbeitsbereiche in der Seitenleiste und im Chat-Eingabefeld.',
+  'workspacesEnableSubtitle': 'Eigene KI-Personas mit eigenem Prompt, Dateien und Gedächtnis. Zeigt Arbeitsbereiche in der Seitenleiste und im Chat-Eingabefeld.',
   'computerInChats': 'Dein Rechner in Chats',
   'computerInChatsCloud': 'Meinen Cloud-Rechner in Chats nutzen',
-  'computerInChatsCloudSubtitle':
-      'Normale Chats können auf deinem Cloud-Rechner Befehle ausführen, Bilder erstellen, Dateien zippen und Dokumente kompilieren. Jeder Chat hat dort seinen eigenen Ordner.',
+  'computerInChatsCloudSubtitle': 'Normale Chats können auf deinem Cloud-Rechner Befehle ausführen, Bilder erstellen, Dateien zippen und Dokumente kompilieren. Jeder Chat hat dort seinen eigenen Ordner.',
   'computerInChatsPc': 'Meinen eigenen PC in Chats nutzen',
-  'computerInChatsPcSubtitle':
-      'Standardmäßig aus. Nur für einen PC, der Befehle abschirmt (bubblewrap). Jeder Chat bekommt einen eigenen Ordner; deine Dateien und Schlüssel bleiben unerreichbar.',
+  'computerInChatsPcSubtitle': 'Standardmäßig aus. Nur für einen PC, der Befehle abschirmt (bubblewrap). Jeder Chat bekommt einen eigenen Ordner; deine Dateien und Schlüssel bleiben unerreichbar.',
   'media': 'Medien',
   'search': 'Suche',
   'retryConnection': 'Erneut versuchen',
@@ -873,13 +825,11 @@ const Map<String, String> stringsDe = {
   'mediaManager': 'Medienverwaltung',
   'imageUsedInChats': 'Bild in Chats verwendet',
   'imageUsedInChatsBody': 'Dieses Bild wird in folgenden Chats verwendet:',
-  'deleteImageShowDeleted':
-      'Wenn Sie dieses Bild löschen, wird es in diesen Chats als „Bild gelöscht" angezeigt.',
+  'deleteImageShowDeleted': 'Wenn Sie dieses Bild löschen, wird es in diesen Chats als „Bild gelöscht" angezeigt.',
   'deleteImageConfirm': 'Möchten Sie dieses Bild wirklich löschen?',
   'deleteAnyway': 'Trotzdem löschen',
   'deleteImageTitle': 'Bild löschen',
-  'deleteImageBody':
-      'Möchten Sie dieses Bild wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.',
+  'deleteImageBody': 'Möchten Sie dieses Bild wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.',
   'imageDeleted': 'Bild gelöscht',
   'failedToDeleteImage': 'Bild konnte nicht gelöscht werden: {error}',
   'someImagesUsedInChats': 'Einige Bilder werden in Chats verwendet',
@@ -888,8 +838,7 @@ const Map<String, String> stringsDe = {
   'deleteAllCount': 'Alle {count} ausgewählten Bilder löschen?',
   'deleteAll': 'Alle löschen',
   'deleteSelectedImages': 'Ausgewählte Bilder löschen',
-  'deleteSelectedCount':
-      '{count} ausgewählte Bilder löschen? Diese Aktion kann nicht rückgängig gemacht werden.',
+  'deleteSelectedCount': '{count} ausgewählte Bilder löschen? Diese Aktion kann nicht rückgängig gemacht werden.',
   'deletedImagesResult': '{deleted} Bilder gelöscht, {failed} fehlgeschlagen',
   'deletedImagesSuccess': '{deleted} Bilder gelöscht',
   'downloadSelected': 'Ausgewählte herunterladen',
@@ -916,22 +865,14 @@ const Map<String, String> stringsDe = {
       'Wird der KI zu Beginn jedes Chats in diesem Projekt gesendet.',
   'projectLatestChats': 'Neueste Chats',
   'projectNoChatsHint': 'Starte einen neuen Chat mit diesem Projekt.',
-  'workspacePersonaComplete':
-      'Anweisungen als ganzen Prompt senden',
-  'workspacePersonaCompleteSubtitle':
-      'Die App fügt keine Tool-Anleitung, kein Gedächtnis und keinen Modell-Prompt hinzu. Gilt für neue Chats.',
-  'workspacePersonaRuntimeContext':
-      'Der KI die Uhrzeit sagen',
-  'workspacePersonaRuntimeContextSubtitle':
-      'Jede Nachricht trägt die Zeit, zu der sie gesendet wurde. Gilt für neue Chats.',
-  'chatReferenceAction':
-      'Chat referenzieren',
-  'chatReferenceSearchHint':
-      'Chats suchen',
-  'chatReferenceEmpty':
-      'Keine anderen Chats',
-  'chatReferenceLoadFailed':
-      'Dieser Chat konnte nicht geladen werden',
+  'workspacePersonaComplete': 'Anweisungen als ganzen Prompt senden',
+  'workspacePersonaCompleteSubtitle': 'Die App fügt keine Tool-Anleitung, kein Gedächtnis und keinen Modell-Prompt hinzu. Gilt für neue Chats.',
+  'workspacePersonaRuntimeContext': 'Der KI die Uhrzeit sagen',
+  'workspacePersonaRuntimeContextSubtitle': 'Jede Nachricht trägt die Zeit, zu der sie gesendet wurde. Gilt für neue Chats.',
+  'chatReferenceAction': 'Chat referenzieren',
+  'chatReferenceSearchHint': 'Chats suchen',
+  'chatReferenceEmpty': 'Keine anderen Chats',
+  'chatReferenceLoadFailed': 'Dieser Chat konnte nicht geladen werden',
   'projectNewChat': 'Neuer Chat',
   'projectFileCountSingular': '{count} Datei',
   'projectFileCountPlural': '{count} Dateien',
@@ -962,8 +903,7 @@ const Map<String, String> stringsDe = {
   'projectCameraFailed': 'Kamera fehlgeschlagen: {error}',
   'projectImagePickFailed': 'Bildauswahl fehlgeschlagen: {error}',
   'projectContextBudgetTitle': 'Kontextbudget-Warnung',
-  'projectContextBudgetBody':
-      'Diese Datei (~{tokens} Tokens) überschreitet möglicherweise das Kontextbudget. Trotzdem hochladen?',
+  'projectContextBudgetBody': 'Diese Datei (~{tokens} Tokens) überschreitet möglicherweise das Kontextbudget. Trotzdem hochladen?',
   'projectUploadAnyway': 'Trotzdem hochladen',
   'projectEncryptingUploading': 'Verschlüsseln und hochladen…',
   'projectConvertingMarkdown': 'Nach Markdown konvertieren…',
@@ -987,8 +927,7 @@ const Map<String, String> stringsDe = {
       'Aufnahme gespeichert – wird transkribiert, sobald du online bist',
   'imageSavedOffline':
       'Bild gespeichert – wird hochgeladen, sobald du online bist',
-  'outboxQueuedSnack':
-      'Keine Verbindung. Die Nachricht wird gesendet, sobald das Netz wieder da ist.',
+  'outboxQueuedSnack': 'Keine Verbindung. Die Nachricht wird gesendet, sobald das Netz wieder da ist.',
   'outboxPendingCount': '{count} warten auf Versand',
 
   // ── Onboarding ─────────────────────────────────────────────
@@ -1002,22 +941,18 @@ const Map<String, String> stringsDe = {
   'tourGetStarted': "Los geht's",
   'tourFinish': 'Fertig',
   'tourWelcomeTitle': 'Willkommen bei Chuk Chat',
-  'tourWelcomeBody':
-      'Ende-zu-Ende verschlüsselter AI-Chat. Zuerst musst du ein Modell auswählen — ich zeige dir wo.',
+  'tourWelcomeBody': 'Ende-zu-Ende verschlüsselter AI-Chat. Zuerst musst du ein Modell auswählen — ich zeige dir wo.',
   'tourModelTitle': 'Modell wählen — Pflicht',
-  'tourSettingsModelBody':
-      'Tippe auf Modellauswahl, um den Picker zu öffnen. Du brauchst in der Regel ein Modell und einen Anbieter, um chatten zu können.',
+  'tourSettingsModelBody': 'Tippe auf Modellauswahl, um den Picker zu öffnen. Du brauchst in der Regel ein Modell und einen Anbieter, um chatten zu können.',
   'tourSettingsTitle': 'Personalisiere die App',
   'tourSettingsPageBody':
       'Personalisiere die App: Theme, Schrift, UI-Skalierung, Konto.',
   'tourSettingsTapHere': 'Tippe hier auf Einstellungen.',
   'tourMenuTitle': 'Menü öffnen',
   'tourMenuBody': 'Tippe auf das Menü-Icon, um Einstellungen zu finden.',
-  'tourProviderPillBody':
-      'Wähle einen Anbieter für ein Modell — der Anbieter aktiviert es. Auto (günstigster) ist die Voreinstellung.',
+  'tourProviderPillBody': 'Wähle einen Anbieter für ein Modell — der Anbieter aktiviert es. Auto (günstigster) ist die Voreinstellung.',
   'tourSettingsPricingTitle': 'Abo',
-  'tourSettingsPricingBody':
-      'Hier kannst du ein Abo abschließen — direkt bezahlen, kein App-Store-Zwischenhändler.',
+  'tourSettingsPricingBody': 'Hier kannst du ein Abo abschließen — direkt bezahlen, kein App-Store-Zwischenhändler.',
   'tourSettingsAiIdentityTitle': 'AI-Verhalten',
   'tourSettingsAiIdentityBody':
       'Hier konfigurierst du System-Prompt, Memory an/aus und Reasoning.',
@@ -1042,7 +977,8 @@ const Map<String, String> stringsDe = {
   'bashSandboxChooseDialog': 'Bash-Sandbox-Ordner wählen',
   // ── Chat maintenance (payload v3 rewrite) ──────────────────
   'maintenanceTitle': 'Deine Chats werden aktualisiert',
-  'maintenanceBody': 'Bitte schließe die App nicht. Deine Daten werden neu geschrieben.',
+  'maintenanceBody':
+      'Bitte schließe die App nicht. Deine Daten werden neu geschrieben.',
   'maintenanceMigrating': 'Chats neu schreiben',
   'maintenanceVerifying': 'Chats prüfen',
   'maintenanceCount': '{n} von {total}',
@@ -1055,15 +991,13 @@ const Map<String, String> stringsDe = {
   'agentMailAddressHint': 'Mail an diese Adresse erreicht deinen Agenten',
   'agentMailCopyAddress': 'Adresse kopieren',
   'agentMailAddressCopied': 'Adresse kopiert',
-  'agentMailAliasesHint': 'Jeder +Alias erreicht den Agenten auch. In Gebrauch:',
+  'agentMailAliasesHint':
+      'Jeder +Alias erreicht den Agenten auch. In Gebrauch:',
   'agentMailContacts': 'Kontakte',
   'agentMailContactsSubtitle': 'Vertrauenswürdige und blockierte Absender',
-  'agentMailFrozen':
-      'Dieses Postfach ist eingefroren, weil das Abo beendet ist. Der Agent kann nicht senden, und neue Mail wird abgewiesen. Mit einem neuen Abo gilt dieselbe Adresse wieder.',
-  'agentMailSendSuspended':
-      'Das Senden ist nach mehreren Rückläufern pausiert. Eingehende Mail kommt weiter an.',
-  'agentMailPrivacy':
-      'Agent-Mails sind normale E-Mails und nicht Ende-zu-Ende-verschlüsselt. Gespeichert werden sie verschlüsselt.',
+  'agentMailFrozen': 'Dieses Postfach ist eingefroren, weil das Abo beendet ist. Der Agent kann nicht senden, und neue Mail wird abgewiesen. Mit einem neuen Abo gilt dieselbe Adresse wieder.',
+  'agentMailSendSuspended': 'Das Senden ist nach mehreren Rückläufern pausiert. Eingehende Mail kommt weiter an.',
+  'agentMailPrivacy': 'Agent-Mails sind normale E-Mails und nicht Ende-zu-Ende-verschlüsselt. Gespeichert werden sie verschlüsselt.',
   'agentMailFolderInbox': 'Eingang',
   'agentMailFolderUnknown': 'Unbekannt',
   'agentMailFolderDrafts': 'Entwürfe',
@@ -1076,13 +1010,10 @@ const Map<String, String> stringsDe = {
   'agentMailEmptySent': 'Noch nichts gesendet',
   'agentMailEmptyArchive': 'Nichts archiviert',
   'agentMailEmptyHint': 'Zum Aktualisieren nach unten ziehen',
-  'agentMailUnknownInfo':
-      'Mail von Absendern, denen du nicht vertraust. Der Agent liest sie nur in einem eingeschränkten Lauf: Er kann eine Notiz und einen Antwortentwurf schreiben, sonst nichts.',
-  'agentMailDraftsInfo':
-      'Diese durfte der Agent nicht selbst senden. Öffne einen Entwurf, um ihn zu bearbeiten, zu senden oder zu verwerfen.',
+  'agentMailUnknownInfo': 'Mail von Absendern, denen du nicht vertraust. Der Agent liest sie nur in einem eingeschränkten Lauf: Er kann eine Notiz und einen Antwortentwurf schreiben, sonst nichts.',
+  'agentMailDraftsInfo': 'Diese durfte der Agent nicht selbst senden. Öffne einen Entwurf, um ihn zu bearbeiten, zu senden oder zu verwerfen.',
   'agentMailLoadMore': 'Ältere Mail laden',
-  'agentMailNoSubscription':
-      'Das Postfach gehört zum Abo. Schließe ein Abo ab, damit dein Agent eine eigene E-Mail-Adresse bekommt.',
+  'agentMailNoSubscription': 'Das Postfach gehört zum Abo. Schließe ein Abo ab, damit dein Agent eine eigene E-Mail-Adresse bekommt.',
   'agentMailSeePlans': 'Tarife ansehen',
   'agentMailUnavailable':
       'Mail ist gerade nicht verfügbar. Versuche es später erneut.',
@@ -1107,8 +1038,7 @@ const Map<String, String> stringsDe = {
   'agentMailImportanceHigh': 'Hoch',
   'agentMailImportanceNormal': 'Normal',
   'agentMailImportanceLow': 'Niedrig',
-  'agentMailUnknownSenderInfo':
-      'Diesem Absender wird nicht vertraut. Dein Agent sieht den Text dieser Mail in einem normalen Lauf nie. Vertraue dem Absender, um das zu ändern.',
+  'agentMailUnknownSenderInfo': 'Diesem Absender wird nicht vertraut. Dein Agent sieht den Text dieser Mail in einem normalen Lauf nie. Vertraue dem Absender, um das zu ändern.',
   'agentMailText': 'Text',
   'agentMailNoText': 'Diese Mail hat keinen Text.',
   'agentMailAttachments': 'Anhänge',
@@ -1121,16 +1051,14 @@ const Map<String, String> stringsDe = {
   'agentMailMoveToInbox': 'In den Eingang verschieben',
   'agentMailMoveToSent': 'Zurück zu Gesendet',
   'agentMailTrustSender': 'Absender vertrauen',
-  'agentMailTrustSenderSubtitle':
-      'Mail von dieser Adresse startet normale Läufe, und der Agent darf ihr schreiben',
+  'agentMailTrustSenderSubtitle': 'Mail von dieser Adresse startet normale Läufe, und der Agent darf ihr schreiben',
   'agentMailBlockSender': 'Absender blockieren',
   'agentMailBlockSenderSubtitle': 'Neue Mail von dieser Adresse wird verworfen',
   'agentMailDelete': 'Löschen',
   'agentMailDeleteTitle': 'Diese Mail löschen?',
   'agentMailDeleteBody': 'Die Mail und ihre Anhänge werden endgültig entfernt.',
   'agentMailBlockTitle': '{address} blockieren?',
-  'agentMailBlockBody':
-      'Neue Mail von dieser Adresse wird verworfen, und der Agent kann ihr nicht schreiben.',
+  'agentMailBlockBody': 'Neue Mail von dieser Adresse wird verworfen, und der Agent kann ihr nicht schreiben.',
   'agentMailBlock': 'Blockieren',
   'agentMailTrust': 'Vertrauen',
   'agentMailArchived': 'Archiviert',
@@ -1140,8 +1068,7 @@ const Map<String, String> stringsDe = {
   'agentMailSenderTrusted': 'Absender vertraut',
   'agentMailSenderBlocked': 'Absender blockiert',
   'agentMailDraft': 'Entwurf',
-  'agentMailDraftInfo':
-      'Der Agent hat das geschrieben, darf es aber nicht selbst senden. Prüfe es und sende oder verwirf es dann.',
+  'agentMailDraftInfo': 'Der Agent hat das geschrieben, darf es aber nicht selbst senden. Prüfe es und sende oder verwirf es dann.',
   'agentMailSubject': 'Betreff',
   'agentMailBody': 'Text',
   'agentMailSend': 'Senden',
@@ -1166,8 +1093,7 @@ const Map<String, String> stringsDe = {
   'agentMailUnreadable': 'Diese Mail ließ sich nicht entschlüsseln.',
   'agentMailContactUnreadable': 'Dieser Kontakt ließ sich nicht entschlüsseln.',
   'agentMailErrUnseal': 'Das ließ sich nicht entschlüsseln.',
-  'agentMailErrKeyLocked':
-      'Dein Kontoschlüssel ist gesperrt. Melde dich erneut an, um das Postfach zu lesen.',
+  'agentMailErrKeyLocked': 'Dein Kontoschlüssel ist gesperrt. Melde dich erneut an, um das Postfach zu lesen.',
   'agentMailErrKeyUnreadable':
       'Der Mail-Schlüssel lässt sich mit deinem Kontoschlüssel nicht öffnen.',
   'agentMailErrNoKey':
@@ -1175,10 +1101,8 @@ const Map<String, String> stringsDe = {
   'agentMailErrKeyRefused': 'Der Server hat den Mail-Schlüssel abgelehnt.',
   'agentMailErrAttachmentsTooLarge':
       'Die Anhänge sind zu groß zum Senden (höchstens 3 MB).',
-  'agentMailErrRecipientSuppressed':
-      'Ein Empfänger kann keine Mail bekommen: Frühere Mail an diese Adresse kam zurück.',
-  'agentMailContactsIntro':
-      'Vertraute Absender starten normale Läufe, und der Agent darf ihnen ohne Rückfrage schreiben. Mail von blockierten Absendern wird verworfen. Ein Eintrag ist eine Adresse oder eine ganze Domain (@example.com).',
+  'agentMailErrRecipientSuppressed': 'Ein Empfänger kann keine Mail bekommen: Frühere Mail an diese Adresse kam zurück.',
+  'agentMailContactsIntro': 'Vertraute Absender starten normale Läufe, und der Agent darf ihnen ohne Rückfrage schreiben. Mail von blockierten Absendern wird verworfen. Ein Eintrag ist eine Adresse oder eine ganze Domain (@example.com).',
   'agentMailTrusted': 'Vertraut',
   'agentMailBlocked': 'Blockiert',
   'agentMailNoTrusted': 'Keine vertrauten Absender',
@@ -1195,7 +1119,8 @@ const Map<String, String> stringsDe = {
   'agentMailContactSaved': 'Gespeichert',
   // ── UI audit fixes B (agent B) ──
   'agentsRoomEmptyHint': 'Schreib der Gruppe, um anzufangen.',
-  'agentsRoomConnectHostHint': 'Verbinde deinen Computer, um diese Gruppe zu starten.',
+  'agentsRoomConnectHostHint':
+      'Verbinde deinen Computer, um diese Gruppe zu starten.',
   'agentsGroups': 'Gruppen',
   'agentsGroupNew': 'Neue Gruppe',
   'agentsNewAgentOrGroup': 'Neuer Agent oder Gruppe',
@@ -1214,13 +1139,16 @@ const Map<String, String> stringsDe = {
   'agentsGroupCreate': 'Erstellen',
   'agentsGroupWhoAnswers': 'Wer antwortet',
   'agentsGroupResponderEveryone': 'Alle',
-  'agentsGroupResponderEveryoneHint': 'Jedes Mitglied antwortet, eins nach dem anderen.',
+  'agentsGroupResponderEveryoneHint':
+      'Jedes Mitglied antwortet, eins nach dem anderen.',
   'agentsGroupResponderMentions': 'Nur Erwähnte',
   'agentsGroupResponderMentionsHint': 'Nur die Mitglieder, die du mit @Name nennst, antworten. @all nennt alle.',
   'agentsGroupResponderAuto': 'Automatisch',
-  'agentsGroupResponderAutoHint': 'Das Mitglied, das am besten zu deiner Nachricht passt, antwortet.',
+  'agentsGroupResponderAutoHint':
+      'Das Mitglied, das am besten zu deiner Nachricht passt, antwortet.',
   'agentsGroupResponderLead': 'Leitung',
-  'agentsGroupResponderLeadHint': 'Eine Leitung antwortet und gibt Aufgaben an die anderen weiter.',
+  'agentsGroupResponderLeadHint':
+      'Eine Leitung antwortet und gibt Aufgaben an die anderen weiter.',
   'agentsGroupLeadMember': 'Leitendes Mitglied',
   'agentsGroupFallbackMember': 'Ersatzmitglied',
   'agentsGroupFallbackHint': 'Antwortet, wenn Auto unsicher ist.',
@@ -1228,7 +1156,8 @@ const Map<String, String> stringsDe = {
   'agentsGroupInstructions': 'Gruppenanweisungen',
   'agentsGroupInstructionsHint': 'Was jedes Mitglied wissen soll (optional)',
   'agentsGroupSharedFolder': 'Gemeinsamer Ordner',
-  'agentsGroupSharedFolderHint': 'Ein Ordner auf deinem Computer, zum Beispiel ~/projects/launch',
+  'agentsGroupSharedFolderHint':
+      'Ein Ordner auf deinem Computer, zum Beispiel ~/projects/launch',
   'agentsGroupSave': 'Speichern',
   'agentsGroupAgentToAgent': 'Agenten können einander antworten',
   'agentsGroupAgentToAgentHint': 'Wenn das aus ist, antworten sie nur dir.',
@@ -1238,7 +1167,8 @@ const Map<String, String> stringsDe = {
   'agentsGroupDetails': 'Gruppendetails',
   'agentsGroupMessageHint': 'Schreib der Gruppe…',
   'agentsGroupReopenToSend': 'Öffne die Gruppe erneut, um zu senden',
-  'agentsGroupConnectionChanged': 'Verbindung geändert. Öffne die Gruppe erneut, um weiterzumachen.',
+  'agentsGroupConnectionChanged':
+      'Verbindung geändert. Öffne die Gruppe erneut, um weiterzumachen.',
   'agentsGroupWorking': '{name} arbeitet…',
   'agentsGroupPickedByAuto': 'Von Auto gewählt · {percent} %',
   'agentsGroupPickedByAutoPlain': 'Von Auto gewählt',
@@ -1249,16 +1179,19 @@ const Map<String, String> stringsDe = {
   'agentsGroupStopMessages': 'Nachrichtenlimit erreicht',
   'agentsGroupStopStopped': 'Gestoppt',
   'agentsGroupStopTurnFailed': 'Der Beitrag eines Agenten ist fehlgeschlagen',
-  'agentsGroupStopNoSuchRoom': 'Diese Gruppe ist noch nicht auf deinem Computer',
+  'agentsGroupStopNoSuchRoom':
+      'Diese Gruppe ist noch nicht auf deinem Computer',
   'agentsGroupStopAgentToAgentOff': 'Agenten antworten hier nicht aufeinander',
-  'agentsGroupStopNoAddressee': 'Niemand wurde erwähnt. Schreib @Name oder @all.',
+  'agentsGroupStopNoAddressee':
+      'Niemand wurde erwähnt. Schreib @Name oder @all.',
   'agentsHostYourComputer': 'Dein Computer',
   'agentsModeChats': 'Chats',
   'agentsModeHome': 'Home',
   'agentsModeAgents': 'Agenten',
   'agentsYourAssistant': 'Dein Assistent',
   'agentsMakeMainAgent': 'Zum Hauptagenten machen',
-  'agentsMakeMainAgentSubtitle': 'Ganz oben bei deinen Agenten zeigen und von Home aus öffnen',
+  'agentsMakeMainAgentSubtitle':
+      'Ganz oben bei deinen Agenten zeigen und von Home aus öffnen',
   'agentsMarkUnread': 'Als ungelesen markieren',
   'agentsDefaultAssistantName': 'Assistent',
   'agentModelListFailed': 'Die Modellliste konnte nicht geladen werden',
@@ -1288,13 +1221,16 @@ const Map<String, String> stringsDe = {
   'automationNameLabel': 'Name (optional)',
   'automationAgentLabel': 'Agent',
   'automationNotifyOnChange': 'Nur bei Relevantem benachrichtigen',
-  'automationNotifyOnChangeHelp': 'Ein Lauf ohne Neues oder Relevantes bleibt still.',
+  'automationNotifyOnChangeHelp':
+      'Ein Lauf ohne Neues oder Relevantes bleibt still.',
   'automationCreate': 'Anlegen',
   'automationErrPrompt': 'Schreib, was der Agent tun soll.',
   'automationErrSchedule': 'Gib an, wann es laufen soll.',
-  'automationErrUrl': 'Gib eine vollständige Adresse mit http:// oder https:// ein.',
+  'automationErrUrl':
+      'Gib eine vollständige Adresse mit http:// oder https:// ein.',
   'automationErrInterval': 'Gib ganze Minuten ein, mindestens 15.',
-  'automationErrMail': 'Gib einen Absender, einen Betreff oder einen Alias ein.',
+  'automationErrMail':
+      'Gib einen Absender, einen Betreff oder einen Alias ein.',
   'automationErrMailAlias': 'Ein Alias hat nur Buchstaben, Ziffern, ".", "_" oder "-" (höchstens 64).',
   'automationErrTooLong': 'Höchstens 200 Zeichen.',
   'automationErrAgent': 'Wähle einen Agenten.',
@@ -1318,7 +1254,8 @@ const Map<String, String> stringsDe = {
   'costLastRun': 'Letzter Lauf',
   'costWeekOfBudget': '{spent} von {budget}',
   'costBudgetWarning': '80 % des Wochenbudgets verbraucht.',
-  'costBudgetExceeded': 'Wochenbudget erreicht. Geplante Läufe stoppen bis nächste Woche.',
+  'costBudgetExceeded':
+      'Wochenbudget erreicht. Geplante Läufe stoppen bis nächste Woche.',
   'budgetWeeklyLabel': 'Wochenbudget',
   'budgetNoLimit': 'Kein Limit',
   'budgetHelp': 'Bei 80 % kommt eine Warnung. Bei 100 % stoppen geplante Läufe, und die App fragt, bevor sie eine neue Aufgabe startet.',
@@ -1360,7 +1297,8 @@ const Map<String, String> stringsDe = {
   'approvalBrowserKey': 'Taste',
   'approvalBrowserFields': 'Felder',
   'approvalBrowserFiles': 'Dateien',
-  'approvalPublicSite': 'Diese Seite wird öffentlich: jeder mit dem Link kann sie sehen.',
+  'approvalPublicSite':
+      'Diese Seite wird öffentlich: jeder mit dem Link kann sie sehen.',
   'approvalDecidedOnce': 'Einmal erlaubt',
   'approvalDecidedAlwaysAgent': 'Für {name} immer erlaubt',
   'approvalDecidedAlwaysSite': 'Auf {site} immer erlaubt',
@@ -1373,15 +1311,18 @@ const Map<String, String> stringsDe = {
   'approvalRowRevoked': 'Widerrufen: {what}',
   'approvalRowAlways': 'immer',
   'approvalRowUndo': 'Rückgängig',
-  'approvalRowUndoFailed': 'Widerruf fehlgeschlagen. Ist dein Computer verbunden?',
+  'approvalRowUndoFailed':
+      'Widerruf fehlgeschlagen. Ist dein Computer verbunden?',
   'approvalNotConnected': 'Nicht mit deinem Computer verbunden. Versuch es wieder, wenn er zurück ist.',
   'approvalsHeading': 'FREIGABEN',
   'approvalsSendExternal': 'Mails senden',
   'approvalsSendExternalHelp': 'Eine Mail senden oder beantworten.',
   'approvalsMcpDestructive': 'Änderungen über Connectoren',
-  'approvalsMcpDestructiveHelp': 'Connector-Werkzeuge, die der Dienst als zerstörend markiert.',
+  'approvalsMcpDestructiveHelp':
+      'Connector-Werkzeuge, die der Dienst als zerstörend markiert.',
   'approvalsBrowserAct': 'Im Browser handeln',
-  'approvalsBrowserActHelp': 'Klicks, Eingaben und Formulare auf einer Webseite.',
+  'approvalsBrowserActHelp':
+      'Klicks, Eingaben und Formulare auf einer Webseite.',
   'approvalsPublish': 'Im Web veröffentlichen',
   'approvalsPublishHelp': 'Eine Seite auf here.now stellen.',
   'approvalsModeAsk': 'Fragen',
@@ -1389,7 +1330,8 @@ const Map<String, String> stringsDe = {
   'approvalsModeDeny': 'Verbieten',
   'approvalsDefault': 'Standard: {mode}',
   'approvalsSites': 'Erlaubte Seiten',
-  'approvalsNoSites': 'Noch keine Seiten. "Immer auf <Seite>" auf einer Karte fügt eine hinzu.',
+  'approvalsNoSites':
+      'Noch keine Seiten. "Immer auf <Seite>" auf einer Karte fügt eine hinzu.',
   'approvalsRemoveSite': '{site} entfernen',
   'approvalsApplies': 'Gilt ab der nächsten Aktion.',
   'approvalsNotConnected': 'Nicht mit dem Host verbunden',
@@ -1449,15 +1391,18 @@ const Map<String, String> stringsDe = {
   'tpl.research.name': 'Rechercheassistent',
   'tpl.research.desc': 'Findet Quellen, liest sie und antwortet mit Links.',
   'tpl.inbox.name': 'Posteingang sortieren',
-  'tpl.inbox.desc': 'Sortiert die Mails an seine eigene Adresse und entwirft Antworten.',
+  'tpl.inbox.desc':
+      'Sortiert die Mails an seine eigene Adresse und entwirft Antworten.',
   'tpl.inbox.starter': 'Posteingang am Morgen',
   'tpl.inbox.starterWhen': 'Werktags um 8:00',
   'tpl.news.name': 'Nachrichten-Wächter',
-  'tpl.news.desc': 'Verfolgt deine Themen und schickt eine kurze Übersicht der Neuigkeiten.',
+  'tpl.news.desc':
+      'Verfolgt deine Themen und schickt eine kurze Übersicht der Neuigkeiten.',
   'tpl.news.starter': 'Tägliche Nachrichtenübersicht',
   'tpl.news.starterWhen': 'Täglich um 8:00',
   'tpl.price.name': 'Preis-Tracker',
-  'tpl.price.desc': 'Beobachtet Produktseiten und meldet sich, wenn sich der Preis ändert.',
+  'tpl.price.desc':
+      'Beobachtet Produktseiten und meldet sich, wenn sich der Preis ändert.',
   'tpl.jobs.name': 'Jobsuche',
   'tpl.jobs.desc': 'Findet passende Stellen und hilft bei Bewerbungen.',
   'tpl.jobs.starter': 'Wöchentliche Jobsuche',
@@ -1465,11 +1410,13 @@ const Map<String, String> stringsDe = {
   'tpl.writing.name': 'Lektor',
   'tpl.writing.desc': 'Macht deine Texte klarer und kürzer, in deinem Ton.',
   'tpl.code.name': 'Code-Helfer',
-  'tpl.code.desc': 'Liest, startet und repariert Code in seinem eigenen Arbeitsbereich.',
+  'tpl.code.desc':
+      'Liest, startet und repariert Code in seinem eigenen Arbeitsbereich.',
   'tpl.data.name': 'Datenanalyst',
   'tpl.data.desc': 'Macht aus CSV-Dateien und Tabellen Zahlen und Diagramme.',
   'tpl.meeting.name': 'Meeting-Vorbereitung',
-  'tpl.meeting.desc': 'Bereitet kurze Notizen und Fragen für deine Meetings vor.',
+  'tpl.meeting.desc':
+      'Bereitet kurze Notizen und Fragen für deine Meetings vor.',
   'tpl.social.name': 'Social-Media-Entwürfe',
   'tpl.social.desc': 'Entwirft Beiträge für deine Kanäle. Posten tust du.',
   'tpl.support.name': 'Support-Antworten',
@@ -1479,7 +1426,8 @@ const Map<String, String> stringsDe = {
   'tpl.finance.name': 'Finanznotizen',
   'tpl.finance.desc': 'Sortiert deine Ausgaben und zeigt, wohin das Geld geht.',
   'tpl.learning.name': 'Lerncoach',
-  'tpl.learning.desc': 'Macht einen Plan und bringt dir Schritt für Schritt etwas bei.',
+  'tpl.learning.desc':
+      'Macht einen Plan und bringt dir Schritt für Schritt etwas bei.',
   'tpl.learning.starter': 'Tägliche Übung',
   'tpl.learning.starterWhen': 'Täglich um 18:00',
   'tpl.home.name': 'Haushalt und Einkauf',
@@ -1551,37 +1499,32 @@ const Map<String, String> stringsDe = {
       'Starte den Agents-Host neu, um deinen Browser zu nutzen',
   'ubSetupTitleNotSetUp': 'Browser einrichten',
   'ubSetupTitleNotConnected': 'Dein Browser ist nicht verbunden',
-  'ubSetupIntro':
-      'Der Agent nutzt das Agents-Add-on in Chrome oder Brave auf deinem Computer. Richte es einmal ein:',
-  'ubSetupIntroNotConnected':
-      'Öffne Chrome und prüfe, ob das Agents-Add-on an ist. Noch nicht eingerichtet? Mach diese Schritte:',
+  'ubSetupIntro': 'Der Agent nutzt das Agents-Add-on in Chrome oder Brave auf deinem Computer. Richte es einmal ein:',
+  'ubSetupIntroNotConnected': 'Öffne Chrome und prüfe, ob das Agents-Add-on an ist. Noch nicht eingerichtet? Mach diese Schritte:',
   'ubSetupStep1': 'Führe das einmal in einem Terminal auf deinem Computer aus:',
-  'ubSetupStep2':
-      'Öffne in Chrome chrome://extensions, schalte den Entwicklermodus ein, wähle Entpackte Erweiterung laden und dann den Ordner chuk_chat/extension/dist/chrome.',
+  'ubSetupStep2': 'Öffne in Chrome chrome://extensions, schalte den Entwicklermodus ein, wähle Entpackte Erweiterung laden und dann den Ordner chuk_chat/extension/dist/chrome.',
   'ubSetupStep3': 'Lade das Add-on neu und tippe dann auf Erneut prüfen.',
   'ubSetupCopy': 'Befehl kopieren',
   'ubSetupCopied': 'Befehl kopiert',
   'ubSetupCheckAgain': 'Erneut prüfen',
   'ubSetupNotConnectedHost': 'Nicht mit dem Host verbunden',
   'ubSetupHowTo': 'So richtest du ihn ein',
-  'ubNoticeStopped':
-      'Du hast das in deinem Browser gestoppt. Schick eine neue Aufgabe oder tippe im Add-on auf Allow again.',
+  'ubNoticeStopped': 'Du hast das in deinem Browser gestoppt. Schick eine neue Aufgabe oder tippe im Add-on auf Allow again.',
   'ubNoticeNotSetUp': 'Dein Browser ist auf diesem Computer nicht eingerichtet',
   'ubLabelUserBrowser': 'Dein Browser',
   'ubLabelUserBrowserNamed': 'Dein Browser · {browser}',
   'ubLabelSandbox': 'Sandbox-Browser',
   'ubScreenTooltip': 'Arbeitet in deinem Browser',
-  'ubScreenExplain':
-      'Dieser Agent arbeitet in deinem eigenen Browser. Hier gibt es keinen Bildschirm.',
+  'ubScreenExplain': 'Dieser Agent arbeitet in deinem eigenen Browser. Hier gibt es keinen Bildschirm.',
   'ubApprovalInOwnBrowser': 'In deinem eigenen Browser',
   'ubApprovalAddress': 'Adresse',
   'ubApprovalTab': 'Tab',
   // ── end own browser ──
   // ── browser resume ──
   'ubAllowAgain': 'Wieder erlauben',
-  'ubNoticeStoppedApp':
-      'Du hast das in deinem Browser gestoppt. Tippe auf Wieder erlauben oder schick eine neue Aufgabe.',
-  'ubAllowAgainFailed': 'Dein Computer ist nicht erreichbar. Versuch es noch einmal.',
+  'ubNoticeStoppedApp': 'Du hast das in deinem Browser gestoppt. Tippe auf Wieder erlauben oder schick eine neue Aufgabe.',
+  'ubAllowAgainFailed':
+      'Dein Computer ist nicht erreichbar. Versuch es noch einmal.',
   'ubAllowAgainRefused': 'Konnte es nicht wieder erlauben: {reason}',
   // ── end browser resume ──
   // ── OpenUI (generated UI in chat answers) ──
@@ -1629,6 +1572,7 @@ const Map<String, String> stringsDe = {
   'dashGoodNight': 'Gute Nacht',
   'dashEmptyTitle': 'Dein Home ist leer',
   'dashEmptyBody': 'Deine Agenten bauen diese Seite. Bitte um einen Tracker, eine Liste oder eine Zahl, und sie erscheint hier.',
+  'homeEmptyBody': 'Frag in einem beliebigen Chat, zum Beispiel: "Leg mir einen Liegestütz-Tracker auf Home." Das Modell baut ihn hier.',
   'dashSuggestPushups': 'Liegestütze zählen, 100 am Tag',
   'dashSuggestPushupsPrompt': 'Leg auf meinem Home-Dashboard einen Tracker für Liegestütze an: Ziel 100 Wiederholungen am Tag, Schritte +1, +10 und +25.',
   'dashSuggestWater': '2 Liter Wasser trinken',
@@ -1639,7 +1583,8 @@ const Map<String, String> stringsDe = {
   'dashDone': 'Fertig',
   'dashEditHint': 'Halte eine Karte und zieh sie an ihren Platz.',
   'dashRemoveTitle': '{title} entfernen?',
-  'dashRemoveBody': 'Es verschwindet von Home. Ein Agent kann es wieder hinzufügen.',
+  'dashRemoveBody':
+      'Es verschwindet von Home. Ein Agent kann es wieder hinzufügen.',
   'dashRemove': 'Entfernen',
   'dashCancel': 'Abbrechen',
   'dashSizeHalf': 'Halb',
@@ -1674,14 +1619,16 @@ const Map<String, String> stringsDe = {
   'dashTypeAgenda': 'Termine',
   'dashTypePrompts': 'Kurzbefehle',
   'dashTypeWeather': 'Wetter',
-  'dashRefreshFailed': 'Dein Computer ist nicht verbunden. Home zeigt die letzte Kopie.',
+  'dashRefreshFailed':
+      'Dein Computer ist nicht verbunden. Home zeigt die letzte Kopie.',
   'dashLoading': 'Home wird geladen',
   'dashAskAgent': 'Mit einem Agenten ändern',
   'dashAskAgentPrompt': 'Ändere mein Widget "{title}" auf Home: ',
   'dashCheckedOff': 'Erledigt',
   'dashTodayTitle': 'Heute, {date}',
   'dashGetStarted': 'Los geht\'s',
-  'dashSuggestPushupsDesc': 'Ein Ring für heute, eine Serie für jeden Tag, an dem du es schaffst.',
+  'dashSuggestPushupsDesc':
+      'Ein Ring für heute, eine Serie für jeden Tag, an dem du es schaffst.',
   'dashSuggestWaterDesc': 'Tipp nach jedem Glas auf +250 ml.',
   'dashSuggestWeatherDesc': 'Heute und die Woche, jeden Morgen aktuell.',
   'dashAskAssistant': 'Frag deinen Assistenten',
@@ -1763,7 +1710,8 @@ const Map<String, String> stringsDe = {
   'toolActivity_exitCode': 'Exit {n}',
   'toolActivity_noOutput': '(keine Ausgabe)',
   'toolActivity_toolDetail': 'Werkzeug-Details',
-  'toolActivity_toolDetailSubtitle': 'Wie viel von der Werkzeugarbeit der Chat zeigt',
+  'toolActivity_toolDetailSubtitle':
+      'Wie viel von der Werkzeugarbeit der Chat zeigt',
   'toolActivity_modeCompact': 'Kompakt',
   'toolActivity_modeStandard': 'Standard',
   'toolActivity_modeDetailed': 'Ausführlich',
@@ -1784,7 +1732,8 @@ const Map<String, String> stringsDe = {
   'chatStatsContext': 'Kontext {used} von {limit}',
   'chatStatsPrompt': 'Eingabe: {n}',
   'chatStatsCached': 'Aus dem Cache: {n}',
-  'chatStatsCacheTurn': 'Cache-Treffer über {passes} Durchläufe: {hit} ({cached} von {prompt})',
+  'chatStatsCacheTurn':
+      'Cache-Treffer über {passes} Durchläufe: {hit} ({cached} von {prompt})',
   'chatStatsCacheLastPass': 'Letzter Durchlauf: {hit}',
   'chatStatsCompletion': 'Ausgabe: {n}',
   'chatStatsUnknown': '—',
@@ -1849,8 +1798,10 @@ const Map<String, String> stringsDe = {
   'agentsQuestionBack': 'Zurück',
   'agentsQuestionSend': 'Senden',
   'agentsQuestionPager': '{n} von {total}',
-  'agentsQuestionPending': 'Der Agent hat ohne Antwort weitergemacht. Du kannst trotzdem antworten.',
-  'agentsQuestionSendFailed': 'Die Antwort konnte nicht gesendet werden. Versuch es noch einmal.',
+  'agentsQuestionPending':
+      'Der Agent hat ohne Antwort weitergemacht. Du kannst trotzdem antworten.',
+  'agentsQuestionSendFailed':
+      'Die Antwort konnte nicht gesendet werden. Versuch es noch einmal.',
   'agentsQuestionSkipped': 'Übersprungen',
   'approvalAlwaysPrefix': 'Immer erlauben: {prefix}',
   'approvalDecidedAlwaysPrefix': 'Immer erlaubt: {prefix}',
@@ -1884,11 +1835,14 @@ const Map<String, String> stringsDe = {
   'automationTargetThis': 'Dieser Chat',
   'automationTargetNewOnce': 'Ein neuer Chat',
   'automationTargetNew': 'Jedes Mal neu',
-  'automationTargetHelp': 'Ein eigener Chat hält die Läufe aus diesem Gespräch heraus.',
+  'automationTargetHelp':
+      'Ein eigener Chat hält die Läufe aus diesem Gespräch heraus.',
   'automationChaining': 'Läufe dürfen Automationen anlegen',
-  'automationChainingHelp': 'Aus: Ein Lauf dieser Automation kann keine weiteren planen.',
+  'automationChainingHelp':
+      'Aus: Ein Lauf dieser Automation kann keine weiteren planen.',
   'automationCatchUpLabel': 'Verspätet laufen bis zu (Minuten)',
-  'automationCatchUpHelp': 'Leer: Der Host entscheidet. 0: Verpasste Läufe auslassen.',
+  'automationCatchUpHelp':
+      'Leer: Der Host entscheidet. 0: Verpasste Läufe auslassen.',
   'automationErrCatchUp': 'Gib Minuten ein oder eine Zeit wie 30m oder 6h.',
   'agentsDerivedThreadSubtitle': 'Automations-Chat',
   // ── end Agents modes ──
@@ -1902,28 +1856,34 @@ const Map<String, String> stringsDe = {
   'spreadsheetFeatureConditionalFormatting': 'bedingte Formatierung',
   'spreadsheetFeaturePivotTables': 'Pivot-Tabellen',
   'spreadsheetFeatureMacros': 'Makros',
-  'spreadsheetErrorTooLarge': 'Diese Datei ist zu groß für die Vorschau (Grenze 16 MB).',
+  'spreadsheetErrorTooLarge':
+      'Diese Datei ist zu groß für die Vorschau (Grenze 16 MB).',
   'spreadsheetErrorXls': 'Alte .xls-Dateien können nicht angezeigt werden. Speichere die Datei als .xlsx oder .csv und hänge sie erneut an.',
   'spreadsheetErrorTimeout': 'Das Lesen der Datei hat zu lange gedauert. Die Vorschau wurde abgebrochen.',
-  'spreadsheetErrorInvalid': 'Diese Datei kann nicht als Tabelle gelesen werden.',
+  'spreadsheetErrorInvalid':
+      'Diese Datei kann nicht als Tabelle gelesen werden.',
   'spreadsheetReadOnly': 'Nur lesen',
   // ── end Spreadsheet preview ──
   // ── esc ──
   'approvalsLocalActions': 'Befehle und Dateiänderungen',
-  'approvalsLocalActionsHelp': 'Befehle, Skripte und Dateiänderungen im Arbeitsbereich.',
+  'approvalsLocalActionsHelp':
+      'Befehle, Skripte und Dateiänderungen im Arbeitsbereich.',
   'approvalsModeReview': 'Prüfen',
   'approvalsModeReviewStrict': 'Streng prüfen',
   'approvalsModeAllowHelp': 'Läuft ohne Rückfrage.',
   'approvalsModeAskHelp': 'Fragt dich vor jedem Aufruf.',
-  'approvalsModeReviewHelp': 'Ein kleines Modell prüft jeden Aufruf; im Zweifel fragt es dich.',
-  'approvalsModeReviewStrictHelp': 'Ein kleines Modell prüft jeden Aufruf und lehnt ab, was es markiert.',
+  'approvalsModeReviewHelp':
+      'Ein kleines Modell prüft jeden Aufruf; im Zweifel fragt es dich.',
+  'approvalsModeReviewStrictHelp':
+      'Ein kleines Modell prüft jeden Aufruf und lehnt ab, was es markiert.',
   'approvalsModeDenyHelp': 'Läuft nie.',
   'escTitle': 'Einen Befehl mit mehr Rechten ausführen',
   'escNeeds': 'Braucht',
   'escPermNetwork': 'Internet',
   'escPermWorkspaceWrite': 'In den Arbeitsbereich schreiben',
   'escPermSudo': 'Admin-Rechte (sudo)',
-  'escOneCall': 'Nur für diesen einen Befehl. Die Rechte des Agenten ändern sich nicht.',
+  'escOneCall':
+      'Nur für diesen einen Befehl. Die Rechte des Agenten ändern sich nicht.',
   'escShowAll': 'Alles zeigen',
   'escShowLess': 'Weniger zeigen',
   'reviewLine': 'Prüfer: Risiko {risk} — {reason}',
@@ -1950,7 +1910,8 @@ const Map<String, String> stringsDe = {
   'ckNotConnected': 'Nicht mit dem Host verbunden.',
   'ckTimeout': 'Der Host hat nicht geantwortet. Versuche es noch einmal.',
   'ckBusy': 'Warte, bis {name} fertig ist.',
-  'ckRunningHint': '{name} arbeitet gerade. Zurücksetzen geht, wenn der Lauf vorbei ist.',
+  'ckRunningHint':
+      '{name} arbeitet gerade. Zurücksetzen geht, wenn der Lauf vorbei ist.',
   'ckConflictTitle': 'Dateien außerhalb des Agenten geändert',
   'ckConflictBody': 'Diese Dateien wurden nach dem Checkpoint geändert, nicht vom Agenten. Was soll mit ihnen passieren?',
   'ckKeepEdits': 'Meine Änderungen behalten',
@@ -1966,7 +1927,8 @@ const Map<String, String> stringsDe = {
   'ckMerged': 'Zusammengeführt: {files}',
   'ckKept': 'Behalten: {files}',
   'ckRefused': 'Nicht wiederhergestellt (ein Link im Pfad): {files}',
-  'ckOutside': 'Gesendete Mails und andere Wirkungen außerhalb der Dateien bleiben.',
+  'ckOutside':
+      'Gesendete Mails und andere Wirkungen außerhalb der Dateien bleiben.',
   'ckFork': 'Ab hier abzweigen',
   'ckForked': 'In einen neuen Chat abgezweigt.',
   'ckForkTitle': 'Abzweig: {text}',
@@ -1979,7 +1941,8 @@ const Map<String, String> stringsDe = {
   'loginVaultIntro': 'Logins, die der Browser des Agenten selbst ausfüllen kann. Das Modell sieht nie das Passwort, den 2FA-Schlüssel oder den Code.',
   'loginVaultSection': 'Gespeicherte Logins',
   'loginVaultEmpty': 'Noch keine Logins',
-  'loginVaultEmptyHelp': 'Füge einen hinzu, damit sich der Agent ohne dich anmelden kann',
+  'loginVaultEmptyHelp':
+      'Füge einen hinzu, damit sich der Agent ohne dich anmelden kann',
   'loginVaultAdd': 'Login hinzufügen',
   'loginVaultAddHelp': 'Website, Benutzername und Passwort',
   'loginVaultBadge2fa': '2FA',
@@ -1994,7 +1957,8 @@ const Map<String, String> stringsDe = {
   'loginVaultEditTitle': 'Login ändern',
   'loginVaultSite': 'Website',
   'loginVaultSiteKeeps': 'Gespeichert für {origin}',
-  'loginVaultSiteInvalid': 'Nutze eine https://-Adresse (http nur für localhost)',
+  'loginVaultSiteInvalid':
+      'Nutze eine https://-Adresse (http nur für localhost)',
   'loginVaultUsername': 'Benutzername oder E-Mail',
   'loginVaultPassword': 'Passwort',
   'loginVaultPasswordEditHelp': 'Gib das Passwort erneut ein. Die App zeigt nie ein gespeichertes Passwort.',
@@ -2002,7 +1966,8 @@ const Map<String, String> stringsDe = {
   'loginVaultHidePassword': 'Verbergen',
   'loginVaultTotp': '2FA-Schlüssel (optional)',
   'loginVaultTotpHelp': 'Ein Base32-Schlüssel oder ein otpauth://-Link aus der 2FA-Einrichtung der Website.',
-  'loginVaultTotpKeep': 'Leer lassen, um den gespeicherten 2FA-Schlüssel zu behalten.',
+  'loginVaultTotpKeep':
+      'Leer lassen, um den gespeicherten 2FA-Schlüssel zu behalten.',
   'loginVaultTotpRemove': 'Gespeicherten 2FA-Schlüssel entfernen',
   'loginVaultLabel': 'Bezeichnung (optional)',
   'loginVaultSave': 'Speichern',
@@ -2015,7 +1980,8 @@ const Map<String, String> stringsDe = {
   // ── end loginvault ──
   // ── attach ──
   'attachTooLarge': '„{name}" ist größer als 25 MB. Nichts wurde gesendet.',
-  'attachTooLargeAny': 'Eine Datei ist größer als 25 MB. Nichts wurde gesendet.',
+  'attachTooLargeAny':
+      'Eine Datei ist größer als 25 MB. Nichts wurde gesendet.',
   'attachTooMany': 'Höchstens 10 Dateien pro Nachricht. Nichts wurde gesendet.',
   'attachEmpty': '„{name}" ist leer. Nichts wurde gesendet.',
   'attachMissing': 'Eine Datei dieser Nachricht ist nicht mehr auf diesem Gerät. Hänge sie erneut an.',
@@ -2040,11 +2006,13 @@ const Map<String, String> stringsDe = {
   'webhookFilterTargetHeader': 'Header-Name, zum Beispiel x-github-event',
   'webhookFilterValue': 'Wert',
   'webhookFilterJson': 'Erweiterter Filter (JSON)',
-  'webhookFilterJsonHelp': 'Für all, any und not. Wenn gesetzt, ersetzt er den einfachen Filter.',
+  'webhookFilterJsonHelp':
+      'Für all, any und not. Wenn gesetzt, ersetzt er den einfachen Filter.',
   'webhookErrFilter': 'Dieser Filter ist ungültig.',
   'webhookErrFilterJson': 'Das ist kein JSON-Objekt.',
   'webhookDebounceLabel': 'Auf Ruhe warten (s)',
-  'webhookDebounceHelp': 'Aufrufe kurz nacheinander starten einen einzigen Lauf.',
+  'webhookDebounceHelp':
+      'Aufrufe kurz nacheinander starten einen einzigen Lauf.',
   'webhookMaxWaitLabel': 'Höchstens warten (s)',
   'webhookErrDebounce': 'Gib eine Zahl von 0 bis 300 ein.',
   'webhookErrMaxWait': 'Gib eine Zahl von 0 bis 3600 ein.',
@@ -2053,8 +2021,10 @@ const Map<String, String> stringsDe = {
   'webhookCopy': 'URL kopieren',
   'webhookCopied': 'URL kopiert',
   'webhookDone': 'Fertig',
-  'webhookErrTooMany': 'Du hast schon 50 Webhooks, das Maximum. Lösche zuerst einen.',
-  'webhookErrNetwork': 'Der Server ist nicht erreichbar. Versuche es noch einmal.',
+  'webhookErrTooMany':
+      'Du hast schon 50 Webhooks, das Maximum. Lösche zuerst einen.',
+  'webhookErrNetwork':
+      'Der Server ist nicht erreichbar. Versuche es noch einmal.',
   'webhookErrServer': 'Der Server hat den Webhook nicht angelegt ({code}).',
   'webhookListTitle': 'Webhooks',
   'webhookOn': 'An',
@@ -2068,8 +2038,7 @@ const Map<String, String> stringsDe = {
   'webhookNoAutomation': 'Keine Aufgabe auf diesem Host',
   'webhookMerged': '{count} Aufrufe zusammengefasst',
   'webhookFailed': 'Der Webhook konnte nicht geändert werden.',
-  'webhookRollbackFailed':
-      'Die nicht genutzte Webhook-URL ist noch nicht gelöscht. Die App versucht es später noch einmal.',
+  'webhookRollbackFailed': 'Die nicht genutzte Webhook-URL ist noch nicht gelöscht. Die App versucht es später noch einmal.',
   // ── end webhooks ──
   // ── feedback ──
   // ── end feedback ──
@@ -2078,12 +2047,10 @@ const Map<String, String> stringsDe = {
   'cloudBoxSettingUpTitle': 'Dein Cloud-Computer wird eingerichtet',
   'cloudBoxSettingUpBody': 'Das dauert meist nur einen Moment.',
   'cloudBoxSlowTitle': 'Dein Cloud-Computer wird noch vorbereitet',
-  'cloudBoxSlowBody':
-      'Das dauert länger als sonst. Du kannst diese Ansicht verlassen. Die App verbindet sich von selbst, sobald er bereit ist.',
+  'cloudBoxSlowBody': 'Das dauert länger als sonst. Du kannst diese Ansicht verlassen. Die App verbindet sich von selbst, sobald er bereit ist.',
   'cloudBoxLinkingTitle': 'Verbinde mit deinem Cloud-Computer…',
   'cloudBoxSuspendedTitle': 'Dein Cloud-Computer ist pausiert',
-  'cloudBoxSuspendedBody':
-      'Es gibt ein Problem mit deiner Zahlung. Prüfe deine Zahlungsdaten, dann startet er wieder.',
+  'cloudBoxSuspendedBody': 'Es gibt ein Problem mit deiner Zahlung. Prüfe deine Zahlungsdaten, dann startet er wieder.',
   'cloudBoxOpenBilling': 'Zahlung prüfen',
   'cloudBoxFailedTitle': 'Dein Cloud-Computer konnte nicht eingerichtet werden',
   'cloudBoxFailedBody': 'Prüfe deine Verbindung und versuche es noch einmal.',
@@ -2096,8 +2063,7 @@ const Map<String, String> stringsDe = {
   'cloudBoxLastBackup': 'Letzte Sicherung: {when}',
   'cloudBoxNoBackup': 'Noch keine Sicherung',
   'agentsPlansHeader': 'Sidekicks-Pläne',
-  'agentsPlansIntro':
-      'Wähle, wie viel Modell-Guthaben du brauchst. Den Cloud-Computer kannst du unten dazubuchen.',
+  'agentsPlansIntro': 'Wähle, wie viel Modell-Guthaben du brauchst. Den Cloud-Computer kannst du unten dazubuchen.',
   'agentsPlanSmall': 'Sidekicks S',
   'agentsPlanMedium': 'Sidekicks M',
   'agentsPlanLarge': 'Sidekicks L',
@@ -2108,88 +2074,52 @@ const Map<String, String> stringsDe = {
   'agentsPlanCreditMedium': 'Mehr Modell-Guthaben',
   'agentsPlanCreditLarge': 'Am meisten Modell-Guthaben',
   'agentsPlanChoose': 'Plan wählen',
-  'cloudBoxRecommended':
-      'Empfohlen',
-  'cloudBoxAddonBody':
-      'Deine Sidekicks laufen auf einem eigenen Computer in der Cloud, immer an, ohne Installation. Ohne ihn betreibst du sie auf deinem eigenen Computer.',
-  'cloudBoxAddonToggle':
-      'Cloud-Computer dazubuchen',
-  'cloudBoxSizeLabel':
-      'Größe {label}',
-  'cloudBoxSizeSpecs':
-      '{vcpu} vCPU · {ram} GB RAM · {disk} GB Speicher',
-  'cloudBoxPricePerMonth':
-      '{price} €/Monat',
-  'cloudBoxAddonPrice':
-      'zusätzlich {price} €/Monat',
-  'cloudBoxMonthlyCancel':
-      'Monatlich, monatlich kündbar',
-  'agentsTotalWithBox':
-      'Gesamt mit Cloud-Computer: {price} €/Monat',
-  'cloudBoxSetupFee':
-      'einmalig {price} € Einrichtung',
+  'cloudBoxRecommended': 'Empfohlen',
+  'cloudBoxAddonBody': 'Deine Sidekicks laufen auf einem eigenen Computer in der Cloud, immer an, ohne Installation. Ohne ihn betreibst du sie auf deinem eigenen Computer.',
+  'cloudBoxAddonToggle': 'Cloud-Computer dazubuchen',
+  'cloudBoxSizeLabel': 'Größe {label}',
+  'cloudBoxSizeSpecs': '{vcpu} vCPU · {ram} GB RAM · {disk} GB Speicher',
+  'cloudBoxPricePerMonth': '{price} €/Monat',
+  'cloudBoxAddonPrice': 'zusätzlich {price} €/Monat',
+  'cloudBoxMonthlyCancel': 'Monatlich, monatlich kündbar',
+  'agentsTotalWithBox': 'Gesamt mit Cloud-Computer: {price} €/Monat',
+  'cloudBoxSetupFee': 'einmalig {price} € Einrichtung',
   'agentsTotalFirstInvoice':
       'Erste Rechnung: {first} €, danach {price} €/Monat',
-  'agentsTotalPlanOnly':
-      'Gesamt: {price} €/Monat',
-  'cloudBoxBook':
-      'Cloud-Computer buchen',
-  'cloudBoxBookSubtitle':
-      'Kein eigener Computer? Ab {price} €/Monat.',
-  'cloudBoxBookConfirm':
-      'Für {price} €/Monat buchen',
-  'cloudBoxBookTerms':
-      'Du zahlst {price} € im Monat. Der Rest des laufenden Abrechnungszeitraums wird jetzt anteilig berechnet. Monatlich kündbar.',
-  'cloudBoxBooked':
-      'Cloud-Computer gebucht. Er wird jetzt eingerichtet.',
-  'cloudBoxAlreadyBooked':
-      'Du hast bereits einen Cloud-Computer gebucht.',
+  'agentsTotalPlanOnly': 'Gesamt: {price} €/Monat',
+  'cloudBoxBook': 'Cloud-Computer buchen',
+  'cloudBoxBookSubtitle': 'Kein eigener Computer? Ab {price} €/Monat.',
+  'cloudBoxBookConfirm': 'Für {price} €/Monat buchen',
+  'cloudBoxBookTerms': 'Du zahlst {price} € im Monat. Der Rest des laufenden Abrechnungszeitraums wird jetzt anteilig berechnet. Monatlich kündbar.',
+  'cloudBoxBooked': 'Cloud-Computer gebucht. Er wird jetzt eingerichtet.',
+  'cloudBoxAlreadyBooked': 'Du hast bereits einen Cloud-Computer gebucht.',
   'cloudBoxNeedsPlan':
       'Wähle zuerst einen Plan. Der Cloud-Computer ist schon ausgewählt.',
   'cloudBoxActionFailed':
       'Das hat nicht geklappt. Versuche es später noch einmal.',
-  'cloudBoxChangeSize':
-      'Größe ändern',
-  'cloudBoxCurrent':
-      'Aktuell',
-  'cloudBoxUpgradeNote':
-      'Sofort, anteilig berechnet. Dein Cloud-Computer startet einmal kurz neu.',
-  'cloudBoxDowngradeNote':
-      'Zum Ende des Abrechnungszeitraums. Deine Daten müssen in die kleinere Größe passen.',
-  'cloudBoxResizeConfirm':
-      'Zu {label} wechseln',
-  'cloudBoxPendingChange':
-      'Wechselt am {date} zu {label}',
+  'cloudBoxChangeSize': 'Größe ändern',
+  'cloudBoxCurrent': 'Aktuell',
+  'cloudBoxUpgradeNote': 'Sofort, anteilig berechnet. Dein Cloud-Computer startet einmal kurz neu.',
+  'cloudBoxDowngradeNote': 'Zum Ende des Abrechnungszeitraums. Deine Daten müssen in die kleinere Größe passen.',
+  'cloudBoxResizeConfirm': 'Zu {label} wechseln',
+  'cloudBoxPendingChange': 'Wechselt am {date} zu {label}',
   'cloudBoxPendingChangeSoon':
       'Wechselt zum Ende des Abrechnungszeitraums zu {label}',
-  'cloudBoxResized':
-      'Größe geändert. Dein Cloud-Computer startet kurz neu.',
+  'cloudBoxResized': 'Größe geändert. Dein Cloud-Computer startet kurz neu.',
   'cloudBoxResizeScheduled':
       'Die Änderung gilt ab dem Ende des Abrechnungszeitraums.',
-  'cloudBoxDoesNotFit':
-      'Deine Daten passen nicht in diese Größe. Lösche Dateien oder wähle eine größere Größe.',
-  'cloudBoxNoSubscription':
-      'Du hast kein aktives Abo.',
-  'cloudBoxConfirmPayment':
-      'Zahlung bestätigen',
-  'cloudBoxConfirmPaymentNote':
-      'Deine Bank möchte, dass du die Zahlung bestätigst. Wir haben die Zahlungsseite im Browser geöffnet. Sobald du dort bestätigst, gilt die Änderung in wenigen Minuten.',
-  'cloudBoxPaymentFailed':
-      'Die Zahlung ging nicht durch. Prüfe deine Zahlungsdaten und versuche es noch einmal.',
-  'cloudBoxPaymentDetails':
-      'Zahlungsdaten',
-  'cloudBoxCancel':
-      'Cloud-Computer kündigen',
-  'cloudBoxCancelSubtitle':
-      'Endet zum Ende des Abrechnungszeitraums',
-  'cloudBoxCancelTitle':
-      'Cloud-Computer kündigen?',
-  'cloudBoxCancelBody':
-      'Er läuft bis zum Ende des Abrechnungszeitraums weiter. Danach werden deine Daten gesichert und 90 Tage aufbewahrt, so kannst du ihn wieder buchen und weitermachen.',
-  'cloudBoxCancelConfirm':
-      'Zum Periodenende kündigen',
-  'cloudBoxKeep':
-      'Behalten',
+  'cloudBoxDoesNotFit': 'Deine Daten passen nicht in diese Größe. Lösche Dateien oder wähle eine größere Größe.',
+  'cloudBoxNoSubscription': 'Du hast kein aktives Abo.',
+  'cloudBoxConfirmPayment': 'Zahlung bestätigen',
+  'cloudBoxConfirmPaymentNote': 'Deine Bank möchte, dass du die Zahlung bestätigst. Wir haben die Zahlungsseite im Browser geöffnet. Sobald du dort bestätigst, gilt die Änderung in wenigen Minuten.',
+  'cloudBoxPaymentFailed': 'Die Zahlung ging nicht durch. Prüfe deine Zahlungsdaten und versuche es noch einmal.',
+  'cloudBoxPaymentDetails': 'Zahlungsdaten',
+  'cloudBoxCancel': 'Cloud-Computer kündigen',
+  'cloudBoxCancelSubtitle': 'Endet zum Ende des Abrechnungszeitraums',
+  'cloudBoxCancelTitle': 'Cloud-Computer kündigen?',
+  'cloudBoxCancelBody': 'Er läuft bis zum Ende des Abrechnungszeitraums weiter. Danach werden deine Daten gesichert und 90 Tage aufbewahrt, so kannst du ihn wieder buchen und weitermachen.',
+  'cloudBoxCancelConfirm': 'Zum Periodenende kündigen',
+  'cloudBoxKeep': 'Behalten',
   'cloudBoxCancelled':
       'Gekündigt. Er läuft bis zum Ende des Abrechnungszeitraums.',
   // ── end cloud computer ──
@@ -2207,7 +2137,8 @@ const Map<String, String> stringsDe = {
   'takeoverSaveLoginHelp': 'Beim nächsten Mal meldet sich der Agent selbst an. Du tippst das Passwort ein; der Agent sieht es nie.',
   'loginVaultScanQr': '2FA-QR-Code scannen',
   'loginVaultPasteTotp': '2FA-Schlüssel oder otpauth://-Link einfügen',
-  'loginVaultQrHint': 'Halte die Kamera auf den QR-Code aus der 2FA-Einrichtung der Website.',
+  'loginVaultQrHint':
+      'Halte die Kamera auf den QR-Code aus der 2FA-Einrichtung der Website.',
   'loginVaultQrNotTotp': 'Das enthält keinen 2FA-Schlüssel. Nimm den QR-Code oder den otpauth://-Link aus der 2FA-Einrichtung der Website.',
   'loginVaultQrCameraError': 'Die Kamera ist nicht gestartet. Füge den Schlüssel oder den otpauth://-Link stattdessen ein.',
   'loginVaultTotpRead': '2FA-Schlüssel für {name} gelesen.',

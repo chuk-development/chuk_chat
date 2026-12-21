@@ -1,5 +1,10 @@
 # Home: the dashboard the agents build
 
+> Since 2026-12-21 (CHAT-362) the app draws Home as the user's own HTML page:
+> docs/HOME_HTML.md. This host store and its `dashboard` tool stay; the app
+> folds each host copy into the HTML Home (docs/HOME_HTML.md §7). §6 below
+> (the native widgets) is history.
+
 Status: 2026-11-02, first version. Owner request: the Agents app opens on a
 Home dashboard. The agents build the dashboard from ready-made native
 widgets. They never write HTML. Example: "track my push-ups, 100 a day" makes

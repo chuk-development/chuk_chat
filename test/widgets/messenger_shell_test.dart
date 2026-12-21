@@ -53,7 +53,7 @@ import 'package:chuk_chat/features/agents/mobile/mobile_agent_list.dart';
 import 'package:chuk_chat/features/chat/screens/mobile_chat_chrome.dart';
 import 'package:chuk_chat/app/shell/app_mode_switch.dart';
 import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
-import 'package:chuk_chat/features/chat/composer/mobile_home_composer.dart';
+import 'package:chuk_chat/features/home/widgets/home_page.dart';
 import 'package:chuk_chat/features/media/screens/mobile_media_page.dart';
 import 'package:chuk_chat/features/agents/thread/agents_thread_composer.dart';
 import 'package:chuk_chat/features/agents/services/main_agent_launcher.dart';
@@ -1614,7 +1614,7 @@ void main() {
       ]);
       expect(bar.selectedId, agentId);
       expect(conversation, findsOneWidget);
-      expect(find.byType(MobileHomeComposer), findsNothing);
+      expect(find.byType(HomePage), findsNothing);
 
       final Scaffold shell = tester.widget<Scaffold>(
         find.ancestor(of: threadView, matching: find.byType(Scaffold)).first,
@@ -1682,7 +1682,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(strip(tester).selectedId, main.id);
       expect(conversation, findsOneWidget);
-      expect(find.byType(MobileHomeComposer), findsNothing);
+      expect(find.byType(HomePage), findsNothing);
 
       // And left again: the host, in the same thread view.
       await tester.fling(
@@ -1880,11 +1880,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AgentRosterView), findsNothing);
       expect(conversation, findsOneWidget);
-      expect(find.byType(MobileHomeComposer), findsNothing);
+      expect(find.byType(HomePage), findsNothing);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(MobileHomeComposer), findsOneWidget);
+      expect(find.byType(HomePage), findsOneWidget);
     });
 
     testWidgets('the menu chip carries a dot while a Sidekick has unread '
@@ -1944,7 +1944,7 @@ void main() {
         tester.widget<SwipeChatPager>(find.byType(SwipeChatPager)).enabled,
         isFalse,
       );
-      expect(find.byType(MobileHomeComposer), findsOneWidget);
+      expect(find.byType(HomePage), findsOneWidget);
       expect(conversation, findsNothing);
       expect(find.byType(MessengerShell), findsOneWidget);
     });
@@ -1974,63 +1974,6 @@ void main() {
       await tapPhoneMenu(tester, 'Groups');
       await tester.pumpAndSettle();
       expect(find.byType(RoomListView), findsOneWidget);
-    });
-
-    testWidgets("Home's composer sends to the main agent", (tester) async {
-      final (controller, roster) = await pumpShell(
-        tester,
-        size: const Size(420, 900),
-      );
-      controller.pair();
-      await tester.pumpAndSettle();
-      final main = roster.addAgent(name: 'jade-heron');
-      RosterPins.instance.setMainAgent(main.id);
-      await tester.pumpAndSettle();
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.byType(MobileHomeComposer), findsOneWidget);
-      expect(find.text('Ask jade-heron…'), findsOneWidget);
-      // Stands in for the chat screen's send path (its own tests cover it).
-      final List<(String, String)> sent = <(String, String)>[];
-      bool fakeSender(String chatId, String text) {
-        if (shownThread(tester) != chatId) return false;
-        sent.add((chatId, text));
-        return true;
-      }
-
-      AgentsThreadComposer.attach(fakeSender);
-      addTearDown(() => AgentsThreadComposer.detach(fakeSender));
-
-      await tester.enterText(
-        find.descendant(
-          of: find.byType(MobileHomeComposer),
-          matching: find.byType(TextField),
-        ),
-        'log 10 push-ups',
-      );
-      await tester.pump();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(MobileHomeComposer),
-          matching: find.byKey(const ValueKey<String>('composer-send-target')),
-        ),
-      );
-      // The thread view's composer is the one that sends; it answers for
-      // the thread it shows. The shell hands the text to it once the main
-      // agent's thread is the one on screen.
-      await settle(tester);
-      await settle(tester);
-
-      expect(conversation, findsOneWidget);
-      expect(shownThread(tester), main.threads.single.key);
-      expect(sent, <(String, String)>[
-        (main.threads.single.key, 'log 10 push-ups'),
-      ]);
-      expect(
-        AgentsThreadComposer.takePrefill(main.threads.single.key),
-        isNull,
-        reason: 'sent, not left in the composer',
-      );
     });
   });
 

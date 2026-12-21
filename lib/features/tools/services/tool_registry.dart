@@ -4,6 +4,7 @@ import 'package:chuk_chat/features/tools/models/client_tool.dart';
 import 'package:chuk_chat/app/config/platform_config.dart'
     show
         kFeatureArtifacts,
+        kFeatureAgents,
         kFeatureArtifactHosting,
         kFeatureServerTools,
         kPlatformDesktop,
@@ -62,6 +63,8 @@ const Map<String, ToolCategory> toolCategoryMap = {
   'update_artifact': ToolCategory.basic,
   'update_project': ToolCategory.basic,
   'typst_compile': ToolCategory.basic,
+  'home_read': ToolCategory.basic,
+  'home_update': ToolCategory.basic,
 };
 
 /// Discovery catalog: category labels -> human-readable descriptions.
@@ -1907,6 +1910,124 @@ final List<ClientTool> builtinTools = [
       'anweisungen',
     ],
   ),
+
+  // -- Home: the user's own HTML page (docs/HOME_HTML.md §8) --
+  ClientTool(
+    name: 'home_read',
+    description:
+        'Read the user\'s Home page (the HTML start page of the app). Without '
+        'arguments: version, sizes, and a summary of every widget (id, title, '
+        'size, state). widget_id gives one widget in full (html, css, js, '
+        'state); widget_id "_page" gives the page css and header. '
+        'history: true lists the stored versions. Load the home-widgets '
+        'skill before you build or change a widget.',
+    parameters: {
+      'type': 'object',
+      'properties': {
+        'widget_id': {
+          'type': 'string',
+          'description': 'string (optional: one widget in full, or "_page")',
+        },
+        'history': {
+          'type': 'boolean',
+          'description': 'boolean (optional: list stored versions)',
+        },
+      },
+      'additionalProperties': false,
+    },
+    type: ToolType.builtin,
+    tags: [
+      'home',
+      'dashboard',
+      'widget',
+      'tracker',
+      'start page',
+      'startseite',
+    ],
+  ),
+  ClientTool(
+    name: 'home_update',
+    description:
+        'Change the user\'s Home page; works from any chat. One op, or "ops" '
+        '(a list, stored as one version). Ops: '
+        'set_widget {id, title?, size? half|full, html?, css?, js?, state?, '
+        'index?} adds a widget or changes only the given fields; '
+        'remove_widget {id}; move_widget {id, index}; '
+        'set_state {id, state, merge?}; '
+        'set_page {css?, header?, reset_header?} (header "" hides it, '
+        'reset_header true = default date header); restore {version} brings back an old design, states stay. '
+        'The page is sandboxed: no network. Load the home-widgets skill first '
+        'for the bridge API (w.state, w.save, chuk.ask) and the sizes.',
+    parameters: {
+      'type': 'object',
+      'properties': {
+        'op': {
+          'type': 'string',
+          'enum': [
+            'set_widget',
+            'remove_widget',
+            'move_widget',
+            'set_state',
+            'set_page',
+            'restore',
+          ],
+          'description': 'string (one op; or use "ops")',
+        },
+        'ops': {
+          'type': 'array',
+          'items': {'type': 'object'},
+          'description':
+              'list of op objects, each with "op" and its fields, stored as '
+              'one version',
+        },
+        'id': {
+          'type': 'string',
+          'description': 'string (widget id, [a-z0-9_-])',
+        },
+        'title': {'type': 'string', 'description': 'string (1-60 chars)'},
+        'size': {
+          'type': 'string',
+          'enum': ['half', 'full'],
+          'description': 'string',
+        },
+        'html': {'type': 'string', 'description': 'string (widget body HTML)'},
+        'css': {'type': 'string', 'description': 'string (CSS)'},
+        'js': {
+          'type': 'string',
+          'description': 'string (widget JS; runs with `w` in scope)',
+        },
+        'state': {
+          'type': 'object',
+          'description': 'object (widget JSON state)',
+        },
+        'merge': {'type': 'boolean', 'description': 'boolean (set_state)'},
+        'header': {
+          'type': 'string',
+          'description': 'string (set_page: header HTML; "" hides it)',
+        },
+        'reset_header': {
+          'type': 'boolean',
+          'description': 'boolean (set_page: back to the default date header)',
+        },
+        'index': {'type': 'integer', 'description': 'integer (position)'},
+        'version': {'type': 'integer', 'description': 'integer (restore)'},
+        'expected_version': {
+          'type': 'integer',
+          'description': 'integer (optional: refuse if Home changed)',
+        },
+      },
+      'additionalProperties': false,
+    },
+    type: ToolType.builtin,
+    tags: [
+      'home',
+      'dashboard',
+      'widget',
+      'tracker',
+      'start page',
+      'startseite',
+    ],
+  ),
 ];
 
 /// Whether the current platform is a mobile device (Android/iOS).
@@ -1950,6 +2071,11 @@ void registerBuiltinTools(ToolExecutor executor) {
     // fetch_files needs its own sockets to keep downloads off the local
     // network; the browser gives the web app none.
     if (kIsWeb && tool.name == 'fetch_files') {
+      continue;
+    }
+    // Home exists only in the Agents build (docs/HOME_HTML.md §8).
+    if (!kFeatureAgents &&
+        (tool.name == 'home_read' || tool.name == 'home_update')) {
       continue;
     }
     executor.registerTool(tool);

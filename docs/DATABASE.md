@@ -199,6 +199,19 @@ ciphertext  TEXT NOT NULL      -- AES-GCM envelope of a ChukdooRecord
 updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 ```
 
+### home_pages
+The user's Home page (docs/HOME_HTML.md), one row per stored version, sealed
+like a chat payload (envelope `v:"2"`). Owner-only RLS, no anon access. A
+model edit inserts `version + 1`; a tap updates the newest row; the client
+keeps the newest 20.
+```sql
+user_id     UUID REFERENCES auth.users ON DELETE CASCADE
+version     INTEGER NOT NULL CHECK (version > 0)  -- PK (user_id, version)
+ciphertext  TEXT NOT NULL      -- AES-GCM envelope of the Home document
+created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+```
+
 ## Storage RLS Policies
 
 ### images bucket

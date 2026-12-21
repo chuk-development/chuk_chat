@@ -32,6 +32,10 @@ part of 'messenger_shell.dart';
 /// Nothing here runs below the desktop breakpoint: the phone layout is built
 /// by `_buildPhoneBody` and never reads this state.
 mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
+  /// Home was shown once: it stays mounted (off stage) behind threads and
+  /// rooms, so its WebView never reloads on a switch (docs/HOME_HTML.md §6).
+  bool _deskHomeBuilt = false;
+
   /// The one agent settings content (the shell builds it); the pane shows
   /// it with `page: false`.
   AgentSettingsView _agentSettings(AgentsAgent agent, {bool page = true});
@@ -500,6 +504,7 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
     // Home takes the centre pane; the right pane belongs to a thread or the
     // rooms, so it waits while Home is in front.
     final bool home = _homeInFront;
+    if (home) _deskHomeBuilt = true;
 
     final AgentsRoom? room = _deskRoomId == null
         ? null
@@ -618,19 +623,28 @@ mixin _AgentsDesktopLayout on State<MessengerShell>, AgentsShellHost {
               child: _buildDeskRoom(context, room),
             ),
           ),
-        if (home)
+        if (home || _deskHomeBuilt)
           Positioned.fill(
             key: const ValueKey<String>('desk-home'),
-            child: ColoredBox(
-              color: theme.scaffoldBackgroundColor,
-              // Home starts under the header row, as the thread's first
-              // message does.
-              child: MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  padding: MediaQuery.paddingOf(context)
-                      .copyWith(top: AgentsThreadHeader.rowBottom),
+            child: Offstage(
+              offstage: !home,
+              child: TickerMode(
+                enabled: home,
+                child: ExcludeFocus(
+                  excluding: !home,
+                  child: ColoredBox(
+                    color: theme.scaffoldBackgroundColor,
+                    // Home starts under the header row, as the thread's
+                    // first message does.
+                    child: MediaQuery(
+                      data: MediaQuery.of(context).copyWith(
+                        padding: MediaQuery.paddingOf(context)
+                            .copyWith(top: AgentsThreadHeader.rowBottom),
+                      ),
+                      child: _buildHome(context),
+                    ),
+                  ),
                 ),
-                child: _buildHome(context),
               ),
             ),
           ),

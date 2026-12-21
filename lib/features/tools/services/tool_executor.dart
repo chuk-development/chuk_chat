@@ -34,6 +34,8 @@ import 'package:chuk_chat/features/tools/handlers/image_tools.dart'
 import 'package:chuk_chat/features/tools/handlers/map_tools.dart' as map_tools;
 import 'package:chuk_chat/features/tools/handlers/notes_tools.dart'
     as notes_tools;
+import 'package:chuk_chat/features/tools/handlers/home_tools.dart'
+    as home_tools;
 import 'package:chuk_chat/features/tools/handlers/qr_tools.dart' as qr_tools;
 import 'package:chuk_chat/features/tools/handlers/weather_tools.dart'
     as weather_tools;
@@ -127,6 +129,8 @@ class ToolExecutor {
     'update_artifact',
     'update_project',
     'typst_compile',
+    'home_read',
+    'home_update',
   };
 
   /// Tools that stay off until the user turns them on. Empty today.
@@ -811,6 +815,12 @@ class ToolExecutor {
         );
       case 'notes':
         return _wrapOutput(await notes_tools.executeNotes(args));
+      case 'home_read':
+        final (String out, bool err) = await home_tools.executeHomeRead(args);
+        return ToolExecutionResult(output: out, isError: err);
+      case 'home_update':
+        final (String out, bool err) = await home_tools.executeHomeUpdate(args);
+        return ToolExecutionResult(output: out, isError: err);
       case 'search_chats':
         return _wrapOutput(await chat_search_tools.executeSearchChats(args));
       case 'generate_qr':

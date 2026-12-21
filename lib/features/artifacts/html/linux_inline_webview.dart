@@ -32,7 +32,12 @@ class LinuxInlineArtifactView extends StatefulWidget {
     required this.ownsUrl,
     required this.onFailed,
     this.preview,
+    this.background = Colors.white,
   });
+
+  /// What the view shows before the page paints. Home passes the theme
+  /// background, so dark mode never flashes white.
+  final Color background;
 
   /// The wrapper page on the loopback server.
   final Uri pageUrl;
@@ -104,7 +109,7 @@ class _LinuxInlineArtifactViewState extends State<LinuxInlineArtifactView> {
         _fail(StateError('WebKit process failed: $failure'));
       });
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-      await controller.setBackgroundColor(Colors.white);
+      await controller.setBackgroundColor(widget.background);
       if (!mounted || _failed) return;
       await controller.loadRequest(LoadRequestParams(uri: widget.pageUrl));
     } catch (e) {

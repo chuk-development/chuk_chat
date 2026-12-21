@@ -1635,6 +1635,7 @@ class AppLocalizations {
   String get dashGoodNight => _get('dashGoodNight');
   String get dashEmptyTitle => _get('dashEmptyTitle');
   String get dashEmptyBody => _get('dashEmptyBody');
+  String get homeEmptyBody => _get('homeEmptyBody');
   String get dashSuggestPushups => _get('dashSuggestPushups');
   String get dashSuggestPushupsPrompt => _get('dashSuggestPushupsPrompt');
   String get dashSuggestWater => _get('dashSuggestWater');

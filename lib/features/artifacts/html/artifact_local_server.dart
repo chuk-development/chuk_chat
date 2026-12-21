@@ -32,6 +32,8 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import 'package:chuk_chat/features/artifacts/preview/artifact_libs.dart';
 import 'package:chuk_chat/features/artifacts/html/artifact_wrapper.dart';
+import 'package:chuk_chat/features/home/render/home_channel.dart';
+import 'package:chuk_chat/features/home/render/home_page_html.dart';
 
 /// Reads one app asset. Injected so tests can run without a bundle.
 typedef ArtifactAssetReader = Future<Uint8List> Function(String assetKey);
@@ -114,6 +116,9 @@ class ArtifactLocalServer {
   final Random _random;
   final Map<String, _Page> _pages = <String, _Page>{};
   final Map<String, Uint8List> _libCache = <String, Uint8List>{};
+
+  /// Home pages (docs/HOME_HTML.md §4): each has its own channel.
+  final Map<String, HomeChannel> _homes = <String, HomeChannel>{};
   Timer? _idleTimer;
   bool _closed = false;
 
@@ -156,14 +161,38 @@ class ArtifactLocalServer {
     return Uri.parse('$_origin/$_token/doc/$id');
   }
 
+  /// Puts a Home page on the server (docs/HOME_HTML.md §4). The wrapper
+  /// talks to [channel] only, under `/<token>/home/<id>/`. [background] is
+  /// the CSS colour the wrapper shows before the page paints.
+  Uri registerHome(HomeChannel channel, {required String background}) {
+    if (_closed) throw StateError('The artifact server is closed.');
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    final String id = _mintToken(_random, 16);
+    _homes[id] = channel;
+    _homeBackgrounds[id] = background;
+    return Uri.parse('$_origin/$_token/home/$id/doc');
+  }
+
+  final Map<String, String> _homeBackgrounds = <String, String>{};
+
+  String _homeBase(String id) => '$_origin/$_token/home/$id/';
+
   /// Removes a page. Accepts the id or the page URL.
   void unregister(Object idOrUrl) {
-    final String id = idOrUrl is Uri
+    String id = idOrUrl is Uri
         ? (idOrUrl.pathSegments.isEmpty ? '' : idOrUrl.pathSegments.last)
         : '$idOrUrl';
+    if (idOrUrl is Uri &&
+        idOrUrl.pathSegments.length == 4 &&
+        idOrUrl.pathSegments[1] == 'home') {
+      id = idOrUrl.pathSegments[2];
+    }
+    _homes.remove(id)?.close();
+    _homeBackgrounds.remove(id);
     final _Page? page = _pages.remove(id);
     page?.expiry?.cancel();
-    if (_pages.isEmpty && !_closed) {
+    if (_pages.isEmpty && _homes.isEmpty && !_closed) {
       _idleTimer?.cancel();
       _idleTimer = Timer(_idle, () => unawaited(close()));
     }
@@ -188,6 +217,10 @@ class ArtifactLocalServer {
       page.expiry?.cancel();
     }
     _pages.clear();
+    for (final HomeChannel channel in _homes.values) {
+      channel.close();
+    }
+    _homes.clear();
     if (identical(_shared, this)) _shared = null;
     await _server.close(force: true);
   }
@@ -216,6 +249,12 @@ class ArtifactLocalServer {
   Future<void> _route(HttpRequest request) async {
     final String? host = request.headers.value(HttpHeaders.hostHeader);
     if (host != '127.0.0.1:$port') return _notFound(request);
+    final List<String> home = request.uri.pathSegments;
+    if (home.length == 4 &&
+        home[1] == 'home' &&
+        _tokensMatch(home.first, _token)) {
+      return _routeHome(request, home[2], home[3]);
+    }
     if (request.method != 'GET' && request.method != 'HEAD') {
       return _notFound(request);
     }
@@ -291,6 +330,77 @@ class ArtifactLocalServer {
     response.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
     if (request.method == 'GET') response.add(body);
     await response.close();
+  }
+
+  Future<void> _routeHome(HttpRequest request, String id, String verb) async {
+    final HomeChannel? channel = _homes[id];
+    if (channel == null || channel.isClosed) return _notFound(request);
+    final HttpResponse response = request.response;
+    _commonHeaders(response);
+    switch ((request.method, verb)) {
+      case ('GET', 'doc'):
+        response.statusCode = HttpStatus.ok;
+        response.headers.contentType = ContentType.html;
+        final String base = _homeBase(id);
+        response.headers.set(
+          'Content-Security-Policy',
+          homeWrapperCsp(
+            libSource: libBase,
+            channelBase: base,
+            forHeader: true,
+          ),
+        );
+        response.headers.set('X-Frame-Options', 'DENY');
+        response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+        response.headers.set(
+          'Permissions-Policy',
+          'camera=(), microphone=(), geolocation=(), usb=(), serial=(), '
+              'hid=(), bluetooth=(), payment=()',
+        );
+        response.add(
+          utf8.encode(
+            buildHomeWrapper(
+              framePage: homeFramePage(channel.page(), libBase: libBase),
+              libBase: libBase,
+              channelBase: base,
+              background: _homeBackgrounds[id] ?? '#ffffff',
+            ),
+          ),
+        );
+        return response.close();
+      case ('GET', 'page'):
+        response.statusCode = HttpStatus.ok;
+        // Text, not HTML: the wrapper puts it into a sandboxed srcdoc frame.
+        response.headers.contentType = ContentType.text;
+        response.add(
+          utf8.encode(homeFramePage(channel.page(), libBase: libBase)),
+        );
+        return response.close();
+      case ('GET', 'events'):
+        final int since =
+            int.tryParse(request.uri.queryParameters['since'] ?? '') ?? 0;
+        final List<Map<String, dynamic>> events = await channel.events(since);
+        response.statusCode = HttpStatus.ok;
+        response.headers.contentType = ContentType.json;
+        response.add(utf8.encode(jsonEncode(events)));
+        return response.close();
+      case ('POST', 'msg'):
+        // Only the wrapper page, which has this server's origin.
+        if (request.headers.value('origin') != _origin) {
+          return _notFound(request);
+        }
+        final BytesBuilder body = BytesBuilder(copy: false);
+        await for (final List<int> chunk in request) {
+          body.add(chunk);
+          if (body.length > kHomeMessageLimit) return _notFound(request);
+        }
+        final bool ok = channel.receive(
+          utf8.decode(body.takeBytes(), allowMalformed: true),
+        );
+        response.statusCode = ok ? HttpStatus.noContent : HttpStatus.badRequest;
+        return response.close();
+    }
+    return _notFound(request);
   }
 
   Future<void> _notFound(HttpRequest request) async {

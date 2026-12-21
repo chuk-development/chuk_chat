@@ -23,9 +23,8 @@
 ///   [ChatTitleStrip] that names the place in view. A horizontal swipe, on
 ///   the strip or on the body ([SwipeChatPager]), moves to the previous or
 ///   next place: the main agent, the other agents, the rooms. Home is the
-///   switch's own segment, with no strip. The composer is at the bottom on
-///   every page: chuk's own in a thread, [MobileHomeComposer] on Home, which
-///   sends to the main agent. Settings, Media, Control Rooms and the agent's pages
+///   switch's own segment, with no strip. The composer is at the bottom of
+///   a thread; Home (the user's HTML page) has none. Settings, Media, Control Rooms and the agent's pages
 ///   are in the menu chip's sheet.
 ///
 /// Settings is where chuk keeps it: the gear in the roster's account line
@@ -60,7 +59,7 @@
 ///
 /// ## Inside Agents: Home first
 ///
-/// The Agents half has Home (the dashboard the agents build, [DashboardPage],
+/// The Agents half has Home (the user's HTML page, [HomePage],
 /// docs/DASHBOARD.md), then the MAIN agent ([resolveMainAgent]: the user's
 /// "Make main agent" choice, else the first agent), the other agents (pinned
 /// first) and the rooms. Whether Home is in front is
@@ -108,7 +107,6 @@ import 'package:chuk_chat/features/agents/screens/agent_host_activity_page.dart'
 import 'package:chuk_chat/features/settings/screens/desktop_settings_modal.dart';
 import 'package:chuk_chat/features/settings/screens/settings_page.dart';
 import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
-import 'package:chuk_chat/features/chat/composer/mobile_home_composer.dart';
 import 'package:chuk_chat/features/media/screens/mobile_media_page.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_top_bar.dart';
 import 'package:chuk_chat/app/shell/mobile/pull_up_to_create.dart';
@@ -130,7 +128,7 @@ import 'package:chuk_chat/shared/components/sidebar_frame.dart';
 import 'package:chuk_chat/shared/expressive/agent_face.dart';
 import 'package:chuk_chat/app/shell/app_mode_switch.dart';
 import 'package:chuk_chat/features/agents/rooms/room_faces.dart';
-import 'package:chuk_chat/features/dashboard/widgets/dashboard_page.dart';
+import 'package:chuk_chat/features/home/widgets/home_page.dart';
 import 'package:chuk_chat/features/dashboard/services/dashboard_controller.dart';
 import 'package:chuk_chat/features/agents/thread/agents_thread_composer.dart';
 import 'package:chuk_chat/core/share/share_intent_service.dart';
@@ -348,7 +346,7 @@ class MessengerShell extends StatefulWidget {
   chatModeBuilder;
 
   /// Builds Home, the first page of the Agents half. Null builds the
-  /// dashboard ([DashboardPage]). A widget test hands in a light stand-in.
+  /// HTML page ([HomePage]). A widget test hands in a light stand-in.
   @visibleForTesting
   final WidgetBuilder? homeBuilder;
 
@@ -691,7 +689,7 @@ class _MessengerShellState extends State<MessengerShell>
   /// Home, the first page of the Agents half: the dashboard.
   @override
   Widget _buildHome(BuildContext context) =>
-      widget.homeBuilder?.call(context) ?? const DashboardPage();
+      widget.homeBuilder?.call(context) ?? const HomePage(topChrome: 0);
 
   @override
   bool get _homeInFront => _agentsHomeShown.value;
@@ -1369,84 +1367,26 @@ class _MessengerShellState extends State<MessengerShell>
     );
   }
 
-  /// Home's composer: the main agent's thread comes to the front and the
-  /// text is sent there, the way its own composer sends it. Without an agent
-  /// yet, the launcher keeps the text for the first one, in its composer.
-  void _sendFromHome(String text) {
-    final AgentsAgent? main = _mainAgent;
-    if (main == null || main.threads.isEmpty) {
-      MainAgentLauncher.instance.openWithPrompt(text);
-      return;
-    }
-    final String threadKey = main.threads.first.key;
-    _select(main.id, threadKey);
-    unawaited(_sendWhenThreadShows(threadKey, text));
-  }
-
-  /// Sends [text] into [threadKey] once the thread view shows it and has
-  /// loaded it: its composer refuses a thread it is still switching to.
-  /// After a few seconds without a taker (a reply still streams, or the user
-  /// moved on) the text waits in that thread's composer instead, unsent.
-  Future<void> _sendWhenThreadShows(String threadKey, String text) async {
-    for (int i = 0; i < 60; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      if (!mounted) return;
-      if (_selectedThreadKey != threadKey) break;
-      if (AgentsThreadComposer.send(threadKey, text)) return;
-    }
-    if (!mounted) return;
-    AgentsThreadComposer.prefill(threadKey, text);
-  }
-
-  /// Home on a phone: the dashboard under the top bar, Home's composer at
-  /// the bottom.
+  /// Home on a phone: the user's HTML page under the top bar
+  /// (docs/HOME_HTML.md). No composer: the page asks through `chuk.ask`.
   Widget _buildPhoneHome(BuildContext context, double top) {
-    final AppLocalizations? l = AppLocalizations.of(context);
-    final String? name = _mainAgent?.name.trim();
-    final Widget dashboard =
-        widget.homeBuilder?.call(context) ??
-        DashboardPage(
-          assistantName: name,
-          topChrome: top - MediaQuery.viewPaddingOf(context).top,
-          showAskPill: false,
-          bottomChrome: kMobileHomeComposerSpace,
-        );
-    return Stack(
-      children: <Widget>[
-        Positioned.fill(
+    return widget.homeBuilder?.call(context) ??
+        Builder(
           // The whole MediaQuery is read inside this Builder only. Read in
           // the phone body's own context, it made the body (both halves'
           // worth of agents, threads and Home) rebuild on every frame of
           // the keyboard, also while Home sits off stage behind the chats.
-          child: Builder(
-            builder: (BuildContext context) {
-              final MediaQueryData media = MediaQuery.of(context);
-              return MediaQuery(
-                // The dashboard adds its top chrome to the safe area itself.
-                data: media.copyWith(
-                  padding: media.padding.copyWith(top: media.viewPadding.top),
-                ),
-                child: dashboard,
-              );
-            },
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: SafeArea(
-            top: false,
-            child: MobileHomeComposer(
-              hintText: name == null || name.isEmpty
-                  ? (l?.agentsHomeAskAssistant ?? 'Ask your assistant…')
-                  : (l?.agentsHomeAskNamed(name) ?? 'Ask $name…'),
-              onSend: _sendFromHome,
-            ),
-          ),
-        ),
-      ],
-    );
+          builder: (BuildContext context) {
+            final MediaQueryData media = MediaQuery.of(context);
+            return MediaQuery(
+              // The page adds its top chrome to the safe area itself.
+              data: media.copyWith(
+                padding: media.padding.copyWith(top: media.viewPadding.top),
+              ),
+              child: HomePage(topChrome: top - media.viewPadding.top),
+            );
+          },
+        );
   }
 
   /// A group on the phone, in the thread's place: the list starts under the

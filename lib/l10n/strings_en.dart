@@ -75,8 +75,7 @@ const Map<String, String> stringsEn = {
   'autoSendVoice': 'Auto-send voice messages',
   'autoSendVoiceSubtitle':
       'Automatically send transcribed voice messages without confirmation',
-  'autoSendVoiceInfo':
-      'When enabled, voice transcriptions are sent immediately. When disabled (default), transcriptions appear in the text field for review before sending.',
+  'autoSendVoiceInfo': 'When enabled, voice transcriptions are sent immediately. When disabled (default), transcriptions appear in the text field for review before sending.',
   'messageDisplay': 'Message Display',
   'showReasoningTokens': 'Show reasoning tokens',
   'showReasoningTokensSubtitle':
@@ -127,8 +126,7 @@ const Map<String, String> stringsEn = {
   'downloadsDefaultFolderUnset': 'Not set — every download will prompt',
   'downloadsChooseFolderDialog': 'Choose default download folder',
   'downloadsClear': 'Clear',
-  'downloadsInfo':
-      'These settings apply to every download in the app — chat images, media manager exports, page downloads and chat backups.',
+  'downloadsInfo': 'These settings apply to every download in the app — chat images, media manager exports, page downloads and chat backups.',
   'aiContext': 'AI Context',
   'recentImagesInContext': 'Recent images in context',
   'recentImagesInContextSubtitle':
@@ -140,27 +138,21 @@ const Map<String, String> stringsEn = {
   'reasoningInContextSubtitle':
       'Include AI thinking process in conversation history',
   'toolResultsInContext': 'Tool results in context',
-  'toolResultsInContextSubtitle':
-      'Include prior tool calls and their results so the AI can reuse already-fetched data instead of re-running the same tools',
-  'aiContextInfo':
-      'Recent images sends the last 6 messages\' images. All images sends every image in the conversation. Reasoning includes the AI\'s thinking process as context for follow-up messages.',
+  'toolResultsInContextSubtitle': 'Include prior tool calls and their results so the AI can reuse already-fetched data instead of re-running the same tools',
+  'aiContextInfo': 'Recent images sends the last 6 messages\' images. All images sends every image in the conversation. Reasoning includes the AI\'s thinking process as context for follow-up messages.',
   'chatTitles': 'Chat Titles',
   'autoGenerateTitles': 'Auto-generate chat titles',
   'autoGenerateTitlesSubtitle': 'Use AI to generate titles for new chats',
   'notificationsSection': 'Notifications',
   'settingSaveFailed': 'Could not save the setting',
-  'notificationAnswerPreview':
-      'Show answer preview in notifications',
-  'notificationAnswerPreviewSubtitle':
-      'Puts the start of the answer in the notification. Off: the notification only says who is done.',
+  'notificationAnswerPreview': 'Show answer preview in notifications',
+  'notificationAnswerPreviewSubtitle': 'Puts the start of the answer in the notification. Off: the notification only says who is done.',
   'notificationPushUnavailable': 'No push on this phone',
-  'notificationPushUnavailableSubtitle':
-      'This phone has no Google Play services. To get notifications when the app is closed, install a UnifiedPush distributor such as ntfy, then open the app again.',
+  'notificationPushUnavailableSubtitle': 'This phone has no Google Play services. To get notifications when the app is closed, install a UnifiedPush distributor such as ntfy, then open the app again.',
   'titleGenerationPrompt': 'Title Generation Prompt',
   'usingCustomPrompt': 'Using custom prompt',
   'usingDefaultPrompt': 'Using default prompt',
-  'titleGenInfo':
-      'When enabled, a short title will be automatically generated for new chats based on your first message. Uses a fast, lightweight AI model (qwen3-8b).',
+  'titleGenInfo': 'When enabled, a short title will be automatically generated for new chats based on your first message. Uses a fast, lightweight AI model (qwen3-8b).',
   'systemPromptSaved': 'System prompt saved',
   'systemPromptResetToDefault': 'System prompt reset to default',
   'reset': 'Reset',
@@ -168,8 +160,7 @@ const Map<String, String> stringsEn = {
 
   // ── Per-model system prompt ────────────────────────────────
   'perModelPromptTitle': 'Per-model system prompt',
-  'perModelPromptHint':
-      'Add an extra instruction that only applies when this model is selected. Encrypted at rest.',
+  'perModelPromptHint': 'Add an extra instruction that only applies when this model is selected. Encrypted at rest.',
   'perModelPromptPlaceholder':
       'Example: Always respond in formal English and cite sources.',
   'perModelPromptEdit': 'Set system prompt',
@@ -182,14 +173,12 @@ const Map<String, String> stringsEn = {
   'perModelPromptModeAppend': 'Append',
   'perModelPromptModePrepend': 'Prepend',
   'perModelPromptModeReplace': 'Replace',
-  'perModelPromptModeOffHint':
-      'The per-model prompt is ignored — only the global and workspace prompts are sent.',
+  'perModelPromptModeOffHint': 'The per-model prompt is ignored — only the global and workspace prompts are sent.',
   'perModelPromptModeAppendHint':
       'Sent after the global / workspace prompt, separated by a divider.',
   'perModelPromptModePrependHint':
       'Sent before the global / workspace prompt, separated by a divider.',
-  'perModelPromptModeReplaceHint':
-      'Replaces the global and workspace prompts entirely while this model is selected.',
+  'perModelPromptModeReplaceHint': 'Replaces the global and workspace prompts entirely while this model is selected.',
 
   // ── Theme page ─────────────────────────────────────────────
   'darkMode': 'Dark Mode',
@@ -214,7 +203,8 @@ const Map<String, String> stringsEn = {
   'searchWorkspacesHint': 'Search workspaces...',
   'newWorkspace': 'New Workspace',
   'editedAt': 'Edited {date}',
-  'aiDisclaimer': 'You\'re chatting with an AI/LLM — it can be wrong. Check key info.',
+  'aiDisclaimer':
+      'You\'re chatting with an AI/LLM — it can be wrong. Check key info.',
   // The Agents thread's line: the original app's wording.
   'agentsAiDisclaimer':
       'You\'re chatting with an AI — it can be wrong. Check key info.',
@@ -280,7 +270,8 @@ const Map<String, String> stringsEn = {
   'agentsCwSchedulesSubtitle': 'Only schedules and watchers for this chat',
   'agentsCwConnections': 'Connections & access',
   'agentsCwConnectedApps': 'Connected apps',
-  'agentsCwConnectedAppsSubtitle': 'Slack, mail, calendar and more, for all agents',
+  'agentsCwConnectedAppsSubtitle':
+      'Slack, mail, calendar and more, for all agents',
   'agentsCwApiKeys': 'API keys',
   'agentsCwControlRooms': 'Groups',
   'agentsCwOpenScreen': 'Open screen',
@@ -319,8 +310,7 @@ const Map<String, String> stringsEn = {
   'showToolActivity': 'Show tool activity in chat',
   'showToolActivitySubtitle':
       'Display running/completed tool chips in assistant messages',
-  'toolCallingTip':
-      'Tip: Turn tools off only if you want the assistant to answer from its own knowledge without searching or running actions.',
+  'toolCallingTip': 'Tip: Turn tools off only if you want the assistant to answer from its own knowledge without searching or running actions.',
   'toolAlwaysOn': 'Always on',
   'toolArtifacts': 'Pages',
   'toolArtifactsSubtitle': 'Editable code, docs and drawings',
@@ -437,30 +427,25 @@ const Map<String, String> stringsEn = {
   'encryptedChatRecovery': 'Encrypted Chat Recovery',
   'lockedChatsSingular': '{count} chat encrypted with a previous password.',
   'lockedChatsPlural': '{count} chats encrypted with a previous password.',
-  'recoverOldChatsAvailable':
-      'You have chats encrypted with a previous password. Enter your old password to unlock them.',
+  'recoverOldChatsAvailable': 'You have chats encrypted with a previous password. Enter your old password to unlock them.',
   'chatsFromPreviousPassword': 'Chats from a previous password',
   'recoverChats': 'Recover chats',
-  'deleteAccountWarning':
-      'Deleting your account will cancel all subscriptions, remove your data, and cannot be undone.',
+  'deleteAccountWarning': 'Deleting your account will cancel all subscriptions, remove your data, and cannot be undone.',
   'deleteAccount': 'Delete Account',
   'unableToLoadProfile': 'Unable to load your profile right now.',
   'retry': 'Retry',
   'saved': 'Saved',
-  'emailUpdated':
-      'Email updated. Confirm the change using the link Supabase sent to {email}.',
+  'emailUpdated': 'Email updated. Confirm the change using the link Supabase sent to {email}.',
   'failedToLoadProfile': 'Failed to load profile: {error}',
   'failedToSaveProfile': 'Failed to save profile: {error}',
   'emailCannotBeEmpty': 'Email cannot be empty.',
   'passwordsDoNotMatch': 'New passwords do not match.',
   'failedToChangePassword': 'Failed to change password: {error}',
   'deleteAccountQuestion': 'Delete Account?',
-  'deleteAccountConfirmBody':
-      'Are you sure you want to delete your account?\n\nThis will permanently erase:\n  \u2022 All your chats and messages\n  \u2022 All stored memories\n  \u2022 Your profile and settings\n  \u2022 Any active subscriptions\n\nThis action is irreversible. Your data cannot be recovered.',
+  'deleteAccountConfirmBody': 'Are you sure you want to delete your account?\n\nThis will permanently erase:\n  \u2022 All your chats and messages\n  \u2022 All stored memories\n  \u2022 Your profile and settings\n  \u2022 Any active subscriptions\n\nThis action is irreversible. Your data cannot be recovered.',
   'yesDelete': 'Yes, I want to delete',
   'thisIsPermanent': 'This is permanent',
-  'finalDeleteWarning':
-      'This is your last chance to turn back.\n\nOnce deleted, there is absolutely no way to recover your account, chats, memories, or any associated data.\n\nEverything will be gone forever.\n\nDo you still want to proceed?',
+  'finalDeleteWarning': 'This is your last chance to turn back.\n\nOnce deleted, there is absolutely no way to recover your account, chats, memories, or any associated data.\n\nEverything will be gone forever.\n\nDo you still want to proceed?',
   'noKeepMyAccount': 'No, keep my account',
   'deleteEverything': 'Delete everything',
   'confirmYourPassword': 'Confirm your password',
@@ -477,26 +462,18 @@ const Map<String, String> stringsEn = {
   'identityActive': 'Soul, User, and Memory are active',
   'identityDisabled': 'Disabled \u2014 AI has no persistent identity',
   'soul': 'Soul',
-  'soulHint':
-      'Define the AI\'s personality, tone, and boundaries. This shapes how it communicates across all conversations.',
-  'soulExample':
-      'Example:\n\u2022 Be direct and concise\n\u2022 Match the user\'s language and energy\n\u2022 Have opinions, don\'t hedge everything\n\u2022 Privacy first: ask before external actions',
+  'soulHint': 'Define the AI\'s personality, tone, and boundaries. This shapes how it communicates across all conversations.',
+  'soulExample': 'Example:\n\u2022 Be direct and concise\n\u2022 Match the user\'s language and energy\n\u2022 Have opinions, don\'t hedge everything\n\u2022 Privacy first: ask before external actions',
   'user': 'User',
-  'userHint':
-      'Facts about you. The AI reads this every message and can also update it when it learns new things about you.',
-  'userExample':
-      'Example:\n\u2022 Name: Alex\n\u2022 Timezone: Europe/Berlin\n\u2022 Language: German/English mix\n\u2022 Prefers concise, technical answers',
+  'userHint': 'Facts about you. The AI reads this every message and can also update it when it learns new things about you.',
+  'userExample': 'Example:\n\u2022 Name: Alex\n\u2022 Timezone: Europe/Berlin\n\u2022 Language: German/English mix\n\u2022 Prefers concise, technical answers',
   'memory': 'Memory',
-  'memoryHint':
-      'Long-term knowledge the AI remembers across conversations. The AI can also update this when it learns important facts or decisions.',
-  'memoryExample':
-      'Example:\n\u2022 Prefers Dart/Flutter for mobile\n\u2022 License: BSL for all projects\n\u2022 Current workspace: chuk_chat\n\u2022 Dark mode enthusiast',
+  'memoryHint': 'Long-term knowledge the AI remembers across conversations. The AI can also update this when it learns important facts or decisions.',
+  'memoryExample': 'Example:\n\u2022 Prefers Dart/Flutter for mobile\n\u2022 License: BSL for all projects\n\u2022 Current workspace: chuk_chat\n\u2022 Dark mode enthusiast',
   'importFromAnotherAi': 'Import from another AI',
   'systemPrompt': 'System Prompt',
-  'systemPromptHint':
-      'Custom instructions sent with every conversation. Encrypted with your chat encryption key.',
-  'systemPromptExample':
-      'Example: You are a helpful assistant. Provide concise, accurate responses.',
+  'systemPromptHint': 'Custom instructions sent with every conversation. Encrypted with your chat encryption key.',
+  'systemPromptExample': 'Example: You are a helpful assistant. Provide concise, accurate responses.',
   'characters': 'characters',
   'saving': 'Saving...',
   'saveChanges': 'Save changes',
@@ -523,8 +500,7 @@ const Map<String, String> stringsEn = {
 
   // ── Pricing page ───────────────────────────────────────────
   'subscription': 'Subscription',
-  'openUsageDetailsInfo':
-      'Open Usage Details to see every request, monthly totals, and model costs.',
+  'openUsageDetailsInfo': 'Open Usage Details to see every request, monthly totals, and model costs.',
   'openUsageDetails': 'Open Usage Details',
   'currentPlan': 'Current Plan',
   'plus': 'Plus',
@@ -532,8 +508,7 @@ const Map<String, String> stringsEn = {
   'monthlyCredits': 'Monthly AI credits: \u20ac16.00',
   'unusedCreditsExpire': 'Unused credits expire at the end of each month.',
   'manageBilling': 'Manage Billing',
-  'manageBillingSubtitle':
-      'Use the billing portal to cancel your subscription or update payment methods.',
+  'manageBillingSubtitle': 'Use the billing portal to cancel your subscription or update payment methods.',
   'paymentsDisabledInBuild': 'Direct payments are disabled in this build.',
   'active': 'ACTIVE',
   'getCreditsMonthly': 'Get \u20ac16 in AI credits monthly',
@@ -541,10 +516,8 @@ const Map<String, String> stringsEn = {
   'imageGeneration': 'Image generation',
   'voiceMode': 'Voice mode',
   'textChatReasoning': 'Text chat with reasoning',
-  'creditsExplanation':
-      'Your \u20ac16 in AI credits are used per token based on the model you choose. Unused credits expire at the end of each month.',
-  'immediateAccessAck':
-      'I expressly ask that Chuk Chat starts the service before the withdrawal period ends. I know that if I withdraw, I must pay for the service that I got until that time. Read about your ',
+  'creditsExplanation': 'Your \u20ac16 in AI credits are used per token based on the model you choose. Unused credits expire at the end of each month.',
+  'immediateAccessAck': 'I expressly ask that Chuk Chat starts the service before the withdrawal period ends. I know that if I withdraw, I must pay for the service that I got until that time. Read about your ',
   'rightOfWithdrawal': 'right of withdrawal',
   'onceServiceBegins': '. I agree to the ',
   'subscribeNow': 'Subscribe and pay',
@@ -566,8 +539,7 @@ const Map<String, String> stringsEn = {
   'welcomeToChukChat': 'Welcome to Chuk Chat',
   'signInWithEmail': 'Sign in with your email',
   'createAccountWithEmail': 'Create an account with email & password',
-  'supabaseNotConfigured':
-      'Supabase credentials are not configured. Update them before running a production build.',
+  'supabaseNotConfigured': 'Supabase credentials are not configured. Update them before running a production build.',
   'howOthersSeeYou': 'How other people will see you',
   'email': 'Email',
   'emailPlaceholder': 'you@example.com',
@@ -582,17 +554,14 @@ const Map<String, String> stringsEn = {
   'agreeToTerms': 'I agree to the ',
   'andText': ' and ',
   'confirmAge16': 'I confirm that I am at least 16 years old',
-  'mustAgreeToTerms':
-      'You must agree to the Terms of Service and Privacy Policy to create an account.',
+  'mustAgreeToTerms': 'You must agree to the Terms of Service and Privacy Policy to create an account.',
   'mustBe16': 'You must be at least 16 years old to use this service.',
   'unexpectedError': 'Unexpected error: {error}',
 
   // ── Email OTP verification (signup + recovery) ─────────────
   'verifyEmailTitle': 'Enter the code',
-  'verifySignupBody':
-      'We emailed a 6-digit code to {email}. Enter it below to confirm your account.',
-  'verifyRecoveryBody':
-      'We emailed a 6-digit code to {email}. Enter it below to reset your password.',
+  'verifySignupBody': 'We emailed a 6-digit code to {email}. Enter it below to confirm your account.',
+  'verifyRecoveryBody': 'We emailed a 6-digit code to {email}. Enter it below to reset your password.',
   'verificationCode': 'Verification code',
   'verificationCodeHint': '6-digit code',
   'verifyButton': 'Verify',
@@ -610,18 +579,15 @@ const Map<String, String> stringsEn = {
   'recoverEncryptedChats': 'Recover Encrypted Chats',
   'noLockedChats': 'No locked chats',
   'allChatsAccessible': 'All your chats are accessible.',
-  'recoverChatsInfo':
-      'Some chats are encrypted with a previous password. Enter your old password to recover them, or delete them permanently.',
+  'recoverChatsInfo': 'Some chats are encrypted with a previous password. Enter your old password to recover them, or delete them permanently.',
   'encryptedWithVersion': 'Encrypted with password version {version}',
   'oldPassword': 'Old password',
   'enterOldPassword': 'Enter the password you used before',
   'lockedChatCountSingular': '{count} locked chat',
   'lockedChatCountPlural': '{count} locked chats',
   'deleteLockedChatsTitle': 'Delete locked chats?',
-  'deleteLockedChatsBodySingular':
-      'This will permanently delete {count} chat that is encrypted with your old password.\n\nThis chat cannot be recovered after deletion. You will lose all messages, images, and attachments.',
-  'deleteLockedChatsBodyPlural':
-      'This will permanently delete {count} chats that are encrypted with your old password.\n\nThese chats cannot be recovered after deletion. You will lose all messages, images, and attachments.',
+  'deleteLockedChatsBodySingular': 'This will permanently delete {count} chat that is encrypted with your old password.\n\nThis chat cannot be recovered after deletion. You will lose all messages, images, and attachments.',
+  'deleteLockedChatsBodyPlural': 'This will permanently delete {count} chats that are encrypted with your old password.\n\nThese chats cannot be recovered after deletion. You will lose all messages, images, and attachments.',
   'deletePermanently': 'Delete permanently',
   'areYouSure': 'Are you sure?',
   'confirmDeleteChats':
@@ -642,21 +608,17 @@ const Map<String, String> stringsEn = {
 
   // ── Set new password page ──────────────────────────────────
   'setNewPassword': 'Set a new password',
-  'setNewPasswordInfo':
-      'Choose a strong password for your account. Your old chats will remain accessible if you remember your previous password.',
+  'setNewPasswordInfo': 'Choose a strong password for your account. Your old chats will remain accessible if you remember your previous password.',
   'setNewPasswordButton': 'Set new password',
   'noAuthenticatedUser': 'No authenticated user after password update.',
-  'failedToPreserveEncryption':
-      'Failed to preserve old encryption data. Please check your connection and try again.',
+  'failedToPreserveEncryption': 'Failed to preserve old encryption data. Please check your connection and try again.',
   'failedToSetNewPassword': 'Failed to set new password. Please try again.',
 
   // ── Diagnostics page ───────────────────────────────────────
   'devOptionsToggle': 'Developer options',
-  'devOptionsToggleSubtitle':
-      'Unlock diagnostics and debug tools. Disable to hide all developer-only settings.',
+  'devOptionsToggleSubtitle': 'Unlock diagnostics and debug tools. Disable to hide all developer-only settings.',
   'enableDiagnosticsLogging': 'Enable diagnostics logging',
-  'enableDiagnosticsSubtitle':
-      'Works in release builds. Logs app/runtime metadata for troubleshooting lag and tray issues.',
+  'enableDiagnosticsSubtitle': 'Works in release builds. Logs app/runtime metadata for troubleshooting lag and tray issues.',
   'diagnosticsEnabled': 'Diagnostics logging enabled',
   'diagnosticsDisabled': 'Diagnostics logging disabled',
   'notInitializedYet': 'Not initialized yet',
@@ -675,8 +637,7 @@ const Map<String, String> stringsEn = {
   'diagnosticsLogCleared': 'Diagnostics log cleared',
   'failedToClearLog': 'Failed to clear diagnostics log: {error}',
   'devOptionsDisabledMsg': 'Developer options disabled.',
-  'noLogsYet':
-      'No logs yet. Enable diagnostics logging and use the app to collect data.',
+  'noLogsYet': 'No logs yet. Enable diagnostics logging and use the app to collect data.',
 
   // ── Connector detail page ──────────────────────────────────
   'back': 'Back',
@@ -696,8 +657,7 @@ const Map<String, String> stringsEn = {
   'usageReadOnly': 'This screen is read-only and pulled from your usage logs.',
   'period': 'Period',
   'totals': 'Totals',
-  'mediaRequestsNote':
-      'Image and audio requests are treated as media requests and excluded from text-token totals.',
+  'mediaRequestsNote': 'Image and audio requests are treated as media requests and excluded from text-token totals.',
   'noRequestsFound': 'No requests found for this period.',
   'cachedTokens': 'Cached tokens',
 
@@ -816,15 +776,12 @@ const Map<String, String> stringsEn = {
   'newChat': 'New chat',
   'workspaces': 'Workspaces',
   'workspacesEnable': 'Use workspaces',
-  'workspacesEnableSubtitle':
-      'Custom AI personas with their own prompt, files and memory. Shows Workspaces in the sidebar and the chat composer.',
+  'workspacesEnableSubtitle': 'Custom AI personas with their own prompt, files and memory. Shows Workspaces in the sidebar and the chat composer.',
   'computerInChats': 'Your computer in chats',
   'computerInChatsCloud': 'Use my cloud computer in chats',
-  'computerInChatsCloudSubtitle':
-      'Normal chats can run commands, make images, ZIP files and compile documents on your cloud computer. Each chat has its own folder there.',
+  'computerInChatsCloudSubtitle': 'Normal chats can run commands, make images, ZIP files and compile documents on your cloud computer. Each chat has its own folder there.',
   'computerInChatsPc': 'Use my own PC in chats',
-  'computerInChatsPcSubtitle':
-      'Off by default. Only for a PC that fences commands (bubblewrap). Each chat gets its own folder; your files and keys stay out of reach.',
+  'computerInChatsPcSubtitle': 'Off by default. Only for a PC that fences commands (bubblewrap). Each chat gets its own folder; your files and keys stay out of reach.',
   'media': 'Media',
   'search': 'Search',
   'retryConnection': 'Try again',
@@ -848,13 +805,11 @@ const Map<String, String> stringsEn = {
   'mediaManager': 'Media Manager',
   'imageUsedInChats': 'Image Used in Chats',
   'imageUsedInChatsBody': 'This image is used in the following chats:',
-  'deleteImageShowDeleted':
-      'If you delete this image, it will show as "Image deleted" in those chats.',
+  'deleteImageShowDeleted': 'If you delete this image, it will show as "Image deleted" in those chats.',
   'deleteImageConfirm': 'Are you sure you want to delete this image?',
   'deleteAnyway': 'Delete Anyway',
   'deleteImageTitle': 'Delete Image',
-  'deleteImageBody':
-      'Are you sure you want to delete this image? This action cannot be undone.',
+  'deleteImageBody': 'Are you sure you want to delete this image? This action cannot be undone.',
   'imageDeleted': 'Image deleted',
   'failedToDeleteImage': 'Failed to delete image: {error}',
   'someImagesUsedInChats': 'Some Images Are Used in Chats',
@@ -891,22 +846,15 @@ const Map<String, String> stringsEn = {
       'Sent to the AI at the start of every chat in this project.',
   'projectLatestChats': 'Recent chats',
   'projectNoChatsHint': 'Start a new chat with this project selected.',
-  'workspacePersonaComplete':
-      'Send instructions as the whole prompt',
-  'workspacePersonaCompleteSubtitle':
-      'The app adds no tool guide, memory or model prompt. Applies to new chats.',
-  'workspacePersonaRuntimeContext':
-      'Tell the AI the time',
+  'workspacePersonaComplete': 'Send instructions as the whole prompt',
+  'workspacePersonaCompleteSubtitle': 'The app adds no tool guide, memory or model prompt. Applies to new chats.',
+  'workspacePersonaRuntimeContext': 'Tell the AI the time',
   'workspacePersonaRuntimeContextSubtitle':
       'Each message carries the time it was sent. Applies to new chats.',
-  'chatReferenceAction':
-      'Reference a chat',
-  'chatReferenceSearchHint':
-      'Search chats',
-  'chatReferenceEmpty':
-      'No other chats',
-  'chatReferenceLoadFailed':
-      'This chat could not be loaded',
+  'chatReferenceAction': 'Reference a chat',
+  'chatReferenceSearchHint': 'Search chats',
+  'chatReferenceEmpty': 'No other chats',
+  'chatReferenceLoadFailed': 'This chat could not be loaded',
   'projectNewChat': 'New chat',
   'projectFileCountSingular': '{count} file',
   'projectFileCountPlural': '{count} files',
@@ -937,8 +885,7 @@ const Map<String, String> stringsEn = {
   'projectCameraFailed': 'Camera failed: {error}',
   'projectImagePickFailed': 'Image pick failed: {error}',
   'projectContextBudgetTitle': 'Context budget warning',
-  'projectContextBudgetBody':
-      'This file (~{tokens} tokens) may exceed the context budget. Upload anyway?',
+  'projectContextBudgetBody': 'This file (~{tokens} tokens) may exceed the context budget. Upload anyway?',
   'projectUploadAnyway': 'Upload anyway',
   'projectEncryptingUploading': 'Encrypting and uploading…',
   'projectConvertingMarkdown': 'Converting to markdown…',
@@ -975,21 +922,17 @@ const Map<String, String> stringsEn = {
   'tourGetStarted': 'Get started',
   'tourFinish': 'Finish',
   'tourWelcomeTitle': 'Welcome to Chuk Chat',
-  'tourWelcomeBody':
-      "End-to-end encrypted AI chat. First, you'll need to pick a model — let me show you where.",
+  'tourWelcomeBody': "End-to-end encrypted AI chat. First, you'll need to pick a model — let me show you where.",
   'tourModelTitle': 'Pick a model — required',
-  'tourSettingsModelBody':
-      'Tap Model Selection to open the picker. You generally need a model and a provider selected to chat.',
+  'tourSettingsModelBody': 'Tap Model Selection to open the picker. You generally need a model and a provider selected to chat.',
   'tourSettingsTitle': 'Make it yours',
   'tourSettingsPageBody': 'Customize the app: theme, font, UI scale, account.',
   'tourSettingsTapHere': 'Tap Settings here.',
   'tourMenuTitle': 'Open the menu',
   'tourMenuBody': 'Tap the menu icon to find Settings.',
-  'tourProviderPillBody':
-      'Pick a provider on any model — the provider is what activates it. Auto (cheapest) is the default.',
+  'tourProviderPillBody': 'Pick a provider on any model — the provider is what activates it. Auto (cheapest) is the default.',
   'tourSettingsPricingTitle': 'Subscription',
-  'tourSettingsPricingBody':
-      'Subscribe here to unlock more usage. Pay directly — no app-store middleman.',
+  'tourSettingsPricingBody': 'Subscribe here to unlock more usage. Pay directly — no app-store middleman.',
   'tourSettingsAiIdentityTitle': 'AI behavior',
   'tourSettingsAiIdentityBody':
       'Configure system prompt, memory on/off, and reasoning here.',
@@ -1012,7 +955,8 @@ const Map<String, String> stringsEn = {
   'bashSandboxChooseDialog': 'Choose the bash sandbox folder',
   // ── Chat maintenance (payload v3 rewrite) ──────────────────
   'maintenanceTitle': 'Updating your chats',
-  'maintenanceBody': 'Please do not close the app. Your data is being rewritten.',
+  'maintenanceBody':
+      'Please do not close the app. Your data is being rewritten.',
   'maintenanceMigrating': 'Rewriting chats',
   'maintenanceVerifying': 'Checking chats',
   'maintenanceCount': '{n} of {total}',
@@ -1028,12 +972,10 @@ const Map<String, String> stringsEn = {
   'agentMailAliasesHint': 'Any +alias reaches the agent too. In use:',
   'agentMailContacts': 'Contacts',
   'agentMailContactsSubtitle': 'Trusted and blocked senders',
-  'agentMailFrozen':
-      'This mailbox is frozen because the subscription ended. The agent cannot send, and new mail is refused. A new subscription opens the same address again.',
+  'agentMailFrozen': 'This mailbox is frozen because the subscription ended. The agent cannot send, and new mail is refused. A new subscription opens the same address again.',
   'agentMailSendSuspended':
       'Sending is paused after several bounces. Incoming mail still arrives.',
-  'agentMailPrivacy':
-      'Agent mail is normal email and not end-to-end encrypted. It is stored encrypted.',
+  'agentMailPrivacy': 'Agent mail is normal email and not end-to-end encrypted. It is stored encrypted.',
   'agentMailFolderInbox': 'Inbox',
   'agentMailFolderUnknown': 'Unknown',
   'agentMailFolderDrafts': 'Drafts',
@@ -1046,13 +988,10 @@ const Map<String, String> stringsEn = {
   'agentMailEmptySent': 'Nothing sent yet',
   'agentMailEmptyArchive': 'Nothing archived',
   'agentMailEmptyHint': 'Pull down to check again',
-  'agentMailUnknownInfo':
-      'Mail from senders you have not trusted. The agent reads it only in a restricted run: it can write a note and a reply draft, nothing else.',
-  'agentMailDraftsInfo':
-      'The agent was not allowed to send these on its own. Open one to edit, send or discard it.',
+  'agentMailUnknownInfo': 'Mail from senders you have not trusted. The agent reads it only in a restricted run: it can write a note and a reply draft, nothing else.',
+  'agentMailDraftsInfo': 'The agent was not allowed to send these on its own. Open one to edit, send or discard it.',
   'agentMailLoadMore': 'Load older mail',
-  'agentMailNoSubscription':
-      'The mailbox comes with a subscription. Subscribe to give your agent its own email address.',
+  'agentMailNoSubscription': 'The mailbox comes with a subscription. Subscribe to give your agent its own email address.',
   'agentMailSeePlans': 'See plans',
   'agentMailUnavailable': 'Mail is not available right now. Try again later.',
   'agentMailLoadFailed': 'Could not load the mailbox',
@@ -1076,8 +1015,7 @@ const Map<String, String> stringsEn = {
   'agentMailImportanceHigh': 'High',
   'agentMailImportanceNormal': 'Normal',
   'agentMailImportanceLow': 'Low',
-  'agentMailUnknownSenderInfo':
-      'This sender is not trusted. Your agent never sees the text of this mail in a normal run. Trust the sender to change that.',
+  'agentMailUnknownSenderInfo': 'This sender is not trusted. Your agent never sees the text of this mail in a normal run. Trust the sender to change that.',
   'agentMailText': 'Text',
   'agentMailNoText': 'This mail has no text.',
   'agentMailAttachments': 'Attachments',
@@ -1090,16 +1028,14 @@ const Map<String, String> stringsEn = {
   'agentMailMoveToInbox': 'Move to inbox',
   'agentMailMoveToSent': 'Move back to Sent',
   'agentMailTrustSender': 'Trust sender',
-  'agentMailTrustSenderSubtitle':
-      'Mail from this address starts normal runs, and the agent may write to it',
+  'agentMailTrustSenderSubtitle': 'Mail from this address starts normal runs, and the agent may write to it',
   'agentMailBlockSender': 'Block sender',
   'agentMailBlockSenderSubtitle': 'New mail from this address is dropped',
   'agentMailDelete': 'Delete',
   'agentMailDeleteTitle': 'Delete this mail?',
   'agentMailDeleteBody': 'The mail and its attachments are removed for good.',
   'agentMailBlockTitle': 'Block {address}?',
-  'agentMailBlockBody':
-      'New mail from this address is dropped, and the agent cannot write to it.',
+  'agentMailBlockBody': 'New mail from this address is dropped, and the agent cannot write to it.',
   'agentMailBlock': 'Block',
   'agentMailTrust': 'Trust',
   'agentMailArchived': 'Archived',
@@ -1109,8 +1045,7 @@ const Map<String, String> stringsEn = {
   'agentMailSenderTrusted': 'Sender trusted',
   'agentMailSenderBlocked': 'Sender blocked',
   'agentMailDraft': 'Draft',
-  'agentMailDraftInfo':
-      'The agent wrote this but may not send it on its own. Check it, then send or discard it.',
+  'agentMailDraftInfo': 'The agent wrote this but may not send it on its own. Check it, then send or discard it.',
   'agentMailSubject': 'Subject',
   'agentMailBody': 'Text',
   'agentMailSend': 'Send',
@@ -1144,8 +1079,7 @@ const Map<String, String> stringsEn = {
       'The attachments are too large to send (3 MB at most).',
   'agentMailErrRecipientSuppressed':
       'A recipient cannot get mail: earlier mail to this address bounced.',
-  'agentMailContactsIntro':
-      'Trusted senders start normal runs, and the agent may write to them without asking. Mail from blocked senders is dropped. An entry can be one address or a whole domain (@example.com).',
+  'agentMailContactsIntro': 'Trusted senders start normal runs, and the agent may write to them without asking. Mail from blocked senders is dropped. An entry can be one address or a whole domain (@example.com).',
   'agentMailTrusted': 'Trusted',
   'agentMailBlocked': 'Blocked',
   'agentMailNoTrusted': 'No trusted senders',
@@ -1181,13 +1115,17 @@ const Map<String, String> stringsEn = {
   'agentsGroupCreate': 'Create',
   'agentsGroupWhoAnswers': 'Who answers',
   'agentsGroupResponderEveryone': 'Everyone',
-  'agentsGroupResponderEveryoneHint': 'Every member answers, one after another.',
+  'agentsGroupResponderEveryoneHint':
+      'Every member answers, one after another.',
   'agentsGroupResponderMentions': 'Only mentioned',
-  'agentsGroupResponderMentionsHint': 'Only the members you @name answer. @all names everyone.',
+  'agentsGroupResponderMentionsHint':
+      'Only the members you @name answer. @all names everyone.',
   'agentsGroupResponderAuto': 'Auto',
-  'agentsGroupResponderAutoHint': 'The member that fits your message best answers.',
+  'agentsGroupResponderAutoHint':
+      'The member that fits your message best answers.',
   'agentsGroupResponderLead': 'Lead',
-  'agentsGroupResponderLeadHint': 'One lead answers and hands tasks to the others.',
+  'agentsGroupResponderLeadHint':
+      'One lead answers and hands tasks to the others.',
   'agentsGroupLeadMember': 'Lead member',
   'agentsGroupFallbackMember': 'Fallback member',
   'agentsGroupFallbackHint': 'Answers when Auto is not sure.',
@@ -1195,7 +1133,8 @@ const Map<String, String> stringsEn = {
   'agentsGroupInstructions': 'Group instructions',
   'agentsGroupInstructionsHint': 'What every member should know (optional)',
   'agentsGroupSharedFolder': 'Shared folder',
-  'agentsGroupSharedFolderHint': 'A folder on your computer, for example ~/projects/launch',
+  'agentsGroupSharedFolderHint':
+      'A folder on your computer, for example ~/projects/launch',
   'agentsGroupSave': 'Save',
   'agentsGroupAgentToAgent': 'Agents can reply to each other',
   'agentsGroupAgentToAgentHint': 'With this off, they only answer you.',
@@ -1205,7 +1144,8 @@ const Map<String, String> stringsEn = {
   'agentsGroupDetails': 'Group details',
   'agentsGroupMessageHint': 'Message the group…',
   'agentsGroupReopenToSend': 'Reopen the group to send',
-  'agentsGroupConnectionChanged': 'Connection changed. Reopen the group to continue.',
+  'agentsGroupConnectionChanged':
+      'Connection changed. Reopen the group to continue.',
   'agentsGroupWorking': '{name} is working…',
   'agentsGroupPickedByAuto': 'Picked by auto · {percent}%',
   'agentsGroupPickedByAutoPlain': 'Picked by auto',
@@ -1225,7 +1165,8 @@ const Map<String, String> stringsEn = {
   'agentsModeAgents': 'Sidekicks',
   'agentsYourAssistant': 'Your assistant',
   'agentsMakeMainAgent': 'Make main agent',
-  'agentsMakeMainAgentSubtitle': 'Show it at the top of your agents and open it from Home',
+  'agentsMakeMainAgentSubtitle':
+      'Show it at the top of your agents and open it from Home',
   'agentsMarkUnread': 'Mark as unread',
   'agentsDefaultAssistantName': 'Assistant',
   'agentModelListFailed': 'Could not load the model list',
@@ -1246,23 +1187,28 @@ const Map<String, String> stringsEn = {
   'automationScheduleHelp': 'A cron line (0 9 * * 1-5), "every 30m", "at 2026-10-06T09:00" or "in 2h".',
   'automationUrlLabel': 'Page address',
   'automationIntervalLabel': 'Check every (minutes)',
-  'automationIntervalHelp': 'At least 15 minutes. The agent runs only when the page text changed.',
+  'automationIntervalHelp':
+      'At least 15 minutes. The agent runs only when the page text changed.',
   'automationMailFromLabel': 'Sender contains',
   'automationMailSubjectLabel': 'Subject contains',
   'automationMailAliasLabel': 'Sent to alias (+tag)',
-  'automationMailHelp': 'Fill in at least one. A mail must match every field you fill in.',
+  'automationMailHelp':
+      'Fill in at least one. A mail must match every field you fill in.',
   'automationPromptLabel': 'What the agent should do',
   'automationNameLabel': 'Name (optional)',
   'automationAgentLabel': 'Agent',
   'automationNotifyOnChange': 'Notify only when relevant',
-  'automationNotifyOnChangeHelp': 'A run that finds nothing new or relevant stays quiet.',
+  'automationNotifyOnChangeHelp':
+      'A run that finds nothing new or relevant stays quiet.',
   'automationCreate': 'Create',
   'automationErrPrompt': 'Say what the agent should do.',
   'automationErrSchedule': 'Enter when it should run.',
-  'automationErrUrl': 'Enter a full address that starts with http:// or https://.',
+  'automationErrUrl':
+      'Enter a full address that starts with http:// or https://.',
   'automationErrInterval': 'Enter whole minutes, at least 15.',
   'automationErrMail': 'Enter a sender, a subject or an alias.',
-  'automationErrMailAlias': 'An alias has only letters, digits, ".", "_" or "-" (at most 64).',
+  'automationErrMailAlias':
+      'An alias has only letters, digits, ".", "_" or "-" (at most 64).',
   'automationErrTooLong': 'At most 200 characters.',
   'automationErrAgent': 'Choose an agent.',
   'automationNothingChanged': 'Nothing changed.',
@@ -1285,7 +1231,8 @@ const Map<String, String> stringsEn = {
   'costLastRun': 'Last run',
   'costWeekOfBudget': '{spent} of {budget}',
   'costBudgetWarning': '80 % of the weekly budget used.',
-  'costBudgetExceeded': 'Weekly budget reached. Scheduled runs stop until next week.',
+  'costBudgetExceeded':
+      'Weekly budget reached. Scheduled runs stop until next week.',
   'budgetWeeklyLabel': 'Weekly budget',
   'budgetNoLimit': 'No limit',
   'budgetHelp': 'At 80 % you get a warning. At 100 % scheduled runs stop, and the app asks before it runs a new task.',
@@ -1327,7 +1274,8 @@ const Map<String, String> stringsEn = {
   'approvalBrowserKey': 'Key',
   'approvalBrowserFields': 'Fields',
   'approvalBrowserFiles': 'Files',
-  'approvalPublicSite': 'This site will be public: anyone with the link can view it.',
+  'approvalPublicSite':
+      'This site will be public: anyone with the link can view it.',
   'approvalDecidedOnce': 'Allowed once',
   'approvalDecidedAlwaysAgent': 'Allowed always for {name}',
   'approvalDecidedAlwaysSite': 'Allowed always on {site}',
@@ -1340,13 +1288,16 @@ const Map<String, String> stringsEn = {
   'approvalRowRevoked': 'Revoked: {what}',
   'approvalRowAlways': 'always',
   'approvalRowUndo': 'Undo',
-  'approvalRowUndoFailed': 'Could not revoke it. Check that your computer is connected.',
-  'approvalNotConnected': 'Not connected to your computer. Try again when it is back.',
+  'approvalRowUndoFailed':
+      'Could not revoke it. Check that your computer is connected.',
+  'approvalNotConnected':
+      'Not connected to your computer. Try again when it is back.',
   'approvalsHeading': 'APPROVALS',
   'approvalsSendExternal': 'Send mail',
   'approvalsSendExternalHelp': 'Send or reply to a mail.',
   'approvalsMcpDestructive': 'Connector changes',
-  'approvalsMcpDestructiveHelp': 'Connector tools that the service marks as destructive.',
+  'approvalsMcpDestructiveHelp':
+      'Connector tools that the service marks as destructive.',
   'approvalsBrowserAct': 'Act in the browser',
   'approvalsBrowserActHelp': 'Clicks, typing and forms on a web page.',
   'approvalsPublish': 'Publish to the web',
@@ -1380,7 +1331,8 @@ const Map<String, String> stringsEn = {
   'budgetRunAnyway': 'Run anyway',
   'budgetChange': 'Change budget',
   'budgetDismiss': 'Dismiss',
-  'budgetRunAnywayFailed': 'Could not send it again. Open the thread and try once more.',
+  'budgetRunAnywayFailed':
+      'Could not send it again. Open the thread and try once more.',
   // ── end F1 ──
   // ── templates ──
   'tplPickerTitle': 'New agent',
@@ -1416,15 +1368,18 @@ const Map<String, String> stringsEn = {
   'tpl.research.name': 'Research assistant',
   'tpl.research.desc': 'Finds sources, reads them and answers with links.',
   'tpl.inbox.name': 'Inbox triage',
-  'tpl.inbox.desc': 'Sorts the mail sent to its own address and drafts replies.',
+  'tpl.inbox.desc':
+      'Sorts the mail sent to its own address and drafts replies.',
   'tpl.inbox.starter': 'Morning inbox sort',
   'tpl.inbox.starterWhen': 'Weekdays at 8:00',
   'tpl.news.name': 'News watcher',
-  'tpl.news.desc': 'Follows your topics and sends a short brief of what is new.',
+  'tpl.news.desc':
+      'Follows your topics and sends a short brief of what is new.',
   'tpl.news.starter': 'Daily news brief',
   'tpl.news.starterWhen': 'Every day at 8:00',
   'tpl.price.name': 'Price tracker',
-  'tpl.price.desc': 'Watches product pages and tells you when the price changes.',
+  'tpl.price.desc':
+      'Watches product pages and tells you when the price changes.',
   'tpl.jobs.name': 'Job search',
   'tpl.jobs.desc': 'Finds postings that fit you and helps with applications.',
   'tpl.jobs.starter': 'Weekly job scan',
@@ -1465,8 +1420,7 @@ const Map<String, String> stringsEn = {
   'skillProposalScrubbed':
       'Secrets and personal data were removed from the skill.',
   'skillProposalNameLabel': 'Name',
-  'skillProposalNameHelp':
-      'Lower-case letters and digits, joined by hyphens.',
+  'skillProposalNameHelp': 'Lower-case letters and digits, joined by hyphens.',
   'skillProposalDescriptionLabel': 'Description',
   'skillProposalBodyLabel': 'Steps',
   'skillProposalErrNameEmpty': 'Give the skill a name.',
@@ -1514,21 +1468,17 @@ const Map<String, String> stringsEn = {
   'ubSubtitleNoBroker': 'Restart the Agents host to use your browser',
   'ubSetupTitleNotSetUp': 'Set up your browser',
   'ubSetupTitleNotConnected': 'Your browser is not connected',
-  'ubSetupIntro':
-      'The agent uses the Agents add-on in Chrome or Brave on your computer. Set it up once:',
-  'ubSetupIntroNotConnected':
-      'Open Chrome and check that the Agents add-on is on. Not set up yet? Do these steps:',
+  'ubSetupIntro': 'The agent uses the Agents add-on in Chrome or Brave on your computer. Set it up once:',
+  'ubSetupIntroNotConnected': 'Open Chrome and check that the Agents add-on is on. Not set up yet? Do these steps:',
   'ubSetupStep1': 'Run this once in a terminal on your computer:',
-  'ubSetupStep2':
-      'In Chrome, open chrome://extensions, turn on Developer mode, choose Load unpacked and pick the folder chuk_chat/extension/dist/chrome.',
+  'ubSetupStep2': 'In Chrome, open chrome://extensions, turn on Developer mode, choose Load unpacked and pick the folder chuk_chat/extension/dist/chrome.',
   'ubSetupStep3': 'Reload the add-on, then tap Check again.',
   'ubSetupCopy': 'Copy command',
   'ubSetupCopied': 'Command copied',
   'ubSetupCheckAgain': 'Check again',
   'ubSetupNotConnectedHost': 'Not connected to the host',
   'ubSetupHowTo': 'How to set up',
-  'ubNoticeStopped':
-      'You stopped this in your browser. Send a new task, or tap Allow again in the add-on.',
+  'ubNoticeStopped': 'You stopped this in your browser. Send a new task, or tap Allow again in the add-on.',
   'ubNoticeNotSetUp': 'Your browser is not set up on this computer',
   'ubLabelUserBrowser': 'Your browser',
   'ubLabelUserBrowserNamed': 'Your browser · {browser}',
@@ -1592,6 +1542,7 @@ const Map<String, String> stringsEn = {
   'dashGoodNight': 'Good night',
   'dashEmptyTitle': 'Your Home is empty',
   'dashEmptyBody': 'Your agents build this page. Ask for a tracker, a list or a number and it shows up here.',
+  'homeEmptyBody': 'Ask in any chat, for example: "Put a push-up tracker on Home." The model builds it here.',
   'dashSuggestPushups': 'Track push-ups, 100 a day',
   'dashSuggestPushupsPrompt': 'Add a tracker for push-ups to my Home dashboard: goal 100 reps a day, steps +1, +10 and +25.',
   'dashSuggestWater': 'Drink 2 litres of water',
@@ -1637,14 +1588,16 @@ const Map<String, String> stringsEn = {
   'dashTypeAgenda': 'Agenda',
   'dashTypePrompts': 'Shortcuts',
   'dashTypeWeather': 'Weather',
-  'dashRefreshFailed': 'Your computer is not connected. Home shows the last copy.',
+  'dashRefreshFailed':
+      'Your computer is not connected. Home shows the last copy.',
   'dashLoading': 'Loading Home',
   'dashAskAgent': 'Change it with an agent',
   'dashAskAgentPrompt': 'Change my "{title}" widget on Home: ',
   'dashCheckedOff': 'Done',
   'dashTodayTitle': 'Today, {date}',
   'dashGetStarted': 'Get started',
-  'dashSuggestPushupsDesc': 'A ring for today, a streak for every day you make it.',
+  'dashSuggestPushupsDesc':
+      'A ring for today, a streak for every day you make it.',
   'dashSuggestWaterDesc': 'Tap +250 ml after every glass.',
   'dashSuggestWeatherDesc': 'Today and the week, refreshed every morning.',
   'dashAskAssistant': 'Ask your assistant',
@@ -1747,7 +1700,8 @@ const Map<String, String> stringsEn = {
   'chatStatsContext': 'Context {used} of {limit}',
   'chatStatsPrompt': 'Prompt: {n}',
   'chatStatsCached': 'Cached: {n}',
-  'chatStatsCacheTurn': 'Cache hit over {passes} passes: {hit} ({cached} of {prompt})',
+  'chatStatsCacheTurn':
+      'Cache hit over {passes} passes: {hit} ({cached} of {prompt})',
   'chatStatsCacheLastPass': 'Last pass: {hit}',
   'chatStatsCompletion': 'Completion: {n}',
   'chatStatsUnknown': '—',
@@ -1778,7 +1732,8 @@ const Map<String, String> stringsEn = {
   'secretShow': 'Show key',
   'secretHide': 'Hide key',
   'secretMaskedLabel': 'Hidden key',
-  'secretComposerWarning': 'This message contains what looks like an API key or token.',
+  'secretComposerWarning':
+      'This message contains what looks like an API key or token.',
   // ── end Chat UI: feedback and secret mask ──
   // ── Agents modes (goal, plan, todo, questions) ──
   'agentsGoalTitle': 'Goal',
@@ -1793,7 +1748,8 @@ const Map<String, String> stringsEn = {
   'agentsGoalPause': 'Pause',
   'agentsGoalResume': 'Resume',
   'agentsGoalClear': 'Clear',
-  'agentsNotConnected': 'Not connected to your computer. Try again when it is back.',
+  'agentsNotConnected':
+      'Not connected to your computer. Try again when it is back.',
   'agentsPlanReviewTitle': 'Review the plan',
   'agentsPlanApprove': 'Approve',
   'agentsPlanKeepPlanning': 'Keep planning',
@@ -1812,7 +1768,8 @@ const Map<String, String> stringsEn = {
   'agentsQuestionBack': 'Back',
   'agentsQuestionSend': 'Send',
   'agentsQuestionPager': '{n} of {total}',
-  'agentsQuestionPending': 'The agent went on without an answer. You can still answer.',
+  'agentsQuestionPending':
+      'The agent went on without an answer. You can still answer.',
   'agentsQuestionSendFailed': 'Could not send the answer. Try again.',
   'agentsQuestionSkipped': 'Skipped',
   'approvalAlwaysPrefix': 'Always allow {prefix}',
@@ -1847,9 +1804,11 @@ const Map<String, String> stringsEn = {
   'automationTargetThis': 'This chat',
   'automationTargetNewOnce': 'One new chat',
   'automationTargetNew': 'New chat each time',
-  'automationTargetHelp': 'A chat of its own keeps the runs out of this conversation.',
+  'automationTargetHelp':
+      'A chat of its own keeps the runs out of this conversation.',
   'automationChaining': 'Runs may set up automations',
-  'automationChainingHelp': 'Off: a run of this automation cannot schedule more.',
+  'automationChainingHelp':
+      'Off: a run of this automation cannot schedule more.',
   'automationCatchUpLabel': 'Run late by up to (minutes)',
   'automationCatchUpHelp': 'Empty: the host decides. 0: skip a missed run.',
   'automationErrCatchUp': 'Enter minutes, or a time such as 30m or 6h.',
@@ -1865,28 +1824,34 @@ const Map<String, String> stringsEn = {
   'spreadsheetFeatureConditionalFormatting': 'conditional formatting',
   'spreadsheetFeaturePivotTables': 'pivot tables',
   'spreadsheetFeatureMacros': 'macros',
-  'spreadsheetErrorTooLarge': 'This file is too large to preview (limit 16 MB).',
+  'spreadsheetErrorTooLarge':
+      'This file is too large to preview (limit 16 MB).',
   'spreadsheetErrorXls': 'Old .xls files cannot be previewed. Save the file as .xlsx or .csv and attach it again.',
-  'spreadsheetErrorTimeout': 'Reading this file took too long. The preview stopped.',
+  'spreadsheetErrorTimeout':
+      'Reading this file took too long. The preview stopped.',
   'spreadsheetErrorInvalid': 'This file cannot be read as a spreadsheet.',
   'spreadsheetReadOnly': 'Read only',
   // ── end Spreadsheet preview ──
   // ── esc ──
   'approvalsLocalActions': 'Commands and file changes',
-  'approvalsLocalActionsHelp': 'Commands, scripts and file edits in the workspace.',
+  'approvalsLocalActionsHelp':
+      'Commands, scripts and file edits in the workspace.',
   'approvalsModeReview': 'Review',
   'approvalsModeReviewStrict': 'Review strict',
   'approvalsModeAllowHelp': 'Runs without asking.',
   'approvalsModeAskHelp': 'Asks you before every call.',
-  'approvalsModeReviewHelp': 'A small model checks each call; it asks you when in doubt.',
-  'approvalsModeReviewStrictHelp': 'A small model checks each call and refuses what it flags.',
+  'approvalsModeReviewHelp':
+      'A small model checks each call; it asks you when in doubt.',
+  'approvalsModeReviewStrictHelp':
+      'A small model checks each call and refuses what it flags.',
   'approvalsModeDenyHelp': 'Never runs.',
   'escTitle': 'Run one command with more permissions',
   'escNeeds': 'Needs',
   'escPermNetwork': 'Internet',
   'escPermWorkspaceWrite': 'Write to the workspace',
   'escPermSudo': 'Admin rights (sudo)',
-  'escOneCall': 'Only for this one command. The agent\'s permissions do not change.',
+  'escOneCall':
+      'Only for this one command. The agent\'s permissions do not change.',
   'escShowAll': 'Show all',
   'escShowLess': 'Show less',
   'reviewLine': 'Reviewer: {risk} risk — {reason}',
@@ -1907,7 +1872,8 @@ const Map<String, String> stringsEn = {
   // ── checkpoints ──
   'ckTitle': 'Checkpoints',
   'ckIntro': 'Before a run changes files, the agent saves them. A rewind puts the files back to that moment, for every chat of this agent.',
-  'ckEmpty': 'No checkpoints yet. The agent saves one before a run changes files.',
+  'ckEmpty':
+      'No checkpoints yet. The agent saves one before a run changes files.',
   'ckRewind': 'Rewind files to here',
   'ckUntitled': 'A run',
   'ckNotConnected': 'Not connected to the host.',
@@ -1960,11 +1926,13 @@ const Map<String, String> stringsEn = {
   'loginVaultSiteInvalid': 'Use an https:// address (http only for localhost)',
   'loginVaultUsername': 'Username or email',
   'loginVaultPassword': 'Password',
-  'loginVaultPasswordEditHelp': 'Type the password again. The app never shows a saved password.',
+  'loginVaultPasswordEditHelp':
+      'Type the password again. The app never shows a saved password.',
   'loginVaultShowPassword': 'Show',
   'loginVaultHidePassword': 'Hide',
   'loginVaultTotp': '2FA key (optional)',
-  'loginVaultTotpHelp': 'A base32 key or an otpauth:// link from the site\'s 2FA setup.',
+  'loginVaultTotpHelp':
+      'A base32 key or an otpauth:// link from the site\'s 2FA setup.',
   'loginVaultTotpKeep': 'Leave empty to keep the saved 2FA key.',
   'loginVaultTotpRemove': 'Remove the saved 2FA key',
   'loginVaultLabel': 'Label (optional)',
@@ -1981,7 +1949,8 @@ const Map<String, String> stringsEn = {
   'attachTooLargeAny': 'A file is larger than 25 MB. Nothing was sent.',
   'attachTooMany': 'At most 10 files per message. Nothing was sent.',
   'attachEmpty': '"{name}" is empty. Nothing was sent.',
-  'attachMissing': 'A file of this message is no longer on this device. Attach it again.',
+  'attachMissing':
+      'A file of this message is no longer on this device. Attach it again.',
   'attachFailed': 'The files could not be sent.',
   'attachUploading': 'Sending files to your computer',
   'attachProgress': '{received} of {count}',
@@ -1996,14 +1965,16 @@ const Map<String, String> stringsEn = {
   'webhookRemoveSecret': 'Remove secret',
   'webhookSecretRemoved': 'The secret is removed when you save.',
   'webhookFilterLabel': 'Filter (optional)',
-  'webhookFilterHelp': 'Only calls that match start the task. No filter: every call does.',
+  'webhookFilterHelp':
+      'Only calls that match start the task. No filter: every call does.',
   'webhookFilterPath': 'Body',
   'webhookFilterHeader': 'Header',
   'webhookFilterTargetPath': 'Path, for example \$.action',
   'webhookFilterTargetHeader': 'Header name, for example x-github-event',
   'webhookFilterValue': 'Value',
   'webhookFilterJson': 'Advanced filter (JSON)',
-  'webhookFilterJsonHelp': 'For all, any and not. When set, it replaces the simple filter.',
+  'webhookFilterJsonHelp':
+      'For all, any and not. When set, it replaces the simple filter.',
   'webhookErrFilter': 'This filter is not valid.',
   'webhookErrFilterJson': 'This is not a JSON object.',
   'webhookDebounceLabel': 'Wait for quiet (s)',
@@ -2024,7 +1995,8 @@ const Map<String, String> stringsEn = {
   'webhookOff': 'Off',
   'webhookDelete': 'Delete webhook',
   'webhookDeleteTitle': 'Delete this webhook?',
-  'webhookDeleteBody': 'Calls to its URL stop at once, and its automation is cancelled.',
+  'webhookDeleteBody':
+      'Calls to its URL stop at once, and its automation is cancelled.',
   'webhookCancel': 'Cancel',
   'webhookLastCall': 'last call {when}',
   'webhookNoCalls': 'no calls yet',
@@ -2041,12 +2013,10 @@ const Map<String, String> stringsEn = {
   'cloudBoxSettingUpTitle': 'Setting up your cloud computer',
   'cloudBoxSettingUpBody': 'This usually takes only a moment.',
   'cloudBoxSlowTitle': 'Your cloud computer is still being prepared',
-  'cloudBoxSlowBody':
-      'This takes longer than usual. You can leave this screen. The app connects on its own when the computer is ready.',
+  'cloudBoxSlowBody': 'This takes longer than usual. You can leave this screen. The app connects on its own when the computer is ready.',
   'cloudBoxLinkingTitle': 'Connecting to your cloud computer…',
   'cloudBoxSuspendedTitle': 'Your cloud computer is paused',
-  'cloudBoxSuspendedBody':
-      'There is a problem with your payment. Check your billing, then the computer starts again.',
+  'cloudBoxSuspendedBody': 'There is a problem with your payment. Check your billing, then the computer starts again.',
   'cloudBoxOpenBilling': 'Check billing',
   'cloudBoxFailedTitle': 'Your cloud computer could not be set up',
   'cloudBoxFailedBody': 'Check your connection and try again.',
@@ -2059,8 +2029,7 @@ const Map<String, String> stringsEn = {
   'cloudBoxLastBackup': 'Last backup: {when}',
   'cloudBoxNoBackup': 'No backup yet',
   'agentsPlansHeader': 'Sidekicks plans',
-  'agentsPlansIntro':
-      'Choose how much model credit you need. The cloud computer is an optional add-on below.',
+  'agentsPlansIntro': 'Choose how much model credit you need. The cloud computer is an optional add-on below.',
   'agentsPlanSmall': 'Sidekicks S',
   'agentsPlanMedium': 'Sidekicks M',
   'agentsPlanLarge': 'Sidekicks L',
@@ -2071,88 +2040,50 @@ const Map<String, String> stringsEn = {
   'agentsPlanCreditMedium': 'More model credit',
   'agentsPlanCreditLarge': 'Most model credit',
   'agentsPlanChoose': 'Choose plan',
-  'cloudBoxRecommended':
-      'Recommended',
-  'cloudBoxAddonBody':
-      'Your Sidekicks run on their own computer in the cloud, always on, with nothing to install. Without it, you run them on your own computer.',
-  'cloudBoxAddonToggle':
-      'Add the cloud computer',
-  'cloudBoxSizeLabel':
-      'Size {label}',
-  'cloudBoxSizeSpecs':
-      '{vcpu} vCPU · {ram} GB RAM · {disk} GB storage',
-  'cloudBoxPricePerMonth':
-      '€{price}/month',
-  'cloudBoxAddonPrice':
-      'plus €{price}/month',
-  'cloudBoxMonthlyCancel':
-      'Billed monthly, cancel any month',
-  'agentsTotalWithBox':
-      'Total with cloud computer: €{price}/month',
-  'cloudBoxSetupFee':
-      'one-time €{price} setup',
-  'agentsTotalFirstInvoice':
-      'First invoice: €{first}, then €{price}/month',
-  'agentsTotalPlanOnly':
-      'Total: €{price}/month',
-  'cloudBoxBook':
-      'Book a cloud computer',
-  'cloudBoxBookSubtitle':
-      'No computer of your own? From €{price}/month.',
-  'cloudBoxBookConfirm':
-      'Book for €{price}/month',
-  'cloudBoxBookTerms':
-      'You pay €{price} per month. The rest of the current billing period is charged pro rata now. You can cancel any month.',
-  'cloudBoxBooked':
-      'Cloud computer booked. It is being set up now.',
-  'cloudBoxAlreadyBooked':
-      'You have already booked a cloud computer.',
+  'cloudBoxRecommended': 'Recommended',
+  'cloudBoxAddonBody': 'Your Sidekicks run on their own computer in the cloud, always on, with nothing to install. Without it, you run them on your own computer.',
+  'cloudBoxAddonToggle': 'Add the cloud computer',
+  'cloudBoxSizeLabel': 'Size {label}',
+  'cloudBoxSizeSpecs': '{vcpu} vCPU · {ram} GB RAM · {disk} GB storage',
+  'cloudBoxPricePerMonth': '€{price}/month',
+  'cloudBoxAddonPrice': 'plus €{price}/month',
+  'cloudBoxMonthlyCancel': 'Billed monthly, cancel any month',
+  'agentsTotalWithBox': 'Total with cloud computer: €{price}/month',
+  'cloudBoxSetupFee': 'one-time €{price} setup',
+  'agentsTotalFirstInvoice': 'First invoice: €{first}, then €{price}/month',
+  'agentsTotalPlanOnly': 'Total: €{price}/month',
+  'cloudBoxBook': 'Book a cloud computer',
+  'cloudBoxBookSubtitle': 'No computer of your own? From €{price}/month.',
+  'cloudBoxBookConfirm': 'Book for €{price}/month',
+  'cloudBoxBookTerms': 'You pay €{price} per month. The rest of the current billing period is charged pro rata now. You can cancel any month.',
+  'cloudBoxBooked': 'Cloud computer booked. It is being set up now.',
+  'cloudBoxAlreadyBooked': 'You have already booked a cloud computer.',
   'cloudBoxNeedsPlan':
       'Choose a plan first. The cloud computer is already selected.',
-  'cloudBoxActionFailed':
-      'That did not work. Try again later.',
-  'cloudBoxChangeSize':
-      'Change size',
-  'cloudBoxCurrent':
-      'Current',
-  'cloudBoxUpgradeNote':
-      'Takes effect now, charged pro rata. Your cloud computer restarts once, briefly.',
-  'cloudBoxDowngradeNote':
-      'Takes effect at the end of the billing period. Your data must fit into the smaller size.',
-  'cloudBoxResizeConfirm':
-      'Change to {label}',
-  'cloudBoxPendingChange':
-      'Changes to {label} on {date}',
+  'cloudBoxActionFailed': 'That did not work. Try again later.',
+  'cloudBoxChangeSize': 'Change size',
+  'cloudBoxCurrent': 'Current',
+  'cloudBoxUpgradeNote': 'Takes effect now, charged pro rata. Your cloud computer restarts once, briefly.',
+  'cloudBoxDowngradeNote': 'Takes effect at the end of the billing period. Your data must fit into the smaller size.',
+  'cloudBoxResizeConfirm': 'Change to {label}',
+  'cloudBoxPendingChange': 'Changes to {label} on {date}',
   'cloudBoxPendingChangeSoon':
       'Changes to {label} at the end of the billing period',
-  'cloudBoxResized':
-      'Size changed. Your cloud computer restarts briefly.',
+  'cloudBoxResized': 'Size changed. Your cloud computer restarts briefly.',
   'cloudBoxResizeScheduled':
       'The change takes effect at the end of the billing period.',
-  'cloudBoxDoesNotFit':
-      'Your data does not fit into this size. Delete some files or choose a larger size.',
-  'cloudBoxNoSubscription':
-      'You have no active subscription.',
-  'cloudBoxConfirmPayment':
-      'Confirm payment',
-  'cloudBoxConfirmPaymentNote':
-      'Your bank wants you to confirm this payment. We opened the payment page in your browser. When you confirm it there, the change takes effect within a few minutes.',
-  'cloudBoxPaymentFailed':
-      'The payment did not go through. Check your payment details and try again.',
-  'cloudBoxPaymentDetails':
-      'Payment details',
-  'cloudBoxCancel':
-      'Cancel cloud computer',
-  'cloudBoxCancelSubtitle':
-      'Ends at the end of the billing period',
-  'cloudBoxCancelTitle':
-      'Cancel the cloud computer?',
-  'cloudBoxCancelBody':
-      'It keeps running until the end of the billing period. Then your data is backed up and kept for 90 days, so you can book it again and carry on.',
-  'cloudBoxCancelConfirm':
-      'Cancel at period end',
-  'cloudBoxKeep':
-      'Keep it',
+  'cloudBoxDoesNotFit': 'Your data does not fit into this size. Delete some files or choose a larger size.',
+  'cloudBoxNoSubscription': 'You have no active subscription.',
+  'cloudBoxConfirmPayment': 'Confirm payment',
+  'cloudBoxConfirmPaymentNote': 'Your bank wants you to confirm this payment. We opened the payment page in your browser. When you confirm it there, the change takes effect within a few minutes.',
+  'cloudBoxPaymentFailed': 'The payment did not go through. Check your payment details and try again.',
+  'cloudBoxPaymentDetails': 'Payment details',
+  'cloudBoxCancel': 'Cancel cloud computer',
+  'cloudBoxCancelSubtitle': 'Ends at the end of the billing period',
+  'cloudBoxCancelTitle': 'Cancel the cloud computer?',
+  'cloudBoxCancelBody': 'It keeps running until the end of the billing period. Then your data is backed up and kept for 90 days, so you can book it again and carry on.',
+  'cloudBoxCancelConfirm': 'Cancel at period end',
+  'cloudBoxKeep': 'Keep it',
   'cloudBoxCancelled':
       'Cancelled. It runs until the end of the billing period.',
   // ── end cloud computer ──
@@ -2170,9 +2101,11 @@ const Map<String, String> stringsEn = {
   'takeoverSaveLoginHelp': 'Next time the agent signs in by itself. You type the password; the agent never sees it.',
   'loginVaultScanQr': 'Scan the 2FA QR code',
   'loginVaultPasteTotp': 'Paste a 2FA key or otpauth:// link',
-  'loginVaultQrHint': 'Point the camera at the QR code of the site\'s 2FA setup.',
+  'loginVaultQrHint':
+      'Point the camera at the QR code of the site\'s 2FA setup.',
   'loginVaultQrNotTotp': 'This holds no 2FA key. Use the QR code or the otpauth:// link from the site\'s 2FA setup.',
-  'loginVaultQrCameraError': 'The camera did not start. Paste the key or the otpauth:// link instead.',
+  'loginVaultQrCameraError':
+      'The camera did not start. Paste the key or the otpauth:// link instead.',
   'loginVaultTotpRead': '2FA key read for {name}.',
   'webhookShowUrl': 'Show URL',
   'webhookUrlGone': 'This device has no copy of this URL.',

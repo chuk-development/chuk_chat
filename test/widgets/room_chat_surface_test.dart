@@ -17,7 +17,7 @@ import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/features/agents/models/agents_room.dart';
 import 'package:chuk_chat/app/shell/messenger_shell.dart';
 import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
-import 'package:chuk_chat/features/chat/composer/mobile_home_composer.dart';
+import 'package:chuk_chat/features/home/widgets/home_page.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
 import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
@@ -335,7 +335,7 @@ void main() {
       // Android back: Home, as from a Sidekick.
       await tester.binding.handlePopRoute();
       await _frames(tester);
-      expect(find.byType(MobileHomeComposer), findsOneWidget);
+      expect(find.byType(HomePage), findsOneWidget);
     });
 
     testWidgets('desktop: in the centre pane under a Sidekick header, no '

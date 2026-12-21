@@ -575,6 +575,7 @@ Management API query endpoint; the steps are in `docs/DATABASE.md`
 | `docs/MCP_CONNECTORS.md` | Remote MCP connectors: the OAuth flow, storage, tool naming |
 | `docs/STANDARD_MODE.md` | Standard mode |
 | `docs/AGENT_AVATAR.md` | Agent avatar: states, focus, cost, Linux MSAA |
+| `docs/HOME_HTML.md` | Home as the user's HTML page: document, E2E table `home_pages`, sandbox bridge, model tools `home_read`/`home_update`, `scripts/home_e2e.sh` |
 | `docs/OFFLINE_SEND.md` | Offline outbox: text, image, voice kept and sent later; states, triggers, encryption, failure cases |
 | `docs/VOICE_FISH_REALTIME.md` | Plan: replace the LiveKit voice stack with Fish Audio Realtime1-Mini (full duplex, tools, no images); key `FISH_API_KEY`, design, open items before live (ZDR!) |
 | `docs/CHAT_PAYLOAD_FORMAT.md` | Chat payload v3 (no duplicates), compression frame, envelope `v:"2"`, old-client behaviour, the one-time migration behind the blocking maintenance screen |

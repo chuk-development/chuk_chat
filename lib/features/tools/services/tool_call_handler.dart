@@ -151,6 +151,9 @@ class ToolCallHandler {
   static const Set<String> _nonFactualToolNames = {
     'find_tools',
     'notes',
+    // Home (docs/HOME_HTML.md): the user's own page, not world facts.
+    'home_read',
+    'home_update',
     'ask_user',
     // Returns a Connect-button marker, not a real-world fact. Without this a
     // turn whose only tool call was request_mcp_server would fire a spurious
