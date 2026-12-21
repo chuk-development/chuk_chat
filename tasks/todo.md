@@ -579,3 +579,18 @@ kept the catalogue link above the keyboard. All 8,364 tests passed.
 The final film follows one private farewell message. The full 1,210-frame
 export keeps the downloaded AAC packets intact. Chromium played and sought
 the standalone HTML. All 8,425 tests passed.
+
+## CHAT-368 / CHAT-369 · Would you send it to your boss?
+
+- [x] Build a screen-free privacy story around a Sidekick's job search.
+- [x] Cut both formats to a fresh score and mix the effects separately.
+- [x] Check readability, audio timing, sources and tests.
+- [x] CHAT-370 · Correct the earlier cut's privacy line to cover cloud storage.
+
+### Review
+
+Checked both aspect ratios and decoded the four 600-frame exports.
+The master measures −14.8 LUFS with a 1.08 s gap after the dare.
+The salaries are fictional and labelled. The app encrypts chats on the
+device before cloud storage. Model inference still requires plaintext.
+The full suite passed all 8,425 tests.
