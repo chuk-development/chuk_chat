@@ -594,3 +594,17 @@ The master measures −14.8 LUFS with a 1.08 s gap after the dare.
 The salaries are fictional and labelled. The app encrypts chats on the
 device before cloud storage. Model inference still requires plaintext.
 The full suite passed all 8,425 tests.
+
+## CHAT-371 / CHAT-372 · Sidekick reference cut
+
+- [x] Match the original cameras, cuts and captions to the frame.
+- [x] Replace trading with job matches, pay ranges and an approved action.
+- [x] Preserve the score and effects, check the opening voice and both exports.
+
+### Review
+
+The synchronized render pairs each reference frame with a new Chuk
+frame. Both videos contain 1,207 frames and 40.354 seconds of audio.
+Checked the model menus, cursor reveal, surface and heat map, comparison,
+approval and logo. The replacement data and application are illustrative.
+The full suite passed all 8,425 tests.
