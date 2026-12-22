@@ -1,0 +1,21 @@
+name: office_mockup
+description: "Flutter mockup of the chuk office apps (Docs, Sheets, Slides). See ../DESIGN.md."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  lucide_icons_flutter: ^4.0.5
+  shadcn_ui: ^0.61.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: false

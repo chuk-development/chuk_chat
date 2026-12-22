@@ -33,6 +33,8 @@ analyzer:
     # Vendored fork of flutter_rfb — upstream code with its own analysis_options
     # and pre-existing deprecation infos we do not own. It carries its own lints.
     - third_party/**
+    # Standalone office UI mockups (own pubspec, own analysis).
+    - office/**
 
 linter:
   # The lint rules applied to this project can be customized in the
