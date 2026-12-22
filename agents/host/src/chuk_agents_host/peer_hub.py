@@ -417,6 +417,11 @@ class PeerHub:
 
     # -- calling a peer ------------------------------------------------------
 
+    def rpc_call(self, host_id: str, kind: str, args: dict, **kw) -> dict:
+        """One request to a linked host (CHAT-387, ``mcp_token``): the same
+        path as the built-in kinds, with the same offline bookkeeping."""
+        return self._call(host_id, kind, args, **kw)
+
     def _call(self, host_id: str, kind: str, args: dict, **kw) -> dict:
         if self.store.get(host_id) is None:
             raise PeerRpcError("not_a_peer", "that computer is not linked to this one")

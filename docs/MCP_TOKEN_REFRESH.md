@@ -65,6 +65,33 @@ user of the grant reads that refresher's current state.
 Check: `agents-host status` (one line per sign-in, no tokens) and
 `journalctl --user -u agents-manager | grep 'mcp grant'`.
 
+## Several hosts: one grant keeper per account (CHAT-387)
+
+An account can link several hosts (a PC and a cloud box, CHAT-177). The app
+forwards every sign-in, refresh token included, to whichever host runs a task.
+Two hosts that both refresh one grant kill it, and no file lock helps across
+machines. So exactly one host per account keeps the grants
+(`agents/host/src/chuk_agents_host/mcp_keeper.py`):
+
+- **Who keeps:** a cloud box when the account has one (it runs all day),
+  else the host with the smallest relay device id. Every host computes this
+  from the same facts (itself and the peers the app introduced, with their
+  kind), so all agree without a vote. `agents-host status` prints the keeper.
+- **The keeper** stores and renews the grants as in CHAT-385.
+- **Every other host** stores no refresh token and never calls a token
+  endpoint. It asks the keeper over the sealed peer route (`mcp_token`) for an
+  access token, with the app open or closed. The request carries the
+  forwarded `oauth` block, so a keeper that has not seen a grant yet takes it
+  (an unknown token of a known grant waits as an alternate, CHAT-78).
+- **Keeper offline or on old code:** the other host's connector call fails
+  (`mcp token from keeper failed: ... reason=peer_unreachable|keeper_outdated`
+  in its journal). The grant survives; a follower never refreshes by itself.
+- **Does the host have to run 24/7?** No. A refresh token keeps working while
+  nobody uses it, up to the provider's idle limit (not published by Fastmail;
+  the IETF draft for mail clients asks for at least 30 days). A keeper that
+  was off for a week renews at its next start. The keeper renews ahead of
+  expiry, so long runs never wait on a refresh.
+
 ## What killed the sign-ins before (2026-12-22 finding)
 
 All five grants in `~/.local/share/chuk-agents/mcp-grants.json` were dead with

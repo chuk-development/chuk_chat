@@ -66,7 +66,7 @@ from collections.abc import Callable, Iterable, Sequence
 from contextlib import AsyncExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import httpx2
 
@@ -201,6 +201,37 @@ TokenProvider = Callable[[str], "str | None"]
 #: that only issues a new access token has told us nothing the app cannot work
 #: out for itself.
 RotationListener = Callable[[str, "MCPServerConfig"], None]
+
+
+class GrantBroker(Protocol):
+    """Where a host that is NOT the account's grant keeper gets its access
+    tokens (CHAT-387).
+
+    An account can link several hosts (a PC and a cloud box). The app forwards
+    every sign-in, refresh token included, to whichever host runs a task. Two
+    hosts that both refresh one grant kill it: providers that rotate refresh
+    tokens (Fastmail) revoke the sign-in when an old token comes back. So one
+    host per account keeps the grants (stores and renews them); every other
+    host stores none and asks the keeper for an access token. The host sets a
+    broker on :data:`GRANTS` (``GRANTS.broker``); without one a host keeps its
+    own grants, as before.
+    """
+
+    def follower(self) -> bool:
+        """``True`` when another host keeps this account's grants."""
+        ...
+
+    def token(
+        self,
+        config: "MCPServerConfig",
+        *,
+        force: bool = False,
+        seen_token: str | None = None,
+    ) -> "tuple[str | None, str | None, str | None]":
+        """``(access_token, expires_at, reason)`` from the keeper. The config
+        carries the forwarded ``oauth`` block (with the device's refresh
+        token, so a keeper that has not seen the grant yet can take it)."""
+        ...
 
 
 def _clip(value: Any, cap: int) -> str:
@@ -730,6 +761,9 @@ class OAuthGrantStore:
         self._refresh_mutex = threading.RLock()
         self._refresh_depth = 0
         self._refresh_fd: int | None = None
+        #: Set on a host that is not the account's grant keeper (CHAT-387):
+        #: then this store adopts, keeps and renews nothing.
+        self.broker: GrantBroker | None = None
         #: Called once when a grant dies (``invalid_grant``): ``fn(info)`` with
         #: ``{grant, name, url, connector_id, reason}``. The host sends the one
         #: "sign-in expired" notice from here.
@@ -806,11 +840,21 @@ class OAuthGrantStore:
 
     # -- the merge --------------------------------------------------------
 
+    def follows(self) -> bool:
+        """Whether another host keeps the grants (:class:`GrantBroker`)."""
+        broker = self.broker
+        if broker is None:
+            return False
+        try:
+            return bool(broker.follower())
+        except Exception:  # noqa: BLE001 — unsure means: do not keep, do not refresh
+            return True
+
     def sync(self, config: "MCPServerConfig") -> bool:
         """Make ``config`` and the store agree. Returns ``True`` when the
         store changed ``config`` (the config held a stale copy)."""
         key = self.key(config.oauth)
-        if key is None:
+        if key is None or self.follows():
             return False
         with self._lock:
             data = self._load()
@@ -1046,6 +1090,10 @@ class OAuthGrantStore:
         renewed for :data:`KEEPALIVE_INTERVAL`."""
         now = time.time() if now is None else now
         keys: list[str] = []
+        if self.follows():
+            # Another host keeps the account's grants: renewing a copy here
+            # would make two refreshers of one grant (CHAT-387).
+            return keys
         with self._lock:
             for key, record in self._load().items():
                 if _keeper_due(record, now):
@@ -1652,6 +1700,50 @@ class ForwardedConnectorStore:
 #: test passes its own. The executor gives it a file next to its state db, and
 #: the host gives it the key that seals that file.
 GRANTS = OAuthGrantStore()
+
+
+def token_for_peer(
+    config: "MCPServerConfig",
+    *,
+    force: bool = False,
+    seen_token: str | None = None,
+    grants: "OAuthGrantStore | None" = None,
+) -> tuple[str | None, str | None, str | None]:
+    """The keeper's answer to another host of the account (CHAT-387):
+    ``(access_token, expires_at, reason)``.
+
+    ``config`` is what the other host was forwarded, with the device's refresh
+    token: a grant this host has not seen yet is adopted from it, an unknown
+    token of a known grant waits as an alternate (CHAT-78), and the grant's own
+    state always wins. The other host's bearer is never trusted. Refreshes run
+    under the same locks as this host's own sessions, so the keeper stays the
+    one refresher of the grant."""
+    store = grants if grants is not None else GRANTS
+    if store.follows():
+        return None, None, "not_keeper"
+    if not (config.oauth or {}).get("refresh_token") or not (config.oauth or {}).get("token_endpoint"):
+        return None, None, "no_refresh_material"
+    probe = MCPServerConfig(
+        name=config.name,
+        url=config.url,
+        transport=config.transport,
+        auth_token="",
+        oauth=dict(config.oauth),
+        connector_id=config.connector_id,
+    )
+    conn = MCPConnection(probe, grants=store)
+    with conn._refresh_lock:  # noqa: SLF001 — the same object's own lock
+        try:
+            store.sync(conn.config)
+        except Exception:  # noqa: BLE001
+            pass
+    token = conn.config.auth_token or ""
+    if force or not token or token_expired(conn.config.oauth):
+        token = conn.refresh_token(force=True, seen_token=seen_token) or ""
+    if not token:
+        reason = "signin_expired" if store.is_dead(conn.config) else "refresh_failed"
+        return None, None, reason
+    return token, (conn.config.oauth or {}).get("expires_at") or None, None
 
 #: The process-wide store of forwarded connector lists, sealed with
 #: :data:`GRANTS`' key. The executor gives it a file next to its state db.
@@ -2305,6 +2397,8 @@ class MCPConnection:
         stored token is already a different one, another caller renewed it
         meanwhile and that token is returned without a second refresh.
         """
+        if self._grants.follows() and self.config.oauth.get("refresh_token"):
+            return self._token_from_keeper(force=force, seen_token=seen_token)
         with (
             self._refresh_lock,
             self._grants.grant_lock(self.config),
@@ -2388,6 +2482,43 @@ class MCPConnection:
             except Exception:  # noqa: BLE001 — reporting must not fail a call
                 pass
         return token
+
+    def _token_from_keeper(self, *, force: bool, seen_token: str | None) -> str | None:
+        """This host follows the account's grant keeper (CHAT-387): ask it,
+        never the provider. The keeper refreshes when needed and answers with
+        its current access token. A refusal or an unreachable keeper costs
+        this request, never the grant."""
+        broker = self._grants.broker
+        if broker is None:
+            return None
+        with self._refresh_lock:
+            current = self.config.auth_token
+            if seen_token is not None and current and current != seen_token:
+                return current
+            if not force and current and not token_expired(self.config.oauth):
+                return current
+            try:
+                token, expires_at, reason = broker.token(
+                    self.config, force=force, seen_token=seen_token
+                )
+            except Exception as exc:  # noqa: BLE001 — the keeper's problem is this call's
+                token, expires_at, reason = None, None, type(exc).__name__
+            if not token:
+                logger.warning(
+                    "mcp token from keeper failed: server=%s reason=%s",
+                    self.config.name,
+                    reason or "-",
+                )
+                return None
+            oauth = dict(self.config.oauth)
+            if expires_at:
+                oauth["expires_at"] = expires_at
+            else:
+                oauth.pop("expires_at", None)
+            self.config.oauth = oauth
+            self.config.auth_token = token
+            self._refreshed_at = time.monotonic()
+            return token
 
     # -- calls ------------------------------------------------------------
 

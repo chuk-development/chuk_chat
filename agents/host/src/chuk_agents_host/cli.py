@@ -765,15 +765,23 @@ def _wire_mcp_grant_log() -> None:
     keeper that silently did nothing for weeks left no trace."""
     import logging
 
-    log = logging.getLogger("chuk_agents_runtime.mcp_client")
-    if any(getattr(h, "_agents_host_mcp", False) for h in log.handlers):
-        return
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter("[agents-host] %(message)s"))
-    handler._agents_host_mcp = True  # type: ignore[attr-defined]
-    log.addHandler(handler)
-    log.setLevel(logging.INFO)
-    log.propagate = False
+    class _McpOnly(logging.Filter):
+        def filter(self, record: logging.LogRecord) -> bool:
+            return record.levelno >= logging.WARNING or record.getMessage().startswith("mcp ")
+
+    for name in ("chuk_agents_runtime.mcp_client", "chuk_agents_executor.executor"):
+        log = logging.getLogger(name)
+        if any(getattr(h, "_agents_host_mcp", False) for h in log.handlers):
+            continue
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("[agents-host] %(message)s"))
+        handler._agents_host_mcp = True  # type: ignore[attr-defined]
+        if name != "chuk_agents_runtime.mcp_client":
+            # The executor logs much more; only its "mcp ..." lines at INFO.
+            handler.addFilter(_McpOnly())
+        log.addHandler(handler)
+        if log.level == logging.NOTSET or log.level > logging.INFO:
+            log.setLevel(logging.INFO)
 
 
 def cmd_run(
@@ -1095,6 +1103,30 @@ def cmd_status(
     return 0
 
 
+def _mcp_keeper_line(workspace: Path) -> str | None:
+    """Which host keeps the account's sign-ins (CHAT-387), from the same
+    facts the running host uses: this host, its kind, the linked peers."""
+    try:
+        from .account_store import AccountStore
+        from .mcp_keeper import elect
+        from .peers_store import PEERS_FILE, PeerStore
+
+        own = AccountStore(workspace / "account.json").device_id()
+        if not own:
+            return None
+        peers = PeerStore(workspace / PEERS_FILE).all()
+        if not peers:
+            return None
+        kind = "cloud" if os.environ.get("AGENTS_HOST_KIND", "").strip() == "cloud" else "pc"
+        keeper = elect(own, kind, [(r.host_id, r.kind) for r in peers])
+        if keeper == own:
+            return "  Sign-in keeper: this host (the other computers ask it for tokens)"
+        name = next((r.name for r in peers if r.host_id == keeper), keeper[:8])
+        return f"  Sign-in keeper: {name} ({keeper[:8]}); this host asks it for tokens"
+    except Exception:  # noqa: BLE001 — status never fails on this
+        return None
+
+
 def _mcp_grant_lines(workspace: Path) -> list[str]:
     """The connector sign-ins the host keeps alive (CHAT-385), one line each:
     name, state, when renewed, when the access token lapses. Never a token.
@@ -1124,6 +1156,9 @@ def _mcp_grant_lines(workspace: Path) -> list[str]:
         return f"{round(seconds / 86400)} d"
 
     lines = ["", "  Connector sign-ins (renewed by this host):"]
+    keeper_line = _mcp_keeper_line(workspace)
+    if keeper_line:
+        lines = ["", keeper_line, "  Connector sign-ins held here:"]
     now = time.time()
     for row in sorted(rows, key=lambda r: str(r["name"]).lower()):
         renewed = row.get("refreshed_at")

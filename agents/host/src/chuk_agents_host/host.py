@@ -131,6 +131,7 @@ from .relay import EVENT_JOIN, EVENT_LEAVE, LocalRelay
 from .transport import LocalRelayTransport
 from .room_agents import RoomAgentPool
 from .peer_hub import CAPABILITY as HOST_PEERS_CAPABILITY, PeerHub
+from .mcp_keeper import KIND_MCP_TOKEN, AccountGrantKeeper
 from .peers_store import KIND_CLOUD, KIND_PC, PEERS_FILE, PeerStore, clean_name
 from .shared_files import SharedFileStore
 from chuk_agents_config import resolve_state_home
@@ -573,6 +574,19 @@ class LocalHost:
             room_post=self._room_post,
             log=self._log,
         )
+        # One host per account keeps the MCP sign-ins (CHAT-387): the others
+        # ask it for access tokens over the peer route and never refresh.
+        self._grant_broker: AccountGrantKeeper | None = None
+        if self._relay_device_id:
+            self._grant_broker = AccountGrantKeeper(
+                self._peer_hub,
+                own_host_id=self._relay_device_id,
+                own_kind=_host_kind(),
+                log=self._log,
+            )
+            self._peer_hub.rpc.register(KIND_MCP_TOKEN, self._grant_broker.serve)
+            mcp_client.GRANTS.broker = self._grant_broker
+            self._grant_broker.keeper_id()
         # Which session the host holds (host_credential.py): its own ("host"),
         # the app's ("app", the old way), or only an access token. And whether
         # GoTrue has refused its refresh token, which sends the relay dial to the
@@ -1222,6 +1236,10 @@ class LocalHost:
         keeper = getattr(self, "_grant_keeper", None)
         if keeper is not None:
             keeper.stop()
+        if getattr(self, "_grant_broker", None) is not None and (
+            mcp_client.GRANTS.broker is self._grant_broker
+        ):
+            mcp_client.GRANTS.broker = None
         try:
             mcp_client.GRANTS.dead_listeners.remove(self._on_mcp_grant_dead)
         except ValueError:

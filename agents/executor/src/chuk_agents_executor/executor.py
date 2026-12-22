@@ -9284,6 +9284,18 @@ class Executor:
         connect timeout, and the frame loop must not wait for it.
         """
         servers = payload.get("mcp_servers")
+        # CHAT-385: one line per probe, counts and names only (never a token),
+        # so "the app connected a sign-in but the host never got it" is visible.
+        if isinstance(servers, list):
+            names = sorted(
+                str(s.get("name") or "?") for s in servers if isinstance(s, dict)
+            )
+            with_oauth = sum(
+                1 for s in servers if isinstance(s, dict) and isinstance(s.get("oauth"), dict)
+            )
+            logger.info(
+                "mcp probe: servers=%d oauth=%d names=%s", len(names), with_oauth, ",".join(names)
+            )
         # The user signed out of these connectors on the device (bead
         # chuk_chat-meoz): forget exactly those sign-ins here too. Only an
         # explicit list prunes; a missing or malformed one keeps everything,
