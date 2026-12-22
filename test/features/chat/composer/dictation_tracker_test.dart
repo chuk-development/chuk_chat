@@ -39,6 +39,46 @@ void main() {
       expect(t.takeFor('hi there'), isEmpty);
     });
 
+    group('spoken prompt (task.voice)', () {
+      test('typed words around a dictation count as voice', () {
+        final t = DictationTracker()
+          ..record('the car insurance is now with Allianz for one year');
+        const String sent =
+            'Two things. First: The car insurance is now with Allianz, for '
+            'one year. And please look for a cheap hotel in Kiel for the '
+            'second week of May, near the water, with parking.';
+        // The bubble calls it typed, the memory calls it spoken.
+        expect(t.takeFor(sent), isEmpty);
+        expect(t.isSpoken(sent), isTrue);
+        // A retry of the same text, and the text inside a wrapper.
+        expect(t.isSpoken(sent), isTrue);
+        expect(t.isSpoken('> quoted\n\n$sent\n\n[Attached: a.zip]'), isTrue);
+      });
+
+      test('a typed prompt does not', () {
+        final t = DictationTracker()..record('call the dentist on monday');
+        expect(t.isSpoken('What is the weather on monday?'), isFalse);
+        expect(DictationTracker().isSpoken('hello there'), isFalse);
+      });
+
+      test('short words must stand on their own, and count once', () {
+        final t = DictationTracker()..record('ja');
+        expect(t.isSpoken('Jacke kaufen'), isFalse);
+        expect(t.isSpoken('ja, bitte'), isTrue);
+        expect(t.isSpoken('ja, morgen'), isFalse);
+      });
+
+      test('a voice bubble that is sent again stays spoken', () {
+        final t = DictationTracker();
+        final msg = <String, String>{
+          'text': 'remind me about the milk',
+          'inputMode': 'voice',
+        };
+        t.applyToEdit(msg, 'remind me about the milk');
+        expect(t.isSpoken('remind me about the milk'), isTrue);
+      });
+    });
+
     test('edit: rewrite by hand drops the voice keys', () {
       final t = DictationTracker();
       final msg = <String, String>{

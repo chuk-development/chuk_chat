@@ -1979,9 +1979,10 @@ const Map<String, String> stringsDe = {
   'loginVaultErrPassword': 'Gib das Passwort ein',
   // ── end loginvault ──
   // ── attach ──
-  'attachTooLarge': '„{name}" ist größer als 25 MB. Nichts wurde gesendet.',
+  'attachTooLarge': '„{name}" ist größer als 100 MB. Nichts wurde gesendet.',
+  'attachHostLimit': '„{name}" ist zu groß für das Sidekick-Programm auf deinem Computer. Aktualisiere das Programm und sende die Datei noch einmal. Nichts wurde gesendet.',
   'attachTooLargeAny':
-      'Eine Datei ist größer als 25 MB. Nichts wurde gesendet.',
+      'Eine Datei ist größer als 100 MB. Nichts wurde gesendet.',
   'attachTooMany': 'Höchstens 10 Dateien pro Nachricht. Nichts wurde gesendet.',
   'attachEmpty': '„{name}" ist leer. Nichts wurde gesendet.',
   'attachMissing': 'Eine Datei dieser Nachricht ist nicht mehr auf diesem Gerät. Hänge sie erneut an.',

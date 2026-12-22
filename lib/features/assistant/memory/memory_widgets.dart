@@ -159,6 +159,7 @@ class MemoryChangeTile extends StatelessWidget {
       MemoryChangeKind.added => 'New',
       MemoryChangeKind.updated => 'Updated',
       MemoryChangeKind.moved => 'Moved',
+      MemoryChangeKind.removed => 'Removed',
     };
     return ExpressiveTile(
       onTap: onTap,
@@ -170,12 +171,13 @@ class MemoryChangeTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Text(
-                  change.text,
+                  change.text.isEmpty ? change.before : change.text,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
                 ),
-                if (change.before.isNotEmpty) ...<Widget>[
+                if (change.before.isNotEmpty &&
+                    change.text.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 2),
                   MemoryMeta('Before: ${change.before}', maxLines: 2),
                 ],

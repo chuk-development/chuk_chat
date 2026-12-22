@@ -72,7 +72,12 @@ class OutboxTask {
     this.failed = false,
     this.attachments = const <String>[],
     this.blobIds = const <String>[],
+    this.voice = false,
   });
+
+  /// The prompt is a transcribed voice note (`task.voice`). Every send of the
+  /// entry says so.
+  final bool voice;
 
   /// The local copies of the files this prompt carries: store refs and
   /// image paths, all sealed on this device (docs/OFFLINE_SEND.md, "Agents").
@@ -148,6 +153,7 @@ class OutboxTask {
     reasoningEffort: reasoningEffort,
     attachments: attachments,
     blobIds: blobIds,
+    voice: voice,
     attempts: attempts ?? this.attempts,
     lastError: clearRetryState ? lastError : (lastError ?? this.lastError),
     nextAttemptAt: clearRetryState
@@ -167,6 +173,7 @@ class OutboxTask {
     if (reasoningEffort != null) 'reasoningEffort': reasoningEffort,
     if (attachments.isNotEmpty) 'attachments': attachments,
     if (blobIds.isNotEmpty) 'blobIds': blobIds,
+    if (voice) 'voice': true,
     if (attempts > 0) 'attempts': attempts,
     if (lastError != null) 'lastError': lastError,
     if (nextAttemptAt != null)
@@ -198,6 +205,7 @@ class OutboxTask {
       reasoningEffort: raw['reasoningEffort'] as String?,
       attachments: _strings(raw['attachments']),
       blobIds: _strings(raw['blobIds']),
+      voice: raw['voice'] == true,
       attempts: raw['attempts'] is int ? raw['attempts'] as int : 0,
       lastError: raw['lastError'] as String?,
       nextAttemptAt: raw['nextAttemptAt'] is String
@@ -500,6 +508,7 @@ class AgentsTaskOutbox {
     String? lastError,
     List<String> attachments = const <String>[],
     List<String> blobIds = const <String>[],
+    bool voice = false,
   }) {
     final DateTime created = (createdAt ?? now()).toUtc();
     _seq = (_seq + 1) & 0xffffff;
@@ -521,6 +530,7 @@ class AgentsTaskOutbox {
       lastError: lastError,
       attachments: List<String>.unmodifiable(attachments),
       blobIds: List<String>.unmodifiable(blobIds),
+      voice: voice,
     );
     return _edit(sessionKey, (List<OutboxTask> tasks) async {
       tasks.add(task);
@@ -945,7 +955,12 @@ class PendingTask {
     this.reasoningEffort,
     this.attempts = 1,
     this.blobIds = const <String>[],
+    this.voice = false,
   });
+
+  /// The prompt is a transcribed voice note (`task.voice`). Every send of the
+  /// entry says so.
+  final bool voice;
 
   /// The `blob_id`s the task named. A re-send names the same files: the host
   /// keeps an uploaded file in the workspace.
@@ -983,6 +998,7 @@ class PendingTask {
     reasoningEffort: reasoningEffort,
     attempts: attempts ?? this.attempts,
     blobIds: blobIds,
+    voice: voice,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -995,6 +1011,7 @@ class PendingTask {
     if (reasoningEffort != null) 'reasoningEffort': reasoningEffort,
     'attempts': attempts,
     if (blobIds.isNotEmpty) 'blobIds': blobIds,
+    if (voice) 'voice': true,
   };
 
   /// Null for a row this version cannot read — the same rule as [OutboxTask]:
@@ -1017,6 +1034,7 @@ class PendingTask {
       reasoningEffort: raw['reasoningEffort'] as String?,
       attempts: raw['attempts'] is int ? raw['attempts'] as int : 1,
       blobIds: _strings(raw['blobIds']),
+      voice: raw['voice'] == true,
     );
   }
 }
@@ -1099,6 +1117,7 @@ class AgentsPendingTasks {
     String? providerSlug,
     String? reasoningEffort,
     List<String> blobIds = const <String>[],
+    bool voice = false,
   }) => AgentsTaskOutbox._locked(() async {
     final DateTime at = AgentsTaskOutbox.now();
     final (List<PendingTask> tasks, List<String> locked, _) = await _loadRow(
@@ -1122,6 +1141,7 @@ class AgentsPendingTasks {
         providerSlug: providerSlug,
         reasoningEffort: reasoningEffort,
         blobIds: List<String>.unmodifiable(blobIds),
+        voice: voice,
       );
       tasks.add(task);
     }
@@ -1178,6 +1198,7 @@ class AgentsPendingTasks {
         providerSlug: task.providerSlug,
         reasoningEffort: task.reasoningEffort,
         blobIds: task.blobIds,
+        voice: task.voice,
       );
       try {
         await send(attempt);
@@ -1238,6 +1259,7 @@ class AgentsPendingTasks {
         failed: true,
         lastError: notConfirmedError,
         blobIds: task.blobIds,
+        voice: task.voice,
       );
       await AgentsQueuedMarks.markQueued(
         sessionKey: task.sessionKey,

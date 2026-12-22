@@ -106,6 +106,50 @@ void main() {
       };
     }
 
+    test('an older host that refuses the size ends the upload at once, with '
+        'its own reason', () async {
+      final AgentsAttachmentUploader up = AgentsAttachmentUploader(
+        acks: acks.stream,
+        send: honestHost(
+          answer: (Map<String, dynamic> f, int _) => <String, dynamic>{
+            'type': 'attachment_ack',
+            'ok': false,
+            'upload_id': f['upload_id'],
+            'index': f['index'],
+            // The text of the host before 100 MiB.
+            'error': 'size must be 1..26214400 bytes',
+          },
+        ),
+      );
+      await expectLater(
+        up.upload(
+          AgentsOutgoingAttachment.chunked(
+            name: 'export.zip',
+            mime: 'application/zip',
+            size: 30 * 1024 * 1024,
+            sha256: 'a' * 64,
+            readChunk: (int _) async => Uint8List(kAgentsChunkBytes),
+          ),
+          sessionKey: 's',
+        ),
+        throwsA(
+          isA<AgentsAttachmentException>()
+              .having((e) => e.failure, 'f', AgentsAttachmentFailure.hostLimit)
+              .having((e) => e.isUserFixable, 'fixable', isTrue)
+              .having((e) => e.name, 'name', 'export.zip'),
+        ),
+      );
+      // The first four chunks in flight, no retry.
+      expect(sent, hasLength(kAgentsChunksInFlight));
+      expect(
+        agentsAttachmentRefusalText(
+          AgentsAttachmentFailure.hostLimit,
+          name: 'export.zip',
+        ),
+        contains('Update'),
+      );
+    });
+
     test(
       'sends ceil(size/CHUNK) frames, waits for acks, reports progress',
       () async {

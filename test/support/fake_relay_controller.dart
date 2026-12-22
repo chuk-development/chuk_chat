@@ -48,6 +48,9 @@ class FakeRelayController implements AgentsRelayController {
   /// send leaves it false.
   final List<bool> taskRegenerateFlags = <bool>[];
 
+  /// The `voice` flag of each task, in order.
+  final List<bool> taskVoiceFlags = <bool>[];
+
   /// The `budgetOverride` flag of each task, in order.
   final List<bool> taskBudgetOverrides = <bool>[];
   final List<List<String>> taskAttachments = <List<String>>[];
@@ -213,8 +216,10 @@ class FakeRelayController implements AgentsRelayController {
     String? taskId,
     bool budgetOverride = false,
     List<String> attachments = const <String>[],
+    bool voice = false,
   }) async {
     tasks.add(prompt);
+    taskVoiceFlags.add(voice);
     taskSessionKeys.add(sessionKey);
     taskModelIds.add(modelId);
     taskProviderSlugs.add(providerSlug);

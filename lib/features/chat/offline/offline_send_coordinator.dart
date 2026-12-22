@@ -26,6 +26,7 @@ import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
 import 'package:chuk_chat/core/network/client_request_ids.dart';
 import 'package:chuk_chat/features/chat/composer/composer_draft_store.dart';
 import 'package:chuk_chat/features/chat/composer/composer_recall.dart';
+import 'package:chuk_chat/features/chat/composer/dictation_tracker.dart';
 import 'package:chuk_chat/features/chat/composer/follow_up_parking_service.dart';
 import 'package:chuk_chat/features/media/services/image_storage_service.dart';
 import 'package:chuk_chat/features/chat/offline/offline_queue_service.dart';
@@ -259,6 +260,7 @@ class OfflineSendCoordinator {
       providerSlug: payload.providerSlug.isEmpty ? null : payload.providerSlug,
       reasoningEffort: payload.reasoningEffort,
       attachments: attachments,
+      voice: DictationTracker.instance.isSpoken(payload.messageText),
     );
     return task.localId;
   }
@@ -277,6 +279,9 @@ class OfflineSendCoordinator {
       providerSlug: payload.providerSlug.isEmpty ? null : payload.providerSlug,
       reasoningEffort: payload.reasoningEffort,
       attachments: payload.images ?? const <String>[],
+      voice:
+          row.isVoice ||
+          DictationTracker.instance.isSpoken(payload.messageText),
     );
     // The bubble now belongs to the Agents outbox entry.
     await editQueuedMessage(row.chatId, row.id, (m) {

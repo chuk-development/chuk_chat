@@ -1225,6 +1225,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
           reasoningEffort: task.reasoningEffort,
           taskId: task.taskId,
           attachments: task.blobIds,
+          voice: task.voice,
         );
       });
     } catch (error) {

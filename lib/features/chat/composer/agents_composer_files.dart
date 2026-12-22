@@ -1,13 +1,11 @@
 // lib/features/chat/composer/agents_composer_files.dart
 //
 // The composer's rules for a file attached in an Agents thread
-// (docs/WIRE_CONTRACT.md, "Attachments to Agents"): any type, up to 25 MiB,
+// (docs/WIRE_CONTRACT.md, "Attachments to Agents"): any type, up to 100 MiB,
 // at most 10 per message. A picture goes the chat's own way (compressed and
 // encrypted); every other file is sealed on this device
 // (AgentsAttachmentStore) instead of being turned into Markdown, and is
 // uploaded to the host when the message goes out.
-
-import 'dart:typed_data';
 
 import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
 import 'package:chuk_chat/features/agents/files/agents_attachment_store.dart';
@@ -27,24 +25,28 @@ class AgentsComposerFiles {
       return 'At most $kAgentsAttachmentMaxFiles files per message.';
     }
     if (sizeBytes > kAgentsAttachmentMaxBytes) {
-      return '"$fileName" is larger than 25 MB.';
+      return '"$fileName" is larger than 100 MB.';
     }
     if (sizeBytes <= 0) return '"$fileName" is empty.';
     return null;
   }
 
-  /// Seals [bytes] on this device and returns the ready attachment, with the
-  /// store ref as its path.
+  /// Seals what [source] gives on this device, piece by piece, and returns
+  /// the ready attachment, with the store ref as its path.
   static Future<AttachedFile> keep({
     required String id,
     required String fileName,
-    required Uint8List bytes,
+    required int sizeBytes,
+    required Stream<List<int>> source,
   }) async {
-    final String ref = await AgentsAttachmentStore.put(bytes, name: fileName);
+    final String ref = await AgentsAttachmentStore.putStream(
+      source,
+      name: fileName,
+    );
     return AttachedFile(
       id: id,
       fileName: fileName,
-      fileSizeBytes: bytes.length,
+      fileSizeBytes: sizeBytes,
       encryptedImagePath: ref,
     );
   }

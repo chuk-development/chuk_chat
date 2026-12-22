@@ -8,14 +8,23 @@
 /// `agents-att://<user>/<id>`. Nothing is written in plaintext; a file that
 /// cannot be sealed (no key, web) is refused and the composer says so.
 ///
+/// A file can be 100 MiB, so it is never held whole: [AgentsAttachmentStore.putStream]
+/// seals it in pieces of [kAgentsSealedPieceBytes] while it is read, one
+/// piece per line of the `.enc` file, and [AgentsAttachmentStore.readPiece]
+/// opens one piece again. A piece is as large as one upload chunk. Files of
+/// an older app (one sealed text, no `pieces` in the meta) still open.
+///
 /// It also keeps two small indexes that hold no content: the name a picture
 /// had when it was attached (its storage path loses it), and which local copy
 /// an uploaded `blob_id` came from, so a replayed bubble can still draw a
 /// thumbnail from this device.
 library;
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -23,9 +32,13 @@ import 'package:uuid/uuid.dart';
 import 'package:chuk_chat/features/agents/storage/agents_task_outbox.dart';
 import 'package:chuk_chat/core/encryption/encryption_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
-import 'package:chuk_chat/core/platform/io_helper.dart' show Directory, File;
+import 'package:chuk_chat/core/platform/io_helper.dart'
+    show Directory, File, FileMode, RandomAccessFile;
 import 'package:chuk_chat/core/files/path_provider_stub.dart'
     if (dart.library.io) 'package:path_provider/path_provider.dart';
+
+/// The plain bytes of one sealed piece, and of one upload chunk.
+const int kAgentsSealedPieceBytes = 256 * 1024;
 
 /// What the store knows about one sealed file.
 @immutable
@@ -34,16 +47,27 @@ class AgentsAttachmentMeta {
     required this.name,
     required this.mime,
     required this.size,
+    this.pieces,
+    this.sha256,
   });
 
   final String name;
   final String mime;
   final int size;
 
+  /// The sealed length of every piece, in order. Null for a file that an
+  /// older app sealed as one.
+  final List<int>? pieces;
+
+  /// The lower-case hex sha256 of the plain file.
+  final String? sha256;
+
   Map<String, Object> toJson() => <String, Object>{
     'name': name,
     'mime': mime,
     'size': size,
+    'pieces': ?pieces,
+    'sha256': ?sha256,
   };
 
   static AgentsAttachmentMeta? fromJson(Object? raw) {
@@ -52,12 +76,16 @@ class AgentsAttachmentMeta {
     final Object? mime = raw['mime'];
     final Object? size = raw['size'];
     if (name is! String || size is! int) return null;
+    final Object? pieces = raw['pieces'];
+    final Object? sha256 = raw['sha256'];
     return AgentsAttachmentMeta(
       name: name,
       mime: mime is String && mime.isNotEmpty
           ? mime
           : 'application/octet-stream',
       size: size,
+      pieces: pieces is List ? pieces.whereType<int>().toList() : null,
+      sha256: sha256 is String ? sha256 : null,
     );
   }
 }
@@ -142,11 +170,19 @@ class AgentsAttachmentStore {
   static Future<Uint8List> _open(String sealed) =>
       (openOverride ?? EncryptionService.decryptBytes)(sealed);
 
-  /// Seals [bytes] with the user's key and returns the ref. Throws
-  /// [StateError] when the file cannot be kept sealed (no user, no key, no
-  /// file system).
+  /// Seals [bytes] with the user's key and returns the ref. For a file on
+  /// disk use [putStream], which does not hold it whole.
   static Future<String> put(
     Uint8List bytes, {
+    required String name,
+    String? mime,
+  }) => putStream(Stream<List<int>>.value(bytes), name: name, mime: mime);
+
+  /// Seals what [source] gives, piece by piece, and returns the ref. Throws
+  /// [StateError] when the file cannot be kept sealed (no user, no key, no
+  /// file system). Nothing is left behind after a failure.
+  static Future<String> putStream(
+    Stream<List<int>> source, {
     required String name,
     String? mime,
   }) async {
@@ -161,21 +197,113 @@ class AgentsAttachmentStore {
     if (root == null) throw StateError('no app support directory');
     final Directory dir = Directory('${root.path}/$user');
     if (!await dir.exists()) await dir.create(recursive: true);
+    await _dropStaleParts(dir);
     final String id = _uuid.v4().replaceAll('-', '');
-    final AgentsAttachmentMeta meta = AgentsAttachmentMeta(
-      name: name,
-      mime: mime ?? agentsMimeForName(name),
-      size: bytes.length,
-    );
-    final String sealedBody = await _seal(bytes);
-    final String sealedMeta = await _seal(
-      Uint8List.fromList(utf8.encode(jsonEncode(meta.toJson()))),
-    );
-    await File('${dir.path}/$id.enc').writeAsString(sealedBody, flush: true);
-    await File('${dir.path}/$id.meta').writeAsString(sealedMeta, flush: true);
-    final String ref = '$scheme$user/$id';
-    _meta[ref] = meta;
-    return ref;
+    // The `.enc` name is only there for a whole file.
+    final File part = File('${dir.path}/$id.part');
+    final List<int> pieces = <int>[];
+    final _DigestSink digest = _DigestSink();
+    final ByteConversionSink hash = sha256.startChunkedConversion(digest);
+    int size = 0;
+    try {
+      final RandomAccessFile out = await part.open(mode: FileMode.write);
+      try {
+        await for (final Uint8List piece in _inPieces(source)) {
+          hash.add(piece);
+          size += piece.length;
+          final List<int> sealed = utf8.encode(await _seal(piece));
+          await out.writeFrom(sealed);
+          await out.writeFrom(const <int>[10]);
+          pieces.add(sealed.length);
+        }
+        hash.close();
+        await out.flush();
+      } finally {
+        await out.close();
+      }
+      final AgentsAttachmentMeta meta = AgentsAttachmentMeta(
+        name: name,
+        mime: mime ?? agentsMimeForName(name),
+        size: size,
+        pieces: List<int>.unmodifiable(pieces),
+        sha256: digest.hex,
+      );
+      final String sealedMeta = await _seal(
+        Uint8List.fromList(utf8.encode(jsonEncode(meta.toJson()))),
+      );
+      await File('${dir.path}/$id.meta').writeAsString(sealedMeta, flush: true);
+      await part.rename('${dir.path}/$id.enc');
+      final String ref = '$scheme$user/$id';
+      _meta[ref] = meta;
+      return ref;
+    } catch (_) {
+      for (final String ending in const <String>['.part', '.meta']) {
+        try {
+          final File left = File('${dir.path}/$id$ending');
+          if (await left.exists()) await left.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  /// [source] in pieces of [kAgentsSealedPieceBytes]; the last is shorter.
+  static Stream<Uint8List> _inPieces(Stream<List<int>> source) async* {
+    Uint8List piece = Uint8List(kAgentsSealedPieceBytes);
+    int filled = 0;
+    await for (final List<int> block in source) {
+      int from = 0;
+      while (from < block.length) {
+        final int room = kAgentsSealedPieceBytes - filled;
+        final int n = block.length - from < room ? block.length - from : room;
+        piece.setRange(filled, filled + n, block, from);
+        filled += n;
+        from += n;
+        if (filled == kAgentsSealedPieceBytes) {
+          yield piece;
+          piece = Uint8List(kAgentsSealedPieceBytes);
+          filled = 0;
+        }
+      }
+    }
+    if (filled > 0) yield Uint8List.sublistView(piece, 0, filled);
+  }
+
+  /// Halves that an app which was killed left behind.
+  static Future<void> _dropStaleParts(Directory dir) async {
+    try {
+      final DateTime old = DateTime.now().subtract(const Duration(hours: 6));
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File || !entity.path.endsWith('.part')) continue;
+        if ((await entity.lastModified()).isBefore(old)) await entity.delete();
+      }
+    } catch (_) {}
+  }
+
+  /// Piece [index] of [ref], opened. Null when it is gone, does not open, or
+  /// [ref] was sealed as one text by an older app.
+  static Future<Uint8List?> readPiece(String ref, int index) async {
+    final ({String user, String id})? parsed = _parse(ref);
+    final List<int>? pieces = (await meta(ref))?.pieces;
+    if (parsed == null || pieces == null) return null;
+    if (index < 0 || index >= pieces.length) return null;
+    int from = 0;
+    for (int i = 0; i < index; i++) {
+      from += pieces[i] + 1;
+    }
+    try {
+      final Directory? root = await _root();
+      if (root == null) return null;
+      final BytesBuilder sealed = BytesBuilder(copy: false);
+      await for (final List<int> block in File(
+        '${root.path}/${parsed.user}/${parsed.id}.enc',
+      ).openRead(from, from + pieces[index])) {
+        sealed.add(block);
+      }
+      return await _open(utf8.decode(sealed.takeBytes()));
+    } catch (_) {
+      return null;
+    }
   }
 
   /// The name, type and size of [ref], from memory or the sealed sidecar.
@@ -203,12 +331,23 @@ class AgentsAttachmentStore {
   /// The meta of [ref] when it is already in memory.
   static AgentsAttachmentMeta? peekMeta(String ref) => _meta[ref];
 
-  /// Reads [ref] back. Null when the file is gone or does not open.
+  /// Reads [ref] back whole. Null when the file is gone or does not open. An
+  /// upload reads the pieces ([readPiece]) and never the whole file.
   static Future<AgentsStoredAttachment?> read(String ref) async {
     final ({String user, String id})? parsed = _parse(ref);
     if (parsed == null) return null;
     final AgentsAttachmentMeta? info = await meta(ref);
     if (info == null) return null;
+    final int? count = info.pieces?.length;
+    if (count != null) {
+      final BytesBuilder whole = BytesBuilder(copy: false);
+      for (int i = 0; i < count; i++) {
+        final Uint8List? piece = await readPiece(ref, i);
+        if (piece == null) return null;
+        whole.add(piece);
+      }
+      return AgentsStoredAttachment(meta: info, bytes: whole.takeBytes());
+    }
     try {
       final Directory? root = await _root();
       if (root == null) return null;
@@ -275,6 +414,11 @@ class AgentsAttachmentStore {
   // ── blob id → local copy ───────────────────────────────────────────────────
 
   static const int _maxBlobs = 300;
+
+  /// The sealed copies the index may keep on this device, in plain bytes.
+  /// The newest upload always stays, whatever its size.
+  @visibleForTesting
+  static int maxKeptBytes = 400 * 1024 * 1024;
   static final Map<String, String> _blobs = <String, String>{};
   static bool _blobsLoaded = false;
 
@@ -299,11 +443,31 @@ class AgentsAttachmentStore {
       final String? path = _blobs.remove(key);
       if (path != null) evicted.add(path);
     }
+    evicted.addAll(await _overBudget());
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(_blobKey(_user()), jsonEncode(_blobs));
     } catch (_) {}
     await _deleteEvicted(evicted);
+  }
+
+  /// Takes the oldest sealed copies over [maxKeptBytes] out of the index and
+  /// returns them.
+  static Future<List<String>> _overBudget() async {
+    final List<String> out = <String>[];
+    int total = 0;
+    bool newest = true;
+    for (final String key in _blobs.keys.toList().reversed) {
+      final String? path = _blobs[key];
+      if (path == null || !isRef(path)) continue;
+      total += (await meta(path))?.size ?? 0;
+      if (total > maxKeptBytes && !newest) {
+        _blobs.remove(key);
+        out.add(path);
+      }
+      newest = false;
+    }
+    return out;
   }
 
   /// The local copies the outbox still names, and whether every outbox row
@@ -400,11 +564,25 @@ class AgentsAttachmentStore {
     userOverride = null;
     sealOverride = null;
     openOverride = null;
+    maxKeptBytes = 400 * 1024 * 1024;
     _meta.clear();
     _names.clear();
     _blobs.clear();
     _blobsLoaded = false;
   }
+}
+
+/// Keeps the one digest of a chunked sha256.
+class _DigestSink implements Sink<Digest> {
+  Digest? _value;
+
+  String? get hex => _value?.toString();
+
+  @override
+  void add(Digest data) => _value = data;
+
+  @override
+  void close() {}
 }
 
 /// A mime type for a file name, from its extension. Unknown is

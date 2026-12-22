@@ -1073,6 +1073,7 @@ class AgentsRelayClient
     String? taskId,
     bool budgetOverride = false, // F1: approvals + cost
     List<String> attachments = const <String>[],
+    bool voice = false,
   }) async {
     // Auth first, then the work — the same gate as a replay and an agent list,
     // and for a worse reason. Right after a reconnect this frame could overtake
@@ -1138,6 +1139,9 @@ class AgentsRelayClient
             <String, String>{'blob_id': blobId},
         ],
       if (reactions.isNotEmpty) 'reactions': reactions,
+      // The host's memory keeps the source as a voice note. An old host
+      // ignores the key.
+      if (voice) 'voice': true,
     });
   }
 

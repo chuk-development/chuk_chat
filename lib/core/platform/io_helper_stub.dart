@@ -24,6 +24,22 @@ class File {
   Future<void> delete({bool recursive = false}) async {}
   Future<File> rename(String newPath) async => File(newPath);
   Stream<List<int>> openRead([int? start, int? end]) => Stream.empty();
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>
+      throw UnsupportedError('No file system on web');
+}
+
+/// Stub FileMode for web
+class FileMode {
+  const FileMode._();
+  static const FileMode read = FileMode._();
+  static const FileMode write = FileMode._();
+}
+
+/// Stub RandomAccessFile for web
+class RandomAccessFile {
+  Future<RandomAccessFile> writeFrom(List<int> buffer) async => this;
+  Future<RandomAccessFile> flush() async => this;
+  Future<void> close() async {}
 }
 
 /// Stub Directory class for web

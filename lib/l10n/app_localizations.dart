@@ -2032,6 +2032,8 @@ class AppLocalizations {
   // ── attach ──
   String attachTooLarge(String name) =>
       _get('attachTooLarge').replaceAll('{name}', name);
+  String attachHostLimit(String name) =>
+      _get('attachHostLimit').replaceAll('{name}', name);
   String get attachTooLargeAny => _get('attachTooLargeAny');
   String get attachTooMany => _get('attachTooMany');
   String attachEmpty(String name) =>

@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:chuk_chat/features/chat/composer/dictation_tracker.dart';
 import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/features/chat/services/chat_reaction_service.dart';
 import 'package:chuk_chat/features/agents/files/agents_attachments.dart';
@@ -228,6 +229,9 @@ class AgentsChatTransport {
     final List<String> attachmentPaths = List<String>.unmodifiable(
       images ?? const <String>[],
     );
+    // Asked once: every send of this prompt (a retry, the outbox) says the
+    // same.
+    final bool spoken = DictationTracker.instance.isSpoken(message);
     // The host lost a file between the upload and the task: upload again
     // and send the task once more, once.
     var reuploaded = false;
@@ -429,6 +433,7 @@ class AgentsChatTransport {
           providerSlug: route.providerSlug,
           reasoningEffort: effort,
           blobIds: blobIds,
+          voice: spoken,
         ).catchError((Object _) => _unrecorded(sessionKey, wireTaskId)),
       );
       ledger.taskSent(ledgerKey, wireTaskId);
@@ -462,6 +467,7 @@ class AgentsChatTransport {
         // The files, by the ids the host gave them. Only complete
         // uploads are named: the task waited for every one.
         attachments: blobIds,
+        voice: spoken,
       );
       if (overBudget) AgentsBudgetOverride.disarm(sessionKey);
       DebugTrace.mark(
@@ -1304,6 +1310,7 @@ Future<OutboxTask?> _queueForLater(
       reasoningEffort: route?.reasoningEffort ?? reasoningEffort,
       taskId: taskId,
       attachments: attachments,
+      voice: DictationTracker.instance.isSpoken(message),
     );
   } catch (error) {
     if (kDebugMode) {

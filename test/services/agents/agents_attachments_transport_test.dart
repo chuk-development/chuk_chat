@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:chuk_chat/features/chat/composer/dictation_tracker.dart';
 import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/features/agents/files/agents_attachments.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
@@ -171,7 +172,7 @@ void main() {
     expect(await AgentsTaskOutbox.pendingFor(sessionKey), isEmpty);
   });
 
-  test('a file over 25 MB: nothing goes out', () async {
+  test('a file over 100 MB: nothing goes out', () async {
     AgentsAttachmentPaths.readerOverride = (String path, int index) async =>
         AgentsOutgoingAttachment(
           name: 'movie.mov',
@@ -182,7 +183,93 @@ void main() {
     await drain();
     expect(puts, isEmpty);
     expect(controller.tasks, isEmpty);
-    expect(seen.whereType<ErrorEvent>().single.message, contains('25 MB'));
+    expect(seen.whereType<ErrorEvent>().single.message, contains('100 MB'));
+  });
+
+  test(
+    'a computer with a lower limit: a visible reason, nothing queued',
+    () async {
+      AgentsAttachmentPaths.senderOverride = (Map<String, dynamic> f) async {
+        puts.add(f);
+        scheduleMicrotask(
+          () => AgentsReplyFrames.instance.add(<String, dynamic>{
+            'type': 'attachment_ack',
+            'ok': false,
+            'upload_id': f['upload_id'],
+            'index': f['index'],
+            'error': 'size must be 1..26214400 bytes',
+          }),
+        );
+      };
+      final List<AgentsSendNotice> notices = <AgentsSendNotice>[];
+      final sub = AgentsChatTransport.notices.listen(notices.add);
+      addTearDown(sub.cancel);
+      final List<ChatStreamEvent> seen = send(<String>['agents-att://u/m']);
+      await drain();
+      expect(controller.tasks, isEmpty);
+      expect(notices.single.failure, AgentsAttachmentFailure.hostLimit);
+      expect(
+        seen.whereType<ErrorEvent>().single.message,
+        contains('Update that program'),
+      );
+      expect(seen.whereType<DoneEvent>(), isNotEmpty);
+      expect(await AgentsTaskOutbox.pendingFor(sessionKey), isEmpty);
+    },
+  );
+
+  group('voice prompt', () {
+    setUp(() => DictationTracker.instance.clear());
+    tearDown(() => DictationTracker.instance.clear());
+
+    test(
+      'a dictated prompt says so on the wire and in the ack record',
+      () async {
+        DictationTracker.instance.record('what is on these?');
+        send(<String>[]);
+        await drain();
+        expect(controller.taskVoiceFlags, <bool>[true]);
+        final List<PendingTask> pending = await AgentsPendingTasks.pendingFor(
+          sessionKey,
+        );
+        expect(pending.single.voice, isTrue);
+        expect(PendingTask.fromJson(pending.single.toJson())?.voice, isTrue);
+      },
+    );
+
+    test('a typed prompt does not', () async {
+      send(<String>[]);
+      await drain();
+      expect(controller.taskVoiceFlags, <bool>[false]);
+    });
+
+    test(
+      'offline: the outbox keeps it, also over a restart and a Retry',
+      () async {
+        DictationTracker.instance.record('what is on these?');
+        AgentsRelayLink.instance.reset();
+        send(<String>[]);
+        await drain();
+        // A restart: the tracker is empty, the row is read from disk.
+        DictationTracker.instance.clear();
+        OutboxTask row = (await AgentsTaskOutbox.pendingFor(sessionKey)).single;
+        await AgentsTaskOutbox.markFailed(sessionKey, row.localId, 'x');
+        await AgentsTaskOutbox.requeueByLocalId(row.localId);
+        row = (await AgentsTaskOutbox.pendingFor(sessionKey)).single;
+        await AgentsOutboxFlusher.sendQueued(controller, row);
+        expect(controller.taskVoiceFlags, <bool>[true]);
+        // No ack: the re-send and the last failed entry keep it too.
+        await AgentsPendingTasks.resend(sessionKey, (PendingTask t) async {
+          expect(t.voice, isTrue);
+        });
+        await AgentsPendingTasks.keepAsFailed(
+          (await AgentsPendingTasks.pendingFor(sessionKey)).single,
+        );
+        expect(
+          (await AgentsTaskOutbox.pendingFor(sessionKey)).last.voice,
+          isTrue,
+        );
+      },
+    );
   });
 
   test('unknown attachment: upload again and resend once', () async {

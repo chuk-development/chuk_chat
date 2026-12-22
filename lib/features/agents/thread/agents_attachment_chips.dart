@@ -39,6 +39,9 @@ String agentsAttachmentRefusalLabel(
                 agentsAttachmentRefusalText(failure, name: name))
           : (l?.attachTooLarge(name) ??
                 agentsAttachmentRefusalText(failure, name: name)),
+    AgentsAttachmentFailure.hostLimit =>
+      l?.attachHostLimit(name ?? '') ??
+          agentsAttachmentRefusalText(failure, name: name),
     AgentsAttachmentFailure.tooMany =>
       l?.attachTooMany ?? agentsAttachmentRefusalText(failure),
     AgentsAttachmentFailure.empty =>
@@ -297,8 +300,7 @@ class AgentsUploadStrip extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      l?.attachProgress(f.received, f.count) ??
-                          '${f.received} of ${f.count}',
+                      '${(f.fraction * 100).floor()} %',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),

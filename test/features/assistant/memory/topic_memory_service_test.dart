@@ -212,10 +212,16 @@ void main() {
       final FakeMemoryHost host = FakeMemoryHost()
         ..reading = <String, Object>{'total': 10, 'done': 2, 'failed': 0};
       final SidekickMemoryController c = _controller(host);
-      await _settle(60);
+      for (int i = 0; i < 100; i++) {
+        if (host.ofType('memory_topics').length > 1) break;
+        await _settle();
+      }
       expect(host.ofType('memory_topics').length, greaterThan(1));
       host.reading = <String, Object>{'total': 10, 'done': 9, 'failed': 1};
-      await _settle(60);
+      for (int i = 0; i < 100; i++) {
+        if (c.overview?.reading?.active == false) break;
+        await _settle();
+      }
       expect(c.overview?.reading?.active, isFalse);
       final int n = host.sent.length;
       await _settle(60);

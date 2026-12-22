@@ -115,6 +115,7 @@ class _IdleRelayController implements AgentsRelayController {
     String? taskId,
     bool budgetOverride = false,
     List<String> attachments = const <String>[],
+    bool voice = false,
   }) async {}
 
   @override

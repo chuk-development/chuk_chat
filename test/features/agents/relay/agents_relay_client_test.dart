@@ -2271,6 +2271,17 @@ void main() {
     },
   );
 
+  test('sendTask says voice only for a transcribed voice note', () async {
+    final (client, host, _) = await paired();
+    await client.sendTask('typed');
+    await client.sendTask('spoken', voice: true);
+    await Future<void>.delayed(Duration.zero);
+    final tasks = host.received.where((m) => m['type'] == 'task').toList();
+    expect(tasks.first.containsKey('voice'), isFalse);
+    expect(tasks.last['voice'], isTrue);
+    await client.dispose();
+  });
+
   test(
     'sendTask leaves the model keys off when the composer set none',
     () async {

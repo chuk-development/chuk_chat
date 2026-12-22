@@ -23,10 +23,11 @@ import 'package:chuk_chat/features/agents/relay/agents_reply_frames.dart';
 import 'package:chuk_chat/features/media/services/image_storage_service.dart';
 
 /// Raw bytes per chunk (`CHUNK_BYTES` on the host).
-const int kAgentsChunkBytes = 262144;
+const int kAgentsChunkBytes = kAgentsSealedPieceBytes;
 
-/// The largest file the host takes.
-const int kAgentsAttachmentMaxBytes = 25 * 1024 * 1024;
+/// The largest file the host takes. A host from before 2026-12-22 takes 25
+/// MiB and says so in its first ack ([AgentsAttachmentFailure.hostLimit]).
+const int kAgentsAttachmentMaxBytes = 100 * 1024 * 1024;
 
 /// The most files one task may carry.
 const int kAgentsAttachmentMaxFiles = 10;
@@ -61,24 +62,47 @@ String mintAgentsUploadId() {
   return base64Url.encode(raw).replaceAll('=', '');
 }
 
-/// One file, read and ready to go out.
+/// One file, ready to go out. A picture is held whole; a file of the store
+/// is read chunk by chunk, so its size does not matter for the memory.
 @immutable
 class AgentsOutgoingAttachment {
-  const AgentsOutgoingAttachment({
+  AgentsOutgoingAttachment({
     required this.name,
     required this.mime,
-    required this.bytes,
+    required Uint8List bytes,
     this.localPath,
-  });
+  }) : size = bytes.length,
+       _sha256 = null,
+       _chunk = ((int index) async => agentsChunk(bytes, index)),
+       _bytes = bytes;
+
+  const AgentsOutgoingAttachment.chunked({
+    required this.name,
+    required this.mime,
+    required this.size,
+    required String sha256,
+    required Future<Uint8List> Function(int index) readChunk,
+    this.localPath,
+  }) : _sha256 = sha256,
+       _chunk = readChunk,
+       _bytes = null;
 
   final String name;
   final String mime;
-  final Uint8List bytes;
+  final int size;
 
   /// The local copy it was read from (a store ref or an image path).
   final String? localPath;
 
-  int get size => bytes.length;
+  final String? _sha256;
+  final Uint8List? _bytes;
+  final Future<Uint8List> Function(int index) _chunk;
+
+  /// The lower-case hex sha256 of the whole file.
+  String get sha256Hex => _sha256 ?? agentsSha256Hex(_bytes ?? Uint8List(0));
+
+  /// Bytes `[index*262144, (index+1)*262144)`, cut at the end.
+  Future<Uint8List> chunk(int index) => _chunk(index);
 }
 
 /// One file the host holds.
@@ -115,6 +139,9 @@ enum AgentsAttachmentFailure {
   /// The file is over [kAgentsAttachmentMaxBytes].
   tooLarge,
 
+  /// The file is over the limit of THIS host, which is older than the app.
+  hostLimit,
+
   /// More than [kAgentsAttachmentMaxFiles] files.
   tooMany,
 
@@ -143,6 +170,7 @@ class AgentsAttachmentException implements Exception {
   /// prompt waits in the outbox.
   bool get isUserFixable => switch (failure) {
     AgentsAttachmentFailure.tooLarge ||
+    AgentsAttachmentFailure.hostLimit ||
     AgentsAttachmentFailure.tooMany ||
     AgentsAttachmentFailure.empty ||
     AgentsAttachmentFailure.missing => true,
@@ -204,7 +232,7 @@ class AgentsUploadTracker extends ChangeNotifier {
 }
 
 /// Validates the caps BEFORE anything goes out: at most
-/// [kAgentsAttachmentMaxFiles] files, each 1 byte to 25 MiB. Throws the
+/// [kAgentsAttachmentMaxFiles] files, each 1 byte to 100 MiB. Throws the
 /// first [AgentsAttachmentException] that applies.
 void checkAgentsAttachmentCaps(List<AgentsOutgoingAttachment> files) {
   if (files.length > kAgentsAttachmentMaxFiles) {
@@ -279,7 +307,7 @@ class AgentsAttachmentUploader {
     void Function(AgentsUploadProgress progress)? onProgress,
   }) async {
     checkAgentsAttachmentCaps(<AgentsOutgoingAttachment>[file]);
-    final String sha = agentsSha256Hex(file.bytes);
+    final String sha = file.sha256Hex;
     for (int restart = 0; ; restart++) {
       try {
         return await _uploadOnce(
@@ -329,6 +357,7 @@ class AgentsAttachmentUploader {
     );
 
     Future<void> sendChunk(int index) async {
+      final Uint8List bytes = await file.chunk(index);
       final Map<String, dynamic> frame = <String, dynamic>{
         'type': 'attachment_put',
         'session_key': sessionKey,
@@ -339,7 +368,7 @@ class AgentsAttachmentUploader {
         'sha256': sha,
         'index': index,
         'count': count,
-        'data': base64Encode(agentsChunk(file.bytes, index)),
+        'data': base64Encode(bytes),
       };
       for (int attempt = 1; attempt <= maxChunkAttempts; attempt++) {
         if (aborted) return;
@@ -386,6 +415,14 @@ class AgentsAttachmentUploader {
             error.contains('hash') ||
             error.contains('mismatch')) {
           throw const _StartOver('hash mismatch');
+        }
+        // An older host: the same file is refused every time, so say it now.
+        if (error.startsWith('size must be')) {
+          throw AgentsAttachmentException(
+            AgentsAttachmentFailure.hostLimit,
+            name: file.name,
+            detail: error,
+          );
         }
       }
       throw AgentsAttachmentException(
@@ -468,6 +505,29 @@ class AgentsAttachmentPaths {
 
   static Future<AgentsOutgoingAttachment> _read(String path, int index) async {
     if (AgentsAttachmentStore.isRef(path)) {
+      final AgentsAttachmentMeta? meta = await AgentsAttachmentStore.meta(path);
+      final String? sha = meta?.sha256;
+      if (meta != null && meta.pieces != null && sha != null) {
+        AgentsAttachmentException gone() => AgentsAttachmentException(
+          AgentsAttachmentFailure.missing,
+          name: meta.name,
+        );
+        // The meta can outlive the file in memory: look before the upload.
+        if (meta.size > 0 &&
+            await AgentsAttachmentStore.readPiece(path, 0) == null) {
+          throw gone();
+        }
+        return AgentsOutgoingAttachment.chunked(
+          name: meta.name,
+          mime: meta.mime,
+          size: meta.size,
+          sha256: sha,
+          readChunk: (int index) async =>
+              await AgentsAttachmentStore.readPiece(path, index) ??
+              (throw gone()),
+          localPath: path,
+        );
+      }
       final AgentsStoredAttachment? stored = await AgentsAttachmentStore.read(
         path,
       );
@@ -570,7 +630,10 @@ String agentsAttachmentRefusalText(
   final String file = name == null ? 'A file' : '"$name"';
   return switch (failure) {
     AgentsAttachmentFailure.tooLarge =>
-      '$file is larger than 25 MB. Nothing was sent.',
+      '$file is larger than 100 MB. Nothing was sent.',
+    AgentsAttachmentFailure.hostLimit =>
+      '$file is too large for the Sidekick program on your computer. Update '
+          'that program, then send the file again. Nothing was sent.',
     AgentsAttachmentFailure.tooMany =>
       'At most $kAgentsAttachmentMaxFiles files per message. Nothing was '
           'sent.',

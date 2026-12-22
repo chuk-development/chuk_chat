@@ -43,7 +43,7 @@ class FileAttachmentHandler {
   bool modelSupportsImageInput = false;
 
   /// True while the composer belongs to an Agents thread: any file up to
-  /// 25 MB goes to the host as it is, and a picture is fine for any model.
+  /// 100 MB goes to the host as it is, and a picture is fine for any model.
   bool Function()? isAgentsThread;
 
   bool get _agents => isAgentsThread?.call() ?? false;
@@ -218,7 +218,7 @@ class FileAttachmentHandler {
         await _keepForAgents(
           fileName: fileName,
           fileSizeBytes: fileSize,
-          readBytes: file.readAsBytes,
+          open: file.openRead,
         );
         continue;
       }
@@ -373,7 +373,7 @@ class FileAttachmentHandler {
       await _keepForAgents(
         fileName: fileName,
         fileSizeBytes: fileSizeBytes,
-        readBytes: file.readAsBytes,
+        open: file.openRead,
       );
       return;
     }
@@ -448,7 +448,7 @@ class FileAttachmentHandler {
       await _keepForAgents(
         fileName: fileName,
         fileSizeBytes: fileSizeBytes,
-        readBytes: readBytes,
+        open: () => Stream<List<int>>.fromFuture(readBytes()),
       );
       return;
     }
@@ -555,7 +555,7 @@ class FileAttachmentHandler {
   Future<void> _keepForAgents({
     required String fileName,
     required int fileSizeBytes,
-    required Future<Uint8List> Function() readBytes,
+    required Stream<List<int>> Function() open,
   }) async {
     final refused = AgentsComposerFiles.refusal(
       fileName: fileName,
@@ -566,16 +566,36 @@ class FileAttachmentHandler {
       onError?.call(refused);
       return;
     }
+    // A large file takes some seconds: its tile shows the work.
+    final String id = _uuid.v4();
+    _attachedFiles.add(
+      AttachedFile(
+        id: id,
+        fileName: fileName,
+        isUploading: true,
+        fileSizeBytes: fileSizeBytes,
+      ),
+    );
+    onUpdate?.call();
+    onScrollToBottom?.call();
     try {
       final kept = await AgentsComposerFiles.keep(
-        id: _uuid.v4(),
+        id: id,
         fileName: fileName,
-        bytes: await readBytes(),
+        sizeBytes: fileSizeBytes,
+        source: open(),
       );
-      _attachedFiles.add(kept);
+      final int index = _attachedFiles.indexWhere((f) => f.id == id);
+      if (index < 0) {
+        // Taken off the composer in the meantime.
+        unawaited(AgentsComposerFiles.discard(kept.encryptedImagePath));
+        return;
+      }
+      _attachedFiles[index] = kept;
       onUpdate?.call();
-      onScrollToBottom?.call();
     } catch (error) {
+      _attachedFiles.removeWhere((f) => f.id == id);
+      onUpdate?.call();
       onError?.call('Could not keep "$fileName" for the agent: $error');
     }
   }

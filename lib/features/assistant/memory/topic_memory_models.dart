@@ -172,7 +172,7 @@ class MemoryConflict {
   }
 }
 
-enum MemoryChangeKind { added, updated, moved }
+enum MemoryChangeKind { added, updated, moved, removed }
 
 /// One entry of "Recently learned". [undo] works on its [id].
 @immutable
@@ -189,11 +189,12 @@ class MemoryChange {
   static MemoryChange? fromJson(Map<String, dynamic> j) {
     final String id = _str(j['id']);
     final String text = _strOrNull(j['text']) ?? _str(j['after']);
-    if (id.isEmpty || text.isEmpty) return null;
     final String before = _str(j['before']);
+    if (id.isEmpty || (text.isEmpty && before.isEmpty)) return null;
     return MemoryChange(
       id: id,
       kind: switch (_str(j['kind'])) {
+        _ when text.isEmpty => MemoryChangeKind.removed,
         'moved' || 'move' => MemoryChangeKind.moved,
         'added' || 'new' => MemoryChangeKind.added,
         'updated' || 'replace' || 'edit' => MemoryChangeKind.updated,
@@ -208,6 +209,8 @@ class MemoryChange {
 
   final String id;
   final MemoryChangeKind kind;
+
+  /// What stands there now. Empty when the line is gone ([before] has it).
   final String text;
   final String before;
   final String path;

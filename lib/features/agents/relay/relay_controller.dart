@@ -146,6 +146,10 @@ abstract interface class AgentsRelayController {
     /// (docs/WIRE_CONTRACT.md, "Attachments to Agents"). Empty leaves the
     /// key off the frame.
     List<String> attachments,
+
+    /// The prompt is a transcribed voice note, wholly or in part
+    /// (docs/WIRE_CONTRACT.md, "Topic memory"). Sent only when true.
+    bool voice,
   });
 
   /// Creates the room on the host so a later [sendRoomTask] can find it (§16.1).

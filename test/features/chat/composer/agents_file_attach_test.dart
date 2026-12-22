@@ -84,7 +84,7 @@ void main() {
       write('good.zip'),
     ]);
     expect(errors, <String>[
-      '"big.zip" is larger than 25 MB.',
+      '"big.zip" is larger than 100 MB.',
       '"nothing.zip" is empty.',
       '"photos" is a folder. Make a ZIP of it and drop that.',
       'Could not read "gone.zip".',

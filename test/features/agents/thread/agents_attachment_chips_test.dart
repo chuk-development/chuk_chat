@@ -171,7 +171,7 @@ void main() {
         find.byKey(const ValueKey<String>('agents-upload-strip')),
         findsOneWidget,
       );
-      expect(find.text('1 of 3'), findsOneWidget);
+      expect(find.text('33 %'), findsOneWidget);
       expect(tester.takeException(), isNull);
       tracker.clear('s');
       await tester.pump();

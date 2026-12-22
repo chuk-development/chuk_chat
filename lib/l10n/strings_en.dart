@@ -1945,8 +1945,9 @@ const Map<String, String> stringsEn = {
   'loginVaultErrPassword': 'Enter the password',
   // ── end loginvault ──
   // ── attach ──
-  'attachTooLarge': '"{name}" is larger than 25 MB. Nothing was sent.',
-  'attachTooLargeAny': 'A file is larger than 25 MB. Nothing was sent.',
+  'attachTooLarge': '"{name}" is larger than 100 MB. Nothing was sent.',
+  'attachHostLimit': '"{name}" is too large for the Sidekick program on your computer. Update that program, then send the file again. Nothing was sent.',
+  'attachTooLargeAny': 'A file is larger than 100 MB. Nothing was sent.',
   'attachTooMany': 'At most 10 files per message. Nothing was sent.',
   'attachEmpty': '"{name}" is empty. Nothing was sent.',
   'attachMissing':

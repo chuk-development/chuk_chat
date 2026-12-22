@@ -239,6 +239,7 @@ class AgentsOutboxFlusher {
             reasoningEffort: task.reasoningEffort,
             taskId: task.taskId,
             attachments: task.blobIds,
+            voice: task.voice,
           );
         });
       }
@@ -302,6 +303,7 @@ class AgentsOutboxFlusher {
       providerSlug: task.providerSlug,
       reasoningEffort: task.reasoningEffort,
       blobIds: blobIds,
+      voice: task.voice,
     );
     AgentsRunLedger.instance.taskSent(task.sessionKey, taskId);
     await controller.sendTask(
@@ -312,6 +314,7 @@ class AgentsOutboxFlusher {
       reasoningEffort: task.reasoningEffort,
       taskId: taskId,
       attachments: blobIds,
+      voice: task.voice,
     );
     // It is on the wire and tracked until the host acknowledges it: the
     // bubble stops saying "waiting" and stops offering Retry.
