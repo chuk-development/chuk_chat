@@ -220,6 +220,7 @@ that is in neither list, so this table cannot fall behind the code.
 | `AGENTS_MODEL_AUX_REASONING_EFFORT` | `model.aux_reasoning_effort` | string | `none` | The reasoning effort of the housekeeping model. `none` turns thinking off. |
 | `AGENTS_MODEL_API_KEY_REF` | `model.api_key_ref` | string | *(empty)* | The **name** of the vault entry holding the model API key, never a key. |
 | `AGENTS_MEM_BACKEND` | `memory.backend` | `mem0`, `hindsight` | `hindsight` | Which semantic memory the agents use: the per-workspace Mem0 store, or one Hindsight sidecar per host with one bank per agent. |
+| `AGENTS_TOPIC_MEMORY` | `memory.topic_memory` | boolean | `false` | Keep what the user says as facts in topic files (`docs/agents/TOPIC_MEMORY.md`). While it is on, `memory.backend` is not read or written. |
 | `AGENTS_MEM_COLLECTION` | `memory.collection` | string | `cowork_memory` | The vector collection memories are written to and read from. |
 | `AGENTS_MEM_USER_ID` | `memory.user_id` | string | `default` | The owner a memory is filed under. |
 | `AGENTS_MEM_QDRANT_DIRNAME` | `memory.qdrant_dirname` | string | `qdrant` | The directory inside the workspace that holds the embedded vector store. |

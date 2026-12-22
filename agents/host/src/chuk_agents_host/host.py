@@ -36,6 +36,11 @@ from chuk_agents_runtime.hindsight_service import (
     shared_memory_service,
     shutdown_memory_service,
 )
+from chuk_agents_runtime.topic_service import (
+    configure_topic_memory,
+    shared_topic_memory,
+    shutdown_topic_memory,
+)
 from chuk_agents_crypto import (
     ApprovedDevices,
     AgentsFrameOpener,
@@ -142,7 +147,7 @@ from .secrets_key import mail_key_at_rest_key, mcp_grants_at_rest_key, secrets_a
 from .seed_skills import seed_skills_dir, seed_workspace_skills
 from .desktop_notify import DesktopNotifier
 from .avatars import AVATAR_CAPABILITY, AVATAR_SET_FRAME, AvatarStore
-from . import memory_transfer
+from . import memory_topics, memory_transfer
 from .chat_tools import CHAT_TOOL_FRAME, ChatWorkspaces
 from chuk_agents_runtime.automations import owner_session_key
 
@@ -886,6 +891,18 @@ class LocalHost:
             session_provider=lambda: self._session,
             logger=self._log,
         )
+        # The topic memory (docs/agents/TOPIC_MEMORY.md): ``None`` while
+        # ``AGENTS_TOPIC_MEMORY`` is off. When it is on, no agent uses the
+        # sidecar above, so that one is not warmed up.
+        topics = configure_topic_memory(
+            state_home=self._workspace,
+            session_provider=lambda: self._session,
+            logger=self._log,
+            on_change=self._on_topic_memory_change,
+            on_files_done=self._on_memory_files_done,
+        )
+        if topics is not None:
+            topics.start()
         # The desktop channel for "your answer is ready" when no app is attached
         # (docs/WIRE_CONTRACT.md). Needs no cloud; a no-op without a display.
         self._desktop_notifier = DesktopNotifier()
@@ -962,6 +979,7 @@ class LocalHost:
                 deliver=self._deliver_queued_push,
                 logger=self._log,
                 journal_writer=daily_journal_writer(workspace),
+                housekeeping=self._topic_memory_tick,
             )
             self._automations.proactive = self._proactive
             self._proactive.start()
@@ -1243,6 +1261,8 @@ class LocalHost:
             self._containers.shutdown()
         self._roster.close()
         self._coworker_names.close()
+        # After every executor: their last turns are handed over by then.
+        shutdown_topic_memory()
         # After every executor: their queued memory writes drain first.
         shutdown_memory_service()
 
@@ -1759,17 +1779,52 @@ class LocalHost:
         unknown id is refused, never mapped to the host's own agent."""
         handler = getattr(self, "_memory_transfer", None)
         if handler is None:
-
-            def workspace(agent_id: str) -> str | None:
-                own = (self._agent.id, host_agent_id(self._device_id))
-                if agent_id in own or self._is_own_coworker(agent_id):
-                    return self._workspace_for_agent(agent_id)
-                return None
-
             handler = self._memory_transfer = memory_transfer.MemoryTransfer(
-                workspace, log=self._log
+                self._kept_workspace, log=self._log
             )
         return handler
+
+    def _kept_workspace(self, agent_id: str) -> str | None:
+        """The workspace of an agent that this host keeps, else ``None``."""
+        own = (self._agent.id, host_agent_id(self._device_id))
+        if agent_id in own or self._is_own_coworker(agent_id):
+            return self._workspace_for_agent(agent_id)
+        return None
+
+    @staticmethod
+    def _topic_memory_tick() -> None:
+        service = shared_topic_memory()
+        if service is not None:
+            service.tick()
+
+    def _topic_memory_handler(self) -> memory_topics.TopicMemoryFrames:
+        """The topic memory frames, with the same rule for agents as the
+        import: an unknown id is refused."""
+        handler = getattr(self, "_topic_memory", None)
+        if handler is None:
+            handler = self._topic_memory = memory_topics.TopicMemoryFrames(
+                self._kept_workspace, shared_topic_memory, log=self._log
+            )
+        return handler
+
+    def _on_topic_memory_change(self, workspace: Path, paths: list[str]) -> None:
+        """The memory of one Sidekick changed: ``memory_changed`` to the app."""
+        agent_id = next(
+            (
+                row["agent_id"] for row in self._coworker_names.list()
+                if isinstance(row.get("agent_id"), str) and self._is_own_coworker(row["agent_id"])
+                and workspace.name == _agent_dirname(row["agent_id"])
+            ),
+            host_agent_id(self._device_id),
+        )
+        self._send_host_payload({"type": memory_topics.CHANGED, "agent_id": agent_id, "paths": paths})
+
+    def _on_memory_files_done(self, session_key: str, status: dict) -> bool:
+        """The files that the user gave are read: the agent tells the result.
+        False while no executor runs; the memory asks again later."""
+        from chuk_agents_runtime.topic_store import files_done_message
+
+        return bool(self._submit_session_task(session_key, files_done_message(status), {"origin": "job"}))
 
     def _workspace_for_agent(self, agent_id: str) -> str:
         """The host directory an agent works in — one per agent, never shared.
@@ -2170,7 +2225,7 @@ class LocalHost:
         exists. Non-blocking, idempotent, and a no-op for another backend.
         Only the real host (``agents-host run``) sets :attr:`warm_memory`; a
         host built in a test never spawns the sidecar this way."""
-        if not getattr(self, "warm_memory", False):
+        if not getattr(self, "warm_memory", False) or shared_topic_memory() is not None:
             return
         try:
             service = shared_memory_service()
@@ -2981,6 +3036,8 @@ class LocalHost:
             # reviewed memory of another assistant in, this agent's memory
             # out. Answered with one ``memory_transfer``.
             return self._memory_transfer_handler().handle_frame(payload)
+        if isinstance(payload, dict) and payload.get("type") in memory_topics.FRAMES:
+            return self._topic_memory_handler().handle_frame(payload)
         if isinstance(payload, dict) and payload.get("type") == AVATAR_SET_FRAME:
             # The agent's face for the desktop toast (docs/agents/
             # NOTIFICATIONS.md). Answered with one small ``agent_avatar``.
@@ -3006,6 +3063,8 @@ class LocalHost:
                 AVATAR_CAPABILITY,
                 # ``memory_import`` / ``memory_export`` (CHAT-267).
                 memory_transfer.CAPABILITY,
+                # ``memory_topics`` and its kind, only while the switch is on.
+                *([memory_topics.CAPABILITY] if shared_topic_memory() is not None else []),
                 # ``host_peer_*`` and group members with ``host_id`` (CHAT-177).
                 HOST_PEERS_CAPABILITY,
                 # ``thread_reads_get`` / ``thread_read`` / ``thread_unread``

@@ -149,6 +149,7 @@ CONCURRENCY_SAFE_TOOLS = frozenset(
         "web_fetch",
         "read_document",
         "memory_search",
+        "memory_topic",
         "search_chats",
         "workspace_history",
         "get_goal",

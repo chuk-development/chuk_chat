@@ -12,6 +12,9 @@ process that stays up:
   3. fires each due **morning brief** row (and first writes yesterday's
      journal with ``daily_summary``, zero tokens).
 
+  4. calls ``housekeeping``, the work of the host that is no agent run (the
+     daily upkeep of the topic memory). It must return at once.
+
   :meth:`ProactiveManager.filter_run` is the gate the host calls before it
   announces the end of an unattended run: a silent heartbeat, a repeated
   topic or a nudge over the daily cap is not pushed, and a push inside the
@@ -126,7 +129,9 @@ class ProactiveManager:
         tick: float = 60.0,
         signal_providers: list[SignalProvider] | None = None,
         journal_writer: JournalWriter | None = None,
+        housekeeping: Callable[[], Any] | None = None,
     ) -> None:
+        self._housekeeping = housekeeping
         self._automations = automations
         self._workspace = Path(workspace).expanduser()
         self._db_path = db_path
@@ -342,6 +347,11 @@ class ProactiveManager:
             except Exception as exc:  # noqa: BLE001 — one bad row must not stop the others
                 self._log(f"[proactive] {row['id']}: {type(exc).__name__}: {exc}")
         self._forget_old_runs(now)
+        if self._housekeeping is not None:
+            try:
+                self._housekeeping()
+            except Exception as exc:  # noqa: BLE001 — the clock must keep ticking
+                self._log(f"[proactive] housekeeping: {type(exc).__name__}")
         return started
 
     def _is_busy(self, session_key: str) -> bool:

@@ -433,6 +433,9 @@ AGENT_AVATAR_SET = "agent_avatar_set"
 HOST_UPDATE = "host_update"
 #: Sidekick import/export (CHAT-267): the host writes and reads the memory.
 MEMORY_TRANSFER_FRAMES = ("memory_import", "memory_export")
+#: The topic memory (chuk_agents_host.memory_topics): the host answers each with
+#: one ``<type>_result``.
+TOPIC_MEMORY_FRAMES = ("memory_topics", "memory_topic", "memory_search", "memory_edit")
 AGENT_MODEL_REPLY = "agent_model"
 AGENT_MODEL_FEATURE = "agent_model"
 #: The sealed connector list of each session (CHAT-37), next to the grants.
@@ -710,6 +713,9 @@ class _Run:
     # confirmed in the app to run over the agent's weekly budget once. Only
     # a task frame (origin ``app``) can carry it.
     budget_override: bool = False
+    # docs/WIRE_CONTRACT.md, "Topic memory": the prompt is a transcribed voice
+    # note. The memory then keeps it as one.
+    voice: bool = False
     # The model / provider the run's client really called (what its cost is
     # priced on), and the ``cost`` block of its ``done``.
     priced_model: str | None = None
@@ -2771,6 +2777,9 @@ class Executor:
             # answered with one terminal ``memory_transfer``.
             self._handle_memory_transfer(request_id, payload)
             return
+        if kind in TOPIC_MEMORY_FRAMES:
+            self._handle_topic_memory(request_id, payload)
+            return
         if kind == AGENT_AVATAR_SET:
             # The agent's face for the host's desktop toast
             # (docs/agents/NOTIFICATIONS.md). The host keeps the PNG and
@@ -2924,6 +2933,7 @@ class Executor:
             ),
             regenerate=bool(payload.get("regenerate")),
             budget_override=payload.get("budget_override") is True,
+            voice=payload.get("voice") is True,
             run_id=uuid4().hex,
             started_at=time.time(),
         )
@@ -3980,6 +3990,33 @@ class Executor:
         if not isinstance(answer, dict) or answer.get("type") != "memory_transfer":
             answer = failure
         self._terminal(request_id, answer)
+
+    def _handle_topic_memory(self, request_id: str, payload: dict) -> None:
+        """Hand a topic memory frame to the host's agent hook, off the frame
+        loop: a search waits for an embedding. Never a bare ``error``: the app
+        reads that as the end of a run."""
+        kind = f"{payload['type']}_result"
+        failure = {"type": kind, "ok": False, "error": "topic memory not enabled"}
+        for key in ("agent_id", "request_id"):
+            failure[key] = payload[key] if isinstance(payload.get(key), str) else ""
+        hook = self._on_agent_frame
+        if hook is None:
+            self._terminal(request_id, failure)
+            return
+
+        def work() -> None:
+            try:
+                answer = hook(payload)
+            except Exception as exc:  # noqa: BLE001 — an answer, never a dead frame
+                answer = {**failure, "error": f"topic memory failed: {type(exc).__name__}"}
+            if not isinstance(answer, dict) or answer.get("type") != kind:
+                answer = failure
+            try:
+                self._terminal(request_id, answer)
+            except Exception as exc:  # noqa: BLE001
+                logger.info("topic memory answer failed: %s", type(exc).__name__)
+
+        threading.Thread(target=work, name=f"topic-memory-{request_id[:8]}", daemon=True).start()
 
     def _handle_agent_avatar_set(self, request_id: str, payload: dict) -> None:
         """Hand ``agent_avatar_set`` to the host's agent hook (the host keeps
@@ -7602,6 +7639,13 @@ class Executor:
             # A scheduled run on a lighter context (no recall, no extraction),
             # only when the operator opted in (AGENTS_AUTOMATION_LIGHT_CONTEXT).
             light_context=run.origin in LIGHT_CONTEXT_ORIGINS and light_context_enabled(),
+            # Only what the user typed or said teaches the topic memory. The
+            # browser panel is out: its prompt carries the text of a web page.
+            user_turn=(
+                ("voice" if run.voice else "turn")
+                if run.origin in (ORIGIN_APP, ORIGIN_ANSWER) and run.profile is None
+                else None
+            ),
             # One ``tool`` frame per native tool call, after its result, with the
             # same fields a replay rebuilds (name, arguments, result, status,
             # started_at / completed_at).
@@ -9390,9 +9434,18 @@ class Executor:
             store = None
         try:
             from chuk_agents_runtime.hindsight_service import shared_memory_service
+            from chuk_agents_runtime.topic_service import shared_topic_memory
 
             service = shared_memory_service()
             memory_api = service.api() if service is not None else None
+            if service is not None and memory_api is None and shared_topic_memory() is not None:
+                # With the topic memory on, nothing starts the sidecar, but
+                # what it learned from this connector is still on the disk.
+                def purge_old() -> None:
+                    if service.wait_ready(180):
+                        purge_connectors(servers, store=None, memory_api=service.api())
+
+                threading.Thread(target=purge_old, name="connector-purge", daemon=True).start()
         except Exception:  # noqa: BLE001
             memory_api = None
         try:

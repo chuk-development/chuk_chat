@@ -351,7 +351,13 @@ def import_reviewed(
     for note in kept:
         if not scan_entry(note) and note.casefold() not in {c.casefold() for c in clean}:
             clean.append(note)
-    before = {m.casefold() for m in merged}
+    # What an earlier import put into the notes file is known too.
+    path = root / IMPORTED_NOTES
+    try:
+        old_lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        old_lines = []
+    before = {m.casefold() for m in merged} | {line[2:].strip().casefold() for line in old_lines if line[:2] == "- "}
     clean = [n for n in clean if n.casefold() not in before]
     merged, added = _fill(merged, clean, limit)
     placed = {m.casefold() for m in merged}
@@ -359,7 +365,6 @@ def import_reviewed(
     if merged != current:
         files.write_entries("user", merged)
     if rest:
-        path = root / IMPORTED_NOTES
         stamp = time.strftime("%Y-%m-%d", time.gmtime())
         block = [f"\n## Imported from {origin}, {stamp}\n"] + [f"- {n}" for n in rest]
         with path.open("a", encoding="utf-8") as fh:

@@ -537,6 +537,7 @@ def build_runtime(
     policy: Any = None,
     action_approvals: ActionApprovals | None = None,
     light_context: bool = False,
+    user_turn: str | None = None,
     skill_proposals: SkillProposalSink | None = None,
     dashboard: DashboardStore | None = None,
     dashboard_by: str | Callable[[], str] | None = None,
@@ -659,6 +660,10 @@ def build_runtime(
     class tools (``herenow_publish``, ``mail_send`` / ``mail_reply``, a
     connector tool marked destructive, a page-changing browser tool) follow
     that policy. Unset, only here.now in ``ask`` mode asks, as before.
+
+    ``user_turn`` is ``"turn"`` or ``"voice"`` when the user typed or spoke the
+    prompt of this run. Only such a run teaches the topic memory something, and
+    only it may correct or forget a fact. A subagent never gets it.
 
     ``light_context`` (docs/WIRE_CONTRACT.md, "Cost per run and weekly
     budget") is for a scheduled run: no memory recall at the task start and
@@ -989,6 +994,9 @@ def build_runtime(
                 bank_id=memory_bank_id,
                 service=memory_service,
             )
+            if memory.backend == "topics":
+                memory.seen_as = _prompt_workspace(env, workspace)
+                memory.session_key = shell_session_key or ""
             register_memory_tool(registry, memory)
             # Subagents write into their parent's bank, not a bank of their own
             # worktree: what a child learns belongs to the agent.
@@ -1312,9 +1320,12 @@ def build_runtime(
             if memory is not None and memory.automatic and not light_context
             else None
         ),
-        recall_wait=automatic_recall_wait(),
+        recall_wait=automatic_recall_wait(default=getattr(memory, "recall_wait", 0.0)),
         turn_observer=(
-            (lambda record: _observe_memory_turn(memory, loop, record))
+            (lambda record: _observe_memory_turn(
+                memory, loop, record, user_turn=user_turn,
+                clean=registry.result_filter if secrets is not None else None,
+            ))
             if memory is not None and memory.automatic and not light_context
             else None
         ),
@@ -1323,6 +1334,8 @@ def build_runtime(
         # CHAT-179: the `memory` tool checks quotes and approvals against
         # what the user typed in the running session.
         memory.files.owner_words = lambda: owner_words_from_loop(loop).texts
+        if memory.backend == "topics":
+            memory.owner_turn = lambda: user_turn is not None and owner_words_from_loop(loop).current_is_owner
     # Two handles the caller needs and the loop itself does not: the MCP manager,
     # whose transport threads and subprocesses must be closed when the run ends,
     # and the tool-search decision, which is what the executor logs.
@@ -1418,7 +1431,9 @@ def _is_resend(rows: Sequence[Any], user_message: str | None) -> bool:
     return norm(words.texts[-1]) == norm(words.texts[-2]) == norm(user_message or "")
 
 
-def _observe_memory_turn(memory: MemoryStore, loop: AgentLoop, record) -> None:
+def _observe_memory_turn(
+    memory: MemoryStore, loop: AgentLoop, record, *, user_turn: str | None = None, clean=None
+) -> None:
     """The turn hook: the semantic backend's own extraction (Hindsight retain
     / Mem0 add), like a Hermes external memory provider's ``sync_turn``. A
     turn with nothing new skips it (:func:`turn_memory_plan`).
@@ -1426,7 +1441,20 @@ def _observe_memory_turn(memory: MemoryStore, loop: AgentLoop, record) -> None:
     CHAT-279: the second call, the quoted user-note extraction of CHAT-179,
     is gone. MEMORY.md and USER.md learn the Hermes way: the agent's own
     ``memory`` calls and the background review every few turns
-    (:mod:`.background_review`). ``TurnMemoryPlan.notes`` is no longer read."""
+    (:mod:`.background_review`). ``TurnMemoryPlan.notes`` is no longer read.
+
+    The topic memory takes each turn that the user typed or said
+    (``user_turn``), also a short one: "yes" can be the fact. The plan below is
+    for a store that pays for every turn; the topic memory sees repeats itself."""
+    if getattr(memory, "backend", "") == "topics":
+        if user_turn is None:
+            return
+        rows = list(loop.store.get_conversation(record.session_id))
+        memory.observe_user_turn(
+            rows, record.user_message, record.final_answer, kind=user_turn,
+            session_key=record.session_key, clean=clean,
+        )
+        return
     plan = turn_memory_plan(record.user_message, record.tool_names)
     if not plan.retain:
         logger.debug("turn memory skipped: %s", plan.reason)

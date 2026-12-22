@@ -416,3 +416,16 @@ def test_the_host_holds_a_push_in_quiet_hours_and_sends_it_in_the_morning(tmp_pa
     finally:
         host._roster.close()
         host._coworker_names.close()
+
+
+def test_the_housekeeping_runs_each_tick_and_can_not_stop_the_clock(tmp_path):
+    rig = _Rig(tmp_path, _at(12))
+    ran: list[int] = []
+
+    def broken() -> None:
+        ran.append(1)
+        raise RuntimeError("no")
+
+    rig.proactive._housekeeping = broken
+    assert rig.proactive.run_once() == 0 and rig.proactive.run_once() == 0
+    assert len(ran) == 2

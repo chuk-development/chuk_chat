@@ -6283,3 +6283,72 @@ Code: `chuk_agents_host/memory_transfer.py`, the dispatch in
 `agents/runtime/tests/test_hermes_memory.py`,
 `test/features/assistant/transfer/export_reader_test.dart`. Research and
 formats: `docs/agents/IMPORT_FROM_OTHER_ASSISTANTS.md`.
+
+## Topic memory (CHAT-380)
+
+Additive. The app shows and edits what a Sidekick knows
+(`docs/agents/TOPIC_MEMORY.md`). The host names the capability `topic_memory`
+in `host_route.capabilities` while `AGENTS_TOPIC_MEMORY=1`. The app sends the
+frames only to such a host. All frames are sealed frames of the paired app.
+
+App to host. Each has `agent_id` and a `request_id` that the app makes:
+
+```json
+{"type": "memory_topics", "agent_id": "<id>", "request_id": "<hex>"}
+{"type": "memory_topic", "agent_id": "<id>", "request_id": "<hex>", "path": "home/car.md"}
+{"type": "memory_search", "agent_id": "<id>", "request_id": "<hex>", "query": "<text>"}
+{"type": "memory_edit", "agent_id": "<id>", "request_id": "<hex>",
+ "op": "edit|forget|move|undo|resolve|keep_both", "id": "<id>", "text": "...", "path": "..."}
+```
+
+Host to app: one terminal `<type>_result` with the same `agent_id` and
+`request_id`, and `ok`. On `ok: false`, `error` is a reason for the user.
+
+```json
+{"type": "memory_topics_result", "ok": true,
+ "topics": [{"path": "home/car.md", "title": "Car", "summary": "...", "fact_count": 3, "updated_at": "<iso>"}],
+ "changes": [{"id": "...", "at": "<iso>", "kind": "updated", "path": "home/car.md",
+              "text": "<now>", "before": "<was>"}],
+ "conflicts": [{"facts": [{}, {}]}],
+ "import": {"total": 12, "done": 4, "failed": 0}}
+
+{"type": "memory_topic_result", "ok": true, "path": "home/car.md", "title": "Car", "summary": "...",
+ "facts": [], "history": []}
+{"type": "memory_search_result", "ok": true, "facts": []}
+{"type": "memory_edit_result", "ok": true}
+```
+
+A fact is `{id, text, path, date, source_kind, source_title, quote, until?,
+replaced_by?, conflict_with?}`. `source_kind` is `voice`, `turn`, `note`,
+`import` or `user`. `date` is empty when nobody knows it.
+
+- `changes`: the newest first, at most 50. `kind` is `added`, `updated` or
+  `moved`. `before` is only there when there was a line before. `text` is empty
+  when the line is gone. An undone change is not in the list.
+- `import` is there while files are read into the memory, and for one hour
+  after the end. `done + failed < total` = it still runs. There is no frame that
+  sends chats: the user gives a file to the agent in the chat.
+- `memory_edit`: `id` is a fact, for `undo` a change. `text` only with `edit`,
+  `path` only with `move`. `forget` deletes for good. `resolve`: of two facts in
+  conflict, `id` is right; the other one goes to History. `keep_both`: both are
+  right.
+
+Push, host to app, at most one in 2 s per Sidekick:
+
+```json
+{"type": "memory_changed", "agent_id": "<id>", "paths": ["home/car.md"]}
+```
+
+`paths` can be empty (only the progress changed). The app asks again for what
+it shows.
+
+`task.voice: true` (additive): the prompt is a transcribed voice note. The
+memory keeps its source as `voice`. Without the field it is a `turn`, and
+nothing is lost. An old host ignores the field.
+
+Rules: an unknown `agent_id` is refused, never mapped to the host's own agent.
+`path` must stay in `memory/topics/`. Nothing logs content.
+
+Code: `chuk_agents_host/memory_topics.py`, `Executor._handle_topic_memory`,
+`chuk_agents_runtime/topic_service.py`. Tests:
+`agents/host/tests/test_topic_memory_e2e.py`.

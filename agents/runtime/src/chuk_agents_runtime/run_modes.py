@@ -100,7 +100,7 @@ TOOL_GROUPS: dict[str, tuple[str, ...]] = {
     ),
     "publish": ("herenow_publish",),
     "subagents": ("delegate_task", "subagent_control"),
-    "memory_write": ("memory_add",),
+    "memory_write": ("memory_add", "memory_fix", "memory_ingest_files"),
     "mcp": ("mcp__*",),
     "dashboard": ("dashboard",),
 }

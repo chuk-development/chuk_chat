@@ -579,6 +579,16 @@ class MemoryConfig:
             "one memory bank per agent, embeddings through the hosted route."
         ),
     )
+    topic_memory: bool = setting(
+        False,
+        env="AGENTS_TOPIC_MEMORY",
+        doc=(
+            "Keep what the user says as facts in topic files "
+            "(``<workspace>/memory/topics/``, docs/agents/TOPIC_MEMORY.md). While "
+            "it is on, no agent reads or writes the ``backend`` above; its data "
+            "stays on the disk."
+        ),
+    )
     collection: str = setting(
         "cowork_memory",
         env="AGENTS_MEM_COLLECTION",
@@ -1141,8 +1151,8 @@ NOT_CONFIG: dict[str, str] = {
     ),
     "AGENTS_RECALL_WAIT_MS": (
         "A tuning knob for tests and measurements, not a setting: how long "
-        "the first model call waits for the background memory recall. The "
-        "default 0 is the product behaviour."
+        "the first model call waits for the background memory recall. Unset "
+        "is the product behaviour: 0, or 1200 with the topic memory."
     ),
     "AGENTS_AGENT_MAIL": (
         "A kill switch for tests and offline runs, not a setting. ``0`` keeps "

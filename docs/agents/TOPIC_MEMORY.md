@@ -1,7 +1,7 @@
 # Topic memory: design and contract
 
-Status: the engine is built (CHAT-377), 2026-12-22. It is not wired into the
-runtime, the host and the app yet. Evidence: `docs/research/MEMORY_SYSTEMS_2026-12.md`
+Status: the engine is built (CHAT-377) and wired into the runtime and the host
+(CHAT-380), 2026-12-22. Evidence: `docs/research/MEMORY_SYSTEMS_2026-12.md`
 (other systems) and `docs/agents/MEMORY_AUDIT_2026-12-22.md` (our code before
 this work).
 
@@ -23,7 +23,7 @@ changes one line in one file.
 | `memory/sources/<kind>/` | Raw input: voice notes, turns, imported chats. Only `forget_fact` changes it. `*.pending.md` = not filed yet |
 | `memory/topics/<folder>/<topic>.md` | The truth. The user can read and edit it |
 | `memory/topics/INDEX.md` | Generated: one line per topic. It goes into the prompt, with a budget |
-| `<state_home>/topic_memory.db` | Index: SQLite with FTS5 and vectors. It can be rebuilt from the files; only the journal, the entity and the attribute of facts are lost then |
+| `<state_home>/topic_memory/<sidekick>.db` | Index, one per Sidekick: SQLite with FTS5 and vectors. It can be rebuilt from the files; only the journal, the entity and the attribute of facts are lost then |
 
 `USER.md`, `MEMORY.md`, `soul.md` and `agents.md` stay as they are.
 
@@ -94,6 +94,52 @@ counts when the question is about the past. Each hit has text, topic path,
 date and source. With no good hit it returns an empty list. The agent opens
 the topic file when it needs more than the hits.
 
+## In the host
+
+`topic_service.py` runs all memories of a host on one event loop. An answer
+never waits for a write.
+
+- **Turns.** Each turn that the user typed or spoke goes in whole: the end of
+  the answer before it, the user's words (also messages sent while the run
+  worked), the answer. A run that nobody typed (schedule, mail, job, browser
+  panel, subagent) teaches nothing. A turn in which the user let the agent
+  forget a fact is not filed: it names the fact.
+- **Retries.** A pending source is tried again after 60 s, then with a growing
+  pause up to 1 h, and at the next start.
+- **One memory, not two.** While the switch is on, Hindsight and Mem0 are not
+  read and not written, and the sidecar is not started. Two stores that learn
+  from the same turns would give each fact twice, and the old one would still
+  know what the user corrected or forgot. The old data stays on the disk and is
+  not copied: old facts are not visible until an import of them exists.
+- **Recall.** At most 5 facts with topic and date. The first model call waits up
+  to 1.2 s for them: the embedding of the question takes 0.7 to 0.9 s, the
+  search itself some milliseconds. A later answer goes into the next round.
+- **Tools.** `memory_search`, `memory_topic`, `memory_fix` (correct or forget)
+  and `memory_ingest_files`. The last two work only in a turn that the user
+  typed or spoke.
+- **Upkeep.** Once a day per Sidekick, on the clock of `ProactiveManager`, and
+  after files were read. Never while files are read.
+
+## Files and ZIPs
+
+There is one way in for everything old: the user drops a file or a ZIP into
+the chat and says "put this into your memory". The agent calls
+`memory_ingest_files(paths)`. It returns at once. At the end the agent is
+called again and tells the user the result.
+
+- Read: Markdown, text, HTML, CSV, JSON, and what anydoc converts (PDF, DOCX,
+  and others). No parser per vendor.
+- JSON is walked. An object with a role and a text is a message: its
+  conversation becomes an `import` source with `User:` and `Assistant:` lines.
+  All else, and every document, is a `note`: its statements are facts.
+- The date comes from the content, else from the ZIP entry or the file. A file
+  from the chat without a date is undated.
+- The source id has no ZIP name and no upload id. So the same file again is no
+  work, and of a newer export only the new sentences are read.
+- A ZIP is never unpacked to the disk. Limits: 10,000 files, 100 MB per file,
+  300 MB in total, a ZIP in a ZIP only once. Links, paths with `..` and
+  encrypted files are skipped. The agent names what was skipped and why.
+
 ## Bulk import
 
 Extract in parallel, apply one after the other, oldest chat first. Progress is
@@ -147,19 +193,23 @@ transcript).
 ## Wire frames
 
 The app sends a request with `request_id`; the host answers with the same id.
-Follow the pattern of `memory_import` / `memory_export`.
+Follow the pattern of `memory_import` / `memory_export`. The exact frames are in
+`docs/WIRE_CONTRACT.md`, "Topic memory".
 
 | Request | Answer |
 |---|---|
-| `memory_topics` | `memory_topics_result {topics, changes, import: {total, done, failed}?}` |
+| `memory_topics` | `memory_topics_result {topics, changes, conflicts, import: {total, done, failed}?}` |
 | `memory_topic {path}` | `memory_topic_result {path, title, summary, facts, history}` |
 | `memory_search {query}` | `memory_search_result {facts}` |
-| `memory_edit {op: edit/forget/move/undo, id, text?, path?}` | `memory_edit_result {ok, error?}` |
-| `memory_ingest_chats {batch_id, chats, last}` | `memory_ingest_chats_result {accepted, skipped}` |
+| `memory_edit {op: edit/forget/move/undo/resolve/keep_both, id, text?, path?}` | `memory_edit_result {ok, error?}` |
 
 A fact on the wire: `{id, text, path, date, source_kind, source_title, quote,
-until?, replaced_by?, conflict_with?}`. After a change the host pushes
-`memory_changed {paths}`.
+until?, replaced_by?, conflict_with?}`. A topic has `path, title, summary,
+fact_count, updated_at`. A change is `{id, kind: added/updated/moved, text,
+before?, path, at}`, a conflict `{facts: [a, b]}`. Every request has the
+`agent_id`. A refusal is `ok: false` with `error`. After a change the host
+pushes `memory_changed {agent_id, paths}`. The host names `topic_memory` in its
+capabilities.
 
 ## Privacy
 

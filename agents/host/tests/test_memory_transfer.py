@@ -143,3 +143,19 @@ def test_import_cap_and_note_length(tmp_path):
 def test_frame_names_match():
     assert memory_transfer.FRAMES == ("memory_import", "memory_export")
     assert memory_transfer.CAPABILITY == "memory_transfer"
+
+
+def test_a_second_import_adds_no_line_twice_to_the_notes_file(tmp_path):
+    handler = _handler(tmp_path)
+    notes = [f"The user knows the fact number {i} about the long history of their town." for i in range(40)]
+    first = _import(handler, notes=notes)
+    file = tmp_path / "agent-1" / "memory" / "imported_notes.md"
+    text = file.read_text(encoding="utf-8")
+    assert first["notes_in_file"] > 0
+    second = _import(handler, notes=[*notes, "The user also likes tea from the far north of the country."])
+    assert second["notes_added"] == 1 and second["notes_skipped"] == 40
+    text = file.read_text(encoding="utf-8")
+    assert all(text.count(f"number {i} ") <= 1 for i in range(40))
+    assert text.count("tea from the far north") == 1
+    _import(handler, notes=notes)
+    assert file.read_text(encoding="utf-8") == text

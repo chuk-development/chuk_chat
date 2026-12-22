@@ -22,6 +22,11 @@ Without a synced `.venv`, the host falls back to
 `uv run --project agents/memory --frozen`, which creates the environment on
 the first start.
 
+With `AGENTS_TOPIC_MEMORY=1` the topic memory (`docs/agents/TOPIC_MEMORY.md`)
+takes the place of this sidecar: no agent reads or writes its bank, and the
+host does not start it. The data stays on the disk. Only a connector that the
+user disconnects still starts it, to delete what it learned from there.
+
 ## How it fits together
 
 ```
@@ -29,11 +34,11 @@ host process                                   sidecar (this project)
 HindsightService ──spawn──▶ chuk_agents_memory.launcher
   MemoryGateway 127.0.0.1:<rand>                 ├ pg0: <state_home>/hindsight/pg0
     /v1/embeddings ──▶ api.chuk.chat/v1/embeddings   (live JWT, qwen3-embedding-8b @ 1024)
-    /v1/chat/completions ──▶ api.chuk.chat/v1/chat/completions   (live JWT, deepseek-v4-flash, reasoning off, 8192 tokens)
+    /v1/chat/completions ──▶ api.chuk.chat/v1/chat/completions   (live JWT, deepseek/deepseek-v4.1-flash-1017, reasoning off, 8192 tokens)
   HindsightAPI (httpx) ─────────────────────────▶└ Hindsight API 127.0.0.1:<rand>
 ```
 
-- **Data:** everything is under `<state_home>/hindsight/` (default
+- **Data:** everything of the sidecar is under `<state_home>/hindsight/` (default
   `~/.local/share/chuk-agents/hindsight/`): `pg0/` (the database),
   `home/` (the sidecar's `HOME`: pg0's registry and extracted binaries),
   `pg0.secret` (the database password, mode 0600), `embedding.json` (the
