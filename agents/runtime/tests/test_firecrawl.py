@@ -276,7 +276,7 @@ def test_old_builtin_session_learns_render_without_modifying_custom_instructions
         "  screen or empty extraction calls for the browser, not more raw search URLs.\n"
     )
     start = BASE_INSTRUCTIONS.index("- Use `web_fetch` for text")
-    end = BASE_INSTRUCTIONS.index("- To show the user what the browser shows")
+    end = BASE_INSTRUCTIONS.index("- For a screenshot")
     stale = BASE_INSTRUCTIONS[:start] + old + BASE_INSTRUCTIONS[end:]
     assert upgrade_research_instructions(stale) == BASE_INSTRUCTIONS
     assert upgrade_research_instructions(old) == old
