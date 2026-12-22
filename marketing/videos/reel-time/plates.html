@@ -1,0 +1,98 @@
+<!doctype html><meta charset="utf-8">
+<!-- The hostile world. Twelve time thieves by twelve hands. Every plate is
+     laid out from the centre of the frame, where the X is. All invented. -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#000}
+#p{position:absolute;inset:0;overflow:hidden;font-family:"Liberation Sans"}
+.o{position:absolute;left:50%;top:50%;width:0;height:0}
+.o>*{position:absolute;white-space:nowrap}
+.mid{transform:translate(-50%,-50%)}
+.cx{transform:translateX(-50%)}
+</style><div id="p"></div>
+<script>
+const q=new URLSearchParams(location.search), tall=q.get('fmt')==='tall', P=document.getElementById('p');
+const D='../../../_scratch/time/work/dots/';
+// an ink layer cut out by a dot screen
+const dots=(f,c,css)=>`<div style="background:${c};-webkit-mask:url(${D}${f}.png) center/cover no-repeat;${css}"></div>`;
+const t=(a,b)=>tall?b:a;
+const X=[
+/* 0  Consent. A law firm wrote it, a serif set it. */
+()=>{let news='';for(let i=0;i<150;i++)news+=`<div style="height:${i%9==0?34:12}px;width:${70+((i*37)%30)}%;background:#c9c9c4;margin:0 0 16px"></div>`;
+ const legal='We and our 1,284 partners store and access information on your device, such as unique identifiers, scroll depth, dwell time and the moment you hesitate. You may consent, or you may read all of the following. Legitimate interest applies to partners 1 to 1,190 whether or not you object. Preferences are remembered until they are not. ';
+ return `<div style="position:absolute;inset:0;background:#dcdcd6;columns:${t(4,2)};column-gap:60px;column-fill:auto;padding:50px;filter:blur(3px)">${news}</div>
+ <div style="position:absolute;inset:0;background:rgba(20,20,20,.45)"></div>
+ <div class="o"><div style="right:-70px;top:-70px;width:${t(960,580)}px;height:${t(760,1200)}px;background:#fff;white-space:normal;padding:${t('54px 90px 0 70px','150px 44px 0 44px')};font-family:'Liberation Serif';color:#111;box-shadow:0 0 0 2px #111">
+ <div style="font-size:${t(74,66)}px;font-weight:700;letter-spacing:-1px;margin-right:${t(80,0)}px">We value your privacy</div>
+ <div style="font-size:${t(23,26)}px;line-height:1.35;margin-top:26px;text-align:justify;color:#444;height:${t(279,456)}px;overflow:hidden">${legal.repeat(4)}</div>
+ <div style="margin-top:34px;height:${t(150,190)}px;background:#0b8a3e;color:#fff;font:700 ${t(66,46)}px 'Liberation Sans';display:flex;align-items:center;justify-content:center">ACCEPT ALL 1,284</div>
+ <div style="font:400 17px 'Liberation Sans';color:#b9b9b9;margin-top:20px;text-align:center">Reject (takes about 40 minutes)</div></div></div>`},
+/* 1  Badge. One number, no mercy. */
+()=>`<div style="position:absolute;inset:0;background:#ff2a1f"></div><div class="o">
+ <div class="mid" style="font:400 ${t(1180,900)}px 'Archivo Black';letter-spacing:-.09em;color:#fff;margin-left:${t(-70,-40)}px;margin-top:-30px">99+</div>
+ <div class="mid" style="width:190px;height:190px;border-radius:50%;background:#ff2a1f"></div></div>`,
+/* 2  Autoplay. The living room at 1 a.m. */
+(s)=>{const a=[.3,.62][s],n=[3,2][s];return `<div style="position:absolute;inset:0;background:#07080a"></div>
+ <div class="o">${dots('crowd','#4a5160',`left:-1300px;top:-1005px;width:2600px;height:2010px`)}
+ <div class="mid" style="width:380px;height:380px;border-radius:50%;background:#07080a"></div>
+ <svg class="mid" width="360" height="360" viewBox="-180 -180 360 360"><circle r="150" fill="none" stroke="#3a3f47" stroke-width="16"/><circle r="150" fill="none" stroke="#fff" stroke-width="16" stroke-dasharray="${a*942} 942" transform="rotate(-90)"/></svg>
+ <div class="cx" style="top:236px;font:700 ${t(92,84)}px 'Liberation Sans';color:#fff;letter-spacing:-3px">Next episode in ${n}</div>
+ <div class="cx" style="top:360px;font:400 34px 'Liberation Sans';color:#9aa1ab">S9 E14 · 58 min</div></div>`},
+/* 3  Streak. Rounded, cheerful, blackmail. */
+()=>{let d='';for(let i=0;i<7;i++)d+=`<div style="width:${t(112,104)}px;height:${t(112,104)}px;border-radius:50%;background:${i<6?'#fff3c4':'transparent'};border:10px solid #fff3c4;color:#e25600;font:700 50px Fredoka;display:flex;align-items:center;justify-content:center">${'MTWTFSS'[i]}</div>`;
+ return `<div style="position:absolute;inset:0;background:#ff7a00"></div><div class="o">
+ <div class="cx" style="top:${t(-560,-860)}px;font:700 ${t(400,470)}px/1 Fredoka;color:#fff3c4;letter-spacing:-.03em">213</div>
+ <div class="mid" style="width:150px;height:150px;border-radius:50%;background:#e25600"></div>
+ <div class="cx" style="top:${t(110,150)}px;font:700 ${t(104,92)}px/1 Fredoka;color:#fff;text-align:center">${t('Your streak dies tonight!','Your streak<br>dies tonight!')}</div>
+ <div class="cx" style="top:${t(290,430)}px;display:flex;gap:${t(30,22)}px">${d}</div></div>`},
+/* 4  Feed. No floor. */
+()=>{const f=['t_pocket','t_gear','t_readers','t_riders','t_radio','t_balance','t_driver','t_bench','t_jewels'],c=[['#0a2bff','#ffd9ec'],['#111','#fff'],['#ff0f6b','#fff36b'],['#00331f','#7dffb2'],['#4b00c8','#ffc400'],['#111','#ff6a3d'],['#0a2bff','#fff'],['#7a0030','#ffb3c7'],['#111','#8fd3ff']];
+ let h='',w=t(470,520),g=12;for(let r=-3;r<=3;r++)for(let k=-3;k<=3;k++){const i=((r+3)*7+(k+3)*4+1)%9,[a,b]=c[i];
+ h+=`<div style="left:${k*(w+g)-w/2}px;top:${r*(w+g)-w/2+(k%2?170:0)}px;width:${w}px;height:${w}px;background:${b};overflow:hidden">${dots(f[i],a,'position:absolute;inset:0')}</div>`}
+ return `<div style="position:absolute;inset:0;background:#fff"></div><div class="o">${h}<div class="mid" style="width:132px;height:132px;background:#fff"></div></div>`},
+/* 5  Exit intent. A boutique begs. */
+()=>`<div style="position:absolute;inset:0;background:#f3c9c4"></div><div class="o">
+ <div style="left:-960px;top:${t(-560,-980)}px;font:italic 400 ${t(330,330)}px/.86 'Instrument Serif';color:#e9aaa4;letter-spacing:-.03em;white-space:pre">${t(' Wait, wait, wait,\nwait, wait, wait, wait,\n wait, wait, wait, wait,\nwait, wait, wait, wait',' Wait, wait,\nwait, wait, wait\n wait, wait, wait,\nwait, wait, wait,\n wait, wait, wait,\nwait, wait, wait,\n wait, wait, wait')}</div>
+ <div style="right:-86px;top:-86px;width:${t(1010,600)}px;height:${t(600,1010)}px;background:#fffaf2;border:3px solid #7b1e2b;outline:3px dashed #7b1e2b;outline-offset:-26px"></div>
+ <div style="right:${t(70,30)}px;top:${t(24,120)}px;font:italic 400 ${t(150,140)}px/.92 'Instrument Serif';color:#7b1e2b;letter-spacing:-.02em;text-align:left">${t('Before you go…','Before<br>you go…')}</div>
+ <div style="right:${t(108,4)}px;top:${t(226,460)}px;width:${t(720,450)}px;white-space:normal;font:400 ${t(46,46)}px/1.2 'Instrument Serif';color:#3b1a1c">Stay eleven more minutes and take 10% off something you did not come for.</div>
+ <div style="right:${t(390,250)}px;top:${t(388,770)}px;background:#7b1e2b;color:#fffaf2;font:400 40px 'Instrument Serif';padding:16px 46px">I'll stay</div></div>`,
+/* 6  Stars. The middle one is the way out. */
+()=>{const S='M0-100 28-36 97-31 44 14 60 82 0 46-60 82-44 14-97-31-28-36Z';let h='';const n=t(2,3);for(let i=-n;i<=n;i++)h+=t(`<g transform="translate(${i*350} 0) scale(1.75)"><path d="${S}" fill="#101010"/></g>`,`<g transform="translate(0 ${i*330}) scale(1.72)"><path d="${S}" fill="#101010"/></g>`);
+ return `<div style="position:absolute;inset:0;background:#ffd400"></div><div class="o"><svg class="mid" width="2000" height="2300" viewBox="-1000 -1150 2000 2300">${h}</svg>
+ ${tall?'':`<div class="cx" style="top:-440px;font:800 150px/1 'Baloo 2';color:#101010;letter-spacing:-.03em">Love it? Say it!</div><div class="cx" style="top:260px;font:600 62px/1 'Baloo 2';color:#101010">Rating takes 2 minutes. Or 5.</div>`}</div>`},
+/* 7  Notifications. */
+(s)=>{const m=[['Memories','You have 14 new memories with your ex','now'],['Friends','3 people looked at your profile. Guess who','1m'],['Daily','You were gone for 9 minutes. All good?','2m'],['Deals','LAST CHANCE (again)','2m'],['News','Someone disagrees with you','4m'],['Friends','Your aunt commented on a comment','5m'],['Daily','Come back and see what you missed','6m']];
+ let h='';const w=t(1180,968),H=t(168,186);m.slice(0,s?7:5).forEach((e,i)=>{const y=t((i-2)*(H+20)-H/2,(i<3?(i-3)*(H+22)-150:(i-3)*(H+22)+150)-0),x=t(-84,-w/2);h+=`<div style="left:${x}px;top:${y}px;width:${w}px;height:${H}px;border-radius:44px;background:#fff;color:#0c1230;padding:30px 48px 0 170px;font-family:Lato">
+ <div style="position:absolute;left:44px;top:${(H-84)/2}px;width:84px;height:84px;border-radius:24px;background:${['#ff5e5e','#19c37d','#ffb020','#7a5cff','#111','#19c37d','#ffb020'][i]};opacity:${!tall&&i==2?0:1}"></div>
+ <div style="font-size:30px;color:#77809c;font-weight:700;display:flex;justify-content:space-between"><span>${e[0]}</span><span>${e[2]}</span></div><div style="font-size:${t(42,36)}px;font-weight:800;margin-top:6px">${e[1]}</div></div>`});
+ return `<div style="position:absolute;inset:0;background:#1b2cc1"></div><div class="o">
+ <div style="${t('right:150px;top:-250px;font-size:330px','left:-50px;top:-60px;font-size:0')};font-family:Lato;font-weight:300;line-height:1;color:#fff;letter-spacing:-.05em">1:47</div>
+ <div style="${t('right:164px;top:90px;font-size:52px','font-size:0')};font-family:Lato;color:#aab4ff">Go to sleep? Not yet.</div>
+ ${h}${tall?'<div class="mid" style="width:190px;height:190px;border-radius:50%;background:#fff"></div>':''}</div>`},
+/* 8  Typing. */
+()=>`<div style="position:absolute;inset:0;background:#000"></div><div class="o">
+ <div class="mid" style="width:${t(1240,940)}px;height:${t(620,560)}px;border-radius:310px;background:#26282d"></div>
+ <div style="left:${t(-640,-470)}px;top:${t(190,170)}px;width:150px;height:150px;border-radius:50%;background:#26282d"></div>
+ <div style="left:${t(-720,-520)}px;top:${t(330,310)}px;width:64px;height:64px;border-radius:50%;background:#26282d"></div>
+ ${[-1,1].map(i=>`<div class="mid" style="left:${i*t(330,270)}px;width:${t(190,170)}px;height:${t(190,170)}px;border-radius:50%;background:${i<0?'#fff':'#8b9099'}"></div>`).join('')}
+ <div class="mid" style="width:${t(190,170)}px;height:${t(190,170)}px;border-radius:50%;background:#c9ccd2"></div>
+ <div class="cx" style="top:${t(-500,-620)}px;font:700 ${t(86,80)}px Cantarell;color:#fff">Someone is typing</div></div>`,
+/* 9  Upgrade. Gym poster energy. */
+()=>`<div style="position:absolute;inset:0;background:#c8ff00"></div><div class="o">
+ <div class="cx" style="top:${t(-640,-1010)}px;font:700 ${t(620,560)}px/1 Oswald;color:#000;letter-spacing:-.04em">${t('GO PRO','GO')}</div>
+ ${tall?`<div class="cx" style="top:120px;font:700 640px/1.1 Oswald;color:#000;letter-spacing:-.04em">PRO</div>`:`<div class="cx" style="top:96px;font:700 620px/1 Oswald;color:#000;letter-spacing:-.04em">OR WAIT</div>`}
+ <div class="mid" style="width:3000px;height:170px;background:#000"></div>
+ <div style="right:110px;top:-40px;font:500 60px/80px Oswald;color:#c8ff00;letter-spacing:.02em">${t('REMOVE THIS SCREEN','NO THANKS')}</div>
+ <div style="left:110px;top:-40px;font:500 60px/80px Oswald;color:#c8ff00;letter-spacing:.02em">${t('9.99 A WEEK, FOREVER','9.99 A WEEK')}</div></div>`,
+/* 10  The television asks. */
+()=>`<div style="position:absolute;inset:0;background:#0a1a4a"></div>
+ <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(150,190,255,.16) 0 3px,transparent 3px 9px)"></div><div class="o">
+ <div class="cx" style="top:${t(-370,-560)}px;font:700 ${t(168,150)}px/1 'DejaVu Sans Mono';letter-spacing:-.07em;color:#dfeaff;text-align:center">${t('Are you<span style="letter-spacing:-.3em"> </span> still there?','Are you<br>still<br>there?')}</div>
+ <div class="mid" style="width:176px;height:176px;border:8px solid #dfeaff"></div>
+ <div class="cx" style="top:${t(200,230)}px;font:700 ${t(58,50)}px/1 'DejaVu Sans Mono';letter-spacing:-.05em;background:#dfeaff;color:#0a1a4a;padding:26px 44px">KEEP WATCHING</div>
+ <div class="cx" style="top:${t(330,370)}px;font:400 ${t(34,34)}px/1 'DejaVu Sans Mono';color:#7f9be0">4 h 12 min so far</div></div>`,
+/* 11 is drawn by the compositor: a field of the same X. */
+];
+const id=+q.get('p');P.innerHTML=X[id](+(q.get('s')||0));
+</script>

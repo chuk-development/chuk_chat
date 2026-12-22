@@ -35,6 +35,13 @@ Read this before you make any ad, reel, post or film for Chuk Chat.
 - Encryption is the reason the feeling is true. It is not the story. No
   explainer animations about keys, envelopes or AES.
 
+## Your time (owner, 2026-12-22)
+
+Premium means plain and calm, never gold or luxury. The position: this app
+does not want your job or your time. It helps, then you close it. The edit
+"The X" (`videos/reel-time/`) shows this and may use the real app UI. Noise,
+grain and flips belong to the other apps. Our own screens stay flat and still.
+
 ## Why (what the big players do)
 
 OpenAI and Anthropic made the same move in their first brand campaigns

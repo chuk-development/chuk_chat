@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8">
+<!-- Our side: one typeface, flat colour, one left edge. -->
+<style>
+@font-face{font-family:I;src:url(../../../assets/fonts/Inter-wght.ttf);font-weight:100 900}
+*{box-sizing:border-box;margin:0;padding:0}html,body{width:100%;height:100%;overflow:hidden}
+#p{position:absolute;inset:0;overflow:hidden;font-family:I;font-weight:600;letter-spacing:-.045em}
+.l{position:absolute;white-space:pre;line-height:1}
+canvas,img{position:absolute}
+</style><div id="p"></div>
+<script>
+const q=new URLSearchParams(location.search),tall=q.get('fmt')==='tall',s=+(q.get('s')||0),P=document.getElementById('p');
+const W=tall?1080:1920,H=tall?1920:1080,t=(a,b)=>tall?b:a,INK='#141415',CHALK='#e4e6e7',PAPER='#f7f7f4';
+P.style.cssText+=`width:${W}px;height:${H}px`;
+// Text by its baseline and its ink edge, not by its box.
+const m=document.createElement('canvas').getContext('2d');
+function line(txt,x,y,size,color,w=600,track=-.045,upto){const e=document.createElement('div');e.className='l';
+ m.font=`${w} ${size}px I`;const a=m.measureText(txt);
+ e.style.cssText=`font-size:${size}px;font-weight:${w};letter-spacing:${track}em;color:${color};left:${x+a.actualBoundingBoxLeft}px`;
+ if(upto==null)e.textContent=txt;else{const k=document.createElement('span');k.textContent=txt.slice(0,upto);const g=document.createElement('span');g.style.opacity=0;g.textContent=txt.slice(upto);e.append(k,g)}
+ P.append(e);const probe=document.createElement('span');probe.style.cssText='display:inline-block;width:0;height:0';e.append(probe);
+ e.style.top='0px';e.style.top=(y-probe.getBoundingClientRect().bottom)+'px';return e}
+const S={
+ hook(){P.style.background=INK;const L=t([['Please close',540],['this app.',850]],[['Please',800],['close',1066],['this app.',1332]]),z=t(306,262),x=t(112,64);
+  if(tall)L.forEach(([a,y],i)=>i<=s&&line(a,x,y,z,CHALK));
+  else{line(L[0][0],x,L[0][1],z,CHALK,600,-.045,s?undefined:6);s>1&&line(L[1][0],x,L[1][1],z,CHALK)}},
+ // A clock with the X for a hub. It is later with every word.
+ words(){P.style.background='#000';const i=document.createElement('div');
+  i.style.cssText=`position:absolute;inset:0;background:#8b9099;-webkit-mask:url(../../../_scratch/time/work/dots/clock${s}_${tall?'tall':'wide'}.png) 0 0/100% 100%`;P.append(i);
+  const b=document.createElement('div');b.style.cssText=`position:absolute;left:0;right:0;top:${t(H-262,H-520)}px;bottom:0;background:#000`;P.append(b);
+  const d=document.createElement('div');d.style.cssText=`position:absolute;left:${W/2-70}px;top:${H/2-70}px;width:140px;height:140px;border-radius:50%;background:#000`;P.append(d);
+  const f='They want your time.',n=[4,9,14,20][s];
+  if(tall){line('They want',64,1586,190,'#fff',700,-.05,Math.min(n,9));n>9&&line('your time.',64,1782,190,'#fff',700,-.05,n-10)}
+  else line(f,64,H-78,193,'#fff',700,-.05,n)},
+ ai(){P.style.background='#ff2a1f';const c=document.createElement('canvas');c.width=W;c.height=H;P.append(c);const g=c.getContext('2d');
+  const o=document.createElement('canvas');o.width=W;o.height=H;const a=o.getContext('2d',{willReadFrequently:true});a.fillStyle='#000';a.textAlign='center';a.textBaseline='alphabetic';a.font=`800 ${t(1080,590)}px I`;
+  a.fillText('A',W/2-t(500,282),H/2+t(300,215));a.fillText('I',W/2+t(330,235),H/2+t(300,215));
+  const p=t(24,20),D=a.getImageData(0,0,W,H).data;const ox=(W/2)%p,oy=(H/2)%p;g.fillStyle='#000';
+  for(let y=oy-p;y<H;y+=p)for(let x=ox-p;x<W;x+=p){const X=Math.min(W-1,Math.max(0,x+p/2|0)),Y=Math.min(H-1,Math.max(0,y+p/2|0));if(D[(Y*W+X)*4+3]>120)g.fillRect(x+1.5,y+1.5,p-3,p-3)}
+  const n=[0,5,15][s];n&&line('wants your job.',t(112,64),t(H-72,1440),t(150,132),'#000',700,-.045,n)},
+ // Same left edge and baseline as the sentence in the app that follows.
+ neither(){P.style.background=PAPER;line('We want neither.',t(330,90),t(566,1010),t(188,122),INK)},
+ evening(){P.style.background=PAPER;const z=t(124,113),x=t(330,90),y=t(520,930);line('Your job is yours.',x,y,z,INK,600);s&&line('So is your evening.',x,y+z*1.16,z,INK,600)},
+ empty(){P.style.background=PAPER},
+ end(){P.style.background=PAPER;const k=t(1,1.16),top=t(262,640);
+  const put=(src,w,ratio,y)=>{const i=new Image;i.src=src;i.style.cssText=`width:${w}px;height:${w*ratio}px;left:${(W-w)/2}px;top:${y}px`;P.append(i)};
+  const B='../../../_scratch/time/work/brand/',mr=1204/959,nr=324/2318;put(B+'mark.png',230*k,mr,top);const u=top+230*k*mr;
+  s>0&&put(B+'name.png',560*k,nr,u+72*k);
+  if(s>1){const z=48*k,y=u+72*k+560*k*nr+88*k;m.font=`450 ${z}px I`;m.letterSpacing=(-.01*z)+'px';const a=m.measureText('Private. Secure. Always.');
+   const ink=a.actualBoundingBoxRight+a.actualBoundingBoxLeft;const e=line('Private. Secure. Always.',(W-ink)/2,y,z,INK,450,-.01)}},
+};
+window.ready=document.fonts.load('600 100px I').then(()=>Promise.all([450,700,800].map(w=>document.fonts.load(w+' 100px I')))).then(()=>{S[q.get('k')]();return Promise.all([...document.images].map(i=>i.decode()))});
+</script>
