@@ -31,8 +31,13 @@ class AgentAvatarSync {
   static final AgentAvatarSync instance = AgentAvatarSync();
 
   /// `{host device id: {agent id: fingerprint}}` as JSON.
+  ///
+  /// v2: hosts before 2026-12-22 refused an agent id with a space (a local
+  /// agent's id ends in the name the user typed), but the frame is fire and
+  /// forget, so v1 marked those pictures as sent. The new key sends every
+  /// picture once more.
   @visibleForTesting
-  static const String prefsKey = 'cowork_agent_avatar_sent_v1';
+  static const String prefsKey = 'cowork_agent_avatar_sent_v2';
 
   final AgentNotificationAvatar _avatars;
 

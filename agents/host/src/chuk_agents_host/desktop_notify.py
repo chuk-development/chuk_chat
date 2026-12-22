@@ -14,9 +14,10 @@ notification can never take a run down.
 The icon is the agent's avatar (``<workspace>/avatars/<agent_id>.png``) when
 the caller gives one, else the app logo. A notification daemon draws a logo
 only when it is given one: the ``desktop-entry`` hint finds an icon only where
-a ``agents.desktop`` file is installed, which a host running from a checkout or
-a pip install does not have. So the app logo ships with this package
-(``data/agents.png``, the app's launcher icon) and is passed by absolute path;
+a ``dev.chuk.chat.desktop`` file is installed, which a host running from a
+checkout or a pip install does not have. So the app logo ships with this
+package (``data/agents.png``, a copy of the Chuk Chat launcher icon
+``web/icons/Icon-512.png``) and is passed by absolute path;
 ``AGENTS_NOTIFY_ICON`` overrides it for an install that has its own themed
 icon. macOS ``display notification`` cannot show a custom icon.
 """
@@ -39,8 +40,9 @@ from .notification_text import completion_text as compose_completion_text
 #: The command runner, injectable so tests assert the argv without a display.
 Runner = Callable[[Sequence[str]], None]
 
-#: The app logo that ships with this package: the same launcher icon the
-#: Android and Linux builds use, copied in so an installed host has it too.
+#: The app logo that ships with this package: a copy of the Chuk Chat launcher
+#: icon (``web/icons/Icon-512.png``), the one the app's own Linux toast draws,
+#: so the host's toast and the app's toast look the same.
 PACKAGED_ICON = Path(__file__).with_name("data") / "agents.png"
 
 
@@ -65,9 +67,11 @@ def _run(argv: Sequence[str]) -> None:
 class DesktopNotifier:
     """Fire-and-forget desktop notification."""
 
-    APP_NAME = "Agents"
-    #: The desktop-entry hint: on GNOME/KDE a click focuses or launches the app.
-    DESKTOP_ENTRY = "agents"
+    #: Agents is part of Chuk Chat: the toast carries the app's name.
+    APP_NAME = "Chuk Chat"
+    #: The desktop-entry hint (the Linux build's application id): on GNOME/KDE
+    #: a click focuses or launches the app.
+    DESKTOP_ENTRY = "dev.chuk.chat"
 
     def __init__(
         self,

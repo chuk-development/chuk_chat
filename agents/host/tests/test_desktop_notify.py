@@ -36,8 +36,8 @@ def test_linux_uses_notify_send_with_app_name_and_desktop_entry():
     assert notifier.notify("Ada: Wahlradar", "The answer is ready.")
     (argv,) = calls
     assert argv[0] == "notify-send"
-    assert "--app-name=Agents" in argv
-    assert "--hint=string:desktop-entry:agents" in argv
+    assert "--app-name=Chuk Chat" in argv
+    assert "--hint=string:desktop-entry:dev.chuk.chat" in argv
     assert argv[-2:] == ["Ada: Wahlradar", "The answer is ready."]
 
 

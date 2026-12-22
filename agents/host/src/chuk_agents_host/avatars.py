@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import os
 import re
 import tempfile
@@ -38,17 +39,35 @@ MAX_AVATAR_BYTES = 128 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9:_.-]{1,128}$")
+#: Any other character becomes ``_`` in a hashed stem.
+_UNSAFE_CHAR = re.compile(r"[^A-Za-z0-9_.-]")
+#: The longest agent id that gets a hashed stem.
+MAX_AGENT_ID_LEN = 256
 
 
 def safe_agent_id(agent_id: object) -> str | None:
     """The file stem for ``agent_id``, or None when the id is not safe.
 
-    No path separators, no ``..``, no leading dot, only ``[A-Za-z0-9:_.-]``."""
-    if not isinstance(agent_id, str) or not _SAFE_ID.match(agent_id):
+    An id of only ``[A-Za-z0-9:_.-]`` keeps its plain stem (``:`` becomes
+    ``_``). An app agent id can also hold spaces or other letters: the id of
+    a local agent ends in the name the user typed
+    (``local:Monitor Fireworks Lora Training:6:427962177``). Such an id gets a
+    readable part plus a hash of the full id, so its avatar is kept too and
+    two ids never share a file. Path separators, ``..``, a leading dot and
+    control characters are always refused."""
+    if not isinstance(agent_id, str) or not agent_id:
         return None
     if agent_id.startswith(".") or ".." in agent_id:
         return None
-    return agent_id.replace(":", "_")
+    if _SAFE_ID.match(agent_id):
+        return agent_id.replace(":", "_")
+    if len(agent_id) > MAX_AGENT_ID_LEN or "/" in agent_id or "\\" in agent_id:
+        return None
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in agent_id):
+        return None
+    readable = _UNSAFE_CHAR.sub("_", agent_id)[:64]
+    digest = hashlib.sha256(agent_id.encode("utf-8")).hexdigest()[:16]
+    return f"{readable}-{digest}"
 
 
 class AvatarStore:
