@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -28,14 +29,20 @@ BENCH = Path(__file__).resolve().parents[1]
 RESULTS = Path(__file__).parent / "results"
 FOLDER = RESULTS / "plan"
 DEV_CASES = 66
+#: The other models see two cases per category. ``--compare`` pairs them.
+MODEL_CASES = 44
 #: Old states of the engine, one per round. A missing one is skipped.
 ROUNDS = {
     "r0": "first engine run, with the corrected labels",
-    "r1": "answer format, undated texts, date limit",
-    "r2": "extraction prompt, last facts as context",
-    "r3": "decision prompt",
-    "r4": "recall threshold, questions about the past",
+    "r4": "extraction and decision prompts, last facts as context, recall threshold",
+    "r6": "a detail grows its line, claims of one source, ended facts in recall, user lines in upkeep",
+    "r7": "language of the text named, old contradictions go to History",
+    "r9": "small remarks left out, all claims of a batch as candidates, 16 per batch (a step back)",
 }
+#: The engine under test, as a copy that nobody edits during a run:
+#: ``plan --freeze`` makes it from the working tree.
+LIVE = BENCH.parent / "runtime" / "src" / "chuk_agents_runtime"
+NOW = BENCH / "_scratch" / "now" / "src"
 MODELS = ("deepseek/deepseek-v4.1-flash-1214", "z-ai/glm-5.3-flash")
 
 
@@ -52,7 +59,7 @@ class Step:
 def steps(stage: str) -> list[Step]:
     if stage == "final":
         return [
-            Step(f"final-{memory}", ("--memory", memory, "--split", "held_out"), against="" if memory == "engine" else "final-engine")
+            Step(f"final-{memory}", ("--memory", memory, "--split", "held_out"), NOW, against="" if memory == "engine" else "final-engine")
             for memory in ("engine", "embed", "append")
         ]
     dev = ("--split", "dev", "--limit", str(DEV_CASES))
@@ -60,23 +67,25 @@ def steps(stage: str) -> list[Step]:
         Step("dev-embed", ("--memory", "embed", *dev)),
         Step("dev-append", ("--memory", "append", *dev)),
     ]
+    out.append(Step("dev-now", (*dev, "--keep-work"), NOW, against="dev-embed"))
+    out.append(Step("guard-dev", ("--split", "dev"), module="topic_memory.guard", code=NOW))
+    out += [
+        Step("dev-now-bulk", (*dev, "--bulk"), NOW, against="dev-now"),
+        Step("long-bulk", ("--split", "long", "--bulk"), NOW),
+        Step("pages-10-bulk", ("--split", "pages", "--pages", "10", "--bulk"), NOW),
+        # Clean seconds: nothing out of the cache, one case at a time.
+        Step("timing", ("--split", "dev", "--limit", "22", "--jobs", "1", "--no-cache"), NOW),
+        Step("long", ("--split", "long"), NOW),
+    ]
+    few = ("--split", "dev", "--limit", str(MODEL_CASES))
+    out += [Step(f"dev-now-{m.rpartition('/')[2]}", (*few, "--model", m), NOW, against="dev-now") for m in MODELS]
+    # The way here. Most of its answers are in the cache.
     before = "dev-embed"
     for name in ROUNDS:
         code = BENCH / "_scratch" / name / "src"
         if code.is_dir():
             out.append(Step(f"dev-{name}", (*dev, "--keep-work"), code, against=before))
             before = f"dev-{name}"
-    out.append(Step("dev-now", (*dev, "--keep-work"), against=before))
-    out.append(Step("guard-dev", ("--split", "dev"), module="topic_memory.guard"))
-    out += [Step(f"dev-now-{m.rpartition('/')[2]}", (*dev, "--model", m), against="dev-now") for m in MODELS]
-    out += [
-        Step("dev-now-bulk", (*dev, "--bulk"), against="dev-now"),
-        Step("long-bulk", ("--split", "long", "--bulk")),
-        Step("pages-20-bulk", ("--split", "pages", "--pages", "20", "--bulk")),
-        # Clean seconds: nothing out of the cache, one case at a time.
-        Step("timing", ("--split", "dev", "--limit", "22", "--jobs", "1", "--no-cache")),
-        Step("long", ("--split", "long")),
-    ]
     return out
 
 
@@ -161,11 +170,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--stage", choices=("dev", "final"), required=True)
     p.add_argument("--max-cost", type=float, default=8.0, help="for all steps and starts together, in EUR")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--freeze", action="store_true", help="first copy the engine of the working tree")
     args = p.parse_args(argv)
     if args.dry_run:
         for step in steps(args.stage):
             print(f"{step.name:32}{' '.join(step.args)}{f'  [{step.code}]' if step.code else ''}")
         return 0
+    if args.freeze:
+        shutil.rmtree(NOW, ignore_errors=True)
+        shutil.copytree(LIVE, NOW / LIVE.name, ignore=shutil.ignore_patterns("__pycache__"))
+    if not NOW.is_dir():
+        raise SystemExit("there is no copy of the engine: use --freeze")
     plan = Plan(args.stage, args.max_cost)
     lock = FOLDER / "running.pid"
     if lock.exists() and Path(f"/proc/{lock.read_text().strip()}").exists():

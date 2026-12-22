@@ -20,6 +20,8 @@ from .text import one_line, scrub
 from .types import USER, Claim, Llm, Row, UpkeepResult
 
 PAIR_SCORE = 0.80
+#: A line of the user has no entity and often few words ("Vet: Dr. Falk").
+USER_PAIR_SCORE = 0.65
 PAIRS_PER_CALL = 8
 MAX_TOPIC_FACTS = 60
 TOPIC_SCORE = 0.88
@@ -83,6 +85,9 @@ class Upkeep:
         upto = self.index.rev
         ids = {r[0] for r in self.index.all("SELECT id FROM facts WHERE history=0 AND rev > ?", (since,))}
         found = await asyncio.to_thread(self.index.pairs, ids, PAIR_SCORE)
+        by_user = {r[0] for r in self.index.all("SELECT id FROM facts WHERE history=0 AND rev > ? AND source=?", (since, USER))}
+        if by_user:
+            found |= await asyncio.to_thread(self.index.pairs, by_user, USER_PAIR_SCORE)
         for row in self.index.rows("history=0 AND rev > ? AND entity_n != '' AND attribute_n != ''", (since,)):
             for other in self.index.about(row.entity, row.attribute, 6, history=False):
                 if other != row.id:

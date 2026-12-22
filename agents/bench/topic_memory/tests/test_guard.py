@@ -27,9 +27,14 @@ def test_the_sweep_counts_misses_and_wrong_hits():
             return [[1.0 if i == group[t] else 0.0 for i in range(EMBED_DIMS)] for t in texts]
 
     text = asyncio.run(guard.measure("dev", Labels()))
-    assert "## KNOWN_SCORE (now 0.7)" in text and "| 0.7 (now) | 0 | 0 |" in text
-    assert "| 0.75 (now) | 0 |" in text  # Wrong hits are left: the word rule alone.
-    assert "wrong (by words)" in text
+    assert text.count("(now) | 0 | 0 |") == 2 and "## KNOWN_SCORE" in text
+
+    class Same:
+        async def embed(self, texts):
+            return [[1.0] * EMBED_DIMS for _ in texts]
+
+    text = asyncio.run(guard.measure("dev", Same()))
+    assert "(now) | 0 | 19 |" in text and "wrong (1.00): The user has a dog. / The user has a cat." in text
 
 
 def test_offline_makes_no_call(capsys):

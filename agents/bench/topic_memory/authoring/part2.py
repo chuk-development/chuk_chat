@@ -111,8 +111,8 @@ C(c, "mixed", ["t 2026-08-20 :: Die Bestellung bei Holzwerk Tann hat die Nummer 
 
 # --- standing_instruction: how the assistant must work from now on. -----------
 c = "standing_instruction"
-C(c, "de", ["v 2026-01-10 :: Ab jetzt bitte immer du sagen in Mails an meine Kollegen, nie Sie."], {"a": "In Mails an Kollegen immer du statt Sie ;; kolleg|colleague & =du|informal"}, [],
-  ["Schreib ich meinen Kollegen mit du oder Sie? ;; =du|informal"])
+C(c, "de", ["v 2026-01-10 :: Ab jetzt bitte immer du sagen in Mails an meine Kollegen, nie Sie."], {"a": "In Mails an Kollegen immer du statt Sie ;; kolleg|colleague & =du|*duz|informal"}, [],
+  ["Schreib ich meinen Kollegen mit du oder Sie? ;; =du|*duz|informal"])
 C(c, "en", ["t 2026-01-11 :: From now on give me temperatures in Celsius, never Fahrenheit."], {"a": "Give temperatures in Celsius, never Fahrenheit ;; celsius"}, [], ["Which unit do I want for temperatures? ;; celsius"])
 C(c, "de", ["v 2026-02-11 :: Merk dir, keine Termine vor zehn Uhr vorschlagen.", "v 2026-06-11 :: Neue Regel, Termine gehen ab neun Uhr, die zehn gilt nicht mehr."],
   {"a": "Keine Termine vor 10 Uhr vorschlagen ;; termin|appointment|meeting & 10", "b": "Termine sind ab 9 Uhr möglich ;; termin|appointment|meeting & 9"},

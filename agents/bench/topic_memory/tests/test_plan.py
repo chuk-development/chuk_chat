@@ -57,7 +57,7 @@ def test_the_plan_stops_at_the_cost_and_at_a_broken_step(home):
 def test_all_memories_of_a_stage_see_the_same_cases():
     for stage in ("dev", "final"):
         chosen = {tuple(a for a in s.args if a in ("dev", "held_out", str(plan.DEV_CASES)))
-                  for s in plan.steps(stage) if s.name.startswith(("dev-", "final-"))}
+                  for s in plan.steps(stage) if s.name.startswith(("dev-", "final-")) and "--model" not in s.args}
         assert len(chosen) == 1
 
 

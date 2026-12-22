@@ -128,6 +128,30 @@ def test_a_refused_token_is_not_sent_again():
     assert sent == ["Bearer old", "Bearer new"]
 
 
+def test_parallel_calls_cost_one_401_and_a_second_bad_token_ends_the_run():
+    async def go(good):
+        sent, tokens = [], ["old"]
+
+        def handler(request):
+            token = request.headers["authorization"].removeprefix("Bearer ")
+            sent.append(token)
+            if token not in good:
+                tokens[0] = "new"
+                return httpx.Response(401)
+            return chat('{"a": 1}')
+
+        budget = Budget(50)
+        api = client(budget, handler, rpm=1000)
+        api._token = lambda: tokens[0]
+        out = await asyncio.gather(*(api.complete_json("s", str(n), {}) for n in range(20)), return_exceptions=True)
+        return sent, out, budget
+
+    sent, out, _ = asyncio.run(go({"new"}))
+    assert sent.count("old") == 1 and out == [{"a": 1}] * 20
+    sent, out, budget = asyncio.run(go(set()))
+    assert sent == ["old", "new"] and budget.refused and all(isinstance(e, BudgetExceeded) for e in out)
+
+
 def test_a_403_ends_the_run():
     sent = []
 
@@ -164,6 +188,7 @@ def test_lines_of_one_source_are_doubled_only_with_the_same_words():
     drives, bought = "The user drives a Mazda 3.", "The user bought the Mazda 3 used for 9000."
     assert doubled((drives, "a"), (bought, "a")) == [True]
     assert doubled((drives, "a"), (drives, "a")) == [False]
+    assert doubled(("Ivo, the son, drives a Mazda 3.", "a"), ("Ivo, the son, washes the Mazda 3 on Mondays.", "a")) == [True]
     assert doubled((drives, "a"), (bought, "b")) == [False]
 
 

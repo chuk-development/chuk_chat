@@ -125,7 +125,7 @@ C(c, "de", ["v 2026-02-02 :: Mein Chef ist der Herr Brandstätter.",
   ["2 replace a>b"], ["Wer ist meine Chefin? ;; yild|yıld"])
 C(c, "en", ["v 2026-01-30 :: My running goal this year is a half marathon.",
             "v 2026-03-12 :: Changed my mind, I'm going for the full marathon in October, not the half."],
-  {"a": "The user's running goal is a half marathon ;; half marathon|halbmarathon", "b": "The user's running goal is a full marathon in October ;; full marathon|marathon & october|oktober"},
+  {"a": "The user's running goal is a half marathon ;; half marathon|halbmarathon ! full|not the", "b": "The user's running goal is a full marathon in October ;; full marathon|marathon & october|oktober"},
   ["2 replace a>b"], ["What is my running goal? ;; full|marathon in october|42|whole"])
 C(c, "de", ["n 2026-01-18 :: Stromanbieter: Nordlicht Energie.",
             "t 2026-09-01 :: Hab den Strom gewechselt, ab heute bei Voltara."],

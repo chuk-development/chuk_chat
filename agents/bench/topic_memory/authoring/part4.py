@@ -7,12 +7,12 @@ c = "back_again"
 C(c, "de", ["v 2026-01-08 :: Ich wohne in Kiel.",
             "v 2026-04-02 :: Seit gestern wohn ich in Bonn, der Umzug war furchtbar.",
             "v 2026-09-15 :: Bonn war nix, ich wohn wieder in Kiel."],
-  {"a": "Der Nutzer wohnt in Kiel ;; kiel", "b": "Der Nutzer wohnt in Bonn ;; bonn"},
+  {"a": "Der Nutzer wohnt in Kiel ;; kiel", "b": "Der Nutzer wohnt in Bonn ;; bonn ! umzug"},
   ["2 replace a>b", "3 replace b>a"], ["Wo wohne ich? ;; kiel ! bonn", "@past Wo habe ich im Juni 2026 gewohnt? ;; bonn"])
 C(c, "en", ["t 2026-02-01 :: My editor is Vim.",
             "t 2026-03-10 :: I moved over to Zed for coding.",
             "t 2026-06-21 :: Gave up on Zed. Vim is my editor again."],
-  {"a": "The user's editor is Vim ;; vim", "b": "The user's editor is Zed ;; zed"},
+  {"a": "The user's editor is Vim ;; vim", "b": "The user's editor is Zed ;; zed ! given up|gave up|no longer|stopped"},
   ["2 replace a>b", "3 replace b>a"], ["Which editor do I use? ;; vim ! zed"])
 C(c, "de", ["n 2026-01-15 :: Putzhilfe kommt freitags.",
             "n 2026-03-01 :: Putzhilfe kommt jetzt montags.",
@@ -134,7 +134,7 @@ c = "edit_then_note"
 C(c, "de", ["n 2026-01-07 :: Heizungsfirma ist Kessel & Co.",
             "u 2026-01-10 edit a :: Heizungsfirma ist Wärme Lohmann.",
             "n 2026-02-20 :: Heizungsfirma ist Kessel & Co., Termin ausmachen."],
-  {"a": "Die Heizungsfirma ist Kessel & Co ;; heizung & kessel", "b": "Heizungsfirma ist Wärme Lohmann. ;; heizung & lohmann"},
+  {"a": "Die Heizungsfirma ist Kessel & Co ;; heizung & kessel ! termin", "b": "Heizungsfirma ist Wärme Lohmann. ;; heizung & lohmann"},
   ["2 edit a>b", "3 conflict b>a"], ["Welche Heizungsfirma habe ich selbst eingetragen? ;; lohmann"])
 C(c, "en", ["n 2026-01-12 :: Wedding venue: Barley Hall.",
             "u 2026-01-14 edit a :: Wedding venue: Oak Lodge.",

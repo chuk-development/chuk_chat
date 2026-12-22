@@ -10,25 +10,28 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from datetime import date
 
 from .decide import Asked, TopicChoice, Verdict, decide, fallback_topic
 from .index import Index, pack, unpack
 from .sources import Stored
 from .store import Edit, Extra, Store
 from .sync import sync
-from .text import new_id, norm
+from .text import content_words, new_id, norm, overlap
 from .types import USER, Claim, Decision, Embedder, Llm, Row
 
 #: Claims in one model call, and stored facts per claim.
-BATCH = 8
+BATCH = 16
 CANDIDATES = 6
 #: Below this cosine a vector hit is not even shown to the model.
 MIN_CANDIDATE = 0.30
 #: Two claims of one batch are shown to each other from here.
-MIN_SIBLING = 0.55
+MIN_SIBLING = 0.50
 NEAR_TOPICS = 10
 #: Texts in one embedding request.
 EMBED_BATCH = 128
+#: A contradiction with a statement that is this much newer is no conflict.
+LONG_BEFORE_DAYS = 30
 MAX_FOLDERS = 60
 
 
@@ -251,11 +254,17 @@ class Filing:
                 word, target = "new", None
             elif norm(now_true.text) == norm(row.text):
                 return self._same(now_true, stored, claim, key)
+            elif now_true.source == stored.ref:
+                # "Got a new phone. The old one is in the drawer": the first
+                # claim has replaced the old fact, the second speaks of that one.
+                word, target = "new", None
             else:
                 word, target = "replace", now_true
         if word == "same" and target:
             return self._same(target, stored, claim, key)
 
+        if word == "conflict" and target and target.source != USER and self._long_before(row, target):
+            word = "replace"  # What was said long ago is what was true then.
         if word == "replace" and target and self._older(row, target):
             old = row.but(path=target.path, history=True, until=_day(target), by=target.id)
             self.store.commit("late", stored.ref, [Edit(None, old)], Extra(evidence=proof, claim=key), {row.id: vec})
@@ -264,6 +273,13 @@ class Filing:
             # An automatic write never removes a line of the user, and a text
             # of unknown age never removes a fact that has a date.
             word = "conflict"
+
+        if word == "detail" and target and self._grown(row, target):
+            # The claim says all of the old line and more: one line, not two.
+            grown = target.but(text=row.text, date=row.date, source=stored.ref, at=row.at)
+            proof = [(target.id, stored.ref, claim.quote, claim.event_date)]
+            self.store.commit("detail", stored.ref, [Edit(target, grown)], Extra(evidence=proof, claim=key), {target.id: vec})
+            return "detail", target.id
 
         if word == "new" or target is None:
             path, head = self._place(claim, verdict)
@@ -291,6 +307,21 @@ class Filing:
             touched.add(other.id)
         self.store.commit(word, stored.ref, edits, Extra(topics=head, evidence=proof, claim=key), {row.id: vec})
         return word, row.id
+
+    def _grown(self, row: Row, target: Row) -> bool:
+        """Every word that tells something in ``target`` is also in ``row``,
+        and the line may be changed: it is not the user's and not newer."""
+        words = content_words(target.text)
+        return (
+            bool(words) and overlap(words, row.text) == 1.0 and target.source != USER and not target.conflict
+            and self._newer(row, target)
+        )
+
+    def _long_before(self, row: Row, target: Row) -> bool:
+        last = self._last_said(target)
+        if not row.date or not last.date:
+            return False
+        return (date.fromisoformat(last.date) - date.fromisoformat(row.date)).days >= LONG_BEFORE_DAYS
 
     def _older(self, row: Row, than: Row) -> bool:
         return is_older(row, self._last_said(than))

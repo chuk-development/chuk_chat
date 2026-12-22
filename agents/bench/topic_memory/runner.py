@@ -81,7 +81,12 @@ class ModelReader:
         return str(out.get("status", "")), str(out.get("answer", ""))
 
     async def judge(self, q: Question, answer: str) -> bool:
-        user = json.dumps({"question": q.q, "reference": q.answer, "answer": answer}, ensure_ascii=False)
+        reference = q.answer
+        if q.grade == "match":
+            wanted, _, other = q.match.partition("!")
+            reference = (f"The right value has one word of each group in: {wanted.strip()} (| = or, & = and). A value with "
+                         f"{other.strip()} is not the answer. It may only be named as past, ended or of somebody else.")
+        user = json.dumps({"question": q.q, "reference": reference, "answer": answer}, ensure_ascii=False)
         return (await self._judge.complete_json(prompt("judge"), user, self._VERDICT)).get("correct") is True
 
 

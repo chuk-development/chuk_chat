@@ -68,9 +68,34 @@ def test_detail_stands_below_the_old_fact(tmp_path):
     llm = ScriptLlm({"Golf is blue": ("detail", "car is a Golf")})
     memory = make(tmp_path, llm)
     run(memory.ingest(said("1", "The car is a Golf. The dog is Rex.")))
-    run(memory.ingest(said("2", "The car Golf is blue.")))
+    run(memory.ingest(said("2", "The Golf is blue.")))
     lines = [x for x in topic_file(tmp_path).read_text().splitlines() if x.startswith("- ")]
-    assert [x.split(" <!--")[0] for x in lines] == ["- The car is a Golf.", "- The car Golf is blue.", "- The dog is Rex."]
+    assert [x.split(" <!--")[0] for x in lines] == ["- The car is a Golf.", "- The Golf is blue.", "- The dog is Rex."]
+
+
+def test_a_detail_that_says_all_of_the_old_line_takes_its_place(tmp_path):
+    memory = make(tmp_path, ScriptLlm({"blue": ("detail", "Golf")}))
+    run(memory.ingest(said("1", "The car is a Golf.")))
+    old = memory.topic("life/notes").facts[0]
+    run(memory.ingest(said("2", "The car is a blue Golf.", "2026-12-10")))
+    assert texts(memory) == (["The car is a blue Golf."], [])
+    [fact] = memory.topic("life/notes").facts
+    assert (fact.id, fact.date, fact.quote) == (old.id, "2026-12-10", "The car is a blue Golf")
+    assert run(memory.recall("blue Golf"))[0].id == old.id
+    run(memory.undo(memory.recent_changes(1)[0].id))
+    assert texts(memory)[0] == ["The car is a Golf."]
+    # A line of the user keeps its words.
+    run(memory.edit_fact(old.id, "The car is a Golf!"))
+    run(memory.ingest(said("3", "The car is a very blue Golf.", "2027-12-11")))
+    assert set(texts(memory)[0]) == {"The car is a Golf!", "The car is a very blue Golf."}
+
+
+def test_two_claims_about_one_change_do_not_end_each_other(tmp_path):
+    memory = make(tmp_path, ScriptLlm({"Polo": ("replace", "Golf"), "garage": ("replace", "The car is a Golf")}))
+    run(memory.ingest(said("1", "The car is a Golf.")))
+    run(memory.ingest(said("2", "The car is a Polo. The Golf stands in the garage.", "2026-12-10")))
+    current, history = texts(memory)
+    assert (sorted(current), history) == (["The Golf stands in the garage.", "The car is a Polo."], ["The car is a Golf."])
 
 
 def test_replace_moves_the_old_line_to_history(tmp_path):
@@ -738,6 +763,15 @@ def test_recall(tmp_path):
     assert run(memory.recall("quantum physics")) == run(memory.recall("  ")) == []
     embedder.down = True
     assert [f.text for f in run(memory.recall("car insurance"))] == ["The car insurance is with HUK."]
+
+
+def test_recall_says_that_the_asked_fact_has_ended(tmp_path):
+    memory = make(tmp_path, ScriptLlm({"Polo": ("replace", "Golf")}))
+    run(memory.ingest(said("1", "The car is a red Golf in Kiel.")))
+    run(memory.ingest(said("2", "The car is a Polo.", "2026-12-10")))
+    first = run(memory.recall("Is the red Golf still in Kiel?"))[0]
+    assert (first.text, first.until) == ("The car is a red Golf in Kiel.", "2026-12-10")
+    assert all(f.until is None for f in run(memory.recall("Which car is it, a Polo?")))
 
 
 def test_index_file_keeps_its_budget(tmp_path):

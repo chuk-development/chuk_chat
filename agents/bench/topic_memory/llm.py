@@ -190,6 +190,9 @@ class ApiClient:
         self._bad_tokens: set[str] = set()
         #: Few calls in flight, so that a dead token costs few 401 answers.
         self._gate = asyncio.Semaphore(4)
+        #: A new token goes out with one call alone. Two bad tokens end the run.
+        self._first = asyncio.Lock()
+        self._proven: set[str] = set()
         self._expiry = account_expiry if token is account_token else lambda: math.inf
         self._waiting: dict[str, asyncio.Future] = {}
         self._flush: asyncio.Task | None = None
@@ -214,6 +217,8 @@ class ApiClient:
             if not self._prices:
                 token = await self._good_token()
                 reply = await self._http.get(f"{BASE_URL}/v1/models_info", headers={"Authorization": f"Bearer {token}"})
+                if reply.status_code == 401:
+                    self._bad(token)
                 if reply.status_code == 403:
                     self._refuse()
                 if reply.status_code != 200:
@@ -247,22 +252,32 @@ class ApiClient:
                 await asyncio.sleep(min(90, self._backoff * 3**attempt))
             await self._slot()
             await self._gate.acquire()
+            alone = False
             actual = 0.0
             reserved = False
             try:
                 token = await self._good_token()
+                if token not in self._proven:
+                    await self._first.acquire()
+                    alone = True
+                    token = await self._good_token()
+                    if token in self._proven:
+                        self._first.release()
+                        alone = False
                 self._budget.reserve(worst)
                 reserved = True
                 self.stats["requests"] += 1
                 actual = worst  # a lost answer may still be billed
                 reply = await self._http.post(f"{BASE_URL}/v1/{route}", json=body, headers={"Authorization": f"Bearer {token}"})
+                if reply.status_code not in (401, 403):
+                    self._proven.add(token)
                 if reply.status_code == 200:
                     data = reply.json()
                     actual = min(worst, cost(data))
                     return data
                 actual, last = 0.0, f"HTTP {reply.status_code}"
                 if reply.status_code == 401:
-                    self._bad_tokens.add(token)
+                    self._bad(token)
                 if reply.status_code == 403:
                     self._refuse()
                 if reply.status_code not in (401, 408, 409, 429) and reply.status_code < 500:
@@ -270,14 +285,24 @@ class ApiClient:
             except (self._httpx.HTTPError, ValueError) as error:
                 last = type(error).__name__
             finally:
+                if alone:
+                    self._first.release()
                 self._gate.release()
                 if reserved:
                     self._budget.settle(worst, actual)
         raise TransportError(f"{route}: {last}")
 
-    def _refuse(self) -> None:
+    def _bad(self, token: str) -> None:
+        """One dead token can happen. A second one means that something is
+        wrong with the account: stop, before the server counts more of them."""
+        self._bad_tokens.add(token)
+        self._proven.discard(token)
+        if len(self._bad_tokens) > 1:
+            self._refuse("two tokens got a 401")
+
+    def _refuse(self, why: str = "the service answers 403") -> None:
         self._budget.tripped = self._budget.refused = True
-        raise Refused("the service answers 403: stopped, no more calls")
+        raise Refused(f"{why}: stopped, no more calls")
 
     async def _good_token(self) -> str:
         """Never send an old token: wait until the host has renewed it. Many

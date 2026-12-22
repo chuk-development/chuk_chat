@@ -11,7 +11,7 @@ from datetime import date, timedelta
 
 from ..memory import scan
 from .sources import Sources, Stored
-from .text import find_spans, iso_date, one_line, pieces, scrub
+from .text import find_spans, iso_date, language, one_line, pieces, scrub
 from .types import BadAnswer, Claim, Llm
 
 #: Characters of user text in one model call.
@@ -42,8 +42,9 @@ only "Ida ...". Write "The user ..." (or the same in that language) for the user
 wording of orders.
 - One claim = one fact. Split "I sold the Golf and bought a Polo" into two claims. Split a list into its \
 items and leave no item out. Do not give one fact twice.
-- When something changed, the claim says how it is now: "The user's car is now a Polo". When something \
-ended, the claim says that it ended.
+- When something changed, a claim says how it is now: "The user's car is a Polo". This holds too when \
+the text only says that a new one came or that somebody moved. When something ended, the claim says that \
+it ended.
 - A correction of a `recent` fact ("no, I meant ...") is a claim: write the corrected fact in full.
 - What somebody else says, or what is not sure or not decided yet, is a claim too. Say so in the claim: \
 "According to Ida, ...", "The user is thinking about ...".
@@ -59,9 +60,16 @@ that date. When `source.date` is "unknown" and the text gives no date for the cl
 not one word. Never from a bracket, `context` or `recent`.
 - `topic_hint`: "folder/topic" where it belongs, in English lower-case words, for example "home/insurance".
 
+A recipe, an instruction or a detail about somebody else is worth keeping too when the user states it. \
+An order about how the assistant must act keeps the user's words: 'The user wants the assistant to ...'.
+
+What the user did or what happened is a fact with a day, also when it is small. Leave out only moods, the \
+weather and how something is at this moment ("the train is late", "the scanner is slow today", "Ida is \
+tired"). When such a remark also names a lasting fact ("Ida, my neighbour, ..."), give only that fact.
 Leave out small talk, questions, one-time requests to the assistant, and passwords and keys for online \
 accounts. The number of a door, a locker or a customer is a fact. If the user takes something back in the \
-same text, give only the final state. Give an empty list when there is nothing to keep."""
+same text, give only the final state. Give an empty list when there is nothing to keep. Write the \
+`text` of a claim in `source.language`, or else in the language of the input. Never translate."""
 
 #: Small sources in one call of an import.
 PACK = 8
@@ -229,6 +237,7 @@ class Extractor:
         return {
             "source": {
                 "kind": stored.kind, "title": stored.title,
+                **({"language": spoken} if (spoken := language(chunk.said)) else {}),
                 "date": stored.day or "unknown", **({"days": _days(day)} if day else {}),
             },
             "context": chunk.context,

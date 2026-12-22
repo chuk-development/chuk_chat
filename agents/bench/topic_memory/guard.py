@@ -118,7 +118,14 @@ async def measure(split: str, embedder) -> str:  # noqa: ANN001 - None = offline
         return float(takeover.unpack(vectors[p.first]) @ takeover.unpack(vectors[p.second]))
 
     def words(p: Pair) -> bool:
-        return p.rule == "same" and takeover.matches(takeover.mark(p.first, None, "s"), p.second, None, "s")
+        """The words decide alone. A vector that points away from the other
+        one leaves only them; without vectors it is the rule for that."""
+        if p.rule != "same":
+            return False
+        if not vectors:
+            return takeover.matches(takeover.mark(p.first, None, "s"), p.second, None, "s")
+        away = pack([-x for x in takeover.unpack(vectors[p.first])])
+        return takeover.matches(takeover.mark(p.first, vectors[p.first], "s"), p.second, away, "s")
 
     lines = [f"# Forget guard on {split}{'' if vectors else ', words only'}", ""]
     for rule, limit in (("same", takeover.SAME_SCORE), ("known", takeover.KNOWN_SCORE)):

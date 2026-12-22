@@ -18,15 +18,18 @@ _WORD = re.compile(r"\w+", re.UNICODE)
 REMOVED = "[…]"
 _ID_CHARS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
-STOPWORDS = frozenset(
+_ENGLISH = frozenset(
     """a an and are as at be but by do does did for from had has have he her his how i in is it its
     me my of on or our she that the their them they this to user was we were what when where which
-    who whose will with you your about
-    aber als am an auch auf aus bei bin bist da das dass dem den der des die du ein eine einem einen
+    who whose will with you your about""".split()
+)
+_GERMAN = frozenset(
+    """aber als am an auch auf aus bei bin bist da das dass dem den der des die du ein eine einem einen
     einer er es für hat hatte habe ich ihr im in ist ja man mein meine meinem meinen meiner mit nach
     nicht noch oder sein seine sie sind so um und uns von vom war was wann wer wie wir wo zu zum zur
     nutzer benutzer über welche welcher welches""".split()
 )
+STOPWORDS = _ENGLISH | _GERMAN
 _PAST = re.compile(
     r"\b(?:used to|previous(?:ly)?|formerly|former|before|earlier|in the past|history|back then|"
     r"früher\w*|vorher\w*|damals|ehemalig\w*|bisherig\w*|davor|vergangen\w*|zuvor)\b",
@@ -66,6 +69,17 @@ def content_words(text: str) -> list[str]:
     """The distinct words that carry meaning, in order."""
     words = [w for w in norm(text).split() if w not in STOPWORDS and (len(w) > 1 or w.isdigit())]
     return list(dict.fromkeys(words))
+
+
+def language(text: str) -> str:
+    """``English``, ``German`` or ``""`` when the small words do not tell. A
+    small model that is not told sometimes answers in the other one."""
+    words = norm(text).split()
+    english = sum(w in _ENGLISH and w not in _GERMAN for w in words)
+    german = sum(w in _GERMAN and w not in _ENGLISH for w in words)
+    if max(english, german) < 2 * min(english, german) + 1:
+        return ""
+    return "English" if english > german else "German"
 
 
 def overlap(query: Iterable[str], text: str) -> float:

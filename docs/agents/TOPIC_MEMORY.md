@@ -68,15 +68,19 @@ bring it back. Its quote stays in the source; `forget_fact` removes that too.
 4. **Decide** per claim with a model: `same`, `detail`, `replace`,
    `conflict` or `new`. A bad answer or an unknown fact id counts as `new`:
    a duplicate is better than a lost fact. `same` adds only a source.
-   `detail` puts the claim on its own line below the old one; no text is
-   merged. The answer can also name `outdated` facts, which are no longer
-   true because of the claim (the way to work after a move).
+   `detail` puts the claim on its own line below the old one. When the claim has
+   every telling word of the old line, the old line grows instead (same id, new
+   text); a line of the user never does. The answer can also name `outdated`
+   facts, which are no longer true because of the claim (the way to work after
+   a move). Only candidates of that claim and never facts of the same source: a
+   model ends too much when it sees many facts.
    The lookup and the model run without the lock. If the index changed in the
    meantime and the lookup finds other candidates, the step runs again.
 5. **Apply** in code, under one lock per workspace, with atomic file writes.
    `replace` moves the old line to History. Nothing is deleted.
-   An older event date never replaces a newer one; it goes to History. A fact
-   that was said again later is as new as the last time.
+   An older event date never replaces a newer one; it goes to History, also
+   when the model says `conflict` and 30 days or more lie between the two. A
+   fact that was said again later is as new as the last time.
 6. **Journal** each change in the index (before, after, source), so it can be
    undone. The plan is in the journal before a file changes. After a crash,
    the next write finishes it.
@@ -106,7 +110,9 @@ It uses the same decide and apply steps.
 
 `recall(query)` runs the same hybrid search over current facts. History only
 counts when the question is about the past. Each hit has text, topic path,
-date and source. With no good hit it returns an empty list. The agent opens
+date and source. A fact of History also comes when it is clearly nearer to the
+question than each current one, with its end date and the fact that ended it:
+"Can I still ...?" With no good hit it returns an empty list. The agent opens
 the topic file when it needs more than the hits.
 
 ## In the host

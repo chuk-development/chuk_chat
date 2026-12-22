@@ -31,6 +31,10 @@ STOP_AFTER = 5
 #: Cosine from which a fact counts as a hit. Measured with qwen3-embedding-8b
 #: at 1024 dimensions and the query prefix (TOPIC_MEMORY_RESULTS.md).
 MIN_SCORE = 0.35
+#: A fact of History that is this much nearer than each current one also
+#: answers: "Can I still ...?" needs to know that it ended.
+PAST_LEAD = 0.03
+PAST_HITS = 2
 #: Sources that an import files together at most.
 GROUP = 12
 #: The last facts that help to read a new note.
@@ -279,8 +283,11 @@ class TopicMemory(Access):
                 sync(self._store)
         history = include_history or asks_past(query)
         near: list[tuple[str, float]] = []
+        ended: list[Fact] = []
         try:
-            near = self._index.nearest(await self._embeddings.query(query), limit * 4, history=history)
+            vector = await self._embeddings.query(query)
+            near = self._index.nearest(vector, limit * 4, history=history)
+            ended = [] if history else self._ended(vector, near)
         except Exception as exc:  # noqa: BLE001 — recall goes on with words
             logger.warning("memory recall without vectors: %s", type(exc).__name__)
         scores = dict(near)
@@ -296,7 +303,21 @@ class TopicMemory(Access):
             out.append(self._fact(row, score, safe=True))
             if len(out) == limit:
                 break
-        return out
+        first = {f.id for f in ended}
+        return [*ended, *(f for f in out if f.id not in first)][:limit]
+
+    def _ended(self, vector: bytes, near: list[tuple[str, float]]) -> list[Fact]:
+        least = max(near[0][1] if near else 0.0, self._min_score) + PAST_LEAD
+        out = []
+        for fact_id, score in self._index.nearest(vector, PAST_HITS, history=True):
+            row = self._index.get(fact_id)
+            if row is not None and row.history and score >= least:
+                out.append(self._fact(row, score, safe=True))
+                now_true = self._filing.successor(row)  # Why it ended.
+                if now_true is not None:
+                    near_now = self._index.cosines([now_true.id], vector)
+                    out.append(self._fact(now_true, near_now[0][1] if near_now else 0.0, safe=True))
+        return list({f.id: f for f in out}.values())
 
     def _fact(self, row: Row, score: float = 0.0, *, safe: bool = False) -> Fact:
         """``safe``: for a prompt, where a line must not act as an order."""

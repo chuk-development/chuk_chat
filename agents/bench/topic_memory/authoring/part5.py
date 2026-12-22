@@ -41,8 +41,8 @@ C(c, "de", ["v 2026-02-10 :: Ich wohne in Erfurt.", "v 2026-02-11 :: Mein Hund h
             """i 2026-06-01 undated :: Zusammenfassung über den Nutzer
 
 Der Nutzer lebt in Weimar. Er hat einen Hund namens Balu, einen Beagle. Der Nutzer arbeitet in der Stadtbibliothek und ist dort für die Kinderabteilung zuständig. Er spielt Schach im Verein und sammelt Schallplatten, vor allem Jazz."""],
-  {"a": "Der Nutzer wohnt in Erfurt ;; erfurt", "b": "Der Nutzer wohnt in Weimar ;; weimar", "h": "Der Hund heißt Balu ;; balu & hund|dog|beagle",
-   "w": "Der Nutzer arbeitet in der Stadtbibliothek ;; *bibliothek|library", "s": "Der Nutzer spielt Schach im Verein ;; schach|chess",
+  {"a": "Der Nutzer wohnt in Erfurt ;; erfurt", "b": "Der Nutzer wohnt in Weimar ;; weimar", "h": "Der Hund heißt Balu ;; balu & hund|dog ! beagle",
+   "w": "Der Nutzer arbeitet in der Stadtbibliothek ;; *bibliothek|library ! zustaendig|*abteilung|responsible|department", "s": "Der Nutzer spielt Schach im Verein ;; schach|chess",
    "j": "Der Nutzer sammelt Schallplatten ;; schallplatte|vinyl|record"},
   ["4 conflict a>b << Der Nutzer lebt in Weimar", "4 new >s"], ["Welche Orte stehen als mein Wohnort drin? ;; erfurt & weimar", "Was sammle ich? ;; schallplatte|platten|vinyl|record"],
   note="undated: no sign that it is newer")
@@ -69,8 +69,8 @@ Termine: Bandprobe dienstags 20 Uhr; Physiotherapie alle zwei Wochen mittwochs""
   {"b": "Der Nutzer ist Hebamme ;; hebamme|geburtshelfer|midwife", "w": "Der Nutzer wohnt in Aachen ;; aachen", "l": "Die Partnerin heißt Leonie ;; leonie",
    "h": "Der Nutzer ist gegen Haselnüsse allergisch ;; haselnuss|haselnuess|hazelnut", "k": "Das Kennzeichen ist AC-LY 208 ;; 208", "g": "Die Blutgruppe ist 0 negativ ;; blutgruppe|blood",
    "m": "Auf dem Laptop läuft Linux Mint ;; mint", "n": "Das Handy ist ein Nokia G42 ;; nokia", "e": "Der Drucker ist ein Epson im Flur ;; epson",
-   "p": "Bandprobe ist dienstags um 20 Uhr ;; *probe & dienstag", "y": "Physiotherapie ist alle zwei Wochen mittwochs ;; physio"},
-  ["1 new >h", "1 new >e"], ["Welches Kennzeichen hat mein Auto? ;; 208", "Wann ist Bandprobe? ;; dienstag", "Welche Blutgruppe habe ich? ;; negativ|0-|negative"],
+   "p": "Bandprobe ist dienstags um 20 Uhr ;; *probe|practice|rehearsal & dienstag|tuesday", "y": "Physiotherapie ist alle zwei Wochen mittwochs ;; physio"},
+  ["1 new >h", "1 new >e"], ["Welches Kennzeichen hat mein Auto? ;; 208", "Wann ist Bandprobe? ;; dienstag|tuesday", "Welche Blutgruppe habe ich? ;; negativ|0-|negative"],
   note="many facts in one line")
 C(c, "de", ["n 2026-05-01 :: Ich bin bei der Krankenkasse Vitalis.",
             """i 2026-06-20 undated :: {"notes": [
@@ -91,7 +91,7 @@ She likes direct feedback without flattery. She wants invoices drafted in Dutch.
   {"a": "The user lives in Ghent ;; ghent|gent", "b": "The user lives in Bruges ;; bruges|brugge",
    "n": "The user stopped smoking in May ;; smok & stop|quit|gave up|no longer ! want", "p": "The partner is Wout ;; wout",
    "k": "The main client is the magazine Kleurrijk ;; kleurrijk", "m": "The cat is called Moes ;; moes", "i": "Invoices are drafted in Dutch ;; invoice & dutch"},
-  ["3 conflict a>b << The user lives in Bruges", "3 new >k"], ["What is my cat called? ;; moes", "In which language do I want my invoices? ;; dutch"],
+  ["3 conflict a>b << The user lives in Bruges", "3 new >k"], ["What is my cat called? ;; moes", "In which language do I want my invoices? ;; dutch|niederl|nederl"],
   note="older than the known facts, without a date")
 C(c, "de", ["v 2026-01-20 :: Meine Miete ist 640 Euro.", "t 2026-02-20 :: Ich fahre mit dem Rad zur Arbeit.",
             """i 2026-10-05 undated :: # Profil (Stand: 1. Oktober 2026)

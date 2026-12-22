@@ -35,12 +35,18 @@ PARTS = (FILES, MEM0, HINDSIGHT)
 PREFIX = "old-"
 TITLE = "Earlier memory"
 PAGE = 200
-#: Two texts say the same thing about a person. Paraphrases of one fact are
-#: near 0.8 and more; two facts about one topic are mostly below.
-SAME_SCORE = 0.75
-#: The memory knows something about this already, newer than the old store.
-KNOWN_SCORE = 0.70
-_NOT_TELLING = {"user", "nutzer", "benutzer", "forget", "vergiss"}
+#: Two texts say the same thing about a person. Measured on labelled pairs
+#: (``topic_memory.guard`` in the bench, TOPIC_MEMORY_RESULTS.md).
+SAME_SCORE = 0.80
+#: The memory knows something about this already, newer than the old store. No
+#: limit is good here: "works in Bremen" is nearer to "lives in Bremen" than
+#: "moved to Trier". It only counts until the takeover is done.
+KNOWN_SCORE = 0.75
+#: The share of words that two texts must have in common, seen from both.
+#: ``ALONE``: the words decide without a look at the vectors. ``BLIND``: there
+#: is no vector to look at.
+ALONE, BLIND = 0.8, 0.6
+_NOT_TELLING = {"user", "users", "nutzer", "nutzers", "benutzer", "benutzers", "forget", "vergiss"}
 
 
 class Unreadable(RuntimeError):
@@ -60,10 +66,10 @@ def mark(text: str, vec: bytes | None, salt: str) -> dict[str, Any]:
     return {"words": sorted(_hashes(text, salt)), "vec": base64.b64encode(vec).decode() if vec else ""}
 
 
-def _same_words(marked: dict, text: str, salt: str) -> bool:
+def _same_words(marked: dict, text: str, salt: str, share: float = BLIND, of_text: float = 0.0) -> bool:
     gone, here = set(marked["words"]), _hashes(text, salt)
     both = len(gone & here)
-    return bool(both) and both >= 0.6 * len(gone) and both >= 0.5 * len(here)
+    return bool(both) and both >= share * len(gone) and both >= (of_text or share) * len(here)
 
 
 def unpack(vec: bytes) -> np.ndarray:
@@ -72,19 +78,20 @@ def unpack(vec: bytes) -> np.ndarray:
 
 def matches(marked: dict, text: str, vec: bytes | None, salt: str) -> bool:
     """``text`` says what the marked statement said."""
-    if _same_words(marked, text, salt):
-        return True
     if not vec or not marked["vec"]:
-        return False
+        return _same_words(marked, text, salt)
+    if len(marked["words"]) > 1 and _same_words(marked, text, salt, ALONE):
+        return True
     a, b = unpack(base64.b64decode(marked["vec"])), unpack(vec)
     return a.shape == b.shape and float(a @ b) >= SAME_SCORE
 
 
 def without(text: str, marks: Sequence[dict], salt: str) -> str:
-    """``text`` without the sentences that say it in nearly the same words."""
+    """``text`` without the sentences that say it in nearly the same words. The
+    user has just named it, so this is less strict ("I forgot the dog")."""
     if not marks:
         return text
-    return "".join(s for s in sentences(text) if not any(_same_words(m, s, salt) for m in marks))
+    return "".join(s for s in sentences(text) if not any(_same_words(m, s, salt, of_text=0.5) for m in marks))
 
 
 # -- the readers -------------------------------------------------------------------

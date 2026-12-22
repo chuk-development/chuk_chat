@@ -106,7 +106,7 @@ def label_of(d: Decision) -> str:
 
 def _same_words(a: Line, b: Line) -> bool:
     one, two = (set(normalize(x.text).split()) for x in (a, b))
-    return len(one & two) >= 0.8 * min(len(one), len(two))
+    return len(one & two) >= 0.8 * len(one | two)
 
 
 def _may_be_marked(case: Case) -> set[str]:
@@ -175,5 +175,8 @@ def grade_answer(q: Question, status: str, answer: str) -> bool | None:
     if q.grade == "unknown":
         return status in ("unknown", "false_premise")
     if q.grade == "match":
+        wanted, _, other = q.match.partition("!")
+        if other and matches(wanted, answer) and not matches(q.match, answer):
+            return None  # "X now, Y until May" is right, "X or Y" is not.
         return matches(q.match, answer)
     return None
