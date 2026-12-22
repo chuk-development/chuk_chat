@@ -176,6 +176,7 @@ void main() {
     // Only what a normal user needs (CHAT-152).
     for (final String key in <String>[
       'settings_Profile & preferences',
+      'settings_Memory',
       'settings_Permissions',
       'settings_Connected apps',
       'settings_Schedules & automations',

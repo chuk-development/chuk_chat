@@ -161,6 +161,10 @@ class FileAttachmentHandler {
               type: FileType.custom,
               allowedExtensions: FileConstants.allowedExtensions,
             );
+    } catch (error) {
+      if (kDebugMode) debugPrint('File picker failed: ${error.runtimeType}');
+      onError?.call('Could not open the file picker. Try again.');
+      return;
     } finally {
       _isPicking = false;
     }
@@ -192,7 +196,18 @@ class FileAttachmentHandler {
 
     for (final filePath in filePaths) {
       final file = File(filePath);
-      if (!await file.exists()) continue;
+      if (!await file.exists()) {
+        // A dropped folder ends here, too: only files can be attached.
+        final String name = filePath
+            .split(Platform.pathSeparator)
+            .lastWhere((String part) => part.isNotEmpty, orElse: () => '');
+        onError?.call(
+          await Directory(filePath).exists()
+              ? '"$name" is a folder. Make a ZIP of it and drop that.'
+              : 'Could not read "$name".',
+        );
+        continue;
+      }
 
       final fileSize = await file.length();
       final fileName = file.path.split(Platform.pathSeparator).last;

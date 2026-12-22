@@ -13,6 +13,7 @@ import 'package:chuk_chat/features/agents/screens/agents_login_vault_page.dart';
 import 'package:chuk_chat/features/agents/screens/mobile_agent_permissions_page.dart'; // polish
 import 'package:chuk_chat/features/payments/screens/pricing_page.dart'
     show openBillingPortal;
+import 'package:chuk_chat/features/assistant/memory/sidekick_memory_page.dart';
 import 'package:chuk_chat/features/assistant/transfer/sidekick_transfer_page.dart';
 import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
 import 'package:chuk_chat/features/agents/roster/agent_profile_store.dart';
@@ -275,6 +276,21 @@ class _AgentSettingsViewState extends State<AgentSettingsView> {
                   Icons.person_outline,
                   widget.onEdit,
                   subtitle: l.agentsCwProfileSubtitle,
+                ),
+                // What it knows, by topic (docs/agents/TOPIC_MEMORY.md).
+                _row(
+                  'Memory',
+                  'Memory',
+                  Icons.psychology_outlined,
+                  () => unawaited(
+                    SidekickMemoryPage.open(
+                      context,
+                      agentId: agent.id,
+                      agentName: agent.name,
+                      hostId: agent.hostId,
+                    ),
+                  ),
+                  subtitle: 'What it knows about you, to read and correct',
                 ),
                 // CHAT-267: memory from ChatGPT, Claude, Grok, Gemini in,
                 // this Sidekick's memory out.

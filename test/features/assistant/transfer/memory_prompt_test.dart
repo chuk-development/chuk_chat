@@ -130,6 +130,32 @@ That is the complete set.''';
       }
     });
 
+    test('a newest line over the cap is cut, not the end of it all', () {
+      const DistillPlan plan = DistillPlan(maxChars: 1000, chunkChars: 400);
+      final List<UserLine> long = <UserLine>[
+        UserLine('a' * 5000, DateTime.utc(2025)),
+        ...lines,
+      ];
+      expect(plan.sentChars(long), 1000);
+      final List<String> chunks = plan.chunks(long);
+      expect(chunks, hasLength(3));
+      for (final String c in chunks) {
+        expect(c.length, lessThanOrEqualTo(404));
+      }
+    });
+
+    test('a later line that does not fit is skipped, shorter ones go', () {
+      const DistillPlan plan = DistillPlan(maxChars: 100, chunkChars: 100);
+      final String sent = plan.chunks(<UserLine>[
+        const UserLine('the first line', null),
+        UserLine('b' * 200, null),
+        const UserLine('the last line', null),
+      ]).single;
+      expect(sent, contains('the first line'));
+      expect(sent, contains('the last line'));
+      expect(sent, isNot(contains('bbb')));
+    });
+
     test('calls the model per chunk, merges and de-duplicates', () async {
       int calls = 0;
       final List<(int, int)> progress = <(int, int)>[];

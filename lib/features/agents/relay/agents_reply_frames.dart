@@ -27,6 +27,13 @@ const Set<String> kAgentsReplyFrameTypes = <String>{
   'login_vault',
   'attachment_ack',
   'browser_inspected',
+  // docs/agents/TOPIC_MEMORY.md, "Wire frames". `memory_changed` is a push,
+  // not a reply: the Memory screen reloads on it.
+  'memory_topics_result',
+  'memory_topic_result',
+  'memory_search_result',
+  'memory_edit_result',
+  'memory_changed',
 };
 
 /// Thrown by [AgentsReplyFrames.request] when no reply came in time.

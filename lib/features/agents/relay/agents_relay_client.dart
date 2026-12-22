@@ -2037,6 +2037,12 @@ class AgentsRelayClient
       case 'login_vault':
       case 'attachment_ack':
       case 'browser_inspected':
+      // The Sidekick's topic memory (docs/agents/TOPIC_MEMORY.md).
+      case 'memory_topics_result':
+      case 'memory_topic_result':
+      case 'memory_search_result':
+      case 'memory_edit_result':
+      case 'memory_changed':
         AgentsReplyFrames.instance.add(payload);
       case 'skill_proposal_result':
         _completeSkillProposalDecision(payload);
