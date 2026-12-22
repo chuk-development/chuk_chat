@@ -200,5 +200,17 @@ def test_a_file_without_a_date_is_undated(tmp_path):
     os.utime(tmp_path / "old.md", (1.77e9, 1.77e9))
     found = {rel: next(read_path(tmp_path, rel, ReadLog())) for rel in
              (".agents/inbox/blob-1/me.md", ".agents/inbox/blob-1/dated.md", "old.md")}
-    assert [s.dated for s in found.values()] == [False, True, True]
+    # The time of a file says when it was saved, not how old its statements are.
+    assert [s.dated for s in found.values()] == [False, True, False]
     assert found["old.md"].at[:10] == "2026-02-02"
+
+
+def test_the_time_of_a_zip_entry_is_only_a_limit():
+    names = {"me.md": "The user lives in Kiel.", "notes.json": json.dumps({"notes": ["likes tea"]}),
+             "memories-2025-05-05.json": json.dumps({"notes": ["likes jazz"]}),
+             "chat.json": json.dumps([{"role": "user", "content": "I have a cat."}, {"role": "assistant", "content": "Ok."}])}
+    found = {s.title: s for s in read("export.zip", make_zip(names))}
+    assert {t: (s.dated, s.at[:10]) for t, s in found.items()} == {
+        "me.md": (False, "2026-03-01"), "notes.json": (False, "2026-03-01"),
+        "memories-2025-05-05.json": (True, "2025-05-05"), "chat.json": (False, "2026-03-01"),
+    }

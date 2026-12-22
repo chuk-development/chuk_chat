@@ -243,7 +243,7 @@ class Filing:
         if target is None:
             word = "new"
         elif target.history and word != "new":
-            if word == "same" and row.date <= (target.until or target.date):
+            if word == "same" and row.date <= (target.until or _day(target)):
                 return self._same(target, stored, claim, key)
             # It is about something that was replaced: look at what is true now.
             now_true = self.successor(target)
@@ -257,7 +257,7 @@ class Filing:
             return self._same(target, stored, claim, key)
 
         if word == "replace" and target and self._older(row, target):
-            old = row.but(path=target.path, history=True, until=target.date, by=target.id)
+            old = row.but(path=target.path, history=True, until=_day(target), by=target.id)
             self.store.commit("late", stored.ref, [Edit(None, old)], Extra(evidence=proof, claim=key), {row.id: vec})
             return "late", row.id
         if word == "replace" and target and (target.source == USER or not self._newer(row, target)):
@@ -272,7 +272,7 @@ class Filing:
         row = row.but(path=path)
         edits = [Edit(None, row, below=target.id if target else "")]
         if word == "replace" and target:
-            edits.insert(0, Edit(target, target.but(history=True, until=row.date, by=row.id, conflict="")))
+            edits.insert(0, Edit(target, target.but(history=True, until=_day(row), by=row.id, conflict="")))
             edits += self.store.unlink(target.id)
         elif word == "conflict" and target:
             edits = [Edit(None, row.but(conflict=target.id), below=target.id),
@@ -287,7 +287,7 @@ class Filing:
             if other.source == USER:
                 edits.append(Edit(other, other.but(conflict=row.id)))
             else:
-                edits.append(Edit(other, other.but(history=True, until=row.date, by=row.id, conflict="")))
+                edits.append(Edit(other, other.but(history=True, until=_day(row), by=row.id, conflict="")))
             touched.add(other.id)
         self.store.commit(word, stored.ref, edits, Extra(topics=head, evidence=proof, claim=key), {row.id: vec})
         return word, row.id
@@ -332,17 +332,29 @@ class Filing:
         return path, {path: (verdict.title or name[:1].upper() + name[1:], verdict.summary)}
 
 
+def _day(row: Row) -> str:
+    """The day of a fact, or of its import when nobody knows it."""
+    return row.date or row.at[:10]
+
+
 def order_known(row: Row, than: Row) -> bool:
     """A fact without a date is at most as new as its import. So a statement
-    of a later day is newer; nothing else is known."""
-    if row.date and than.date:
+    of a later day is newer; nothing else is known. Two versions of one file
+    are in the order in which they were saved."""
+    if row.date and than.date or _versions(row, than):
         return True
     return bool(row.date and than.at and row.date >= than.at[:10])
+
+
+def _versions(row: Row, than: Row) -> bool:
+    return not row.date and not than.date and row.source == than.source != USER and "" != row.at != than.at != ""
 
 
 def is_older(row: Row, than: Row) -> bool:
     """By the day; on one day by the time of the source, when both have it.
     False when the order is not known."""
+    if _versions(row, than):
+        return row.at < than.at
     if not row.date or not than.date:
         return bool(not row.date and row.at and than.date and than.date > row.at[:10])
     if row.date != than.date:

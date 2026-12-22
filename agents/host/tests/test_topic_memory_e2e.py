@@ -294,8 +294,8 @@ def test_a_zip_from_the_chat(boot):
         assert "Facts: 2 new, 0 updated" in drop("export.zip", "Golf", (2026, 3, 1))
         topic = app.ask("memory_topic", path="home/car")
         assert {f["text"]: (f["date"], f["source_kind"]) for f in topic["facts"]} == {
-            "The user drives a red Golf.": ("2026-03-01", "note"),
-            "The user owns a cat.": ("2026-03-01", "import"),
+            "The user drives a red Golf.": ("", "note"),
+            "The user owns a cat.": ("", "import"),
         }
         assert app.ask("memory_topics")["import"] == {"total": 2, "done": 2, "failed": 0}
 

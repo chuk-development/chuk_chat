@@ -16,10 +16,11 @@ from typing import Any
 
 from .. import memory as _memory
 from ..hindsight_service import HindsightSettings
-from ..memory_gateway import GatewayError, MemoryGateway, RateLimiter
+from ..memory_gateway import DEFAULT_API_BASE_URL, GatewayError, MemoryGateway, RateLimiter
+from ..route_guard import RouteClosed, RouteGuard, shared_guard
 from ..subagents import parse_json_answer
 from .engine import TopicMemory
-from .types import BadAnswer, Embedder, Llm
+from .types import BadAnswer, CallRefused, Embedder, Llm, RouteDown
 
 RETRY_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 TRIES = 4
@@ -28,7 +29,13 @@ EMBED_CHARS = 60_000
 MAX_ANSWER_TOKENS = 8_192
 
 
-class ModelCallError(RuntimeError):
+#: The request itself is the fault: a content filter, too long.
+REFUSED_STATUS = frozenset({400, 413, 422})
+#: The gateway sent nothing and says when to come back.
+CLOSED_CODES = frozenset({"paused", "no_session"})
+
+
+class ModelCallError(RouteDown):
     """The route did not answer. The source stays pending."""
 
 
@@ -40,6 +47,8 @@ async def _call(work: Callable[[], tuple[int, bytes]], *, tries: int = TRIES) ->
         try:
             status, body = await asyncio.to_thread(work)
         except GatewayError as error:
+            if error.code in CLOSED_CODES:
+                raise ModelCallError(str(error)) from None
             status, body = error.status, b""
         if status == 200:
             try:
@@ -51,7 +60,8 @@ async def _call(work: Callable[[], tuple[int, bytes]], *, tries: int = TRIES) ->
                 return data
         if status not in RETRY_STATUS:
             break
-    raise ModelCallError(f"the memory route answered HTTP {status}")
+    kind = CallRefused if status in REFUSED_STATUS else ModelCallError
+    raise kind(f"the memory route answered HTTP {status}")
 
 
 def _shape(schema: dict) -> str:
@@ -101,16 +111,22 @@ class GatewayLlm:
 
 class ClientLlm:
     """A blocking :class:`~chuk_agents_runtime.model.ModelClient`, on a cheap
-    clone per call: the executor closes a task's own client early."""
+    clone per call: the executor closes a task's own client early. The client
+    renews its token itself; a 403 pauses it with the rest of the memory."""
 
-    def __init__(self, client: Any) -> None:
+    def __init__(self, client: Any, guard: RouteGuard | None = None) -> None:
         self._client = client
+        self._guard = guard or shared_guard(DEFAULT_API_BASE_URL)
 
     async def complete_json(self, system: str, user: str, schema: dict) -> dict:
         messages = [{"role": "system", "content": with_shape(system, schema)}, {"role": "user", "content": user}]
         return _object(await asyncio.to_thread(self._complete, messages))
 
     def _complete(self, messages: list[dict]) -> str:
+        try:
+            self._guard.check()
+        except RouteClosed as exc:
+            raise ModelCallError(str(exc)) from None
         clone = getattr(self._client, "cheap_clone", None)
         client = clone(max_tokens=MAX_ANSWER_TOKENS) if callable(clone) else self._client
         try:
@@ -118,6 +134,10 @@ class ClientLlm:
         except ValueError as exc:
             # Only a bad answer may look like a ValueError to the engine.
             raise ModelCallError(type(exc).__name__) from exc
+        except Exception as exc:
+            if any(getattr(e, "status_code", None) == 403 for e in (exc, exc.__cause__)):
+                self._guard.refused()
+            raise
         finally:
             close = getattr(client, "close", None)
             if client is not self._client and callable(close):

@@ -39,7 +39,6 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import CancelledError as FutureCancelled
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -52,8 +51,9 @@ from .memory_gateway import MemoryGateway
 from .memory_hindsight import bank_id_for_workspace
 from .memory_ingest import ReadLog, exists, read_path, workspace_path
 from . import topic_takeover as takeover
-from .topic_memory import Fact, Source, TopicMemory, TopicMemoryError, build_topic_memory
+from .topic_memory import Claim, Fact, Progress, Source, StoredSource, TopicMemory, TopicMemoryError, build_topic_memory
 from .topic_memory.adapters import GatewayEmbedder
+from .topic_memory.engine import MIN_SCORE
 
 logger = logging.getLogger(__name__)
 
@@ -82,8 +82,8 @@ OLD_SLICE = 24
 OLD_TRIES = 60
 #: How long the takeover waits for the start of the Hindsight sidecar.
 SIDECAR_SECONDS = 180.0
-#: The cosine from which an old memory answers a question (the engine's own).
-OLD_SCORE = 0.45
+#: The cosine from which an old memory answers a question: the engine's own.
+OLD_SCORE = MIN_SCORE
 #: The source of a line that the agent wrote into a topic file.
 AGENT = "agent"
 
@@ -134,137 +134,21 @@ class _DaemonThreads(ThreadPoolExecutor):
         return future
 
 
-# -- what the engine has no public method for yet ----------------------------------
-# Each of these is a request to the engine; they are kept in one place.
-
-
-def _save(memory: TopicMemory, source: Source) -> bool:
-    """Store a source without filing it. False = it is filed already."""
-    stored = memory._store.sources.save(source)
-    if stored.state == "done":
-        return False
-    memory._store.sources.retry(stored)
-    return True
-
-
 def _last_change(memory: TopicMemory) -> str:
     last = memory.recent_changes(1)
     return last[0].at if last else ""
 
 
-def _waiting(memory: TopicMemory) -> int:
-    """Pending sources that the next ``ingest_many`` would take."""
-    return len(memory._store.sources.pending())
-
-
-def _revive(memory: TopicMemory) -> None:
-    """Give sources that used up their tries new ones."""
-    memory._index.run("UPDATE sources SET attempts=0 WHERE state='pending'")
-
-
-def _empty(memory: TopicMemory) -> bool:
-    if memory._index.one("SELECT 1 FROM facts LIMIT 1"):
-        return False
-    return next(iter(memory._store.files.scan()), None) is None
-
-
-def _filter_claims(memory: TopicMemory, keep: Callable[[Any, list], Any]) -> None:
-    """``await keep(stored, claims)`` gives the claims of one source that may
-    be filed. It is asked right before the filing, where every claim passes,
-    however it was extracted. The quotes of the others are cut out of the
-    stored source."""
-    inner = memory._filing.file
-
-    async def file(waiting: Any) -> list:
-        groups: dict[tuple[str, str], list] = {}
-        for item in waiting:
-            groups.setdefault(item.stored.key, []).append(item)
-        gone: set[tuple] = set()
-        for items in groups.values():
-            stored = items[0].stored
-            kept = await keep(stored, [i.claim for i in items])
-            for item in items:
-                if not any(item.claim is c for c in kept):
-                    gone.add((*stored.key, item.n))
-                    memory._store.sources.redact(stored.ref, [item.claim.quote])
-                    memory._index.run(
-                        "UPDATE claims SET done=1, data='{}' WHERE ref=? AND hash=? AND n=?", (*stored.key, item.n))
-        return await inner([i for i in waiting if (*i.stored.key, i.n) not in gone])
-
-    memory._filing.file = file  # type: ignore[method-assign]
-
-
-def _last_row(memory: TopicMemory) -> int:
-    return memory._index.one("SELECT coalesce(max(rowid), 0) FROM sources")[0]
-
-
-def _row_of(memory: TopicMemory, stored: Any) -> int:
-    found = memory._index.one("SELECT rowid FROM sources WHERE ref=? AND hash=?", stored.key)
-    return found[0] if found else 0
-
-
-def _pending(memory: TopicMemory, where: str = "1", args: tuple = ()) -> int:
-    return memory._index.one(f"SELECT count(*) FROM sources WHERE state='pending' AND {where}", args)[0]
-
-
 def _old_pending(memory: TopicMemory) -> int:
-    return _pending(memory, "id LIKE ?", (f"{takeover.PREFIX}%",))
+    return memory.pending_sources(prefix=takeover.PREFIX)
 
 
-def _vector(memory: TopicMemory, fact_id: str) -> bytes | None:
-    found = memory._index.one("SELECT v.vec FROM vectors v JOIN facts f ON f.n = v.n WHERE f.id=?", (fact_id,))
-    return found[0] if found else None
-
-
-async def _drop_claims(memory: TopicMemory, gone: Callable[[str, bytes | None], bool]) -> None:
-    """Take waiting claims out that say what was forgotten just now."""
-    rows = memory._index.all("SELECT ref, hash, n, data FROM claims WHERE done=0")
-    texts = [json.loads(r[3]).get("text", "") for r in rows]
-    try:
-        vectors: list = list(await memory._embeddings.texts(texts))
-    except Exception:  # noqa: BLE001 — the words must do
-        vectors = [None] * len(texts)
-    for (ref, hashed, n, data), text, vec in zip(rows, texts, vectors, strict=True):
-        if gone(text, vec):
-            memory._store.sources.redact(ref, [json.loads(data).get("quote", "")])
-            memory._index.run("UPDATE claims SET done=1, data='{}' WHERE ref=? AND hash=? AND n=?", (ref, hashed, n))
-
-
-def _tagged(memory: TopicMemory, tags: set[str]) -> tuple[list[str], list[str]]:
-    """Old sources of these connectors, and the facts that only they prove."""
-    refs = {
-        ref for ref, title in memory._index.all(
-            "SELECT DISTINCT ref, title FROM sources WHERE id LIKE ?", (f"{takeover.PREFIX}%",))
-        if tags & {f"connector:{t}" for t in title.partition("(")[2].rstrip(")").split(", ")}
-    }
-    proof: dict[str, set[str]] = {}
-    for fact, ref in memory._index.all("SELECT fact, ref FROM evidence"):
-        proof.setdefault(fact, set()).add(ref)
-    return sorted(refs), [f for f, by in proof.items() if by <= refs and memory._index.get(f)]
-
-
-async def _attribute(memory: TopicMemory, since: str, paths: set[str]) -> set[str]:
-    """Lines that the last file sync read from ``paths`` as the user's are
-    the agent's."""
-    out: set[str] = set()
-    for change in memory.recent_changes(1_000):
-        if change.at <= since:
-            break
-        if change.op not in ("new", "edit") or change.source != "user" or not paths & set(change.paths):
-            continue
-        for fact_id in change.fact_ids:
-            row = memory._index.get(fact_id)
-            if row is not None and row.source == "user":
-                from .topic_memory.store import Edit
-
-                await memory._edit("edit", fact_id, lambda old: [Edit(old, old.but(source=AGENT))])
-                out.add(row.path)
-    return out
-
-
-def path_of(memory: TopicMemory, fact_id: str) -> str:
-    row = memory._index.get(fact_id)
-    return row.path if row else ""
+def _tagged(memory: TopicMemory, tags: set[str]) -> list[str]:
+    """The old sources of these connectors."""
+    return [
+        s.ref for s in memory.sources(takeover.PREFIX)
+        if tags & {f"connector:{t}" for t in s.title.partition("(")[2].rstrip(")").split(", ")}
+    ]
 
 
 async def synced(memory: TopicMemory, read: Callable[[], Any]) -> Any:
@@ -275,41 +159,6 @@ async def synced(memory: TopicMemory, read: Callable[[], Any]) -> Any:
     except Exception as exc:  # noqa: BLE001 — without the embedder the text is still right
         logger.info("topic files were read without vectors: %s", type(exc).__name__)
     return read()
-
-
-def conflicts(memory: TopicMemory) -> list[tuple[Fact, Fact]]:
-    """The pairs of current facts that disagree, each once."""
-    index = memory._index
-    out: dict[frozenset, tuple[Fact, Fact]] = {}
-    for row in index.rows("conflict != '' AND history = 0"):
-        other = index.get(row.conflict)
-        if other is not None and not other.history:
-            out.setdefault(frozenset((row.id, other.id)), (memory._fact(row), memory._fact(other)))
-    return list(out.values())
-
-
-async def resolve_conflict(memory: TopicMemory, fact_id: str, *, keep_both: bool) -> set[str]:
-    """The user settled a conflict: ``fact_id`` is right, or both are. The
-    wrong one goes to History; nothing is deleted. Returns the paths."""
-    from .topic_memory.store import Edit
-
-    row = memory._index.get(fact_id)
-    other = memory._index.get(row.conflict) if row is not None and row.conflict else None
-    if row is None or other is None:
-        raise TopicMemoryError("there is no conflict any more")
-    if not keep_both:
-        today = datetime.now().date().isoformat()
-
-        def retire(old: Any) -> list[Edit]:
-            return [
-                Edit(old, old.but(history=True, until=today, by=fact_id, conflict="")),
-                *memory._store.unlink(old.id),
-            ]
-
-        await memory._edit("replace", other.id, retire)
-    # The same text again: the line is the user's now and its conflict is over.
-    await memory.edit_fact(fact_id, row.text)
-    return {row.path, other.path}
 
 
 # -- one Sidekick ------------------------------------------------------------------
@@ -484,10 +333,10 @@ class TopicMemoryService:
         memory = self._open(bank)
         if memory is None:
             return
-        _revive(memory)
+        memory.retry_pending()
         if bank.job.get("state") == READING:
             self._start_reader(bank)
-        elif _waiting(memory) or bank.job.get("state") == FILING or bank.old_waits:
+        elif memory.pending_sources(ready=True) or bank.job.get("state") == FILING or bank.old_waits:
             self._kick(bank)
 
     def stop(self, timeout: float = 5.0) -> None:
@@ -555,7 +404,7 @@ class TopicMemoryService:
             try:
                 memory = self._factory(bank.workspace, bank.db)
                 bank.seen = _last_change(memory)
-                _filter_claims(memory, lambda stored, claims: self._keep(bank, stored, claims))
+                memory.claim_filter = lambda source, claims: self._keep(bank, source, claims)
                 bank.memory = memory
                 if bank.old["open"]:
                     self._loop.create_task(self._take_over(bank, memory))
@@ -675,7 +524,7 @@ class TopicMemoryService:
             away = True
             if self._session_provider() is not None:
                 away = await self._batch(bank, memory)
-            if not _waiting(memory):
+            if not memory.pending_sources(ready=True):
                 if bank.job.get("state") == FILING:
                     self._finish_files(bank, memory)
                 if bank.job.get("state") != READING and await self._feed_old(bank, memory):
@@ -701,19 +550,20 @@ class TopicMemoryService:
             # ``ingest`` is working on: that would pay for it twice.
             while bank.live:
                 await asyncio.wait(set(bank.live))
+            known = int(bank.job.get("known") or 0)
+
+            def progress(did: Progress) -> None:
+                if bank.importing:
+                    bank.note(known=known + did.same)
+                self._progress(bank, memory)
+
             try:
-                result = await memory.ingest_many([], lambda _progress: self._progress(bank, memory))
+                result = await memory.ingest_many([], progress)
             except Exception as exc:  # noqa: BLE001 — the sources are safe, a later run takes them
                 self._log(f"[topic-memory] filing failed: {type(exc).__name__}")
                 return True
         self._progress(bank, memory)
-        if bank.importing:
-            bank.note(known=int(bank.job.get("known") or 0) + result.count("same"))
-        if result.error and result.error not in ("BadAnswer", "ValueError", "JSONDecodeError"):
-            # The route was away. That is no fault of the source.
-            _revive(memory)
-            return not result.sources
-        return False
+        return result.route_down and not result.sources
 
     # -- files -----------------------------------------------------------------------------
 
@@ -781,7 +631,7 @@ class TopicMemoryService:
                 log = ReadLog()
                 total = unchanged = 0
                 for source in read_path(bank.workspace, rel, log):
-                    if self.call(bank.workspace, lambda m, s=source: _save(m, s), timeout=120):
+                    if self.call(bank.workspace, lambda m, s=source: m.store_source(s), timeout=120):
                         total += 1
                     else:
                         unchanged += 1
@@ -837,12 +687,12 @@ class TopicMemoryService:
             return
         job = bank.job
         bank.note(
-            cursor=cursor, done=max(0, job["total"] - _pending(memory) + _old_pending(memory)),
+            cursor=cursor, done=max(0, job["total"] - memory.pending_sources() + _old_pending(memory)),
             **{k: job[k] + n for k, n in count.items()},
         )
 
     def _finish_files(self, bank: _Bank, memory: TopicMemory) -> None:
-        failed = min(bank.job["total"], _pending(memory) - _old_pending(memory))
+        failed = min(bank.job["total"], memory.pending_sources() - _old_pending(memory))
         bank.note(state=DONE, done=bank.job["total"] - failed, failed=failed, finished_at=self._now())
         # Files bring many near-equal facts: tidy up at the next tick.
         with bank.lock:
@@ -909,25 +759,25 @@ class TopicMemoryService:
 
         async def run(memory: TopicMemory) -> tuple[str, dict]:
             index = self._old_index(bank, fact_id)
-            row = memory._index.get(fact_id) if index is None else None
+            row = memory.fact(fact_id) if index is None else None
             if index is None and row is None:
                 raise TopicMemoryError("there is no such fact")
             if row is None:
                 text, vec, path = bank.spool.items[index]["text"], bank.spool.vector(index), ""
             else:
-                text, vec, path = row.text, _vector(memory, fact_id), row.path
+                text, vec, path = row.text, memory.vector_of(fact_id), row.path
                 if vec is None:
                     try:
-                        [vec] = await memory._embeddings.texts([text])
+                        [vec] = await memory.vectors([text])
                     except Exception:  # noqa: BLE001 — the words must do
                         pass
             gone = takeover.mark(text, vec, bank.salt)
             # What waits first: after a stop the fact is still there, and the
             # user can forget it again.
             with bank.lock:
-                bank.record.setdefault("forgotten", []).append({**gone, "upto": _last_row(memory)})
+                bank.record.setdefault("forgotten", []).append({**gone, "upto": memory.last_source()})
                 bank.save()
-            await _drop_claims(memory, lambda t, v: takeover.matches(gone, t, v, bank.salt))
+            await memory.drop_waiting(lambda t, v: takeover.matches(gone, t, v, bank.salt))
             self._drop_old(bank, [gone])
             if row is not None:
                 await memory.forget_fact(fact_id)
@@ -936,17 +786,16 @@ class TopicMemoryService:
 
         return self.call(workspace, run)
 
-    async def _keep(self, bank: _Bank, stored: Any, claims: list) -> list:
+    async def _keep(self, bank: _Bank, source: StoredSource, claims: list[Claim]) -> list[Claim]:
         """The claims of a source without what was forgotten since it came."""
         assert bank.memory is not None
-        place = _row_of(bank.memory, stored)
         marks = [
             m for m in bank.record.get("forgotten") or ()
-            if m.get("only") == stored.id or 0 < place <= m.get("upto", 0)
+            if m.get("only") == source.id or source.number <= m.get("upto", 0)
         ]
         if not marks or not claims:
             return claims
-        vectors = await bank.memory._embeddings.texts([c.text for c in claims])
+        vectors = await bank.memory.vectors([c.text for c in claims])
         return [
             c for c, v in zip(claims, vectors, strict=True)
             if not any(takeover.matches(m, c.text, v, bank.salt) for m in marks)
@@ -959,8 +808,8 @@ class TopicMemoryService:
             return
         left = [
             m for m in marks
-            if ("only" in m and _pending(memory, "id = ?", (m["only"],)))
-            or ("upto" in m and _pending(memory, "rowid <= ?", (m["upto"],)))
+            if ("only" in m and memory.pending_sources(id=m["only"]))
+            or ("upto" in m and memory.pending_sources(upto=m["upto"]))
         ]
         if len(left) != len(marks):
             with bank.lock:
@@ -1018,7 +867,7 @@ class TopicMemoryService:
         items = [i for i in items if i["id"] not in have]
         if items:
             try:
-                vectors = await memory._embeddings.texts([i["text"] for i in items])
+                vectors = await memory.vectors([i["text"] for i in items])
                 await self._heed(bank, memory)
             except Exception as exc:  # noqa: BLE001 — the route is away
                 logger.info("the old memory waits for its vectors: %s", type(exc).__name__)
@@ -1068,7 +917,7 @@ class TopicMemoryService:
             if c.source == "user" and c.op in ("edit", "delete") and c.before and c.before != c.after
         ]
         if texts:
-            vectors = await memory._embeddings.texts(texts)
+            vectors = await memory.vectors(texts)
             self._drop_old(bank, [takeover.mark(t, v, bank.salt) for t, v in zip(texts, vectors, strict=True)])
         bank.note_old(since=fresh[0].at)
 
@@ -1108,7 +957,7 @@ class TopicMemoryService:
             end = min(old["next"] + OLD_SLICE, len(bank.spool.items))
             for item in bank.spool.items[old["next"]:end]:
                 if not item.get("gone"):
-                    _save(memory, takeover.source_of(item))
+                    memory.store_source(takeover.source_of(item))
             bank.note_old(next=end, done=max(0, old["before"] + old["next"] - _old_pending(memory)))
         self._changed(bank, set())
         return True
@@ -1127,18 +976,18 @@ class TopicMemoryService:
         await self._heed(bank, memory)
         found: list[tuple[float, dict, bytes]] = []
         if bank.old_waits:
-            vec = await memory._embeddings.query(query)
+            vec = await memory.query_vector(query)
             near = bank.spool.nearest(bank.old["next"], vec, limit * 2)
             found = [(s, bank.spool.items[n], bank.spool.vector(n)) for s, n in near if s >= OLD_SCORE]
         elif not bank.old["marks"]:
             # The store itself, for the short time until it is read. With a
             # mark there is no proof that an answer is still wanted.
             rows = await asyncio.to_thread(self._ask_old_service, bank, query)
-            vectors = await memory._embeddings.texts([r["text"] for r in rows])
+            vectors = await memory.vectors([r["text"] for r in rows])
             found = [(OLD_SCORE, r, v) for r, v in zip(rows, vectors, strict=True)]
         out = []
         for score, item, vec in found:
-            known = memory._index.nearest(vec, 1, history=True)
+            known = memory.nearest(vec)
             if known and known[0][1] >= takeover.KNOWN_SCORE:
                 continue
             out.append(Fact(
@@ -1195,15 +1044,9 @@ class TopicMemoryService:
             await self._stop_old_service()
 
     async def _purge_facts(self, bank: _Bank, memory: TopicMemory, tags: set[str]) -> None:
-        sources, facts = _tagged(memory, tags)
-        for ref in sources:
-            for version in memory._store.sources.versions(ref):
-                memory._store.sources.redact(ref, [memory._store.sources.text(version)])
-        paths = {path_of(memory, f) for f in facts}
-        for fact_id in facts:
-            await memory.forget_fact(fact_id)
-        if facts:
-            self._changed(bank, paths - {""})
+        paths = await memory.forget_sources(_tagged(memory, tags))
+        if paths:
+            self._changed(bank, set(paths))
 
     # -- lines of the agent ------------------------------------------------------------------------
 
@@ -1214,7 +1057,7 @@ class TopicMemoryService:
         async def run(memory: TopicMemory) -> set[str]:
             since = _last_change(memory)
             await synced(memory, lambda: None)
-            return set() if before else await _attribute(memory, since, paths or set())
+            return set() if before else set(await memory.assign_lines(paths or (), since, AGENT))
 
         changed = self.call(workspace, run, timeout=SYNC_SECONDS + 5)
         if changed:
@@ -1245,7 +1088,7 @@ class TopicMemoryService:
                 memory = self._open(bank)
                 if memory is None or bank.importing:
                     return
-                _revive(memory)
+                memory.retry_pending()
                 result = await memory.upkeep()
             self._changed(bank, set(result.paths))
         except Exception as exc:  # noqa: BLE001 — tomorrow is another day
@@ -1271,7 +1114,7 @@ class TopicMemoryService:
         async def run(memory: TopicMemory) -> list[Fact]:
             _query_seconds.set(timeout)
             # Nothing to find: do not pay for an embedding.
-            facts = [] if _empty(memory) else await memory.recall(query, limit=limit, include_history=history)
+            facts = [] if memory.is_empty() else await memory.recall(query, limit=limit, include_history=history)
             if bank is None or not old:
                 return facts
             try:
@@ -1317,6 +1160,6 @@ def shutdown_topic_memory(timeout: float = 5.0) -> None:
 
 
 __all__ = [
-    "TopicMemoryService", "configure_topic_memory", "conflicts", "path_of", "resolve_conflict",
+    "TopicMemoryService", "configure_topic_memory",
     "shared_topic_memory", "shutdown_topic_memory", "synced", "topic_memory_enabled",
 ]

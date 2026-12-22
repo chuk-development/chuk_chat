@@ -175,7 +175,7 @@ def _read_file(root: str, rel: str, name: str, mtime: float, log: ReadLog) -> It
     if data is None:
         log.skip(name, "it is a link, not a file, or larger than 100 MB")
         return
-    # In the inbox the time of the file is only the time of the upload.
+    # In the inbox the time of the file is only the time of the upload: "now".
     yield from read_bytes(name, data, None if rel.startswith(".agents/inbox/") else _stamp(mtime), log)
 
 
@@ -192,8 +192,10 @@ def read_bytes(
     name: str, data: bytes, at: datetime | None, log: ReadLog, *, _depth: int = 0, _budget: _Budget | None = None
 ) -> Iterator[Source]:
     """The sources of one file. ``name`` is its label and the start of the
-    source id; it is never opened as a path. ``at`` is the time of the file,
-    ``None`` when nobody knows it: a text that names no date is then undated."""
+    source id; it is never opened as a path. ``at`` is the time of the file or
+    of its ZIP entry, ``None`` when nobody knows it. It says when the file was
+    saved, not when its statements were true: a text that names no date is
+    undated, and only known to be no newer than ``at``."""
     suffix = PurePosixPath(name).suffix.lower()
     # DOCX, EPUB and the like are ZIPs too; only a plain one is opened here.
     if suffix == ".zip" or (not suffix and data[:4] == b"PK\x03\x04"):
@@ -240,11 +242,11 @@ def _convert(name: str, suffix: str, data: bytes, at: datetime | None) -> list[S
         text = _document_text(suffix, data)
     if not text.strip():
         return []
-    when = _text_date(name, text) or at
+    when = _text_date(name, text)
     chat = _transcript(text)
     if chat:
-        return [_source("import", name, chat, when, _title(name))]
-    return [_source("note", name, text, when, _title(name))]
+        return [_source("import", name, chat, when, _title(name), at)]
+    return [_source("note", name, text, when, _title(name), at)]
 
 
 def _document_text(suffix: str, data: bytes) -> str:
@@ -416,8 +418,12 @@ def _text_date(name: str, text: str) -> datetime | None:
     return next((d for m in (found, in_name) if m and (d := _stamp(m.group(1)))), None)
 
 
-def _source(kind: str, ident: str, text: str, when: datetime | None, title: str) -> Source:
-    at = (when or datetime.now(timezone.utc)).isoformat(timespec="seconds")
+def _source(
+    kind: str, ident: str, text: str, when: datetime | None, title: str, latest: datetime | None
+) -> Source:
+    """``when``: the date that the content gives. Without it the source is
+    undated, and ``latest`` is the time that it can not be newer than."""
+    at = (when or latest or datetime.now(timezone.utc)).isoformat(timespec="seconds")
     return Source(kind, ident, text, at, title, dated=when is not None)
 
 
@@ -542,7 +548,7 @@ def _json_sources(name: str, suffix: str, text: str, at: datetime | None) -> lis
     out: dict[str, Source] = {}
     memo: _Memo = {}
     for label, node in _units(data, "", 0, memo):
-        for source in _unit_sources(name, label, node, file_day or at, memo):
+        for source in _unit_sources(name, label, node, file_day, at, memo):
             # Two chats without an id must not become versions of one chat.
             key, n = source.id, 2
             while key in out:
@@ -594,7 +600,9 @@ def _is_chat(items: list, memo: _Memo) -> bool:
     return bool(counts) and max(counts) == 1 and sum(counts) * 2 >= len(items)
 
 
-def _unit_sources(name: str, label: str, node: Any, at: datetime | None, memo: _Memo) -> Iterator[Source]:
+def _unit_sources(
+    name: str, label: str, node: Any, file_day: datetime | None, at: datetime | None, memo: _Memo
+) -> Iterator[Source]:
     base = f"{name}#{label}" if label else name
     messages = _messages(node, memo)
     if messages:
@@ -610,11 +618,11 @@ def _unit_sources(name: str, label: str, node: Any, at: datetime | None, memo: _
         lower = {**{str(k).lower(): v for k, v in inner.items()}, **lower}
         ident = next((str(lower[k]) for k in ("id", "uuid", "conversation_id") if lower.get(k)), "")
         title = next((lower[k] for k in ("title", "name", "subject") if isinstance(lower.get(k), str) and lower[k]), "")
-        when = max((m.at for m in messages if m.at), default=None) or _date_of(lower) or at
+        when = max((m.at for m in messages if m.at), default=None) or _date_of(lower) or file_day
         # The chat's own id names it: the file around it can have a new name.
         if len(ident) < 8:  # "1" is not the name of one chat in the world.
             ident = f"{base}/{ident or title}".rstrip("/")
-        yield _source("import", ident, "\n\n".join(lines), when, title or _title(name))
+        yield _source("import", ident, "\n\n".join(lines), when, title or _title(name), at)
         return
     # Records with dates of their own stay apart by day.
     days: dict[str, tuple[datetime | None, list[str]]] = {}
@@ -622,9 +630,9 @@ def _unit_sources(name: str, label: str, node: Any, at: datetime | None, memo: _
         text = _record(item)
         if text:
             own = _date_of(item) if isinstance(item, dict) else None
-            days.setdefault(own.date().isoformat() if own else "", (own or at, []))[1].append(text)
+            days.setdefault(own.date().isoformat() if own else "", (own or file_day, []))[1].append(text)
     for day, (when, lines) in days.items():
-        yield _source("note", f"{base}@{day}" if day else base, "\n".join(lines), when, _title(name))
+        yield _source("note", f"{base}@{day}" if day else base, "\n".join(lines), when, _title(name), at)
 
 
 _NOISE = re.compile(

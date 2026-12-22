@@ -6,15 +6,19 @@ from .adapters import build_topic_memory
 from .engine import TopicMemory
 from .types import (
     BadAnswer,
+    CallRefused,
     Change,
     Claim,
+    ClaimFilter,
     Decision,
     Embedder,
     Fact,
     IngestResult,
     Llm,
     Progress,
+    RouteDown,
     Source,
+    StoredSource,
     TopicDetail,
     TopicInfo,
     TopicMemoryError,
@@ -22,7 +26,7 @@ from .types import (
 )
 
 __all__ = [
-    "BadAnswer", "Change", "Claim", "Decision", "Embedder", "Fact", "IngestResult", "Llm", "Progress",
-    "Source", "TopicDetail", "TopicInfo", "TopicMemory", "TopicMemoryError", "UpkeepResult",
+    "BadAnswer", "CallRefused", "Change", "Claim", "ClaimFilter", "Decision", "Embedder", "Fact", "IngestResult", "Llm", "Progress",
+    "RouteDown", "Source", "StoredSource", "TopicDetail", "TopicInfo", "TopicMemory", "TopicMemoryError", "UpkeepResult",
     "build_topic_memory",
 ]

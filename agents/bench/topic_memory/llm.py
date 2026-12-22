@@ -61,6 +61,8 @@ class Budget:
         self.spent = 0.0
         self.reserved = 0.0
         self.tripped = False
+        #: A 403 ended the run, not the money.
+        self.refused = False
 
     def reserve(self, worst: float) -> None:
         if self.tripped or self.spent + self.reserved + worst > self.max_eur:
@@ -212,7 +214,10 @@ class ApiClient:
             if not self._prices:
                 token = await self._good_token()
                 reply = await self._http.get(f"{BASE_URL}/v1/models_info", headers={"Authorization": f"Bearer {token}"})
-                reply.raise_for_status()
+                if reply.status_code == 403:
+                    self._refuse()
+                if reply.status_code != 200:
+                    raise TransportError(f"models_info: HTTP {reply.status_code}")
                 self._prices.update({m["id"]: m.get("providers") or [] for m in reply.json() if "id" in m})
         rows = self._prices.get(self.model) or []
         if self.provider:
@@ -259,8 +264,7 @@ class ApiClient:
                 if reply.status_code == 401:
                     self._bad_tokens.add(token)
                 if reply.status_code == 403:
-                    self._budget.tripped = True
-                    raise Refused("the service answers 403: stopped, no more calls")
+                    self._refuse()
                 if reply.status_code not in (401, 408, 409, 429) and reply.status_code < 500:
                     break
             except (self._httpx.HTTPError, ValueError) as error:
@@ -270,6 +274,10 @@ class ApiClient:
                 if reserved:
                     self._budget.settle(worst, actual)
         raise TransportError(f"{route}: {last}")
+
+    def _refuse(self) -> None:
+        self._budget.tripped = self._budget.refused = True
+        raise Refused("the service answers 403: stopped, no more calls")
 
     async def _good_token(self) -> str:
         """Never send an old token: wait until the host has renewed it. Many

@@ -32,6 +32,23 @@ made CrowdSec ban the home address on the server. Answers are kept in
 that off for clean timings. `--bulk` files all sources with one `ingest_many`. Exit code 2: the limit stopped
 the run. Exit code 3: some calls failed; those cases are not in the numbers.
 
+## The whole plan, without a person
+
+```bash
+.venv/bin/python -m topic_memory.plan --stage dev --dry-run   # the steps
+.venv/bin/python -m topic_memory.plan --stage dev             # about 6 h, resumable
+.venv/bin/python -m topic_memory.plan --stage final           # held_out, once, after the tuning
+```
+
+It stops at the first 403, at `--max-cost` (8 EUR for all starts together) and
+when a step fails three times. Started again, it goes on where it stopped. Engine
+and baselines get the same cases: three per category on dev, all on held_out.
+A single run is resumable too: give it a `--name`.
+
+`python -m topic_memory.guard` measures the two similarity limits of the forget
+guard (`topic_takeover.SAME_SCORE`, `KNOWN_SCORE`) on labelled pairs.
+`--split pages` is a generated summary of `--pages` pages, for the import cost.
+
 ## Data
 
 | Split | Content |

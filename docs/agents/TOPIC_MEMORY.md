@@ -83,6 +83,21 @@ bring it back. Its quote stays in the source; `forget_fact` removes that too.
 
 A failure keeps the source as `pending`. The next run takes it again.
 
+**Texts without a date.** Nobody knows how old a dropped file is
+(`Source(dated=False)`; `at` is then the time after which it can not be
+written). Its facts have no date in the topic file and `date: ""` on the wire.
+Such a fact never replaces a dated one: the result is a conflict, and the user
+settles it. Three things show an order: a date in the text, a statement made after
+`at` (newer than the file), and a later version of the same file (newer than the
+older version).
+
+**Refused calls** (`route_guard.py`). The server bans an address that sends
+refused calls again and again. So all memory calls of the host share one guard. On a 401
+one caller renews the token and tries it alone, all others wait. On a 403 the whole
+memory pauses: 15 minutes, then twice as long each time, up to 8 hours. After a
+pause one single call looks if the route is open. At most 2 chat calls and 2
+embedding calls are in flight.
+
 **Upkeep** (daily, or after a bulk import): find near-equal facts across
 files, split topics that are too large, merge topics that are nearly the same.
 It uses the same decide and apply steps.
@@ -149,8 +164,10 @@ called again and tells the user the result.
 - JSON is walked. An object with a role and a text is a message: its
   conversation becomes an `import` source with `User:` and `Assistant:` lines.
   All else, and every document, is a `note`: its statements are facts.
-- The date comes from the content, else from the ZIP entry or the file. A file
-  from the chat without a date is undated.
+- Only the content gives a date: a line such as `Date: 2026-03-01`, a field of a
+  JSON record, a date in the file name. All else is `dated=False`. The time of a
+  ZIP entry or a file says when it was saved, not when its statements were true.
+  It is only a limit: the text is not newer.
 - The source id has no ZIP name and no upload id. So the same file again is no
   work, and of a newer export only the new sentences are read.
 - A ZIP is never unpacked to the disk. Limits: 10,000 files, 100 MB per file,
@@ -183,13 +200,32 @@ class TopicMemory:
     async def forget_fact(self, fact_id: str) -> None  # real deletion: file, index, journal
     async def move_fact(self, fact_id: str, path: str) -> Fact
     async def undo(self, change_id: str) -> None
-    def pending_sources(self) -> int
+    def pending_sources(self, *, id="", prefix="", upto=0, ready=False) -> int
     def close(self) -> None
+
+    # for a host (access.py)
+    claim_filter: ClaimFilter | None           # await f(StoredSource, claims) -> claims to file
+    def store_source(self, source: Source) -> bool   # on the disk, not filed; False = filed already
+    def retry_pending(self) -> int             # new tries for each pending source
+    def sources(self, prefix="") -> list[StoredSource]
+    def last_source(self) -> int               # StoredSource.number of the newest one
+    async def drop_waiting(self, gone) -> int  # gone(text, vector): extracted claims not filed yet
+    async def forget_sources(self, refs) -> list[str]
+    def is_empty(self) -> bool
+    def fact(self, fact_id: str) -> Fact | None
+    def conflicts(self) -> list[tuple[Fact, Fact]]
+    async def resolve(self, fact_id: str) -> list[str]    # it is right; the others go to History
+    async def keep_both(self, fact_id: str) -> list[str]  # both become the user's lines
+    async def assign_lines(self, paths, since, source) -> list[str]
+    async def vectors(self, texts) -> list[bytes]
+    async def query_vector(self, text) -> bytes
+    def vector_of(self, fact_id) -> bytes | None
+    def nearest(self, vector, limit=1, *, history=True) -> list[tuple[str, float]]
 
 def build_topic_memory(workspace, db_path, *, session_provider=None, llm_client=None, ...) -> TopicMemory
 ```
 
-`Source(kind, id, text, at, title="")`; kind is `voice|turn|note|import|user`.
+`Source(kind, id, text, at, title="", dated=True)`; kind is `voice|turn|note|import|user`.
 `Llm`: `async complete_json(system, user, schema) -> dict`.
 `Embedder`: `async embed(list[str]) -> list[list[float]]`.
 Tests pass fakes for both. `complete_json` raises a `ValueError` for an answer
@@ -197,7 +233,10 @@ that is not JSON; every other exception is a failed call. The embedder can also
 have `embed_query(text)` and `name`; a new `name` embeds all facts again.
 
 A failed `ingest` does not raise. It returns `status="pending"`, and the next
-`ingest_many` or `upkeep` takes the source again. `IngestResult.decisions` has
+`ingest_many` or `upkeep` takes the source again. After 5 failures it waits for
+`retry_pending()`. A route that is down (`RouteDown`) uses up no try; a request
+that the route refuses (`CallRefused`, HTTP 400, 413, 422) and a bad answer do.
+`on_progress` gets the counts `new`, `updated`, `same`, `conflicts` and `older`. `IngestResult.decisions` has
 the candidates, the answer and the action per claim, for the evaluation.
 `workspace` is the agent's folder that holds `memory/`. Paths are relative to
 `memory/topics/`, must stay inside it, and can come without `.md`.

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import shutil
 import statistics
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -123,9 +124,45 @@ async def run_case(case: Case, make: MakeMemory, folder: Path, llm: Llm, embedde
     return result
 
 
+class Store:
+    """The finished cases of a run on the disk, so a stopped run goes on.
+    ``stamp`` holds all that can change a result; an old line with another
+    stamp is not used."""
+
+    def __init__(self, path: Path, stamp: str) -> None:
+        self.path, self._stamp = path, stamp
+        self._done: dict[str, tuple[str, CaseResult]] = {}  # case id -> (hash of the case, result)
+        for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue  # Stopped in the middle of a line.
+            case_hash = data.pop("case_hash")
+            if data.pop("stamp") == stamp:
+                data["items"] = [Item(**i) for i in data["items"]]
+                data["observed"] = [tuple(o) for o in data["observed"]]
+                self._done[data["case_id"]] = case_hash, CaseResult(**data)
+
+    @staticmethod
+    def hash(case: Case) -> str:
+        return hashlib.sha256(json.dumps(case.to_json(), sort_keys=True).encode()).hexdigest()[:24]
+
+    def get(self, case: Case) -> CaseResult | None:
+        case_hash, result = self._done.get(case.id, ("", None))
+        return result if case_hash == self.hash(case) else None
+
+    def add(self, case: Case, result: CaseResult) -> None:
+        if result.status not in ("done", "partial"):
+            return  # A failed call: the next start tries the case again.
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        data = {**asdict(result), "case_hash": self.hash(case), "stamp": self._stamp}
+        with self.path.open("a", encoding="utf-8") as file:
+            file.write(json.dumps(data, ensure_ascii=False) + "\n")
+
+
 def _long(case: Case) -> bool:
     """One failed call must not throw away a run over 300 sources."""
-    return case.category == "long_scenario"
+    return case.category in ("long_scenario", "pages")
 
 
 def _check(budget: Budget) -> None:
@@ -250,12 +287,17 @@ async def _ask(case: Case, memory: Memory, reader: Reader, budget: Budget, resul
 
 
 async def run(cases: Sequence[Case], make: MakeMemory, llm: Llm, embedder: Embedder, reader: Reader,
-              budget: Budget, work: Path, *, jobs: int = 4, keep: bool = False, bulk: bool = False,
+              budget: Budget, work: Path, *, jobs: int = 4, keep: bool = False, bulk: bool = False, store: Store | None = None,
               progress: Callable[[CaseResult], None] | None = None) -> list[CaseResult]:
     gate = asyncio.Semaphore(jobs)
 
     async def one(case: Case) -> CaseResult:
         async with gate:
+            known = store.get(case) if store else None
+            if known:
+                if progress:
+                    progress(known)
+                return known
             if budget.tripped:
                 return CaseResult(case.id, case.category, status="budget")
             folder = work / case.id
@@ -264,6 +306,8 @@ async def run(cases: Sequence[Case], make: MakeMemory, llm: Llm, embedder: Embed
             finally:
                 if not keep:
                     shutil.rmtree(folder, ignore_errors=True)
+            if store:
+                store.add(case, result)
             if progress:
                 progress(result)
             return result

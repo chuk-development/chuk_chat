@@ -118,7 +118,7 @@ def problems(case: Case) -> list[str]:
     n_facts = len(case.current) + len(case.history) + len(case.retired) + len(case.open) + len(case.erased)
     if len(facts) != n_facts:
         out.append("fact id used twice")
-    if case.category not in (*CATEGORIES, "long_scenario"):
+    if case.category not in (*CATEGORIES, "long_scenario", "pages"):
         out.append(f"unknown category {case.category}")
     for f in facts.values():
         if not matches(f.match, f.text):

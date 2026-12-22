@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import long_scenario
+from . import long_scenario, pages
 from .cases import CATEGORIES, SPLITS, load
 from .llm import DEFAULT_MODEL, ApiClient, Budget, Cache
 from .memories import MEMORIES
-from .runner import CaseResult, ModelReader, pick, report, run
+from .runner import CaseResult, ModelReader, Store, pick, report, run
 from .table import markdown
 
 RESULTS = Path(__file__).parent / "results"
@@ -23,7 +24,7 @@ RESULTS = Path(__file__).parent / "results"
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m topic_memory", description="Evaluate the topic memory.")
     p.add_argument("--memory", choices=MEMORIES, default="engine")
-    p.add_argument("--split", choices=(*SPLITS, "long"), default="dev")
+    p.add_argument("--split", choices=(*SPLITS, "long", "pages"), default="dev")
     p.add_argument("--category", action="append", choices=CATEGORIES, default=[], help="repeat for more")
     p.add_argument("--limit", type=int, default=0, help="number of cases, spread over the categories")
     p.add_argument("--model", default=DEFAULT_MODEL, help="the model inside the memory")
@@ -35,6 +36,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--rpm", type=int, default=12, help="requests per minute, all routes together")
     p.add_argument("--seed", type=int, default=long_scenario.DEFAULT_SEED, help="long split only")
     p.add_argument("--sources", type=int, default=long_scenario.DEFAULT_SOURCES, help="long split only")
+    p.add_argument("--pages", type=int, default=20, help="pages split only: size of the summary files")
+    p.add_argument("--name", help="a fixed name of the run: started again, it goes on where it stopped")
     p.add_argument("--compare", type=Path, help="an older result file")
     p.add_argument("--show-cases", action="store_true", help="write failed cases also for held_out")
     p.add_argument("--bulk", action="store_true", help="engine only: file all sources with one ingest_many, as an import")
@@ -45,9 +48,26 @@ def _parser() -> argparse.ArgumentParser:
     return p
 
 
+def _store(args: argparse.Namespace, name: str) -> Store | None:
+    if not args.name:
+        return None
+    import chuk_agents_runtime.topic_memory as engine
+
+    code = hashlib.sha256()
+    if args.memory == "engine":
+        for file in sorted(Path(engine.__file__).parent.glob("*.py")):
+            code.update(file.read_bytes())
+    for file in sorted((Path(__file__).parent / "prompts").glob("*.md")):
+        code.update(file.read_bytes())
+    stamp = [args.memory, args.model, args.provider, args.reader_model, args.judge_model, args.bulk, code.hexdigest()]
+    return Store(args.out / f"{name}.cases.jsonl", hashlib.sha256(json.dumps(stamp).encode()).hexdigest()[:24])
+
+
 async def _run(args: argparse.Namespace) -> int:
-    cases = [long_scenario.generate(args.seed, args.sources)] if args.split == "long" else load(args.split)
-    if args.split != "long":
+    cases = [long_scenario.generate(args.seed, args.sources)] if args.split not in SPLITS else load(args.split)
+    if args.split == "pages":
+        cases = [pages.generate(args.pages)]
+    if args.split in SPLITS:
         cases = pick(cases, args.category, args.limit)
     if args.dry_run:
         for category, n in Counter(c.category for c in cases).items():
@@ -56,7 +76,7 @@ async def _run(args: argparse.Namespace) -> int:
               f"{sum(len(c.decisions) for c in cases)} decisions, {sum(len(c.questions) for c in cases)} questions")
         return 0
     started = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    name = f"{started}-{args.memory}{'-bulk' if args.bulk else ''}-{args.split}"
+    name = args.name or f"{started}-{args.memory}{'-bulk' if args.bulk else ''}-{args.split}"
     old = json.loads(args.compare.read_text()) if args.compare else None
     budget = Budget(args.max_cost)
     client = ApiClient(budget, model=args.model, provider=args.provider, rpm=args.rpm,
@@ -72,7 +92,7 @@ async def _run(args: argparse.Namespace) -> int:
 
     try:
         results = await run(cases, lambda case, folder, llm, embedder: kind(folder, llm, embedder), client, client,
-                            reader, budget, args.out / "work" / name, jobs=args.jobs, keep=args.keep_work, bulk=args.bulk, progress=progress)
+                            reader, budget, args.out / "work" / name, jobs=args.jobs, keep=args.keep_work, bulk=args.bulk, store=_store(args, name), progress=progress)
     finally:
         await client.close()
         print(file=sys.stderr)
@@ -90,6 +110,9 @@ async def _run(args: argparse.Namespace) -> int:
     (args.out / f"{name}.md").write_text(table, encoding="utf-8")
     print(table)
     print(f"{(args.out / name).resolve()}.json")
+    if budget.refused:
+        print("The service answers 403. Do not start again before the cause is known.", file=sys.stderr)
+        return 4
     if budget.tripped:
         print("The cost limit stopped the run. The numbers cover only a part.", file=sys.stderr)
         return 2

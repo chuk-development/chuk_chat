@@ -9,8 +9,9 @@ the sidecar's environment at spawn would stop working within the hour.
 So the host runs this gateway: a stdlib ``ThreadingHTTPServer`` on
 ``127.0.0.1:<random port>`` with a random bearer secret. The Hindsight sidecar
 talks OpenAI HTTP to it, and the gateway forwards to ``api.chuk.chat``'s own
-OpenAI-compatible routes with the **live** account token. A 401/403 refreshes
-the session once and retries once. Both routes are the same pattern:
+OpenAI-compatible routes with the **live** account token. A 401 renews the
+session once, by one caller for all; a 403 pauses the whole memory
+(:mod:`.route_guard`). Both routes are the same pattern:
 
 ``POST /v1/embeddings``
     Forwarded to ``<api_base_url>/embeddings``. The model and the dimension are
@@ -67,6 +68,8 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx
+
+from .route_guard import RouteClosed, RouteGuard, shared_guard
 
 logger = logging.getLogger(__name__)
 
@@ -167,11 +170,15 @@ class RateLimiter:
 class GatewayError(Exception):
     """An error with an HTTP status, answered in the OpenAI error shape."""
 
-    def __init__(self, status: int, message: str, *, code: str | None = None) -> None:
+    def __init__(
+        self, status: int, message: str, *, code: str | None = None, retry_after: float | None = None
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.message = message
         self.code = code
+        #: Seconds until a new try makes sense.
+        self.retry_after = retry_after
 
 
 class MemoryGateway:
@@ -198,7 +205,10 @@ class MemoryGateway:
         rate_wait_seconds: float = DEFAULT_RATE_WAIT_SECONDS,
         http_client: httpx.Client | None = None,
         limiter: RateLimiter | None = None,
+        guard: RouteGuard | None = None,
     ) -> None:
+        #: What happens on 401 and 403, for all gateways of the process.
+        self._guard = guard or (shared_guard(api_base_url) if http_client is None else RouteGuard())
         self._session_provider = session_provider
         self.model_id = model_id
         check_account_url(api_base_url, allowed_host)
@@ -317,22 +327,31 @@ class MemoryGateway:
             raise GatewayError(503, "no account session", code="no_session")
         return session
 
+    def _open(self) -> None:
+        """Before a slot is taken: no slot for a call that will not be sent."""
+        try:
+            self._guard.check()
+        except RouteClosed as exc:
+            raise self._closed(exc) from None
+
+    def _closed(self, exc: RouteClosed) -> GatewayError:
+        self.stats[f"closed_{exc.code}"] += 1
+        return GatewayError(429 if exc.code == "busy" else 503, str(exc), code=exc.code, retry_after=exc.seconds)
+
     def _forward(self, url: str, payload: dict, *, timeout: httpx.Timeout) -> httpx.Response:
-        """POST with the live token; on 401/403 refresh once and retry once."""
+        """POST with the live token, under the rules of :mod:`.route_guard`."""
         session = self._session()
-        token = session.access_token
-        response = self._post(url, payload, token, timeout)
-        if response.status_code in (401, 403):
+
+        def note() -> None:
             self.stats["refresh"] += 1
-            try:
-                session.refresh(seen_token=token)
-            except TypeError:
-                session.refresh()
-            except Exception as exc:  # noqa: BLE001 — a dead session is a 503, not a crash
-                raise GatewayError(
-                    503, f"account session refresh failed: {type(exc).__name__}", code="no_session"
-                ) from None
-            response = self._post(url, payload, session.access_token, timeout)
+
+        try:
+            response = self._guard.send(
+                "embeddings" if url == self._embed_url else "chat", session,
+                lambda token: self._post(url, payload, token, timeout), wait=self._rate_wait, on_401=note,
+            )
+        except RouteClosed as exc:
+            raise self._closed(exc) from None
         if response.status_code >= 400:
             self.stats["upstream_error"] += 1
         return response
@@ -377,6 +396,7 @@ class MemoryGateway:
         cleaned = [text for text, _ in taken]
         ticketed = bool(taken) and all(ok for _, ok in taken)
         self.stats["recalls" if ticketed else "background_embeddings"] += 1
+        self._open()
         self._slot(query=ticketed)
         # Floats, always: the vector size is checked below, and the OpenAI
         # client decodes a float list as happily as base64.
@@ -424,6 +444,7 @@ class MemoryGateway:
 
     def chat(self, body: dict) -> tuple[int, bytes]:
         payload = self.chat_payload(body)
+        self._open()
         waited = self._slot()
         remaining = max(5.0, CHAT_BUDGET_SECONDS - waited)
         response = self._forward(
@@ -462,7 +483,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(
             error.status,
             json.dumps(payload).encode(),
-            retry_after=30 if error.status == 429 else None,
+            retry_after=int(error.retry_after) if error.retry_after else 30 if error.status == 429 else None,
         )
 
     def do_GET(self) -> None:  # noqa: N802 — stdlib name

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Protocol
@@ -18,7 +19,17 @@ class TopicMemoryError(ValueError):
 
 class BadAnswer(ValueError):
     """The model answered, but not with usable JSON. Every other exception
-    of an :class:`Llm` is a failed call (network, account)."""
+    of an :class:`Llm` is a failed call (network, account), except
+    :class:`CallRefused`."""
+
+
+class RouteDown(RuntimeError):
+    """The model or the embedder could not be reached. It is no fault of the
+    source, so it uses up no try."""
+
+
+class CallRefused(RuntimeError):
+    """The route works and refuses this one request. It uses up a try."""
 
 
 class Llm(Protocol):
@@ -62,6 +73,12 @@ class Claim:
     event_date: str = ""
     quote: str = ""
     topic_hint: str = ""
+
+
+#: ``await claim_filter(source, claims)`` gives those of ``claims`` that may be
+#: filed. It is asked once per source, right before the filing. The quote of
+#: each other claim is cut out of the stored source, so it does not come back.
+ClaimFilter = Callable[["StoredSource", list["Claim"]], Awaitable[list["Claim"]]]
 
 
 @dataclass(frozen=True)
@@ -170,6 +187,8 @@ class IngestResult:
     decisions: list[Decision] = field(default_factory=list)
     #: The kind of the last failure, for a log. Never content.
     error: str = ""
+    #: The last failure was the route. The sources keep their tries.
+    route_down: bool = False
 
     def count(self, action: str) -> int:
         return sum(1 for d in self.decisions if d.action == action)
@@ -186,9 +205,32 @@ class IngestResult:
 
 @dataclass(frozen=True)
 class Progress:
+    """How far :meth:`TopicMemory.ingest_many` is, and what this call did."""
+
     total: int
     done: int
     failed: int
+    #: Claims that became a line, that changed one, and that were known.
+    new: int = 0
+    updated: int = 0
+    same: int = 0
+    conflicts: int = 0
+    #: Claims older than what is known; they went to History.
+    older: int = 0
+
+
+@dataclass(frozen=True)
+class StoredSource:
+    """A source that the memory has on the disk."""
+
+    ref: str
+    kind: str
+    id: str
+    title: str
+    at: str
+    #: Grows with each source that comes in.
+    number: int
+    filed: bool
 
 
 @dataclass

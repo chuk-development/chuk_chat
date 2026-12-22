@@ -126,7 +126,7 @@ class Upkeep:
                     self._merge(old, new)
                 elif word == "replace" and old.source != USER and order_known(new, old):
                     self._commit("replace", [
-                        Edit(old, old.but(history=True, until=new.date, by=new.id, conflict="")),
+                        Edit(old, old.but(history=True, until=new.date or new.at[:10], by=new.id, conflict="")),
                         *self.store.unlink(old.id),
                     ])
                     self.result.replaced += 1

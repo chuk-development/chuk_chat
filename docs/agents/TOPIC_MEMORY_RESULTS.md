@@ -29,6 +29,39 @@ Notes on the engine run:
 - It used the old labels and the old duplicate rule (see "Labels").
 - The other 75 embedding cases failed with HTTP 403.
 
+### What the lost and stale numbers are made of
+
+Read again by hand from the stored result of the first run. No new run.
+
+| Lost facts: 55 of 255 (21.6 %) | Items | Share |
+|---|---|---|
+| The model copied the JSON schema back, the source stayed pending (7 sources, 39 items in 5 file summaries) | 41 | 75 % |
+| The extraction left the fact out: corrections, uncertain statements, a door code | 8 | 15 % |
+| Not lost, but moved to History by mistake: 2 by the decision, 1 by the event date, 1 by a claim of the same source | 4 | 7 % |
+| Wrong label ("day of death" for "died"; a knee that is better) | 2 | 4 % |
+
+| Stale facts: 13 of 54 (24.1 %) | Items | Share |
+|---|---|---|
+| Decision: `conflict` for an older chat (3), facts about a dead pet not ended (2) | 5 | 38 % |
+| Extraction: a correction or a change was dropped or misread | 3 | 23 % |
+| Event date | 1 | 8 % |
+| Wrong label ("closed the account", "the old phone is in the drawer", "no signal") | 3 | 23 % |
+| Not valid: `upkeep()` crashed because the code changed during the run | 1 | 8 % |
+
+So 53 of 55 lost items and 9 of 13 stale items are engine failures. Without the
+labels and the crash the rates are 20.8 % lost and 17.0 % stale. Without the
+file summaries 16 of 206 facts (7.8 %) count as lost. Most of the loss is one fault,
+the answer format, which the installed host had too. Its fix is in the code and not
+measured. The two labels are corrected (`dependent_change-07`, `multi_session-06`).
+
+### Forget guard, word rule alone (dev, no calls)
+
+The word rule of `topic_takeover` decides alone when it hits. On 52 dev pairs it
+drops two statements that say something else: after "the ex is called Svenja"
+also "the girlfriend is called Paula", and after "has a dog" also "is allergic to
+dogs". The limits 0.75 and 0.70 need vectors: step `guard-dev` of the plan.
+"Has a dog named Rex" stays after "has a dog", as far as the words decide.
+
 ## Causes of the failures in the first run
 
 | Cause | Seen in | Fix | Measured? |
@@ -95,9 +128,9 @@ answers starts a new ban. The runner now waits for a valid token, has at most
 
 ## Next steps
 
-1. Lift the ban (`docs/crowdsec.md` in the dokploy repo).
-2. Both baselines, then the rounds one by one: format, extraction, decision,
-   recall. The code of each round is in `agents/bench/_scratch/r1` to `r4`
-   (`bash _scratch/rounds.sh r1 r2 r3 r4`).
-3. `long`, normal and `--bulk`; the second model; `held_out` once.
-4. Time and cost of an import, from the `--bulk` run.
+1. The owner decides about the ban. Until then no call to a chuk host.
+2. `python -m topic_memory.plan --stage dev`: baselines, rounds r0 to r4 and the
+   present state, two more models, guard, import cost, `long`. About 6 h.
+3. Read the failures, tune on dev if needed, then `--stage final` once.
+4. The import estimate comes from `long-bulk` and `pages-20-bulk` (times 10
+   for 200 pages).

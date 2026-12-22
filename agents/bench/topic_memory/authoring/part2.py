@@ -54,7 +54,7 @@ C(c, "de", ["n 2026-01-20 :: Gelesen: Der Leuchtturm von Ovid Brandt, fand ich s
   ["2 new >b", "3 new >d"], ["Welchen Autor mag ich? ;; brandt"])
 C(c, "en", ["v 2026-04-01 :: My knee has been hurting since the ski trip.", "v 2026-04-20 :: Physio said to do the band exercises daily.", "v 2026-05-10 :: Knee's better, physio cut it to three times a week."],
   {"a": "The user's knee hurts since the ski trip ;; knee|knie & ski", "b": "The physio told the user to do band exercises daily ;; exercis|uebung & daily|every day|taeglich", "d": "The physio cut the band exercises to three times a week ;; 3 & week|woche"},
-  ["2 new/detail a>b", "3 replace b>d"], ["How often should I do the knee exercises now? ;; 3"])
+  ["2 new/detail a>b", "3 replace b>d", "3 replace/detail a>d"], ["How often should I do the knee exercises now? ;; 3"])
 C(c, "de", ["t 2026-01-07 :: Der Verein trifft sich im Gasthaus Zum Anker.", "t 2026-02-07 :: vereinstreffen ist immer am letzten freitag im monat", "t 2026-03-07 :: ich bring zum vereinstreffen immer den beamer mit"],
   {"a": "Der Verein trifft sich im Gasthaus Zum Anker ;; anker", "b": "Das Vereinstreffen ist am letzten Freitag im Monat ;; freitag|friday", "d": "Der Nutzer bringt zum Vereinstreffen den Beamer mit ;; beamer|projector"},
   ["2 new/detail a>b", "3 new/detail a>d"], ["Wo und an welchem Tag ist Vereinstreffen, und was muss ich mitbringen? ;; anker & freitag|friday & beamer|projector"])

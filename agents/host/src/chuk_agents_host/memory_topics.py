@@ -120,7 +120,7 @@ class TopicMemoryFrames:
         return {}
 
     def _topics(self, service: Any, workspace: str) -> dict[str, Any]:
-        from chuk_agents_runtime.topic_service import conflicts, synced
+        from chuk_agents_runtime.topic_service import synced
 
         def read(memory: Any) -> dict[str, Any]:
             # An undone change and the undo itself are no news for the user.
@@ -132,7 +132,7 @@ class TopicMemoryFrames:
                     for t in memory.tree()
                 ],
                 "changes": [_change_json(c) for c in changes[:MAX_CHANGES]],
-                "conflicts": [{"facts": [fact_json(a), fact_json(b)]} for a, b in conflicts(memory)],
+                "conflicts": [{"facts": [fact_json(a), fact_json(b)]} for a, b in memory.conflicts()],
             }
 
         out = service.call(workspace, lambda m: synced(m, lambda: read(m)))
@@ -140,8 +140,6 @@ class TopicMemoryFrames:
         return {**out, **({"import": progress} if progress else {})}
 
     def _edit(self, service: Any, workspace: str, payload: dict) -> None:
-        from chuk_agents_runtime.topic_service import path_of, resolve_conflict
-
         op, ident = payload.get("op"), _text(payload, "id", 64)
         text = _text(payload, "text") if op == "edit" else ""
         path = _text(payload, "path", 300) if op == "move" else ""
@@ -152,8 +150,9 @@ class TopicMemoryFrames:
                 await memory.undo(ident)
                 return set(change.paths) if change else set()
             if op in ("resolve", "keep_both"):
-                return await resolve_conflict(memory, ident, keep_both=op == "keep_both")
-            old = path_of(memory, ident)
+                return set(await (memory.resolve if op == "resolve" else memory.keep_both)(ident))
+            fact = memory.fact(ident)
+            old = fact.path if fact else ""
             if op == "edit":
                 return {old, (await memory.edit_fact(ident, text)).path}
             if op == "move":

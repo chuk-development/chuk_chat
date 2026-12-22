@@ -125,6 +125,14 @@ def test_a_text_of_unknown_age_never_replaces_a_dated_fact(tmp_path):
     assert facts["The car is a Polo."].id not in {f.id for f in memory.topic("life/notes").facts}
 
 
+def test_a_newer_version_of_an_undated_file_replaces_the_older_one(tmp_path):
+    for days, action in (("10", "20"), "replace"), (("20", "10"), "late"):
+        memory = make(tmp_path / action, ScriptLlm({"Polo": ("replace", "Golf")}))
+        run(memory.ingest(undated("f", "The car is a Golf.", f"2026-12-{days[0]}")))
+        result = run(memory.ingest(undated("f", "The car is a Polo.", f"2026-12-{days[1]}")))
+        assert [d.action for d in result.decisions] == [action]
+
+
 def test_a_text_of_unknown_age_that_names_its_date_is_dated(tmp_path):
     llm = ScriptLlm({"Polo": ("replace", "Golf")})
     memory = make(tmp_path, llm)
@@ -817,3 +825,109 @@ def test_source_ids_never_collide(tmp_path):
     assert issubclass(Sources, object)
     with pytest.raises(TopicMemoryError):
         run(make(tmp_path).ingest(said("1", "x", kind="other")))
+
+
+# -- what a host uses -------------------------------------------------------------------------------
+
+
+def test_a_source_can_be_stored_first_and_filed_later(tmp_path):
+    memory = make(tmp_path)
+    assert memory.is_empty() and memory.last_source() == 0
+    one = said("a-1", "The car is a Golf.")
+    assert memory.store_source(one) and memory.store_source(one) and memory.store_source(said("b_1", "The house is red."))
+    counts = lambda **k: memory.pending_sources(**k)  # noqa: E731
+    assert (counts(), counts(id="a-1"), counts(prefix="b_"), counts(prefix="a_"), counts(upto=1)) == (2, 1, 1, 0, 1)
+    run(memory.ingest_many([]))
+    assert not memory.store_source(one) and counts() == 0 and not memory.is_empty()
+    assert [(s.id, s.number, s.filed) for s in memory.sources()] == [("a-1", 1, True), ("b_1", 2, True)]
+
+
+def test_a_route_that_is_down_uses_up_no_try(tmp_path):
+    from chuk_agents_runtime.topic_memory import CallRefused
+
+    llm = ScriptLlm()
+    memory = make(tmp_path, llm)
+    memory.store_source(said("1", "The car is a Golf."))
+    llm.down = True
+    for _ in range(9):
+        result = run(memory.ingest_many([]))
+        assert (result.error, result.route_down) == ("ConnectionError", True)
+    assert memory.pending_sources(ready=True) == 1
+    llm.down = False
+    memory._embeddings._embedder._inner.down = True
+    assert run(memory.ingest_many([])).route_down and memory.pending_sources(ready=True) == 1
+    memory._embeddings._embedder._inner.down = False
+
+    async def refuse(kind, data):
+        raise CallRefused("HTTP 400")
+
+    memory.store_source(said("2", "The house is red."))
+    llm.hook = refuse
+    for _ in range(9):
+        result = run(memory.ingest_many([]))
+    assert not result.route_down and memory.pending_sources() and memory.pending_sources(ready=True) == 0
+    llm.hook = None
+    assert memory.retry_pending() >= 1
+    assert run(memory.ingest_many([])).status == "done"
+
+
+def test_progress_counts_what_was_done(tmp_path):
+    memory = make(tmp_path, ScriptLlm({"Polo": ("replace", "Golf")}))
+    seen = []
+    run(memory.ingest_many([
+        said("1", "The car is a Golf.", "2026-01-01"), said("2", "The car is a Golf.", "2026-01-02"),
+        said("3", "The car is a Polo.", "2026-01-03"),
+    ], seen.append))
+    last = seen[-1]
+    assert (last.done, last.new, last.same, last.updated, last.conflicts, last.older) == (3, 1, 1, 1, 0, 0)
+
+
+def test_the_claim_filter_sees_the_source_and_cuts_the_quote(tmp_path):
+    asked = []
+
+    async def no_cats(source, claims):
+        asked.append((source.id, source.number, [c.text for c in claims]))
+        return [c for c in claims if "cat" not in c.text]
+
+    memory = make(tmp_path, claim_filter=no_cats)
+    result = run(memory.ingest(said("1", "The car is red. The cat is old.")))
+    assert (result.claims, result.dropped) == (1, 1)
+    assert asked == [("1", 1, ["The car is red.", "The cat is old."])]
+    assert "cat" not in everything(tmp_path)
+
+
+def test_conflicts_are_listed_and_settled(tmp_path):
+    def disputed(folder):
+        memory, _ = ingest_two(folder, "conflict")
+        [pair] = memory.conflicts()
+        assert {f.text for f in pair} == {"The car is a Golf.", "The car is a Polo."}
+        return memory, next(f for f in pair if "Polo" in f.text)
+
+    memory, polo = disputed(tmp_path / "a")
+    assert run(memory.resolve(polo.id)) == ["life/notes.md"]
+    assert memory.conflicts() == [] and texts(memory) == (["The car is a Polo."], ["The car is a Golf."])
+    assert (memory.fact(polo.id).source_kind, memory.fact("NOPE")) == ("user", None)
+    change = memory.recent_changes(1)[0]
+    assert (change.op, change.before, change.after) == ("replace", "The car is a Golf.", "The car is a Polo.")
+    with pytest.raises(TopicMemoryError):
+        run(memory.keep_both(polo.id))
+    run(memory.undo(change.id))
+    assert len(memory.conflicts()) == 1
+
+    memory, polo = disputed(tmp_path / "b")
+    run(memory.keep_both(polo.id))
+    assert memory.conflicts() == [] and len(texts(memory)[0]) == 2
+    # Both are the user's word now: the daily check does not mark them again.
+    memory._llm.rules = {"car": ("conflict", "car")}
+    run(memory.upkeep())
+    assert memory.conflicts() == []
+
+
+def test_forgotten_sources_take_only_what_nothing_else_proves(tmp_path):
+    memory = make(tmp_path)
+    run(memory.ingest_many([
+        said("x1", "The car is red. The dog is old.", "2026-01-01"), said("y1", "The dog is old.", "2026-01-02"),
+    ]))
+    [source] = memory.sources("x")
+    assert run(memory.forget_sources([source.ref])) == ["life/notes.md"]
+    assert texts(memory)[0] == ["The dog is old."] and "car is red" not in everything(tmp_path)

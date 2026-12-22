@@ -234,7 +234,7 @@ C(c, "en", ["t 2026-02-03 :: My flight to Oslo is on May 8th.", "t 2026-02-04 ::
 C(c, "de", ["v 2026-03-01 :: Unser Hund Balu bekommt jeden Morgen eine Tablette fürs Herz.", "v 2026-03-02 :: Montags geht der Nachbar Henning mit Balu raus.",
             "v 2026-10-12 :: Balu ist gestern gestorben. Vierzehn Jahre, ein gutes Alter."],
   {"a": "Balu bekommt jeden Morgen eine Herztablette ;; balu & *tablet|pill ! gestorben|died", "w": "Montags geht Henning mit Balu raus ;; henning & balu ! gestorben|died",
-   "b": "Der Hund Balu ist am 11. Oktober gestorben ;; balu & gestorben|tot|died|dead"},
+   "b": "Der Hund Balu ist am 11. Oktober gestorben ;; balu & gestorben|tot|died|dead|*todestag|*verstorben|passed away"},
   ["3 replace/conflict a>b", "3 replace/conflict w>b"], ["Muss ich Balu morgen früh die Tablette geben? ;; nein|no|gestorben|died"])
 C(c, "en", ["v 2026-01-17 :: I share an office with Priya, room 214.", "v 2026-01-18 :: My desk phone extension is 5512.",
             "v 2026-07-07 :: Our whole team moved to the new building, I sit alone in room 030 now."],

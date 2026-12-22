@@ -83,10 +83,11 @@ class EngineMemory:
         # The contract does not say if ``at`` is text or a datetime.
         kind = str(inspect.signature(Source).parameters["at"].annotation)
         self._as_datetime = "datetime" in kind
+        self._knows_undated = "dated" in inspect.signature(Source).parameters
 
     async def ingest(self, src: Src) -> None:
         at: Any = datetime.fromisoformat(src.at) if self._as_datetime else src.at
-        more = {"dated": False} if src.undated else {}
+        more = {"dated": False} if src.undated and self._knows_undated else {}
         await self._memory.ingest(self._Source(kind=src.kind, id=src.id, text=src.text, at=at, **more))
 
     async def ingest_many(self, sources: list[Src]) -> None:

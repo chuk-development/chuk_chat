@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ..memory import neutralize
+from .access import Access
 from .extract import Extractor
 from .filing import BATCH, Embeddings, Filing, Waiting, fuse, pack_claims
 from .sources import Stored
@@ -20,7 +21,7 @@ from .store import INDEX_BUDGET, Edit, Store
 from .sync import sync
 from .text import asks_past, content_words, now, one_line, overlap, scrub, without_past
 from .types import (
-    USER, Change, Claim, Embedder, Fact, IngestResult, Llm, Progress, Row, Source, TopicDetail,
+    USER, CallRefused, Change, Claim, ClaimFilter, Embedder, Fact, IngestResult, Llm, Progress, RouteDown, Row, Source, TopicDetail,
     TopicInfo, TopicMemoryError, UpkeepResult,
 )
 
@@ -37,19 +38,52 @@ RECENT = timedelta(days=14)
 RECENT_FACTS = 6
 
 
-class TopicMemory:
+class _Route:
+    """The model or the embedder. Each failure that is no bad answer and no
+    refused request becomes :class:`RouteDown`."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self.name = getattr(inner, "name", type(inner).__name__)
+
+    async def _call(self, work: Any) -> Any:
+        try:
+            return await work
+        except (ValueError, CallRefused, RouteDown):
+            raise
+        except Exception as exc:  # noqa: BLE001 — the type is kept as the cause
+            raise RouteDown(type(exc).__name__) from exc
+
+    async def complete_json(self, system: str, user: str, schema: dict) -> dict:
+        return await self._call(self._inner.complete_json(system, user, schema))
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        return await self._call(self._inner.embed(texts))
+
+    async def embed_query(self, text: str) -> list[float]:
+        special = getattr(self._inner, "embed_query", None)
+        if special is None:
+            return (await self.embed([text]))[0]
+        return await self._call(special(text))
+
+
+class TopicMemory(Access):
     """Topic files, one index over all of them, and the rule that the code
     looks before it writes. Safe to use from several tasks and processes."""
 
     def __init__(
         self, workspace: str | Path, db_path: str | Path, *, llm: Llm, embedder: Embedder,
         parallel: int = 4, min_score: float = MIN_SCORE, index_budget: int = INDEX_BUDGET,
+        claim_filter: ClaimFilter | None = None,
     ) -> None:
+        #: Can also be set later. See :data:`~.types.ClaimFilter`.
+        self.claim_filter = claim_filter
+        route = _Route(llm)
         self._store = Store(Path(workspace), Path(db_path))
         self._index = self._store.index
-        self._embeddings = Embeddings(embedder, self._index)
-        self._filing = Filing(self._store, llm, self._embeddings)
-        self._extractor = Extractor(llm, parallel, self._recent)
+        self._embeddings = Embeddings(_Route(embedder), self._index)
+        self._filing = Filing(self._store, route, self._embeddings)
+        self._extractor = Extractor(route, parallel, self._recent)
         self._llm = llm
         self._parallel = parallel
         self._min_score = min_score
@@ -71,9 +105,8 @@ class TopicMemory:
         try:
             result = await self._file([(stored, await self._claims(stored))])
         except Exception as exc:  # noqa: BLE001 — the source is safe, the caller sees the status
-            logger.warning("a memory source stays pending: %s", type(exc).__name__)
-            self._store.sources.failed(stored)
-            result = IngestResult(status="pending", failed=1, error=type(exc).__name__)
+            result = IngestResult(status="pending")
+            self._note_failure(stored, exc, result)
         await self._finish()
         return result
 
@@ -117,7 +150,7 @@ class TopicMemory:
                         # One failed call can stand for several sources.
                         failed_in_row += dropped is not last_error
                         last_error = dropped
-                        await _tell(on_progress, Progress(count, total.sources, total.failed))
+                        await _tell(on_progress, _progress(count, total))
                         continue
                     group.append((stored, dropped))
                     size += self._waiting_claims(stored)
@@ -135,7 +168,7 @@ class TopicMemory:
                             if failed_in_row >= STOP_AFTER:
                                 break
                 if group:
-                    await _tell(on_progress, Progress(count, total.sources, total.failed))
+                    await _tell(on_progress, _progress(count, total))
                     await asyncio.sleep(0)  # A place to stop, also without a slow call.
                 if failed_in_row >= STOP_AFTER:
                     break
@@ -148,17 +181,16 @@ class TopicMemory:
         return total
 
     def _note_failure(self, stored: Stored, exc: Exception, total: IngestResult) -> None:
-        logger.warning("a memory source stays pending: %s", type(exc).__name__)
-        self._store.sources.failed(stored)
+        away = isinstance(exc, RouteDown)
+        name = type(exc.__cause__ or exc).__name__ if away else type(exc).__name__
+        logger.warning("a memory source stays pending: %s", name)
+        if not away:
+            self._store.sources.failed(stored)
         total.failed += 1
-        total.error = type(exc).__name__
+        total.error, total.route_down = name, away
 
     def _waiting_claims(self, stored: Stored) -> int:
         found = self._index.one("SELECT count(*) FROM claims WHERE ref=? AND hash=? AND done=0", stored.key)
-        return found[0] if found else 0
-
-    def pending_sources(self) -> int:
-        found = self._index.one("SELECT count(*) FROM sources WHERE state='pending'")
         return found[0] if found else 0
 
     def _recent(self, stored: Stored) -> list[str]:
@@ -218,12 +250,15 @@ class TopicMemory:
                 "SELECT n, data FROM claims WHERE ref=? AND hash=? AND done=0 ORDER BY n", stored.key
             )
         ]
+        found = len(claims)
+        claims = await self._allowed(claims)
         decisions = [d for _, d in await self._filing.file(claims)]
         for stored, _ in group:
             self._store.sources.finish(stored)
         paths = {r.path for d in decisions if d.action != "same" and (r := self._index.get(d.fact_id))}
         return IngestResult(
-            sources=len(group), claims=len(claims), dropped=sum(n for _, n in group), decisions=decisions,
+            sources=len(group), claims=len(claims), dropped=sum(n for _, n in group) + found - len(claims),
+            decisions=decisions,
             paths=sorted(paths),
         )
 
@@ -386,6 +421,14 @@ class TopicMemory:
 
 async def _nothing_dropped() -> list[int | Exception]:
     return [0]
+
+
+def _progress(count: int, total: IngestResult) -> Progress:
+    did = {name: total.count(name) for name in ("new", "detail", "replace", "same", "conflict", "late")}
+    return Progress(
+        count, total.sources, total.failed, new=did["new"] + did["detail"], updated=did["replace"],
+        same=did["same"], conflicts=did["conflict"], older=did["late"],
+    )
 
 
 async def _tell(on_progress: Callable[[Progress], Any] | None, progress: Progress) -> None:
