@@ -76,8 +76,15 @@ class ShareReceiverActivity : Activity() {
       }
       one?.let { found.add(it) }
     }
-    src.clipData?.let { clip ->
-      for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { found.add(it) }
+    // ClipData repeats the streams for the read grant. A text share has no
+    // stream, and its ClipData URI is only the sharesheet's preview picture
+    // (Chrome sends the page's favicon this way): it is not content the user
+    // chose, so it must not become an attachment.
+    val textOnly = found.isEmpty() && !src.getCharSequenceExtra(Intent.EXTRA_TEXT).isNullOrBlank()
+    if (!textOnly) {
+      src.clipData?.let { clip ->
+        for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { found.add(it) }
+      }
     }
     // Only content:// URIs. A file:// URI from another app could point at
     // this app's own private files.
