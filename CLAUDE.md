@@ -676,7 +676,8 @@ replacement: the chuk_chat rules keep applying to the app.
 `agents/host/.venv/bin/python scripts/agents_e2e_probe.py "<prompt>" [--fastmail]`
 runs one real task through the host's Executor and the real model route. It
 uses the access token only (cannot rotate the owner's login). Host unit:
-`agents-manager`.
+`agents-manager`. MCP sign-ins: `agents-host status`; never copy a refresh
+token out of `mcp-grants.json` (`docs/MCP_TOKEN_REFRESH.md`).
 
 ## Shell and task tracking
 

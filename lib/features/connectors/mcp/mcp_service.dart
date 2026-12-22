@@ -452,11 +452,29 @@ class McpService {
         await sync.clear();
         return;
       }
+      // What other devices mirrored. A grant another device has moved on
+      // since this one last refreshed keeps that newer state: writing the
+      // local copy over it would hand every device a spent refresh token
+      // (CHAT-385). This device takes the newer state too.
+      Map<Object?, Object?> mirroredSecrets = const <Object?, Object?>{};
+      try {
+        final current = await sync.load();
+        final raw = current?['secrets'];
+        if (raw is Map) mirroredSecrets = raw;
+      } catch (_) {}
       final secrets = <String, dynamic>{};
       for (final c in list) {
         final entry = <String, dynamic>{};
         if (c.auth == McpAuth.oauth) {
-          final record = await store.secretsFor(c.id);
+          var record = await store.secretsFor(c.id);
+          final theirs = mirroredSecrets[c.id];
+          if (record != null && theirs is Map) {
+            final newer = newerGrantState(record, _recordFromMirror(theirs));
+            if (newer != null) {
+              await store.setSecrets(c.id, newer);
+              record = newer;
+            }
+          }
           if (record != null && !record.isEmpty) {
             entry['record'] = record.toJson();
             // Older builds of this app read `token`, so keep writing it too.
@@ -1794,21 +1812,34 @@ class McpService {
       if (renewed == null || renewed.isExpired) return null;
       tokens = renewed;
     } else if (tokens.isExpired && tokens.refreshToken != null) {
-      final server = secrets.authServer;
-      if (server == null) return null;
-      final refreshed = await (oauthFactory ?? McpOAuth.new)().refresh(
-        server: server,
-        credentials: secrets.credentials,
-        refreshToken: tokens.refreshToken!,
-        resource: McpOAuth.canonicalResource(endpoint),
-        scope: secrets.scope,
-      );
-      if (refreshed == null) return null;
-      tokens = refreshed;
-      await store.setSecrets(connection.id, secrets.withTokens(refreshed));
-      // The token rotated: mirror the new one so the other devices and the
-      // host do not keep spending a dead one.
-      unawaited(_pushRemote());
+      // No host renews this sign-in, so this device does. Another device of
+      // the account may have rotated the same grant since this one last
+      // looked: its token is in the mirror. Spending the local copy then would
+      // be a reused refresh token, and Fastmail revokes the whole sign-in for
+      // that (CHAT-385). Take the mirror's state first.
+      final newer = await _newerMirrorRecord(connection.id, secrets);
+      final current = newer ?? secrets;
+      if (newer != null) {
+        await store.setSecrets(connection.id, newer);
+        tokens = newer.tokens;
+      }
+      if (tokens.isExpired && tokens.refreshToken != null) {
+        final server = current.authServer;
+        if (server == null) return null;
+        final refreshed = await (oauthFactory ?? McpOAuth.new)().refresh(
+          server: server,
+          credentials: current.credentials,
+          refreshToken: tokens.refreshToken!,
+          resource: McpOAuth.canonicalResource(endpoint),
+          scope: current.scope,
+        );
+        if (refreshed == null) return null;
+        tokens = refreshed;
+        await store.setSecrets(connection.id, current.withTokens(refreshed));
+        // The token rotated: mirror the new one at once, so the other devices
+        // and the host do not keep spending a dead one.
+        await _pushRemote();
+      }
     }
 
     if (tokens.accessToken.isEmpty) {
@@ -1819,6 +1850,48 @@ class McpService {
       accessToken: tokens.accessToken,
       httpClient: httpClient,
     );
+  }
+
+  /// The mirrored record of [id] when another device has moved the same
+  /// grant on (CHAT-385): same registered client, a different refresh token,
+  /// and a later expiry than [local]. Null when the mirror cannot be read or
+  /// holds nothing newer. Never throws.
+  static Future<McpSecrets?> _newerMirrorRecord(
+    String id,
+    McpSecrets local,
+  ) async {
+    try {
+      final blob = await sync.load();
+      final secrets = blob?['secrets'];
+      if (secrets is! Map) return null;
+      final entry = secrets[id];
+      if (entry is! Map) return null;
+      return newerGrantState(local, _recordFromMirror(entry));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// [mirrored] when it is a later state of the same OAuth grant as [local]:
+  /// the same registered client, another refresh token, a later expiry.
+  /// Otherwise null. Rotation moves a grant only forward, so the later expiry
+  /// is the newer token (CHAT-385).
+  @visibleForTesting
+  static McpSecrets? newerGrantState(McpSecrets local, McpSecrets? mirrored) {
+    if (mirrored == null) return null;
+    if (mirrored.credentials.clientId != local.credentials.clientId) {
+      return null;
+    }
+    final theirs = mirrored.tokens;
+    if ((theirs.refreshToken ?? '').isEmpty ||
+        theirs.refreshToken == local.tokens.refreshToken) {
+      return null;
+    }
+    final theirExpiry = theirs.expiresAt;
+    final myExpiry = local.tokens.expiresAt;
+    if (theirExpiry == null) return null;
+    if (myExpiry != null && !theirExpiry.isAfter(myExpiry)) return null;
+    return mirrored;
   }
 
   /// Whether the paired host renews this device's connector sign-ins. True in

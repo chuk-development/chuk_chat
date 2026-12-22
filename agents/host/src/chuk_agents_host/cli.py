@@ -729,12 +729,69 @@ def _print_banner(host: LocalHost, *, qr: bool = True, qr_invert: bool = True) -
 # --------------------------------------------------------------------------
 
 
+def _single_host_lock(workspace: Path):
+    """Hold an exclusive lock on ``<workspace>/host.lock`` for the life of
+    this process (CHAT-385). Returns the open file (keep it), ``False`` when
+    another process holds it, ``None`` when no lock is possible here."""
+    try:
+        import fcntl
+    except ImportError:  # pragma: no cover — Windows
+        return None
+    try:
+        workspace.mkdir(parents=True, exist_ok=True)
+        handle = open(workspace / "host.lock", "a+")  # noqa: SIM115 — held until exit
+    except OSError:
+        return None
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return False
+    except OSError:
+        handle.close()
+        return None
+    global _HOST_LOCK  # noqa: PLW0603 — the lock lives as long as the process
+    _HOST_LOCK = handle
+    return handle
+
+
+_HOST_LOCK = None
+
+
+def _wire_mcp_grant_log() -> None:
+    """The MCP sign-in keeper's lines go to the journal (CHAT-385): each
+    renewal, each failed renewal and each dead grant, never a token. Before,
+    only warnings reached stderr, through Python's last-resort handler, and a
+    keeper that silently did nothing for weeks left no trace."""
+    import logging
+
+    log = logging.getLogger("chuk_agents_runtime.mcp_client")
+    if any(getattr(h, "_agents_host_mcp", False) for h in log.handlers):
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("[agents-host] %(message)s"))
+    handler._agents_host_mcp = True  # type: ignore[attr-defined]
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+
 def cmd_run(
     args: argparse.Namespace,
     *,
     host_factory: Callable[[argparse.Namespace], LocalHost] = _build_host,
 ) -> int:
     _start_tracing(args)
+    _wire_mcp_grant_log()
+    lock = _single_host_lock(Path(args.workspace).expanduser())
+    if lock is False:
+        _log(
+            "another agents-host run already owns this workspace "
+            f"({args.workspace}). Two hosts on one workspace refresh the same "
+            "connector sign-ins and kill them; stop the other one first "
+            "(systemctl --user stop agents-manager) or pass --workspace."
+        )
+        return 1
     host = host_factory(args)
     if args.pair:
         _log("--pair: the stored pairing was dropped; a fresh single-use code follows.")
@@ -1029,11 +1086,57 @@ def cmd_status(
         f"  ESTOP:     {'ENGAGED — no new work runs' if estop.exists() else 'clear'}"
         f"  ({estop})"
     )
+    for line in _mcp_grant_lines(workspace):
+        out(line)
     if not paired:
         out("")
         out("  Pair the app once:   agents-host connect")
     out("")
     return 0
+
+
+def _mcp_grant_lines(workspace: Path) -> list[str]:
+    """The connector sign-ins the host keeps alive (CHAT-385), one line each:
+    name, state, when renewed, when the access token lapses. Never a token.
+    Opens the sealed grant file read-only; nothing is renewed here."""
+    grants_file = workspace / "mcp-grants.json"
+    if not grants_file.exists():
+        return []
+    try:
+        from chuk_agents_runtime.mcp_client import OAuthGrantStore
+
+        from .identity import load_or_create_identity
+        from .secrets_key import mcp_grants_at_rest_key
+
+        identity_file = workspace / "host_device.key"
+        if not identity_file.exists():
+            return []
+        key = mcp_grants_at_rest_key(load_or_create_identity(identity_file))
+        rows = OAuthGrantStore(grants_file, key=key).health()
+    except Exception as exc:  # noqa: BLE001 — status never fails on this
+        return ["", f"  Sign-ins:  could not read ({type(exc).__name__})"]
+    def span(seconds: float) -> str:
+        seconds = abs(seconds)
+        if seconds < 3600:
+            return f"{round(seconds / 60)} min"
+        if seconds < 2 * 86400:
+            return f"{round(seconds / 3600)} h"
+        return f"{round(seconds / 86400)} d"
+
+    lines = ["", "  Connector sign-ins (renewed by this host):"]
+    now = time.time()
+    for row in sorted(rows, key=lambda r: str(r["name"]).lower()):
+        renewed = row.get("refreshed_at")
+        ago = f"{span(now - float(renewed))} ago" if renewed else "never"
+        left = row.get("expires_in")
+        expiry = "-" if left is None else (f"in {span(left)}" if left > 0 else "lapsed")
+        state = row["state"]
+        if row.get("reason"):
+            state = f"{state} ({row['reason']})"
+        lines.append(
+            f"    {str(row['name'])[:18]:<18} {state:<26} renewed {ago:<14} token {expiry}"
+        )
+    return lines
 
 
 # --------------------------------------------------------------------------

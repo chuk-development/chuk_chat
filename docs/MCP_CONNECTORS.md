@@ -250,8 +250,31 @@ access token invalid; the second refresher gets `invalid_grant`).
   `mcp_credentials` frame. The host sends one whenever its tokens differ from
   the forwarded ones (`_queue_newer_mcp_credentials`), rotated or not.
 - Host: one `OAuthGrantStore` per process (`mcp-grants.json`, sealed, written
-  with fsync + rename before the new token is used). `GrantKeeper` renews every
-  grant once per 20 h so an idle refresh token never times out.
+  with fsync + rename before the new token is used). `GrantKeeper` (tick 5 min)
+  renews every live grant 10 min before its access token lapses (Fastmail:
+  about once an hour), and at least every 6 h. A renewal that fails without a
+  dead grant (network, 5xx, 429) is retried with backoff (5 min, doubling, at
+  most 1 h) and kept on the grant as `failures` / `last_error`.
+- **One grant file, many processes (CHAT-385).** Every process on the file
+  (a second host, an eval host, `scripts/agents_e2e_probe.py`) reads the file
+  again when its stamp changed, and writes by merge under `flock`
+  (`mcp-grants.json.lock`): a write never puts a stale copy of a grant back.
+  A refresh holds `mcp-grants.json.refresh.lock` from reading the refresh
+  token to writing the rotated one, so no process spends a token another one
+  has spent. Before, each process trusted its memory: the second one reused an
+  old refresh token, and Fastmail revoked the whole sign-in. On 2026-12-22
+  every grant on the owner's host was dead that way.
+- `agents-host run` holds `<workspace>/host.lock`: a second host on the same
+  workspace refuses to start.
+- `agents-host status` lists every sign-in the host keeps (state, last
+  renewal, access token expiry; never a token). The journal has one line per
+  renewal (`mcp grant renewed: server=… expires_in=…`), per failed renewal and
+  per dead grant.
+- Devices without a host (a build without `FEATURE_AGENTS`) refresh
+  themselves and share the grant through the encrypted mirror. Before a
+  refresh a device takes the mirror's state when another device has moved the
+  grant on (same client, other refresh token, later expiry), and a mirror push
+  never writes a stale grant over a newer one (`McpService.newerGrantState`).
 - **A refresh token the grant never had is an alternate, not a replacement**
   (CHAT-78). While the host's own token is alive, an unknown token a device
   forwards waits in `alternates` (at most 4). When the provider refuses the

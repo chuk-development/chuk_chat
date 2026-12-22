@@ -72,43 +72,46 @@ MockClient _challengingServer({String scope = 'read'}) => MockClient(
 );
 
 /// A compliant authorization server for `https://srv.example/mcp`.
-MockClient _authServer({bool refuseRegistration = false}) =>
-    MockClient((http.Request request) async {
-      final path = request.url.path;
-      if (request.method == 'GET' &&
-          path == '/.well-known/oauth-protected-resource/mcp') {
-        return _json(<String, dynamic>{
-          'authorization_servers': <String>['https://auth.example'],
-          'scopes_supported': <String>['read'],
-        });
-      }
-      if (request.method == 'GET' &&
-          path == '/.well-known/oauth-authorization-server') {
-        return _json(<String, dynamic>{
-          'issuer': 'https://auth.example',
-          'authorization_endpoint': 'https://auth.example/authorize',
-          'token_endpoint': 'https://auth.example/token',
-          'registration_endpoint': 'https://auth.example/register',
-        });
-      }
-      if (request.method == 'POST' && path == '/register') {
-        if (refuseRegistration) return http.Response('no', 403);
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        return _json(<String, dynamic>{
-          'client_id': _registeredClientId,
-          'redirect_uris': body['redirect_uris'],
-        });
-      }
-      if (request.method == 'POST' && path == '/token') {
-        return _json(<String, dynamic>{
-          'access_token': 'at-live',
-          'refresh_token': 'rt-live',
-          'expires_in': 3600,
-          'scope': 'read',
-        });
-      }
-      return http.Response('not found', 404);
+MockClient _authServer({
+  bool refuseRegistration = false,
+  void Function()? onToken,
+}) => MockClient((http.Request request) async {
+  final path = request.url.path;
+  if (request.method == 'GET' &&
+      path == '/.well-known/oauth-protected-resource/mcp') {
+    return _json(<String, dynamic>{
+      'authorization_servers': <String>['https://auth.example'],
+      'scopes_supported': <String>['read'],
     });
+  }
+  if (request.method == 'GET' &&
+      path == '/.well-known/oauth-authorization-server') {
+    return _json(<String, dynamic>{
+      'issuer': 'https://auth.example',
+      'authorization_endpoint': 'https://auth.example/authorize',
+      'token_endpoint': 'https://auth.example/token',
+      'registration_endpoint': 'https://auth.example/register',
+    });
+  }
+  if (request.method == 'POST' && path == '/register') {
+    if (refuseRegistration) return http.Response('no', 403);
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    return _json(<String, dynamic>{
+      'client_id': _registeredClientId,
+      'redirect_uris': body['redirect_uris'],
+    });
+  }
+  if (request.method == 'POST' && path == '/token') {
+    onToken?.call();
+    return _json(<String, dynamic>{
+      'access_token': 'at-live',
+      'refresh_token': 'rt-live',
+      'expires_in': 3600,
+      'scope': 'read',
+    });
+  }
+  return http.Response('not found', 404);
+});
 
 /// Stands in for the browser: takes the authorization URL, hands the loopback
 /// listener a callback with a matching state, exactly as a real sign-in would.
@@ -920,4 +923,150 @@ void main() {
     expect(payload['access_token'], 'at-rotated');
     expect((payload['oauth'] as Map)['refresh_token'], 'rt-rotated');
   });
+
+  // ─── CHAT-385: one grant, several devices ────────────────────────────────
+
+  McpSecrets grantState(
+    String refresh,
+    DateTime expiry, {
+    String client = 'cid-live',
+  }) => McpSecrets(
+    credentials: McpClientCredentials(clientId: client),
+    tokens: McpTokens(
+      accessToken: 'at-$refresh',
+      refreshToken: refresh,
+      expiresAt: expiry,
+    ),
+    issuer: 'https://auth.example',
+    authorizationEndpoint: 'https://auth.example/authorize',
+    tokenEndpoint: 'https://auth.example/token',
+  );
+
+  Map<String, dynamic> mirrorEntry(McpSecrets record) => <String, dynamic>{
+    'record': record.toJson(),
+  };
+
+  test('a later state of the same grant is the newer one', () {
+    final now = DateTime.utc(2026, 12, 22, 6);
+    final local = grantState('rt-1', now);
+    expect(
+      McpService.newerGrantState(
+        local,
+        grantState('rt-2', now.add(const Duration(hours: 1))),
+      ),
+      isNotNull,
+    );
+    // Same token, an older state, another client, no expiry: not newer.
+    expect(
+      McpService.newerGrantState(
+        local,
+        grantState('rt-1', now.add(const Duration(hours: 1))),
+      ),
+      isNull,
+    );
+    expect(
+      McpService.newerGrantState(
+        local,
+        grantState('rt-0', now.subtract(const Duration(hours: 1))),
+      ),
+      isNull,
+    );
+    expect(
+      McpService.newerGrantState(
+        local,
+        grantState('rt-2', now.add(const Duration(hours: 1)), client: 'other'),
+      ),
+      isNull,
+    );
+    expect(McpService.newerGrantState(local, null), isNull);
+  });
+
+  test(
+    'a push never writes a stale grant over one another device rotated',
+    () async {
+      final mirror = _FakeSync();
+      McpService.resetForTest(
+        store: McpStore(
+          secrets: secrets,
+          oauth: McpOAuth(httpClient: _authServer()),
+        ),
+        sync: mirror,
+      );
+      McpService.oauthFactory = () => McpOAuth(httpClient: _authServer());
+      McpService.probeClientFactory = _challengingServer;
+      await signIn();
+      await McpService.pushRemoteForTest();
+      // Another device refreshed the grant since and mirrored its new state.
+      final rotated = grantState(
+        'rt-other-device',
+        DateTime.now().toUtc().add(const Duration(hours: 2)),
+      );
+      ((mirror.blob!['secrets'] as Map<String, dynamic>))['srv'] = mirrorEntry(
+        rotated,
+      );
+
+      // This device mirrors again (any local change does).
+      await McpService.pushRemoteForTest();
+
+      final record =
+          ((mirror.blob!['secrets'] as Map)['srv'] as Map)['record'] as Map;
+      expect((record['tokens'] as Map)['refresh_token'], 'rt-other-device');
+      // And this device took the newer state instead of keeping its spent one.
+      expect(
+        (await McpService.store.secretsFor('srv'))!.tokens.refreshToken,
+        'rt-other-device',
+      );
+    },
+  );
+
+  test(
+    'a device without a host takes the mirror state before it refreshes',
+    () async {
+      final mirror = _FakeSync();
+      var tokenCalls = 0;
+      final auth = _authServer(onToken: () => tokenCalls++);
+      McpService.resetForTest(
+        store: McpStore(
+          secrets: secrets,
+          oauth: McpOAuth(httpClient: auth),
+        ),
+        sync: mirror,
+      );
+      McpService.oauthFactory = () => McpOAuth(httpClient: auth);
+      McpService.probeClientFactory = _challengingServer;
+      McpService.hostRenewsOverride = () async => false;
+      final bearers = <String?>[];
+      McpService.toolsHttpClientFactory = () =>
+          MockClient((http.Request request) async {
+            bearers.add(request.headers['authorization']);
+            return http.Response('nope', 500);
+          });
+      await signIn();
+      // The listing the connect started, finished before the real check.
+      await McpService.refreshTools('srv');
+      await McpService.pushRemoteForTest();
+      final callsAfterSignIn = tokenCalls;
+      bearers.clear();
+      // The local copy lapsed; another device has rotated the grant meanwhile.
+      final now = DateTime.now().toUtc();
+      await McpService.store.setSecrets(
+        'srv',
+        grantState('rt-old', now.subtract(const Duration(hours: 1))),
+      );
+      ((mirror.blob!['secrets'] as Map<String, dynamic>))['srv'] = mirrorEntry(
+        grantState('rt-new', now.add(const Duration(hours: 1))),
+      );
+
+      await McpService.refreshTools('srv');
+
+      // The mirror's live token was used: no refresh with the spent rt-old.
+      expect(bearers, isNotEmpty);
+      expect(bearers.first, 'Bearer at-rt-new');
+      expect(tokenCalls, callsAfterSignIn);
+      expect(
+        (await McpService.store.secretsFor('srv'))!.tokens.refreshToken,
+        'rt-new',
+      );
+    },
+  );
 }

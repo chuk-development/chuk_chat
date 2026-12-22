@@ -62,8 +62,8 @@ import re
 import threading
 import time
 from datetime import UTC, datetime, timedelta
-from collections.abc import Callable, Sequence
-from contextlib import AsyncExitStack
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import AsyncExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -640,12 +640,25 @@ _GRANT_ALTERNATES_CAP = 4
 #: no session holds a copy. They name the grant and the client; the sealed file
 #: is the only place they are written.
 _GRANT_IDENTITY_FIELDS = ("token_endpoint", "client_id", "client_secret", "resource", "scope")
-#: A grant that was not renewed for this long is renewed by the keeper, so an
-#: idle refresh token never runs into a provider's inactivity limit. Access
-#: tokens are renewed on use (a request with a lapsed one refreshes first);
-#: renewing an hour-long token all day would only spend rotations, and any
-#: token that lives a day or more is renewed by this rule before its last tenth.
-KEEPALIVE_INTERVAL = 20 * 3600.0
+#: The keeper (CHAT-385) renews every live grant on its own, with or without a
+#: session: shortly before its access token lapses (``KEEPALIVE_EARLY``), and
+#: at least once per ``KEEPALIVE_INTERVAL`` when the provider names no expiry
+#: or a long one. So a sign-in never sits idle until the provider drops it, a
+#: run never waits on a refresh, and a refresh that fails shows up within the
+#: hour instead of on the day a run needs the connector. One refresher per
+#: grant file (:meth:`OAuthGrantStore.refresh_section`) makes the extra
+#: rotations safe.
+KEEPALIVE_INTERVAL = 6 * 3600.0
+#: Renew this long before the access token's stated expiry.
+KEEPALIVE_EARLY = 10 * 60.0
+#: Never renew one grant more often than this (a provider with five-minute
+#: tokens would otherwise be refreshed on every keeper tick).
+KEEPALIVE_MIN_GAP = 15 * 60.0
+#: After a failed renewal that is not a dead grant (network, 5xx, 429), the
+#: next try waits ``KEEPALIVE_RETRY * 2**(failures-1)``, at most
+#: ``KEEPALIVE_RETRY_MAX``.
+KEEPALIVE_RETRY = 5 * 60.0
+KEEPALIVE_RETRY_MAX = 3600.0
 #: The format of the sealed grant file: AES-256-GCM over the JSON records.
 _GRANT_FILE_VERSION = 1
 _GRANT_NONCE_LEN = 12
@@ -704,6 +717,19 @@ class OAuthGrantStore:
         self._lock = threading.RLock()
         self._data: dict[str, dict] | None = None
         self._grant_locks: dict[str, threading.Lock] = {}
+        #: The file as this store last read or wrote it (inode, mtime, size).
+        #: Another process that changed it since makes it differ (CHAT-385).
+        self._stamp: tuple[int, int, int] | None = None
+        #: Grants changed in memory and not written yet, and grants forgotten
+        #: here. Only these win over the file at the next write; every other
+        #: grant is taken from the file as it is then (CHAT-385).
+        self._dirty: set[str] = set()
+        self._removed: set[str] = set()
+        #: The refresh section (:meth:`refresh_section`): one refresh at a
+        #: time in this process (threads) and across processes (``flock``).
+        self._refresh_mutex = threading.RLock()
+        self._refresh_depth = 0
+        self._refresh_fd: int | None = None
         #: Called once when a grant dies (``invalid_grant``): ``fn(info)`` with
         #: ``{grant, name, url, connector_id, reason}``. The host sends the one
         #: "sign-in expired" notice from here.
@@ -721,6 +747,9 @@ class OAuthGrantStore:
             self._path = None
             self._key = None
             self._data = None
+            self._stamp = None
+            self._dirty.clear()
+            self._removed.clear()
             self._grant_locks.clear()
             self.dead_listeners.clear()
 
@@ -879,7 +908,7 @@ class OAuthGrantStore:
             for key in gone:
                 del data[key]
             if gone:
-                self._write()
+                self._write(removed=gone)
         return gone
 
     # -- alternates (CHAT-78) ---------------------------------------------
@@ -903,7 +932,7 @@ class OAuthGrantStore:
             }
         )
         record["alternates"] = kept[-_GRANT_ALTERNATES_CAP:]
-        self._write()
+        self._write([key])
 
     def alternates(self, config: "MCPServerConfig") -> int:
         """How many alternate refresh tokens wait for the grant of ``config``."""
@@ -949,7 +978,7 @@ class OAuthGrantStore:
             )
             for name in ("dead", "dead_reason", "dead_at"):
                 record.pop(name, None)
-            self._write()
+            self._write([key])
             self._apply(config, record)
             return True
 
@@ -988,7 +1017,7 @@ class OAuthGrantStore:
             record["dead"] = digest
             record["dead_reason"] = reason
             record["dead_at"] = round(time.time())
-            self._write()
+            self._write([key])
             return {
                 "grant": key,
                 "name": record.get("name") or config.name,
@@ -1019,14 +1048,30 @@ class OAuthGrantStore:
         keys: list[str] = []
         with self._lock:
             for key, record in self._load().items():
-                if record.get("dead") == record.get("current"):
-                    continue
-                if not record.get("refresh_token") or not record.get("token_endpoint"):
-                    continue
-                last = float(record.get("refreshed_at") or record.get("updated_at") or 0)
-                if now - last >= KEEPALIVE_INTERVAL:
+                if _keeper_due(record, now):
                     keys.append(key)
         return keys
+
+    def health(self, now: float | None = None) -> list[dict]:
+        """One line per grant for ``agents-host status``: never a token."""
+        now = time.time() if now is None else now
+        out: list[dict] = []
+        with self._lock:
+            for key, record in self._load().items():
+                expiry = _parse_expiry(record.get("expires_at"))
+                dead = bool(record.get("dead")) and record.get("dead") == record.get("current")
+                out.append(
+                    {
+                        "grant": key[:10],
+                        "name": record.get("name") or "?",
+                        "state": "dead" if dead else ("failing" if record.get("failures") else "ok"),
+                        "reason": record.get("dead_reason") if dead else record.get("last_error"),
+                        "refreshed_at": record.get("refreshed_at"),
+                        "expires_in": round(expiry.timestamp() - now) if expiry else None,
+                        "failures": int(record.get("failures") or 0),
+                    }
+                )
+        return out
 
     def keep_alive(
         self,
@@ -1046,7 +1091,7 @@ class OAuthGrantStore:
         renewed = 0
         for key in self.due(now):
             notice = None
-            with self._lock_for(key):
+            with self._lock_for(key), self.refresh_section():
                 with self._lock:
                     record = dict(self._load().get(key) or {})
                 if not record or record.get("dead") == record.get("current"):
@@ -1080,9 +1125,16 @@ class OAuthGrantStore:
                                 "refreshed_at": round(time.time()),
                             }
                         )
-                        current.pop("dead", None)
-                        self._write()
+                        for name in ("dead", "failures", "last_error", "last_error_at"):
+                            current.pop(name, None)
+                        self._write([key])
                         renewed += 1
+                        expiry = _parse_expiry(current.get("expires_at"))
+                        logger.info(
+                            "mcp grant renewed: server=%s expires_in=%s",
+                            current.get("name") or "?",
+                            f"{round(expiry.timestamp() - time.time())}s" if expiry else "-",
+                        )
                     elif reason in DEAD_GRANT_ERRORS and current.get("alternates"):
                         # An alternate may be the live token (CHAT-78): make
                         # it current and let the next round renew it.
@@ -1096,12 +1148,12 @@ class OAuthGrantStore:
                         )
                         self.promote_alternate(probe)
                         data[key]["refreshed_at"] = 0
-                        self._write()
+                        self._write([key])
                     elif reason in DEAD_GRANT_ERRORS:
                         current["dead"] = current.get("current")
                         current["dead_reason"] = reason
                         current["dead_at"] = round(time.time())
-                        self._write()
+                        self._write([key])
                         notice = {
                             "grant": key,
                             "name": current.get("name") or "",
@@ -1109,6 +1161,20 @@ class OAuthGrantStore:
                             "connector_id": current.get("connector_id"),
                             "reason": reason,
                         }
+                    else:
+                        # Not a dead grant (network, 5xx, 429, a broken
+                        # answer): try again later, with backoff, and keep the
+                        # reason where ``agents-host status`` shows it.
+                        current["failures"] = int(current.get("failures") or 0) + 1
+                        current["last_error"] = str(reason or "unknown")
+                        current["last_error_at"] = round(time.time())
+                        self._write([key])
+                        logger.warning(
+                            "mcp grant renewal failed: server=%s reason=%s failures=%d",
+                            current.get("name") or "?",
+                            reason,
+                            current["failures"],
+                        )
             self.notify_dead(notice)
         return renewed
 
@@ -1178,7 +1244,7 @@ class OAuthGrantStore:
                 if name in old:
                     record[name] = old[name]
         data[key] = record
-        self._write()
+        self._write([key])
 
     #: Set by :meth:`_load` when the file on disk is plaintext (an older
     #: build) or still holds access tokens, so the next write replaces it.
@@ -1188,11 +1254,39 @@ class OAuthGrantStore:
     _sealed_without_key = False
 
     def _load(self) -> dict[str, dict]:
+        """The records, current with the file. The first call reads the file;
+        each later call checks the file's stamp (one ``stat``) and takes the
+        records another process wrote since (CHAT-385). Before, a process read
+        the file once and trusted its memory from then on: a second process on
+        the same file (a second host, an eval host, the e2e probe) refreshed
+        with its stale copy, and a provider that revokes on reuse (Fastmail)
+        killed the grant."""
         if self._data is not None:
+            self._merge_from_disk_locked()
             return self._data
-        data: dict[str, dict] = {}
         self._needs_seal = False
         self._sealed_without_key = False
+        data, self._stamp = self._read_disk()
+        self._data = data
+        if self._needs_seal:
+            # The migration: the old plaintext file is replaced at once.
+            self._write()
+        return data
+
+    def _file_stamp(self) -> tuple[int, int, int] | None:
+        if self._path is None:
+            return None
+        try:
+            st = os.stat(self._path)
+        except OSError:
+            return None
+        return (st.st_ino, st.st_mtime_ns, st.st_size)
+
+    def _read_disk(self) -> tuple[dict[str, dict], tuple[int, int, int] | None]:
+        """The records in the file now, and the file's stamp. Sets the
+        plaintext / no-key flags :meth:`_write` reads."""
+        data: dict[str, dict] = {}
+        stamp = self._file_stamp()
         if self._path is not None:
             try:
                 raw = json.loads(self._path.read_text(encoding="utf-8"))
@@ -1209,11 +1303,85 @@ class OAuthGrantStore:
                 )
             if isinstance(raw, dict):
                 data = {k: v for k, v in raw.items() if isinstance(v, dict) and v.get("current")}
-        self._data = data
-        if self._needs_seal:
-            # The migration: the old plaintext file is replaced at once.
-            self._write()
-        return data
+        return data, stamp
+
+    def _merge_from_disk_locked(self) -> None:
+        """Take what another process wrote since this one last read or wrote
+        the file. A grant changed here and not written yet keeps its memory
+        state; every other grant is the file's. The access token is memory
+        only: it stays when the file still holds the same refresh token."""
+        if self._data is None or self._path is None or self._sealed_without_key:
+            return
+        stamp = self._file_stamp()
+        if stamp is None or stamp == self._stamp:
+            return
+        disk, stamp = self._read_disk()
+        if self._sealed_without_key:
+            return
+        merged: dict[str, dict] = {}
+        for key, record in disk.items():
+            if key in self._dirty or key in self._removed:
+                continue
+            mine = self._data.get(key)
+            if mine and mine.get("access_token") and mine.get("current") == record.get("current"):
+                record = {**record, "access_token": mine["access_token"]}
+            merged[key] = record
+        for key in self._dirty:
+            if key in self._data:
+                merged[key] = self._data[key]
+        self._data.clear()
+        self._data.update(merged)
+        self._stamp = stamp
+
+    @contextmanager
+    def _file_lock(self, suffix: str):
+        """An exclusive ``flock`` on ``<grants file><suffix>`` for the block.
+        No file, or no ``fcntl`` (Windows): no cross-process lock."""
+        if self._path is None:
+            yield
+            return
+        try:
+            import fcntl
+        except ImportError:  # pragma: no cover — Windows
+            yield
+            return
+        lock_path = self._path.with_name(self._path.name + suffix)
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        except OSError:
+            yield
+            return
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                os.close(fd)
+
+    @contextmanager
+    def refresh_section(self):
+        """One token refresh at a time, in this process and in every other
+        process on the same grant file (CHAT-385). Hold it from reading the
+        grant's refresh token until the rotated one is written: then no
+        process can spend a refresh token another one has already spent.
+
+        Order of locks: a grant's thread lock, then this, then the store's
+        own lock. Never take this while holding the store lock."""
+        with self._refresh_mutex:
+            self._refresh_depth += 1
+            try:
+                if self._refresh_depth == 1 and self._path is not None:
+                    with self._file_lock(".refresh.lock"):
+                        with self._lock:
+                            self._merge_from_disk_locked()
+                        yield
+                else:
+                    yield
+            finally:
+                self._refresh_depth -= 1
 
     def _open_sealed(self, record: dict) -> dict:
         """The records of a sealed file, or ``{}`` when it does not open
@@ -1238,44 +1406,77 @@ class OAuthGrantStore:
             for k, record in (self._data or {}).items()
         }
 
-    def _write(self) -> None:
-        if self._path is None or self._data is None or self._sealed_without_key:
+    def _write(self, keys: Iterable[str] | None = None, *, removed: Iterable[str] = ()) -> None:
+        """Write the records. ``keys`` are the grants this store changed (all
+        of them when ``None``); ``removed`` the ones it forgot. Under an
+        exclusive lock on the file, the file is read again first, so a grant
+        another process changed meanwhile is kept as that process wrote it
+        (CHAT-385): a write here never rolls back a rotation there."""
+        if self._data is None:
             return
-        tmp = self._path.with_name(
-            f"{self._path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
-        )
-        try:
-            records = self._disk_records()
-            if self._key is not None:
-                from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-                nonce = os.urandom(_GRANT_NONCE_LEN)
-                plain = json.dumps(records, separators=(",", ":")).encode("utf-8")
-                payload: dict = {
-                    "version": _GRANT_FILE_VERSION,
-                    "nonce": base64.b64encode(nonce).decode("ascii"),
-                    "ciphertext": base64.b64encode(
-                        AESGCM(self._key).encrypt(nonce, plain, _GRANT_AAD)
-                    ).decode("ascii"),
-                }
-            else:
-                payload = records
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(payload, handle)
-                # On disk before the rename: a rotated refresh token is the
-                # only live copy of the grant, and a crash must not leave an
-                # empty file behind the new name.
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(tmp, self._path)
-            self._needs_seal = False
-        except (OSError, TypeError, ValueError):
+        self._dirty.update(self._data.keys() if keys is None else keys)
+        self._removed.update(removed)
+        if self._path is None or self._sealed_without_key:
+            return
+        with self._file_lock(".lock"):
+            self._merge_from_disk_locked()
+            tmp = self._path.with_name(
+                f"{self._path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+            )
             try:
-                os.unlink(tmp)
-            except OSError:
-                pass
+                records = self._disk_records()
+                if self._key is not None:
+                    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+                    nonce = os.urandom(_GRANT_NONCE_LEN)
+                    plain = json.dumps(records, separators=(",", ":")).encode("utf-8")
+                    payload: dict = {
+                        "version": _GRANT_FILE_VERSION,
+                        "nonce": base64.b64encode(nonce).decode("ascii"),
+                        "ciphertext": base64.b64encode(
+                            AESGCM(self._key).encrypt(nonce, plain, _GRANT_AAD)
+                        ).decode("ascii"),
+                    }
+                else:
+                    payload = records
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    json.dump(payload, handle)
+                    # On disk before the rename: a rotated refresh token is the
+                    # only live copy of the grant, and a crash must not leave an
+                    # empty file behind the new name.
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(tmp, self._path)
+                self._needs_seal = False
+                self._stamp = self._file_stamp()
+                self._dirty.clear()
+                self._removed.clear()
+            except (OSError, TypeError, ValueError):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+
+
+def _keeper_due(record: dict, now: float) -> bool:
+    """Whether the keeper renews this grant now (see :data:`KEEPALIVE_INTERVAL`)."""
+    if record.get("dead") and record.get("dead") == record.get("current"):
+        return False
+    if not record.get("refresh_token") or not record.get("token_endpoint"):
+        return False
+    failures = int(record.get("failures") or 0)
+    if failures:
+        wait = min(KEEPALIVE_RETRY * 2 ** (failures - 1), KEEPALIVE_RETRY_MAX)
+        return now - float(record.get("last_error_at") or 0) >= wait
+    last = float(record.get("refreshed_at") or record.get("updated_at") or 0)
+    if now - last >= KEEPALIVE_INTERVAL:
+        return True
+    expiry = _parse_expiry(record.get("expires_at"))
+    if expiry is None:
+        return False
+    return expiry.timestamp() - now <= KEEPALIVE_EARLY and now - last >= KEEPALIVE_MIN_GAP
 
 
 def _check_grant_key(key: bytes | None) -> None:
@@ -1294,8 +1495,8 @@ class GrantKeeper:
         self,
         store: "OAuthGrantStore | None" = None,
         *,
-        interval: float = 600.0,
-        delay: float = 60.0,
+        interval: float = 300.0,
+        delay: float = 30.0,
     ) -> None:
         self._store = store
         self._interval = interval
@@ -2104,9 +2305,14 @@ class MCPConnection:
         stored token is already a different one, another caller renewed it
         meanwhile and that token is returned without a second refresh.
         """
-        with self._refresh_lock, self._grants.grant_lock(self.config):
-            # Another connection of this grant (another session, a probe) may
-            # have refreshed while this one waited: take its state first.
+        with (
+            self._refresh_lock,
+            self._grants.grant_lock(self.config),
+            self._grants.refresh_section(),
+        ):
+            # Another connection of this grant (another session, a probe, or
+            # another process on the same grant file) may have refreshed while
+            # this one waited: take its state first.
             try:
                 self._grants.sync(self.config)
             except Exception:  # noqa: BLE001
