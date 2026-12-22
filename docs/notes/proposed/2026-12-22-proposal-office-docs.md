@@ -38,12 +38,29 @@ bridge, `docs/HOME_HTML.md`).
 
 | Type | Model (not ours) | Import | Export |
 |---|---|---|---|
-| Docs | ProseMirror/TipTap JSON in Yjs (`y-prosemirror`) | docx, odt with pandoc-wasm | docx, odt, pdf with pandoc-wasm |
+| Docs | ProseMirror/TipTap JSON in Yjs (`y-prosemirror`) | docx, odt with pandoc-wasm | docx, odt with pandoc-wasm; pdf with Typst |
 | Sheets | IronCalc cell model (Rust, MIT/Apache, WASM) in a Yjs map | xlsx with IronCalc | xlsx with IronCalc |
 | Slides | PPTist JSON (fixed canvas, elements with x, y, w, h) in Yjs | pptx with pptxtojson (MIT) | pptx with pptxgenjs (MIT) |
 
 Each document is one Yjs document. Yjs merges offline edits without
 conflicts.
+
+### Typst as layout and export engine
+
+The owner asked for Typst (2026-12-22). Typst does the page layout, not the
+editing:
+
+- The source of truth stays the TipTap JSON in Yjs. Real-time edits,
+  offline merge, AI tools and history work on it.
+- A converter makes Typst markup from the JSON. Typst sets the pages:
+  page breaks, headers, footers, page numbers.
+- Typst runs in the browser as WASM (typst.ts, Apache-2.0) and natively in
+  Flutter (Rust). Thus the pages look the same in web, app and PDF.
+- PDF export comes from Typst. `doc_render` for the AI also uses Typst.
+- Typst is not the edit format: users do not want to type markup, and a
+  set page has no clean mapping back to the markup. Power users can show
+  the Typst source and export `.typ`.
+- Slides can also go through Typst for PDF export.
 
 ### Import and export
 
