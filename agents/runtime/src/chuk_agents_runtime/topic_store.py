@@ -14,8 +14,10 @@ work as before.
 from __future__ import annotations
 
 import logging
+import os
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -28,7 +30,8 @@ from .registry import ToolRegistry
 from .topic_memory import Fact, Source, TopicMemoryError
 from .topic_memory.store import INDEX_BUDGET
 from .topic_memory.text import digest
-from .topic_service import TopicMemoryService, path_of, synced
+from .topic_service import TopicMemoryService, synced
+from .topic_takeover import PREFIX, without
 
 logger = logging.getLogger(__name__)
 
@@ -42,11 +45,17 @@ SEARCH_SECONDS = 8.0
 BEFORE_CHARS = 600
 MAX_FACT_CHARS = 1_000
 FIX_TOOL = "memory_fix"
+#: Tools that can write into ``memory/topics/``.
+WRITERS = (
+    "write_file", "edit_file", "apply_patch", "workspace_undo", "run_command", "python", "shell_", "job_",
+    "run_tool_script",
+)
 
 
 def fact_line(fact: Fact) -> str:
     """One recalled fact with its topic and its day, inside the note limit."""
-    where = f"{fact.path.removesuffix('.md')}, {fact.date}" if fact.date else fact.path.removesuffix(".md")
+    # A memory from before the topics has none yet.
+    where = ", ".join(p for p in (fact.path.removesuffix(".md") or "earlier memory", fact.date) if p)
     if fact.until:
         where += f", until {fact.until}: no longer true"
     elif fact.conflict_with:
@@ -83,7 +92,8 @@ class TopicMemoryStore(MemoryStore):
         #: The path of the workspace as the tools of the agent see it.
         self.seen_as: str | None = None
         self.session_key = ""
-        self._forgot = False
+        self._seen: dict[str, tuple[int, int]] = {}
+        self._forgot: list[dict] = []
 
     @property
     def workspace(self) -> Path:
@@ -185,20 +195,22 @@ class TopicMemoryStore(MemoryStore):
         if op == "correct" and (not value or len(value) > MAX_FACT_CHARS or scan(value)):
             return {"ok": False, "error": f"text: one plain sentence, at most {MAX_FACT_CHARS} characters"}
 
-        async def run(memory: Any) -> list[str]:
-            old = path_of(memory, fact_id)
-            if op == "correct":
-                return [(await memory.edit_fact(fact_id, value)).path]
-            self._forgot = True
-            await memory.forget_fact(fact_id)
-            return [old]
+        async def correct(memory: Any) -> str:
+            return (await memory.edit_fact(fact_id, value)).path
 
         try:
-            paths = self._service.call(self.workspace, run)
+            if op == "correct" and not fact_id.startswith(PREFIX):
+                path = self._service.call(self.workspace, correct)
+            else:
+                path, gone = self._service.forget(self.workspace, fact_id)
+                if op == "correct":  # An old memory that is not filed yet.
+                    self.add(value)
+                else:
+                    self._forgot.append(gone)
         except (TopicMemoryError, RuntimeError, OSError, TimeoutError) as exc:
             return {"ok": False, "error": str(exc)}
-        self._service.changed(self.workspace, paths)
-        return {"ok": True, "op": op, "topic": paths[0] if paths else ""}
+        self._service.changed(self.workspace, {path} - {""})
+        return {"ok": True, "op": op, "topic": path}
 
     def ingest_files(self, paths: list[str] | None = None) -> dict:
         if not paths:
@@ -215,13 +227,14 @@ class TopicMemoryStore(MemoryStore):
         self, rows: Sequence[Any], user_message: str, final_answer: str | None, *, kind: str = "turn",
         session_key: str = "", clean: Callable[[str], str] | None = None,
     ) -> bool:
-        """File one finished turn of the user, whole, in the background."""
-        if self._forgot:
-            # "Forget that I ..." names the fact. Filing it brings it back.
-            self._forgot = False
-            return False
+        """File one finished turn of the user, whole, in the background. What
+        the user let the agent forget in it stays out: here the sentences
+        that name it, after the extraction each claim that says it."""
         said, before = user_words(rows, user_message)
-        if not said:
+        forgot, self._forgot = self._forgot, []
+        salt = self._service.salt(self.workspace)
+        said, before, final_answer = (without(t or "", forgot, salt) for t in (said, before, final_answer))
+        if not said.strip():
             return False
         if kind == "voice":
             text = said
@@ -237,7 +250,51 @@ class TopicMemoryStore(MemoryStore):
         # The same words again on one day (a resend after an error) are the
         # same source: only what is new in it is read.
         ident = f"{now[:10]}-{digest(f'{session_key}|{said}')[:16]}"
-        return self._service.observe(self.workspace, Source(kind, ident, text, now))
+        return self._service.observe(self.workspace, Source(kind, ident, text, now), forgot=forgot)
+
+    # -- its own writes into the topic files -------------------------------------------
+
+    def _stamps(self) -> dict[str, tuple[int, int]]:
+        root = self.workspace / "memory" / "topics"
+        out: dict[str, tuple[int, int]] = {}
+        for folder, _dirs, files in os.walk(root):
+            for name in files:
+                if name.endswith(".md") and name != "INDEX.md":
+                    try:
+                        found = os.lstat(os.path.join(folder, name))
+                    except OSError:
+                        continue
+                    path = os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
+                    out[path] = (found.st_mtime_ns, found.st_size)
+        return out
+
+    @contextmanager
+    def watch(self, tool: str) -> Iterator[None]:
+        """Around each tool call. A line without a mark counts as written by
+        the user, and an automatic write never changes a line of the user. So
+        a line that a tool of the agent wrote gets the source ``agent``."""
+        if not tool.startswith(WRITERS):
+            yield
+            return
+        before = self._stamps()
+        if before != self._seen:
+            self._claim(True)
+            before = self._stamps()
+        try:
+            yield
+        finally:
+            after = self._stamps()
+            changed = {p for p in after if after[p] != before.get(p)}
+            if changed:
+                self._claim(False, changed)
+                after = self._stamps()
+            self._seen = after
+
+    def _claim(self, before: bool, paths: set[str] | None = None) -> None:
+        try:
+            self._service.agent_wrote(self.workspace, before, paths)
+        except Exception as exc:  # noqa: BLE001 — a mark never breaks a tool
+            logger.warning("the lines of the agent were not marked: %s", type(exc).__name__)
 
     def observe_turn(self, *_args: Any, **_kwargs: Any) -> None:
         """Turns come through :meth:`observe_user_turn`, which knows who spoke."""

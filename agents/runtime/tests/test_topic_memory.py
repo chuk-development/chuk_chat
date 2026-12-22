@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from chuk_agents_runtime.topic_memory import TopicMemoryError
+from chuk_agents_runtime.topic_memory import Source, TopicMemoryError
 from chuk_agents_runtime.topic_memory.extract import make_chunks
 from chuk_agents_runtime.topic_memory.sources import Sources
 from chuk_agents_runtime.topic_memory.store import Store
@@ -108,6 +108,58 @@ def test_a_fact_said_again_counts_as_new_as_the_last_time(tmp_path):
     assert result.decisions[0].action == "late"
 
 
+def undated(source_id, text, at="2026-12-10"):
+    return Source("import", source_id, text, at, dated=False)
+
+
+def test_a_text_of_unknown_age_never_replaces_a_dated_fact(tmp_path):
+    memory = make(tmp_path, ScriptLlm({"Polo": ("replace", "Golf"), "Audi": ("replace", "Polo")}))
+    run(memory.ingest(said("1", "The car is a Golf.", "2026-12-01")))
+    result = run(memory.ingest(undated("f", "The car is a Polo.")))
+    assert [d.action for d in result.decisions] == ["conflict"]
+    facts = {f.text: f for f in memory.topic("life/notes").facts}
+    assert facts["The car is a Polo."].date == "" and facts["The car is a Golf."].conflict_with
+    # What was said after the import is newer than the file.
+    assert run(memory.ingest(said("2", "The car is an Audi.", "2026-12-20"))).decisions[0].action == "replace"
+    run(memory.sync_files())
+    assert facts["The car is a Polo."].id not in {f.id for f in memory.topic("life/notes").facts}
+
+
+def test_a_text_of_unknown_age_that_names_its_date_is_dated(tmp_path):
+    llm = ScriptLlm({"Polo": ("replace", "Golf")})
+    memory = make(tmp_path, llm)
+    run(memory.ingest(said("1", "The car is a Golf.", "2026-01-01")))
+    llm.extract = lambda data: {"claims": [llm.claim("The car is a Polo.", event_date="2026-11-01")]}
+    result = run(memory.ingest(undated("f", "As of November 2026: The car is a Polo.")))
+    assert llm.seen("extract")[-1]["source"]["date"] == "unknown"
+    assert result.decisions[0].action == "replace"
+
+
+def test_a_date_in_the_future_does_not_make_a_fact_newer(tmp_path):
+    llm = ScriptLlm({"June 20": ("replace", "June 30")})
+    memory = make(tmp_path, llm)
+    for n, day in (("1", "30"), ("2", "20")):
+        text = f"The dentist is on June {day}."
+        llm.extract = lambda data, t=text, d=day: {"claims": [llm.claim(t, event_date=f"2026-06-{d}")]}
+        result = run(memory.ingest(said(n, text, f"2026-05-0{n}")))
+    assert result.decisions[0].action == "replace"
+
+
+@pytest.mark.parametrize("name", ["text", "wrong"])
+def test_a_wrong_claim_id_falls_back_to_the_order(tmp_path, name):
+    llm = ScriptLlm({"Polo": ("replace", "Golf")})
+    memory = make(tmp_path, llm)
+    run(memory.ingest(said("1", "The car is a Golf.")))
+
+    def answer(data):
+        out = llm.by_rule(data)
+        out["decisions"][0]["claim_id"] = data["claims"][0].get(name, "?")
+        return out
+
+    llm.decide = answer
+    assert run(memory.ingest(said("2", "The car is a Polo.", "2026-12-10"))).decisions[0].action == "replace"
+
+
 def test_two_times_of_one_day(tmp_path):
     memory = make(tmp_path, ScriptLlm({"Polo": ("replace", "Golf")}))
     run(memory.ingest(said("1", "The car is a Golf.", "2026-12-01T18:00:00+01:00")))
@@ -135,7 +187,7 @@ def test_outdated_facts_go_too_but_not_lines_of_the_user(tmp_path):
     run(memory.edit_fact(club.id, "Kiel is the home of my club."))
     ids = {f.text: f.id for f in memory.topic("life/notes").facts}
     llm.decide = lambda data: {"decisions": [{
-        "claim": data["claims"][0]["id"], "decision": "replace", "fact_id": ids["Home is in Kiel."],
+        "claim_id": data["claims"][0]["id"], "decision": "replace", "fact_id": ids["Home is in Kiel."],
         "outdated": [i for t, i in ids.items() if t != "Home is in Kiel."] + ["NOPE99"], "topic": "",
     }]}
     run(memory.ingest(said("2", "Home is in Bonn, not in Kiel, so work and club from Kiel are over.", "2026-12-30")))
@@ -160,14 +212,14 @@ def test_unknown_fact_id_counts_as_new(tmp_path):
     memory = make(tmp_path, llm)
     run(memory.ingest(said("1", "The car is a Golf.")))
     llm.decide = lambda data: {"decisions": [
-        {"claim": data["claims"][0]["id"], "decision": "replace", "fact_id": "NOTTHERE", "topic": "life/notes"}
+        {"claim_id": data["claims"][0]["id"], "decision": "replace", "fact_id": "NOTTHERE", "topic": "life/notes"}
     ]}
     result = run(memory.ingest(said("2", "The car is a Polo.")))
     assert (result.decisions[0].action, result.decisions[0].answer) == ("new", "replace")
     assert len(texts(memory)[0]) == 2
 
 
-@pytest.mark.parametrize("answer", [{}, {"decisions": "x"}, {"decisions": [None, {"claim": 3}]}, []])
+@pytest.mark.parametrize("answer", [{}, {"decisions": "x"}, {"decisions": [None, {"claim_id": 3}]}, []])
 def test_a_wrong_shape_counts_as_new(tmp_path, answer):
     llm = ScriptLlm()
     memory = make(tmp_path, llm)
@@ -572,7 +624,7 @@ def test_a_stopped_import_goes_on(tmp_path):
         task: asyncio.Task
 
         def progress(p):
-            if p.done == 7:
+            if p.done >= 7:
                 task.cancel()
 
         task = asyncio.create_task(memory.ingest_many(chats(30), progress))
@@ -594,10 +646,42 @@ def test_an_import_stops_when_the_model_is_away(tmp_path):
     llm = ScriptLlm()
     llm.down = True
     memory = make(tmp_path, llm)
-    result = run(memory.ingest_many(chats(40)))
-    assert (result.status, result.failed) == ("pending", 5)
+    result = run(memory.ingest_many(chats(60)))
+    assert result.status == "pending" and result.sources == 0
+    assert len(llm.calls) < 12  # eight small chats in one call, and it stops early
     llm.down = False
-    assert run(memory.ingest_many([])).sources == 40
+    assert run(memory.ingest_many([])).sources == 60
+
+
+def test_an_import_reads_small_chats_together_and_large_ones_alone(tmp_path):
+    llm = ScriptLlm()
+    memory = make(tmp_path, llm)
+    large = said("big", "User: " + " ".join(f"Shelf {i} has colour {i * 7}." for i in range(250)) + "\n", "2025-06-15", kind="import")
+    empty = said("none", "Assistant: Hello.\n", "2025-06-16", kind="import")
+    result = run(memory.ingest_many([*chats(20), large, empty]))
+    assert (result.status, result.sources, result.claims) == ("done", 22, 270)
+    calls = llm.seen("extract")
+    assert max(len(c.get("sources", [])) for c in calls) == 8 and len(calls) < 10
+    facts = {f.text: f.source for t in memory.tree() for f in memory.topic(t.path).facts}
+    assert facts["Box 3 holds thing 39."] == "import-c003" and facts["Shelf 3 has colour 21."] == "import-big"
+
+
+def test_a_claim_under_the_wrong_source_of_a_pack_goes_to_its_quote(tmp_path):
+    llm = ScriptLlm()
+    memory = make(tmp_path, llm)
+    llm.extract = lambda data: {"claims": [
+        {**llm.claim(s["text"].strip()), "source": "s1"} for s in data["sources"]
+    ]} if "sources" in data else llm.each_sentence(data)
+    result = run(memory.ingest_many(chats(3)))
+    assert (result.claims, result.dropped) == (3, 0)
+    assert {f.source for f in memory.topic("life/notes").facts} == {"import-c000", "import-c001", "import-c002"}
+
+
+def test_a_pack_with_a_bad_answer_is_read_one_by_one(tmp_path):
+    llm = ScriptLlm()
+    memory = make(tmp_path, llm)
+    llm.extract = lambda data: {} if "sources" in data else llm.each_sentence(data)
+    assert run(memory.ingest_many(chats(5))).claims == 5
 
 
 # -- index ---------------------------------------------------------------------------------------
@@ -652,7 +736,7 @@ def test_index_file_keeps_its_budget(tmp_path):
     llm = ScriptLlm()
     memory = make(tmp_path, llm, index_budget=1_500)
     llm.decide = lambda data: {"decisions": [
-        {"claim": c["id"], "decision": "new", "topic": f"folder{i % 3}/{c['text'].split()[1]}", "topic_summary": "Boxes. " * 8}
+        {"claim_id": c["id"], "decision": "new", "topic": f"folder{i % 3}/{c['text'].split()[1]}", "topic_summary": "Boxes. " * 8}
         for i, c in enumerate(data["claims"])
     ]}
     run(memory.ingest(said("1", "Box alpha is red.")))

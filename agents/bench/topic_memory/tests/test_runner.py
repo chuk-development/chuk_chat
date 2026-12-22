@@ -10,8 +10,9 @@ import pytest
 
 from topic_memory.__main__ import main
 from topic_memory.cases import Src, load
-from topic_memory.llm import ApiClient, Budget, BudgetExceeded, TransportError, parse_json, prompt
-from topic_memory.memories import AppendOnly, EmbeddingAddOnly, EngineMemory, parse_topic
+from topic_memory.llm import ApiClient, Budget, BudgetExceeded, Cache, TransportError, parse_json, prompt
+from topic_memory.grade import grade_store
+from topic_memory.memories import AppendOnly, EmbeddingAddOnly, EngineMemory, Line, parse_topic
 from topic_memory.runner import ModelReader, pick, report, run
 from topic_memory.stats import sign_test, summarize, wilson
 from topic_memory.table import markdown
@@ -39,7 +40,7 @@ def test_cost_limit_stops_before_the_call():
         return chat('{"a": 1}')
 
     async def go():
-        budget = Budget(0.09)  # one call may cost 0.0823 at worst on provider b
+        budget = Budget(0.17)  # one call may cost 0.1623 at worst on provider b
         api = client(budget, handler)
         assert await api.complete_json("s", "u", {}) == {"a": 1}
         assert budget.spent == pytest.approx(0.002)
@@ -59,11 +60,11 @@ def test_cost_limit_stops_before_the_call():
 
 def test_calls_at_the_same_time_cannot_pass_the_limit_together():
     async def go():
-        budget = Budget(0.1)
-        api = client(budget, lambda r: chat('{"a": 1}', 100, 4000))
+        budget = Budget(0.19)
+        api = client(budget, lambda r: chat('{"a": 1}', 100, 8000))
         out = await asyncio.gather(*(api.complete_json("s", "u", {}) for _ in range(5)), return_exceptions=True)
         assert sum(isinstance(x, BudgetExceeded) for x in out) == 4
-        assert budget.spent <= 0.1
+        assert budget.spent <= 0.19
 
     asyncio.run(go())
 
@@ -80,6 +81,68 @@ def test_client_retries_then_reports_a_transport_error():
     asyncio.run(go())
 
 
+def test_cache_gives_the_same_answer_without_a_call(tmp_path):
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        body = json.loads(request.content)
+        if "input" in body:
+            return httpx.Response(200, json={"data": [{"index": n, "embedding": [len(t), 1.0]} for n, t in enumerate(body["input"])]})
+        return chat('{"a": 1}')
+
+    async def go():
+        for _ in range(2):
+            api = client(Budget(5), handler, cache=Cache(tmp_path / "c.sqlite"))
+            sink = []
+            assert await api.complete_json_counted("s", "u", {}, sink) == {"a": 1} and sink == [150]
+            both = await asyncio.gather(api.embed(["x", "yy", "x"]), api.embed(["yy", "zzz"]))
+            assert both == [[[1, 1.0], [2, 1.0], [1, 1.0]], [[2, 1.0], [3, 1.0]]]
+            assert api.stats["full_eur"] > 0
+        assert api.stats["cached"] == 1 and api.stats["requests"] == 0
+
+    asyncio.run(go())
+    assert len(sent) == 2  # one chat, one shared embedding request
+
+
+def test_a_refused_token_is_not_sent_again():
+    """Many 401 answers got the address banned once."""
+    sent, tokens = [], ["old"]
+
+    def handler(request):
+        sent.append(request.headers["authorization"])
+        if sent[-1] == "Bearer old":
+            tokens[0] = "new"
+            return httpx.Response(401)
+        return chat('{"a": 1}')
+
+    async def go():
+        api = client(Budget(5), handler)
+        api._token = lambda: tokens[0]
+        assert await api.complete_json("s", "u", {}) == {"a": 1}
+        api._expiry = lambda: 0
+        with pytest.raises(TransportError):
+            await api.complete_json("s", "u", {})
+
+    asyncio.run(go())
+    assert sent == ["Bearer old", "Bearer new"]
+
+
+def test_a_403_ends_the_run():
+    sent = []
+
+    async def go():
+        budget = Budget(5)
+        api = client(budget, lambda r: sent.append(r) or httpx.Response(403))
+        for _ in range(3):
+            with pytest.raises(BudgetExceeded):
+                await api.complete_json("s", "u", {})
+        assert budget.tripped
+
+    asyncio.run(go())
+    assert len(sent) == 1
+
+
 def test_request_has_no_identity():
     seen = []
 
@@ -90,6 +153,18 @@ def test_request_has_no_identity():
     asyncio.run(go())
     assert seen[0].headers["user-agent"].startswith("Mozilla/5.0")
     assert json.loads(seen[0].content)["provider"] == "a"
+
+
+def test_lines_of_one_source_are_doubled_only_with_the_same_words():
+    case = next(c for c in load("dev") if c.id == "false_premise-02")
+
+    def doubled(*lines):
+        return [i.ok for i in grade_store(case, [Line(str(n), t, source=s) for n, (t, s) in enumerate(lines)]) if i.metric == "not_doubled"]
+
+    drives, bought = "The user drives a Mazda 3.", "The user bought the Mazda 3 used for 9000."
+    assert doubled((drives, "a"), (bought, "a")) == [True]
+    assert doubled((drives, "a"), (drives, "a")) == [False]
+    assert doubled((drives, "a"), (bought, "b")) == [False]
 
 
 def test_parse_json():

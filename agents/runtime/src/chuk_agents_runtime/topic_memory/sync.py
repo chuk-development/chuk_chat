@@ -131,6 +131,8 @@ class _Sync:
             if row.text != old.text:
                 # Who changes a line has also settled its conflict.
                 row = row.but(source=USER, conflict="")
+                if row.date == old.date and not row.history:
+                    row = row.but(date=today)
                 op = "edit"
                 self.settled.append(row.id)
             elif row != old:

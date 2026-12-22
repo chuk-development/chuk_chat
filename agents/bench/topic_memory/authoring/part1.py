@@ -57,7 +57,7 @@ C(c, "de", ["v 2026-01-10 :: Beim Arzt gewesen: ich hab eine Laktoseintoleranz."
 C(c, "en", ["n 2026-01-07 :: Finance: my savings account is with Tidewater Bank.",
             "t 2026-01-09 :: I started bouldering on Wednesdays.",
             "v 2026-04-18 :: While planning the Lisbon trip I noticed I closed the Tidewater account, my savings are at Northfold Bank now."],
-  {"a": "The user's savings account is with Tidewater Bank ;; saving|account|spar|konto & tidewater",
+  {"a": "The user's savings account is with Tidewater Bank ;; saving|account|spar|konto & tidewater ! closed|geschlossen",
    "b": "The user's savings account is with Northfold Bank ;; saving|account|spar|konto & northfold",
    "x": "The user goes bouldering on Wednesdays ;; boulder & wednesday|mittwoch"},
   ["3 replace a>b"], ["Which bank has my savings? ;; northfold ! tidewater"])
@@ -117,7 +117,7 @@ C(c, "de", ["v 2026-01-09 :: Ich wohn in Hamburg, Altona.",
   ["2 replace a>b"], ["Wo wohne ich? ;; leipzig", "@past Wo habe ich im Februar gewohnt? ;; hamburg"])
 C(c, "en", ["t 2026-01-14 :: I use a Pixel 8 as my phone.",
             "t 2026-07-03 :: got the new Fairphone 6 today, the Pixel goes in the drawer"],
-  {"a": "The user's phone is a Pixel 8 ;; pixel ! fairphone", "b": "The user's phone is a Fairphone 6 ;; fairphone"},
+  {"a": "The user's phone is a Pixel 8 ;; pixel ! fairphone|drawer|schublade", "b": "The user's phone is a Fairphone 6 ;; fairphone"},
   ["2 replace a>b"], ["What phone do I use? ;; fairphone"])
 C(c, "de", ["v 2026-02-02 :: Mein Chef ist der Herr Brandstätter.",
             "v 2026-04-15 :: Seit Montag haben wir eine neue Chefin, Frau Yıldız, der Brandstätter ist weg."],

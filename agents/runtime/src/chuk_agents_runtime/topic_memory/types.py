@@ -38,13 +38,18 @@ class Source:
 
     A chat (``turn``, ``import``) marks its speakers with lines that start
     with ``User:`` or ``Assistant:``. Text before the first marker, and all
-    text of the other kinds, is the user's."""
+    text of the other kinds, is the user's.
+
+    ``dated=False``: nobody knows how old the text is (a file that the user
+    dropped into the chat). ``at`` is then only the time of the import. Such a
+    text never replaces a dated fact, unless it names a newer date itself."""
 
     kind: str
     id: str
     text: str
     at: str | datetime = ""
     title: str = ""
+    dated: bool = True
 
 
 @dataclass(frozen=True)
@@ -92,7 +97,8 @@ class Row:
     conflict: str = ""
     entity: str = ""
     attribute: str = ""
-    #: The full time of the source, to order two statements of one day.
+    #: The full time of the source, to order two statements of one day. For a
+    #: fact without a ``date`` it is the import: the fact is not newer.
     at: str = ""
 
     def but(self, **changes: Any) -> "Row":

@@ -20,6 +20,14 @@ class KnowsTheCase:
         # source claims the old value again.
         edited = {s.target for s in case.sources if s.op == "edit"}
         claimed = {d.claim for d in case.decisions if d.claim != d.target} - edited
+        # A, B, A and "said again after a deletion": the claim was there before.
+        for n, s in enumerate(case.sources, 1):
+            before = {d.claim for d in case.decisions if d.source < n}
+            if s.op == "forget":
+                claimed -= {s.target} - before
+        for d in case.decisions:
+            if d.target and not any(o.claim == d.target and o.source <= d.source for o in case.decisions if o is not d):
+                claimed.discard(d.target)
         by_user = {k for k, f in case.facts.items() for s in case.sources
                    if s.op in ("edit", "line") and matches(f.match, s.text)}
         self.first = [k for k in case.facts if k not in claimed | by_user]
@@ -49,6 +57,10 @@ class KnowsTheCase:
             self.change(line, path=src.path)
         elif src.op == "edit":
             self.change(line, text=src.text)
+        elif src.op == "forget":
+            self.lines.remove(line)
+        elif src.op == "upkeep":
+            self.upkeep()
         else:
             self.add(src.text, src.path)
 
@@ -65,8 +77,19 @@ class KnowsTheCase:
     def decide(self, d: Decision) -> None:
         raise NotImplementedError
 
+    def upkeep(self) -> None:
+        pass
+
 
 class Perfect(KnowsTheCase):
+    def upkeep(self) -> None:
+        for f in self.case.history:
+            for x in find_target(self.case, f.id, self.lines):
+                self.change(x, current=False, until="2026-01-01")
+        for f in self.case.current:
+            for x in find_target(self.case, f.id, self.lines)[:-1]:
+                self.lines.remove(x)
+
     def decide(self, d: Decision) -> None:
         olds, label = find_target(self.case, d.target, self.lines), d.accept[0]
         text = self.case.facts[d.claim].text if d.claim else ""

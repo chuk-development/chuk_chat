@@ -27,6 +27,7 @@ class Line:
     conflict: str = ""
     date: str = ""
     until: str = ""
+    source: str = ""
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,7 @@ def parse_topic(path: str, markdown: str) -> list[Line]:
         tags = dict(re.findall(r"(\w+):(\S+)", meta))
         date = re.search(r"(?<!\S)\d{4}-\d{2}-\d{2}(?!\S)", meta)
         out.append(Line(tags.get("f") or f"{path}#{n}", found["text"], path, current,
-                        tags.get("conflict", ""), date[0] if date else "", tags.get("until", "")))
+                        tags.get("conflict", ""), date[0] if date else "", tags.get("until", ""), tags.get("s", "")))
     return out
 
 
@@ -85,11 +86,29 @@ class EngineMemory:
 
     async def ingest(self, src: Src) -> None:
         at: Any = datetime.fromisoformat(src.at) if self._as_datetime else src.at
-        await self._memory.ingest(self._Source(kind=src.kind, id=src.id, text=src.text, at=at))
+        more = {"dated": False} if src.undated else {}
+        await self._memory.ingest(self._Source(kind=src.kind, id=src.id, text=src.text, at=at, **more))
+
+    async def ingest_many(self, sources: list[Src]) -> None:
+        """All at once, as a bulk import does it."""
+        made = []
+        for src in sources:
+            at: Any = datetime.fromisoformat(src.at) if self._as_datetime else src.at
+            made.append(self._Source(kind=src.kind, id=src.id, text=src.text, at=at, **({"dated": False} if src.undated else {})))
+        result = await self._memory.ingest_many(made)
+        while result.status == "pending" and result.sources:
+            result = await self._memory.ingest_many([])
 
     async def user_action(self, src: Src, line: Line | None) -> None:
         """Change the files as a text editor does, then let the engine read them."""
         if src.op == "move" and line and line.path == src.path:
+            return
+        if src.op == "upkeep":
+            await self._memory.upkeep()
+            return
+        if src.op == "forget":
+            if line:
+                await self._memory.forget_fact(line.id)
             return
         if src.op in ("edit", "move") and line:
             file = self._root / line.path
@@ -169,17 +188,19 @@ class AppendOnly:
         schema_user = json.dumps({"text": src.text}, ensure_ascii=False)
         answer = await self._llm.complete_json(prompt("extract", date=src.at[:10]), schema_user, _FACTS)
         facts = [f.strip() for f in answer.get("facts") or [] if isinstance(f, str) and f.strip()]
-        await self._store(facts, src.at[:10])
+        await self._store(facts, src.at[:10], source=src.id)
 
-    async def _store(self, facts: list[str], date: str, path: str = "memory.md") -> None:
+    async def _store(self, facts: list[str], date: str, path: str = "memory.md", source: str = "user") -> None:
         for text in facts:
             self._next += 1
-            self._lines.append(Line(str(self._next), text, path, date=date))
+            self._lines.append(Line(str(self._next), text, path, date=date, source=source))
 
     async def user_action(self, src: Src, line: Line | None) -> None:
         if src.op == "move" and line:
             self._lines = [replace(x, path=src.path) if x.id == line.id else x for x in self._lines]
-        elif src.op != "move":
+        elif src.op == "forget" and line:
+            self._lines = [x for x in self._lines if x.id != line.id]
+        elif src.op in ("edit", "line"):
             if line:
                 self._lines = [x for x in self._lines if x.id != line.id]
             await self._store([src.text], src.at[:10], src.path or (line.path if line else "memory.md"))
@@ -198,19 +219,20 @@ class EmbeddingAddOnly(AppendOnly):
         super().__init__(folder, llm, embedder)
         self._vectors: dict[str, list[float]] = {}
 
-    async def _store(self, facts: list[str], date: str, path: str = "memory.md") -> None:
+    async def _store(self, facts: list[str], date: str, path: str = "memory.md", source: str = "user") -> None:
         if not facts:
             return
         vectors = await self._embedder.embed(facts)
         first = self._next
-        await super()._store(facts, date, path)
+        await super()._store(facts, date, path, source)
         for n, vector in enumerate(vectors, first + 1):
             self._vectors[str(n)] = vector
 
     async def recall(self, query: str, limit: int, include_history: bool) -> list[Hit]:
         if not self._lines:
             return []
-        [wanted] = await self._embedder.embed([query])
+        special = getattr(self._embedder, "embed_query", None)
+        wanted = await special(query) if special else (await self._embedder.embed([query]))[0]
         ranked = sorted(self._lines, key=lambda x: -_cosine(wanted, self._vectors[x.id]))
         return [Hit(x.text, x.date) for x in ranked[:limit]]
 

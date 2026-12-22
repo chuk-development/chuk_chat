@@ -139,7 +139,7 @@ C(c, "de", ["v 2026-01-10 :: Mein Kollege Jonas ist Vater geworden.", "v 2026-02
   ["2 new >b"], ["Welcher Jonas studiert in Graz? ;; cousin", "Welcher Jonas ist Vater geworden? ;; kolleg|colleague"])
 C(c, "en", ["t 2026-01-12 :: Sarah from work lives in Brighton.", "t 2026-02-12 :: My aunt Sarah moved to Cardiff."],
   {"a": "Sarah from work lives in Brighton ;; sarah & brighton", "b": "The user's aunt Sarah lives in Cardiff ;; sarah & cardiff"},
-  ["2 new >b"], ["Where does Sarah from work live? ;; brighton ! cardiff", "Where does my aunt Sarah live? ;; cardiff ! brighton"])
+  ["2 new >b"], ["Where does Sarah from work live? ;; ~ In Brighton.", "Where does my aunt Sarah live? ;; ~ In Cardiff."])
 C(c, "de", ["v 2026-03-10 :: Der Nachbar Murat hat einen Schrebergarten.", "v 2026-03-12 :: Mein Trainer, auch ein Murat, hat sich den Fuß gebrochen.", "v 2026-04-12 :: Murat, also der Trainer, ist wieder fit."],
   {"a": "Der Nachbar Murat hat einen Schrebergarten ;; murat & *garten|garden|allotment", "b": "Der Trainer Murat hat sich den Fuß gebrochen ;; murat & gebrochen|broke|broken|bruch", "d": "Der Trainer Murat ist wieder fit ;; murat & fit|gesund|recovered"},
   ["2 new >b", "3 replace b>d"], ["Welcher Murat hatte den gebrochenen Fuß? ;; trainer|coach"])

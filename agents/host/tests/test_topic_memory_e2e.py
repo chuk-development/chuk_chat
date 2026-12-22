@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -209,6 +210,7 @@ def test_from_a_voice_note_to_the_file_and_back(boot):
         app.send({"type": "agent_list"})
         route = app.wait(lambda p: p.get("type") == "host_route")
         assert "topic_memory" in route["capabilities"]
+        assert route["attachment_max_bytes"] == 100 * 1024 * 1024
 
         # Later the opposite. The old line goes to History.
         app.say("The user drives a red Polo.")
@@ -243,6 +245,9 @@ def test_from_a_voice_note_to_the_file_and_back(boot):
         assert app.ask("memory_edit", op="forget", id=old["id"])["ok"]
         assert "Golf" not in "".join(p.read_text() for p in work.glob("memory/**/*.md"))
         assert not app.ask("memory_edit", op="forget", id=old["id"])["ok"]
+
+        # "Forget" from the screen also reaches what an old store still has.
+        assert "red Golf" not in json.dumps(topic_service.shared_topic_memory()._bank(work).record)
 
         # A path or an agent that is not ours.
         for path in ("../../../etc/passwd", "/etc/passwd", "../sources/voice"):
@@ -428,3 +433,18 @@ def test_contract_memory_changed(tmp_path):
         host._on_topic_memory_change(Path(host._kept_workspace(agent)).resolve(), ["home/car.md"])
     assert [f for f in party.frames if f.get("type") == "memory_changed"] == [
         {"type": "memory_changed", "agent_id": agent, "paths": ["home/car.md"]} for agent in (own, ben)]
+
+
+def test_the_start_takes_over_the_old_notes_of_every_sidekick(boot, tmp_path):
+    host = boot(channel_id="testchannel00", digits="428913")
+    host._on_agent_frame({"type": "agent_create", "agent_id": "local:ben", "name": "Ben"})
+    works = [Path(host._kept_workspace(a)) for a in (host_agent_id(host._device_id), "local:ben")]
+    host.stop()
+    shutil.rmtree(tmp_path / "state" / "topic_memory")
+    for n, work in enumerate(works):
+        (work / "memory").mkdir(parents=True, exist_ok=True)
+        (work / "memory/imported_notes.md").write_text(f"## Imported from X, 2026-02-03\n\n- The user has boat number {n}.\n")
+    boot()
+    for n, work in enumerate(works):
+        until(lambda: (work / "memory/topics/home/car.md").exists())
+        assert f"boat number {n}. <!--" in (work / "memory/topics/home/car.md").read_text()

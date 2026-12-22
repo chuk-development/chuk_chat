@@ -25,15 +25,19 @@ Other options: `--category` (repeat it), `--model`, `--provider`, `--jobs`,
 
 The token comes from `AGENTS_ACCOUNT_TOKEN` or from the account file of the
 host. The runner never refreshes it. `--max-cost` is a hard stop: the worst
-case of a call is reserved before it is sent. Exit code 2: the limit stopped
+case of a call is reserved before it is sent. The runner sends no call with an
+expired token and stops at the first 403: on 2026-12-22 a burst of 401 answers
+made CrowdSec ban the home address on the server. Answers are kept in
+`results/cache.sqlite`, so a repeated prompt costs nothing; `--no-cache` turns
+that off for clean timings. `--bulk` files all sources with one `ingest_many`. Exit code 2: the limit stopped
 the run. Exit code 3: some calls failed; those cases are not in the numbers.
 
 ## Data
 
 | Split | Content |
 |---|---|
-| `dev` | 102 cases. Tune on these only |
-| `held_out` | 68 cases. Run them to confirm a result. Failed cases stay hidden |
+| `dev` | 128 cases. Tune on these only |
+| `held_out` | 84 cases. Run them to confirm a result. Failed cases stay hidden |
 | `long` | One generated person, eight months, 320 sources |
 
 The cases are written in `authoring/part*.py` (short form, see
@@ -72,8 +76,7 @@ Baseline a gives the newest 8 lines to the reader, not the full file.
   category, not a small gain.
 - Most cases have 1 to 4 sources. Only `long` tests a large index, and its
   sentences come from templates.
-- No fact goes back to an earlier value (Kiel, Bonn, Kiel).
 - One author wrote and labelled all cases. Some labels are judgement calls;
   these accept more than one decision.
-- `upkeep()`, `undo()`, `edit_fact()`, `move_fact()` and `forget_fact()` are
-  not covered. User actions go through the files and `sync_files()`.
+- `undo()`, `edit_fact()` and `move_fact()` are not covered. Edits and moves go
+  through the files and `sync_files()`; `upkeep()` and `forget_fact()` are called.

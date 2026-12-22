@@ -32,6 +32,16 @@ _PAST = re.compile(
     r"früher\w*|vorher\w*|damals|ehemalig\w*|bisherig\w*|davor|vergangen\w*|zuvor)\b",
     re.IGNORECASE,
 )
+#: A year, "in February", "last week" or a verb in the past. History lines
+#: carry their end date, so a wrong guess here costs little.
+_TIME = re.compile(
+    r"\b(?:(?:19|20)\d\d|"
+    r"(?:in|im|last|since|letzte[nrsm]?|vorige[nrsm]?|vergangene[nrsm]?) (?:year|month|week|spring|summer|autumn|fall|winter|"
+    r"jahr|monat|woche|frühling|frühjahr|sommer|herbst|"
+    r"jan|feb|mar|mär|apr|may|mai|jun|jul|aug|sep|okt|oct|nov|dez|dec)\w*|"
+    r"did|were|had|was (?:i|my|the)|(?:i|it) was|hatten?|hattest|war|waren|warst|wurden?)\b",
+    re.IGNORECASE,
+)
 
 
 def new_id() -> str:
@@ -76,7 +86,7 @@ def overlap(query: Iterable[str], text: str) -> float:
 
 
 def asks_past(query: str) -> bool:
-    return bool(_PAST.search(query))
+    return bool(_PAST.search(query) or _TIME.search(query))
 
 
 def without_past(query: str) -> str:

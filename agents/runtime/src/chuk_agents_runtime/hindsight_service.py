@@ -320,12 +320,16 @@ class HindsightAPI:
         items = result.get("results") if isinstance(result, dict) else None
         return [item for item in items or [] if isinstance(item, dict)]
 
-    def list_memories(self, bank_id: str, *, limit: int = 20) -> list[dict]:
-        result = self._call(
-            "GET",
-            f"/v1/default/banks/{bank_id}/memories/list",
-            params={"limit": int(limit)},
-        )
+    def list_memories(
+        self, bank_id: str, *, limit: int = 20, offset: int = 0, fact_type: str | None = None
+    ) -> list[dict]:
+        """Newest first. ``fact_type``: ``world``, ``experience`` or ``observation``."""
+        params: dict[str, Any] = {"limit": int(limit)}
+        if offset:
+            params["offset"] = int(offset)
+        if fact_type:
+            params["type"] = fact_type
+        result = self._call("GET", f"/v1/default/banks/{bank_id}/memories/list", params=params)
         items = result.get("items") if isinstance(result, dict) else None
         return [item for item in items or [] if isinstance(item, dict)]
 

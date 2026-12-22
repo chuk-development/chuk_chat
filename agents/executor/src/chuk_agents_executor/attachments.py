@@ -35,7 +35,7 @@ from chuk_agents_runtime.attachment_images import open_dir_nofollow, read_regula
 #: Raw bytes of every chunk but the last (which may be shorter).
 CHUNK_BYTES = 256 * 1024
 #: One upload at most.
-MAX_TOTAL_BYTES = 25 * 1024 * 1024
+MAX_TOTAL_BYTES = 100 * 1024 * 1024
 #: Files one task may name.
 MAX_TASK_ATTACHMENTS = 10
 #: An unfinished upload is removed after this long without a chunk.

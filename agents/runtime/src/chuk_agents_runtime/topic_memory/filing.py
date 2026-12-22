@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 
 from .decide import Asked, TopicChoice, Verdict, decide, fallback_topic
 from .index import Index, pack, unpack
@@ -27,6 +27,8 @@ MIN_CANDIDATE = 0.30
 #: Two claims of one batch are shown to each other from here.
 MIN_SIBLING = 0.55
 NEAR_TOPICS = 10
+#: Texts in one embedding request.
+EMBED_BATCH = 128
 MAX_FOLDERS = 60
 
 
@@ -48,8 +50,8 @@ class Embeddings:
 
     async def texts(self, texts: list[str]) -> list[bytes]:
         out: list[bytes] = []
-        for start in range(0, len(texts), 64):
-            part = texts[start : start + 64]
+        for start in range(0, len(texts), EMBED_BATCH):
+            part = texts[start : start + EMBED_BATCH]
             vectors = await self._embedder.embed(part)
             if len(vectors) != len(part):
                 raise RuntimeError("the embedder returned the wrong number of vectors")
@@ -65,20 +67,38 @@ class Embeddings:
             return (await self.texts([text]))[0]
         return pack(await special(text))
 
-    async def fill(self) -> int:
-        """Embed what has no vector yet: user edits, a new index."""
-        count = 0
-        while rows := self._index.without_vector(64):
-            for (fact_id, text), vec in zip(rows, await self.texts([t for _, t in rows]), strict=True):
-                self._index.set_vector(fact_id, text, vec)
-            count += len(rows)
-        while topics := self._index.all("SELECT path, title, summary FROM topics WHERE vec IS NULL LIMIT 64"):
-            vectors = await self.texts([f"{t}. {s} ({p})" for p, t, s in topics])
-            for (path, title, summary), vec in zip(topics, vectors, strict=True):
+    async def fill(self, texts: Sequence[str] = ()) -> list[bytes]:
+        """Embed what has no vector yet: user edits, new topics, a new index.
+        The vectors of ``texts`` come with the same request."""
+        out: list[bytes] | None = None if texts else []
+        while True:
+            rows = self._index.without_vector(EMBED_BATCH)
+            topics = self._index.all(
+                "SELECT path, title, summary FROM topics WHERE vec IS NULL LIMIT ?", (EMBED_BATCH,)
+            )
+            if out is not None and not rows and not topics:
+                return out
+            wanted = [] if out is not None else list(texts)
+            vectors = await self.texts([*wanted, *(t for _, t in rows), *(f"{t}. {s} ({p})" for p, t, s in topics)])
+            if out is None:
+                out = vectors[: len(wanted)]
+            rest = iter(vectors[len(wanted) :])
+            for fact_id, text in rows:
+                self._index.set_vector(fact_id, text, next(rest))
+            for path, title, summary in topics:
                 self._index.run(
-                    "UPDATE topics SET vec=? WHERE path=? AND title=? AND summary=?", (vec, path, title, summary)
+                    "UPDATE topics SET vec=? WHERE path=? AND title=? AND summary=?",
+                    (next(rest), path, title, summary),
                 )
-        return count
+
+
+@dataclass(frozen=True)
+class Waiting:
+    """One extracted claim that is not filed yet."""
+
+    stored: Stored
+    n: int
+    claim: Claim
 
 
 class Filing:
@@ -88,46 +108,45 @@ class Filing:
         self.llm = llm
         self.embeddings = embeddings
 
-    async def file(self, stored: Stored, claims: list[tuple[int, Claim]]) -> list[Decision]:
-        out: list[Decision] = []
-        for start in range(0, len(claims), BATCH):
-            out += await self._batch(stored, claims[start : start + BATCH])
+    async def file(self, waiting: Sequence[Waiting]) -> list[tuple[Stored, Decision]]:
+        """File claims in their order. They can come from several sources: a
+        claim sees the claims before it, so one request can hold them all."""
+        out: list[tuple[Stored, Decision]] = []
+        for start in range(0, len(waiting), BATCH):
+            out += await self._batch(waiting[start : start + BATCH])
         return out
 
-    async def _batch(self, stored: Stored, claims: list[tuple[int, Claim]]) -> list[Decision]:
-        await self.embeddings.fill()
-        vectors = await self.embeddings.texts([c.text for _, c in claims])
+    async def _batch(self, claims: Sequence[Waiting]) -> list[tuple[Stored, Decision]]:
+        vectors = await self.embeddings.fill([w.claim.text for w in claims])
         ids = [new_id() for _ in claims]
         for attempt in range(3):
             if attempt == 2:  # Others write all the time: now they wait.
                 async with self.store.lock.hold():
                     sync(self.store)
-                    asked = self.look(stored, ids, claims, vectors)
+                    asked = self.look(ids, claims, vectors)
                     verdicts = await self._decide(asked, vectors)
-                    return self._write(stored, claims, asked, verdicts, vectors)
+                    return self._write(claims, asked, verdicts, vectors)
             rev = self.index.rev
-            asked = self.look(stored, ids, claims, vectors)
+            asked = self.look(ids, claims, vectors)
             verdicts = await self._decide(asked, vectors)
             async with self.store.lock.hold():
                 sync(self.store)
-                if self.index.rev == rev or self.look(stored, ids, claims, vectors) == asked:
-                    return self._write(stored, claims, asked, verdicts, vectors)
+                if self.index.rev == rev or self.look(ids, claims, vectors) == asked:
+                    return self._write(claims, asked, verdicts, vectors)
         raise AssertionError("unreachable")
 
     # -- look ------------------------------------------------------------------
 
-    def look(
-        self, stored: Stored, ids: list[str], claims: list[tuple[int, Claim]], vectors: list[bytes]
-    ) -> list[Asked]:
+    def look(self, ids: list[str], claims: Sequence[Waiting], vectors: list[bytes]) -> list[Asked]:
         out: list[Asked] = []
-        for i, (_, claim) in enumerate(claims):
+        for i, claim in enumerate(w.claim for w in claims):
             rows = self.candidates(claim.text, claim.entity, claim.attribute, vectors[i])
             siblings = [
-                self._new_row(stored, ids[j], claims[j][1], fallback_topic(claims[j][1]))
+                self._new_row(claims[j].stored, ids[j], claims[j].claim, fallback_topic(claims[j].claim))
                 for j in range(i)
-                if norm(claims[j][1].text) == norm(claim.text)
+                if norm(claims[j].claim.text) == norm(claim.text)
                 or float(unpack(vectors[j]) @ unpack(vectors[i])) >= MIN_SIBLING
-                or (norm(claims[j][1].entity), norm(claims[j][1].attribute))
+                or (norm(claims[j].claim.entity), norm(claims[j].claim.attribute))
                 == (norm(claim.entity), norm(claim.attribute))
             ]
             out.append(Asked(ids[i], claim, (*rows, *siblings)))
@@ -189,13 +208,13 @@ class Filing:
         )
 
     def _write(
-        self, stored: Stored, claims: list[tuple[int, Claim]], asked: list[Asked],
-        verdicts: dict[str, Verdict], vectors: list[bytes],
-    ) -> list[Decision]:
+        self, claims: Sequence[Waiting], asked: list[Asked], verdicts: dict[str, Verdict], vectors: list[bytes],
+    ) -> list[tuple[Stored, Decision]]:
         """Locked."""
-        out: list[Decision] = []
+        out: list[tuple[Stored, Decision]] = []
         real: dict[str, str] = {}  # a claim that was filed as another fact
-        for (n, claim), item, vec in zip(claims, asked, vectors, strict=True):
+        for one, item, vec in zip(claims, asked, vectors, strict=True):
+            stored, n = one.stored, one.n
             state = self.index.one(
                 "SELECT done FROM claims WHERE ref=? AND hash=? AND n=?", (*stored.key, n)
             )
@@ -206,10 +225,10 @@ class Filing:
             key = (*stored.key, n)
             action, fact_id = self.apply(stored, item, verdict, target, vec, key)
             real[item.id] = fact_id
-            out.append(Decision(
-                claim, action, verdict.answer, fact_id, target.id if target else "",
+            out.append((stored, Decision(
+                one.claim, action, verdict.answer, fact_id, target.id if target else "",
                 tuple(r.id for r in item.candidates),
-            ))
+            )))
         return out
 
     def apply(
@@ -241,8 +260,10 @@ class Filing:
             old = row.but(path=target.path, history=True, until=target.date, by=target.id)
             self.store.commit("late", stored.ref, [Edit(None, old)], Extra(evidence=proof, claim=key), {row.id: vec})
             return "late", row.id
-        if word == "replace" and target and target.source == USER:
-            word = "conflict"  # An automatic write never removes a line of the user.
+        if word == "replace" and target and (target.source == USER or not self._newer(row, target)):
+            # An automatic write never removes a line of the user, and a text
+            # of unknown age never removes a fact that has a date.
+            word = "conflict"
 
         if word == "new" or target is None:
             path, head = self._place(claim, verdict)
@@ -259,7 +280,9 @@ class Filing:
         touched = {e.after.id for e in edits if e.after}
         for other_id in verdict.outdated:
             other = self.index.get(other_id)
-            if other is None or other.history or other.id in touched or self._older(row, other):
+            # A claim never ends another claim of its own source: "back in the
+            # old team, the new one was closed" says both.
+            if other is None or other.history or other.id in touched or other.source == stored.ref or not self._newer(row, other):
                 continue
             if other.source == USER:
                 edits.append(Edit(other, other.but(conflict=row.id)))
@@ -270,11 +293,19 @@ class Filing:
         return word, row.id
 
     def _older(self, row: Row, than: Row) -> bool:
+        return is_older(row, self._last_said(than))
+
+    def _newer(self, row: Row, than: Row) -> bool:
+        """Or as new. False when the order is not known."""
+        than = self._last_said(than)
+        return order_known(row, than) and not is_older(row, than)
+
+    def _last_said(self, than: Row) -> Row:
         """A fact that was said again later is as new as the last time."""
         last = self.index.one("SELECT max(day) FROM evidence WHERE fact=?", (than.id,))
         if last and last[0] and last[0] > than.date:
             than = than.but(date=last[0], at="")
-        return is_older(row, than)
+        return than
 
     def _same(self, target: Row, stored: Stored, claim: Claim, key: tuple[str, str, int]) -> tuple[str, str]:
         with self.index.write():
@@ -301,8 +332,19 @@ class Filing:
         return path, {path: (verdict.title or name[:1].upper() + name[1:], verdict.summary)}
 
 
+def order_known(row: Row, than: Row) -> bool:
+    """A fact without a date is at most as new as its import. So a statement
+    of a later day is newer; nothing else is known."""
+    if row.date and than.date:
+        return True
+    return bool(row.date and than.at and row.date >= than.at[:10])
+
+
 def is_older(row: Row, than: Row) -> bool:
-    """By the day; on one day by the time of the source, when both have it."""
+    """By the day; on one day by the time of the source, when both have it.
+    False when the order is not known."""
+    if not row.date or not than.date:
+        return bool(not row.date and row.at and than.date and than.date > row.at[:10])
     if row.date != than.date:
         return row.date < than.date
     return bool(row.at and than.at and row.at < than.at and row.source != than.source)

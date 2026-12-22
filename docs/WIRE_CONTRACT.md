@@ -5268,7 +5268,9 @@ chunk grows about 2.4 times. 256 KiB is about 610 KiB on the relay, under the
  "data": "<base64 of bytes [index*262144, (index+1)*262144)>"}
 ```
 
-- `count` must be `ceil(size / 262144)`. `size` at most 25 MiB.
+- `count` must be `ceil(size / 262144)`. `size` at most 100 MiB
+  (400 chunks). The host names its limit in `host_route.attachment_max_bytes`; a
+  host without that field takes 25 MiB.
 - Chunks may come in any order. A chunk sent again is fine (a retry).
 - The app makes `upload_id` (random, e.g. 22 base64url characters). It is
   also the `blob_id`.
@@ -5346,7 +5348,8 @@ says `complete`, the app sends the file again from chunk 0 under a new
 4. In the thread, show the user's attachments on the user bubble from the
    live send and from the replayed `user.attachments` (name, size, a
    thumbnail from the local copy when the app still has it).
-5. Cap: 25 MiB per file, 10 files per task; say so before the upload.
+5. Cap: `host_route.attachment_max_bytes` per file (100 MiB; 25 MiB when the host
+   does not name it), 10 files per task; say so before the upload.
 
 ## Login vault for the browser (Hermes H32)
 
@@ -6320,12 +6323,14 @@ Host to app: one terminal `<type>_result` with the same `agent_id` and
 
 A fact is `{id, text, path, date, source_kind, source_title, quote, until?,
 replaced_by?, conflict_with?}`. `source_kind` is `voice`, `turn`, `note`,
-`import` or `user`. `date` is empty when nobody knows it.
+`import`, `user` or `agent` (a line that the Sidekick wrote into a topic file
+itself). `date` is empty when nobody knows it.
 
 - `changes`: the newest first, at most 50. `kind` is `added`, `updated` or
   `moved`. `before` is only there when there was a line before. `text` is empty
   when the line is gone. An undone change is not in the list.
-- `import` is there while files are read into the memory, and for one hour
+- `import` is there while files or the memories from before the topic memory
+  (Hindsight, Mem0, old notes; once) are read into the memory, and for one hour
   after the end. `done + failed < total` = it still runs. There is no frame that
   sends chats: the user gives a file to the agent in the chat.
 - `memory_edit`: `id` is a fact, for `undo` a change. `text` only with `edit`,

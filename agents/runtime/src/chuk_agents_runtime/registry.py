@@ -207,6 +207,9 @@ class ToolRegistry:
     #: scrubber; ``None`` means results pass untouched. It sees the error
     #: envelope too, so an exception text cannot carry a value out.
     result_filter: Callable[[Any], Any] | None = None
+    #: ``watch(name)`` is a context around each call (the topic memory looks
+    #: whether the tool wrote into its files).
+    watch: Callable[[str], Any] | None = None
     #: ``wrapper(name, result)`` runs after :attr:`result_filter` on a result
     #: the handler returned (never on an error envelope): the untrusted data
     #: block of :mod:`chuk_agents_runtime.untrusted` (CHAT-180). ``None``
@@ -373,6 +376,12 @@ class ToolRegistry:
         """Execute a tool by name. Never raises for a tool failure — returns a
         bounded error envelope instead. ``call_id`` (the native tool call id)
         is readable by the handler through :func:`current_call_id`."""
+        if self.watch is None:
+            return self._dispatch_call(name, args, call_id)
+        with self.watch(name):
+            return self._dispatch_call(name, args, call_id)
+
+    def _dispatch_call(self, name: str, args: dict | None, call_id: str | None) -> Any:
         if not call_id:
             return self._dispatch(name, args)
         token = set_current_call_id(call_id)

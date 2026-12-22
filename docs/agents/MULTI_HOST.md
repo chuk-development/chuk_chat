@@ -38,7 +38,7 @@ each other and send files.
 - Groups (`manager/group_room.py`, `room_store.py`, `room_binding.py`) work
   on one host only. `RoomBinding` maps `agent_id -> TaskSender`; that is the
   seam for a remote member.
-- Files: phone -> host (`attachment_put`, 256 KiB chunks, 25 MiB) and host ->
+- Files: phone -> host (`attachment_put`, 256 KiB chunks, 100 MiB) and host ->
   phone (`send_file_to_user`, 8 MiB). No host -> host path.
 
 ## Identity: a host is its relay device id

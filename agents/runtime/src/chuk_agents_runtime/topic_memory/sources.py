@@ -37,6 +37,7 @@ class Stored:
     id: str
     title: str
     at: str
+    #: Empty when nobody knows the age of the text.
     day: str
     file: str
     state: str
@@ -119,7 +120,7 @@ class Sources:
         file = f"{source.kind}/{ref}.{hashed[:12]}.pending.md"
         out = Stored(
             ref, hashed, source.kind, str(source.id), scrub(" ".join(source.title.split())),
-            iso_time(source.at), local_date(source.at), file, "pending",
+            iso_time(source.at), local_date(source.at) if source.dated else "", file, "pending",
         )
         data = {k: getattr(out, k) for k in ("kind", "id", "title", "at", "day", "hash")}
         self._write(file, {**data, "forgotten": forgotten}, text)

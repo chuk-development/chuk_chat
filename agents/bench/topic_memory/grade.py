@@ -104,6 +104,11 @@ def label_of(d: Decision) -> str:
     return d.accept[0]
 
 
+def _same_words(a: Line, b: Line) -> bool:
+    one, two = (set(normalize(x.text).split()) for x in (a, b))
+    return len(one & two) >= 0.8 * min(len(one), len(two))
+
+
 def _may_be_marked(case: Case) -> set[str]:
     """Matchers of facts that may stay current as one side of a conflict."""
     out = set()
@@ -127,6 +132,9 @@ def grade_store(case: Case, lines: Sequence[Line]) -> list[Item]:
         if found:
             ok = any(not x.current for x in found) or any(x.conflict for x in found) and f.match in conflict_ok
             items.append(Item("history", f"{case.id}:{f.id}", ok, f.text))
+    for f in case.erased:
+        left = [x.text for x in lines if matches(f.match, x.text)]
+        items.append(Item("stays_gone", f"{case.id}:{f.id}", not left, left[0] if left else ""))
     for f in case.current:
         if f.path and _current(lines, f.match):
             paths = {x.path for x in _current(lines, f.match)}
@@ -142,10 +150,17 @@ def grade_store(case: Case, lines: Sequence[Line]) -> list[Item]:
     # Two lines that carry the same set of known facts say the same thing.
     known = [*case.current, *case.history, *case.open]
     carries = {x.id: frozenset(f.id for f in known if matches(f.match, x.text)) for x in current}
-    same = Counter(c for c in carries.values() if c)
+    # Two lines of one source split its sentence: "drives a Mazda", "bought the
+    # Mazda used". They are doubled only when they have the same words.
+    groups: dict[frozenset[str], list[Line]] = {}
+    for x in current:
+        if carries[x.id]:
+            group = groups.setdefault(carries[x.id], [])
+            if not any(x.source and x.source == y.source and not _same_words(x, y) for y in group):
+                group.append(x)
     for f in case.current:
         if any(f.id in c for c in carries.values()):
-            worst = max(n for c, n in same.items() if f.id in c)
+            worst = max(len(group) for c, group in groups.items() if f.id in c)
             items.append(Item("not_doubled", f"{case.id}:{f.id}", worst == 1, f"{worst} lines: {f.text}"))
     # A line that no label knows may still be written twice, word for word.
     unknown = Counter(normalize(x.text) for x in current if not carries[x.id])

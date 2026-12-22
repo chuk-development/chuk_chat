@@ -1335,6 +1335,7 @@ def build_runtime(
         # what the user typed in the running session.
         memory.files.owner_words = lambda: owner_words_from_loop(loop).texts
         if memory.backend == "topics":
+            registry.watch = memory.watch
             memory.owner_turn = lambda: user_turn is not None and owner_words_from_loop(loop).current_is_owner
     # Two handles the caller needs and the loop itself does not: the MCP manager,
     # whose transport threads and subprocesses must be closed when the run ends,

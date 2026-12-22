@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,8 @@ CATEGORIES = (
     "restated", "unopened_file", "update", "contradiction", "dependent_change",
     "false_premise", "dates_order", "multi_session", "abstention", "exact_recall",
     "standing_instruction", "same_name", "speech_errors", "repeated_import",
-    "import_order", "moved_fact", "user_edit",
+    "import_order", "moved_fact", "user_edit", "back_again", "upkeep",
+    "forgotten", "edit_then_note", "summary_import",
 )
 
 
@@ -26,7 +27,8 @@ CATEGORIES = (
 class Src:
     """One step. ``op`` is ``ingest`` or a user action on the topic files:
     ``edit`` (change the line of ``target``), ``line`` (write a new line in
-    ``path``), ``move`` (move the line of ``target`` to ``path``)."""
+    ``path``), ``move`` (move the line of ``target`` to ``path``), ``forget``
+    (delete ``target`` for good) or ``upkeep`` (the daily check)."""
 
     kind: str
     id: str
@@ -35,6 +37,7 @@ class Src:
     op: str = "ingest"
     target: str = ""
     path: str = ""
+    undated: bool = False  # ``at`` is only the day of the import
 
 
 @dataclass
@@ -88,10 +91,11 @@ class Case:
     forbidden: list[str]  # matchers that no current line may satisfy
     questions: list[Question]
     notes: str = ""
+    erased: list[FactSpec] = field(default_factory=list)  # deleted: must not be in any line
 
     @property
     def facts(self) -> dict[str, FactSpec]:
-        return {f.id: f for f in (*self.current, *self.history, *self.retired, *self.open)}
+        return {f.id: f for f in (*self.current, *self.history, *self.retired, *self.open, *self.erased)}
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
@@ -101,9 +105,9 @@ class Case:
         d = dict(d)
         for key, kind in (
             ("sources", Src), ("current", FactSpec), ("history", FactSpec),
-            ("retired", FactSpec), ("open", FactSpec), ("decisions", Decision), ("questions", Question),
+            ("retired", FactSpec), ("open", FactSpec), ("erased", FactSpec), ("decisions", Decision), ("questions", Question),
         ):
-            d[key] = [kind(**x) for x in d[key]]
+            d[key] = [kind(**x) for x in d.get(key, [])]
         return cls(**d)
 
 
@@ -111,7 +115,7 @@ def problems(case: Case) -> list[str]:
     """What is wrong with a label. An empty list means the case is usable."""
     out: list[str] = []
     facts = case.facts
-    n_facts = len(case.current) + len(case.history) + len(case.retired) + len(case.open)
+    n_facts = len(case.current) + len(case.history) + len(case.retired) + len(case.open) + len(case.erased)
     if len(facts) != n_facts:
         out.append("fact id used twice")
     if case.category not in (*CATEGORIES, "long_scenario"):
@@ -119,7 +123,7 @@ def problems(case: Case) -> list[str]:
     for f in facts.values():
         if not matches(f.match, f.text):
             out.append(f"fact {f.id}: its own text does not match: {f.text!r} / {f.match!r}")
-    for f in (*case.history, *case.retired):
+    for f in (*case.history, *case.retired, *case.erased):
         for c in case.current:
             if matches(f.match, c.text):
                 out.append(f"old fact {f.id} also matches the current text of {c.id}")
@@ -142,10 +146,10 @@ def problems(case: Case) -> list[str]:
         if d.accept != ["same"] and d.claim not in facts:
             out.append(f"decision {i}: no claim {d.claim!r}")
     for s in case.sources:
-        if s.kind not in KINDS or s.op not in ("ingest", "edit", "line", "move"):
+        if s.kind not in KINDS or s.op not in ("ingest", "edit", "line", "move", "forget", "upkeep"):
             out.append(f"source {s.id}: bad kind or op")
         datetime.fromisoformat(s.at)
-        if s.op in ("edit", "move") and s.target not in facts:
+        if s.op in ("edit", "move", "forget") and s.target not in facts:
             out.append(f"source {s.id}: no target")
     for q in case.questions:
         if q.grade == "match":

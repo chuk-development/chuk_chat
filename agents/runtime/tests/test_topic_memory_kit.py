@@ -8,7 +8,7 @@ import zlib
 
 from chuk_agents_runtime.topic_memory import Source, TopicMemory
 from chuk_agents_runtime.topic_memory.decide import DECIDE_SCHEMA
-from chuk_agents_runtime.topic_memory.extract import EXTRACT_SCHEMA
+from chuk_agents_runtime.topic_memory.extract import EXTRACT_SCHEMA, PACK_SCHEMA
 
 
 class WordEmbedder:
@@ -50,7 +50,7 @@ class ScriptLlm:
 
     async def complete_json(self, system: str, user: str, schema: dict) -> dict:
         data = json.loads(user)
-        kind = "extract" if schema is EXTRACT_SCHEMA else "decide" if schema is DECIDE_SCHEMA else "other"
+        kind = "extract" if schema in (EXTRACT_SCHEMA, PACK_SCHEMA) else "decide" if schema is DECIDE_SCHEMA else "other"
         self.calls.append((kind, data))
         if self.hook:
             await self.hook(kind, data)
@@ -71,6 +71,10 @@ class ScriptLlm:
         }
 
     def each_sentence(self, data: dict) -> dict:
+        if "sources" in data:
+            return {"claims": [
+                {**claim, "source": one["id"]} for one in data["sources"] for claim in self.each_sentence(one)["claims"]
+            ]}
         plain = re.sub(r"\[(?:Assistant|Earlier): .*?\]\n", "", data["text"], flags=re.S)
         return {"claims": [self.claim(s.strip()) for s in re.split(r"(?<=\.)\s+", plain) if s.strip()]}
 
@@ -79,7 +83,7 @@ class ScriptLlm:
         out = []
         for claim in data["claims"]:
             answer = {
-                "claim": claim["id"], "decision": "new", "fact_id": "", "outdated": [],
+                "claim_id": claim["id"], "decision": "new", "fact_id": "", "outdated": [],
                 "topic": self.topic, "topic_title": "", "topic_summary": "",
             }
             for word, (decision, target) in self.rules.items():

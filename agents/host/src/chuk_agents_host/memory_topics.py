@@ -113,7 +113,8 @@ class TopicMemoryFrames:
             }
         if kind == "memory_search":
             query = _text(payload, "query")
-            facts = service.recall(workspace, query, limit=SEARCH_LIMIT, timeout=SEARCH_SECONDS)
+            # Only facts with a topic: the app opens and edits what it finds.
+            facts = service.recall(workspace, query, limit=SEARCH_LIMIT, timeout=SEARCH_SECONDS, old=False)
             return {"facts": [fact_json(f) for f in facts]}
         self._edit(service, workspace, payload)
         return {}
@@ -157,9 +158,12 @@ class TopicMemoryFrames:
                 return {old, (await memory.edit_fact(ident, text)).path}
             if op == "move":
                 return {old, (await memory.move_fact(ident, path)).path}
-            await memory.forget_fact(ident)
-            return {old}
+            raise AssertionError(op)
 
         if op not in ("edit", "forget", "move", "undo", "resolve", "keep_both"):
             raise _Refused("unknown op")
-        service.changed(workspace, service.call(workspace, run) - {""})
+        if op == "forget":
+            paths = {service.forget(workspace, ident)[0]}
+        else:
+            paths = service.call(workspace, run)
+        service.changed(workspace, paths - {""})

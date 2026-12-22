@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 
 from ..cases import CATEGORIES, DATA, SPLITS, Case, dump, problems
-from . import part1, part2, part3  # noqa: F401  (they fill dsl.RAW)
+from . import part1, part2, part3, part4, part5  # noqa: F401  (they fill dsl.RAW)
 from .dsl import HELD_OUT, RAW, make
 
 

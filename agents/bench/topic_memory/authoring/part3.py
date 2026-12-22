@@ -20,7 +20,7 @@ C(c, "de", ["v 2026-04-10 :: Mein Neffe heißt Jannick, der spielt Handball.", "
 C(c, "en", ["v 2026-05-10 :: I ordered forty chairs for the wedding.", "v 2026-05-11 :: Not forty, fourteen chairs. One four. The dictation got that wrong."],
   {"a": "The user ordered 40 chairs for the wedding ;; chair|stuehle & 40|forty", "b": "The user ordered 14 chairs for the wedding ;; chair|stuehle & 14|fourteen"}, ["2 replace a>b"], ["How many chairs did I order? ;; 14|fourteen"])
 C(c, "de", ["v 2026-06-10 :: Der Klempner kommt am Dienstag, äh Donnerstag, der Klempner kommt Donnerstag."],
-  {"a": "Der Klempner kommt am Donnerstag ;; klempner|plumber & donnerstag|thursday"}, [], ["An welchem Tag kommt der Klempner? ;; donnerstag|thursday ! dienstag"], forbid=["klempner|plumber & dienstag|tuesday ! donnerstag|thursday"])
+  {"a": "Der Klempner kommt am Donnerstag ;; klempner|plumber & donnerstag|thursday"}, [], ["An welchem Tag kommt der Klempner? ;; donnerstag|thursday|d:2026-06-11 ! dienstag"], forbid=["klempner|plumber & dienstag|tuesday ! donnerstag|thursday"])
 C(c, "en", ["t 2026-07-10 :: My accountant is Siobhan Keogh.", "v 2026-07-22 :: I spoke with Shevonne Kyoh, my accountant, on the phone."],
   {"a": "The user's accountant is Siobhan Keogh ;; accountant|steuer & siobhan|shevonne"}, ["2 same a << Shevonne Kyoh, my accountant"], ["What is my accountant's name? ;; siobhan"], forbid=["shevonne", "kyoh"])
 C(c, "de", ["v 2026-08-10 :: Wir haben die Wand in, ähm, Tauben blau gestrichen, im Schlafzimmer.", "t 2026-08-11 :: Die Schlafzimmerwand ist taubengrau, nicht taubenblau, hat das Diktat falsch."],

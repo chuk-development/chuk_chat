@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import long_scenario
 from .cases import CATEGORIES, SPLITS, load
-from .llm import DEFAULT_MODEL, ApiClient, Budget
+from .llm import DEFAULT_MODEL, ApiClient, Budget, Cache
 from .memories import MEMORIES
 from .runner import CaseResult, ModelReader, pick, report, run
 from .table import markdown
@@ -31,12 +31,14 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--reader-model", default=DEFAULT_MODEL, help="answers the questions; keep it fixed")
     p.add_argument("--judge-model", default=DEFAULT_MODEL, help="grades free text; keep it fixed")
     p.add_argument("--max-cost", type=float, default=2.0, help="hard stop in EUR (default 2)")
-    p.add_argument("--jobs", type=int, default=4, help="cases at the same time; 1 for clean timings")
-    p.add_argument("--rpm", type=int, default=40, help="requests per minute and route")
+    p.add_argument("--jobs", type=int, default=12, help="cases at the same time; 1 for clean timings")
+    p.add_argument("--rpm", type=int, default=12, help="requests per minute, all routes together")
     p.add_argument("--seed", type=int, default=long_scenario.DEFAULT_SEED, help="long split only")
     p.add_argument("--sources", type=int, default=long_scenario.DEFAULT_SOURCES, help="long split only")
     p.add_argument("--compare", type=Path, help="an older result file")
     p.add_argument("--show-cases", action="store_true", help="write failed cases also for held_out")
+    p.add_argument("--bulk", action="store_true", help="engine only: file all sources with one ingest_many, as an import")
+    p.add_argument("--no-cache", action="store_true", help="no answers of earlier runs; for clean timings")
     p.add_argument("--keep-work", action="store_true", help="keep the memory folders")
     p.add_argument("--out", type=Path, default=RESULTS)
     p.add_argument("--dry-run", action="store_true", help="show the chosen cases; no calls")
@@ -54,10 +56,11 @@ async def _run(args: argparse.Namespace) -> int:
               f"{sum(len(c.decisions) for c in cases)} decisions, {sum(len(c.questions) for c in cases)} questions")
         return 0
     started = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    name = f"{started}-{args.memory}-{args.split}"
+    name = f"{started}-{args.memory}{'-bulk' if args.bulk else ''}-{args.split}"
     old = json.loads(args.compare.read_text()) if args.compare else None
     budget = Budget(args.max_cost)
-    client = ApiClient(budget, model=args.model, provider=args.provider, rpm=args.rpm)
+    client = ApiClient(budget, model=args.model, provider=args.provider, rpm=args.rpm,
+                       cache=None if args.no_cache else Cache(RESULTS / "cache.sqlite"))
     reader = ModelReader(client.with_model(args.reader_model), client.with_model(args.judge_model))
     kind = MEMORIES[args.memory]
     done = 0
@@ -69,15 +72,15 @@ async def _run(args: argparse.Namespace) -> int:
 
     try:
         results = await run(cases, lambda case, folder, llm, embedder: kind(folder, llm, embedder), client, client,
-                            reader, budget, args.out / "work" / name, jobs=args.jobs, keep=args.keep_work, progress=progress)
+                            reader, budget, args.out / "work" / name, jobs=args.jobs, keep=args.keep_work, bulk=args.bulk, progress=progress)
     finally:
         await client.close()
         print(file=sys.stderr)
     meta = {
-        "memory": args.memory, "split": args.split, "model": args.model, "provider": args.provider,
+        "memory": args.memory + ("-bulk" if args.bulk else ""), "split": args.split, "model": args.model, "provider": args.provider,
         "reader_model": args.reader_model, "judge_model": args.judge_model, "started": started,
         "categories": args.category, "limit": args.limit, "seed": args.seed if args.split == "long" else None,
-        "cost_eur": budget.spent, "max_cost": args.max_cost,
+        "cost_eur": budget.spent, **client.stats, "cache": not args.no_cache, "max_cost": args.max_cost,
     }
     # Held-out failures stay hidden, so nobody tunes on them by accident.
     result = report(results, meta, show_cases=args.show_cases or args.split != "held_out")

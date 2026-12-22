@@ -8,12 +8,13 @@ import json
 import logging
 from collections import deque
 from collections.abc import Callable, Iterable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from ..memory import neutralize
 from .extract import Extractor
-from .filing import Embeddings, Filing, fuse, pack_claims
+from .filing import BATCH, Embeddings, Filing, Waiting, fuse, pack_claims
 from .sources import Stored
 from .store import INDEX_BUDGET, Edit, Store
 from .sync import sync
@@ -26,6 +27,14 @@ from .types import (
 logger = logging.getLogger(__name__)
 #: Sources in a row that fail before an import stops: the model is not there.
 STOP_AFTER = 5
+#: Cosine from which a fact counts as a hit. Measured with qwen3-embedding-8b
+#: at 1024 dimensions and the query prefix (TOPIC_MEMORY_RESULTS.md).
+MIN_SCORE = 0.35
+#: Sources that an import files together at most.
+GROUP = 12
+#: The last facts that help to read a new note.
+RECENT = timedelta(days=14)
+RECENT_FACTS = 6
 
 
 class TopicMemory:
@@ -34,13 +43,13 @@ class TopicMemory:
 
     def __init__(
         self, workspace: str | Path, db_path: str | Path, *, llm: Llm, embedder: Embedder,
-        parallel: int = 4, min_score: float = 0.45, index_budget: int = INDEX_BUDGET,
+        parallel: int = 4, min_score: float = MIN_SCORE, index_budget: int = INDEX_BUDGET,
     ) -> None:
         self._store = Store(Path(workspace), Path(db_path))
         self._index = self._store.index
         self._embeddings = Embeddings(embedder, self._index)
         self._filing = Filing(self._store, llm, self._embeddings)
-        self._extractor = Extractor(llm, parallel)
+        self._extractor = Extractor(llm, parallel, self._recent)
         self._llm = llm
         self._parallel = parallel
         self._min_score = min_score
@@ -60,7 +69,7 @@ class TopicMemory:
             return IngestResult(status="unchanged", skipped=1)
         self._store.sources.retry(stored)
         try:
-            result = await self._file(stored, await self._claims(stored))
+            result = await self._file([(stored, await self._claims(stored))])
         except Exception as exc:  # noqa: BLE001 — the source is safe, the caller sees the status
             logger.warning("a memory source stays pending: %s", type(exc).__name__)
             self._store.sources.failed(stored)
@@ -81,30 +90,53 @@ class TopicMemory:
             else:
                 self._store.sources.retry(stored)
             await asyncio.sleep(0)
-        waiting = deque(self._store.sources.pending())
+        waiting = deque(s for key in self._store.sources.pending() if (s := self._store.sources.get(*key)))
         count = len(waiting)
-        running: deque[tuple[Stored, asyncio.Task]] = deque()
+        running: deque[tuple[list[Stored], asyncio.Task]] = deque()
+        ready: deque[tuple[Stored, int | Exception]] = deque()
         failed_in_row = 0
+        last_error: Exception | None = None
         try:
-            while waiting or running:
-                while waiting and len(running) < self._parallel:
-                    stored = self._store.sources.get(*waiting.popleft())
-                    if stored:
-                        running.append((stored, asyncio.create_task(self._claims(stored))))
-                if not running:
-                    break
-                stored, task = running.popleft()
+            while waiting or running or ready:
+                # Read ahead, so that one request can file several sources.
+                group: list[tuple[Stored, int]] = []
+                size = 0
+                while (
+                    (waiting or running or ready)
+                    and size < BATCH and len(group) < GROUP and failed_in_row < STOP_AFTER
+                ):
+                    while waiting and len(running) < self._parallel * 2:
+                        running.append(self._read_ahead(waiting))
+                        await asyncio.sleep(0)
+                    if not ready:
+                        pack, task = running.popleft()
+                        ready.extend(zip(pack, await task, strict=True))
+                    stored, dropped = ready.popleft()
+                    if isinstance(dropped, Exception):  # One bad source never stops an import.
+                        self._note_failure(stored, dropped, total)
+                        # One failed call can stand for several sources.
+                        failed_in_row += dropped is not last_error
+                        last_error = dropped
+                        await _tell(on_progress, Progress(count, total.sources, total.failed))
+                        continue
+                    group.append((stored, dropped))
+                    size += self._waiting_claims(stored)
                 try:
-                    dropped = await task
-                    total.add(await self._file(stored, dropped))
-                    failed_in_row = 0
-                except Exception as exc:  # noqa: BLE001 — one bad source never stops an import
-                    logger.warning("a memory source stays pending: %s", type(exc).__name__)
-                    self._store.sources.failed(stored)
-                    total.failed += 1
-                    total.error = type(exc).__name__
-                    failed_in_row += 1
-                await _tell(on_progress, Progress(count, total.sources, total.failed))
+                    total.add(await self._file(group))
+                    failed_in_row = 0 if group else failed_in_row
+                except Exception:  # noqa: BLE001 — find out which source it is
+                    for one in group:
+                        try:
+                            total.add(await self._file([one]))
+                            failed_in_row = 0
+                        except Exception as exc:  # noqa: BLE001
+                            self._note_failure(one[0], exc, total)
+                            failed_in_row += 1
+                            if failed_in_row >= STOP_AFTER:
+                                break
+                if group:
+                    await _tell(on_progress, Progress(count, total.sources, total.failed))
+                    await asyncio.sleep(0)  # A place to stop, also without a slow call.
                 if failed_in_row >= STOP_AFTER:
                     break
         finally:
@@ -115,9 +147,31 @@ class TopicMemory:
         total.status = "pending" if self.pending_sources() else "done"
         return total
 
+    def _note_failure(self, stored: Stored, exc: Exception, total: IngestResult) -> None:
+        logger.warning("a memory source stays pending: %s", type(exc).__name__)
+        self._store.sources.failed(stored)
+        total.failed += 1
+        total.error = type(exc).__name__
+
+    def _waiting_claims(self, stored: Stored) -> int:
+        found = self._index.one("SELECT count(*) FROM claims WHERE ref=? AND hash=? AND done=0", stored.key)
+        return found[0] if found else 0
+
     def pending_sources(self) -> int:
         found = self._index.one("SELECT count(*) FROM sources WHERE state='pending'")
         return found[0] if found else 0
+
+    def _recent(self, stored: Stored) -> list[str]:
+        """What the user said last. A short note can correct it ("no, the
+        sixth"). An imported text has its own context."""
+        if stored.kind == "import":
+            return []
+        after = (datetime.fromisoformat(stored.at) - RECENT).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        rows = self._index.rows(
+            "history=0 AND source != ? AND source NOT LIKE 'import-%' AND at <= ? AND at >= ? "
+            "ORDER BY at DESC, n DESC LIMIT ?", (stored.ref, stored.at, after, RECENT_FACTS),
+        )
+        return [r.text for r in reversed(rows)]
 
     async def _claims(self, stored: Stored) -> int:
         """Extract once and keep the claims, so a stopped run or a second one
@@ -125,24 +179,52 @@ class TopicMemory:
         if self._index.one("SELECT 1 FROM claims WHERE ref=? AND hash=? LIMIT 1", stored.key):
             return 0
         claims, dropped = await self._extractor.run(self._store.sources, stored)
+        self._keep_claims(stored, claims)
+        return dropped
+
+    def _read_ahead(self, waiting: deque[Stored]) -> tuple[list[Stored], asyncio.Task]:
+        """Start the extraction of the next sources, one call for small ones."""
+        first = waiting[0]
+        if self._index.one("SELECT 1 FROM claims WHERE ref=? AND hash=? LIMIT 1", first.key):
+            waiting.popleft()
+            return [first], asyncio.create_task(_nothing_dropped())
+        pack = self._extractor.plan(self._store.sources, waiting)
+        return [s for s, _ in pack], asyncio.create_task(self._claims_of(pack))
+
+    async def _claims_of(self, pack: list) -> list[int | Exception]:
+        out: list[int | Exception] = []
+        for (stored, _), found in zip(pack, await self._extractor.run_pack(pack), strict=True):
+            if isinstance(found, Exception):
+                out.append(found)
+            else:
+                self._keep_claims(stored, found[0])
+                out.append(found[1])
+        return out
+
+    def _keep_claims(self, stored: Stored, claims: list[Claim]) -> None:
         with self._index.write():
             state = self._store.sources.get(*stored.key)
             known = self._index.one("SELECT 1 FROM claims WHERE ref=? AND hash=? LIMIT 1", stored.key)
             if not known and state and state.state == "pending":
                 for n, data in enumerate(pack_claims(claims)):
                     self._index.run("INSERT INTO claims(ref, hash, n, data) VALUES(?, ?, ?, ?)", (*stored.key, n, data))
-        return dropped
 
-    async def _file(self, stored: Stored, dropped: int) -> IngestResult:
-        rows = self._index.all(
-            "SELECT n, data FROM claims WHERE ref=? AND hash=? AND done=0 ORDER BY n", stored.key
-        )
-        claims = [(n, Claim(**json.loads(data))) for n, data in rows]
-        decisions = await self._filing.file(stored, claims)
-        self._store.sources.finish(stored)
+    async def _file(self, group: list[tuple[Stored, int]]) -> IngestResult:
+        """File the claims of extracted sources: ``(source, dropped claims)``."""
+        claims = [
+            Waiting(stored, n, Claim(**json.loads(data)))
+            for stored, _ in group
+            for n, data in self._index.all(
+                "SELECT n, data FROM claims WHERE ref=? AND hash=? AND done=0 ORDER BY n", stored.key
+            )
+        ]
+        decisions = [d for _, d in await self._filing.file(claims)]
+        for stored, _ in group:
+            self._store.sources.finish(stored)
         paths = {r.path for d in decisions if d.action != "same" and (r := self._index.get(d.fact_id))}
         return IngestResult(
-            sources=1, claims=len(claims), dropped=dropped, decisions=decisions, paths=sorted(paths)
+            sources=len(group), claims=len(claims), dropped=sum(n for _, n in group), decisions=decisions,
+            paths=sorted(paths),
         )
 
     async def _finish(self) -> None:
@@ -300,6 +382,10 @@ class TopicMemory:
         await self._finish()
         await self._embeddings.fill()
         return result
+
+
+async def _nothing_dropped() -> list[int | Exception]:
+    return [0]
 
 
 async def _tell(on_progress: Callable[[Progress], Any] | None, progress: Progress) -> None:

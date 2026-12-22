@@ -9438,14 +9438,12 @@ class Executor:
 
             service = shared_memory_service()
             memory_api = service.api() if service is not None else None
-            if service is not None and memory_api is None and shared_topic_memory() is not None:
-                # With the topic memory on, nothing starts the sidecar, but
-                # what it learned from this connector is still on the disk.
-                def purge_old() -> None:
-                    if service.wait_ready(180):
-                        purge_connectors(servers, store=None, memory_api=service.api())
-
-                threading.Thread(target=purge_old, name="connector-purge", daemon=True).start()
+            topics = shared_topic_memory()
+            if topics is not None:
+                # It purges its own facts and, with the sidecar it starts for
+                # that, the old store.
+                topics.purge_connectors(servers)
+                memory_api = None
         except Exception:  # noqa: BLE001
             memory_api = None
         try:

@@ -102,15 +102,32 @@ never waits for a write.
 - **Turns.** Each turn that the user typed or spoke goes in whole: the end of
   the answer before it, the user's words (also messages sent while the run
   worked), the answer. A run that nobody typed (schedule, mail, job, browser
-  panel, subagent) teaches nothing. A turn in which the user let the agent
-  forget a fact is not filed: it names the fact.
+  panel, subagent) teaches nothing. When the user lets the agent forget a fact,
+  the rest of that turn is filed: sentences that name the fact are cut out
+  before the source is stored, and each claim that says it is dropped.
 - **Retries.** A pending source is tried again after 60 s, then with a growing
   pause up to 1 h, and at the next start.
-- **One memory, not two.** While the switch is on, Hindsight and Mem0 are not
-  read and not written, and the sidecar is not started. Two stores that learn
-  from the same turns would give each fact twice, and the old one would still
-  know what the user corrected or forgot. The old data stays on the disk and is
-  not copied: old facts are not visible until an import of them exists.
+- **One memory, not two.** While the switch is on, turns do not go to Hindsight or
+  Mem0. Two stores that learn from the same turns would give each fact twice.
+- **Takeover** (`topic_takeover.py`). Once per Sidekick, after the first start
+  with the switch on: every memory in Hindsight and Mem0, `imported_notes.md`
+  and `legacy/user_notes.md` becomes a `note` source with its day, a stable id
+  (`old-...`) and its connector in the title. USER.md and MEMORY.md are whole in
+  every prompt, so they stay out. Nothing is written into the old stores, and
+  the sidecar runs only while it is read. A store that can not be read is tried
+  at the next start. A memory from a connector that no session has now is left
+  out, and a disconnect later deletes what it taught.
+- **Until all is filed**, recall also searches the waiting memories, and the
+  Hindsight store itself until it is read. An old memory stays out when the
+  new memory knows something about it.
+- **Forgotten stays forgotten.** `forget` also deletes the statement from the
+  waiting memories and the waiting sources. For a store that is not read yet it
+  keeps a mark: hashed words and the vector, no text, deleted after the
+  takeover. After the takeover the old stores are never read again. Their own
+  files still have the statement; it is back when the switch goes off.
+- **Lines of the agent.** A line that a tool of the agent writes into
+  `memory/topics/` gets `s:agent`, so an automatic write can replace it. A
+  background process that writes after its tool has ended is not seen.
 - **Recall.** At most 5 facts with topic and date. The first model call waits up
   to 1.2 s for them: the embedding of the question takes 0.7 to 0.9 s, the
   search itself some milliseconds. A later answer goes into the next round.

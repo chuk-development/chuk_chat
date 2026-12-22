@@ -54,8 +54,21 @@ async def _call(work: Callable[[], tuple[int, bytes]], *, tries: int = TRIES) ->
     raise ModelCallError(f"the memory route answered HTTP {status}")
 
 
-def _system(system: str, schema: dict) -> str:
-    return f"{system}\n\nAnswer with one JSON object of this schema and nothing else:\n{json.dumps(schema)}"
+def _shape(schema: dict) -> str:
+    """An example of the answer. A JSON schema in the prompt is a trap: a
+    small model copies it back as its answer."""
+    if schema.get("enum"):
+        return json.dumps(" | ".join(schema["enum"]))
+    kind = schema.get("type")
+    if kind == "object":
+        return "{" + ", ".join(f"{json.dumps(k)}: {_shape(v)}" for k, v in schema.get("properties", {}).items()) + "}"
+    if kind == "array":
+        return f"[{_shape(schema.get('items', {}))}, ...]"
+    return {"boolean": "true or false", "integer": "0", "number": "0"}.get(str(kind), '"..."')
+
+
+def with_shape(system: str, schema: dict) -> str:
+    return f"{system}\n\nAnswer with one JSON object in this form and nothing else:\n{_shape(schema)}"
 
 
 def _object(text: str) -> dict:
@@ -71,7 +84,7 @@ class GatewayLlm:
 
     async def complete_json(self, system: str, user: str, schema: dict) -> dict:
         body = {
-            "messages": [{"role": "system", "content": _system(system, schema)}, {"role": "user", "content": user}],
+            "messages": [{"role": "system", "content": with_shape(system, schema)}, {"role": "user", "content": user}],
             "response_format": {"type": "json_object"},
             "temperature": 0,
         }
@@ -94,7 +107,7 @@ class ClientLlm:
         self._client = client
 
     async def complete_json(self, system: str, user: str, schema: dict) -> dict:
-        messages = [{"role": "system", "content": _system(system, schema)}, {"role": "user", "content": user}]
+        messages = [{"role": "system", "content": with_shape(system, schema)}, {"role": "user", "content": user}]
         return _object(await asyncio.to_thread(self._complete, messages))
 
     def _complete(self, messages: list[dict]) -> str:

@@ -327,7 +327,7 @@ def test_tools_correct_and_forget_only_for_the_user(rig):
     assert [f["text"] for f in store.topic("life/notes")["facts"]] == ["The user drives a Polo."]
     assert store.fix(hit["id"], "forget")["ok"]
     assert rig.facts() == []
-    # The turn that said "forget the Polo" is not filed.
+    # Nothing is left of a turn that only said this.
     assert store.observe_user_turn([], "Forget that I drive a Polo.", "Done.") is False
     assert store.observe_user_turn([], "The user likes tea.", "Fine.") is True
 

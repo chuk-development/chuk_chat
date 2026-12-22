@@ -12,7 +12,7 @@ import numpy as np
 
 from .decide import Asked, TopicChoice, decide
 from .files import Document, model_path
-from .filing import Filing, is_older
+from .filing import Filing, is_older, order_known
 from .index import unpack
 from .store import Edit, Extra, Store
 from .sync import sync
@@ -124,7 +124,7 @@ class Upkeep:
                     continue  # Changed since; the next run sees it.
                 if word == "same":
                     self._merge(old, new)
-                elif word == "replace" and old.source != USER:
+                elif word == "replace" and old.source != USER and order_known(new, old):
                     self._commit("replace", [
                         Edit(old, old.but(history=True, until=new.date, by=new.id, conflict="")),
                         *self.store.unlink(old.id),

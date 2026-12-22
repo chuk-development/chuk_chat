@@ -67,6 +67,7 @@ from chuk_agents_executor import (
     frame_to_b64,
     resolve_backend_model_wiring,
 )
+from chuk_agents_executor.attachments import MAX_TOTAL_BYTES
 from chuk_agents_executor.protocol import (
     AUTOMATION_UPDATE_KEYS,
     THREAD_READS_CAPABILITY,
@@ -903,6 +904,13 @@ class LocalHost:
         )
         if topics is not None:
             topics.start()
+            # Every Sidekick with a folder, so that the takeover of its old
+            # memory does not wait for its first task.
+            own = self._agent.workspace_dir or str(self._agents_dir / self._agent.name)
+            others = [self._agents_dir / _agent_dirname(str(r["agent_id"])) for r in self._coworker_names.list()]
+            for folder in (Path(own), *others):
+                if folder.is_dir():
+                    topics.register(folder)
         # The desktop channel for "your answer is ready" when no app is attached
         # (docs/WIRE_CONTRACT.md). Needs no cloud; a no-op without a display.
         self._desktop_notifier = DesktopNotifier()
@@ -3078,6 +3086,9 @@ class LocalHost:
                 # below (CHAT-263, docs/agents/HOST_UPDATES.md).
                 *([UPDATE_CAPABILITY] if getattr(self, "_updates", None) is not None else []),
             ],
+            # The largest file that ``attachment_put`` takes. An older host
+            # names none and takes 25 MiB.
+            "attachment_max_bytes": MAX_TOTAL_BYTES,
             # Which release this host runs, and whether a newer signed one
             # exists. Read-only for the app (CHAT-263).
             **(

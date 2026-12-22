@@ -22,7 +22,7 @@ def markdown(result: dict[str, Any], old: dict[str, Any] | None = None) -> str:
         f"# {meta['memory']} on {meta['split']}", "",
         f"Model `{meta['model']}`, cases: {status}. Cost at most {meta['cost_eur']:.3f} EUR "
         f"(limit {meta['max_cost']:.2f}). Memory errors: {result['errors']}.", "",
-        f"Per source: {per['tokens_mean']:.0f} tokens, {per['seconds_median']:.2f} s median, "
+        f"Per source: {per.get('requests_mean', 0):.1f} requests, {per['tokens_mean']:.0f} tokens, {per['seconds_median']:.2f} s median, "
         f"{per['seconds_mean']:.2f} s mean, {per['sources']} sources.", "",
         "| Metric | Value | 95 % interval | Items | Cases |", "|---|---|---|---|---|",
     ]

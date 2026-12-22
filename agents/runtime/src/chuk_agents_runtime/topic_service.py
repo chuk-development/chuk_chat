@@ -15,6 +15,8 @@ What it adds to the engine:
   restart;
 - **files**: :meth:`ingest_files` reads files and ZIPs, one run at a time per
   Sidekick, and goes on after a restart;
+- **takeover**: what Hindsight, Mem0 and old note files know is filed once
+  (:mod:`.topic_takeover`); recall uses it from the start;
 - **upkeep**: :meth:`tick` comes from the host's clock. A Sidekick gets one
   upkeep a day, never while files are read.
 
@@ -29,6 +31,7 @@ import contextvars
 import json
 import logging
 import os
+import secrets
 import threading
 import time
 import uuid
@@ -41,12 +44,15 @@ from pathlib import Path
 from typing import Any
 
 from . import memory as _memory
-from .hindsight_service import HindsightSettings
+from .connector_purge import connector_tag, purge_memory
+from .hindsight_service import HindsightSettings, shared_memory_service
+from .mcp_client import FORWARDED
 from .memory_files import _write_atomic
 from .memory_gateway import MemoryGateway
 from .memory_hindsight import bank_id_for_workspace
 from .memory_ingest import ReadLog, exists, read_path, workspace_path
-from .topic_memory import Fact, Source, TopicMemory, build_topic_memory
+from . import topic_takeover as takeover
+from .topic_memory import Fact, Source, TopicMemory, TopicMemoryError, build_topic_memory
 from .topic_memory.adapters import GatewayEmbedder
 
 logger = logging.getLogger(__name__)
@@ -68,6 +74,18 @@ QUERY_SECONDS = 5.0
 SYNC_SECONDS = 3.0
 
 READING, FILING, DONE = "reading", "filing", "done"
+#: Old memories that wait in the index at once. Small, so that files of the
+#: user come in between.
+OLD_SLICE = 24
+#: Tries per process while the account or the embeddings are away, or while
+#: the sidecar still works on old turns.
+OLD_TRIES = 60
+#: How long the takeover waits for the start of the Hindsight sidecar.
+SIDECAR_SECONDS = 180.0
+#: The cosine from which an old memory answers a question (the engine's own).
+OLD_SCORE = 0.45
+#: The source of a line that the agent wrote into a topic file.
+AGENT = "agent"
 
 _query_seconds: contextvars.ContextVar[float] = contextvars.ContextVar("query_seconds", default=QUERY_SECONDS)
 
@@ -84,12 +102,16 @@ class _BoundedEmbedder:
     def __init__(self, inner: Any) -> None:
         self._inner = inner
         self.name = getattr(inner, "name", "")
+        self._last: tuple[str, list[float]] = ("", [])
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         return await self._inner.embed(texts)
 
     async def embed_query(self, text: str) -> list[float]:
-        return await asyncio.wait_for(self._inner.embed_query(text), _query_seconds.get())
+        # The takeover asks for the vector of the same question again.
+        if text != self._last[0]:
+            self._last = (text, await asyncio.wait_for(self._inner.embed_query(text), _query_seconds.get()))
+        return self._last[1]
 
 
 class _DaemonThreads(ThreadPoolExecutor):
@@ -146,6 +168,100 @@ def _empty(memory: TopicMemory) -> bool:
     return next(iter(memory._store.files.scan()), None) is None
 
 
+def _filter_claims(memory: TopicMemory, keep: Callable[[Any, list], Any]) -> None:
+    """``await keep(stored, claims)`` gives the claims of one source that may
+    be filed. It is asked right before the filing, where every claim passes,
+    however it was extracted. The quotes of the others are cut out of the
+    stored source."""
+    inner = memory._filing.file
+
+    async def file(waiting: Any) -> list:
+        groups: dict[tuple[str, str], list] = {}
+        for item in waiting:
+            groups.setdefault(item.stored.key, []).append(item)
+        gone: set[tuple] = set()
+        for items in groups.values():
+            stored = items[0].stored
+            kept = await keep(stored, [i.claim for i in items])
+            for item in items:
+                if not any(item.claim is c for c in kept):
+                    gone.add((*stored.key, item.n))
+                    memory._store.sources.redact(stored.ref, [item.claim.quote])
+                    memory._index.run(
+                        "UPDATE claims SET done=1, data='{}' WHERE ref=? AND hash=? AND n=?", (*stored.key, item.n))
+        return await inner([i for i in waiting if (*i.stored.key, i.n) not in gone])
+
+    memory._filing.file = file  # type: ignore[method-assign]
+
+
+def _last_row(memory: TopicMemory) -> int:
+    return memory._index.one("SELECT coalesce(max(rowid), 0) FROM sources")[0]
+
+
+def _row_of(memory: TopicMemory, stored: Any) -> int:
+    found = memory._index.one("SELECT rowid FROM sources WHERE ref=? AND hash=?", stored.key)
+    return found[0] if found else 0
+
+
+def _pending(memory: TopicMemory, where: str = "1", args: tuple = ()) -> int:
+    return memory._index.one(f"SELECT count(*) FROM sources WHERE state='pending' AND {where}", args)[0]
+
+
+def _old_pending(memory: TopicMemory) -> int:
+    return _pending(memory, "id LIKE ?", (f"{takeover.PREFIX}%",))
+
+
+def _vector(memory: TopicMemory, fact_id: str) -> bytes | None:
+    found = memory._index.one("SELECT v.vec FROM vectors v JOIN facts f ON f.n = v.n WHERE f.id=?", (fact_id,))
+    return found[0] if found else None
+
+
+async def _drop_claims(memory: TopicMemory, gone: Callable[[str, bytes | None], bool]) -> None:
+    """Take waiting claims out that say what was forgotten just now."""
+    rows = memory._index.all("SELECT ref, hash, n, data FROM claims WHERE done=0")
+    texts = [json.loads(r[3]).get("text", "") for r in rows]
+    try:
+        vectors: list = list(await memory._embeddings.texts(texts))
+    except Exception:  # noqa: BLE001 — the words must do
+        vectors = [None] * len(texts)
+    for (ref, hashed, n, data), text, vec in zip(rows, texts, vectors, strict=True):
+        if gone(text, vec):
+            memory._store.sources.redact(ref, [json.loads(data).get("quote", "")])
+            memory._index.run("UPDATE claims SET done=1, data='{}' WHERE ref=? AND hash=? AND n=?", (ref, hashed, n))
+
+
+def _tagged(memory: TopicMemory, tags: set[str]) -> tuple[list[str], list[str]]:
+    """Old sources of these connectors, and the facts that only they prove."""
+    refs = {
+        ref for ref, title in memory._index.all(
+            "SELECT DISTINCT ref, title FROM sources WHERE id LIKE ?", (f"{takeover.PREFIX}%",))
+        if tags & {f"connector:{t}" for t in title.partition("(")[2].rstrip(")").split(", ")}
+    }
+    proof: dict[str, set[str]] = {}
+    for fact, ref in memory._index.all("SELECT fact, ref FROM evidence"):
+        proof.setdefault(fact, set()).add(ref)
+    return sorted(refs), [f for f, by in proof.items() if by <= refs and memory._index.get(f)]
+
+
+async def _attribute(memory: TopicMemory, since: str, paths: set[str]) -> set[str]:
+    """Lines that the last file sync read from ``paths`` as the user's are
+    the agent's."""
+    out: set[str] = set()
+    for change in memory.recent_changes(1_000):
+        if change.at <= since:
+            break
+        if change.op not in ("new", "edit") or change.source != "user" or not paths & set(change.paths):
+            continue
+        for fact_id in change.fact_ids:
+            row = memory._index.get(fact_id)
+            if row is not None and row.source == "user":
+                from .topic_memory.store import Edit
+
+                await memory._edit("edit", fact_id, lambda old: [Edit(old, old.but(source=AGENT))])
+                out.add(row.path)
+    return out
+
+
 def path_of(memory: TopicMemory, fact_id: str) -> str:
     row = memory._index.get(fact_id)
     return row.path if row else ""
@@ -175,7 +291,6 @@ def conflicts(memory: TopicMemory) -> list[tuple[Fact, Fact]]:
 async def resolve_conflict(memory: TopicMemory, fact_id: str, *, keep_both: bool) -> set[str]:
     """The user settled a conflict: ``fact_id`` is right, or both are. The
     wrong one goes to History; nothing is deleted. Returns the paths."""
-    from .topic_memory import TopicMemoryError
     from .topic_memory.store import Edit
 
     row = memory._index.get(fact_id)
@@ -230,6 +345,12 @@ class _Bank:
             pass
         self.record["workspace"] = str(workspace)
         self.record.setdefault("last_upkeep", time.time())
+        self.record.setdefault("salt", secrets.token_hex(8))
+        self.record.setdefault("old", {
+            "open": list(takeover.PARTS), "next": 0, "before": 0, "total": 0, "since": "", "marks": [], "disconnected": [],
+        })
+        self.spool = takeover.Spool(self.db.with_suffix(""))
+        self.taking = False
         self.save()
 
     def save(self) -> None:
@@ -244,6 +365,25 @@ class _Bank:
     @property
     def importing(self) -> bool:
         return self.job.get("state") in (READING, FILING)
+
+    @property
+    def old(self) -> dict[str, Any]:
+        """The takeover of the old stores."""
+        return self.record["old"]
+
+    @property
+    def old_waits(self) -> bool:
+        """Old memories are read and not all of them are filed."""
+        return self.old["next"] < len(self.spool.items)
+
+    @property
+    def salt(self) -> str:
+        return self.record["salt"]
+
+    def note_old(self, **fields: Any) -> None:
+        with self.lock:
+            self.old.update(fields)
+            self.save()
 
     def note(self, **fields: Any) -> None:
         with self.lock:
@@ -269,6 +409,8 @@ class TopicMemoryService:
         logger_fn: Callable[[str], None] | None = None,
         on_change: Callable[[Path, list[str]], Any] | None = None,
         on_files_done: Callable[[str, dict], bool] | None = None,
+        old_service: Callable[[], Any] | None = None,
+        connectors: Callable[[], set[str] | None] | None = None,
         clock: Callable[[], float] = time.time,
         retry_seconds: float = RETRY_FIRST_SECONDS,
     ) -> None:
@@ -283,6 +425,12 @@ class TopicMemoryService:
         #: status) -> taken``. Called on threads of this service.
         self.on_change = on_change
         self.on_files_done = on_files_done
+        #: The Hindsight service of the host, and the connectors that some
+        #: session has now (``None`` = not known).
+        self._old_service = old_service or shared_memory_service
+        self._connectors = connectors or FORWARDED.names
+        self._old_users = 0
+        self._old_lock = asyncio.Lock()
         self._now = clock
         self._retry_seconds = retry_seconds
         self._banks: dict[str, _Bank] = {}
@@ -339,7 +487,7 @@ class TopicMemoryService:
         _revive(memory)
         if bank.job.get("state") == READING:
             self._start_reader(bank)
-        elif _waiting(memory) or bank.job.get("state") == FILING:
+        elif _waiting(memory) or bank.job.get("state") == FILING or bank.old_waits:
             self._kick(bank)
 
     def stop(self, timeout: float = 5.0) -> None:
@@ -387,7 +535,14 @@ class TopicMemoryService:
             return bank
 
     def register(self, workspace: str | Path) -> None:
-        self._bank(workspace)
+        """Know a Sidekick. The first time, its old memories are taken over."""
+        bank = self._bank(workspace)
+        if bank is not None and bank.memory is None:
+            self._submit(self._resume(bank))
+
+    def salt(self, workspace: str | Path) -> str:
+        bank = self._bank(workspace)
+        return bank.salt if bank else ""
 
     def workspace_of(self, bank_id: str) -> Path | None:
         """A subagent works in its own folder and names its parent's bank."""
@@ -400,7 +555,10 @@ class TopicMemoryService:
             try:
                 memory = self._factory(bank.workspace, bank.db)
                 bank.seen = _last_change(memory)
+                _filter_claims(memory, lambda stored, claims: self._keep(bank, stored, claims))
                 bank.memory = memory
+                if bank.old["open"]:
+                    self._loop.create_task(self._take_over(bank, memory))
             except Exception as exc:  # noqa: BLE001 — memory never breaks a task
                 self._log(f"[topic-memory] could not open a memory: {type(exc).__name__}: {exc}")
         return bank.memory
@@ -467,17 +625,22 @@ class TopicMemoryService:
 
     # -- turns and notes -----------------------------------------------------------------
 
-    def observe(self, workspace: str | Path, source: Source) -> bool:
+    def observe(self, workspace: str | Path, source: Source, *, forgot: list[dict] | None = None) -> bool:
         """Take one source and return at once. It is on the disk after the
-        first step of the loop, before any model call."""
+        first step of the loop, before any model call. ``forgot``: marks of
+        statements that the source names and that must stay forgotten."""
         bank = self._bank(workspace)
-        return bank is not None and self._submit(self._live(bank, source)) is not None
+        return bank is not None and self._submit(self._live(bank, source, forgot or [])) is not None
 
-    async def _live(self, bank: _Bank, source: Source) -> None:
+    async def _live(self, bank: _Bank, source: Source, forgot: list[dict]) -> None:
         # No ``await`` before ``ingest``: ``_shut`` counts on it.
         memory = self._open(bank)
         if memory is None:
             return
+        if forgot:
+            with bank.lock:
+                bank.record.setdefault("forgotten", []).extend({**m, "only": source.id} for m in forgot)
+                bank.save()
         task = asyncio.current_task()
         assert task is not None
         bank.live.add(task)
@@ -490,6 +653,7 @@ class TopicMemoryService:
             bank.live.discard(task)
         if result.paths:
             self._changed(bank, set(result.paths))
+        self._forget_marks(bank, memory)
         if result.status == "pending":
             self._kick(bank, later=True)
 
@@ -514,6 +678,9 @@ class TopicMemoryService:
             if not _waiting(memory):
                 if bank.job.get("state") == FILING:
                     self._finish_files(bank, memory)
+                if bank.job.get("state") != READING and await self._feed_old(bank, memory):
+                    continue
+                self._forget_marks(bank, memory)
                 return
             pause = min(pause * 2, RETRY_MAX_SECONDS) if away else self._retry_seconds
             if not bank.wake.is_set():
@@ -645,6 +812,8 @@ class TopicMemoryService:
     def _progress(self, bank: _Bank, memory: TopicMemory) -> None:
         """Count what changed since the last look, out of the journal: it also
         has what a stopped process did."""
+        if bank.spool.items:
+            bank.note_old(done=max(0, bank.old["before"] + bank.old["next"] - _old_pending(memory)))
         cursor, limit = bank.job["cursor"] if bank.importing else bank.seen, 100
         while True:
             fresh = [c for c in memory.recent_changes(limit) if c.at > cursor]
@@ -658,7 +827,8 @@ class TopicMemoryService:
         paths: set[str] = set()
         for change in fresh:
             paths.update(change.paths)
-            if change.op in kinds and change.source.startswith(("import-", "note-")):
+            old = change.source.startswith(f"note-{takeover.PREFIX}")
+            if change.op in kinds and change.source.startswith(("import-", "note-")) and not old:
                 count[kinds[change.op]] += 1
         self._changed(bank, paths)
         if fresh:
@@ -667,12 +837,12 @@ class TopicMemoryService:
             return
         job = bank.job
         bank.note(
-            cursor=cursor, done=max(0, job["total"] - memory.pending_sources()),
+            cursor=cursor, done=max(0, job["total"] - _pending(memory) + _old_pending(memory)),
             **{k: job[k] + n for k, n in count.items()},
         )
 
     def _finish_files(self, bank: _Bank, memory: TopicMemory) -> None:
-        failed = min(bank.job["total"], memory.pending_sources())
+        failed = min(bank.job["total"], _pending(memory) - _old_pending(memory))
         bank.note(state=DONE, done=bank.job["total"] - failed, failed=failed, finished_at=self._now())
         # Files bring many near-equal facts: tidy up at the next tick.
         with bank.lock:
@@ -717,14 +887,338 @@ class TopicMemoryService:
         return self._status(bank.job)
 
     def import_progress(self, workspace: str | Path) -> dict | None:
-        """``{total, done, failed}`` of a file run for the app, or ``None``."""
+        """``{total, done, failed}`` for the app: a file run and the takeover
+        of the old stores together. ``None`` when nothing runs."""
         bank = self._bank(workspace)
-        job = bank.job if bank else {}
-        if not job.get("total"):
+        if bank is None:
             return None
-        if job["state"] == DONE and self._now() - float(job.get("finished_at") or 0) > SHOW_FINISHED_SECONDS:
+        parts = []
+        for part, running in ((bank.job, bank.importing), (bank.old, bool(bank.spool.items))):
+            recent = self._now() - float(part.get("finished_at") or 0) <= SHOW_FINISHED_SECONDS
+            if part.get("total") and (running or recent):
+                parts.append({k: int(part.get(k) or 0) for k in ("total", "done", "failed")})
+        return {k: sum(p[k] for p in parts) for k in ("total", "done", "failed")} if parts else None
+
+    # -- forgotten statements ------------------------------------------------------------------
+
+    def forget(self, workspace: str | Path, fact_id: str) -> tuple[str, dict]:
+        """Forget one fact for good, also in what waits to be filed. Returns
+        its topic and a mark of the statement, for :meth:`observe`."""
+        bank = self._bank(workspace)
+        assert bank is not None
+
+        async def run(memory: TopicMemory) -> tuple[str, dict]:
+            index = self._old_index(bank, fact_id)
+            row = memory._index.get(fact_id) if index is None else None
+            if index is None and row is None:
+                raise TopicMemoryError("there is no such fact")
+            if row is None:
+                text, vec, path = bank.spool.items[index]["text"], bank.spool.vector(index), ""
+            else:
+                text, vec, path = row.text, _vector(memory, fact_id), row.path
+                if vec is None:
+                    try:
+                        [vec] = await memory._embeddings.texts([text])
+                    except Exception:  # noqa: BLE001 — the words must do
+                        pass
+            gone = takeover.mark(text, vec, bank.salt)
+            # What waits first: after a stop the fact is still there, and the
+            # user can forget it again.
+            with bank.lock:
+                bank.record.setdefault("forgotten", []).append({**gone, "upto": _last_row(memory)})
+                bank.save()
+            await _drop_claims(memory, lambda t, v: takeover.matches(gone, t, v, bank.salt))
+            self._drop_old(bank, [gone])
+            if row is not None:
+                await memory.forget_fact(fact_id)
+            self._forget_marks(bank, memory)
+            return path, gone
+
+        return self.call(workspace, run)
+
+    async def _keep(self, bank: _Bank, stored: Any, claims: list) -> list:
+        """The claims of a source without what was forgotten since it came."""
+        assert bank.memory is not None
+        place = _row_of(bank.memory, stored)
+        marks = [
+            m for m in bank.record.get("forgotten") or ()
+            if m.get("only") == stored.id or 0 < place <= m.get("upto", 0)
+        ]
+        if not marks or not claims:
+            return claims
+        vectors = await bank.memory._embeddings.texts([c.text for c in claims])
+        return [
+            c for c, v in zip(claims, vectors, strict=True)
+            if not any(takeover.matches(m, c.text, v, bank.salt) for m in marks)
+        ]
+
+    def _forget_marks(self, bank: _Bank, memory: TopicMemory) -> None:
+        """A mark goes as soon as no source waits that it is for."""
+        marks = bank.record.get("forgotten")
+        if not marks:
+            return
+        left = [
+            m for m in marks
+            if ("only" in m and _pending(memory, "id = ?", (m["only"],)))
+            or ("upto" in m and _pending(memory, "rowid <= ?", (m["upto"],)))
+        ]
+        if len(left) != len(marks):
+            with bank.lock:
+                bank.record["forgotten"] = left
+                bank.save()
+
+    # -- the old stores --------------------------------------------------------------------------
+
+    def _left_out(self, bank: _Bank, tags: list[str]) -> bool:
+        """The memory came from a connector that the user has disconnected."""
+        known = self._connectors()
+        here = None if known is None else {f"connector:{name}" for name in known}
+        return any(t in bank.old["disconnected"] or (here is not None and t not in here) for t in tags)
+
+    async def _take_over(self, bank: _Bank, memory: TopicMemory) -> None:
+        """Read each old store once. What can not be read now waits for the
+        next start of the host."""
+        if bank.taking:
+            return
+        bank.taking = True
+        self._old_users += 1
+        try:
+            while self._session_provider() is None:  # No embeddings and no sidecar without an account.
+                await asyncio.sleep(self._retry_seconds)
+            async with self._old_lock:
+                for part in list(bank.old["open"]):
+                    for _ in range(OLD_TRIES):
+                        if await self._read_old(bank, memory, part):
+                            break
+                        await asyncio.sleep(self._retry_seconds)
+        finally:
+            self._old_users -= 1
+            await self._stop_old_service()
+        with bank.lock:
+            if not bank.old["open"]:
+                bank.old["marks"] = []  # Nothing more comes that they are for.
+                bank.save()
+        self._kick(bank)
+
+    async def _stop_old_service(self) -> None:
+        """The sidecar was only started to be read."""
+        service = self._old_service()
+        if self._old_users == 0 and service is not None and callable(getattr(service, "stop", None)):
+            await asyncio.to_thread(service.stop)
+
+    async def _read_old(self, bank: _Bank, memory: TopicMemory, part: str) -> bool:
+        """True when ``part`` is done with for this process."""
+        try:
+            items, complete = await asyncio.to_thread(self._read_part, bank, part)
+        except Exception as exc:  # noqa: BLE001 — an old store never stops the new one
+            why = str(exc) if isinstance(exc, takeover.Unreadable) else type(exc).__name__
+            self._log(f"[topic-memory] could not read the old memory ({part}): {why}; again at the next start")
+            return True
+        have = {i["id"] for i in bank.spool.items}
+        items = [i for i in items if i["id"] not in have]
+        if items:
+            try:
+                vectors = await memory._embeddings.texts([i["text"] for i in items])
+                await self._heed(bank, memory)
+            except Exception as exc:  # noqa: BLE001 — the route is away
+                logger.info("the old memory waits for its vectors: %s", type(exc).__name__)
+                return False
+            marks = bank.old["marks"]
+            keep = [
+                n for n, i in enumerate(items)
+                if not any(takeover.matches(m, i["text"], vectors[n], bank.salt) for m in marks)
+            ]
+            with bank.lock:
+                bank.spool.add([items[n] for n in keep], [vectors[n] for n in keep])
+                bank.old["total"] = bank.old["before"] + len(bank.spool.items)
+        with bank.lock:
+            if complete:
+                bank.old["open"] = [p for p in bank.old["open"] if p != part]
+            bank.save()
+        if items:
+            self._log(f"[topic-memory] taking over {len(items)} old memories ({part})")
+            self._changed(bank, set())
+            self._kick(bank)
+        return complete
+
+    def _read_part(self, bank: _Bank, part: str) -> tuple[list[dict], bool]:
+        environ = os.environ if self._environ is None else self._environ
+        settings = HindsightSettings.from_env(self.folder.parent, environ)
+        root = bank.workspace / "memory"
+        if part == takeover.FILES:
+            return takeover.read_files(root), True
+        if part == takeover.MEM0:
+            return takeover.read_mem0(root / settings.qdrant_dirname, settings.mem0_collection), True
+        return takeover.read_hindsight(
+            self._old_service(), bank.id, wait=SIDECAR_SECONDS, left_out=lambda tags: self._left_out(bank, tags))
+
+    async def _heed(self, bank: _Bank, memory: TopicMemory) -> None:
+        """What the user corrected or deleted since the last look must not
+        come out of the old stores. Raises when the embedder is away."""
+        since = bank.old["since"]
+        fresh = []
+        for change in memory.recent_changes(1_000):
+            if change.at <= since:
+                break
+            fresh.append(change)
+        if not fresh:
+            return
+        texts = [
+            c.before for c in fresh
+            if c.source == "user" and c.op in ("edit", "delete") and c.before and c.before != c.after
+        ]
+        if texts:
+            vectors = await memory._embeddings.texts(texts)
+            self._drop_old(bank, [takeover.mark(t, v, bank.salt) for t, v in zip(texts, vectors, strict=True)])
+        bank.note_old(since=fresh[0].at)
+
+    def _drop_old(self, bank: _Bank, marks: list[dict]) -> None:
+        """Out of the spool, and out of what is still to be read."""
+        with bank.lock:
+            if bank.old["open"]:
+                bank.old["marks"].extend(marks)
+                bank.save()
+            bank.spool.drop(
+                bank.old["next"],
+                lambda item, vec: any(takeover.matches(m, item["text"], vec, bank.salt) for m in marks),
+            )
+
+    async def _feed_old(self, bank: _Bank, memory: TopicMemory) -> bool:
+        """Store the next old memories as sources. False when all are filed."""
+        old = bank.old
+        if not bank.old_waits:
+            if len(bank.spool.items):
+                failed = _old_pending(memory)
+                bank.note_old(
+                    done=old["total"] - failed, failed=failed, finished_at=self._now(), next=0, before=old["total"])
+                bank.spool.delete()
+                with bank.lock:
+                    bank.record["last_upkeep"] = 0
+                    bank.save()
+                self._changed(bank, set())
+                self._log(f"[topic-memory] took over {old['total']} old memories")
+            return False
+        try:
+            await self._heed(bank, memory)
+        except Exception as exc:  # noqa: BLE001 — the route is away
+            logger.info("the takeover waits: %s", type(exc).__name__)
+            await self._pause(bank, self._retry_seconds)
+            return True
+        with bank.lock:
+            end = min(old["next"] + OLD_SLICE, len(bank.spool.items))
+            for item in bank.spool.items[old["next"]:end]:
+                if not item.get("gone"):
+                    _save(memory, takeover.source_of(item))
+            bank.note_old(next=end, done=max(0, old["before"] + old["next"] - _old_pending(memory)))
+        self._changed(bank, set())
+        return True
+
+    def _old_index(self, bank: _Bank, ident: str) -> int | None:
+        if not ident.startswith(takeover.PREFIX):
             return None
-        return {k: job[k] for k in ("total", "done", "failed")}
+        return next((n for n, i in enumerate(bank.spool.items) if i["id"] == ident and not i.get("gone") and n >= bank.old["next"]), None)
+
+    async def _recall_old(self, bank: _Bank, memory: TopicMemory, query: str, limit: int) -> list[Fact]:
+        """Old memories that are not filed yet. One that the new memory knows
+        something about stays out: the new memory is right."""
+        reading = takeover.HINDSIGHT in bank.old["open"]
+        if not bank.old_waits and not reading:
+            return []
+        await self._heed(bank, memory)
+        found: list[tuple[float, dict, bytes]] = []
+        if bank.old_waits:
+            vec = await memory._embeddings.query(query)
+            near = bank.spool.nearest(bank.old["next"], vec, limit * 2)
+            found = [(s, bank.spool.items[n], bank.spool.vector(n)) for s, n in near if s >= OLD_SCORE]
+        elif not bank.old["marks"]:
+            # The store itself, for the short time until it is read. With a
+            # mark there is no proof that an answer is still wanted.
+            rows = await asyncio.to_thread(self._ask_old_service, bank, query)
+            vectors = await memory._embeddings.texts([r["text"] for r in rows])
+            found = [(OLD_SCORE, r, v) for r, v in zip(rows, vectors, strict=True)]
+        out = []
+        for score, item, vec in found:
+            known = memory._index.nearest(vec, 1, history=True)
+            if known and known[0][1] >= takeover.KNOWN_SCORE:
+                continue
+            out.append(Fact(
+                id=item["id"], text=_memory.neutralize(item["text"]), path="", date=item["at"][:10],
+                source=f"note-{item['id']}", source_kind="note", source_title=takeover.TITLE, score=round(score, 4),
+            ))
+        return out[:limit]
+
+    def _ask_old_service(self, bank: _Bank, query: str) -> list[dict]:
+        service = self._old_service()
+        if service is None or not service.wait_ready(0) or (api := service.api()) is None:
+            return []
+        rows = api.recall(bank.id, service.recall_ticket() + query, budget="low", max_tokens=800, timeout=QUERY_SECONDS)
+        return [
+            {"id": "", "text": str(r["text"]).strip(), "at": str(r.get("mentioned_at") or "")}
+            for r in rows
+            if str(r.get("text") or "").strip()
+            and not self._left_out(bank, [t for t in r.get("tags") or [] if str(t).startswith("connector:")])
+        ]
+
+    def purge_connectors(self, servers: list[str]) -> None:
+        """The user disconnected these connectors: what their turns taught
+        goes, here and in the old store. Returns at once."""
+        tags = {connector_tag(s) for s in servers if s}
+        if tags:
+            self._submit(self._purge(servers, tags))
+
+    async def _purge(self, servers: list[str], tags: set[str]) -> None:
+        with self._lock:
+            banks = list(self._banks.values())
+        for bank in banks:
+            with bank.lock:
+                bank.old["disconnected"] = sorted({*bank.old["disconnected"], *tags})
+                bank.spool.drop(bank.old["next"], lambda item, _vec: bool(tags & set(item["tags"])))
+                bank.save()
+            memory = self._open(bank)
+            if memory is None:
+                continue
+            await self._purge_facts(bank, memory, tags)
+            async with bank.batch:  # What was in work at the first look.
+                await self._purge_facts(bank, memory, tags)
+        service = self._old_service()
+        if service is None or not (service.settings.data_dir / "pg0").exists():
+            return
+        self._old_users += 1
+        try:
+            async with self._old_lock:
+                if await asyncio.to_thread(service.wait_ready, SIDECAR_SECONDS):
+                    await asyncio.to_thread(purge_memory, service.api(), servers)
+        except Exception as exc:  # noqa: BLE001 — the memories stay out of recall anyway
+            self._log(f"[topic-memory] the old store was not purged: {type(exc).__name__}")
+        finally:
+            self._old_users -= 1
+            await self._stop_old_service()
+
+    async def _purge_facts(self, bank: _Bank, memory: TopicMemory, tags: set[str]) -> None:
+        sources, facts = _tagged(memory, tags)
+        for ref in sources:
+            for version in memory._store.sources.versions(ref):
+                memory._store.sources.redact(ref, [memory._store.sources.text(version)])
+        paths = {path_of(memory, f) for f in facts}
+        for fact_id in facts:
+            await memory.forget_fact(fact_id)
+        if facts:
+            self._changed(bank, paths - {""})
+
+    # -- lines of the agent ------------------------------------------------------------------------
+
+    def agent_wrote(self, workspace: str | Path, before: bool, paths: set[str] | None = None) -> None:
+        """Around a tool that can write files. ``before``: read the edits of
+        the user first. After it: what changed in ``paths`` is the agent's."""
+
+        async def run(memory: TopicMemory) -> set[str]:
+            since = _last_change(memory)
+            await synced(memory, lambda: None)
+            return set() if before else await _attribute(memory, since, paths or set())
+
+        changed = self.call(workspace, run, timeout=SYNC_SECONDS + 5)
+        if changed:
+            self.changed(workspace, changed)
 
     # -- the clock -----------------------------------------------------------------------------
 
@@ -737,7 +1231,7 @@ class TopicMemoryService:
             if bank.job.get("state") == DONE and not bank.job.get("reported"):
                 self._thread_call(lambda b=bank: self._report_files(b))
             due = self._now() - float(bank.record.get("last_upkeep") or 0) >= UPKEEP_SECONDS
-            if due and not bank.importing and not bank.upkeep and self._session_provider() is not None:
+            if due and not bank.importing and not bank.spool.items and not bank.upkeep and self._session_provider() is not None:
                 bank.upkeep = True
                 if self._submit(self._upkeep(bank)) is not None:
                     started += 1
@@ -766,18 +1260,28 @@ class TopicMemoryService:
 
     def recall(
         self, workspace: str | Path, query: str, *, limit: int = 8, history: bool = False,
-        timeout: float = QUERY_SECONDS,
+        timeout: float = QUERY_SECONDS, old: bool = True,
     ) -> list[Fact]:
         """The best facts for ``query``. After ``timeout`` the words alone
-        must do. Raises ``TimeoutError`` only when the loop is blocked."""
+        must do. Raises ``TimeoutError`` only when the loop is blocked. With
+        ``old`` also memories that the takeover has not filed yet; they have
+        no topic."""
+        bank = self._bank(workspace)
 
         async def run(memory: TopicMemory) -> list[Fact]:
-            if _empty(memory):
-                return []  # Nothing to find: do not pay for an embedding.
             _query_seconds.set(timeout)
-            return await memory.recall(query, limit=limit, include_history=history)
+            # Nothing to find: do not pay for an embedding.
+            facts = [] if _empty(memory) else await memory.recall(query, limit=limit, include_history=history)
+            if bank is None or not old:
+                return facts
+            try:
+                more = await asyncio.wait_for(self._recall_old(bank, memory, query, limit), timeout)
+            except Exception as exc:  # noqa: BLE001 — the new memory has answered
+                logger.info("recall without the old memory: %s", type(exc).__name__)
+                more = []
+            return sorted([*facts, *more], key=lambda f: -f.score)[:limit] if more else facts
 
-        return self.call(workspace, run, timeout=timeout + 2.0)
+        return self.call(workspace, run, timeout=2 * timeout + 2.0)
 
 
 # -- one per process ----------------------------------------------------------------------------

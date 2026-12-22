@@ -58,7 +58,7 @@ def test_bad_frames_are_refused(tmp_path):
     good = next(_chunks("upload-0002", b"hello"))
     for change, words in [
         ({"upload_id": "../x"}, "upload_id"),
-        ({"size": 30 * 1024 * 1024}, "size"),
+        ({"size": 101 * 1024 * 1024}, "size"),
         ({"count": 2}, "count"),
         ({"index": 1}, "index"),
         ({"data": "!!"}, "base64"),
@@ -303,3 +303,19 @@ def test_remove_does_not_follow_links(tmp_path):
     assert (outside / "precious").read_text() == "keep"
     assert (outside / "a.txt").read_text() == "keep too"
     assert inbox.resolve("upload-0106") is None
+
+
+def test_a_file_of_100_mib_is_taken_and_one_byte_more_is_not(tmp_path):
+    from chuk_agents_executor.attachments import AttachmentError, AttachmentInbox
+
+    inbox = AttachmentInbox(str(tmp_path / "ws"), state_dir=tmp_path / "state")
+    (tmp_path / "ws").mkdir(exist_ok=True)
+    size = 100 * 1024 * 1024
+    frame = {
+        "upload_id": "upload-0001", "name": "export.zip", "mime": "application/zip", "sha256": "0" * 64, "index": 0,
+        "data": base64.b64encode(b"x" * (256 * 1024)).decode(),
+    }
+    ack = inbox.put({**frame, "size": size, "count": 400})
+    assert ack["received"] == 1 and ack["count"] == 400
+    with pytest.raises(AttachmentError):
+        inbox.put({**frame, "size": size + 1, "count": 401})

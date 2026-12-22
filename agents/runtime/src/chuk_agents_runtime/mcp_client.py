@@ -1400,6 +1400,15 @@ class ForwardedConnectorStore:
             entries = self._load_locked().get(session_key)
             return [dict(e) for e in entries] if entries is not None else None
 
+    def names(self) -> set[str] | None:
+        """Every connector that some session has now, as tool names spell it.
+        ``None`` when no app has told this host yet."""
+        with self._lock:
+            data = self._load_locked()
+            if not data:
+                return None
+            return {sanitize(str(e["name"])) for entries in data.values() for e in entries if e.get("name")}
+
     def put(self, session_key: str, entries: list[dict]) -> None:
         """Remember ``entries`` for ``session_key``. Never raises."""
         try:

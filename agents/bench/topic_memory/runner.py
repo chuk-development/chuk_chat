@@ -44,6 +44,7 @@ METRICS = (
     ("not_stale", "stale rate", True),
     ("kept", "lost-fact rate", True),
     ("history", "old fact is in History", False),
+    ("stays_gone", "forgotten fact stays gone", False),
     ("user_place", "fact stays where the user put it", False),
     ("answer", "answer accuracy", False),
     ("answer:match", "- known answer", False),
@@ -91,6 +92,7 @@ class CaseResult:
     observed: list[tuple[str, str]] = field(default_factory=list)  # (right, taken)
     tokens: list[int] = field(default_factory=list)
     seconds: list[float] = field(default_factory=list)
+    requests: list[int] = field(default_factory=list)  # as the host would send them
     errors: list[str] = field(default_factory=list)
     status: str = "done"  # done | partial | budget | transport
 
@@ -99,12 +101,12 @@ MakeMemory = Callable[[Case, Path, Llm, Embedder], Memory]
 
 
 async def run_case(case: Case, make: MakeMemory, folder: Path, llm: Llm, embedder: Embedder,
-                   reader: Reader, budget: Budget) -> CaseResult:
+                   reader: Reader, budget: Budget, bulk: bool = False) -> CaseResult:
     result = CaseResult(case.id, case.category)
     meter = Meter()
     memory = make(case, folder, MeteredLlm(llm, meter), MeteredEmbedder(embedder, meter))
     try:
-        await _write(case, memory, meter, budget, result)
+        await (_write_bulk if bulk else _write)(case, memory, meter, budget, result)
         result.items += grade_store(case, memory.snapshot())
         await _ask(case, memory, reader, budget, result)
     except BudgetExceeded:
@@ -153,7 +155,7 @@ async def _write(case: Case, memory: Memory, meter: Meter, budget: Budget, resul
                     continue
                 _check(budget)
                 ranks[index] = lookup_rank(case, d, hits)
-        tokens, meter.prompts = meter.tokens, []
+        tokens, requests, meter.prompts = meter.tokens, meter.calls + meter.embeds, []
         start = time.perf_counter()
         try:
             if src.op == "ingest":
@@ -175,6 +177,7 @@ async def _write(case: Case, memory: Memory, meter: Meter, budget: Budget, resul
         if src.op == "ingest":
             result.seconds.append(time.perf_counter() - start)
             result.tokens.append(meter.tokens - tokens)
+            result.requests.append(meter.calls + meter.embeds - requests)
         after = memory.snapshot()
         for index in due:
             d, key = case.decisions[index], f"{case.id}:{index}"
@@ -195,6 +198,35 @@ async def _write(case: Case, memory: Memory, meter: Meter, budget: Budget, resul
             if d.accept == ["same"] and len(due) == 1:
                 grown = {x.path for x in after} - {x.path for x in before}
                 result.items.append(Item("no_new_file", key, not grown, ", ".join(sorted(grown))))
+
+
+async def _write_bulk(case: Case, memory: Any, meter: Meter, budget: Budget, result: CaseResult) -> None:
+    """Sources go in together, up to the next user action. No decision can be
+    graded one by one; the files at the end and the answers can."""
+    waiting: list[Any] = []
+
+    async def flush() -> None:
+        if not waiting:
+            return
+        tokens, requests, start = meter.tokens, meter.calls + meter.embeds, time.perf_counter()
+        await memory.ingest_many(list(waiting))
+        _check(budget)
+        n = len(waiting)
+        result.seconds += [(time.perf_counter() - start) / n] * n
+        result.tokens += [(meter.tokens - tokens) / n] * n  # type: ignore[list-item]
+        result.requests += [(meter.calls + meter.embeds - requests) / n] * n  # type: ignore[list-item]
+        waiting.clear()
+
+    for src in case.sources:
+        if src.op == "ingest":
+            waiting.append(src)
+            continue
+        await flush()
+        found = find_target(case, src.target, memory.snapshot())
+        if src.target and not found:
+            result.errors.append(f"{src.id}: the line to {src.op} was not stored")
+        await memory.user_action(src, found[0] if found else None)
+    await flush()
 
 
 async def _ask(case: Case, memory: Memory, reader: Reader, budget: Budget, result: CaseResult) -> None:
@@ -218,7 +250,7 @@ async def _ask(case: Case, memory: Memory, reader: Reader, budget: Budget, resul
 
 
 async def run(cases: Sequence[Case], make: MakeMemory, llm: Llm, embedder: Embedder, reader: Reader,
-              budget: Budget, work: Path, *, jobs: int = 4, keep: bool = False,
+              budget: Budget, work: Path, *, jobs: int = 4, keep: bool = False, bulk: bool = False,
               progress: Callable[[CaseResult], None] | None = None) -> list[CaseResult]:
     gate = asyncio.Semaphore(jobs)
 
@@ -228,7 +260,7 @@ async def run(cases: Sequence[Case], make: MakeMemory, llm: Llm, embedder: Embed
                 return CaseResult(case.id, case.category, status="budget")
             folder = work / case.id
             try:
-                result = await run_case(case, make, folder, llm, embedder, reader, budget)
+                result = await run_case(case, make, folder, llm, embedder, reader, budget, bulk)
             finally:
                 if not keep:
                     shutil.rmtree(folder, ignore_errors=True)
@@ -279,6 +311,7 @@ def report(results: Sequence[CaseResult], meta: dict[str, Any], *, show_cases: b
                       for right in dict.fromkeys(r for x in scored for r, _ in x.observed)},
         "per_source": {
             "sources": len(tokens),
+            "requests_mean": statistics.fmean(n for r in scored for n in r.requests) if tokens else 0,
             "tokens_mean": statistics.fmean(tokens) if tokens else 0,
             "seconds_mean": statistics.fmean(seconds) if seconds else 0,
             "seconds_median": statistics.median(seconds) if seconds else 0,
@@ -290,7 +323,7 @@ def report(results: Sequence[CaseResult], meta: dict[str, Any], *, show_cases: b
         out["failures"] = [
             {"case": r.case_id, "metric": i.metric, "key": i.key, "detail": i.detail}
             for r in scored for i in r.items if not i.ok and i.metric in (
-                "decision", "not_doubled", "not_stale", "kept", "history", "user_place", "answer")
+                "decision", "not_doubled", "not_stale", "kept", "history", "stays_gone", "user_place", "answer")
         ]
         out["error_list"] = [e for r in results for e in r.errors]
     return out
