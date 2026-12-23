@@ -40,10 +40,52 @@ export function toCsv(grid: string[][], sep = ';'): string {
   return grid.map((r) => r.map(esc).join(sep)).join('\r\n') + '\r\n';
 }
 
-/** CSV text to workbook data; each field is parsed like typed input. */
-export function importCsv(text: string, parse: (t: string, lang: 'de' | 'en') => ParsedInput, name = 'Tabelle1'): WorkbookData {
-  const first = text.split(/\r?\n/, 1)[0] ?? '';
-  const sep = (first.match(/;/g)?.length ?? 0) >= (first.match(/,/g)?.length ?? 0) ? (first.includes('\t') ? '\t' : ';') : ',';
+/**
+ * Text of a CSV file: BOM (UTF-8, UTF-16), else valid UTF-8, else
+ * Windows-1252 (German Excel saves "CSV (Trennzeichen-getrennt)" like that).
+ */
+export function decodeCsv(data: ArrayBuffer | Uint8Array): { text: string; encoding: 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' } {
+  const b = data instanceof Uint8Array ? data : new Uint8Array(data);
+  if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return { text: new TextDecoder('utf-8').decode(b.subarray(3)), encoding: 'utf-8' };
+  if (b[0] === 0xff && b[1] === 0xfe) return { text: new TextDecoder('utf-16le').decode(b.subarray(2)), encoding: 'utf-16le' };
+  if (b[0] === 0xfe && b[1] === 0xff) return { text: new TextDecoder('utf-16be').decode(b.subarray(2)), encoding: 'utf-16be' };
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(b), encoding: 'utf-8' };
+  } catch {
+    return { text: new TextDecoder('windows-1252').decode(b), encoding: 'windows-1252' };
+  }
+}
+
+/** Separator of a CSV text: the one (; , tab |) with the most stable count per line outside quotes. */
+export function detectSeparator(text: string): string {
+  const lines: string[] = [];
+  let cur = '', q = false;
+  for (let i = 0; i < text.length && lines.length < 30; i++) {
+    const c = text[i];
+    if (c === '"') q = !q;
+    if (!q && (c === '\n' || c === '\r')) { if (cur) lines.push(cur); cur = ''; if (c === '\r' && text[i + 1] === '\n') i++; continue; }
+    cur += c;
+  }
+  if (cur && lines.length < 30) lines.push(cur);
+  let best = ';', bestScore = -1;
+  for (const sep of [';', '\t', ',', '|']) {
+    const counts = lines.map((l) => { let n = 0, inQ = false; for (const ch of l) { if (ch === '"') inQ = !inQ; else if (!inQ && ch === sep) n++; } return n; });
+    const nonzero = counts.filter((n) => n > 0);
+    if (!nonzero.length) continue;
+    const mode = [...new Set(nonzero)].sort((a, b) => nonzero.filter((x) => x === b).length - nonzero.filter((x) => x === a).length)[0];
+    const same = counts.filter((n) => n === mode).length;
+    // Lines that agree count most, then the number of fields.
+    const score = same * 1000 + mode;
+    if (score > bestScore) { bestScore = score; best = sep; }
+  }
+  return best;
+}
+
+/** CSV (text or file bytes) to workbook data; each field is parsed like typed input. */
+export function importCsv(input: string | ArrayBuffer | Uint8Array, parse: (t: string, lang: 'de' | 'en') => ParsedInput, name = 'Tabelle1', opts: { sep?: string } = {}): WorkbookData {
+  const text = typeof input === 'string' ? input.replace(/^\uFEFF/, '') : decodeCsv(input).text;
+  const sep = opts.sep ?? detectSeparator(text);
+  // A comma file uses English numbers (1234.5); semicolon and tab files German ones.
   const lang = sep === ',' ? 'en' : 'de';
   const grid = parseCsv(text, sep);
   const s = emptySheet(name);

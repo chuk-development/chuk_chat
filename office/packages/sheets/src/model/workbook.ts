@@ -10,7 +10,7 @@
  */
 import * as Y from 'yjs';
 import { colName, type RangePos } from './a1';
-import type { CellStyle, CellValue, ChartSpec, CfRule, FilterCriteria, IdRange, ValidationRule } from './types';
+import type { BandSpec, CellStyle, CellValue, ChartSpec, CfRule, CommentCore, CommentReplyData, CommentStateData, FilterCriteria, GroupSpec, IdRange, ImageSpec, NoteData, PivotSpec, ProtectionRule, SparklineSpec, ValidationRule } from './types';
 import type { IdContext } from './formula';
 
 export const DEFAULT_ROWS = 1000;
@@ -69,6 +69,10 @@ export function cleanStyle(s: CellStyle): CellStyle {
     const b = Object.fromEntries(Object.entries(s.border).filter(([, v]) => v));
     if (Object.keys(b).length) out.border = b;
   }
+  if (s.protection && (s.protection.locked === false || s.protection.hidden)) {
+    out.protection = { ...(s.protection.locked === false ? { locked: false } : {}), ...(s.protection.hidden ? { hidden: true } : {}) };
+  }
+  if (s.rotate) out.rotate = s.rotate;
   return out;
 }
 
@@ -144,12 +148,30 @@ export class Workbook {
   filter(sid: string) { return this.doc.getMap<IdRange | FilterCriteria>('filter:' + sid); }
   charts(sid: string) { return this.doc.getMap<ChartSpec>('charts:' + sid); }
   meta(sid: string) { return this.doc.getMap<unknown>('meta:' + sid); }
+  // Round 2: comments (core, replies, state are separate maps so concurrent
+  // replies and resolves never overwrite each other), notes, links, images,
+  // pivots, protection, groups, banding, sparklines.
+  comments(sid: string) { return this.doc.getMap<CommentCore>('comments:' + sid); }
+  replies(sid: string) { return this.doc.getMap<CommentReplyData>('creplies:' + sid); }
+  commentState(sid: string) { return this.doc.getMap<CommentStateData>('cstate:' + sid); }
+  notes(sid: string) { return this.doc.getMap<NoteData>('notes:' + sid); }
+  links(sid: string) { return this.doc.getMap<string>('links:' + sid); }
+  images(sid: string) { return this.doc.getMap<ImageSpec>('images:' + sid); }
+  pivots(sid: string) { return this.doc.getMap<PivotSpec>('pivots:' + sid); }
+  protection(sid: string) { return this.doc.getMap<ProtectionRule>('protect:' + sid); }
+  groups(sid: string) { return this.doc.getMap<GroupSpec>('groups:' + sid); }
+  bands(sid: string) { return this.doc.getMap<BandSpec>('bands:' + sid); }
+  sparklines(sid: string) { return this.doc.getMap<SparklineSpec>('sparks:' + sid); }
+  /** Workbook-wide flags (structure protection). */
+  get book() { return this.doc.getMap<unknown>('book'); }
 
   /** All shared types of a sheet (for the undo manager scope). */
   sheetTypes(sid: string): Y.AbstractType<unknown>[] {
     return [this.rows(sid), this.cols(sid), this.cells(sid), this.fmt(sid), this.rowHeights(sid), this.colWidths(sid),
       this.hiddenRows(sid), this.hiddenCols(sid), this.merges(sid), this.cf(sid), this.validation(sid), this.filter(sid),
-      this.charts(sid), this.meta(sid)] as Y.AbstractType<unknown>[];
+      this.charts(sid), this.meta(sid), this.comments(sid), this.replies(sid), this.commentState(sid), this.notes(sid),
+      this.links(sid), this.images(sid), this.pivots(sid), this.protection(sid), this.groups(sid), this.bands(sid),
+      this.sparklines(sid)] as Y.AbstractType<unknown>[];
   }
 
   // ---- sheets ------------------------------------------------------------

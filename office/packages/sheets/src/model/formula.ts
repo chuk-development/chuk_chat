@@ -159,12 +159,80 @@ function lastNonWs(toks: Tok[], skip = 0): Tok | undefined {
   return undefined;
 }
 
-/** Translates a formula between English (canonical) and German notation. */
-export function translate(f: string, from: Lang, to: Lang): string {
+const DATE_LETTERS_DE = /[TJMhs]/;
+const DATE_LETTERS_EN = /[dymhs]/i;
+
+/** Splits a format code into parts outside and inside quotes/brackets (only outside parts are converted). */
+function mapCode(code: string, fn: (plain: string) => string): string {
+  let out = '', plain = '';
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c === '"' || c === '[') {
+      out += fn(plain); plain = '';
+      const end = code.indexOf(c === '"' ? '"' : ']', i + 1);
+      const j = end < 0 ? code.length - 1 : end;
+      out += code.slice(i, j + 1);
+      i = j;
+    } else if (c === '\\') { out += fn(plain) + code.slice(i, i + 2); plain = ''; i++; }
+    else plain += c;
+  }
+  return out + fn(plain);
+}
+
+/**
+ * Number/date format codes inside TEXT() are localized in German Excel
+ * ("TT.MM.JJJJ", "#.##0,00"); files and IronCalc use English codes.
+ */
+export function formatCodeToEn(code: string): string {
+  const outside = mapCode(code, (p) => p.replace(/"/g, ''));
+  const isDate = DATE_LETTERS_DE.test(outside.replace(/[€$£%#0,.\s-]/g, ''));
+  return mapCode(code, (p) => {
+    let x = p.replace(/T/g, 'd').replace(/J/g, 'y');
+    if (isDate) x = x.replace(/M/g, 'm');
+    else x = x.replace(/[.,]/g, (c) => (c === '.' ? ',' : '.'));
+    return x;
+  });
+}
+
+export function formatCodeToDe(code: string): string {
+  const outside = mapCode(code, () => '');
+  void outside;
+  const plainAll = mapCode(code, (p) => p);
+  const letters = plainAll.replace(/"[^"]*"|\[[^\]]*\]/g, '');
+  const isDate = DATE_LETTERS_EN.test(letters.replace(/[€$£%#0,.\s-]/g, '').replace(/E[+-]/gi, ''));
+  const hasTime = /[hs]/i.test(letters);
+  return mapCode(code, (p) => {
+    let x = p;
+    if (isDate) {
+      x = x.replace(/d/gi, 'T').replace(/y/gi, 'J');
+      if (!hasTime) x = x.replace(/m/g, 'M');
+    } else x = x.replace(/[.,]/g, (c) => (c === '.' ? ',' : '.'));
+    return x;
+  });
+}
+
+/**
+ * Translates a formula between English (canonical) and German notation.
+ * engine: the German text for IronCalc (format codes inside TEXT stay English).
+ */
+export function translate(f: string, from: Lang, to: Lang, engine = false): string {
   if (from === to) return f;
   const toks = lex(f, from);
   let out = '';
+  const stack: { text: boolean; arg: number }[] = [];
+  let pendingText = false;
   for (const t of toks) {
+    if (t.kind === 'lparen') { stack.push({ text: pendingText, arg: 0 }); pendingText = false; }
+    else if (t.kind === 'rparen') stack.pop();
+    else if (t.kind === 'sep' && stack.length) stack[stack.length - 1].arg++;
+    if (t.kind === 'func') pendingText = /^(_xlfn\.)?TEXT$/i.test(t.text);
+    else if (t.kind !== 'ws' && t.kind !== 'lparen') pendingText = false;
+    if (t.kind === 'str' && !engine && stack.length && stack[stack.length - 1].text && stack[stack.length - 1].arg === 1) {
+      const inner = t.text.slice(1, -1).replace(/""/g, '"');
+      const conv = to === 'en' ? formatCodeToEn(inner) : formatCodeToDe(inner);
+      out += '"' + conv.replace(/"/g, '""') + '"';
+      continue;
+    }
     switch (t.kind) {
       case 'func': {
         const up = t.text.toUpperCase();

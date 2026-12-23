@@ -15,7 +15,11 @@ export function FormulaBar({ ctl }: { ctl: SheetsController }) {
   const multi = ctl.sel.ranges.length === 1 && (r.r1 > r.r0 || r.c1 > r.c0);
   const nameText = edit ? cellA1(edit.row, edit.col) : multi && !ctl.mergeAt(r.r0, r.c0) ? rangeA1(r) : cellA1(a.row, a.col);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
-  const shown = edit ? edit.text : ctl.ops.editText(ctl.sid, a.row, a.col);
+  const own = edit ? edit.text : ctl.ops.editText(ctl.sid, a.row, a.col);
+  // A spill child shows the anchor's formula in grey (Excel).
+  const sp = !edit && !own ? ctl.engine.spillAt(ctl.sid, a.row, a.col) : null;
+  const ghost = sp && (sp.row !== a.row || sp.col !== a.col) ? ctl.ops.editText(ctl.sid, sp.row, sp.col) : '';
+  const shown = own;
   const barFocused = edit?.source === 'bar';
 
   useLayoutEffect(() => {
@@ -74,10 +78,10 @@ export function FormulaBar({ ctl }: { ctl: SheetsController }) {
       <div className="mx-1 h-5 w-px bg-border" />
       <IconButton icon={X} label="Abbrechen" size={28} disabled={!edit} onMouseDown={(e) => e.preventDefault()} onClick={() => ctl.cancelEdit()} />
       <IconButton icon={Check} label="Eingeben" size={28} disabled={!edit} onMouseDown={(e) => e.preventDefault()} onClick={() => ctl.commitEdit('none')} />
-      <span className="flex w-7 items-center justify-center font-mono text-[13px] text-muted-foreground italic">fx</span>
+      <button type="button" aria-label="Funktion einfügen" title="Funktion einfügen (Umschalt+F3)" disabled={ctl.readOnly} onMouseDown={(e) => e.preventDefault()} onClick={() => { try { ctl.run('insert.function'); } catch (err) { ctl.flash((err as Error).message, 'error'); } }} className="flex h-7 w-7 items-center justify-center rounded-sm font-mono text-[13px] text-muted-foreground italic hover:bg-accent disabled:opacity-50" data-fx="">fx</button>
       <div className={'relative h-7 min-w-0 flex-1 rounded-sm border' + (barFocused ? ' ring-2 ring-ring/50' : '')}>
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden px-2 font-mono text-xs leading-[26px] whitespace-pre text-foreground">
-          <FormulaText text={shown} />
+          {ghost ? <span className="text-muted-foreground" data-spill-formula="">{ghost}</span> : <FormulaText text={shown} />}
         </div>
         <textarea
           ref={inputRef}

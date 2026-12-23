@@ -1,5 +1,5 @@
 /** Sheet tab bar (add, rename, delete, reorder, color) and the selection summary. */
-import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Eye, EyeOff, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { SheetsController } from './controller';
 import { cn, IconButton, MenuItem, MenuSeparator, Popover } from './primitives';
@@ -7,7 +7,9 @@ import { cn, IconButton, MenuItem, MenuSeparator, Popover } from './primitives';
 const SWATCHES = ['#16a34a', '#2563eb', '#ea580c', '#dc2626', '#ca8a04', '#0891b2', '#71717a'];
 
 export function SheetTabs({ ctl }: { ctl: SheetsController }) {
-  const sids = ctl.wb.sheetIds();
+  const all = ctl.wb.sheetIds();
+  const sids = ctl.visibleSheets();
+  const hidden = all.filter((s) => !sids.includes(s));
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [dragSid, setDragSid] = useState<string | null>(null);
@@ -75,8 +77,10 @@ export function SheetTabs({ ctl }: { ctl: SheetsController }) {
           );
         })}
       </div>
-      <div className="ml-auto flex items-center pl-4 text-xs whitespace-nowrap text-muted-foreground tabular-nums" data-selection-summary="">
+      <div className="ml-auto flex min-w-0 shrink items-center gap-3 overflow-hidden pl-4 text-xs whitespace-nowrap text-muted-foreground tabular-nums max-sm:hidden" data-selection-summary="">
+        {ctl.commentOnly && <span data-mode-badge="">Nur Kommentieren</span>}
         {stats.text as string}
+        {ctl.zoom !== 1 && <button type="button" className="rounded-sm px-1 hover:bg-accent" title="Zoom auf 100 %" onClick={() => ctl.setZoom(1)} data-zoom-badge="">{Math.round(ctl.zoom * 100)} %</button>}
       </div>
       {ctl.message && (
         <div className={cn('absolute bottom-10 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-md border bg-popover px-3 py-2 text-[13px] shadow-sm', ctl.message.kind === 'error' && 'border-destructive/40 text-destructive')} role="status" data-toast="">
@@ -92,6 +96,9 @@ export function SheetTabs({ ctl }: { ctl: SheetsController }) {
             <MenuItem icon={Pencil} onClick={() => { setRenaming(menu.sid); setDraft(ctl.wb.sheetName(menu.sid)); setMenu(null); }} disabled={ctl.readOnly}>Umbenennen</MenuItem>
             <MenuItem icon={ChevronLeft} onClick={() => { safe('moveSheet', { sid: menu.sid, to: Math.max(0, sids.indexOf(menu.sid) - 1) }); setMenu(null); }} disabled={ctl.readOnly || sids.indexOf(menu.sid) === 0}>Nach links</MenuItem>
             <MenuItem icon={ChevronRight} onClick={() => { safe('moveSheet', { sid: menu.sid, to: sids.indexOf(menu.sid) + 1 }); setMenu(null); }} disabled={ctl.readOnly || sids.indexOf(menu.sid) === sids.length - 1}>Nach rechts</MenuItem>
+            <MenuItem icon={Copy} onClick={() => { safe('sheet.duplicate', { sid: menu.sid }); setMenu(null); }} disabled={ctl.readOnly}>Duplizieren</MenuItem>
+            <MenuItem icon={EyeOff} onClick={() => { safe('sheet.hide', { sid: menu.sid }); setMenu(null); }} disabled={ctl.readOnly || sids.length <= 1}>Ausblenden</MenuItem>
+            {hidden.map((h) => <MenuItem key={h} icon={Eye} onClick={() => { safe('sheet.unhide', { sid: h }); setMenu(null); }} disabled={ctl.readOnly}>{`Einblenden: ${ctl.wb.sheetName(h)}`}</MenuItem>)}
             <MenuSeparator />
             <div className="px-2 py-1 text-[11px] text-muted-foreground">Registerfarbe</div>
             <div className="flex items-center gap-1 px-2 pb-1.5">

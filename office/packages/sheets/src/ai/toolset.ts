@@ -4,7 +4,8 @@
  * are shown as the user sees them (German formats).
  */
 import { colIndex, colName, normRange, parseRange, rangeA1, type RangePos } from '../model/a1';
-import { decodeRefs, findRefs, functionInfo, functionsUsed } from '../model/formula';
+import { decodeRefs, findRefs, functionInfo, functionsUsed, lex, translate } from '../model/formula';
+import { germanHelp } from '../engine/functions-de';
 import type { SheetOps, StylePatch } from '../model/ops';
 import type { ChartType, OfficeToolset, ToolDef, ToolResult, BorderSide } from '../model/types';
 import { splitKey, type Workbook } from '../model/workbook';
@@ -74,18 +75,60 @@ export const SHEET_TOOLS: ToolDef[] = [
   { name: 'sheet_add_sheet', description: 'Add a new sheet.', parameters: S({ name: str('sheet name') }, ['name']) },
   {
     name: 'sheet_create_chart',
-    description: 'Create a chart from a range: first row = series names, first column = categories (x values for scatter).',
-    parameters: S({ type: { type: 'string', enum: ['bar', 'column', 'line', 'pie', 'scatter'] }, range: str('A1 range'), title: str('title'), anchor: str('top-left cell for the chart, default right of the data') }, ['type', 'range']),
+    description: 'Create a chart from a range: first row = series names, first column = categories (x values for scatter). combo: first series columns, others lines (or series_types). Optional axis titles, secondary axis series, stacked.',
+    parameters: S({
+      type: { type: 'string', enum: ['bar', 'column', 'line', 'area', 'pie', 'doughnut', 'scatter', 'combo'] }, range: str('A1 range'), title: str('title'),
+      anchor: str('top-left cell for the chart, default right of the data'), x_title: str('x axis title'), y_title: str('y axis title'),
+      series_types: { type: 'array', items: { type: 'string', enum: ['column', 'line', 'area'] }, description: 'combo: type per series' },
+      secondary: { type: 'array', items: { type: 'number' }, description: 'series indexes (0-based) on a right axis' }, stacked: { type: 'boolean' },
+    }, ['type', 'range']),
   },
-  { name: 'sheet_explain_formula', description: 'Explain the formula in a cell: functions used, cells it reads (with values) and cells that depend on it.', parameters: S({ cell: str('cell, e.g. "D14" or "Budget!D14"') }, ['cell']) },
-  { name: 'sheet_check', description: 'Find problems: error values (#REF!, #DIV/0!, #NAME?, #VALUE!, #N/A), circular references.', parameters: S({ sheet: str('sheet name (optional, default all)') }) },
+  { name: 'sheet_explain_formula', description: 'Explain the formula in a cell: each function (German help), the value of every sub-expression, the cells it reads (with values), the cells that depend on it, and likely mistakes.', parameters: S({ cell: str('cell, e.g. "D14" or "Budget!D14"') }, ['cell']) },
+  { name: 'sheet_check', description: 'Find problems: error values (#REF!, #DIV/0!, #NAME?, #VALUE!, #N/A, #SPILL!), circular references, cells that break their data validation.', parameters: S({ sheet: str('sheet name (optional, default all)') }) },
+  {
+    name: 'sheet_create_pivot',
+    description: 'Create a pivot table from a source range with a header row. rows/columns: header names or column letters to group by; values: [{field, agg: sum|count|average|min|max}]; filters: [{field, hide: [values]}]. target: a cell ("Pivot!A1") or "new" (new sheet, default). Recalculates when the source changes.',
+    parameters: S({
+      source: str('A1 range with headers, e.g. "Daten!A1:D200"'), rows: { type: 'array', items: { type: 'string' } }, columns: { type: 'array', items: { type: 'string' } },
+      values: { type: 'array', items: S({ field: str('header or column letter'), agg: { type: 'string', enum: ['sum', 'count', 'average', 'min', 'max'] } }) },
+      filters: { type: 'array', items: S({ field: str('header or column letter'), hide: { type: 'array', items: { type: 'string' } } }) }, target: str('cell or "new"'),
+    }, ['source', 'values']),
+  },
+  { name: 'sheet_add_comment', description: 'Add a comment to a cell (or reply to a thread with thread_id). @Name mentions a person.', parameters: S({ cell: str('cell, e.g. "B4" or "Budget!B4"'), text: str('comment text'), thread_id: str('reply to this thread instead') }, ['text']) },
+  {
+    name: 'sheet_conditional_format',
+    description: 'Add a conditional format to a range. rule.kind: scale {min,mid?,max colors}, dataBar {color}, cellIs {op: gt|lt|ge|le|eq|ne|between|notBetween, a, b?, fill?, color?, bold?}, text {op: contains|notContains|begins|ends, value, fill?, color?}. Or clear: true removes the rules on the range.',
+    parameters: S({ range: str('A1 range'), rule: { type: 'object' }, clear: { type: 'boolean' } }, ['range']),
+  },
+  {
+    name: 'sheet_validate',
+    description: 'Data validation on a range. kind: list {items[] or source "A1:A9", chips: bool}, number|whole|date|textLength {op: between|notBetween|eq|ne|gt|lt|ge|le, min, max (dates as "TT.MM.JJJJ")}, checkbox, custom {formula English, relative to the first cell}, none (remove). strict: reject wrong input (default true); message: own error text.',
+    parameters: S({ range: str('A1 range'), kind: { type: 'string', enum: ['list', 'number', 'whole', 'date', 'textLength', 'checkbox', 'custom', 'none'] }, items: { type: 'array', items: { type: 'string' } }, source: str('list source range'), op: str('comparison'), min: {}, max: {}, formula: str('custom formula'), strict: { type: 'boolean' }, chips: { type: 'boolean' }, message: str('error text') }, ['range', 'kind']),
+  },
+  {
+    name: 'sheet_fill_series',
+    description: 'Fill a range with a series from its first cell (or start): linear (+step), growth (*step), date (unit day|weekday|month|year). Optional stop value.',
+    parameters: S({ range: str('A1 range, e.g. "A2:A13"'), start: {}, step: num('step, default 1'), type: { type: 'string', enum: ['linear', 'growth', 'date'] }, unit: { type: 'string', enum: ['day', 'weekday', 'month', 'year'] }, stop: num('stop value'), direction: { type: 'string', enum: ['down', 'right'] } }, ['range']),
+  },
+  { name: 'sheet_render', description: 'Render a range as a PNG image (cells, colours, charts and images over it) to check the layout.', parameters: S({ range: str('A1 range, e.g. "A1:H20"') }, ['range']) },
 ];
+
+/** Read-only tools (contract extension ToolDef.readOnly). */
+for (const t of SHEET_TOOLS) if (['sheet_overview', 'sheet_read_range', 'sheet_explain_formula', 'sheet_check', 'sheet_render'].includes(t.name)) (t as ToolDef & { readOnly?: boolean }).readOnly = true;
 
 export interface ToolsetHost {
   wb: Workbook;
   engine: CalcEngine;
   ops: SheetOps;
   activeSheet(): string;
+  /** Author of AI comments (default "KI-Assistent"). */
+  user?(): { id: string; name: string; color: string };
+  /** German reason when the range is protected for this user, else null. */
+  guard?(sid: string, r: RangePos): string | null;
+  /** PNG data URL of a range (browser only). */
+  render?(sid: string, r: RangePos): Promise<string | null>;
+  /** Names for @mentions. */
+  known?(): string[];
 }
 
 let callSeq = 0;
@@ -108,9 +151,32 @@ export function createSheetsToolset(host: ToolsetHost): OfficeToolset {
     return { sid, r };
   };
 
+  const guard = (sid: string, r: RangePos) => {
+    const why = host.guard?.(sid, r);
+    if (why) throw new Error(why);
+  };
+  /** Column by header name or letter inside a source range. */
+  const fieldCol = (sid: string, src: RangePos, f: string): number => {
+    const want = f.trim().toLowerCase();
+    for (let c = src.c0; c <= src.c1; c++) if (engine.formatted(sid, src.r0, c).trim().toLowerCase() === want) return c;
+    if (/^[A-Za-z]{1,3}$/.test(f)) { const c = colIndex(f); if (c >= src.c0 && c <= src.c1) return c; }
+    throw new Error(`Unknown field "${f}". Headers: ${Array.from({ length: src.c1 - src.c0 + 1 }, (_, i) => engine.formatted(sid, src.r0, src.c0 + i)).join(', ')}`);
+  };
+  const dateOrNum = (v: unknown): number | undefined => {
+    if (v === undefined || v === null || v === '') return undefined;
+    if (typeof v === 'number') return v;
+    const p = engine.parseInput(String(v), 'de');
+    return typeof p.value === 'number' ? p.value : Number(v);
+  };
+
   const cellText = (sid: string, row: number, col: number): string => {
     const v = wb.getCell(sid, row, col);
-    if (v === undefined) return '';
+    if (v === undefined) {
+      // Spill results and pivot output are shown but not stored.
+      if (!engine.virtualAt(sid, row, col)) return '';
+      const sp = engine.spillAt(sid, row, col);
+      return engine.formatted(sid, row, col) + (sp ? ` {spill of ${colName(sp.col)}${sp.row + 1}}` : '');
+    }
     const shown = engine.formatted(sid, row, col);
     if (typeof v === 'object' && 'f' in v) return `${shown} {${decodeRefs(v.f, wb.idContext(sid))}}`;
     return shown;
@@ -197,12 +263,14 @@ export function createSheetsToolset(host: ToolsetHost): OfficeToolset {
       const sid = resolveSheet(p.sheet);
       const values = a.values as (string | number | boolean | null)[][];
       if (!Array.isArray(values) || !values.every(Array.isArray)) throw new Error('values must be a 2D array');
+      guard(sid, { r0: p.r0, c0: p.c0, r1: p.r0 + values.length - 1, c1: p.c0 + Math.max(1, ...values.map((l) => l.length)) - 1 });
       ops.setCells(sid, p.r0, p.c0, values, origin, 'en');
       const w = Math.max(1, ...values.map((l) => l.length));
       return changed(sid, { r0: p.r0, c0: p.c0, r1: p.r0 + values.length - 1, c1: p.c0 + w - 1 });
     },
     sheet_format: (a, origin) => {
       const { sid, r } = resolveRange(String(a.range));
+      guard(sid, r);
       const { patch, borders } = stylePatch((a.style ?? {}) as Record<string, unknown>);
       wb.doc.transact(() => {
         if (Object.keys(patch).length) ops.applyStyle(sid, r, patch, origin);
@@ -239,6 +307,7 @@ export function createSheetsToolset(host: ToolsetHost): OfficeToolset {
     },
     sheet_sort: (a, origin) => {
       const { sid, r } = resolveRange(String(a.range));
+      guard(sid, r);
       const by = (a.by as { column: string; order?: string }[]) ?? [];
       if (!by.length) throw new Error('by needs at least one column');
       ops.sort(sid, r, by.map((b) => ({ col: colIndex(b.column), asc: b.order !== 'desc' })), a.header !== false, origin);
@@ -271,13 +340,18 @@ export function createSheetsToolset(host: ToolsetHost): OfficeToolset {
     sheet_create_chart: (a, origin) => {
       const { sid, r } = resolveRange(String(a.range));
       const type = String(a.type) as ChartType;
-      if (!['bar', 'column', 'line', 'pie', 'scatter'].includes(type)) throw new Error('type must be bar, column, line, pie or scatter');
+      if (!['bar', 'column', 'line', 'area', 'pie', 'doughnut', 'scatter', 'combo'].includes(type)) throw new Error('type must be bar, column, line, area, pie, doughnut, scatter or combo');
       let at = { row: r.r0, col: r.c1 + 2 };
       if (a.anchor) {
         const p = parseRange(String(a.anchor));
         if (p) at = { row: p.r0, col: p.c0 };
       }
-      ops.addChart(sid, { type, title: a.title as string | undefined, range: r, at, w: 480, h: 288 }, origin);
+      const id = ops.addChart(sid, { type, title: a.title as string | undefined, range: r, at, w: 480, h: 288 }, origin);
+      const extra = JSON.parse(JSON.stringify({
+        axisTitles: a.x_title || a.y_title ? { x: a.x_title, y: a.y_title } : undefined,
+        seriesTypes: a.series_types, secondary: a.secondary, stacked: a.stacked,
+      }));
+      if (Object.keys(extra).length) ops.updateChart(sid, id, extra, origin);
       return `Created ${type} chart from ${wb.sheetName(sid)}!${rangeA1(r)} at ${colName(at.col)}${at.row + 1}.`;
     },
     sheet_explain_formula: (a) => {
@@ -294,10 +368,23 @@ export function createSheetsToolset(host: ToolsetHost): OfficeToolset {
         const en = decodeRefs(v.f, wb.idContext(sid));
         out.push(`Formula: ${en}  (German: ${ops.formulaText(sid, v.f, 'de')})`);
         const fns = [...new Set(functionsUsed(en, 'en'))];
+        if (fns.length) out.push('Functions:');
         for (const f of fns) {
           const info = functionInfo(f, 'en');
-          out.push(`- ${f}${info ? `(${info.args.map((x) => x[0]).join(', ')}): ${info.desc}` : ': unknown function'}`);
+          const de = germanHelp(f);
+          if (!info) { out.push(`- ${f}: unknown function (#NAME?)`); continue; }
+          out.push(`- ${f}(${info.args.map((x) => x[0]).join(', ')}): ${info.desc}${de ? ` German help: ${info.de}(${de.args.join('; ')}) – ${de.desc}` : ` (German name ${info.de})`}`);
         }
+        const steps = subExpressions(en);
+        if (steps.length) {
+          out.push('Step by step (each function call with its value):');
+          for (const st of steps.slice(0, 12)) {
+            const res = engine.evaluateFormula(sid, '=' + st);
+            out.push(`- ${st} = ${res.shown}  (German: ${translate('=' + st, 'en', 'de').slice(1)})`);
+          }
+        }
+        const hints = formulaHints(en, sid);
+        if (hints.length) { out.push('Possible problems:'); for (const h of hints) out.push(`- ${h}`); }
         const refs = findRefs(en, 'en');
         if (refs.length) out.push('Reads:');
         for (const r of refs) {
@@ -334,12 +421,168 @@ export function createSheetsToolset(host: ToolsetHost): OfficeToolset {
           const shown = engine.formatted(sid, row, col);
           const raw = engine.raw(sid, row, col);
           const f = typeof v === 'object' && 'f' in v ? ` {${decodeRefs(v.f, wb.idContext(sid))}}` : '';
-          const kind = raw === '#CIRC!' ? 'circular reference' : String(raw);
+          const kind = raw === '#CIRC!' ? 'circular reference' : raw === '#SPILL!' ? '#SPILL! (cells in the way of an array result)' : String(raw);
           problems.push(`- ${wb.sheetName(sid)}!${colName(col)}${row + 1}: ${kind} (${shown})${f}`);
+        }
+        if (wb.validation(sid).size) {
+          for (const key of wb.cells(sid).keys()) {
+            const [rid, cid] = splitKey(key);
+            const row = o.rowIdx.get(rid), col = o.colIdx.get(cid);
+            if (row === undefined || col === undefined || !ops.validationAt(sid, row, col)) continue;
+            if (ops.isInvalid(sid, row, col)) problems.push(`- ${wb.sheetName(sid)}!${colName(col)}${row + 1}: breaks its data validation (${engine.formatted(sid, row, col)})`);
+          }
         }
       }
       return problems.length ? `${problems.length} problem(s):\n${problems.join('\n')}` : 'No errors found.';
     },
+    sheet_create_pivot: (a, origin) => {
+      const p = parseRange(String(a.source));
+      if (!p) throw new Error(`Invalid source "${a.source}"`);
+      const ssid = resolveSheet(p.sheet);
+      const src = ops.clipToUsed(ssid, normRange(p));
+      const cols = (x: unknown) => ((x as string[] | undefined) ?? []).map((f) => fieldCol(ssid, src, String(f)));
+      const values = ((a.values as { field: string; agg?: string }[] | undefined) ?? []).map((v) => ({ col: fieldCol(ssid, src, String(v.field)), agg: (v.agg ?? 'sum') as 'sum' }));
+      if (!values.length) throw new Error('values needs at least one field');
+      let tsid: string, at = { row: 0, col: 0 };
+      if (a.target && a.target !== 'new') {
+        const t = parseRange(String(a.target));
+        if (!t) throw new Error(`Invalid target "${a.target}"`);
+        tsid = resolveSheet(t.sheet);
+        at = { row: t.r0, col: t.c0 };
+      } else tsid = ops.addSheet(wb.uniqueSheetName('Pivot'), origin);
+      ops.addPivot(tsid, { sourceSid: ssid, range: src, at, rows: cols(a.rows), cols: cols(a.columns), values, filters: ((a.filters as { field: string; hide?: string[] }[] | undefined) ?? []).map((f) => ({ col: fieldCol(ssid, src, f.field), hidden: (f.hide ?? []).map(String) })) }, origin);
+      return () => {
+        const area = (engine.pivotAreas.get(tsid) ?? []).slice(-1)[0];
+        if (!area) return 'Pivot table created.';
+        if (area.blocked) return `Pivot table created at ${wb.sheetName(tsid)}!${colName(at.col)}${at.row + 1}, but cells are in the way (#SPILL!). Clear them or choose another target.`;
+        return `Pivot table at ${wb.sheetName(tsid)}!${rangeA1({ r0: area.r0, c0: area.c0, r1: area.r1, c1: area.c1 })}:\n` + readRange(tsid, { r0: area.r0, c0: area.c0, r1: area.r1, c1: area.c1 }, 400);
+      };
+    },
+    sheet_add_comment: (a, origin) => {
+      const user = host.user?.() ?? { id: 'ai', name: 'KI-Assistent', color: '#7c3aed' };
+      if (a.thread_id) {
+        ops.replyComment(String(a.thread_id), user, String(a.text ?? ''), origin, host.known?.());
+        return `Replied to thread ${a.thread_id}.`;
+      }
+      const p = parseRange(String(a.cell ?? ''));
+      if (!p) throw new Error('cell is required for a new comment');
+      const sid = resolveSheet(p.sheet);
+      const id = ops.addComment(sid, p.r0, p.c0, user, String(a.text ?? ''), origin, { known: host.known?.() });
+      return `Comment ${id} added to ${wb.sheetName(sid)}!${colName(p.c0)}${p.r0 + 1}.`;
+    },
+    sheet_conditional_format: (a, origin) => {
+      const { sid, r } = resolveRange(String(a.range));
+      guard(sid, r);
+      if (a.clear) { ops.removeConditionalFormats(sid, r, origin); return `Removed conditional formats on ${wb.sheetName(sid)}!${rangeA1(r)}.`; }
+      const rule = (a.rule ?? {}) as Record<string, unknown>;
+      const style = { ...(rule.fill ? { fill: String(rule.fill) } : {}), ...(rule.color || rule.bold ? { font: { ...(rule.color ? { color: String(rule.color) } : {}), ...(rule.bold ? { b: true } : {}) } } : {}) };
+      const kind = String(rule.kind ?? 'scale');
+      let r2: Record<string, unknown>;
+      if (kind === 'scale') r2 = { kind, min: rule.min ?? '#F8696B', ...(rule.mid !== undefined || rule.min === undefined ? { mid: rule.mid ?? '#FFEB84' } : {}), max: rule.max ?? '#63BE7B' };
+      else if (kind === 'dataBar') r2 = { kind, color: rule.color ?? '#638EC6' };
+      else if (kind === 'cellIs') r2 = { kind, op: rule.op ?? 'gt', a: Number(rule.a ?? 0), ...(rule.b !== undefined ? { b: Number(rule.b) } : {}), style: Object.keys(style).length ? style : { fill: '#FFC7CE', font: { color: '#9C0006' } } };
+      else if (kind === 'text') r2 = { kind, op: rule.op ?? 'contains', value: String(rule.value ?? ''), style: Object.keys(style).length ? style : { fill: '#FFEB9C', font: { color: '#9C5700' } } };
+      else throw new Error('rule.kind must be scale, dataBar, cellIs or text');
+      ops.addConditionalFormat(sid, r, r2 as never, origin);
+      return `Conditional format (${kind}) on ${wb.sheetName(sid)}!${rangeA1(r)}.`;
+    },
+    sheet_validate: (a, origin) => {
+      const p = parseRange(String(a.range));
+      if (!p) throw new Error(`Invalid range "${a.range}"`);
+      const sid = resolveSheet(p.sheet);
+      const r = normRange(p);
+      guard(sid, r);
+      const kind = String(a.kind);
+      if (kind === 'none') { ops.removeValidation(sid, r, origin); return `Removed validation on ${wb.sheetName(sid)}!${rangeA1(r)}.`; }
+      if (kind === 'checkbox') { ops.insertCheckboxes(sid, r, origin); return `Checkboxes in ${wb.sheetName(sid)}!${rangeA1(r)}.`; }
+      let source: { sheet: string; range: ReturnType<Workbook['toIdRange']> } | undefined;
+      if (kind === 'list' && a.source) {
+        const q = parseRange(String(a.source));
+        if (!q) throw new Error(`Invalid source "${a.source}"`);
+        const qs = resolveSheet(q.sheet);
+        source = { sheet: qs, range: wb.toIdRange(qs, normRange(q)) };
+      }
+      const rule = JSON.parse(JSON.stringify({
+        kind, items: a.items, source, op: a.op, min: dateOrNum(a.min), max: dateOrNum(a.max), formula: a.formula ? String(a.formula) : undefined,
+        strict: a.strict !== false, display: kind === 'list' ? (a.chips ? 'chip' : 'arrow') : undefined, errorText: a.message,
+      }));
+      if (kind === 'list' && !rule.items && !rule.source) throw new Error('list needs items or source');
+      ops.addValidation(sid, r, rule, origin);
+      return `Validation (${kind}) on ${wb.sheetName(sid)}!${rangeA1(r)}.`;
+    },
+    sheet_fill_series: (a, origin) => {
+      const p = parseRange(String(a.range));
+      if (!p) throw new Error(`Invalid range "${a.range}"`);
+      const sid = resolveSheet(p.sheet);
+      const r = normRange(p);
+      guard(sid, r);
+      const n = ops.fillSeries(sid, r, { direction: a.direction as 'down' | undefined, type: a.type as 'linear' | undefined, step: a.step === undefined ? undefined : Number(a.step), stop: a.stop === undefined ? undefined : Number(a.stop), unit: a.unit as 'day' | undefined, start: dateOrNum(a.start) }, origin);
+      return changed(sid, r).call(null).replace('Done.', `Filled ${n} cell(s).`);
+    },
+    sheet_render: () => 'render',
+  };
+
+  /** Function calls of a formula, innermost first (text of each call). */
+  const subExpressions = (en: string): string[] => {
+    const body = en.replace(/^=/, '');
+    const toks = lex(body, 'en');
+    const calls: { start: number; end: number; depth: number }[] = [];
+    const stack: { start: number; depth: number }[] = [];
+    let depth = 0;
+    for (let i = 0; i < toks.length; i++) {
+      const t = toks[i];
+      if (t.kind === 'func' && toks[i + 1]?.kind === 'lparen') { stack.push({ start: t.start, depth }); }
+      if (t.kind === 'lparen') depth++;
+      if (t.kind === 'rparen') {
+        depth--;
+        const top = stack[stack.length - 1];
+        if (top && top.depth === depth) { stack.pop(); calls.push({ start: top.start, end: t.end, depth }); }
+      }
+    }
+    // Arguments that are expressions themselves (C2/F1, A1*2) are steps too.
+    const args: string[] = [];
+    for (const c of calls) {
+      const text = body.slice(c.start, c.end);
+      const open = text.indexOf('(');
+      let depth2 = 0, from = open + 1, q = false;
+      for (let i = open + 1; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '"') q = !q;
+        if (q) continue;
+        if (ch === '(') depth2++;
+        else if (ch === ')') { if (depth2 === 0) { args.push(text.slice(from, i).trim()); break; } depth2--; }
+        else if (ch === ',' && depth2 === 0) { args.push(text.slice(from, i).trim()); from = i + 1; }
+      }
+    }
+    const isAtom = (x: string) => !x || /^("[^"]*"|-?[\d.]+|TRUE|FALSE|\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?|'?[^'!]+'?!\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?)$/i.test(x) || /^[A-Z][\w.]*\(.*\)$/i.test(x);
+    const out = [...args.filter((x) => !isAtom(x)), ...calls.sort((x, y) => y.depth - x.depth || x.start - y.start).map((c) => body.slice(c.start, c.end))];
+    return [...new Set(out)];
+  };
+
+  /** Common mistakes (English, for the model). */
+  const formulaHints = (en: string, sid: string): string[] => {
+    const out: string[] = [];
+    const up = en.toUpperCase();
+    if (/VLOOKUP\([^)]*\)/.test(up) && !/VLOOKUP\([^,]*,[^,]*,[^,]*,\s*(FALSE|0)\s*\)/.test(up)) out.push('VLOOKUP without FALSE as 4th argument does an approximate match; the first column must then be sorted. Use FALSE (or XLOOKUP) for exact matches.');
+    if (/\/\s*[A-Z]+\d+/.test(up)) {
+      for (const r of findRefs(en, 'en')) {
+        const before = en.slice(0, r.start).trimEnd();
+        if (!before.endsWith('/') || r.kind !== 'cell') continue;
+        const rsid = r.sheet ? wb.sheetIdByName(r.sheet) : sid;
+        if (rsid && (engine.raw(rsid, r.r0.idx, r.c0.idx) === 0 || engine.raw(rsid, r.r0.idx, r.c0.idx) === null)) out.push(`Division by ${en.slice(r.start, r.end)}, which is empty or 0 (#DIV/0!). Wrap with IFERROR or check the divisor.`);
+      }
+    }
+    const refs = findRefs(en, 'en').filter((r) => r.kind === 'range');
+    const sizes = refs.map((r) => (r.r1.idx - r.r0.idx + 1) + 'x' + (r.c1.idx - r.c0.idx + 1));
+    if (/SUMIFS?\(|COUNTIFS\(|AVERAGEIFS?\(|SUMPRODUCT\(/.test(up) && new Set(sizes).size > 1) out.push(`Ranges of different size (${sizes.join(', ')}) in a criteria or product function give wrong results or #VALUE!.`);
+    for (const r of findRefs(en, 'en')) {
+      const rsid = r.sheet ? wb.sheetIdByName(r.sheet) : sid;
+      if (!rsid || r.kind !== 'cell') continue;
+      const raw = engine.raw(rsid, r.r0.idx, r.c0.idx);
+      if (typeof raw === 'string' && /^-?[\d.,]+$/.test(raw.trim())) out.push(`${en.slice(r.start, r.end)} holds the text "${raw}", not a number; calculations may skip it.`);
+    }
+    if (up.includes('#REF!')) out.push('The formula contains #REF!: a referenced row, column or sheet was deleted.');
+    return out;
   };
 
   /** Cells whose formula refers to (sid,row,col). */
@@ -382,6 +625,12 @@ export function createSheetsToolset(host: ToolsetHost): OfficeToolset {
       const origin = new AiOrigin(String(ctx?.toolCallId ?? a._toolCall ?? `call-${++callSeq}`), ctx?.runId);
       try {
         await engine.idle();
+        if (name === 'sheet_render') {
+          const { sid, r } = resolveRange(String(a.range ?? ''));
+          const image = (await host.render?.(sid, r)) ?? undefined;
+          const text = readRange(sid, r, 300);
+          return { ok: true, result: image ? `Rendered ${wb.sheetName(sid)}!${rangeA1(r)} (image attached).\n${text}` : `No image (no canvas here). Cells:\n${text}`, ...(image ? { image } : {}) } satisfies ToolResult;
+        }
         let out: Out = '';
         // One Yjs transaction per tool call (nested transactions join it).
         wb.doc.transact(() => { out = fn(a, origin); }, origin);

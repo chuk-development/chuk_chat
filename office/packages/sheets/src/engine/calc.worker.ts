@@ -8,7 +8,7 @@ import init from '@ironcalc/wasm';
 import { Workbook } from '../model/workbook';
 import { CalcEngine } from './engine';
 
-type In = { type: 'init'; wasm: string; state: Uint8Array; seq: number } | { type: 'update'; update: Uint8Array; seq: number };
+type In = { type: 'init'; wasm: string; state: Uint8Array; seq: number } | { type: 'update'; update: Uint8Array; seq: number } | { type: 'recalc'; seq: number };
 
 let doc: Y.Doc | null = null;
 let engine: CalcEngine | null = null;
@@ -26,7 +26,8 @@ function flush() {
     Y.applyUpdate(doc, merged, 'main');
   }
   const changes = engine.collectResults();
-  postMessage({ type: 'results', seq: lastSeq, changes, evalMs: engine.lastEvalMs });
+  const v = engine.collectVirtual();
+  postMessage({ type: 'results', seq: lastSeq, changes, evalMs: engine.lastEvalMs, virtual: v.changes, spills: v.spills, pivots: v.pivots });
 }
 
 self.onmessage = async (e: MessageEvent<In>) => {
@@ -41,6 +42,13 @@ self.onmessage = async (e: MessageEvent<In>) => {
     })();
     await ready;
     lastSeq = Math.max(lastSeq, m.seq);
+    flush();
+    return;
+  }
+  if (m.type === 'recalc') {
+    await ready;
+    lastSeq = Math.max(lastSeq, m.seq);
+    engine?.recalculate();
     flush();
     return;
   }

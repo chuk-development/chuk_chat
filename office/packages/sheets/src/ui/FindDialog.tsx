@@ -55,8 +55,8 @@ export function FindDialog({ ctl }: { ctl: SheetsController }) {
         {mode === 'find' && <Button onClick={() => ctl.run('replace')}>Ersetzen …</Button>}
         {mode === 'replace' && (
           <>
-            <Button disabled={ctl.readOnly || idx < 0} onClick={() => { const h = hits[idx]; if (h) { ctl.ops.replace(q, rep, ctl.origin, { matchCase, whole, only: h }); go(0); } }}>Ersetzen</Button>
-            <Button variant="primary" disabled={ctl.readOnly || !q} onClick={() => { const n = ctl.ops.replace(q, rep, ctl.origin, { matchCase, whole, sheet: allSheets ? undefined : ctl.sid }); ctl.flash(`${n} Zelle${n === 1 ? '' : 'n'} ersetzt.`); }}>Alle ersetzen</Button>
+            <Button disabled={ctl.readOnly || idx < 0} onClick={() => { const h = hits[idx]; if (!h) return; const why = ctl.protectionProblem(h.sid, { r0: h.row, c0: h.col, r1: h.row, c1: h.col }); if (why) { ctl.flash(why, 'error'); return; } ctl.ops.replace(q, rep, ctl.origin, { matchCase, whole, only: h }); go(0); }}>Ersetzen</Button>
+            <Button variant="primary" disabled={ctl.readOnly || !q} onClick={() => { const blocked = hits.find((h) => ctl.protectionProblem(h.sid, { r0: h.row, c0: h.col, r1: h.row, c1: h.col })); if (blocked) { ctl.flash(ctl.protectionProblem(blocked.sid, { r0: blocked.row, c0: blocked.col, r1: blocked.row, c1: blocked.col })!, 'error'); return; } const n = ctl.ops.replace(q, rep, ctl.origin, { matchCase, whole, sheet: allSheets ? undefined : ctl.sid }); ctl.flash(`${n} Zelle${n === 1 ? '' : 'n'} ersetzt.`); }}>Alle ersetzen</Button>
           </>
         )}
         {mode === 'find' && <Button variant="primary" onClick={() => go(1)}>Weitersuchen</Button>}

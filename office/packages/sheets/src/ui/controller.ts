@@ -10,7 +10,10 @@ import { DisplayEngine } from '../engine/worker-engine';
 import { cellA1, colName, normRange, parseRange, rangeA1, type CellPos, type RangePos } from '../model/a1';
 import { findRefs, FUNCTIONS, functionInfo, type FunctionInfo } from '../model/formula';
 import { SheetOps, type Clip, type StylePatch } from '../model/ops';
-import type { BorderSide, CellStyle, ChartType, EditorApi, IdRange, OfficeToolset, OfficeUser } from '../model/types';
+import type { BlobStore, BorderSide, CellStyle, ChartSpec, ChartType, CommentAuthor, EditorApi, IdRange, OfficeToolset, OfficeUser, PaneThread, SheetCommentsApi, ValidationRule } from '../model/types';
+import { CELL_STYLES, type SheetComment } from '../model/ops';
+import { CATEGORY_COMMANDS } from '../engine/functions-de';
+import { printHtml } from './print';
 import { Workbook, splitKey } from '../model/workbook';
 import { AiOrigin, createSheetsToolset, NUMBER_FORMATS } from '../ai/toolset';
 import { collectWorkbookData, loadWorkbookData } from '../io/data';
@@ -37,6 +40,26 @@ export interface RemotePresence { clientId: number; user: OfficeUser; ranges: Ra
 
 /** How long the name label of another user shows after they move. */
 export const LABEL_MS = 4000;
+
+/** Package dialogs (drawn by Dialogs.tsx). */
+export type Dialog =
+  | { kind: 'function'; category?: number; query?: string }
+  | { kind: 'formatCells'; tab?: 'number' | 'align' | 'font' | 'border' | 'fill' | 'protect' }
+  | { kind: 'names' }
+  | { kind: 'cf' }
+  | { kind: 'validation'; preset?: Partial<ValidationRule> }
+  | { kind: 'pivot'; id?: string }
+  | { kind: 'sort' }
+  | { kind: 'textToColumns' }
+  | { kind: 'removeDuplicates' }
+  | { kind: 'protect'; whole?: boolean }
+  | { kind: 'link' }
+  | { kind: 'symbol' }
+  | { kind: 'chart'; id: string }
+  | { kind: 'print' }
+  | { kind: 'sparkline' }
+  | { kind: 'cellStyles' }
+  | { kind: 'note'; row: number; col: number };
 
 export type Menu =
   | { kind: 'context'; x: number; y: number; target: 'cell' | 'row' | 'col' }
@@ -87,6 +110,30 @@ export class SheetsController {
   viewport = { w: 800, h: 600 };
   focusRequest = 0;
 
+  // ---- round 2 view state (local to this user, like Google Sheets) ----
+  /** Comment-only (mode 'suggest'): comments yes, cell changes no. */
+  commentOnly = false;
+  zoom = 1;
+  showFormulas = false;
+  formulaBarVisible = true;
+  viewMode: 'normal' | 'page' = 'normal';
+  dialog: Dialog | null = null;
+  /** Format painter: the copied look; sticky = stays on after one use (double click). */
+  painter: { clip: Clip; sticky: boolean } | null = null;
+  /** Trace arrows (precedents/dependents) on the active sheet. */
+  traces: { from: { sid: string; row: number; col: number }; to: { sid: string; row: number; col: number } }[] = [];
+  /** Open comment card: thread id, 'draft' for a new one, or a note. */
+  card: { kind: 'thread' | 'draft' | 'note'; row: number; col: number; id?: string; sticky?: boolean } | null = null;
+  activeComment: string | null = null;
+  /** Last pointer was a finger (selection handles, no keyboard on tap). */
+  touch = false;
+  blobs?: BlobStore;
+  /** Blob ref → object URL. */
+  imageUrls = new Map<string, string>();
+  selectedImage: string | null = null;
+  /** A file input the editor opens for insert.image / data.get (set by the UI). */
+  pickFile: ((accept: string, onFile: (f: File) => void) => void) | null = null;
+
   private version = 0;
   private listeners = new Set<() => void>();
   private layoutCache = new Map<string, { rows: AxisLayout; cols: AxisLayout }>();
@@ -94,8 +141,11 @@ export class SheetsController {
   private emitQueued = false;
   private messageTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(readonly doc: Y.Doc, readonly awareness: Awareness, readonly user: OfficeUser, public readOnly = false, opts: { worker?: boolean } = {}) {
+  constructor(readonly doc: Y.Doc, readonly awareness: Awareness, readonly user: OfficeUser, public readOnly = false, opts: { worker?: boolean; commentOnly?: boolean; blobs?: BlobStore } = {}) {
     this.wb = new Workbook(doc);
+    this.commentOnly = !!opts.commentOnly;
+    if (this.commentOnly) this.readOnly = true;
+    this.blobs = opts.blobs;
     this.origin = new UserOrigin(user.id);
     // Create the first sheet only for a new document.
     this.wb.ensureInit(this.origin);
@@ -119,12 +169,22 @@ export class SheetsController {
     this.engine.onChange(() => this.invalidateFilterLayouts());
     awareness.on('change', this.onAwareness);
     if (!awareness.getLocalState()?.user) awareness.setLocalStateField('user', user);
-    this.toolset = createSheetsToolset({ wb: this.wb, engine: this.engine, ops: this.ops, activeSheet: () => this.sid });
+    this.toolset = createSheetsToolset({
+      wb: this.wb, engine: this.engine, ops: this.ops, activeSheet: () => this.sid,
+      user: () => ({ id: 'ai', name: 'KI-Assistent', color: '#7c3aed' }),
+      guard: (sid, r) => this.protectionProblem(sid, r),
+      render: (sid, r) => this.renderRange(sid, r),
+      known: () => this.knownPeople().map((p) => p.name),
+    });
     this.api = this.makeApi();
     this.publishPresence();
   }
 
+  private cleanups: (() => void)[] = [];
+
   destroy(): void {
+    for (const c of this.cleanups) c();
+    for (const u of this.imageUrls.values()) if (u.startsWith('blob:')) try { URL.revokeObjectURL(u); } catch { /* ignore */ }
     this.doc.off('afterTransaction', this.onTxn);
     this.awareness.off('change', this.onAwareness);
     this.awareness.setLocalStateField('sheets', null);
@@ -155,7 +215,7 @@ export class SheetsController {
     for (const type of tr.changed.keys()) {
       const name = this.wb.typeName(type as Y.AbstractType<unknown>);
       if (!name) continue;
-      const m = /^(rows|cols|rowh|colw|rhide|chide|filter):(.+)$/.exec(name);
+      const m = /^(rows|cols|rowh|colw|rhide|chide|filter|groups):(.+)$/.exec(name);
       if (m) this.layoutCache.delete(m[2]);
       if (name === 'sheets' || name.startsWith('meta:')) sheetsChanged = true;
     }
@@ -189,16 +249,22 @@ export class SheetsController {
     const rh = this.wb.rowHeights(sid), cw = this.wb.colWidths(sid);
     const hr = this.wb.hiddenRows(sid), hc = this.wb.hiddenCols(sid);
     const filtered = this.ops.filteredRows(sid);
+    const cr = this.ops.collapsedLines(sid, 'row'), cc = this.ops.collapsedLines(sid, 'col');
+    const z = this.zoom;
     const rows = new AxisLayout(o.rowIds.length, (i) => {
       const id = o.rowIds[i];
       if (hr.size && hr.get(id)) return 0;
       if (filtered.size && filtered.has(i)) return 0;
-      return (rh.size && rh.get(id)) || 24;
+      if (cr.size && cr.has(i)) return 0;
+      const h = (rh.size && rh.get(id)) || 24;
+      return z === 1 ? h : Math.max(4, Math.round(h * z));
     });
     const cols = new AxisLayout(o.colIds.length, (i) => {
       const id = o.colIds[i];
       if (hc.size && hc.get(id)) return 0;
-      return (cw.size && cw.get(id)) || 100;
+      if (cc.size && cc.has(i)) return 0;
+      const w = (cw.size && cw.get(id)) || 100;
+      return z === 1 ? w : Math.max(4, Math.round(w * z));
     });
     l = { rows, cols };
     this.layoutCache.set(sid, l);
@@ -429,7 +495,7 @@ export class SheetsController {
     const { rows, cols } = this.layout();
     const fz = this.frozen();
     const s = this.scroll.get(this.sid) ?? { x: 0, y: 0 };
-    const headW = this.headerWidth(), headH = 24;
+    const headW = this.headerWidth(), headH = this.headH();
     const fw = cols.pos(fz.cols), fh = rows.pos(fz.rows);
     const vw = this.viewport.w - headW, vh = this.viewport.h - headH;
     let { x, y } = s;
@@ -449,9 +515,28 @@ export class SheetsController {
     }
   }
 
+  /** Width of the row header (0 when headings are hidden) plus the row-group gutter. */
   headerWidth(): number {
+    return this.rowHeadW() + this.gutter().x;
+  }
+
+  rowHeadW(): number {
+    if (!this.ops.sheetFlag(this.sid, 'headings')) return 0;
     const n = String(this.wb.rowCount(this.sid)).length;
     return Math.max(44, n * 8 + 12);
+  }
+
+  /** Height of the column header (0 when hidden) plus the column-group gutter. */
+  headH(): number {
+    return (this.ops.sheetFlag(this.sid, 'headings') ? 24 : 0) + this.gutter().y;
+  }
+
+  /** Room for outline buttons: 16 px per group level (rows on the left, columns on top). */
+  gutter(): { x: number; y: number } {
+    if (!this.wb.groups(this.sid).size) return { x: 0, y: 0 };
+    const lr = Math.max(0, ...this.ops.groupList(this.sid, 'row').map((g) => g.level));
+    const lc = Math.max(0, ...this.ops.groupList(this.sid, 'col').map((g) => g.level));
+    return { x: lr ? lr * 16 + 8 : 0, y: lc ? lc * 16 + 8 : 0 };
   }
 
   setActiveSheet(sid: string): void {
@@ -468,10 +553,18 @@ export class SheetsController {
 
   // ---- editing --------------------------------------------------------------
   canEdit(): boolean { return !this.readOnly; }
+  canComment(): boolean { return !this.readOnly || this.commentOnly; }
 
   beginEdit(mode: 'enter' | 'edit', text?: string, source: 'cell' | 'bar' = 'cell'): void {
     if (!this.canEdit()) return;
     const { row, col } = this.sel.active;
+    const prot = this.protectionProblem(this.sid, { r0: row, c0: col, r1: row, c1: col });
+    if (prot) { this.flash(prot, 'error'); return; }
+    // Spill children show the anchor's formula but are not edited (Excel).
+    if (this.engine.virtualAt(this.sid, row, col) && text === undefined) {
+      const sp = this.engine.spillAt(this.sid, row, col);
+      if (sp && (sp.row !== row || sp.col !== col)) { this.flash('Teil eines übergelaufenen Bereichs. Bearbeite die Formel in ' + cellA1(sp.row, sp.col) + '.'); return; }
+    }
     const t = text ?? this.ops.editText(this.sid, row, col);
     this.edit = { sid: this.sid, row, col, text: t, caret: t.length, mode, source };
     this.updateCompletion();
@@ -540,7 +633,7 @@ export class SheetsController {
       const open = (text.replace(/"[^"]*"/g, '').match(/\(/g)?.length ?? 0) - (text.replace(/"[^"]*"/g, '').match(/\)/g)?.length ?? 0);
       if (open > 0) text += ')'.repeat(open);
     }
-    const msg = this.ops.checkValidation(e.sid, e.row, e.col, text);
+    const msg = this.ops.checkValidation(e.sid, e.row, e.col, text) ?? this.protectionProblem(e.sid, { r0: e.row, c0: e.col, r1: e.row, c1: e.col });
     if (msg) { this.flash(msg, 'error'); return false; }
     const original = this.ops.editText(e.sid, e.row, e.col);
     this.edit = null;
@@ -672,6 +765,9 @@ export class SheetsController {
   /** Paste: our own clip when the text matches it, else HTML, else TSV. */
   pasteData(text: string, html?: string, opts: { valuesOnly?: boolean } = {}): void {
     if (!this.canEdit()) return;
+    const rows = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+    const prot = this.protectionProblem(this.sid, { r0: this.range.r0, c0: this.range.c0, r1: Math.max(this.range.r1, this.range.r0 + rows.length - 1), c1: Math.max(this.range.c1, this.range.c0 + Math.max(...rows.map((l) => l.split('\t').length)) - 1) });
+    if (prot) throw new Error(prot);
     const at = { row: this.range.r0, col: this.range.c0 };
     const own = this.clip && this.clipText(this.clip) === text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
     let r: RangePos;
@@ -702,6 +798,8 @@ export class SheetsController {
     if (!this.canEdit()) return;
     const src = this.range;
     const t = normRange(target);
+    const prot = this.protectionProblem(this.sid, t);
+    if (prot) { this.flash(prot, 'error'); return; }
     if (t.r0 === src.r0 && t.r1 === src.r1 && t.c0 === src.c0 && t.c1 === src.c1) return;
     this.ops.fill(this.sid, src, t, this.origin);
     this.selectRange(t);
@@ -762,8 +860,17 @@ export class SheetsController {
     const a = (args ?? {}) as Record<string, unknown>;
     const sid = this.sid;
     const r = this.range;
-    const mutating = !['copy', 'find', 'replace', 'closeFind', 'select', 'selectAll', 'setActiveSheet', 'escape', 'focus'].includes(command);
-    if (mutating && this.readOnly) throw new Error('Nur Lesen: Änderungen sind nicht erlaubt.');
+    const mutating = !NON_MUTATING.has(command) && !(command in CATEGORY_COMMANDS);
+    if (mutating && this.readOnly && !(this.commentOnly && COMMENT_COMMANDS.has(command))) {
+      throw new Error(this.commentOnly ? 'Nur Kommentieren: Zellen können nicht geändert werden.' : 'Nur Lesen: Änderungen sind nicht erlaubt.');
+    }
+    if (mutating && !COMMENT_COMMANDS.has(command) && !SHEET_LEVEL.has(command)) {
+      const prot = this.protectionProblem(sid, r, STRUCTURAL.has(command));
+      if (prot) throw new Error(prot);
+    }
+    if (this.wb.book.get('protected') && STRUCTURE_COMMANDS.has(command) && this.wb.book.get('owner') !== this.user.id) {
+      throw new Error('Die Struktur der Arbeitsmappe ist geschützt (' + String(this.wb.book.get('ownerName') ?? '') + ').');
+    }
     const fmt = this.styleOf();
     switch (command) {
       case 'undo': this.undo.undo(); break;
@@ -885,15 +992,608 @@ export class SheetsController {
       case 'escape': this.menu = null; this.marquee = null; this.findOpen = false; break;
       case 'addRows': this.ops.growGrid(sid, this.wb.rowCount(sid) + Number(a.count ?? DEFAULT_ROWS_GROW), 0, this.origin); break;
       case 'focus': this.focusRequest++; break;
-      default: throw new Error(`Unbekannter Befehl: ${command}`);
+      default: if (!this.runExtra(command, a)) throw new Error(`Unbekannter Befehl: ${command}`);
     }
     this.emit();
   }
 
-  /** The block of filled cells around the active cell (Excel's current region). */
-  currentRegion(): RangePos {
+  // ---- round 2 commands (app command ids, see README "Command map") ---------------
+  private runExtra(command: string, a: Record<string, unknown>): boolean {
+    const sid = this.sid;
     const r = this.range;
-    if (r.r1 > r.r0 || r.c1 > r.c0) return r;
+    const { row, col } = this.sel.active;
+    const o = this.origin;
+    const toggle = (cur: boolean) => (a.value === undefined ? !cur : !!a.value);
+    if (command in CATEGORY_COMMANDS) {
+      if (a.name) this.insertFunction(String(a.name));
+      else this.dialog = { kind: 'function', category: CATEGORY_COMMANDS[command] };
+      return true;
+    }
+    switch (command) {
+      // ---- edit, clipboard, painter
+      case 'format.painter':
+        if (this.painter && a.value !== true) this.painter = null;
+        else this.painter = { clip: this.ops.copy(sid, r), sticky: !!a.sticky };
+        return true;
+      case 'pasteFormats': if (this.clip) this.selectRange(this.ops.pasteFormats(sid, this.clip, r.r0, r.c0, o, r)); return true;
+      case 'pasteTranspose': if (this.clip) this.selectRange(this.ops.pasteTranspose(sid, this.clip, r.r0, r.c0, o)); return true;
+      // ---- insert
+      case 'insert.link': {
+        if (a.url === undefined) { this.dialog = { kind: 'link' }; return true; }
+        this.ops.setLink(sid, r, a.url ? String(a.url) : null, o, a.text as string | undefined);
+        return true;
+      }
+      case 'removeLink': this.ops.setLink(sid, r, null, o); return true;
+      case 'insert.comment': case 'addComment': {
+        if (a.text) { const id = this.addComment(String(a.text), a.cell as string | undefined); this.activeComment = id; return true; }
+        this.card = { kind: 'draft', row, col, sticky: true };
+        return true;
+      }
+      case 'replyComment': this.ops.replyComment(String(a.id), this.user, String(a.text ?? ''), o, this.knownPeople().map((p) => p.name)); return true;
+      case 'resolveComment': this.ops.setCommentResolved(String(a.id), true, this.user.name, o); return true;
+      case 'reopenComment': this.ops.setCommentResolved(String(a.id), false, null, o); return true;
+      case 'deleteComment': case 'review.deleteComment': {
+        const id = String(a.id ?? this.activeComment ?? this.ops.commentsAt(sid, row, col)[0]?.id ?? '');
+        if (!id) throw new Error('Kein Kommentar ausgewählt.');
+        const c = this.ops.listComments().find((t) => t.id === id);
+        if (c && c.authorId !== this.user.id && this.readOnly) throw new Error('Nur eigene Kommentare können gelöscht werden.');
+        this.ops.deleteComment(id, o);
+        if (this.activeComment === id) this.activeComment = null;
+        this.card = null;
+        return true;
+      }
+      case 'editComment': this.ops.editComment(String(a.id), String(a.text ?? ''), o); return true;
+      case 'setActiveComment': this.focusComment(a.id ? String(a.id) : null); return true;
+      case 'review.prevComment': case 'review.nextComment': {
+        const list = this.ops.listComments().filter((t) => !t.resolved && t.anchored);
+        if (!list.length) { this.flash('Keine offenen Kommentare.'); return true; }
+        const order = list.sort((x, y) => this.wb.sheetIds().indexOf(x.sid) - this.wb.sheetIds().indexOf(y.sid) || x.row - y.row || x.col - y.col);
+        const cur = order.findIndex((t) => t.id === this.activeComment);
+        const next = order[((cur < 0 ? (command.endsWith('next') ? -1 : 0) : cur) + (command.endsWith('nextComment') ? 1 : -1) + order.length) % order.length];
+        this.focusComment(next.id);
+        return true;
+      }
+      case 'insert.note': case 'editNote': {
+        if (a.text === undefined) { this.card = { kind: 'note', row, col, sticky: true }; return true; }
+        this.ops.setNote(sid, row, col, a.text ? String(a.text) : null, this.user, o);
+        return true;
+      }
+      case 'deleteNote': this.ops.setNote(sid, row, col, null, this.user, o); return true;
+      case 'insert.image': {
+        if (a.src || a.data) { void this.insertImage(a); return true; }
+        this.pickFile?.('image/*', (f) => void this.insertImageFile(f));
+        return true;
+      }
+      case 'deleteImage': if (this.selectedImage) { this.ops.deleteImage(sid, this.selectedImage, o); this.selectedImage = null; } return true;
+      case 'insert.shape': {
+        const shape = (a.shape as 'rect' | 'ellipse' | 'triangle' | 'arrow' | 'line') ?? 'rect';
+        this.ops.addImage(sid, { src: '', mime: 'image/svg+xml', shape, w: 160, h: shape === 'line' ? 24 : 100, at: { row, col: col + 1 } }, o);
+        return true;
+      }
+      case 'insert.symbol': {
+        if (!a.char) { this.dialog = { kind: 'symbol' }; return true; }
+        const cur = this.edit ? this.edit.text : '';
+        if (this.edit) this.setEditText(cur.slice(0, this.edit.caret) + a.char + cur.slice(this.edit.caret), this.edit.caret + String(a.char).length);
+        else this.beginEdit('edit', this.ops.editText(sid, row, col) + String(a.char));
+        return true;
+      }
+      case 'insert.table': case 'style.asTable': this.formatAsTable(a); return true;
+      case 'insert.checkbox': this.ops.insertCheckboxes(sid, r, o); return true;
+      case 'toggleCheckbox': this.ops.toggleCheckbox(sid, Number(a.row ?? row), Number(a.col ?? col), o); return true;
+      case 'insert.dropdown': {
+        if (!a.items) { this.dialog = { kind: 'validation', preset: { kind: 'list', display: 'chip' } }; return true; }
+        this.ops.addValidation(sid, r, { kind: 'list', items: a.items as string[], display: 'chip', colors: a.colors as Record<string, string> | undefined, strict: a.strict !== false }, o);
+        return true;
+      }
+      case 'insert.function': {
+        if (a.name) this.insertFunction(String(a.name));
+        else this.dialog = { kind: 'function' };
+        return true;
+      }
+      case 'insert.sparkline': {
+        if (!a.range) { this.dialog = { kind: 'sparkline' }; return true; }
+        const p = parseRange(String(a.range));
+        if (!p) throw new Error('Ungültiger Datenbereich.');
+        const target = a.cell ? parseRange(String(a.cell)) : null;
+        const tsid = target?.sheet ? this.wb.sheetIdByName(target.sheet) ?? sid : sid;
+        this.ops.setSparkline(tsid, target?.r0 ?? row, target?.c0 ?? col, { type: (a.type as 'line') ?? 'line', sourceSid: p.sheet ? this.wb.sheetIdByName(p.sheet) ?? sid : sid, range: p, color: a.color as string | undefined }, o);
+        return true;
+      }
+      case 'removeSparkline': this.ops.setSparkline(sid, row, col, null, o); return true;
+      case 'insert.pivot': {
+        if (!a.rows && !a.values) { this.dialog = { kind: 'pivot' }; return true; }
+        this.createPivot(a);
+        return true;
+      }
+      case 'editPivot': { const p = this.ops.pivotAt(sid, row, col); if (p) this.dialog = { kind: 'pivot', id: p.id }; return true; }
+      case 'deletePivot': { const p = this.ops.pivotAt(sid, row, col); if (p) this.ops.deletePivot(sid, p.id, o); return true; }
+      case 'insert.chart': case 'insert.chartColumn': case 'insert.chartLine': case 'insert.chartPie': case 'insert.chartBar': case 'insert.chartArea': case 'insert.chartScatter': case 'insert.chartCombo': case 'insert.chartDoughnut': {
+        const type = (command === 'insert.chart' ? (a.type as ChartType) ?? 'column' : command.slice(12).toLowerCase()) as ChartType;
+        const data = this.sel.ranges.length === 1 && (r.r1 > r.r0 || r.c1 > r.c0) ? r : this.currentRegion();
+        const used = this.wb.usedRange(sid);
+        const id = this.ops.addChart(sid, { type, title: a.title as string | undefined, range: data, at: { row: data.r0, col: Math.max(data.c1, used?.c1 ?? 0) + 2 }, w: 480, h: 288 }, o);
+        const extra = JSON.parse(JSON.stringify({ axisTitles: a.axisTitles, seriesTypes: a.seriesTypes, secondary: a.secondary, stacked: a.stacked, legend: a.legend }));
+        if (Object.keys(extra).length) this.ops.updateChart(sid, id, extra, o);
+        this.selectedChart = id;
+        return true;
+      }
+      case 'editChart': { const id = String(a.id ?? this.selectedChart ?? ''); if (id) { this.dialog = { kind: 'chart', id }; } return true; }
+      case 'updateChart': this.ops.updateChart(sid, String(a.id ?? this.selectedChart), (a.patch ?? {}) as Partial<ChartSpec>, o); return true;
+      // ---- format
+      case 'cells.format': this.dialog = { kind: 'formatCells', tab: a.tab as 'number' | undefined }; return true;
+      case 'style.conditional': {
+        if (!a.rule) { this.dialog = { kind: 'cf' }; return true; }
+        this.ops.addConditionalFormat(sid, a.range ? parseRange(String(a.range))! : r, a.rule as never, o);
+        return true;
+      }
+      case 'deleteConditionalFormat': this.doc.transact(() => this.wb.cf(sid).delete(String(a.id)), o); return true;
+      case 'style.cell': {
+        if (!a.name && !a.value) { this.dialog = { kind: 'cellStyles' }; return true; }
+        this.doc.transact(() => { for (const x of this.sel.ranges) this.ops.applyCellStyle(sid, x, String(a.name ?? a.value), o); }, o);
+        return true;
+      }
+      case 'format.alternatingColors': case 'style.alternating': {
+        if (a.remove) { this.ops.removeBanding(sid, r, o); return true; }
+        const region = this.currentRegion();
+        const c = (a.colors as { header?: string; odd: string; even: string } | undefined) ?? { header: '#DCFCE7', odd: '#FFFFFF', even: '#F0FDF4' };
+        this.ops.addBanding(sid, region, c, o, a.header !== false);
+        return true;
+      }
+      case 'setStyle': this.applyAll(a.patch as StylePatch); return true;
+      // ---- data
+      case 'data.sort': {
+        if (!a.keys) { this.dialog = { kind: 'sort' }; return true; }
+        const target = a.range ? { range: parseRange(String(a.range))!, header: a.header !== false } : { ...this.sortTarget(), ...(a.header !== undefined ? { header: !!a.header } : {}) };
+        const keys = (a.keys as { col: number | string; asc?: boolean }[]).map((k) => ({ col: typeof k.col === 'string' ? colIndexOf(k.col) : k.col, asc: k.asc !== false }));
+        this.ops.sort(sid, target.range, keys, target.header, o);
+        return true;
+      }
+      case 'data.textToColumns': {
+        if (a.sep === undefined) { this.dialog = { kind: 'textToColumns' }; return true; }
+        const n = this.ops.textToColumns(sid, { ...r, c1: r.c0 }, String(a.sep), o);
+        this.flash(`Text auf ${n} Spalte${n === 1 ? '' : 'n'} verteilt.`);
+        return true;
+      }
+      case 'data.removeDuplicates': {
+        if (a.cols === undefined && a.header === undefined) { this.dialog = { kind: 'removeDuplicates' }; return true; }
+        const range = this.sel.ranges.length === 1 && (r.r1 > r.r0 || r.c1 > r.c0) ? r : this.currentRegion();
+        const cols = ((a.cols as (number | string)[] | undefined) ?? []).map((c) => (typeof c === 'string' ? colIndexOf(c) : c));
+        const res = this.ops.removeDuplicates(sid, range, cols, a.header !== false, o);
+        this.flash(res.removed ? `${res.removed} doppelte Zeile${res.removed === 1 ? '' : 'n'} entfernt, ${res.kept} eindeutige bleiben.` : 'Keine Duplikate gefunden.');
+        return true;
+      }
+      case 'data.validation': {
+        if (!a.kind) { this.dialog = { kind: 'validation' }; return true; }
+        if (a.kind === 'none') { this.ops.removeValidation(sid, r, o); return true; }
+        const { kind, ...rest } = a;
+        this.ops.addValidation(sid, r, { kind: kind as ValidationRule['kind'], strict: a.strict !== false, ...(JSON.parse(JSON.stringify(rest)) as object) }, o);
+        return true;
+      }
+      case 'data.group': case 'data.ungroup': {
+        const fullCols = r.r0 === 0 && r.r1 === this.wb.rowCount(sid) - 1;
+        const kind = (a.kind as 'row' | 'col') ?? (fullCols ? 'col' : 'row');
+        const [from, to] = kind === 'col' ? [r.c0, r.c1] : [r.r0, r.r1];
+        if (command === 'data.group') this.ops.group(sid, kind, from, to, o);
+        else if (!this.ops.ungroup(sid, kind, from, to, o)) this.flash('Hier ist keine Gruppe.');
+        this.layoutCache.delete(sid);
+        return true;
+      }
+      case 'toggleGroup': this.ops.setGroupCollapsed(sid, String(a.id), !!a.collapsed, o); this.layoutCache.delete(sid); return true;
+      case 'data.get': {
+        if (a.data) { void this.importAsSheet(a.data as ArrayBuffer, String(a.format ?? 'csv'), a.name as string | undefined); return true; }
+        this.pickFile?.('.csv,.tsv,.txt,.xlsx,.ods', (f) => void f.arrayBuffer().then((buf) => this.importAsSheet(buf, f.name.split('.').pop() ?? 'csv', f.name.replace(/\.[^.]+$/, ''))));
+        return true;
+      }
+      case 'data.refreshAll': case 'formula.calculateNow': this.engine.recalculate(); this.flash('Neu berechnet.'); return true;
+      case 'formula.nameManager': this.dialog = { kind: 'names' }; return true;
+      case 'deleteName': this.doc.transact(() => this.wb.names.delete(String(a.name)), o); return true;
+      case 'formula.tracePrecedents': this.trace('precedents'); return true;
+      case 'formula.traceDependents': this.trace('dependents'); return true;
+      case 'formula.removeArrows': this.traces = []; return true;
+      case 'formula.showFormulas': this.showFormulas = toggle(this.showFormulas); return true;
+      // ---- page layout and print
+      case 'page.margins': this.ops.setPrint(sid, { margins: (a.value as 'normal') ?? 'normal' }, o); return true;
+      case 'page.orientation': this.ops.setPrint(sid, { orientation: (a.value as 'portrait') ?? 'portrait' }, o); return true;
+      case 'page.size': this.ops.setPrint(sid, { size: (a.value as 'A4') ?? 'A4' }, o); return true;
+      case 'page.fit': this.ops.setPrint(sid, { fit: (a.value as 'none') ?? 'width' }, o); return true;
+      case 'page.printArea': {
+        if (a.value === 'clear' || a.value === null) this.ops.setPrint(sid, { areaRange: null }, o);
+        else this.ops.setPrint(sid, { areaRange: a.range ? parseRange(String(a.range)) : r }, o);
+        return true;
+      }
+      case 'page.printTitles': {
+        if (a.value === 'clear' || a.value === null) this.ops.setPrint(sid, { titleRange: null }, o);
+        else { const p = a.rows ? parseRange(String(a.rows).includes(':') ? String(a.rows) : `${a.rows}:${a.rows}`) : r; if (p) this.ops.setPrint(sid, { titleRange: p }, o); }
+        return true;
+      }
+      case 'page.gridlines': this.ops.setPrint(sid, { gridlines: toggle(!!this.ops.printSetup(sid).gridlines) }, o); return true;
+      case 'page.headings': this.ops.setPrint(sid, { headings: toggle(!!this.ops.printSetup(sid).headings) }, o); return true;
+      case 'page.setup': this.dialog = { kind: 'print' }; return true;
+      case 'file.print': case 'print': this.print(); return true;
+      // ---- review
+      case 'review.protectSheet': {
+        const mine = [...this.wb.protection(sid).values()].find((p) => !p.range);
+        if (mine && a.value !== true) {
+          if (mine.owner !== this.user.id) throw new Error(`Nur ${mine.ownerName} kann den Schutz aufheben.`);
+          this.ops.removeProtection(sid, mine.id, o);
+          return true;
+        }
+        if (mine) return true;
+        if (a.editors === undefined) { this.dialog = { kind: 'protect', whole: true }; return true; }
+        this.ops.addProtection(sid, null, { owner: this.user.id, ownerName: this.user.name, editors: a.editors as string[], editorNames: a.editorNames as Record<string, string> | undefined, description: a.description as string | undefined, warnOnly: !!a.warnOnly }, o);
+        return true;
+      }
+      case 'review.protectRange': {
+        if (a.editors === undefined) { this.dialog = { kind: 'protect' }; return true; }
+        this.ops.addProtection(sid, a.range ? parseRange(String(a.range)) : r, { owner: this.user.id, ownerName: this.user.name, editors: a.editors as string[], editorNames: a.editorNames as Record<string, string> | undefined, description: a.description as string | undefined, warnOnly: !!a.warnOnly }, o);
+        return true;
+      }
+      case 'review.unprotect': {
+        const p = this.wb.protection(sid).get(String(a.id));
+        if (p && p.owner !== this.user.id) throw new Error(`Nur ${p.ownerName} kann den Schutz aufheben.`);
+        this.ops.removeProtection(sid, String(a.id), o);
+        return true;
+      }
+      case 'review.protectWorkbook': {
+        const on = !!this.wb.book.get('protected');
+        if (on && this.wb.book.get('owner') !== this.user.id) throw new Error(`Nur ${String(this.wb.book.get('ownerName'))} kann den Schutz aufheben.`);
+        this.doc.transact(() => {
+          if (toggle(on)) { this.wb.book.set('protected', true); this.wb.book.set('owner', this.user.id); this.wb.book.set('ownerName', this.user.name); }
+          else { this.wb.book.delete('protected'); this.wb.book.delete('owner'); this.wb.book.delete('ownerName'); }
+        }, o);
+        return true;
+      }
+      // ---- view
+      case 'view.zoom': this.setZoom(Number(a.value ?? 100) / 100); return true;
+      case 'view.zoomIn': case 'zoomIn': this.setZoom(ZOOMS.find((z) => z > this.zoom + 0.001) ?? 4); return true;
+      case 'view.zoomOut': case 'zoomOut': this.setZoom([...ZOOMS].reverse().find((z) => z < this.zoom - 0.001) ?? 0.25); return true;
+      case 'view.zoom100': this.setZoom(1); return true;
+      case 'view.mode': this.viewMode = a.value === 'page' || a.value === 'pageBreak' || a.value === 'pageLayout' ? 'page' : 'normal'; return true;
+      case 'view.gridlines': this.ops.setSheetFlag(sid, 'gridlines', toggle(this.ops.sheetFlag(sid, 'gridlines')), o); return true;
+      case 'view.headings': this.ops.setSheetFlag(sid, 'headings', toggle(this.ops.sheetFlag(sid, 'headings')), o); this.layoutCache.delete(sid); return true;
+      case 'view.formulaBar': this.formulaBarVisible = toggle(this.formulaBarVisible); return true;
+      case 'view.freeze': {
+        const v = String(a.value ?? 'panes');
+        const fz = this.frozen();
+        if (v === 'none' || (v === 'panes' && (fz.rows || fz.cols) && a.force === undefined)) this.ops.freeze(sid, 0, 0, o);
+        else if (v === 'topRow') this.ops.freeze(sid, 1, 0, o);
+        else if (v === 'firstColumn') this.ops.freeze(sid, 0, 1, o);
+        else this.ops.freeze(sid, row, col, o);
+        return true;
+      }
+      case 'view.split': {
+        // Split = panes at the active cell that stay put (like freeze without the lock line).
+        const fz = this.frozen();
+        if (fz.rows || fz.cols || a.value === 'none') this.ops.freeze(sid, 0, 0, o);
+        else this.ops.freeze(sid, row || Math.floor(this.visibleRows() / 2), col, o);
+        return true;
+      }
+      case 'view.followUser': return true;
+      // ---- sheets
+      case 'sheet.add': this.run('addSheet', a); return true;
+      case 'sheet.select': { const s2 = this.wb.sheetIds()[Number(a.value ?? 0)]; if (s2) this.setActiveSheet(s2); return true; }
+      case 'sheet.duplicate': case 'duplicateSheet': { const n = this.ops.duplicateSheet((a.sid as string) ?? sid, o); this.setActiveSheet(n); return true; }
+      case 'sheet.hide': case 'hideSheet': {
+        const t = (a.sid as string) ?? sid;
+        if (!this.ops.setSheetHidden(t, true, o)) throw new Error('Das letzte sichtbare Blatt kann nicht ausgeblendet werden.');
+        if (t === this.sid) { const next = this.visibleSheets()[0]; if (next) this.setActiveSheet(next); }
+        return true;
+      }
+      case 'sheet.unhide': case 'unhideSheet': this.ops.setSheetHidden(String(a.sid), false, o); return true;
+      case 'comments.migrate': { const n = this.migrateShellComments(); if (n) this.flash(`${n} Kommentar${n === 1 ? '' : 'e'} übernommen.`); return true; }
+      case 'closeDialog': this.dialog = null; this.focusRequest++; return true;
+      case 'closeCard': this.card = null; return true;
+    }
+    return false;
+  }
+
+  visibleSheets(): string[] { return this.wb.sheetIds().filter((s) => !this.wb.meta(s).get('hidden')); }
+
+  private visibleRows(): number { return Math.max(1, Math.floor((this.viewport.h - this.headH()) / (24 * this.zoom))); }
+
+  setZoom(z: number): void {
+    const nz = Math.max(0.25, Math.min(4, Math.round(z * 100) / 100));
+    if (nz === this.zoom) return;
+    const s = this.scroll.get(this.sid) ?? { x: 0, y: 0 };
+    const f = nz / this.zoom;
+    this.zoom = nz;
+    this.layoutCache.clear();
+    this.scrollRequest = { x: s.x * f, y: s.y * f };
+    this.scroll.set(this.sid, this.scrollRequest as { x: number; y: number });
+    this.emit();
+  }
+
+  /** People known in this document (awareness and comment authors), for mentions and protection. */
+  knownPeople(): { id: string; name: string; color: string }[] {
+    const map = new Map<string, { id: string; name: string; color: string }>();
+    map.set(this.user.id, this.user);
+    for (const st of this.awareness.getStates().values()) {
+      const u = st?.user as OfficeUser | undefined;
+      if (u?.id && !map.has(u.id)) map.set(u.id, u);
+    }
+    for (const c of this.ops.listComments()) if (!map.has(c.authorId) && c.authorId !== 'ai') map.set(c.authorId, { id: c.authorId, name: c.author, color: c.color });
+    return [...map.values()];
+  }
+
+  /** A German reason when the user may not change the range (protection), else null. */
+  protectionProblem(sid: string, r: RangePos, structural = false): string | null {
+    const rules = [...this.wb.protection(sid).values()];
+    if (!rules.length) return null;
+    for (const p of rules) {
+      if (p.owner === this.user.id || p.editors.includes(this.user.id) || p.warnOnly) continue;
+      const who = this.ops.editorsText(p);
+      if (!p.range) {
+        if (structural) return `Das Blatt ist geschützt. Bearbeiten dürfen: ${who}.`;
+        // Unlocked cells stay open on a protected sheet.
+        const n = this.ops.clipToUsed(sid, r);
+        let locked = false;
+        for (let row = n.r0; row <= n.r1 && !locked; row++) for (let col = n.c0; col <= n.c1 && !locked; col++) {
+          if (this.wb.getStyle(sid, row, col).protection?.locked !== false) locked = true;
+          if ((row - n.r0) * (n.c1 - n.c0 + 1) > 20000) break;
+        }
+        if (locked) return `Das Blatt ist geschützt. Bearbeiten dürfen: ${who}.`;
+        continue;
+      }
+      const q = this.wb.fromIdRange(sid, p.range);
+      if (q && q.r1 >= r.r0 && q.r0 <= r.r1 && q.c1 >= r.c0 && q.c0 <= r.c1) return `Geschützter Bereich${p.description ? ` (${p.description})` : ''}. Bearbeiten dürfen: ${who}.`;
+    }
+    return null;
+  }
+
+  // ---- comments ----------------------------------------------------------------------
+  addComment(text: string, cell?: string): string {
+    let sid = this.sid, row = this.sel.active.row, col = this.sel.active.col;
+    if (cell) {
+      const p = parseRange(cell);
+      if (!p) throw new Error('Ungültige Zelle für den Kommentar.');
+      if (p.sheet) { const s2 = this.wb.sheetIdByName(p.sheet); if (!s2) throw new Error('Blatt nicht gefunden.'); sid = s2; }
+      row = p.r0; col = p.c0;
+    }
+    if (!this.canComment()) throw new Error('Nur Lesen: Kommentare sind nicht erlaubt.');
+    return this.ops.addComment(sid, row, col, this.user, text, this.origin, { known: this.knownPeople().map((p) => p.name) });
+  }
+
+  focusComment(id: string | null): void {
+    this.activeComment = id;
+    if (!id) { this.card = null; this.emit(); return; }
+    const t = this.ops.listComments().find((c) => c.id === id);
+    if (!t || !t.anchored) { this.emit(); return; }
+    if (t.sid !== this.sid) this.setActiveSheet(t.sid);
+    this.selectCell(t.row, t.col);
+    this.ensureVisible(t.row, t.col);
+    this.card = { kind: 'thread', row: t.row, col: t.col, id, sticky: true };
+    this.emit();
+  }
+
+  /** The comments API for the app's comments pane (same shape as the app's CommentsApi). */
+  commentsApi(): SheetCommentsApi {
+    const toPane = (c: SheetComment): PaneThread => ({
+      id: c.id, anchor: c.quote, author: { id: c.authorId, name: c.author, color: c.color, ai: c.authorId === 'ai' }, text: c.text, createdAt: c.createdAt, resolved: c.resolved,
+      replies: c.replies.map((r) => ({ id: r.id, author: { id: r.authorId, name: r.author, color: r.color, ai: r.authorId === 'ai' }, text: r.text, createdAt: r.createdAt })),
+    });
+    let cache: PaneThread[] | null = null;
+    let key = '';
+    const listeners = new Set<() => void>();
+    const onTxn = (tr: Y.Transaction) => {
+      for (const t of tr.changed.keys()) {
+        const n = this.wb.typeName(t as Y.AbstractType<unknown>) ?? '';
+        if (/^(comments|creplies|cstate|rows|cols|meta):/.test(n) || n === 'sheets') { cache = null; listeners.forEach((l) => l()); return; }
+      }
+    };
+    this.doc.on('afterTransaction', onTxn);
+    this.cleanups.push(() => this.doc.off('afterTransaction', onTxn));
+    const asUser = (a: CommentAuthor) => ({ id: a.id, name: a.name, color: a.color });
+    return {
+      list: () => {
+        const k = String(this.wb.sheetIds().length);
+        if (!cache || k !== key) { cache = this.ops.listComments().map(toPane); key = k; }
+        return cache;
+      },
+      subscribe: (cb) => { listeners.add(cb); return () => listeners.delete(cb); },
+      add: (anchor, text, author, createdAt) => {
+        if (!this.canComment()) throw new Error('Nur Lesen: Kommentare sind nicht erlaubt.');
+        let sid = this.sid, row = this.sel.active.row, col = this.sel.active.col;
+        const p = anchor ? parseRange(anchor) : null;
+        if (p) { sid = p.sheet ? this.wb.sheetIdByName(p.sheet) ?? sid : sid; row = p.r0; col = p.c0; }
+        return this.ops.addComment(sid, row, col, asUser(author), text, this.origin, { createdAt, known: this.knownPeople().map((x) => x.name) });
+      },
+      reply: (id, text, author) => { this.ops.replyComment(id, asUser(author), text, this.origin, this.knownPeople().map((x) => x.name)); },
+      setResolved: (id, resolved) => this.ops.setCommentResolved(id, resolved, this.user.name, this.origin),
+      remove: (id) => this.ops.deleteComment(id, this.origin),
+      focus: (id) => this.focusComment(id),
+    };
+  }
+
+  /** Imports threads that the app stored in map "officeComments" (anchor "Blatt!B3") before the package had comments. */
+  migrateShellComments(): number {
+    const map = this.doc.getMap<{ id: string; anchor: string; author: CommentAuthor; text: string; createdAt: number; resolved: boolean; replies: { id: string; author: CommentAuthor; text: string; createdAt: number }[] }>('officeComments');
+    if (!map.size || this.readOnly) return 0;
+    let n = 0;
+    this.doc.transact(() => {
+      for (const [k, t] of [...map.entries()]) {
+        const p = parseRange(t.anchor);
+        const sid = p?.sheet ? this.wb.sheetIdByName(p.sheet) : this.wb.sheetIds()[0];
+        if (!p || !sid) continue;
+        if (this.wb.comments(sid).has(t.id)) { map.delete(k); continue; }
+        this.ops.addComment(sid, p.r0, p.c0, t.author, t.text, this.origin, { id: t.id, createdAt: t.createdAt });
+        for (const r of t.replies ?? []) this.ops.replyComment(t.id, r.author, r.text, this.origin);
+        if (t.resolved) this.ops.setCommentResolved(t.id, true, null, this.origin);
+        map.delete(k);
+        n++;
+      }
+    }, this.origin);
+    return n;
+  }
+
+  // ---- functions, pivots, tables, images ------------------------------------------------------
+  /** Starts editing the active cell with "=NAME(" (German name). */
+  insertFunction(en: string): void {
+    const info = functionInfo(en, 'en') ?? functionInfo(en, 'de');
+    if (!info) throw new Error(`Unbekannte Funktion: ${en}`);
+    this.dialog = null;
+    if (this.edit && this.edit.text.startsWith('=')) {
+      const e = this.edit;
+      const ins = info.de + '(';
+      this.setEditText(e.text.slice(0, e.caret) + ins + e.text.slice(e.caret), e.caret + ins.length);
+    } else this.beginEdit('edit', '=' + info.de + '(');
+    this.focusRequest++;
+  }
+
+  private createPivot(a: Record<string, unknown>): void {
+    const src = a.source ? parseRange(String(a.source)) : this.currentRegion();
+    if (!src) throw new Error('Ungültige Quelle.');
+    const ssid = (src as { sheet?: string }).sheet ? this.wb.sheetIdByName((src as { sheet?: string }).sheet!) ?? this.sid : this.sid;
+    const col = (x: unknown) => (typeof x === 'number' ? x : colIndexOf(String(x)));
+    let tsid = this.sid;
+    let at = { row: 0, col: 0 };
+    if (a.target && a.target !== 'new') {
+      const p = parseRange(String(a.target));
+      if (!p) throw new Error('Ungültiges Ziel.');
+      if (p.sheet) tsid = this.wb.sheetIdByName(p.sheet) ?? tsid;
+      at = { row: p.r0, col: p.c0 };
+    } else tsid = this.ops.addSheet(this.wb.uniqueSheetName('Pivot'), this.origin);
+    this.ops.addPivot(tsid, {
+      sourceSid: ssid, range: src, at,
+      rows: ((a.rows as unknown[]) ?? []).map(col), cols: ((a.cols as unknown[]) ?? []).map(col),
+      values: ((a.values as { col: unknown; agg?: string }[]) ?? []).map((v) => ({ col: col(v.col), agg: (v.agg as 'sum') ?? 'sum' })),
+      filters: ((a.filters as { col: unknown; hidden: string[] }[]) ?? []).map((f) => ({ col: col(f.col), hidden: f.hidden })),
+    }, this.origin);
+    if (tsid !== this.sid) this.setActiveSheet(tsid);
+    this.dialog = null;
+    this.autofitPivot(tsid);
+  }
+
+  /** Fits the pivot's columns to its text once its output is calculated (Excel does this on refresh). */
+  autofitPivot(sid: string): void {
+    void this.engine.idle().then(() => {
+      const areas = this.engine.pivotAreas.get(sid) ?? [];
+      const a = areas[areas.length - 1];
+      if (!a || a.blocked || this.sid !== sid) return;
+      this.autofit(a.c0, a.c1, { r0: a.r0, r1: a.r1 });
+    });
+  }
+
+  /** "Als Tabelle formatieren": header bold + fill, banded rows, filter. */
+  private formatAsTable(a: Record<string, unknown>): void {
+    const region = this.currentRegion();
+    const colors = (a.colors as { header?: string; odd: string; even: string } | undefined) ?? { header: '#16A34A', odd: '#FFFFFF', even: '#F0FDF4' };
+    this.doc.transact(() => {
+      this.ops.addBanding(this.sid, region, colors, this.origin, true);
+      this.ops.applyStyle(this.sid, { ...region, r1: region.r0 }, { font: { b: true, color: a.colors ? undefined : '#FFFFFF' } }, this.origin);
+      this.ops.setBorders(this.sid, region, 'outer', { style: 'thin', color: '#A1A1AA' }, this.origin);
+      if (!this.ops.filterRange(this.sid)) this.ops.setFilter(this.sid, region, this.origin);
+    }, this.origin);
+  }
+
+  private async insertImageFile(f: File): Promise<void> {
+    const buf = new Uint8Array(await f.arrayBuffer());
+    await this.insertImage({ data: buf, mime: f.type || 'image/png', alt: f.name });
+  }
+
+  /** Inserts an image: bytes go to the encrypted blob store when there is one, else a data URL. */
+  async insertImage(a: Record<string, unknown>): Promise<string> {
+    let src = String(a.src ?? '');
+    const mime = String(a.mime ?? (src.startsWith('data:') ? src.slice(5, src.indexOf(';')) : 'image/png'));
+    let bytes: Uint8Array | null = a.data ? (a.data instanceof Uint8Array ? a.data : new Uint8Array(a.data as ArrayBuffer)) : null;
+    if (!bytes && src.startsWith('data:')) bytes = dataUrlBytes(src);
+    if (bytes && this.blobs) src = await this.blobs.put(bytes, mime);
+    else if (bytes) src = 'data:' + mime + ';base64,' + b64(bytes);
+    if (!src) throw new Error('Kein Bild.');
+    const size = bytes ? await imageSize(bytes, mime) : null;
+    let w = Number(a.w ?? size?.w ?? 320), h = Number(a.h ?? size?.h ?? 200);
+    if (!a.w && w > 480) { h = Math.round((h * 480) / w); w = 480; }
+    const at = a.cell ? parseRange(String(a.cell)) : null;
+    const id = this.ops.addImage(this.sid, { src, mime, alt: a.alt as string | undefined, w, h, at: { row: at?.r0 ?? this.sel.active.row, col: at?.c0 ?? this.sel.active.col } }, this.origin);
+    this.selectedImage = id;
+    this.emit();
+    return id;
+  }
+
+  /** URL to draw an image (blob store refs are resolved once and cached). */
+  imageUrl(src: string): string | null {
+    if (!src) return null;
+    if (/^(data:|https?:|blob:)/.test(src)) return src;
+    const hit = this.imageUrls.get(src);
+    if (hit) return hit;
+    if (!this.blobs) return null;
+    this.imageUrls.set(src, '');
+    void this.blobs.url(src).then((u) => { this.imageUrls.set(src, u); this.emit(); }, () => { /* missing blob */ });
+    return null;
+  }
+
+  private async importAsSheet(data: ArrayBuffer, format: string, name?: string): Promise<void> {
+    const f = format.toLowerCase().replace(/^\./, '');
+    let wd;
+    if (f === 'xlsx' || f === 'xlsm') wd = await (await import('../io/xlsx')).importXlsx(data);
+    else if (f === 'ods') wd = await (await import('../io/csv-ods')).importOds(data);
+    else wd = (await import('../io/csv-ods')).importCsv(data, (t, lang) => this.engine.parseInput(t, lang), name || 'Daten');
+    const { appendSheets } = await import('../io/data');
+    const ids = appendSheets(this.wb, wd, this.origin);
+    if (ids[0]) this.setActiveSheet(ids[0]);
+    this.flash(`${ids.length} Blatt${ids.length === 1 ? '' : 'er'} importiert.`);
+  }
+
+  // ---- trace arrows ----------------------------------------------------------------------
+  trace(kind: 'precedents' | 'dependents'): void {
+    const { row, col } = this.sel.active;
+    const here = { sid: this.sid, row, col };
+    const add: typeof this.traces = [];
+    if (kind === 'precedents') {
+      const v = this.wb.getCell(this.sid, row, col);
+      if (!v || typeof v !== 'object' || !('f' in v)) { this.flash('Die Zelle enthält keine Formel.'); return; }
+      const en = this.ops.formulaText(this.sid, v.f, 'en');
+      for (const ref of findRefs(en, 'en')) {
+        const sid = ref.sheet ? this.wb.sheetIdByName(ref.sheet) ?? this.sid : this.sid;
+        add.push({ from: { sid, row: Math.min(ref.r0.idx, this.wb.rowCount(sid) - 1), col: Math.min(ref.c0.idx, this.wb.colCount(sid) - 1) }, to: here });
+      }
+    } else {
+      for (const fsid of this.wb.sheetIds()) {
+        const o = this.wb.order(fsid);
+        for (const [key, v] of this.wb.cells(fsid)) {
+          if (typeof v !== 'object' || !('f' in v)) continue;
+          const en = this.ops.formulaText(fsid, v.f, 'en');
+          const hit = findRefs(en, 'en').some((ref) => {
+            const rs = ref.sheet ? this.wb.sheetIdByName(ref.sheet) : fsid;
+            return rs === this.sid && row >= Math.min(ref.r0.idx, ref.r1.idx) && row <= Math.max(ref.r0.idx, ref.r1.idx) && col >= Math.min(ref.c0.idx, ref.c1.idx) && col <= Math.max(ref.c0.idx, ref.c1.idx);
+          });
+          if (!hit) continue;
+          const [ri, ci] = splitKey(key);
+          add.push({ from: here, to: { sid: fsid, row: o.rowIdx.get(ri)!, col: o.colIdx.get(ci)! } });
+        }
+      }
+    }
+    if (!add.length) { this.flash(kind === 'precedents' ? 'Keine Vorgänger gefunden.' : 'Keine Formel verwendet diese Zelle.'); return; }
+    this.traces = [...this.traces, ...add];
+  }
+
+  // ---- print and render -------------------------------------------------------------------
+  /** Opens the browser print dialog with the sheet's pages (print setup applies). */
+  print(): void {
+    if (typeof document === 'undefined') return;
+    const html = printHtml(this, this.sid);
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    frame.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(frame);
+    const d = frame.contentDocument!;
+    d.open(); d.write(html); d.close();
+    setTimeout(() => {
+      try { frame.contentWindow?.focus(); frame.contentWindow?.print(); } catch { /* blocked */ }
+      setTimeout(() => frame.remove(), 1000);
+    }, 50);
+  }
+
+  /** PNG data URL of a range with its look (and charts over it); null without a canvas (Node). */
+  async renderRange(sid: string, r: RangePos): Promise<string | null> {
+    const { renderRangePng } = await import('./snapshot');
+    return renderRangePng(this, sid, r);
+  }
+
+  /** The block of filled cells around the active cell (Excel's current region). */
+  currentRegion(around = false): RangePos {
+    const sel = this.range;
+    if (!around && (sel.r1 > sel.r0 || sel.c1 > sel.c0)) return sel;
+    const r = { r0: this.sel.active.row, r1: this.sel.active.row, c0: this.sel.active.col, c1: this.sel.active.col };
     let { r0, r1, c0, c1 } = r;
     const filled = (row: number, col: number) => row >= 0 && col >= 0 && !this.isEmpty(row, col);
     let grew = true;
@@ -983,20 +1683,21 @@ export class SheetsController {
   }
 
   /** Column width to fit the widest shown value. */
-  autofit(c0: number, c1: number): void {
+  autofit(c0: number, c1: number, rows?: { r0: number; r1: number }): void {
     const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
     const ctx = canvas?.getContext('2d');
     if (!ctx) return;
-    const used = this.wb.usedRange(this.sid);
+    const used = rows ? { r0: rows.r0, r1: rows.r1 } : this.wb.usedRange(this.sid);
     if (!used) return;
     this.doc.transact(() => {
       for (let col = c0; col <= c1; col++) {
         let w = 24;
-        for (let row = 0; row <= used.r1; row++) {
+        for (let row = rows ? rows.r0 : 0; row <= used.r1; row++) {
           const t = this.engine.formatted(this.sid, row, col);
           if (!t) continue;
           const st = this.wb.getStyle(this.sid, row, col);
-          ctx.font = `${st.font?.b ? '600 ' : ''}${Math.round(((st.font?.sz ?? 11) * 13) / 11)}px "Geist Variable", sans-serif`;
+          const bold = st.font?.b || (this.engine.virtualAt(this.sid, row, col)?.hint ?? '').match(/[ht]/);
+          ctx.font = `${bold ? '600 ' : ''}${Math.round(((st.font?.sz ?? 11) * 13) / 11)}px "Geist Variable", sans-serif`;
           w = Math.max(w, ctx.measureText(t).width + 14);
         }
         this.ops.setSize(this.sid, 'col', col, col, Math.min(600, Math.ceil(w)), this.origin);
@@ -1036,12 +1737,41 @@ export class SheetsController {
       frozenCols: fz.cols,
       editing: !!this.edit,
       readOnly: this.readOnly,
+      // round 2
+      mode: this.commentOnly ? 'comment' : this.readOnly ? 'view' : 'edit',
+      canComment: this.canComment(),
+      zoom: Math.round(this.zoom * 100),
+      gridlines: this.ops.sheetFlag(this.sid, 'gridlines'),
+      headings: this.ops.sheetFlag(this.sid, 'headings'),
+      formulaBar: this.formulaBarVisible,
+      showFormulas: this.showFormulas,
+      viewMode: this.viewMode,
+      painter: !!this.painter,
+      printGridlines: !!this.ops.printSetup(this.sid).gridlines,
+      printHeadings: !!this.ops.printSetup(this.sid).headings,
+      orientation: this.ops.printSetup(this.sid).orientation,
+      pageSize: this.ops.printSetup(this.sid).size,
+      margins: this.ops.printSetup(this.sid).margins,
+      sheetProtected: [...this.wb.protection(this.sid).values()].some((p) => !p.range),
+      workbookProtected: !!this.wb.book.get('protected'),
+      protectedBy: this.protectionProblem(this.sid, { r0: row, c0: col, r1: row, c1: col }),
+      activeComment: this.activeComment,
+      comments: this.ops.listComments().map((c) => ({ id: c.id, author: c.author, text: c.text, resolved: c.resolved, replies: c.replies.length, anchored: c.anchored, cell: c.quote })),
+      cellComments: this.ops.commentsAt(this.sid, row, col).length,
+      note: this.ops.noteAt(this.sid, row, col)?.text ?? null,
+      link: this.ops.linkAt(this.sid, row, col) ?? null,
+      spill: (() => { const sp = this.engine.spillAt(this.sid, row, col); return sp ? rangeA1({ r0: sp.row, c0: sp.col, r1: sp.row + sp.h - 1, c1: sp.col + sp.w - 1 }) : null; })(),
+      pivot: this.ops.pivotAt(this.sid, row, col)?.id ?? null,
+      chartSelected: this.selectedChart,
+      imageSelected: this.selectedImage,
+      dialog: this.dialog?.kind ?? null,
+      cellStyles: Object.keys(CELL_STYLES),
     };
   }
 
   getStatus(): Record<string, string | number> {
     const s = this.stats();
-    return { ...s, mode: this.edit ? (this.edit.mode === 'enter' ? 'Eingeben' : 'Bearbeiten') : 'Bereit', sheet: this.wb.sheetName(this.sid), cell: cellA1(this.sel.active.row, this.sel.active.col) };
+    return { ...s, mode: this.edit ? (this.edit.mode === 'enter' ? 'Eingeben' : 'Bearbeiten') : this.commentOnly ? 'Nur Kommentieren' : this.readOnly ? 'Nur Lesen' : 'Bereit', sheet: this.wb.sheetName(this.sid), cell: cellA1(this.sel.active.row, this.sel.active.col), zoom: Math.round(this.zoom * 100) };
   }
 
   private makeApi(): EditorApi {
@@ -1053,6 +1783,7 @@ export class SheetsController {
       exportFile: (format) => this.exportFile(format),
       ai: this.toolset,
       getStatus: () => this.getStatus(),
+      comments: this.commentsApi(),
     };
   }
 
@@ -1063,11 +1794,11 @@ export class SheetsController {
     if (f === 'xlsx' || f === 'xlsm') wd = await (await import('../io/xlsx')).importXlsx(data);
     else if (f === 'ods') wd = await (await import('../io/csv-ods')).importOds(data);
     else if (f === 'csv' || f === 'tsv' || f === 'txt') {
-      const text = new TextDecoder('utf-8').decode(data);
-      wd = (await import('../io/csv-ods')).importCsv(text, (t, lang) => this.engine.parseInput(t, lang));
+      wd = (await import('../io/csv-ods')).importCsv(data, (t, lang) => this.engine.parseInput(t, lang));
     } else throw new Error(`Format nicht unterstützt: ${format}`);
-    loadWorkbookData(this.wb, wd, this.origin);
-    this.sid = this.wb.sheetIds()[0];
+    loadWorkbookData(this.wb, wd, this.origin, { user: this.user });
+    void this.moveImagesToStore();
+    this.sid = this.visibleSheets()[0] ?? this.wb.sheetIds()[0];
     this.resetSelection();
     this.scroll.clear();
     this.layoutCache.clear();
@@ -1075,11 +1806,35 @@ export class SheetsController {
     this.emit();
   }
 
+  /** Imported pictures arrive as data URLs; with a blob store they move there (encrypted, not in the Y.Doc). */
+  async moveImagesToStore(): Promise<void> {
+    if (!this.blobs) return;
+    for (const sid of this.wb.sheetIds()) {
+      for (const im of [...this.wb.images(sid).values()]) {
+        if (!im.src.startsWith('data:')) continue;
+        try {
+          const ref = await this.blobs.put(dataUrlBytes(im.src), im.mime);
+          this.ops.updateImage(sid, im.id, { src: ref }, this.origin);
+        } catch { /* keep the data URL */ }
+      }
+    }
+  }
+
+  /** Last row and column with content, spills and pivot output included. */
+  dataExtent(sid: string): RangePos | null {
+    const used = this.wb.usedRange(sid);
+    let r1 = used?.r1 ?? -1, c1 = used?.c1 ?? -1;
+    for (const sp of this.engine.spillList(sid)) { r1 = Math.max(r1, sp.row + sp.h - 1); c1 = Math.max(c1, sp.col + sp.w - 1); }
+    for (const a of this.engine.pivotAreas.get(sid) ?? []) if (!a.blocked) { r1 = Math.max(r1, a.r1); c1 = Math.max(c1, a.c1); }
+    return r1 < 0 ? null : { r0: 0, c0: 0, r1, c1 };
+  }
+
   async exportFile(format: string): Promise<Blob> {
     const f = format.toLowerCase().replace(/^\./, '');
     await this.engine.idle();
+    if (f === 'html') return new Blob([printHtml(this, this.sid)], { type: 'text/html;charset=utf-8' });
     if (f === 'csv') {
-      const used = this.wb.usedRange(this.sid);
+      const used = this.dataExtent(this.sid);
       const grid: string[][] = [];
       if (used) for (let row = 0; row <= used.r1; row++) {
         const line: string[] = [];
@@ -1091,7 +1846,8 @@ export class SheetsController {
     }
     const data = collectWorkbookData(this.wb, this.engine, this.ops);
     if (f === 'xlsx') {
-      const bytes = await (await import('../io/xlsx')).exportXlsx(data);
+      const blobs = this.blobs;
+      const bytes = await (await import('../io/xlsx')).exportXlsx(data, { blob: blobs ? (ref) => blobs.get(ref) : undefined });
       return new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }
     if (f === 'ods') {
@@ -1105,6 +1861,56 @@ export class SheetsController {
   cellType(row: number, col: number): number { return this.engine.cellType(this.sid, row, col); }
   isNumberLike(t: number): boolean { return t === CELL_NUMBER; }
   isCentered(t: number): boolean { return t === CELL_BOOL || t === CELL_ERROR; }
+}
+
+const ZOOMS = [0.25, 0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 3, 4];
+
+/** Commands that never change the document. */
+const NON_MUTATING = new Set([
+  'copy', 'find', 'replace', 'closeFind', 'select', 'selectAll', 'setActiveSheet', 'escape', 'focus',
+  'insert.function', 'cells.format', 'formula.nameManager', 'formula.tracePrecedents', 'formula.traceDependents', 'formula.removeArrows',
+  'formula.showFormulas', 'formula.calculateNow', 'data.refreshAll', 'view.zoom', 'view.zoomIn', 'view.zoomOut', 'view.zoom100', 'zoomIn', 'zoomOut',
+  'view.mode', 'view.formulaBar', 'view.followUser', 'sheet.select', 'closeDialog', 'closeCard', 'setActiveComment', 'review.prevComment',
+  'review.nextComment', 'file.print', 'print', 'page.setup', 'editChart', 'editPivot', 'format.painter', 'sheet.add',
+]);
+/** Commands a commenter may run. */
+const COMMENT_COMMANDS = new Set(['insert.comment', 'addComment', 'replyComment', 'resolveComment', 'reopenComment', 'deleteComment', 'review.deleteComment', 'editComment', 'comments.migrate']);
+/** Commands not tied to the selected cells (protection of ranges does not apply). */
+const SHEET_LEVEL = new Set([
+  'undo', 'redo', 'addSheet', 'renameSheet', 'deleteSheet', 'moveSheet', 'setSheetColor', 'sheet.duplicate', 'duplicateSheet', 'sheet.hide', 'hideSheet',
+  'sheet.unhide', 'unhideSheet', 'review.protectSheet', 'review.protectRange', 'review.unprotect', 'review.protectWorkbook', 'view.gridlines',
+  'view.headings', 'view.freeze', 'view.split', 'freeze', 'freezeAtSelection', 'freezeFirstRow', 'unfreeze', 'page.margins', 'page.orientation',
+  'page.size', 'page.fit', 'page.printArea', 'page.printTitles', 'page.gridlines', 'page.headings', 'insertChart', 'deleteChart', 'updateChart',
+  'insert.chart', 'insert.chartColumn', 'insert.chartLine', 'insert.chartPie', 'insert.chartBar', 'insert.chartArea', 'insert.chartScatter',
+  'insert.chartCombo', 'insert.chartDoughnut', 'insert.image', 'deleteImage', 'insert.shape', 'insert.pivot', 'deletePivot', 'data.get', 'addRows',
+  'defineName', 'deleteName', 'toggleGroup', 'setFilterCriteria', 'toggleFilter', 'data.filter',
+]);
+const STRUCTURAL = new Set(['insertRowsAbove', 'insertRowsBelow', 'insertColsLeft', 'insertColsRight', 'deleteRows', 'deleteCols']);
+/** Blocked while the workbook structure is protected. */
+const STRUCTURE_COMMANDS = new Set(['addSheet', 'sheet.add', 'renameSheet', 'deleteSheet', 'moveSheet', 'sheet.duplicate', 'duplicateSheet', 'sheet.hide', 'hideSheet', 'sheet.unhide', 'unhideSheet', 'setSheetColor']);
+
+function b64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function dataUrlBytes(url: string): Uint8Array {
+  const comma = url.indexOf(',');
+  const bin = atob(url.slice(comma + 1));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function imageSize(bytes: Uint8Array, mime: string): Promise<{ w: number; h: number } | null> {
+  if (typeof createImageBitmap === 'undefined') return null;
+  try {
+    const bmp = await createImageBitmap(new Blob([bytes as BlobPart], { type: mime }));
+    const out = { w: bmp.width, h: bmp.height };
+    bmp.close();
+    return out;
+  } catch { return null; }
 }
 
 function quote(name: string): string {

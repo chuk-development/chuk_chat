@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownAZ, ArrowUpAZ, ClipboardPaste, Copy, Eraser, EyeOff, Eye, Filter, FilterX, Merge, Scissors, Trash2,
-  BetweenHorizontalStart, BetweenVerticalStart, Snowflake,
+  BetweenHorizontalStart, BetweenVerticalStart, Snowflake, MessageSquarePlus, StickyNote, Link, Settings2,
 } from 'lucide-react';
 import type { SheetsController } from './controller';
 import { Button, CheckRow, Input, MenuItem, MenuSeparator, Popover } from './primitives';
@@ -30,7 +30,7 @@ export function ContextMenu({ ctl, x, y, target, size }: { ctl: SheetsController
   const ro = ctl.readOnly;
   const r = ctl.range;
   const nr = r.r1 - r.r0 + 1, nc = r.c1 - r.c0 + 1;
-  const left = Math.min(x, size.w - 250), top = Math.min(y, size.h - 420);
+  const left = Math.min(x, size.w - 250), top = Math.min(y, size.h - 560);
   const pasteSystem = async () => {
     ctl.menu = null;
     if (ctl.clip) { run('paste'); return; }
@@ -45,6 +45,13 @@ export function ContextMenu({ ctl, x, y, target, size }: { ctl: SheetsController
       <MenuItem icon={Copy} onClick={() => run('copy')} shortcut="Strg+C">Kopieren</MenuItem>
       <MenuItem icon={ClipboardPaste} onClick={pasteSystem} shortcut="Strg+V" disabled={ro}>Einfügen</MenuItem>
       <MenuItem icon={ClipboardPaste} onClick={() => run('pasteValues')} disabled={ro || !ctl.clip}>Nur Werte einfügen</MenuItem>
+      <MenuItem icon={ClipboardPaste} onClick={() => run('pasteFormats')} disabled={ro || !ctl.clip}>Nur Formate einfügen</MenuItem>
+      <MenuItem icon={ClipboardPaste} onClick={() => run('pasteTranspose')} disabled={ro || !ctl.clip}>Transponiert einfügen</MenuItem>
+      <MenuSeparator />
+      {target === 'cell' && <MenuItem icon={MessageSquarePlus} onClick={() => run('insert.comment')} shortcut="Strg+Alt+M" disabled={!ctl.canComment()}>Kommentar</MenuItem>}
+      {target === 'cell' && <MenuItem icon={StickyNote} onClick={() => run('insert.note')} shortcut="Umschalt+F2" disabled={ro}>{ctl.ops.noteAt(ctl.sid, r.r0, r.c0) ? 'Notiz bearbeiten' : 'Notiz einfügen'}</MenuItem>}
+      {target === 'cell' && <MenuItem icon={Link} onClick={() => run('insert.link')} shortcut="Strg+K" disabled={ro}>Link</MenuItem>}
+      {target === 'cell' && <MenuItem icon={Settings2} onClick={() => run('cells.format')} disabled={ro}>Zellen formatieren …</MenuItem>}
       <MenuSeparator />
       {target !== 'col' && <MenuItem icon={BetweenHorizontalStart} onClick={() => run('insertRowsAbove')} disabled={ro}>{nr > 1 ? `${nr} Zeilen oberhalb einfügen` : 'Zeile oberhalb einfügen'}</MenuItem>}
       {target !== 'col' && <MenuItem icon={BetweenHorizontalStart} onClick={() => run('insertRowsBelow')} disabled={ro}>{nr > 1 ? `${nr} Zeilen unterhalb einfügen` : 'Zeile unterhalb einfügen'}</MenuItem>}
@@ -79,7 +86,8 @@ export function FilterMenu({ ctl, x, y, col }: { ctl: SheetsController; x: numbe
   const close = () => { ctl.menu = null; ctl.focusRequest++; ctl.emit(); };
   const sort = (asc: boolean) => {
     const range = ctl.ops.filterRange(ctl.sid)!;
-    ctl.ops.sort(ctl.sid, range, [{ col, asc }], true, ctl.origin);
+    const why = ctl.readOnly ? 'Nur Lesen: Änderungen sind nicht erlaubt.' : ctl.protectionProblem(ctl.sid, range);
+    if (why) ctl.flash(why, 'error'); else ctl.ops.sort(ctl.sid, range, [{ col, asc }], true, ctl.origin);
     close();
   };
   return (
@@ -121,7 +129,12 @@ export function ValidationMenu({ ctl, x, y, row, col }: { ctl: SheetsController;
             role="option"
             aria-selected={it === cur}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => { ctl.menu = null; ctl.ops.setCellInput(ctl.sid, row, col, it, ctl.origin); ctl.focusRequest++; ctl.emit(); }}
+            onClick={() => {
+              ctl.menu = null;
+              const why = ctl.readOnly ? 'Nur Lesen: Änderungen sind nicht erlaubt.' : ctl.protectionProblem(ctl.sid, { r0: row, c0: col, r1: row, c1: col });
+              if (why) ctl.flash(why, 'error'); else ctl.ops.setCellInput(ctl.sid, row, col, it, ctl.origin);
+              ctl.focusRequest++; ctl.emit();
+            }}
             className={'flex h-7 w-full items-center rounded-sm px-2 text-left text-[13px] hover:bg-accent' + (it === cur ? ' bg-accent font-medium' : '')}
           >
             {it}

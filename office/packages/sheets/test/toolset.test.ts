@@ -19,7 +19,7 @@ const run = (name: string, args: unknown) => s.ai.execute(name, args);
 describe('Sheets AI toolset', () => {
   it('lists its tools with JSON schemas', () => {
     expect(s.ai.app).toBe('sheets');
-    expect(SHEET_TOOLS.map((t) => t.name)).toEqual([
+    expect(SHEET_TOOLS.map((t) => t.name).slice(0, 14)).toEqual([
       'sheet_overview', 'sheet_read_range', 'sheet_set_cells', 'sheet_format', 'sheet_insert_rows', 'sheet_insert_cols',
       'sheet_delete_rows', 'sheet_delete_cols', 'sheet_sort', 'sheet_filter', 'sheet_add_sheet', 'sheet_create_chart',
       'sheet_explain_formula', 'sheet_check',

@@ -4,7 +4,7 @@
  */
 import * as Y from 'yjs';
 import wasmUrl from '@ironcalc/wasm/wasm_bg.wasm?url';
-import { CalcEngine, type ResultChange } from './engine';
+import { CalcEngine, type ResultChange, type SpillInfo, type VirtualChange } from './engine';
 import type { Workbook } from '../model/workbook';
 
 export class DisplayEngine extends CalcEngine {
@@ -20,10 +20,11 @@ export class DisplayEngine extends CalcEngine {
   constructor(wb: Workbook) {
     super(wb, { mode: 'display' });
     this.worker = new Worker(new URL('./calc.worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (e: MessageEvent<{ type: 'results'; seq: number; changes: ResultChange[]; evalMs: number }>) => {
+    this.worker.onmessage = (e: MessageEvent<{ type: 'results'; seq: number; changes: ResultChange[]; evalMs: number; virtual: VirtualChange[]; spills: [string, SpillInfo[]][]; pivots: [string, { id: string; r0: number; c0: number; r1: number; c1: number; blocked: boolean }[]][] }>) => {
       const m = e.data;
       this.workerEvalMs = m.evalMs;
       this.applyResults(m.changes);
+      this.applyVirtual(m.virtual ?? [], m.spills, m.pivots);
       this.doneSeq = Math.max(this.doneSeq, m.seq);
       this.waiters = this.waiters.filter((w) => { if (w.seq <= this.doneSeq) { w.resolve(); return false; } return true; });
     };
@@ -54,6 +55,12 @@ export class DisplayEngine extends CalcEngine {
     const target = this.seq + (this.pending.length ? 1 : 0);
     if (this.doneSeq >= target) return Promise.resolve();
     return new Promise((resolve) => this.waiters.push({ seq: target, resolve }));
+  }
+
+  /** Full recalculation in the worker. */
+  override recalculate(): void {
+    this.rebuild();
+    this.worker.postMessage({ type: 'recalc', seq: ++this.seq });
   }
 
   override destroy(): void {

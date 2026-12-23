@@ -21,6 +21,17 @@ export interface FileChart {
   to: { row: number; col: number };
 }
 
+/** A picture over the cells (xl/media + a drawing anchor). */
+export interface FileImage { sheet: string; from: { row: number; col: number }; w: number; h: number; bytes: Uint8Array; ext: 'png' | 'jpeg' | 'gif'; alt?: string }
+
+const EMU = 9525;
+const REL_IMAGE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+const MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', jpg: 'image/jpeg', gif: 'image/gif' };
+
+function picXml(im: FileImage, rid: string, id: number): string {
+  return `<xdr:oneCellAnchor><xdr:from><xdr:col>${im.from.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${im.from.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${Math.round(im.w * EMU)}" cy="${Math.round(im.h * EMU)}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="Bild ${id}" descr="${esc(im.alt ?? '')}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${Math.round(im.w * EMU)}" cy="${Math.round(im.h * EMU)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+}
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const unesc = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
@@ -67,8 +78,8 @@ function chartXml(c: FileChart): string {
 <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>${title}<c:plotArea><c:layout/>${plot}${c.type === 'pie' ? '' : catAx + valAx}</c:plotArea><c:legend><c:legendPos val="${c.type === 'pie' ? 'r' : 'b'}"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>`;
 }
 
-function drawingXml(anchors: { from: FileChart['from']; to: FileChart['to']; rid: string; id: number; name: string }[]): string {
-  const body = anchors.map((a) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${a.from.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.from.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${a.to.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.to.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${a.id}" name="${esc(a.name)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${a.rid}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('');
+function drawingXml(anchors: { from: FileChart['from']; to: FileChart['to']; rid: string; id: number; name: string }[], pics = ''): string {
+  const body = pics + anchors.map((a) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${a.from.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.from.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${a.to.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.to.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${a.id}" name="${esc(a.name)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${a.rid}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${body}</xdr:wsDr>`;
 }
@@ -109,30 +120,47 @@ function resolveTarget(base: string, target: string): string {
   return parts.join('/');
 }
 
-/** Adds charts to an xlsx written by ExcelJS. */
-export async function addChartsToXlsx(buf: ArrayBuffer | Uint8Array, charts: FileChart[], JSZip: typeof JSZipType): Promise<Uint8Array> {
+/** Adds charts and pictures to an xlsx written by ExcelJS (one drawing part per sheet). */
+export async function addChartsToXlsx(buf: ArrayBuffer | Uint8Array, charts: FileChart[], JSZip: typeof JSZipType, images: FileImage[] = []): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(buf);
-  if (!charts.length) return zip.generateAsync({ type: 'uint8array' });
+  if (!charts.length && !images.length) return zip.generateAsync({ type: 'uint8array' });
   const paths = await sheetPaths(zip);
   let ct = await zip.file('[Content_Types].xml')!.async('string');
-  let chartNo = 0, drawingNo = 0;
-  const bySheet = new Map<string, FileChart[]>();
-  for (const c of charts) { const l = bySheet.get(c.sheet) ?? []; l.push(c); bySheet.set(c.sheet, l); }
-  for (const [sheet, list] of bySheet) {
+  let chartNo = 0, drawingNo = 0, mediaNo = 0;
+  while (zip.file(`xl/drawings/drawing${drawingNo + 1}.xml`)) drawingNo++;
+  const bySheet = new Map<string, { charts: FileChart[]; images: FileImage[] }>();
+  const get = (sheet: string) => { let g = bySheet.get(sheet); if (!g) { g = { charts: [], images: [] }; bySheet.set(sheet, g); } return g; };
+  for (const c of charts) get(c.sheet).charts.push(c);
+  for (const im of images) get(im.sheet).images.push(im);
+  for (const [sheet, { charts: list, images: pics }] of bySheet) {
     const sp = paths.get(sheet);
     if (!sp) continue;
     drawingNo++;
     const dPath = `xl/drawings/drawing${drawingNo}.xml`;
     const dRels: string[] = [];
-    const anchors = list.map((c, i) => {
+    let relNo = 0, objNo = 1;
+    const anchors = list.map((c) => {
       chartNo++;
       const cPath = `xl/charts/chart${chartNo}.xml`;
       zip.file(cPath, chartXml(c));
       ct = ct.replace('</Types>', `<Override PartName="/${cPath}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
-      dRels.push(`<Relationship Id="rId${i + 1}" Type="${REL_CHART}" Target="../charts/chart${chartNo}.xml"/>`);
-      return { from: c.from, to: c.to, rid: `rId${i + 1}`, id: i + 2, name: `Diagramm ${chartNo}` };
+      relNo++;
+      dRels.push(`<Relationship Id="rId${relNo}" Type="${REL_CHART}" Target="../charts/chart${chartNo}.xml"/>`);
+      objNo++;
+      return { from: c.from, to: c.to, rid: `rId${relNo}`, id: objNo, name: `Diagramm ${chartNo}` };
     });
-    zip.file(dPath, drawingXml(anchors));
+    let picsXml = '';
+    for (const im of pics) {
+      mediaNo++;
+      while (zip.file(`xl/media/image${mediaNo}.${im.ext}`)) mediaNo++;
+      zip.file(`xl/media/image${mediaNo}.${im.ext}`, im.bytes);
+      if (!new RegExp(`<Default Extension="${im.ext}"`, 'i').test(ct)) ct = ct.replace('<Default ', `<Default Extension="${im.ext}" ContentType="${MIME[im.ext]}"/><Default `);
+      relNo++;
+      dRels.push(`<Relationship Id="rId${relNo}" Type="${REL_IMAGE}" Target="../media/image${mediaNo}.${im.ext}"/>`);
+      objNo++;
+      picsXml += picXml(im, `rId${relNo}`, objNo);
+    }
+    zip.file(dPath, drawingXml(anchors, picsXml));
     zip.file(relsPath(dPath), `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${dRels.join('')}</Relationships>`);
     ct = ct.replace('</Types>', `<Override PartName="/${dPath}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`);
     // Link the drawing from the sheet.
@@ -231,4 +259,56 @@ export function parseChartXml(xml: string, sheet: string): Omit<FileChart, 'from
   const all = Array.from({ length: box.c1 - box.c0 }, (_, i) => box!.c0 + 1 + i);
   if (valCols.length && (valCols.length !== all.length || valCols.some((c, i) => c !== all[i]))) series = valCols.map((c) => c - box!.c0);
   return { sheet: refSheet, type, title, range: box, series };
+}
+
+/** Reads the pictures of an xlsx file (media bytes and their top-left cell and size in px). */
+export async function readImagesFromXlsx(buf: ArrayBuffer | Uint8Array, JSZip: typeof JSZipType): Promise<FileImage[]> {
+  const zip = await JSZip.loadAsync(buf);
+  if (!zip.file('xl/workbook.xml')) return [];
+  const paths = await sheetPaths(zip);
+  const out: FileImage[] = [];
+  for (const [sheet, sp] of paths) {
+    const srFile = zip.file(relsPath(sp));
+    if (!srFile) continue;
+    const sr = await srFile.async('string');
+    for (const rel of sr.matchAll(/<Relationship\b[^>]*>/g)) {
+      if (!rel[0].includes('/drawing"')) continue;
+      const target = /Target="([^"]+)"/.exec(rel[0])?.[1];
+      if (!target) continue;
+      const dPath = resolveTarget(sp, target);
+      const dFile = zip.file(dPath);
+      if (!dFile) continue;
+      const dx = stripNs(await dFile.async('string'));
+      const drFile = zip.file(relsPath(dPath));
+      const dr = drFile ? await drFile.async('string') : '';
+      const targets = new Map<string, string>();
+      for (const m of dr.matchAll(/<Relationship\b[^>]*>/g)) {
+        const id = /Id="([^"]+)"/.exec(m[0])?.[1];
+        const t = /Target="([^"]+)"/.exec(m[0])?.[1];
+        if (id && t) targets.set(id, resolveTarget(dPath, t));
+      }
+      for (const anc of dx.matchAll(/<(twoCellAnchor|oneCellAnchor)\b[\s\S]*?<\/\1>/g)) {
+        const a = anc[0];
+        if (!/<pic>/.test(a)) continue;
+        const rid = /<blip\b[^>]*embed="([^"]+)"/.exec(a)?.[1];
+        const mediaPath = rid ? targets.get(rid) : undefined;
+        if (!mediaPath) continue;
+        const ext = (mediaPath.split('.').pop() ?? '').toLowerCase();
+        if (!MIME[ext]) continue;
+        const media = zip.file(mediaPath);
+        if (!media) continue;
+        const num = (tag: string, block: string) => parseInt(new RegExp(`<${tag}>(\\d+)<`).exec(block)?.[1] ?? '0', 10);
+        const fromB = /<from>([\s\S]*?)<\/from>/.exec(a)?.[1] ?? '';
+        const toB = /<to>([\s\S]*?)<\/to>/.exec(a)?.[1];
+        const from = { col: num('col', fromB), row: num('row', fromB) };
+        const ext2 = /<ext\b[^>]*cx="(\d+)"[^>]*cy="(\d+)"/.exec(a);
+        let w = 200, h = 120;
+        if (ext2 && +ext2[1] > 0) { w = Math.round(+ext2[1] / EMU); h = Math.round(+ext2[2] / EMU); }
+        else if (toB) { w = Math.max(20, (num('col', toB) - from.col) * 100); h = Math.max(20, (num('row', toB) - from.row) * 24); }
+        const alt = /<cNvPr\b[^>]*descr="([^"]*)"/.exec(a)?.[1];
+        out.push({ sheet, from, w, h, bytes: await media.async('uint8array'), ext: (ext === 'jpg' ? 'jpeg' : ext) as 'png', alt: alt ? unesc(alt) : undefined });
+      }
+    }
+  }
+  return out;
 }

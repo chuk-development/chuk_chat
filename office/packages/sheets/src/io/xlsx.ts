@@ -6,8 +6,8 @@ import type ExcelJSType from 'exceljs';
 import type JSZipType from 'jszip';
 import { colIndex, parseRange, type RangePos } from '../model/a1';
 import { fromFileFormula, toFileFormula } from '../model/formula';
-import type { BorderSide, BorderStyle, CellStyle } from '../model/types';
-import { addChartsToXlsx, readChartsFromXlsx, type FileChart } from './charts-xml';
+import type { BorderSide, BorderStyle, CellStyle, CompareOp } from '../model/types';
+import { addChartsToXlsx, readChartsFromXlsx, readImagesFromXlsx, type FileChart, type FileImage } from './charts-xml';
 import { dateToSerial, emptySheet, type DataCf, type DataValue, type SheetData, type WorkbookData } from './data';
 
 type ExcelJS = typeof ExcelJSType;
@@ -92,7 +92,26 @@ function styleFromExcel(cell: ExcelJSType.Cell): CellStyle | undefined {
     const bd = { t: side(b.top), r: side(b.right), b: side(b.bottom), l: side(b.left) };
     if (bd.t || bd.r || bd.b || bd.l) s.border = Object.fromEntries(Object.entries(bd).filter(([, v]) => v));
   }
+  const prot = cell.protection as { locked?: boolean; hidden?: boolean } | undefined;
+  if (prot && (prot.locked === false || prot.hidden)) s.protection = { ...(prot.locked === false ? { locked: false } : {}), ...(prot.hidden ? { hidden: true } : {}) };
+  if (a?.textRotation && typeof a.textRotation === 'number' && a.textRotation <= 90) s.rotate = a.textRotation;
   return Object.keys(s).length ? s : undefined;
+}
+
+/** Our export writes comment threads as notes with this shape; import turns them back into threads. */
+const THREAD_RE = /^Kommentar von ([^:\n]+):\n([\s\S]*?)(?:\n\nAntwort von [\s\S]*)?(?:\n\n\[erledigt\])?$/;
+
+export function threadToNote(c: { author: string; text: string; resolved?: boolean; replies: { author: string; text: string }[] }): string {
+  return [`Kommentar von ${c.author}:\n${c.text}`, ...c.replies.map((r) => `Antwort von ${r.author}:\n${r.text}`), ...(c.resolved ? ['[erledigt]'] : [])].join('\n\n');
+}
+
+export function noteToThread(text: string): { author: string; text: string; resolved: boolean; replies: { author: string; text: string }[] } | null {
+  if (!THREAD_RE.test(text)) return null;
+  const resolved = /\n\n\[erledigt\]$/.test(text);
+  const parts = text.replace(/\n\n\[erledigt\]$/, '').split(/\n\n(?=(?:Kommentar|Antwort) von [^:\n]+:\n)/);
+  const parsed = parts.map((p) => { const m = /^(?:Kommentar|Antwort) von ([^:\n]+):\n([\s\S]*)$/.exec(p); return m ? { author: m[1], text: m[2] } : null; });
+  if (!parsed[0] || parsed.some((x) => !x)) return null;
+  return { ...parsed[0]!, resolved, replies: parsed.slice(1) as { author: string; text: string }[] };
 }
 
 function rangeOf(ref: string): RangePos | null {
@@ -136,6 +155,8 @@ export async function importXlsx(buf: ArrayBuffer): Promise<WorkbookData> {
       if (col.width) s.colWidths.set(i, Math.round(col.width * 7 + 5));
       if (col.hidden) s.hiddenCols.push(i);
     });
+    s.notes = []; s.links = []; s.comments = []; s.arrays = [];
+    const arrayAreas: RangePos[] = [];
     ws.eachRow({ includeEmpty: true }, (row, rn) => {
       if (row.height) s.rowHeights.set(rn - 1, Math.round(row.height * 4 / 3));
       if (row.hidden) s.hiddenRows.push(rn - 1);
@@ -143,6 +164,29 @@ export async function importXlsx(buf: ArrayBuffer): Promise<WorkbookData> {
         let v: DataValue | undefined;
         const val = cell.value as unknown;
         const t = cell.type;
+        // Notes (and our own comment threads written as notes).
+        const note = (cell as unknown as { note?: string | { texts?: { text: string }[] } }).note;
+        const noteText = typeof note === 'string' ? note : note?.texts?.map((x) => x.text).join('') ?? '';
+        if (noteText.trim()) {
+          const th = noteToThread(noteText.replace(/\r\n/g, '\n'));
+          if (th) s.comments!.push({ row: rn - 1, col: cn - 1, ...th });
+          else s.notes!.push({ row: rn - 1, col: cn - 1, text: noteText });
+        }
+        if (val && typeof val === 'object' && 'hyperlink' in (val as object)) {
+          const url = String((val as { hyperlink: string }).hyperlink);
+          if (/^(https?:|mailto:|tel:|#)/i.test(url)) s.links!.push({ row: rn - 1, col: cn - 1, url });
+        }
+        const model = (cell as unknown as { model?: { shareType?: string; ref?: string } }).model;
+        if (model?.shareType === 'array' && model.ref) {
+          const area = rangeOf(model.ref);
+          if (area && (area.r1 > area.r0 || area.c1 > area.c0)) arrayAreas.push(area);
+        }
+        // Cells inside an array area (not its anchor) are results: the spill recreates them.
+        if (arrayAreas.some((a) => rn - 1 >= a.r0 && rn - 1 <= a.r1 && cn - 1 >= a.c0 && cn - 1 <= a.c1 && !(rn - 1 === a.r0 && cn - 1 === a.c0))) {
+          const style = styleFromExcel(cell);
+          if (style) s.cells.push({ row: rn - 1, col: cn - 1, style });
+          return;
+        }
         if (t === ExcelJS.ValueType.Merge) v = undefined;
         else if (t === ExcelJS.ValueType.Formula) {
           const f = cell.formula;
@@ -174,9 +218,15 @@ export async function importXlsx(buf: ArrayBuffer): Promise<WorkbookData> {
           const f = String(dv.formulae?.[0] ?? '');
           if (f.startsWith('"')) s.validations.push({ range, kind: 'list', items: f.slice(1, -1).split(',').map((x) => x.trim()), strict: dv.showErrorMessage !== false });
           else s.validations.push({ range, kind: 'list', sourceRef: f.replace(/^=/, ''), strict: dv.showErrorMessage !== false });
-        } else if (dv.type === 'decimal' || dv.type === 'whole') {
-          const [a, b] = (dv.formulae ?? []).map(Number);
-          s.validations.push({ range, kind: 'number', min: dv.operator === 'lessThanOrEqual' ? undefined : a, max: dv.operator === 'between' ? b : dv.operator === 'lessThanOrEqual' ? a : undefined, strict: dv.showErrorMessage !== false });
+        } else if (dv.type === 'decimal' || dv.type === 'whole' || dv.type === 'date' || dv.type === 'textLength') {
+          const f = (dv.formulae ?? []).map((x) => (x instanceof Date ? dateToSerial(x) : Number(x)));
+          const op = (({ between: 'between', notBetween: 'notBetween', equal: 'eq', notEqual: 'ne', greaterThan: 'gt', lessThan: 'lt', greaterThanOrEqual: 'ge', lessThanOrEqual: 'le' }) as Record<string, CompareOp>)[dv.operator ?? 'between'] ?? 'between';
+          const kind = dv.type === 'decimal' ? 'number' : (dv.type as 'whole');
+          const errorText = (dv as { error?: string }).error;
+          s.validations.push({ range, kind, op, min: f[0], max: op === 'between' || op === 'notBetween' ? f[1] : undefined, strict: dv.showErrorMessage !== false && (dv as { errorStyle?: string }).errorStyle !== 'warning', ...(errorText ? { errorText } : {}) });
+        } else if (dv.type === 'custom') {
+          const f = String(dv.formulae?.[0] ?? '');
+          if (f) s.validations.push({ range, kind: 'custom', formula: fromFileFormula(f.replace(/^=/, '')), strict: dv.showErrorMessage !== false });
         }
       }
     }
@@ -194,11 +244,22 @@ export async function importXlsx(buf: ArrayBuffer): Promise<WorkbookData> {
     }
     const af = (ws as unknown as { autoFilter?: string | { from: string; to: string } }).autoFilter;
     if (af) s.filter = rangeOf(typeof af === 'string' ? af : `${af.from}:${af.to}`) ?? undefined;
+    if ((ws as unknown as { sheetProtection?: { sheet?: boolean } | null }).sheetProtection?.sheet) s.protectedSheet = true;
+    if ((ws as unknown as { state?: string }).state === 'hidden') s.hidden = true;
     sheets.push(s);
   });
   const names: { name: string; ref: string }[] = [];
   const dn = (book.definedNames as unknown as { model: { name: string; ranges: string[] }[] }).model ?? [];
   for (const n of dn) if (n.ranges?.length === 1 && !n.name.startsWith('_xlnm')) names.push({ name: n.name, ref: n.ranges[0] });
+  // Pictures (as data URLs; the editor moves them into the encrypted blob store)
+  for (const im of await readImagesFromXlsx(buf, JSZip)) {
+    const s = sheets.find((x) => x.name === im.sheet);
+    if (!s) continue;
+    let bin = '';
+    for (let i = 0; i < im.bytes.length; i += 0x8000) bin += String.fromCharCode(...im.bytes.subarray(i, i + 0x8000));
+    const mime = im.ext === 'jpeg' ? 'image/jpeg' : 'image/' + im.ext;
+    (s.images ??= []).push({ at: im.from, w: im.w, h: im.h, src: `data:${mime};base64,${btoa(bin)}`, mime, alt: im.alt });
+  }
   // Charts
   const charts: FileChart[] = await readChartsFromXlsx(buf, JSZip);
   for (const c of charts) {
@@ -215,7 +276,8 @@ async function stripDrawings(buf: ArrayBuffer, JSZip: typeof JSZipType): Promise
   const zip = await JSZip.loadAsync(buf);
   let changed = false;
   for (const path of Object.keys(zip.files)) {
-    if (/^xl\/(drawings|charts)\//.test(path)) { zip.remove(path); changed = true; continue; }
+    // Keep the VML parts of notes (xl/drawings/vmlDrawing*.vml): ExcelJS needs them.
+    if (/^xl\/charts\//.test(path) || /^xl\/drawings\/(_rels\/)?drawing\d+\.xml(\.rels)?$/.test(path)) { zip.remove(path); changed = true; continue; }
     if (/^xl\/worksheets\/_rels\/.*\.rels$/.test(path)) {
       const x = await zip.file(path)!.async('string');
       const y = x.replace(/<Relationship\b[^>]*\/drawing"[^>]*\/>/g, '');
@@ -269,11 +331,12 @@ function cfFromExcel(rule: Record<string, unknown>, range: RangePos): DataCf | n
 
 const BORDER_OUT: Record<BorderStyle, ExcelJSType.BorderStyle> = { thin: 'thin', medium: 'medium', thick: 'thick', dashed: 'dashed', dotted: 'dotted', double: 'double' };
 
-export async function exportXlsx(data: WorkbookData): Promise<Uint8Array> {
+export async function exportXlsx(data: WorkbookData, opts: { blob?: (ref: string) => Promise<Uint8Array | null> } = {}): Promise<Uint8Array> {
   const { ExcelJS, JSZip } = await loadLibs();
   const book = new ExcelJS.Workbook();
   book.creator = 'Chuk Office';
   const fileCharts: FileChart[] = [];
+  const fileImages: FileImage[] = [];
   for (const s of data.sheets) {
     const views: Partial<ExcelJSType.WorksheetView>[] = s.frozenRows || s.frozenCols
       ? [{ state: 'frozen', xSplit: s.frozenCols ?? 0, ySplit: s.frozenRows ?? 0 } as Partial<ExcelJSType.WorksheetViewFrozen>]
@@ -283,14 +346,19 @@ export async function exportXlsx(data: WorkbookData): Promise<Uint8Array> {
     for (const c of s.hiddenCols) ws.getColumn(c + 1).hidden = true;
     for (const [r, px] of s.rowHeights) ws.getRow(r + 1).height = px * 3 / 4;
     for (const r of s.hiddenRows) ws.getRow(r + 1).hidden = true;
+    const arrays = new Map((s.arrays ?? []).map((a) => [a.row + ':' + a.col, a.area]));
+    const links = new Map((s.links ?? []).map((l) => [l.row + ':' + l.col, l.url]));
     for (const c of s.cells) {
       const cell = ws.getCell(c.row + 1, c.col + 1);
       const v = c.v;
       if (v !== undefined) {
         if (typeof v === 'object' && 'f' in v) {
           const r = v.result;
-          cell.value = { formula: toFileFormula(v.f), result: typeof r === 'string' && r.startsWith('#') ? { error: r } : r ?? undefined } as ExcelJSType.CellFormulaValue;
+          const area = arrays.get(c.row + ':' + c.col);
+          // A spilled formula is written as an array formula over its area (Excel shows the same values).
+          cell.value = { formula: toFileFormula(v.f), result: typeof r === 'string' && r.startsWith('#') ? { error: r } : r ?? undefined, ...(area ? { shareType: 'array', ref: `${colLetter(area.c0)}${area.r0 + 1}:${colLetter(area.c1)}${area.r1 + 1}` } : {}) } as ExcelJSType.CellFormulaValue;
         } else if (typeof v === 'object' && 'e' in v) cell.value = { error: v.e } as ExcelJSType.CellErrorValue;
+        else if (links.has(c.row + ':' + c.col) && typeof v !== 'boolean') cell.value = { text: String(v), hyperlink: links.get(c.row + ':' + c.col)! } as ExcelJSType.CellHyperlinkValue;
         else cell.value = v as number | string | boolean;
       }
       const st = c.style;
@@ -303,16 +371,60 @@ export async function exportXlsx(data: WorkbookData): Promise<Uint8Array> {
           const side = (b?: BorderSide) => (b ? { style: BORDER_OUT[b.style], color: { argb: argb(b.color ?? '#000000')! } } : undefined);
           cell.border = { top: side(st.border.t), right: side(st.border.r), bottom: side(st.border.b), left: side(st.border.l) } as Partial<ExcelJSType.Borders>;
         }
+        if (st.protection) cell.protection = { locked: st.protection.locked !== false, ...(st.protection.hidden ? { hidden: true } : {}) };
+        if (st.rotate) cell.alignment = { ...cell.alignment, textRotation: st.rotate };
       }
+    }
+    // Notes; comment threads become notes ("Kommentar von …") that our import turns back into threads.
+    const noteText = new Map<string, string>();
+    for (const n of s.notes ?? []) noteText.set(n.row + ':' + n.col, n.text);
+    for (const c of s.comments ?? []) {
+      const k = c.row + ':' + c.col;
+      const t = threadToNote(c);
+      noteText.set(k, noteText.has(k) ? noteText.get(k) + '\n\n' + t : t);
+    }
+    for (const [k, text] of noteText) {
+      const [r, c] = k.split(':').map(Number);
+      ws.getCell(r + 1, c + 1).note = text;
+    }
+    // Links on cells without a value of their own.
+    for (const [k, url] of links) {
+      const [r, c] = k.split(':').map(Number);
+      const cell = ws.getCell(r + 1, c + 1);
+      if (cell.value === null || cell.value === undefined) cell.value = { text: url.replace(/^mailto:|^tel:/, ''), hyperlink: url } as ExcelJSType.CellHyperlinkValue;
+    }
+    if (s.protectedSheet) await ws.protect('', { selectLockedCells: true, selectUnlockedCells: true });
+    if (s.hidden) ws.state = 'hidden';
+    for (const im of s.images ?? []) {
+      let bytes: Uint8Array | null = null;
+      if (im.src.startsWith('data:')) {
+        const bin = atob(im.src.slice(im.src.indexOf(',') + 1));
+        bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      } else if (opts.blob) bytes = await opts.blob(im.src).catch(() => null);
+      const ext = im.mime === 'image/jpeg' ? 'jpeg' : im.mime === 'image/gif' ? 'gif' : im.mime === 'image/png' ? 'png' : null;
+      if (!bytes || !ext) continue; // SVG and others are not written (Excel needs a PNG copy)
+      fileImages.push({ sheet: s.name, from: im.at, w: im.w, h: im.h, bytes, ext, alt: im.alt });
     }
     for (const m of s.merges) ws.mergeCells(m.r0 + 1, m.c0 + 1, m.r1 + 1, m.c1 + 1);
     for (const v of s.validations) {
       for (let r = v.range.r0; r <= Math.min(v.range.r1, v.range.r0 + 2000); r++) for (let c = v.range.c0; c <= v.range.c1; c++) {
         const cell = ws.getCell(r + 1, c + 1);
+        const OPS: Record<string, string> = { between: 'between', notBetween: 'notBetween', eq: 'equal', ne: 'notEqual', gt: 'greaterThan', lt: 'lessThan', ge: 'greaterThanOrEqual', le: 'lessThanOrEqual' };
+        const common = { allowBlank: true, showErrorMessage: true, errorStyle: v.strict ? 'stop' : 'warning', ...(v.errorText ? { error: v.errorText } : {}) } as const;
         if (v.kind === 'list') {
-          cell.dataValidation = { type: 'list', allowBlank: true, showErrorMessage: v.strict, formulae: [v.items ? `"${v.items.join(',')}"` : v.sourceRef ?? '""'] };
+          cell.dataValidation = { type: 'list', ...common, formulae: [v.items ? `"${v.items.join(',')}"` : v.sourceRef ?? '""'] } as ExcelJSType.DataValidation;
+        } else if (v.kind === 'checkbox') {
+          cell.dataValidation = { type: 'list', ...common, formulae: ['"TRUE,FALSE"'] } as ExcelJSType.DataValidation;
+        } else if (v.kind === 'custom') {
+          cell.dataValidation = { type: 'custom', ...common, formulae: [toFileFormula(v.formula ?? '=TRUE')] } as ExcelJSType.DataValidation;
         } else {
-          cell.dataValidation = { type: 'decimal', operator: 'between', allowBlank: true, showErrorMessage: v.strict, formulae: [v.min ?? -1e307, v.max ?? 1e307] };
+          const op = v.op ?? (v.min !== undefined && v.max !== undefined ? 'between' : v.min !== undefined ? 'ge' : 'le');
+          const one = op !== 'between' && op !== 'notBetween';
+          const type = v.kind === 'number' ? 'decimal' : v.kind;
+          // ExcelJS writes date rules from Date objects.
+          const val = (n: number) => (v.kind === 'date' ? new Date(Date.UTC(1899, 11, 30) + Math.round(n * 86400000)) : n);
+          cell.dataValidation = { type, operator: OPS[op], ...common, formulae: one ? [val(v.min ?? v.max ?? 0)] : [val(v.min ?? (v.kind === 'date' ? 1 : -1e307)), val(v.max ?? (v.kind === 'date' ? 2958465 : 1e307))] } as ExcelJSType.DataValidation;
         }
       }
     }
@@ -347,7 +459,7 @@ export async function exportXlsx(data: WorkbookData): Promise<Uint8Array> {
   }
   for (const n of data.names) book.definedNames.add(n.ref, n.name);
   const buf = await book.xlsx.writeBuffer();
-  return addChartsToXlsx(buf as ArrayBuffer, fileCharts, JSZip);
+  return addChartsToXlsx(buf as ArrayBuffer, fileCharts, JSZip, fileImages);
 }
 
 function dxfOut(s: CellStyle): Partial<ExcelJSType.Style> {
