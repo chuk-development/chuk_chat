@@ -17,20 +17,41 @@ one marks its claims as MEASURED, DOCUMENTED, REPORTED or GUESS.
 
 ## Defects that we found in our own code
 
-| Defect | Report | Fix |
-|---|---|---|
-| The API dropped `reasoning_content`, so DeepSeek lost its plan between tool calls | 01, 02, 03, 16 | api_server `de6beed` |
-| The Agents host ran 1017, never 1214 | 17 | default model |
-| `read_file` lost the middle of long files; then a full write deleted it | 16 | limit per tool, guard |
-| Broken JSON ran a hidden tool with `{}` | 16 | refuse the call |
-| `apply_patch` lost edits, changed indentation and line ends, all with "ok" | 09, 19 | patch tool |
-| Saved logins could not be filled (`ref` is now `target`) | 14 | vault |
-| The model could not find the browser tools and saw 6 to 39 % of a page | 14, 16 | browser tools |
-| Context summaries were cut at 512 tokens or refused at 1 MB | 17 | summary |
-| Object fields without a schema came back empty (44 of 45 `dashboard` calls) | 17 | full schemas and a test |
-| An answer that the host gave up on counted as finished | 13 | api_server `de6beed` |
+State on 2026-12-23, 22:15. The owner stopped the build work: this item was
+research. "Unfinished" = changes lie uncommitted in the shared working tree,
+not reviewed and not tested together. Do not ship them as they are.
 
-The open items are in Plane (CHAT-424 and its related items).
+| Defect | Report | State |
+|---|---|---|
+| The API dropped `reasoning_content`, so DeepSeek lost its plan between tool calls | 01, 02, 03, 16 | FIXED, live: api_server `de6beed` |
+| An answer that the host gave up on counted as finished | 13 | FIXED, live: api_server `de6beed` |
+| Agent requests had no conversation key (cache lost in 97 of 1068 calls) | 16, 17 | API ready (`63f9c30`), runtime part unfinished |
+| Object fields without a schema came back empty (44 of 45 `dashboard` calls); errors did not name the next step | 16, 17, 18 | FIXED in the runtime, needs a host update |
+| Scripts could not read connectors or run calls together | 09, 20 | FIXED in the runtime, needs a host update |
+| The Agents host runs 1017, never 1214 | 17 | unfinished (`backend.py`, `schema.py`) |
+| `read_file` loses the middle of long files; then a full write deletes it | 16 | unfinished |
+| Broken JSON runs a hidden tool with `{}` | 16 | unfinished |
+| `apply_patch` loses edits, changes indentation and line ends, all with "ok" | 09, 19 | unfinished |
+| Saved logins can not be filled (`ref` is now `target`) | 14 | unfinished |
+| The model can not find the browser tools and sees 6 to 39 % of a page | 14, 16 | unfinished |
+| Context summaries are cut at 512 tokens or refused at 1 MB | 17 | unfinished, own tests green |
+| Subagents run on the host default model and send no reasoning back | 16 | unfinished, own tests green |
+| Tokens of subagents do not count for the budget and the monthly cap | found while building | OPEN |
+| The normal chat sends DeepSeek no plain reasoning back | 03 | unfinished (CHAT-430) |
+| Standard chain: Relace is gone, Morph keeps content up to 30 days | 03 | OPEN (CHAT-431) |
+
+A local copy of the unfinished changes is in
+`_scratch/deepseek-research/unfinished/` (not in git).
+
+## What to build, in this order
+
+1. Data loss: `read_file` and the write guard, broken JSON, `apply_patch`.
+2. Money: subagent tokens in the cap; the host order by real run cost.
+3. 1214 as the default for the main model. Keep 1017 for short side jobs
+   without thinking: 1214 breaks very short prompts there (report 05).
+4. Browser: saved logins, tools as one group, page outline, result of an action.
+5. Long tasks: summary, the user's own words, no early fold, leak and loop guard.
+6. A task set with checks in code. Without it nobody can prove a gain on 1214.
 
 ## Reports
 
