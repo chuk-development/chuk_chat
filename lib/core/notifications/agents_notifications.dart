@@ -110,11 +110,13 @@ class AgentsNotifications {
         event is PointerHoverEvent ||
         event is PointerScrollEvent) {
       lastUserInput = DateTime.now();
+      if (_pendingClear.isNotEmpty) unawaited(flushPending());
     }
   }
 
   bool _onKey(KeyEvent event) {
     lastUserInput = DateTime.now();
+    if (_pendingClear.isNotEmpty) unawaited(flushPending());
     return false;
   }
 
@@ -127,6 +129,7 @@ class AgentsNotifications {
     if (_initialized) return;
     _initialized = true;
     hookUserInput();
+    _hookLifecycle();
     await LocalNotifications.instance.initialize(backend: localBackend);
     await LocalNotifications.instance.checkLaunchNotification();
     if (startPush) await PushService.instance.start();
@@ -167,14 +170,63 @@ class AgentsNotifications {
     );
   }
 
-  /// A replayed run terminal with `while_away` landed for [sessionKey]: the
-  /// answer is on screen now. Close the host's notification row and clear
-  /// the OS toast.
+  /// A replayed run terminal with `while_away` landed for [sessionKey]. When
+  /// the user sees the thread now, close the host's notification row and
+  /// clear the OS toast.
+  ///
+  /// When the user does not see it, nothing is cleared yet: the replay also
+  /// lands while the app is in the background (a push wakes the relay, the
+  /// thread asks for the run, the run comes back `while_away`). Clearing
+  /// then removed the toast with the agent's face a moment after it was
+  /// shown (CHAT-382). The key waits in [_pendingClear] until the thread is
+  /// on screen ([flushPending]: app back in front, user input, thread
+  /// shown) or the user taps the toast.
   Future<void> onAnswerReplayed(String sessionKey, {String? runId}) async {
+    if (!isThreadVisible(sessionKey)) {
+      _pendingClear[sessionKey] = runId;
+      return;
+    }
+    _pendingClear.remove(sessionKey);
     await Future.wait(<Future<void>>[
       RunNotifications.instance.consumeForSession(sessionKey, runId: runId),
       LocalNotifications.instance.cancelForSession(sessionKey),
     ]);
+  }
+
+  /// Replayed answers whose toast stays until the user sees the thread:
+  /// session key to run id.
+  final Map<String, String?> _pendingClear = <String, String?>{};
+
+  /// Whether a replayed answer for [sessionKey] still waits to be cleared.
+  @visibleForTesting
+  bool isClearPending(String sessionKey) =>
+      _pendingClear.containsKey(sessionKey);
+
+  /// Clears the toast and row of every waiting thread the user sees now.
+  /// Cheap when nothing waits. Called when the app comes back to the front,
+  /// on desktop input, and by the thread view when it shows a thread.
+  Future<void> flushPending() async {
+    if (_pendingClear.isEmpty) return;
+    for (final MapEntry<String, String?> entry in Map<String, String?>.of(
+      _pendingClear,
+    ).entries) {
+      if (!isThreadVisible(entry.key)) continue;
+      await onAnswerReplayed(entry.key, runId: entry.value);
+    }
+  }
+
+  AppLifecycleListener? _lifecycle;
+
+  void _hookLifecycle() {
+    if (_lifecycle != null) return;
+    try {
+      _lifecycle = AppLifecycleListener(
+        onResume: () => unawaited(flushPending()),
+      );
+    } catch (_) {
+      // No binding (a test without one): the thread view and the tap still
+      // clear the toast.
+    }
   }
 
   /// The user tapped a notification for [sessionKey]; the shell opened the
@@ -183,6 +235,7 @@ class AgentsNotifications {
     String sessionKey, {
     String? runId,
   }) async {
+    _pendingClear.remove(sessionKey);
     await Future.wait(<Future<void>>[
       if (runId != null) RunNotifications.instance.consumeRun(runId),
       RunNotifications.instance.consumeForSession(sessionKey),
@@ -197,6 +250,7 @@ class AgentsNotifications {
     lifecycleOverride = null;
     desktopOverride = null;
     lastUserInput = null;
+    _pendingClear.clear();
     threadLabel = (String sessionKey) => 'Chuk Chat';
     threadAgentId = (String sessionKey) => null;
     threadOnScreen = (String sessionKey) => false;

@@ -12,6 +12,13 @@ _SOCKETS = tempfile.mkdtemp(prefix="agents-browser-test-")
 os.environ.setdefault("AGENTS_BRIDGE_SOCKET", os.path.join(_SOCKETS, "browser-bridge.sock"))
 os.environ.setdefault("AGENTS_BROWSER_BROKER_SOCKET", os.path.join(_SOCKETS, "browser-broker.sock"))
 
+# No real desktop toast from a test. A test host runs real runs on the
+# owner's PC, and each finished run showed a "Your agent" toast with the app
+# logo next to the real agents' toasts (CHAT-382). Forced, not setdefault: a
+# shell that exported the variable for a real host must not leak into tests.
+# The tests of the notifier itself set or clear it with monkeypatch.
+os.environ["AGENTS_DESKTOP_NOTIFY"] = "0"
+
 import pytest as _pytest
 
 

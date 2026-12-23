@@ -563,7 +563,11 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     // Runs already in flight (a remount): the shell hears of them after the
     // first frame, not during this build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _reportRunStates();
+      if (!mounted) return;
+      _reportRunStates();
+      // A toast kept for a replay that landed in the background goes once
+      // the user has this thread on screen (CHAT-382).
+      unawaited(AgentsNotifications.instance.flushPending());
     });
     // A run that goes quiet is asked about rather than animated for ever.
     _ledger.onRunSilent = _onRunSilent;
@@ -620,6 +624,9 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     }
     if (oldWidget.threadKey != widget.threadKey) {
       ChatOrigin.claimAgentsThread(widget.threadKey);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(AgentsNotifications.instance.flushPending());
+      });
       _running = _ledger.isRunning(widget.threadKey);
       _reconcileOnOpen();
       // A different conversation. Point the link and the cache at it and ask

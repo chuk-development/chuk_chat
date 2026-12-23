@@ -145,6 +145,9 @@ void main() {
   test(
     'a replayed while_away answer consumes the row and clears the toast',
     () async {
+      AgentsNotifications.instance.lifecycleOverride =
+          AppLifecycleState.resumed;
+      AgentsNotifications.instance.threadOnScreen = (String key) => true;
       await AgentsNotifications.instance.onAnswerReplayed('t3');
       expect(consumed, <Map<String, String?>>[
         <String, String?>{'user': 'user-1', 'session': 't3', 'run': null},
@@ -159,8 +162,35 @@ void main() {
     },
   );
 
+  test('a replay in the background keeps the toast until the thread is '
+      'on screen (CHAT-382)', () async {
+    final AgentsNotifications n = AgentsNotifications.instance;
+    n.lifecycleOverride = AppLifecycleState.paused;
+    bool shown = false;
+    n.threadOnScreen = (String key) => shown && key == 't9';
+    await n.onLiveDone('t9', runId: 'run-9', answer: 'Fertig.');
+    expect(backend.shown, hasLength(1));
+    // The push woke the relay; the run replays while the app is away.
+    await n.onAnswerReplayed('t9', runId: 'run-9');
+    expect(backend.cancelled, isEmpty);
+    expect(consumed, isEmpty);
+    expect(n.isClearPending('t9'), isTrue);
+    // Back in front, but another thread on screen: still kept.
+    n.lifecycleOverride = AppLifecycleState.resumed;
+    await n.flushPending();
+    expect(backend.cancelled, isEmpty);
+    // The user opens the thread: now it goes.
+    shown = true;
+    await n.flushPending();
+    expect(backend.cancelled.single.$2, 't9');
+    expect(consumed.single['session'], 't9');
+    expect(n.isClearPending('t9'), isFalse);
+  });
+
   test('a second run for the same agent is consumed too; the same run only '
       'once (F7)', () async {
+    AgentsNotifications.instance.lifecycleOverride = AppLifecycleState.resumed;
+    AgentsNotifications.instance.threadOnScreen = (String key) => true;
     await AgentsNotifications.instance.onAnswerReplayed('t7', runId: 'run-a');
     await AgentsNotifications.instance.onAnswerReplayed('t7', runId: 'run-a');
     await AgentsNotifications.instance.onAnswerReplayed('t7', runId: 'run-b');
@@ -179,6 +209,8 @@ void main() {
 
   test('no user: consume is a no-op, never throws', () async {
     RunNotifications.instance.configure(userId: () => null);
+    AgentsNotifications.instance.lifecycleOverride = AppLifecycleState.resumed;
+    AgentsNotifications.instance.threadOnScreen = (String key) => true;
     await AgentsNotifications.instance.onAnswerReplayed('t5');
     expect(consumed, isEmpty);
   });
