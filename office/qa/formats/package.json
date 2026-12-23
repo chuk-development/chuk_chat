@@ -1,0 +1,25 @@
+{
+  "name": "@office/qa-formats",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "node scripts/run.mjs",
+    "test:strict": "node scripts/run.mjs --strict",
+    "corpus": "node scripts/run.mjs --corpus-only",
+    "unit": "vitest run",
+    "e2e": "playwright test",
+    "matrix": "node scripts/matrix.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-react": "^6.4.0",
+    "happy-dom": "^21.0.4",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
+    "typescript": "5.9",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

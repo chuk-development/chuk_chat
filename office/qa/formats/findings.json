@@ -1,0 +1,9 @@
+[
+  {
+    "impact": 3,
+    "title": "The app promises odp import, but Slides imports only pptx",
+    "repro": "office/app: home page upload hint and i18n 'import.unsupportedText' list odp; open corpus/odp/lo_from_pptx_rich.odp.",
+    "expected": "The odp opens as a presentation (or odp is not offered).",
+    "actual": "SlidesEditor.importFile throws 'Format odp wird nicht unterstützt (nur pptx)'; apps.ts IMPORT_ACCEPT has no .odp, so the file picker hides odp files although the text names them."
+  }
+]

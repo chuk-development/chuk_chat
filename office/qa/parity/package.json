@@ -1,0 +1,15 @@
+{
+  "name": "@office/qa-parity",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Feature parity probes of Chuk Office against docs/notes/proposed/2026-12-23-office-feature-research.md. Writes PARITY.md.",
+  "scripts": {
+    "test": "playwright test",
+    "test:quick": "PARITY_NO_BUILD=1 playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12"
+  }
+}

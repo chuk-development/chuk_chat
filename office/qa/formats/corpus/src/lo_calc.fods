@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
+ <office:styles>
+  <number:currency-style style:name="N_EUR"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/><number:text> </number:text><number:currency-symbol number:language="de" number:country="DE">€</number:currency-symbol></number:currency-style>
+  <number:percentage-style style:name="N_PCT"><number:number number:decimal-places="1" number:min-decimal-places="1" number:min-integer-digits="1"/><number:text>%</number:text></number:percentage-style>
+  <number:date-style style:name="N_DATE"><number:day number:style="long"/><number:text>.</number:text><number:month number:style="long"/><number:text>.</number:text><number:year number:style="long"/></number:date-style>
+ </office:styles>
+ <office:automatic-styles>
+  <style:style style:name="co1" style:family="table-column"><style:table-column-properties style:column-width="3.5cm"/></style:style>
+  <style:style style:name="ro1" style:family="table-row"><style:table-row-properties style:row-height="0.6cm"/></style:style>
+  <style:style style:name="ta1" style:family="table" style:master-page-name="Default"><style:table-properties table:display="true"/></style:style>
+  <style:style style:name="taHidden" style:family="table"><style:table-properties table:display="false"/></style:style>
+  <style:style style:name="ceHead" style:family="table-cell"><style:table-cell-properties fo:background-color="#1f3864" fo:border="0.5pt solid #000000"/><style:text-properties fo:color="#ffffff" fo:font-weight="bold"/></style:style>
+  <style:style style:name="ceEur" style:family="table-cell" style:data-style-name="N_EUR"/>
+  <style:style style:name="cePct" style:family="table-cell" style:data-style-name="N_PCT"/>
+  <style:style style:name="ceDate" style:family="table-cell" style:data-style-name="N_DATE"/>
+  <style:style style:name="ceTitle" style:family="table-cell"><style:table-cell-properties fo:background-color="#fff2cc"/><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-size="14pt" fo:font-style="italic" fo:color="#c00000"/></style:style>
+ </office:automatic-styles>
+ <office:body>
+  <office:spreadsheet>
+   <table:named-expressions>
+    <table:named-range table:name="Werte" table:base-cell-address="$Daten.$C$3" table:cell-range-address="$Daten.$C$3:.$C$10"/>
+   </table:named-expressions>
+   <table:table table:name="Daten" table:style-name="ta1">
+    <table:table-column table:style-name="co1" table:number-columns-repeated="5"/>
+    <table:table-row table:style-name="ro1">
+     <table:table-cell table:style-name="ceTitle" table:number-columns-spanned="5" office:value-type="string"><text:p>Verkäufe 2027</text:p></table:table-cell>
+     <table:covered-table-cell table:number-columns-repeated="4"/>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceHead" office:value-type="string"><text:p>Region</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHead" office:value-type="string"><text:p>Produkt</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHead" office:value-type="string"><text:p>Betrag</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHead" office:value-type="string"><text:p>Datum</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHead" office:value-type="string"><text:p>Anteil</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row><table:table-cell office:value-type="string"><text:p>Nord</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Äpfel</text:p></table:table-cell><table:table-cell table:style-name="ceEur" office:value-type="currency" office:currency="EUR" office:value="1200"><text:p>1.200,00 €</text:p></table:table-cell><table:table-cell table:style-name="ceDate" office:value-type="date" office:date-value="2027-01-15"><text:p>15.01.2027</text:p></table:table-cell><table:table-cell table:style-name="cePct" table:formula="of:=[.C3]/[.C$12]" office:value-type="percentage" office:value="0.17142857142857143"><text:p>17.1%</text:p></table:table-cell></table:table-row>
+    <table:table-row><table:table-cell office:value-type="string"><text:p>Nord</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Birnen</text:p></table:table-cell><table:table-cell table:style-name="ceEur" office:value-type="currency" office:currency="EUR" office:value="800"><text:p>800,00 €</text:p></table:table-cell><table:table-cell table:style-name="ceDate" office:value-type="date" office:date-value="2027-02-15"><text:p>15.02.2027</text:p></table:table-cell><table:table-cell table:style-name="cePct" table:formula="of:=[.C4]/[.C$12]" office:value-type="percentage" office:value="0.11428571428571428"><text:p>11.4%</text:p></table:table-cell></table:table-row>
+    <table:table-row><table:table-cell office:value-type="string"><text:p>Süd</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Äpfel</text:p></table:table-cell><table:table-cell table:style-name="ceEur" office:value-type="currency" office:currency="EUR" office:value="1500"><text:p>1.500,00 €</text:p></table:table-cell><table:table-cell table:style-name="ceDate" office:value-type="date" office:date-value="2027-03-15"><text:p>15.03.2027</text:p></table:table-cell><table:table-cell table:style-name="cePct" table:formula="of:=[.C5]/[.C$12]" office:value-type="percentage" office:value="0.21428571428571427"><text:p>21.4%</text:p></table:table-cell></table:table-row>
+    <table:table-row><table:table-cell office:value-type="string"><text:p>Süd</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Birnen</text:p></table:table-cell><table:table-cell table:style-name="ceEur" office:value-type="currency" office:currency="EUR" office:value="600"><text:p>600,00 €</text:p></table:table-cell><table:table-cell table:style-name="ceDate" office:value-type="date" office:date-value="2027-04-15"><text:p>15.04.2027</text:p></table:table-cell><table:table-cell table:style-name="cePct" table:formula="of:=[.C6]/[.C$12]" office:value-type="percentage" office:value="0.08571428571428572"><text:p>8.6%</text:p></table:table-cell></table:table-row>
+    <table:table-row><table:table-cell office:value-type="string"><text:p>West</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Äpfel</text:p></table:table-cell><table:table-cell table:style-name="ceEur" office:value-type="currency" office:currency="EUR" office:value="900"><text:p>900,00 €</text:p></table:table-cell><table:table-cell table:style-name="ceDate" office:value-type="date" office:date-value="2027-05-15"><text:p>15.05.2027</text:p></table:table-cell><table:table-cell table:style-name="cePct" table:formula="of:=[.C7]/[.C$12]" office:value-type="percentage" office:value="0.12857142857142856"><text:p>12.9%</text:p></table:table-cell></table:table-row>
+    <table:table-row><table:table-cell office:value-type="string"><text:p>West</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Birnen</text:p></table:table-cell><table:table-cell table:style-name="ceEur" office:value-type="currency" office:currency="EUR" office:value="1000"><text:p>1.000,00 €</text:p></table:table-cell><table:table-cell table:style-name="ceDate" office:value-type="date" office:date-value="2027-06-15"><text:p>15.06.2027</text:p></table:table-cell><table:table-cell table:style-name="cePct" table:formula="of:=[.C8]/[.C$12]" office:value-type="percentage" office:value="0.14285714285714285"><text:p>14.3%</text:p></table:table-cell></table:table-row>
+    <table:table-row><table:table-cell office:value-type="string"><text:p>Nord</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Kirschen</text:p></table:table-cell><table:table-cell table:style-name="ceEur" office:value-type="currency" office:currency="EUR" office:value="400"><text:p>400,00 €</text:p></table:table-cell><table:table-cell table:style-name="ceDate" office:value-type="date" office:date-value="2027-07-15"><text:p>15.07.2027</text:p></table:table-cell><table:table-cell table:style-name="cePct" table:formula="of:=[.C9]/[.C$12]" office:value-type="percentage" office:value="0.05714285714285714"><text:p>5.7%</text:p></table:table-cell></table:table-row>
+    <table:table-row><table:table-cell office:value-type="string"><text:p>Süd</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Kirschen</text:p></table:table-cell><table:table-cell table:style-name="ceEur" office:value-type="currency" office:currency="EUR" office:value="600"><text:p>600,00 €</text:p></table:table-cell><table:table-cell table:style-name="ceDate" office:value-type="date" office:date-value="2027-08-15"><text:p>15.08.2027</text:p></table:table-cell><table:table-cell table:style-name="cePct" table:formula="of:=[.C10]/[.C$12]" office:value-type="percentage" office:value="0.08571428571428572"><text:p>8.6%</text:p></table:table-cell></table:table-row>
+    <table:table-row><table:table-cell table:number-columns-repeated="5"/></table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>Summe</text:p><office:annotation><dc:creator>Anna Berg</dc:creator><dc:date>2026-12-01T10:00:00</dc:date><text:p>Summe aus LibreOffice.</text:p></office:annotation></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell table:style-name="ceEur" table:formula="of:=SUM([.C3:.C10])" office:value-type="currency" office:currency="EUR" office:value="7000"><text:p>7.000,00 €</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>Benannt</text:p></table:table-cell>
+     <table:table-cell table:formula="of:=SUM(Werte)" office:value-type="float" office:value="7000"><text:p>7000</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>Quer</text:p></table:table-cell>
+     <table:table-cell table:formula="of:=[$Notizen.B1]*2" office:value-type="float" office:value="84"><text:p>84</text:p></table:table-cell>
+     <table:table-cell table:formula="of:=SUMIF([.A3:.A10];&quot;Nord&quot;;[.C3:.C10])" office:value-type="float" office:value="2400"><text:p>2400</text:p></table:table-cell>
+     <table:table-cell table:formula="of:=AVERAGE([.C3:.C10])" office:value-type="float" office:value="875"><text:p>875</text:p></table:table-cell>
+     <table:table-cell table:formula="of:=IF([.C12]&gt;5000;&quot;viel&quot;;&quot;wenig&quot;)" office:value-type="string" office:string-value="viel"><text:p>viel</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="Notizen" table:style-name="ta1">
+    <table:table-row><table:table-cell office:value-type="string"><text:p>Basiswert</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="42"><text:p>42</text:p></table:table-cell></table:table-row>
+   </table:table>
+   <table:table table:name="Pivot" table:style-name="ta1">
+    <table:table-row><table:table-cell/></table:table-row>
+   </table:table>
+   <table:table table:name="Verborgen" table:style-name="taHidden">
+    <table:table-row><table:table-cell office:value-type="string"><text:p>versteckt</text:p></table:table-cell></table:table-row>
+   </table:table>
+   <table:data-pilot-tables>
+    <table:data-pilot-table table:name="DataPilot1" table:application-data="" table:target-range-address="Pivot.A1:Pivot.E6" table:buttons="Pivot.A1" table:show-filter-button="false">
+     <table:source-cell-range table:cell-range-address="Daten.A2:Daten.C10"/>
+     <table:data-pilot-field table:source-field-name="Region" table:orientation="row" table:used-hierarchy="-1"><table:data-pilot-level table:show-empty="false"/></table:data-pilot-field>
+     <table:data-pilot-field table:source-field-name="Produkt" table:orientation="column" table:used-hierarchy="-1"><table:data-pilot-level table:show-empty="false"/></table:data-pilot-field>
+     <table:data-pilot-field table:source-field-name="Betrag" table:orientation="data" table:used-hierarchy="-1" table:function="sum"><table:data-pilot-level table:show-empty="false"/></table:data-pilot-field>
+     <table:data-pilot-field table:source-field-name="" table:is-data-layout-field="true" table:orientation="row" table:used-hierarchy="-1"><table:data-pilot-level table:show-empty="false"/></table:data-pilot-field>
+    </table:data-pilot-table>
+   </table:data-pilot-tables>
+  </office:spreadsheet>
+ </office:body>
+</office:document>
