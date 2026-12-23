@@ -1,0 +1,156 @@
+/**
+ * CSV (own code) and ODS (SheetJS Community Edition, Apache-2.0).
+ */
+import { fromFileFormula, toFileFormula } from '../model/formula';
+import { emptySheet, type DataValue, type SheetData, type WorkbookData } from './data';
+import type { ParsedInput } from '../engine/engine';
+
+// ---- CSV -------------------------------------------------------------------
+
+export function parseCsv(text: string, sep?: string): string[][] {
+  const t = text.replace(/^\uFEFF/, '');
+  if (!sep) {
+    const first = t.split(/\r?\n/, 1)[0] ?? '';
+    const count = (c: string) => first.split(c).length - 1;
+    sep = [';', '\t', ','].sort((a, b) => count(b) - count(a))[0];
+    if (!count(sep)) sep = ';';
+  }
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) {
+      if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"' && cell === '') q = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && t[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+export function toCsv(grid: string[][], sep = ';'): string {
+  const esc = (s: string) => (/["\n\r]/.test(s) || s.includes(sep) ? '"' + s.replace(/"/g, '""') + '"' : s);
+  return grid.map((r) => r.map(esc).join(sep)).join('\r\n') + '\r\n';
+}
+
+/** CSV text to workbook data; each field is parsed like typed input. */
+export function importCsv(text: string, parse: (t: string, lang: 'de' | 'en') => ParsedInput, name = 'Tabelle1'): WorkbookData {
+  const first = text.split(/\r?\n/, 1)[0] ?? '';
+  const sep = (first.match(/;/g)?.length ?? 0) >= (first.match(/,/g)?.length ?? 0) ? (first.includes('\t') ? '\t' : ';') : ',';
+  const lang = sep === ',' ? 'en' : 'de';
+  const grid = parseCsv(text, sep);
+  const s = emptySheet(name);
+  grid.forEach((line, r) => line.forEach((t, c) => {
+    if (t === '') return;
+    const p = parse(t, lang);
+    let v: DataValue | undefined = p.value as DataValue | undefined;
+    if (p.formula) v = { f: p.formula };
+    s.cells.push({ row: r, col: c, v, style: p.numFmt ? { numFmt: p.numFmt } : undefined });
+  }));
+  return { sheets: [s], names: [] };
+}
+
+// ---- ODS -------------------------------------------------------------------
+
+type XLSXLib = typeof import('xlsx');
+let xlsxLib: Promise<XLSXLib> | null = null;
+const loadXlsx = () => (xlsxLib ??= import('xlsx') as Promise<XLSXLib>);
+
+/** SheetJS leaves some ODF references ([.A1], ['Sheet 1'.A1:.B2]) in formulas. */
+export function odfToA1(f: string): string {
+  return f.replace(/\[([^\]]+)\]/g, (m, body: string) => {
+    const parts = body.split(':').map((p) => {
+      const dot = p.lastIndexOf('.');
+      if (dot < 0) return { sheet: '', ref: p };
+      return { sheet: p.slice(0, dot).replace(/^\$/, ''), ref: p.slice(dot + 1) };
+    });
+    if (!parts.every((p) => /^\$?[A-Z]{1,3}\$?\d+$/i.test(p.ref))) return m;
+    const sheet = parts[0].sheet;
+    return (sheet ? sheet + '!' : '') + parts.map((p) => p.ref).join(':');
+  });
+}
+
+/** Number formats from ODS: a quoted " %" is a real percent sign. */
+function fixOdsFormat(z: string): string {
+  return z.replace(/"\s?%"/g, ' %').replace(/"\s?€"/g, ' "€"').replace(/"\."/g, '.');
+}
+
+export async function importOds(buf: ArrayBuffer): Promise<WorkbookData> {
+  const XLSX = await loadXlsx();
+  const book = XLSX.read(new Uint8Array(buf), { type: 'array', cellFormula: true, cellNF: true, cellDates: false });
+  const sheets: SheetData[] = [];
+  for (const name of book.SheetNames) {
+    const ws = book.Sheets[name];
+    const s = emptySheet(name);
+    for (const addr of Object.keys(ws)) {
+      if (addr.startsWith('!')) continue;
+      const cell = ws[addr] as { t: string; v?: unknown; f?: string; z?: string | number };
+      const pos = XLSX.utils.decode_cell(addr);
+      let v: DataValue | undefined;
+      if (cell.f) v = { f: fromFileFormula(odfToA1(cell.f)), result: (cell.v as number | string | boolean) ?? null };
+      else if (cell.t === 'n' || cell.t === 'b' || cell.t === 's') v = cell.v as number | string | boolean;
+      else if (cell.t === 'e') v = { e: String((cell as { w?: string }).w ?? '#N/A') };
+      else if (cell.t === 'd') v = Number(cell.v);
+      const z = typeof cell.z === 'string' && cell.z !== 'General' ? fixOdsFormat(cell.z) : undefined;
+      if (v === undefined && !z) continue;
+      s.cells.push({ row: pos.r, col: pos.c, v, style: z ? { numFmt: z } : undefined });
+    }
+    for (const m of (ws['!merges'] ?? []) as { s: { r: number; c: number }; e: { r: number; c: number } }[]) s.merges.push({ r0: m.s.r, c0: m.s.c, r1: m.e.r, c1: m.e.c });
+    ((ws['!cols'] ?? []) as ({ wpx?: number; wch?: number; hidden?: boolean } | undefined)[]).forEach((c, i) => {
+      if (!c) return;
+      if (c.wpx) s.colWidths.set(i, c.wpx); else if (c.wch) s.colWidths.set(i, Math.round(c.wch * 7 + 5));
+      if (c.hidden) s.hiddenCols.push(i);
+    });
+    ((ws['!rows'] ?? []) as ({ hpx?: number; hidden?: boolean } | undefined)[]).forEach((r, i) => {
+      if (!r) return;
+      if (r.hpx) s.rowHeights.set(i, r.hpx);
+      if (r.hidden) s.hiddenRows.push(i);
+    });
+    sheets.push(s);
+  }
+  const names: { name: string; ref: string }[] = [];
+  for (const n of (book.Workbook?.Names ?? []) as { Name: string; Ref: string; Sheet?: number }[]) {
+    const ref = odfToA1(n.Ref.replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+    if (n.Sheet === undefined && ref.includes('!')) names.push({ name: n.Name, ref });
+  }
+  return { sheets, names };
+}
+
+export async function exportOds(data: WorkbookData): Promise<Uint8Array> {
+  const XLSX = await loadXlsx();
+  const book = XLSX.utils.book_new();
+  for (const s of data.sheets) {
+    const ws: Record<string, unknown> = {};
+    let maxR = 0, maxC = 0;
+    for (const c of s.cells) {
+      if (c.v === undefined) continue;
+      maxR = Math.max(maxR, c.row); maxC = Math.max(maxC, c.col);
+      const addr = XLSX.utils.encode_cell({ r: c.row, c: c.col });
+      const v = c.v;
+      let cell: Record<string, unknown>;
+      if (typeof v === 'object' && 'f' in v) {
+        const r = v.result;
+        cell = { t: typeof r === 'number' ? 'n' : typeof r === 'boolean' ? 'b' : 's', v: r ?? '', f: toFileFormula(v.f) };
+      } else if (typeof v === 'object' && 'e' in v) cell = { t: 'e', v: 0x2a, w: v.e };
+      else cell = { t: typeof v === 'number' ? 'n' : typeof v === 'boolean' ? 'b' : 's', v };
+      if (c.style?.numFmt) cell.z = c.style.numFmt;
+      ws[addr] = cell;
+    }
+    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR, c: maxC } });
+    if (s.merges.length) ws['!merges'] = s.merges.map((m) => ({ s: { r: m.r0, c: m.c0 }, e: { r: m.r1, c: m.c1 } }));
+    const cols: { wpx: number }[] = [];
+    for (const [c, px] of s.colWidths) cols[c] = { wpx: px };
+    if (cols.length) ws['!cols'] = Array.from(cols, (c) => c ?? { wpx: 100 });
+    XLSX.utils.book_append_sheet(book, ws as never, s.name);
+  }
+  if (data.names.length) (book as { Workbook?: { Names: { Name: string; Ref: string }[] } }).Workbook = { Names: data.names.map((n) => ({ Name: n.name, Ref: n.ref })) };
+  const out = XLSX.write(book, { bookType: 'ods', type: 'array' }) as ArrayBuffer;
+  return new Uint8Array(out);
+}
