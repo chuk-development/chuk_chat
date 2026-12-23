@@ -1,17 +1,23 @@
 import 'quill/dist/quill.core.css'
 import '../styles.css'
 
+import { LayoutTemplate, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { createSlidesToolset } from '../ai/toolset'
 import { buildPdf, dataUrlToBytes } from '../io/pdf'
-import { applyImport, importPptx } from '../io/pptxImport'
+import { exportVectorPdf } from '../io/pdfVector'
+import { type ImportedDeck, applyImport, importPptx } from '../io/pptxImport'
 import { exportPptx } from '../io/pptxExport'
+import { BlobContext, isBlobRef, resolveDeckRefs } from '../render/blobs'
 import { measureTextDom, renderSlidePng } from '../render/rasterize'
-import type { EditorApi, EditorProps } from '../types'
+import type { BlobStore, EditorApi, EditorProps } from '../types'
+import { type SlidesCommentsApi, commentsApi } from './commentsApi'
 import { CLIP_MARK, SlidesController } from './controller'
+import { Dialogs } from './Dialogs'
 import { FindBar } from './FindBar'
 import { Notes } from './Notes'
+import { SidePanel } from './Panels'
 import { Present } from './Present'
 import { SlideList } from './Rail'
 import { Stage } from './Stage'
@@ -31,7 +37,7 @@ export function readFileAsDataUrl(file: Blob): Promise<string> {
   })
 }
 
-function imageSize(src: string): Promise<{ w: number; h: number }> {
+export function imageSize(src: string): Promise<{ w: number; h: number }> {
   return new Promise((resolve) => {
     const img = new Image()
     img.onload = () => resolve({ w: img.naturalWidth || 400, h: img.naturalHeight || 300 })
@@ -55,9 +61,40 @@ export function rasterizeSvg(svg: string, w: number, h: number): Promise<string>
   })
 }
 
-export function createApi(ctl: SlidesController): EditorApi {
+/** Move the data-URL pictures of an imported deck into the blob store (refs in the Y.Doc). */
+async function importToBlobs(deck: ImportedDeck, blobs: BlobStore): Promise<ImportedDeck> {
+  const seen = new Map<string, Promise<string>>()
+  const put = (src: string) => {
+    if (!src.startsWith('data:')) return Promise.resolve(src)
+    let p = seen.get(src)
+    if (!p) {
+      const mime = /^data:([^;,]+)/.exec(src)?.[1] ?? 'application/octet-stream'
+      p = blobs.put(dataUrlToBytes(src), mime)
+      seen.set(src, p)
+    }
+    return p
+  }
+  const els = async (list: ImportedDeck['slides'][number]['elements']) => Promise.all(list.map(async (e) => (e.src ? { ...e, src: await put(e.src) } : e)))
+  return {
+    ...deck,
+    slides: await Promise.all(deck.slides.map(async (s) => ({ ...s, elements: await els(s.elements), ...(s.background?.image ? { background: { ...s.background, image: await put(s.background.image) } } : {}) }))),
+    ...(deck.layouts ? { layouts: await Promise.all(deck.layouts.map(async (l) => ({ ...l, elements: await els(l.elements) }))) } : {}),
+  }
+}
+
+/** Raster PDF (one JPEG page per slide): the fallback when the vector PDF fails. */
+async function rasterPdf(deck: ReturnType<SlidesController['deck']>): Promise<Blob> {
+  const pages = []
+  for (const s of deck.slides.filter((x) => !x.hidden)) {
+    const url = await renderSlidePng(deck, s.id, { scale: 2, type: 'image/jpeg', quality: 0.92 })
+    pages.push({ jpeg: dataUrlToBytes(url), px: { w: Math.round(deck.size.w * 2), h: Math.round(deck.size.h * 2) }, pt: { w: deck.size.w, h: deck.size.h } })
+  }
+  return new Blob([buildPdf(pages) as BlobPart], { type: 'application/pdf' })
+}
+
+export function createApi(ctl: SlidesController): EditorApi & { comments: SlidesCommentsApi } {
   const ai = createSlidesToolset(ctl.model, {
-    render: (id) => renderSlidePng(ctl.deck(), id, { scale: 1 }),
+    render: async (id) => renderSlidePng(await resolveDeckRefs(ctl.deck(), ctl.blobs), id, { scale: 1 }),
     measure: measureTextDom,
     onBeforeChange: () => ctl.undo.stopCapturing(),
     onChange: () => ctl.undo.stopCapturing(),
@@ -68,26 +105,30 @@ export function createApi(ctl: SlidesController): EditorApi {
     subscribe: (l) => ctl.subscribe(l),
     getStatus: () => ctl.getStatus(),
     ai,
+    comments: commentsApi(ctl),
     async importFile(data, format) {
       const f = format.toLowerCase().replace(/^\./, '')
       if (f !== 'pptx') throw new Error(`Format ${format} wird nicht unterstützt (nur pptx)`)
-      const deck = await importPptx(data)
+      let deck = await importPptx(data)
+      if (ctl.blobs) deck = await importToBlobs(deck, ctl.blobs)
       ctl.stopEditing(false)
+      if (ctl.view === 'master') ctl.leaveMaster()
       applyImport(ctl.model, deck, ctl.model.localOrigin)
       ctl.selection = []
       ctl.goToSlide(ctl.model.slideIds()[0])
     },
     async exportFile(format) {
-      const deck = ctl.deck()
+      const deck = await resolveDeckRefs(ctl.deck(), ctl.blobs)
       const f = format.toLowerCase().replace(/^\./, '')
       if (f === 'pptx') return exportPptx(deck, { rasterizeSvg })
-      if (f === 'pdf') {
-        const pages = []
-        for (const s of deck.slides.filter((x) => !x.hidden)) {
-          const url = await renderSlidePng(deck, s.id, { scale: 2, type: 'image/jpeg', quality: 0.92 })
-          pages.push({ jpeg: dataUrlToBytes(url), px: { w: deck.size.w * 2, h: deck.size.h * 2 }, pt: { w: deck.size.w, h: deck.size.h } })
+      if (f === 'pdf:raster') return rasterPdf(deck)
+      if (f === 'pdf' || f === 'pdf:vector') {
+        try {
+          return await exportVectorPdf(deck)
+        } catch (e) {
+          if (f === 'pdf:vector') throw e
+          return rasterPdf(deck)
         }
-        return new Blob([buildPdf(pages) as BlobPart], { type: 'application/pdf' })
       }
       if (f === 'png' || f.startsWith('png:')) {
         const n = f.startsWith('png:') ? Number(f.slice(4)) - 1 : deck.slides.findIndex((s) => s.id === ctl.slideId)
@@ -102,7 +143,7 @@ export function createApi(ctl: SlidesController): EditorApi {
   }
 }
 
-export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: EditorProps) {
+export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady, blobs }: EditorProps) {
   const ro = Boolean(readOnly) || mode === 'view'
   const ctl = useMemo(() => {
     const c = new SlidesController(doc, awareness, user, ro)
@@ -114,12 +155,27 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, awareness, user.id])
   ctl.readOnly = ro
+  ctl.blobs = blobs
   useSyncExternalStore(ctl.subscribe, ctl.getVersion)
   const api = useMemo(() => createApi(ctl), [ctl])
   const rootRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const videoRef = useRef<HTMLInputElement>(null)
+  const replaceRef = useRef<HTMLInputElement>(null)
   const area = useRef<'stage' | 'rail'>('stage')
   const [, force] = useState(0)
+  const [toast, setToast] = useState('')
+
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined
+    const on = (e: Event) => {
+      setToast(String((e as CustomEvent).detail ?? ''))
+      clearTimeout(t)
+      t = setTimeout(() => setToast(''), 3000)
+    }
+    window.addEventListener('os-error', on)
+    return () => window.removeEventListener('os-error', on)
+  }, [])
 
   useEffect(() => {
     onReady?.(api)
@@ -128,12 +184,27 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: 
   useEffect(() => () => ctl.destroy(), [ctl])
 
   ctl.pickImage = () => fileRef.current?.click()
+  ctl.pickVideo = () => videoRef.current?.click()
+  ctl.pickReplace = () => replaceRef.current?.click()
+
+  /** Picture as a blob store ref (encrypted) when the app gives a store, else as a data URL. */
+  const storeFile = async (file: File): Promise<{ src: string; w: number; h: number }> => {
+    const local = URL.createObjectURL(file)
+    try {
+      const { w, h } = file.type.startsWith('image/') ? await imageSize(local) : { w: 640, h: 360 }
+      const src = blobs ? await blobs.put(file, file.type || 'application/octet-stream') : await readFileAsDataUrl(file)
+      return { src, w, h }
+    } finally {
+      URL.revokeObjectURL(local)
+    }
+  }
 
   const insertImageFile = async (file: File) => {
-    const src = await readFileAsDataUrl(file)
-    const { w, h } = await imageSize(src)
+    const { src, w, h } = await storeFile(file)
     ctl.run('insert.image', { src, width: w, height: h })
   }
+
+  const fail = (e: unknown) => window.dispatchEvent(new CustomEvent('os-error', { detail: (e as Error).message }))
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const k = e.key
@@ -151,13 +222,31 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: 
       }
       return
     }
-    if ((e.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return
+    if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
     const run = (cmd: string, args?: unknown) => {
       e.preventDefault()
-      ctl.run(cmd, args)
+      try {
+        ctl.run(cmd, args)
+      } catch (err) {
+        fail(err)
+      }
+    }
+    if (k === 'Escape' && (ctl.painter || ctl.cropId || ctl.preview || ctl.tableSel)) {
+      e.preventDefault()
+      if (ctl.painter) ctl.run('format.painter')
+      else if (ctl.cropId) ctl.run('image.crop', { on: false })
+      else if (ctl.preview) ctl.run('preview.stop')
+      else {
+        ctl.tableSel = undefined
+        ctl.changed()
+      }
+      return
     }
     const sel = ctl.selection.length > 0
     if (mod) {
+      if (e.altKey && lower === 'm') return run('insert.comment')
+      if (e.shiftKey && lower === 'c') return run('format.painter')
+      if (e.shiftKey && lower === 'v') return ctl.painter ? run('format.painter', { apply: ctl.selection }) : undefined
       if (lower === 'z') return run(e.shiftKey ? 'edit.redo' : 'edit.undo')
       if (lower === 'y') return run('edit.redo')
       if (lower === 'a') return run('edit.selectAll')
@@ -191,7 +280,11 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: 
     }
     if (k === 'ArrowDown' || k === 'ArrowRight' || k === 'PageDown') return run('slide.next')
     if (k === 'ArrowUp' || k === 'ArrowLeft' || k === 'PageUp') return run('slide.prev')
-    if ((k === 'Enter' || k === 'F2') && ctl.selection.length === 1) return run('edit.text')
+    if ((k === 'Enter' || k === 'F2') && ctl.selection.length === 1) {
+      const el = ctl.selectedElements()[0]
+      if (el?.type === 'table') return run('table.editCell', { id: el.id, r: ctl.tableSel?.r0 ?? 0, c: ctl.tableSel?.c0 ?? 0 })
+      return run('edit.text')
+    }
     if (k === 'Tab') {
       const els = ctl.currentSlide()?.elements ?? []
       if (!els.length) return
@@ -240,6 +333,7 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: 
   }
 
   return (
+    <BlobContext.Provider value={blobs}>
     <div
       ref={rootRef}
       className="os-root"
@@ -254,7 +348,7 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: 
       onDrop={onDrop}
     >
       <div className="os-body">
-        {ctl.view === 'normal' ? (
+        {ctl.view !== 'sorter' ? (
           <>
             <div
               className="os-rail"
@@ -270,9 +364,11 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: 
                 area.current = 'stage'
               }}
             >
+              {ctl.view === 'master' && <MasterBar ctl={ctl} />}
               <Stage ctl={ctl} />
-              {ctl.notesOpen && <Notes ctl={ctl} />}
+              {ctl.notesOpen && ctl.view !== 'master' && <Notes ctl={ctl} />}
             </div>
+            <SidePanel ctl={ctl} />
           </>
         ) : (
           <div
@@ -287,6 +383,12 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: 
       </div>
       {ctl.find && <FindBar ctl={ctl} />}
       {ctl.present && <Present ctl={ctl} />}
+      <Dialogs ctl={ctl} />
+      {toast && (
+        <div className="os-toast" role="status" data-testid="toast">
+          {toast}
+        </div>
+      )}
       <input
         ref={fileRef}
         type="file"
@@ -295,11 +397,87 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady }: 
         data-testid="image-input"
         onChange={(e) => {
           const f = e.target.files?.[0]
-          if (f) void insertImageFile(f)
+          if (f) void insertImageFile(f).catch(fail)
           e.target.value = ''
           force((n) => n + 1)
         }}
       />
+      <input
+        ref={videoRef}
+        type="file"
+        accept="video/*"
+        hidden
+        data-testid="video-input"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          void (async () => {
+            const src = blobs ? await blobs.put(f, f.type || 'video/mp4') : await readFileAsDataUrl(f)
+            ctl.run('insert.video', { src })
+          })().catch(fail)
+        }}
+      />
+      <input
+        ref={replaceRef}
+        type="file"
+        accept="image/*"
+        hidden
+        data-testid="replace-input"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          void storeFile(f)
+            .then(({ src, w, h }) => ctl.run('image.replace', { src, width: w, height: h }))
+            .catch(fail)
+        }}
+      />
+    </div>
+    </BlobContext.Provider>
+  )
+}
+
+const ADD_PLACEHOLDERS: [string, string][] = [
+  ['title', 'Titel'],
+  ['subtitle', 'Untertitel'],
+  ['body', 'Text'],
+  ['image', 'Bild'],
+  ['date', 'Datum'],
+  ['footer', 'Fußzeile'],
+  ['number', 'Foliennummer'],
+]
+
+function MasterBar({ ctl }: { ctl: SlidesController }) {
+  const cur = ctl.currentSlide()
+  return (
+    <div className="os-master-bar" data-testid="master-bar">
+      <LayoutTemplate size={16} />
+      <b>Folienmaster</b>
+      <span className="os-muted">{cur?.masterKind === 'master' ? 'Elemente hier erscheinen auf allen Folien.' : `Layout „${cur?.name ?? ''}“: Platzhalter und Grafik für neue Folien.`}</span>
+      <span className="os-spacer" />
+      <button type="button" className="os-btn" disabled={ctl.readOnly} onClick={() => ctl.run('master.addLayout')}>
+        Layout einfügen
+      </button>
+      <select className="os-select" aria-label="Platzhalter einfügen" value="" disabled={ctl.readOnly} onChange={(e) => e.target.value && ctl.run('master.addPlaceholder', { role: e.target.value })}>
+        <option value="">Platzhalter einfügen</option>
+        {ADD_PLACEHOLDERS.map(([k, v]) => (
+          <option key={k} value={k}>
+            {v}
+          </option>
+        ))}
+      </select>
+      {cur?.masterKind === 'layout' && (
+        <button type="button" className="os-btn" disabled={ctl.readOnly} onClick={() => ctl.run('master.renameLayout', { id: cur.layout })}>
+          Umbenennen
+        </button>
+      )}
+      <button type="button" className="os-btn is-primary" data-testid="master-close" onClick={() => ctl.run('master.close')}>
+        <X size={14} /> Masteransicht schließen
+      </button>
     </div>
   )
 }
+
+export { isBlobRef }
+export type { SlidesCommentsApi }

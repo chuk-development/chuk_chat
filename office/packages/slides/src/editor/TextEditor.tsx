@@ -5,6 +5,7 @@ import type * as Y from 'yjs'
 
 import type { SlideElement, Theme } from '../model/schema'
 import { textBoxStyle } from '../render/SlideView'
+import { caretOf } from './carets'
 import type { SlidesController } from './controller'
 
 /*
@@ -40,11 +41,13 @@ export function TextEditor({ ctl, el, theme, slideId }: { ctl: SlidesController;
       placeholder: el.placeholder ? el.hint : '',
     })
     quill.root.classList.add('os-text')
+    quill.root.setAttribute('spellcheck', ctl.spellcheck ? 'true' : 'false')
+    quill.root.setAttribute('lang', 'de')
     const binding = new QuillBinding(ytext, quill)
     ctl.undo.addTrackedOrigin(binding)
     ctl.quill = quill
     // Caret at the end, everything selected for placeholders with text.
-    quill.focus()
+    quill.focus({ preventScroll: true })
     quill.setSelection(Math.max(0, quill.getLength() - 1), 0, 'silent')
 
     const refit = () => {
@@ -76,11 +79,21 @@ export function TextEditor({ ctl, el, theme, slideId }: { ctl: SlidesController;
         if (need > cur.h + 0.5 || need < cur.h - 0.5) ctl.model.updateElement(slideId, cur.id, { h: need })
       }
     }
+    // Publish the caret (Y relative positions) so others see it in this box.
+    const publishCaret = () => {
+      const r = quill.getSelection(false)
+      if (r) ctl.publish(caretOf(ytext, el.id, r.index, r.length))
+    }
     const onChange = (_d: unknown, _o: unknown, source: string) => {
       if (source === 'user') requestAnimationFrame(refit)
+      publishCaret()
       ctl.changed()
     }
-    const onSel = () => ctl.changed()
+    const onSel = () => {
+      publishCaret()
+      ctl.changed()
+    }
+    requestAnimationFrame(publishCaret)
     quill.on('text-change', onChange)
     quill.on('selection-change', onSel)
     requestAnimationFrame(refit)

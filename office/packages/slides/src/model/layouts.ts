@@ -7,7 +7,7 @@ import type { Paragraph, SlideElement } from './schema'
  */
 
 export interface PlaceholderDef {
-  role: 'title' | 'subtitle' | 'body' | 'body2' | 'image' | 'caption'
+  role: 'title' | 'subtitle' | 'body' | 'body2' | 'image' | 'caption' | 'date' | 'footer' | 'number'
   x: number
   y: number
   w: number
@@ -84,11 +84,29 @@ export function layoutElements(
   layoutId: string,
   deckW: number,
   texts?: Partial<Record<PlaceholderDef['role'], Paragraph[]>>,
+  deckH = 540,
 ): Omit<SlideElement, 'id' | 'z'>[] {
   const layout = layoutById(layoutId) ?? LAYOUTS[1]
+  return placeholderElements(layout.placeholders, deckW, deckH, texts)
+}
+
+/** Master placeholders for footer, date and slide number (master view). */
+export const MASTER_PLACEHOLDERS: PlaceholderDef[] = [
+  { role: 'date', x: 36, y: 504, w: 220, h: 24, fontSize: 11, muted: true, valign: 'middle', hint: 'Datum' },
+  { role: 'footer', x: 300, y: 504, w: 360, h: 24, fontSize: 11, align: 'center', muted: true, valign: 'middle', hint: 'Fußzeile' },
+  { role: 'number', x: 764, y: 504, w: 160, h: 24, fontSize: 11, muted: true, valign: 'middle', hint: 'Nr.' },
+]
+
+export function placeholderElements(
+  defs: PlaceholderDef[],
+  deckW: number,
+  deckH: number,
+  texts?: Partial<Record<PlaceholderDef['role'], Paragraph[]>>,
+): Omit<SlideElement, 'id' | 'z'>[] {
   const sx = deckW / 960
-  return layout.placeholders.map((p) => {
-    const base = { x: Math.round(p.x * sx), y: p.y, w: Math.round(p.w * sx), h: p.h, rot: 0, placeholder: p.role, hint: p.hint }
+  const sy = deckH / 540
+  return defs.map((p) => {
+    const base = { x: Math.round(p.x * sx), y: Math.round(p.y * sy), w: Math.round(p.w * sx), h: Math.round(p.h * sy), rot: 0, placeholder: p.role, hint: p.hint }
     if (p.role === 'image') return { ...base, type: 'image' as const, src: '', fit: 'cover' as const }
     const paragraphs = texts?.[p.role] ?? [{ runs: [], ...(p.list ? { list: 'bullet' as const } : {}), ...(p.align === 'center' ? { align: 'center' as const } : {}) }]
     return {
@@ -104,6 +122,7 @@ export function layoutElements(
       valign: p.valign ?? 'top',
       autofit: 'shrink' as const,
       ...(p.muted ? { color: '$muted' } : {}),
+      ...(p.role === 'number' ? { paragraphs: [{ runs: [], align: 'right' as const }] } : {}),
       ...(p.role === 'title' || p.role === 'subtitle' ? { fontFamily: p.role === 'title' ? '$heading' : '$body' } : {}),
     }
   })

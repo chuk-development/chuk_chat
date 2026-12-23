@@ -64,11 +64,21 @@ test('PDF and PNG export render the slides', async ({ page }) => {
   await page.getByTestId('export-pdf').click()
   const pdf = path.join(OUT, 'ours.pdf')
   await (await dl).saveAs(pdf)
-  expect(readFileSync(pdf).subarray(0, 8).toString()).toBe('%PDF-1.4')
+  expect(readFileSync(pdf).subarray(0, 5).toString()).toBe('%PDF-')
   const info = execFileSync('pdfinfo', [pdf]).toString()
   expect(/Pages:\s+(\d+)/.exec(info)![1]).toBe('6')
   expect(info).toMatch(/Page size:\s+960 x 540 pts/)
+  // Vector PDF: the text is real text (selectable, searchable) in the embedded Geist font.
+  const text = execFileSync('pdftotext', ['-layout', pdf, '-']).toString()
+  for (const w of ['Roadmap 2027', 'Neue Website live', 'Partnerprogramm']) expect(text).toContain(w)
+  expect(execFileSync('pdffonts', [pdf]).toString()).toMatch(/Geist/)
   execFileSync('pdftoppm', ['-png', '-r', '60', pdf, path.join(OUT, 'ours')])
+  // The raster PDF stays as fallback.
+  const raster = await page.evaluate(async () => {
+    const b = await window.__slides.a!.exportFile('pdf:raster')
+    return Array.from(new Uint8Array(await b.arrayBuffer()).subarray(0, 8))
+  })
+  expect(String.fromCharCode(...raster)).toBe('%PDF-1.4')
   dl = page.waitForEvent('download')
   await page.getByTestId('export-png').click()
   const png = path.join(OUT, 'slide.png')

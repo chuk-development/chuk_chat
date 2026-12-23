@@ -1,7 +1,10 @@
+import { checkChart } from '../editor/commands2'
+import { addCommentThread } from '../model/comments'
 import { AiOrigin, SlidesModel } from '../model/deck'
+import { TABLE_STYLES, applyDesignIdea, designIdeas } from '../model/design'
 import { LAYOUTS, layoutById } from '../model/layouts'
 import { paragraphsToPlain, textToParagraphs } from '../model/richtext'
-import type { ChartData, Paragraph, ShapeKind, SlideElement } from '../model/schema'
+import { CHART_KINDS, type Paragraph, type ShapeKind, type SlideElement, type SlideTransition, TRANSITION_TYPES } from '../model/schema'
 import { THEMES, themeById } from '../model/themes'
 import { ICON_NAMES } from '../render/icons'
 import type { OfficeToolset, ToolDef, ToolResult } from '../types'
@@ -23,6 +26,8 @@ export interface SlidesToolsetOptions {
   onChange?: (slideId: string | undefined) => void
   /** Called before each changing tool (e.g. to close the undo capture). */
   onBeforeChange?: () => void
+  /** Author of AI comments. */
+  aiUser?: { id: string; name: string; color: string }
 }
 
 const SHAPES: ShapeKind[] = ['rect', 'roundRect', 'ellipse', 'triangle', 'line', 'arrow', 'star', 'callout']
@@ -77,11 +82,75 @@ export const SLIDE_TOOLS: ToolDef[] = [
       properties: { theme: str, background: str, text: str, accent: str, muted: str, headingFont: str, bodyFont: str },
     },
   },
-  { name: 'slide_render', description: 'Render a slide to a PNG image to look at it.', parameters: { type: 'object', properties: { slide: num }, required: ['slide'] } },
+  { name: 'slide_render', description: 'Render a slide to a PNG image to look at it.', parameters: { type: 'object', properties: { slide: num }, required: ['slide'] }, readOnly: true },
   {
     name: 'slide_check',
     description: 'Check slides for overflowing text, overlaps, elements outside the slide, low contrast and empty placeholders. Without slide: all slides.',
     parameters: { type: 'object', properties: { slide: num } },
+    readOnly: true,
+  },
+  {
+    name: 'slide_generate_from_outline',
+    description:
+      'Create several slides at once from an outline. Each item: title, and optionally subtitle, bullets (list of strings), right (second column bullets), notes, chart {kind, labels, series}, table (rows of strings), section (true = section header slide). The layout is chosen from the content unless "layout" is given.',
+    parameters: {
+      type: 'object',
+      properties: {
+        slides: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: str,
+              subtitle: str,
+              bullets: { type: 'array', items: str },
+              right: { type: 'array', items: str },
+              notes: str,
+              layout: str,
+              section: { type: 'boolean' },
+              chart: { type: 'object' },
+              table: { type: 'array', items: { type: 'array', items: str } },
+            },
+            required: ['title'],
+          },
+        },
+        index: { ...num, description: 'Insert before this slide number; default: end' },
+      },
+      required: ['slides'],
+    },
+  },
+  {
+    name: 'slide_designer',
+    description: 'Design ideas for a slide (layout suggestions made from its content). Without idea: list them. With idea (id or number): apply it; text and pictures stay.',
+    parameters: { type: 'object', properties: { slide: num, idea: { type: ['string', 'number'] } }, required: ['slide'] },
+  },
+  {
+    name: 'slide_add_chart',
+    description: `Add a chart. kind: ${CHART_KINDS.join(', ')} (bar = columns, barH = horizontal bars, scatter: labels are x numbers). series: [{name, values}].`,
+    parameters: {
+      type: 'object',
+      properties: { slide: num, kind: { type: 'string', enum: CHART_KINDS }, labels: { type: 'array', items: str }, series: { type: 'array', items: { type: 'object' } }, title: str, x: num, y: num, w: num, h: num },
+      required: ['slide', 'kind', 'labels', 'series'],
+    },
+  },
+  {
+    name: 'slide_add_table',
+    description: `Add a table from rows of cell texts (first row = header). style: ${TABLE_STYLES.map((t) => t.id).join(', ')}. merges: [{r, c, rs, cs}] (0-based).`,
+    parameters: {
+      type: 'object',
+      properties: { slide: num, cells: { type: 'array', items: { type: 'array', items: str } }, style: str, header: { type: 'boolean' }, merges: { type: 'array', items: { type: 'object' } }, x: num, y: num, w: num, h: num },
+      required: ['slide', 'cells'],
+    },
+  },
+  {
+    name: 'slide_set_transition',
+    description: `Set the transition of a slide (or all = true): ${TRANSITION_TYPES.join(', ')} (morph moves elements that are on both slides, e.g. after duplicating). duration in seconds, dir: left|right|top|bottom, after = advance by itself after seconds.`,
+    parameters: { type: 'object', properties: { slide: num, all: { type: 'boolean' }, type: { type: 'string', enum: TRANSITION_TYPES }, duration: num, dir: str, after: num }, required: ['type'] },
+  },
+  {
+    name: 'slide_add_comment',
+    description: 'Add a comment to a slide or to one element of it (elementId). Use @Name to mention someone.',
+    parameters: { type: 'object', properties: { slide: num, elementId: str, text: str }, required: ['slide', 'text'] },
   },
 ]
 
@@ -102,7 +171,12 @@ export function describeElement(e: SlideElement): string {
   if (e.group) parts.push(`group=${e.group}`)
   if (e.fill) parts.push(`fill=${e.fill}`)
   if (e.fontSize) parts.push(`size=${e.fontSize}`)
-  if (e.anim) parts.push(`anim=${e.anim.type}#${e.anim.order}`)
+  if (e.anim) parts.push(`anim=${e.anim.type}#${e.anim.order}${e.anim.start && e.anim.start !== 'onClick' ? `/${e.anim.start}` : ''}`)
+  if (e.crop) parts.push(`crop=${['l', 't', 'r', 'b'].map((k) => Math.round((e.crop as unknown as Record<string, number>)[k] * 100)).join('/')}%`)
+  if (e.filter) parts.push(`filter=${JSON.stringify(e.filter)}`)
+  if (e.merges?.length) parts.push(`merges=${JSON.stringify(e.merges)}`)
+  if (e.tableStyle) parts.push(`style=${e.tableStyle}`)
+  if (e.deco) parts.push('deco')
   if (e.link) parts.push(`link=${e.link}`)
   const text = paragraphsToPlain(e.paragraphs ?? (e.paragraphs === undefined ? undefined : []))
   if (e.paragraphs && e.paragraphs.some((p) => p.list)) {
@@ -128,7 +202,10 @@ export function createSlidesToolset(model: SlidesModel, opts: SlidesToolsetOptio
 
   const readSlide = (id: string): string => {
     const s = model.slide(id)!
-    const lines = [`Folie ${s.index + 1} [${s.id}] Layout ${s.layout}${s.hidden ? ' (ausgeblendet)' : ''}${s.transition ? ` Übergang ${s.transition.type}` : ''}${s.background?.color ? ` Hintergrund ${s.background.color}` : ''}`]
+    const sec = model.sections().find((x) => x.start === s.id)
+    const lines = [
+      `${sec ? `Abschnitt "${sec.name}"\n` : ''}Folie ${s.index + 1} [${s.id}] Layout ${s.layout}${s.hidden ? ' (ausgeblendet)' : ''}${s.transition ? ` Übergang ${s.transition.type}` : ''}${s.advance?.after ? ` nach ${s.advance.after / 1000} s` : ''}${s.background?.color ? ` Hintergrund ${s.background.color}` : ''}`,
+    ]
     for (const e of s.elements) lines.push(`  ${describeElement(e)}`)
     if (!s.elements.length) lines.push('  (keine Elemente)')
     if (s.notes) lines.push(`  Notizen: ${q(s.notes, 400)}`)
@@ -175,12 +252,6 @@ export function createSlidesToolset(model: SlidesModel, opts: SlidesToolsetOptio
     const rows = (cells as unknown[][]).map((row) => (Array.isArray(row) ? row.map((c) => String(c ?? '')) : [String(row)]))
     const cols = Math.max(...rows.map((row) => row.length))
     return { rows: rows.length, cols, cells: rows.map((row) => [...row, ...Array(cols - row.length).fill('')]) }
-  }
-
-  const checkChart = (c: unknown): ChartData => {
-    const ch = c as ChartData
-    if (!ch || !['bar', 'line', 'pie'].includes(ch.kind) || !Array.isArray(ch.labels) || !Array.isArray(ch.series)) throw new Error('chart braucht kind (bar|line|pie), labels und series')
-    return { kind: ch.kind, labels: ch.labels.map(String), series: ch.series.map((s) => ({ name: String(s.name ?? ''), values: (s.values ?? []).map(Number) })), ...(ch.title ? { title: String(ch.title) } : {}) }
   }
 
   const exec = async (name: string, a: Record<string, unknown>): Promise<ToolResult> => {
@@ -324,6 +395,131 @@ export function createSlidesToolset(model: SlidesModel, opts: SlidesToolsetOptio
         if (!opts.render) return { ok: false, result: 'Rendern ist hier nicht verfügbar (kein Browser).' }
         const image = await opts.render(sid)
         return { ok: true, result: `Folie ${String(a.slide)} gerendert.`, image }
+      }
+      case 'slide_generate_from_outline': {
+        const items = a.slides as Record<string, unknown>[]
+        if (!Array.isArray(items) || !items.length) throw new Error('slides muss eine Liste mit mindestens einer Folie sein')
+        const at = a.index !== undefined ? Number(a.index) - 1 : undefined
+        const made: string[] = []
+        return change(
+          () => {
+            items.forEach((it, k) => {
+              const bullets = Array.isArray(it.bullets) ? (it.bullets as unknown[]).map(String) : typeof it.body === 'string' ? String(it.body).split('\n') : []
+              const right = Array.isArray(it.right) ? (it.right as unknown[]).map(String) : []
+              const hasVisual = Boolean(it.chart || it.table)
+              let layout = typeof it.layout === 'string' && layoutById(it.layout) ? layoutById(it.layout)!.id : ''
+              if (!layout) layout = it.section ? 'abschnitt' : k === 0 && at === undefined && !bullets.length && !hasVisual && model.slideCount() <= 1 ? 'titel' : hasVisual ? 'nur-titel' : right.length ? 'zwei-spalten' : bullets.length ? 'titel-inhalt' : it.subtitle ? 'titel' : 'nur-titel'
+              const texts: Record<string, Paragraph[]> = { title: textToParagraphs(String(it.title ?? '')) }
+              if (typeof it.subtitle === 'string' && it.subtitle) texts.subtitle = textToParagraphs(it.subtitle)
+              if (bullets.length) texts.body = bullets.map((b) => ({ runs: [{ text: b.replace(/^[-•]\s*/, '') }], list: 'bullet' as const }))
+              if (right.length) texts.body2 = right.map((b) => ({ runs: [{ text: b.replace(/^[-•]\s*/, '') }], list: 'bullet' as const }))
+              const id = model.addSlide(layout, at !== undefined ? at + k : undefined, texts)
+              if (typeof it.notes === 'string') model.setNotes(id, it.notes)
+              const size = model.size
+              if (it.chart) model.addElement(id, { type: 'chart', x: 64, y: 136, w: size.w - 128, h: size.h - 176, rot: 0, chart: checkChart(it.chart) })
+              else if (Array.isArray(it.table)) model.addElement(id, { type: 'table', x: 64, y: 140, w: size.w - 128, h: Math.min(size.h - 180, 40 * (it.table as unknown[]).length), rot: 0, fontSize: 16, headerRow: true, ...tableFromCells(it.table) })
+              made.push(id)
+            })
+            return `${made.length} Folien angelegt: ${made.map((id) => `${model.slideIndex(id) + 1} [${id}]`).join(', ')}.\n${made.map(readSlide).join('\n')}`
+          },
+          () => made[made.length - 1],
+        )
+      }
+      case 'slide_designer': {
+        const sid = slideIdOf(a.slide)
+        const slide = model.slide(sid)!
+        const ideas = designIdeas(slide, model.size, model.theme)
+        if (a.idea === undefined || a.idea === null || a.idea === '') {
+          return { ok: true, result: `Designideen für Folie ${String(a.slide)}:\n${ideas.map((x, i) => `${i + 1}. ${x.id}: ${x.name}`).join('\n')}\nAnwenden mit idea = Nummer oder id.` }
+        }
+        const idea = typeof a.idea === 'number' || /^\d+$/.test(String(a.idea)) ? ideas[Number(a.idea) - 1] : ideas.find((x) => x.id === a.idea)
+        if (!idea) throw new Error(`Diese Designidee gibt es nicht. Möglich: ${ideas.map((x, i) => `${i + 1} (${x.id})`).join(', ')}`)
+        return change(
+          () => {
+            applyDesignIdea(model, sid, idea)
+            return `Designidee "${idea.name}" auf Folie ${String(a.slide)} angewendet.\n${readSlide(sid)}`
+          },
+          () => sid,
+        )
+      }
+      case 'slide_add_chart': {
+        const sid = slideIdOf(a.slide)
+        const chart = checkChart({ kind: a.kind, labels: a.labels, series: a.series, ...(a.title ? { title: a.title } : {}) })
+        const size = model.size
+        const w = Number(a.w ?? 560)
+        const h = Number(a.h ?? 320)
+        let id = ''
+        return change(
+          () => {
+            id = model.addElement(sid, { type: 'chart', x: Number(a.x ?? Math.round((size.w - w) / 2)), y: Number(a.y ?? Math.round((size.h - h) / 2 + 30)), w, h, rot: 0, chart })
+            return `Diagramm hinzugefügt: ${describeElement(model.element(sid, id)!)}`
+          },
+          () => sid,
+        )
+      }
+      case 'slide_add_table': {
+        const sid = slideIdOf(a.slide)
+        const t = tableFromCells(a.cells)
+        if (a.style !== undefined && !TABLE_STYLES.some((x) => x.id === a.style)) throw new Error(`Unbekanntes Tabellenformat: ${String(a.style)} (${TABLE_STYLES.map((x) => x.id).join(', ')})`)
+        const size = model.size
+        const w = Number(a.w ?? Math.min(size.w - 128, (t.cols ?? 1) * 180))
+        const h = Number(a.h ?? Math.min(size.h - 160, (t.rows ?? 1) * 40))
+        let id = ''
+        return change(
+          () => {
+            id = model.addElement(sid, {
+              type: 'table',
+              x: Number(a.x ?? Math.round((size.w - w) / 2)),
+              y: Number(a.y ?? Math.round((size.h - h) / 2 + 30)),
+              w,
+              h,
+              rot: 0,
+              fontSize: 16,
+              headerRow: a.header !== false,
+              ...(a.style ? { tableStyle: String(a.style) } : {}),
+              ...t,
+            })
+            if (Array.isArray(a.merges)) for (const m of a.merges as { r: number; c: number; rs?: number; cs?: number }[]) model.tableMerge(sid, id, Number(m.r), Number(m.c), Number(m.r) + Number(m.rs ?? 1) - 1, Number(m.c) + Number(m.cs ?? 1) - 1)
+            return `Tabelle hinzugefügt: ${describeElement(model.element(sid, id)!)}`
+          },
+          () => sid,
+        )
+      }
+      case 'slide_set_transition': {
+        const type = String(a.type) as SlideTransition['type']
+        if (!TRANSITION_TYPES.includes(type)) throw new Error(`Unbekannter Übergang: ${type} (${TRANSITION_TYPES.join(', ')})`)
+        const ids = a.all ? model.slideIds() : [slideIdOf(a.slide ?? 1)]
+        return change(
+          () => {
+            for (const id of ids) {
+              const t: SlideTransition = { type, duration: Math.round(Number(a.duration ?? (type === 'morph' ? 1 : 0.5)) * 1000) }
+              if (typeof a.dir === 'string') t.dir = a.dir as SlideTransition['dir']
+              model.setSlideProps(id, { transition: type === 'none' ? null : t })
+              if (a.after !== undefined) {
+                const adv = { ...(model.slide(id)?.advance ?? {}) }
+                if (Number(a.after) > 0) adv.after = Math.round(Number(a.after) * 1000)
+                else delete adv.after
+                model.setSlideProps(id, { advance: Object.keys(adv).length ? adv : null })
+              }
+            }
+            return `Übergang ${type} für ${a.all ? 'alle Folien' : `Folie ${model.slideIndex(ids[0]) + 1}`} gesetzt.`
+          },
+          () => ids[0],
+        )
+      }
+      case 'slide_add_comment': {
+        const sid = slideIdOf(a.slide)
+        const elementId = typeof a.elementId === 'string' && a.elementId ? a.elementId : null
+        if (elementId && !model.yElement(sid, elementId)) throw new Error(`Element ${elementId} ist nicht auf Folie ${String(a.slide)}`)
+        const text = String(a.text ?? '').trim()
+        if (!text) throw new Error('text fehlt')
+        const user = opts.aiUser ?? { id: 'ai', name: 'KI', color: '#71717a' }
+        const el = elementId ? model.element(sid, elementId) : undefined
+        const label = el ? `Folie ${model.slideIndex(sid) + 1}, ${paragraphsToPlain(el.paragraphs).trim().slice(0, 40) || el.type}` : `Folie ${model.slideIndex(sid) + 1}`
+        const origin = callCtx ? new AiOrigin(callCtx.toolCallId, callCtx.runId) : new AiOrigin(`slides-${++calls}`)
+        const id = addCommentThread(model.doc, { slideId: sid, elementId, quote: label, user, text }, origin)
+        opts.onChange?.(sid)
+        return { ok: true, result: `Kommentar ${id} auf ${label} angelegt.`, change: { target: elementId ?? sid, summary: 'Kommentar' } }
       }
       case 'slide_check': {
         const ids = a.slide !== undefined ? [slideIdOf(a.slide)] : model.slideIds()

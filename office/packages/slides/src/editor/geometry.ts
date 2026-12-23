@@ -230,3 +230,65 @@ export function resizeBox(
   const ncy = anchorY + ox * sin + oy * cos
   return { x: ncx - w / 2, y: ncy - h / 2, w, h }
 }
+
+/**
+ * Snap the moving edges of a resized, unrotated box to the slide edges and
+ * centre and to edges and centres of other boxes. `hx`/`hy` say which edges
+ * move. Returns the snapped box and the guides to draw.
+ */
+export function snapResize(box: Box, hx: -1 | 0 | 1, hy: -1 | 0 | 1, others: Box[], slide: { w: number; h: number }, threshold: number, keepRatio = false): { box: Box; guides: Guide[] } {
+  const xs = [0, slide.w / 2, slide.w, ...others.flatMap((o) => [o.x, o.x + o.w / 2, o.x + o.w])]
+  const ys = [0, slide.h / 2, slide.h, ...others.flatMap((o) => [o.y, o.y + o.h / 2, o.y + o.h])]
+  const near = (v: number, list: number[]) => {
+    let best: number | undefined
+    for (const t of list) if (Math.abs(t - v) <= threshold && (best === undefined || Math.abs(t - v) < Math.abs(best - v))) best = t
+    return best
+  }
+  const out = { ...box }
+  const guides: Guide[] = []
+  let snapX: number | undefined
+  let snapY: number | undefined
+  if (hx === 1) {
+    snapX = near(box.x + box.w, xs)
+    if (snapX !== undefined) out.w = Math.max(4, snapX - box.x)
+  } else if (hx === -1) {
+    snapX = near(box.x, xs)
+    if (snapX !== undefined) {
+      out.w = Math.max(4, box.x + box.w - snapX)
+      out.x = box.x + box.w - out.w
+    }
+  }
+  if (hy === 1) {
+    snapY = near(box.y + box.h, ys)
+    if (snapY !== undefined) out.h = Math.max(4, snapY - box.y)
+  } else if (hy === -1) {
+    snapY = near(box.y, ys)
+    if (snapY !== undefined) {
+      out.h = Math.max(4, box.y + box.h - snapY)
+      out.y = box.y + box.h - out.h
+    }
+  }
+  if (keepRatio && hx && hy && (snapX !== undefined || snapY !== undefined)) {
+    // Keep the ratio: the snapped axis wins, the other follows.
+    const r = box.w / Math.max(0.001, box.h)
+    if (snapX !== undefined) {
+      const h = out.w / r
+      if (hy === -1) out.y = box.y + box.h - h
+      out.h = h
+      snapY = undefined
+    } else {
+      const w = out.h * r
+      if (hx === -1) out.x = box.x + box.w - w
+      out.w = w
+      snapX = undefined
+    }
+  }
+  if (snapX !== undefined) guides.push(lineGuide('v', snapX, out, others, slide))
+  if (snapY !== undefined) guides.push(lineGuide('h', snapY, out, others, slide))
+  return { box: out, guides }
+}
+
+/** Snap a value to a grid. */
+export function snapGrid(v: number, grid: number): number {
+  return Math.round(v / grid) * grid
+}

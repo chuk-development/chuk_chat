@@ -26,7 +26,10 @@ describe('Slides toolset', () => {
     const { tools } = setup()
     expect(tools.app).toBe('slides')
     expect(tools.tools.map((t) => t.name).sort()).toEqual(
-      ['slide_add', 'slide_add_element', 'slide_apply_theme', 'slide_check', 'slide_delete', 'slide_delete_element', 'slide_list', 'slide_move', 'slide_read', 'slide_render', 'slide_set_element', 'slide_set_notes'].sort(),
+      [
+        'slide_add', 'slide_add_element', 'slide_apply_theme', 'slide_check', 'slide_delete', 'slide_delete_element', 'slide_list', 'slide_move', 'slide_read', 'slide_render', 'slide_set_element', 'slide_set_notes',
+        'slide_generate_from_outline', 'slide_designer', 'slide_add_chart', 'slide_add_table', 'slide_set_transition', 'slide_add_comment',
+      ].sort(),
     )
     for (const t of tools.tools) expect((t.parameters as { type: string }).type).toBe('object')
   })

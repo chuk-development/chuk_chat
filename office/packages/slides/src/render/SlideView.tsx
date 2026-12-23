@@ -1,8 +1,11 @@
-import { ImagePlus } from 'lucide-react'
+import { ImagePlus, Play } from 'lucide-react'
 import { type CSSProperties, type ReactNode, memo, useLayoutEffect, useRef } from 'react'
 
+import { type AnimPlan, effectCss, visibleAt } from '../model/anim'
+import { resolveCell } from '../model/design'
 import { paragraphsToHtml, paragraphsToPlain } from '../model/richtext'
-import type { DeckSize, SlideElement, SlideSnapshot, Theme } from '../model/schema'
+import type { DeckSize, ImageFilter, SlideBackground, SlideElement, SlideSnapshot, Theme } from '../model/schema'
+import { useSrc } from './blobs'
 import { ChartSvg } from './Chart'
 import { ICONS } from './icons'
 import { isLineShape, resolveColor, resolveFont, shapePath } from './shapes'
@@ -12,6 +15,10 @@ import { isLineShape, resolveColor, resolveFont, shapePath } from './shapes'
  * present mode and PNG/PDF export (which serialises this DOM). Inline styles
  * plus the classes in styles.css; text uses Quill's HTML structure so the
  * in-place editor looks the same.
+ *
+ * Layers: background (slide, else layout/master), master and layout art
+ * (`underlay`, not selectable), the slide's elements, footer/number/date
+ * (`overlay`), then `children` (editors).
  */
 
 export type RenderMode = 'edit' | 'thumb' | 'present' | 'export'
@@ -25,34 +32,66 @@ export interface SlideViewProps {
   mode: RenderMode
   /** Element whose text body is hidden (the in-place editor draws it). */
   editingId?: string
-  /** Present mode: last animation step shown (elements with a higher order are hidden). */
+  /** Table cell hidden while its editor is open: "elementId:row:col". */
+  editingCell?: string
+  /** Present mode: clicks done on this slide. */
   step?: number
-  /** Elements faded in at this step (present mode). */
+  /** Present mode: animation plan of the slide (else effects are ignored). */
+  plan?: AnimPlan
+  /** Play the effects of `step` now (forward navigation). */
+  play?: boolean
+  /** CSS transition for the element boxes (morph). */
+  elementTransition?: string
   children?: ReactNode
   className?: string
   style?: CSSProperties
 }
 
-export function slideBackground(slide: Pick<SlideSnapshot, 'background'>, theme: Theme): CSSProperties {
-  const bg = slide.background
+export function slideBackground(slide: Pick<SlideSnapshot, 'background' | 'baseBackground'>, theme: Theme, image?: string): CSSProperties {
+  const bg: SlideBackground | undefined = slide.background ?? slide.baseBackground
   const color = resolveColor(bg?.color, theme) ?? theme.background
-  if (bg?.image) return { backgroundColor: color, backgroundImage: `url("${bg.image}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+  const img = image ?? bg?.image
+  if (img) return { backgroundColor: color, backgroundImage: `url("${img}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
   return { backgroundColor: color }
 }
 
-export const SlideView = memo(function SlideView({ slide, size, theme, width, mode, editingId, step, children, className, style }: SlideViewProps) {
+export const SlideView = memo(function SlideView({ slide, size, theme, width, mode, editingId, editingCell, step, plan, play, elementTransition, children, className, style }: SlideViewProps) {
   const scale = width / size.w
+  const bgImage = useSrc((slide.background ?? slide.baseBackground)?.image)
   return (
     <div
-      className={`os-slide ${className ?? ''}`}
+      className={`os-slide${slide.masterKind ? ' is-master' : ''} ${className ?? ''}`}
       data-slide-id={slide.id}
-      style={{ width, height: (width * size.h) / size.w, position: 'relative', overflow: 'hidden', ...slideBackground(slide, theme), ...style }}
+      style={{ width, height: (width * size.h) / size.w, position: 'relative', overflow: 'hidden', ...slideBackground(slide, theme, bgImage), ...style }}
     >
       <div className="os-slide-inner" style={{ width: size.w, height: size.h, transform: `scale(${scale})`, transformOrigin: '0 0', position: 'absolute', left: 0, top: 0 }}>
+        {slide.underlay?.map((el) => <ElementView key={`u-${el.id}`} el={el} theme={theme} mode={mode} layer="under" />)}
         {slide.elements.map((el) => {
-          const hidden = mode === 'present' && el.anim && step !== undefined && el.anim.order > step
-          return <ElementView key={el.id} el={el} theme={theme} mode={mode} hideText={el.id === editingId} hidden={hidden} />
+          let hidden = false
+          let anim: string | undefined
+          if (mode === 'present' && plan && step !== undefined) {
+            const fx = plan.effects.get(el.id)
+            hidden = !visibleAt(plan, el.id, step)
+            if (fx && play && fx.step === step) {
+              anim = effectCss(fx)
+              hidden = false
+            }
+          }
+          return (
+            <ElementView
+              key={el.id}
+              el={el}
+              theme={theme}
+              mode={slide.masterKind && mode === 'thumb' ? 'edit' : mode}
+              hideText={el.id === editingId}
+              hideCell={editingCell?.startsWith(`${el.id}:`) ? editingCell.slice(el.id.length + 1) : undefined}
+              hidden={hidden}
+              anim={anim}
+              transition={elementTransition}
+            />
+          )
         })}
+        {slide.overlay?.map((el) => <ElementView key={`o-${el.id}`} el={el} theme={theme} mode={mode} layer="over" />)}
         {children}
       </div>
     </div>
@@ -72,26 +111,53 @@ export function elementBoxStyle(el: Pick<SlideElement, 'x' | 'y' | 'w' | 'h' | '
   }
 }
 
+export function filterCss(f: ImageFilter | undefined): string | undefined {
+  if (!f) return undefined
+  const parts: string[] = []
+  if (f.grayscale) parts.push(`grayscale(${f.grayscale})`)
+  if (f.sepia) parts.push(`sepia(${f.sepia})`)
+  if (f.brightness !== undefined && f.brightness !== 1) parts.push(`brightness(${f.brightness})`)
+  if (f.contrast !== undefined && f.contrast !== 1) parts.push(`contrast(${f.contrast})`)
+  if (f.saturate !== undefined && f.saturate !== 1) parts.push(`saturate(${f.saturate})`)
+  return parts.length ? parts.join(' ') : undefined
+}
+
 export const ElementView = memo(function ElementView({
   el,
   theme,
   mode,
   hideText,
+  hideCell,
   hidden,
+  anim,
+  transition,
+  layer,
 }: {
   el: SlideElement
   theme: Theme
   mode: RenderMode
   hideText?: boolean
+  hideCell?: string
   hidden?: boolean
+  /** CSS animation of a present-mode effect that plays now. */
+  anim?: string
+  transition?: string
+  /** Master/layout art or footer: not selectable. */
+  layer?: 'under' | 'over'
 }) {
   const box = elementBoxStyle(el)
   const flip = el.flipH || el.flipV ? `scale(${el.flipH ? -1 : 1}, ${el.flipV ? -1 : 1})` : undefined
   const style: CSSProperties = { ...box, opacity: hidden ? 0 : (el.opacity ?? 1) }
-  if (mode === 'present' && el.anim?.type === 'fade') style.transition = 'opacity 500ms ease'
+  if (anim) {
+    style.animation = anim
+    style.visibility = undefined
+  }
+  if (transition) style.transition = transition
+  if (hidden) style.visibility = 'hidden'
+  const attrs = layer ? { 'data-layer-el': el.id } : { 'data-el-id': el.id }
   return (
-    <div className="os-el" data-el-id={el.id} data-el-type={el.type} style={style}>
-      <ElementBody el={el} theme={theme} mode={mode} hideText={hideText} flip={flip} />
+    <div className="os-el" {...attrs} data-el-type={el.type} data-ph={el.placeholder} style={style}>
+      <ElementBody el={el} theme={theme} mode={mode} hideText={hideText} hideCell={hideCell} flip={flip} />
     </div>
   )
 })
@@ -102,7 +168,7 @@ function strokeDash(el: SlideElement, sw: number): string | undefined {
   return undefined
 }
 
-function ElementBody({ el, theme, mode, hideText, flip }: { el: SlideElement; theme: Theme; mode: RenderMode; hideText?: boolean; flip?: string }) {
+function ElementBody({ el, theme, mode, hideText, hideCell, flip }: { el: SlideElement; theme: Theme; mode: RenderMode; hideText?: boolean; hideCell?: string; flip?: string }) {
   switch (el.type) {
     case 'shape': {
       const kind = el.shape ?? 'rect'
@@ -150,38 +216,12 @@ function ElementBody({ el, theme, mode, hideText, flip }: { el: SlideElement; th
         </div>
       )
     }
-    case 'image': {
-      if (!el.src) {
-        if (mode === 'edit' || mode === 'thumb')
-          return (
-            <div className="os-img-ph">
-              <ImagePlus size={Math.max(16, Math.min(48, el.w / 6))} strokeWidth={1.5} />
-              {mode === 'edit' && <span>{el.hint ?? 'Bild einfügen'}</span>}
-            </div>
-          )
-        return null
-      }
-      const stroke = resolveColor(el.stroke, theme)
-      return (
-        <img
-          src={el.src}
-          alt=""
-          draggable={false}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: el.fit === 'contain' ? 'contain' : el.fit === 'fill' ? 'fill' : 'cover',
-            transform: flip,
-            border: stroke ? `${el.strokeWidth ?? 1}px solid ${stroke}` : undefined,
-            boxSizing: 'border-box',
-          }}
-        />
-      )
-    }
+    case 'image':
+      return <ImageBody el={el} theme={theme} mode={mode} flip={flip} />
+    case 'video':
+      return <VideoBody el={el} mode={mode} />
     case 'table':
-      return <TableBody el={el} theme={theme} />
+      return <TableBody el={el} theme={theme} hideCell={hideCell} />
     case 'chart':
       return el.chart ? <ChartSvg chart={el.chart} w={el.w} h={el.h} theme={theme} /> : null
     case 'icon': {
@@ -196,13 +236,91 @@ function ElementBody({ el, theme, mode, hideText, flip }: { el: SlideElement; th
   return null
 }
 
-function TableBody({ el, theme }: { el: SlideElement; theme: Theme }) {
+/** Picture with crop (fractions cut from each side) and filters. */
+function ImageBody({ el, theme, mode, flip }: { el: SlideElement; theme: Theme; mode: RenderMode; flip?: string }) {
+  const src = useSrc(el.src)
+  if (!el.src) {
+    if (mode === 'edit' || mode === 'thumb')
+      return (
+        <div className="os-img-ph">
+          <ImagePlus size={Math.max(16, Math.min(48, el.w / 6))} strokeWidth={1.5} />
+          {mode === 'edit' && <span>{el.hint ?? 'Bild einfügen'}</span>}
+        </div>
+      )
+    return null
+  }
+  const stroke = resolveColor(el.stroke, theme)
+  const c = el.crop
+  const filter = filterCss(el.filter)
+  const border = stroke ? `${el.strokeWidth ?? 1}px solid ${stroke}` : undefined
+  if (!src) return <div className="os-img-loading" style={{ position: 'absolute', inset: 0, background: '#f4f4f5', border, boxSizing: 'border-box' }} />
+  if (c && (c.l || c.t || c.r || c.b)) {
+    const fw = 1 / Math.max(0.05, 1 - c.l - c.r)
+    const fh = 1 / Math.max(0.05, 1 - c.t - c.b)
+    return (
+      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', transform: flip, border, boxSizing: 'border-box' }}>
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          data-crop="1"
+          style={{ position: 'absolute', left: `${-c.l * fw * 100}%`, top: `${-c.t * fh * 100}%`, width: `${fw * 100}%`, height: `${fh * 100}%`, maxWidth: 'none', filter }}
+        />
+      </div>
+    )
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      draggable={false}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        objectFit: el.fit === 'contain' ? 'contain' : el.fit === 'fill' ? 'fill' : 'cover',
+        transform: flip,
+        border,
+        boxSizing: 'border-box',
+        filter,
+      }}
+    />
+  )
+}
+
+function VideoBody({ el, mode }: { el: SlideElement; mode: RenderMode }) {
+  const src = useSrc(el.src)
+  const poster = useSrc(el.poster)
+  if (mode === 'present' && src) {
+    return <video src={src} poster={poster} controls playsInline preload="metadata" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: '#000', objectFit: 'contain' }} />
+  }
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: '#18181b', overflow: 'hidden' }}>
+      {poster ? (
+        <img src={poster} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+      ) : src && mode !== 'export' ? (
+        <video src={`${src}#t=0.1`} muted preload="metadata" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none' }} />
+      ) : null}
+      <span className="os-video-badge" style={{ width: Math.max(24, Math.min(64, el.w / 6)), height: Math.max(24, Math.min(64, el.w / 6)) }}>
+        <Play size={Math.max(12, Math.min(32, el.w / 12))} fill="currentColor" strokeWidth={0} />
+      </span>
+    </div>
+  )
+}
+
+function TableBody({ el, theme, hideCell }: { el: SlideElement; theme: Theme; hideCell?: string }) {
   const rows = el.cells ?? []
   const cols = el.cols ?? rows[0]?.length ?? 0
   const colW = el.colW && el.colW.length === cols ? el.colW : Array.from({ length: cols }, () => 1 / Math.max(1, cols))
-  const border = resolveColor(el.borderColor ?? '#d4d4d8', theme)
-  const headerFill = resolveColor(el.headerFill ?? '$accent', theme)
   const fs = el.fontSize ?? 14
+  // Cells covered by a merge are not drawn; the first cell spans them.
+  const covered = new Set<string>()
+  const span = new Map<string, { rs: number; cs: number }>()
+  for (const m of el.merges ?? []) {
+    span.set(`${m.r}:${m.c}`, { rs: m.rs, cs: m.cs })
+    for (let r = m.r; r < m.r + m.rs; r++) for (let c = m.c; c < m.c + m.cs; c++) if (r !== m.r || c !== m.c) covered.add(`${r}:${c}`)
+  }
   return (
     <table
       className="os-table"
@@ -214,31 +332,44 @@ function TableBody({ el, theme }: { el: SlideElement; theme: Theme }) {
         ))}
       </colgroup>
       <tbody>
-        {rows.map((row, r) => {
-          const head = r === 0 && el.headerRow !== false
-          return (
-            <tr key={r}>
-              {row.map((cell, c) => (
+        {rows.map((row, r) => (
+          <tr key={r}>
+            {row.map((cell, c) => {
+              const key = `${r}:${c}`
+              if (covered.has(key)) return null
+              const sp = span.get(key)
+              const st = resolveCell(el, theme, r, c)
+              const line = st.border ? `1px solid ${st.border}` : undefined
+              return (
                 <td
                   key={c}
-                  data-cell={`${r}:${c}`}
+                  data-cell={key}
+                  rowSpan={sp && sp.rs > 1 ? sp.rs : undefined}
+                  colSpan={sp && sp.cs > 1 ? sp.cs : undefined}
                   style={{
-                    border: `1px solid ${border}`,
+                    borderTop: line,
+                    borderBottom: st.headLine && (r === 0 || el.lastRow) ? `2px solid ${st.headLine}` : line,
+                    borderLeft: st.horizontal ? undefined : line,
+                    borderRight: st.horizontal ? undefined : line,
                     padding: `${fs * 0.3}px ${fs * 0.5}px`,
-                    background: head ? headerFill : r % 2 === 0 ? undefined : '#fafafa',
-                    color: head ? '#ffffff' : undefined,
-                    fontWeight: head ? 600 : undefined,
-                    verticalAlign: 'middle',
+                    background: st.fill,
+                    color: st.color,
+                    fontWeight: st.bold ? 600 : undefined,
+                    fontStyle: st.italic ? 'italic' : undefined,
+                    textAlign: st.align,
+                    verticalAlign: st.valign === 'top' ? 'top' : st.valign === 'bottom' ? 'bottom' : 'middle',
                     overflow: 'hidden',
                     wordBreak: 'break-word',
+                    whiteSpace: 'pre-wrap',
+                    ...(hideCell === key ? { color: 'transparent' } : {}),
                   }}
                 >
                   {cell}
                 </td>
-              ))}
-            </tr>
-          )
-        })}
+              )
+            })}
+          </tr>
+        ))}
       </tbody>
     </table>
   )
@@ -326,7 +457,7 @@ function TextBody({
   return (
     <div ref={outer} className="os-textbox" style={{ ...textBoxStyle(el, theme, defaultVAlign), visibility: hidden ? 'hidden' : undefined }}>
       <div ref={inner} className="os-fit">
-        <div className={`ql-editor os-text${showHint ? ' os-hint' : ''}`} dangerouslySetInnerHTML={{ __html: html }} />
+        <div className={`ql-editor os-text${showHint ? ' os-hint' : ''}`} data-text-of={el.id} dangerouslySetInnerHTML={{ __html: html }} />
       </div>
     </div>
   )

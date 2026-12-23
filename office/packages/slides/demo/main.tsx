@@ -9,9 +9,10 @@ import * as Y from 'yjs'
 
 import { SlidesEditor } from '../src/editor/SlidesEditor'
 import { SlidesModel } from '../src/model/deck'
-import type { EditorApi, OfficeUser } from '../src/types'
+import type { BlobStore, EditorApi, OfficeUser } from '../src/types'
 import { seedRoadmap } from './sample'
 import { Toolbar } from './Toolbar'
+import { Toolbar2 } from './Toolbar2'
 
 /*
  * Demo: two editors on two Y.Docs that exchange every update and every
@@ -38,15 +39,44 @@ const modelA = new SlidesModel(docA)
 if (params.get('seed') === 'empty') modelA.init()
 else seedRoadmap(modelA)
 
+/* ?blobs=1: an in-memory stand-in for the encrypted blob store of @office/sync (shared by both editors, like the server). */
+const blobBytes = new Map<string, { bytes: Uint8Array; mime: string }>()
+const blobUrls = new Map<string, string>()
+const blobs: BlobStore | undefined =
+  params.get('blobs') === '1'
+    ? {
+        async put(data, mime) {
+          const bytes = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data instanceof ArrayBuffer ? new Uint8Array(data) : data
+          const ref = `office-blob:1:demo${blobBytes.size + 1}`
+          blobBytes.set(ref, { bytes, mime })
+          return ref
+        },
+        async url(ref) {
+          const have = blobUrls.get(ref)
+          if (have) return have
+          const b = blobBytes.get(ref)
+          if (!b) throw new Error('unbekannter Blob')
+          const u = URL.createObjectURL(new Blob([b.bytes as BlobPart], { type: b.mime }))
+          blobUrls.set(ref, u)
+          return u
+        },
+        async get(ref) {
+          const b = blobBytes.get(ref)
+          if (!b) throw new Error('unbekannter Blob')
+          return b.bytes
+        },
+      }
+    : undefined
+
 const anna: OfficeUser = { id: 'anna', name: 'Anna Berg', color: '#0d9488' }
 const jonas: OfficeUser = { id: 'jonas', name: 'Jonas Keller', color: '#7c3aed' }
 
 declare global {
   interface Window {
-    __slides: { a?: EditorApi; b?: EditorApi; docA: Y.Doc; docB: Y.Doc }
+    __slides: { a?: EditorApi; b?: EditorApi; docA: Y.Doc; docB: Y.Doc; blobs?: BlobStore }
   }
 }
-window.__slides = { docA, docB }
+window.__slides = { docA, docB, blobs }
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -74,11 +104,13 @@ function Pane({ user, doc, aw, slot }: { user: OfficeUser; doc: Y.Doc; aw: Aware
         <span>{status}</span>
       </div>
       <Toolbar api={api} />
+      <Toolbar2 api={api} />
       <div className="demo-editor">
         <SlidesEditor
           doc={doc}
           awareness={aw}
           user={user}
+          blobs={blobs}
           onReady={(x) => {
             window.__slides[slot] = x
             setApi(x)

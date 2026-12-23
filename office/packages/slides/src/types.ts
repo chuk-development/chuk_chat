@@ -16,6 +16,15 @@ export interface EditorProps {
   readOnly?: boolean
   mode?: 'edit' | 'suggest' | 'view'
   onReady?: (api: EditorApi) => void
+  /** Contract extension: the encrypted blob store (images, video). Without it pictures are stored as data URLs. */
+  blobs?: BlobStore
+}
+
+/** Shape of `opened.blobs` / `putBlob`, `blobUrl`, `getBlob` of @office/sync. */
+export interface BlobStore {
+  put(bytes: Uint8Array | ArrayBuffer | Blob, mime: string): Promise<string>
+  url(ref: string): Promise<string>
+  get(ref: string): Promise<Uint8Array>
 }
 
 export interface EditorApi {
@@ -26,18 +35,32 @@ export interface EditorApi {
   exportFile(format: string): Promise<Blob>
   ai: OfficeToolset
   getStatus(): Record<string, string | number>
+  /** Contract extension: comment threads in the shape of the app's CommentsApi (Slides: anchored to elements). */
+  comments?: {
+    list(): unknown[]
+    subscribe(cb: () => void): () => void
+    add(anchor: string, text: string, author?: unknown, createdAt?: number): string
+    reply(id: string, text: string, author?: unknown): void
+    setResolved(id: string, resolved: boolean): void
+    remove(id: string): void
+    focus?(id: string): void
+  }
 }
 
 export interface ToolDef {
   name: string
   description: string
   parameters: object
+  /** Contract extension: read/check/render tools. */
+  readOnly?: boolean
 }
 
 export interface ToolResult {
   ok: boolean
   result: string
   image?: string
+  /** Contract extension (@office/ai): what the call changed. */
+  change?: { target?: string; summary?: string; suggestionId?: string }
 }
 
 export interface OfficeToolset {

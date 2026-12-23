@@ -2,11 +2,14 @@ import type Quill from 'quill'
 import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 
+import { animPlan } from '../model/anim'
+import { listComments } from '../model/comments'
 import { AiOrigin, SlidesModel, newId } from '../model/deck'
 import { allHaveMark, formatAll, formatParagraphs, paragraphsToPlain, textToParagraphs } from '../model/richtext'
 import type { ChartData, DeckSnapshot, ShapeKind, SlideElement, SlideSnapshot, SlideTransition } from '../model/schema'
 import { THEMES } from '../model/themes'
-import type { OfficeUser } from '../types'
+import type { BlobStore, OfficeUser } from '../types'
+import { COMMANDS2, runRound2 } from './commands2'
 import { type AlignMode, alignBoxes, bounds, distributeBoxes } from './geometry'
 
 /*
@@ -25,6 +28,56 @@ export interface PresentState {
   startedAt: number
   /** Presenter view in its own browser window. */
   popout?: boolean
+  /** Last move went forward (effects of the new step play) or back (they are shown at once). */
+  forward?: boolean
+  /** When the current slide appeared (ms). */
+  enteredAt?: number
+  /** Pen, highlighter or eraser over the slide (drawings are not saved). */
+  ink?: 'pen' | 'highlighter' | 'eraser'
+  inkColor?: string
+  /** Rehearse timings: per slide time so far (ms). */
+  rehearse?: { times: Record<string, number>; slideStart: number; pausedAt?: number; total: number }
+  /** Thumbnail strip in the presenter view. */
+  thumbs?: boolean
+  /** Changes when the drawings are cleared. */
+  inkReset?: number
+  /** Show settings applied at start (loop, without animations). */
+  loop?: boolean
+  noAnimations?: boolean
+}
+
+export type DialogKind =
+  | 'slideSize'
+  | 'footer'
+  | 'showSetup'
+  | 'theme'
+  | 'symbol'
+  | 'icon'
+  | 'chartData'
+  | 'quickStyle'
+  | 'rehearsal'
+  | 'section'
+  | 'background'
+  | 'layoutName'
+
+export interface DialogState {
+  kind: DialogKind
+  args?: Record<string, unknown>
+}
+
+export interface TableSel {
+  id: string
+  r0: number
+  c0: number
+  r1: number
+  c1: number
+}
+
+export interface Painter {
+  style: Partial<SlideElement>
+  marks: Record<string, unknown>
+  /** Keep the painter after one use (double click). */
+  sticky?: boolean
 }
 
 export interface FindState {
@@ -41,6 +94,8 @@ export interface RemotePeer {
   slide?: string
   sel: string[]
   editing?: string
+  /** Caret inside a text box: element id and Y relative positions (JSON). */
+  caret?: { el: string; anchor: unknown; head: unknown; cell?: [number, number] }
 }
 
 type Clip = { kind: 'elements'; elements: SlideElement[] } | { kind: 'slides'; slides: SlideSnapshot[] }
@@ -67,6 +122,12 @@ export const COMMANDS = [
 
 export type CommandName = (typeof COMMANDS)[number]
 
+/** Every command name (round 1 and round 2). */
+export const ALL_COMMANDS: string[] = [...COMMANDS, ...COMMANDS2]
+
+/** Commands that do not change the document (allowed in view mode). */
+const READ_ONLY = /^(view\.|present\.|find\.(open|close|set|next|prev)|slide\.(next|prev|goto)|edit\.(copy|select|selectAll|deselect)|dialog\.|design\.ideas|animation\.(pane|preview)|transition\.preview|setActiveComment|review\.(prev|next)Comment|table\.selectCells|show\.(rehearse|discardTimings)|section\.collapse|format\.painter$|image\.crop$|master\.close|preview\.|table\.stopEdit|comment\.cancel)/
+
 export class SlidesController {
   readonly model: SlidesModel
   readonly undo: Y.UndoManager
@@ -78,7 +139,35 @@ export class SlidesController {
   selection: string[] = []
   selectedSlides: string[] = []
   editingId: string | undefined
-  view: 'normal' | 'sorter' = 'normal'
+  view: 'normal' | 'sorter' | 'master' = 'normal'
+  /** Side panel of the editor. */
+  panel: 'comments' | 'animations' | 'designer' | null = null
+  dialog: DialogState | undefined
+  gridlines = false
+  ruler = false
+  snapToGrid = false
+  readonly gridSize = 20
+  spellcheck = false
+  painter: Painter | undefined
+  /** Image in crop mode. */
+  cropId: string | undefined
+  tableSel: TableSel | undefined
+  /** Table cell in edit mode. */
+  cellEdit: { id: string; r: number; c: number } | undefined
+  activeComment: string | null = null
+  /** A comment draft for this element or slide (the panel shows the box). */
+  commentDraft: { slideId: string; elementId: string | null } | undefined
+  /** Transition or animation preview on the stage. */
+  preview: { kind: 'transition' | 'animation'; slideId: string; key: number } | undefined
+  collapsedSections = new Set<string>()
+  /** Rehearsal result waiting for "save timings?". */
+  rehearsal: { times: Record<string, number>; total: number } | undefined
+  /** Encrypted blob store of the app (images, video). */
+  blobs: BlobStore | undefined
+  /** Ask the UI for a video file. */
+  pickVideo: (() => void) | undefined
+  /** Ask the UI for an image that replaces the selected picture. */
+  pickReplace: (() => void) | undefined
   zoom: 'fit' | number = 'fit'
   fitScale = 1
   notesOpen = true
@@ -134,10 +223,15 @@ export class SlidesController {
 
   getVersion = () => this.version
 
+  /** Slide ids of the current view (master view: master and layouts). */
+  viewIds(): string[] {
+    return this.view === 'master' ? this.model.masterIds() : this.model.slideIds()
+  }
+
   changed() {
     this.version++
     // Keep the current slide and selection valid after remote changes.
-    const ids = this.model.slideIds()
+    const ids = this.viewIds()
     if (!ids.includes(this.slideId)) {
       const old = this.slideId
       this.slideId = ids[Math.min(ids.length - 1, Math.max(0, this.lastIndex))] ?? ''
@@ -157,6 +251,9 @@ export class SlidesController {
     }
     this.selectedSlides = this.selectedSlides.filter((id) => ids.includes(id))
     if (!this.selectedSlides.length && this.slideId) this.selectedSlides = [this.slideId]
+    if (this.tableSel && !this.selection.includes(this.tableSel.id)) this.tableSel = undefined
+    if (this.cellEdit && !this.selection.includes(this.cellEdit.id)) this.cellEdit = undefined
+    if (this.cropId && !this.selection.includes(this.cropId)) this.cropId = undefined
     this.listeners.forEach((l) => l())
   }
 
@@ -167,8 +264,21 @@ export class SlidesController {
     return this.deckCache.deck
   }
 
+  private masterCache: { v: number; slides: SlideSnapshot[] } | undefined
+
+  /** Master and layout pseudo slides (master view). */
+  masterSlides(): SlideSnapshot[] {
+    if (this.masterCache?.v !== this.version) this.masterCache = { v: this.version, slides: this.model.masterIds().map((id) => this.model.slide(id)!).filter(Boolean) }
+    return this.masterCache.slides
+  }
+
+  /** Slides of the current view. */
+  viewSlides(): SlideSnapshot[] {
+    return this.view === 'master' ? this.masterSlides() : this.deck().slides
+  }
+
   currentSlide(): SlideSnapshot | undefined {
-    return this.deck().slides.find((s) => s.id === this.slideId)
+    return this.viewSlides().find((s) => s.id === this.slideId)
   }
 
   selectedElements(): SlideElement[] {
@@ -177,16 +287,18 @@ export class SlidesController {
   }
 
   /** Publish slide, selection and editing state to the awareness. */
-  publish() {
-    this.awareness.setLocalStateField('slides', { slide: this.slideId, sel: this.selection, editing: this.editingId ?? null })
+  publish(caret?: RemotePeer['caret'] | null) {
+    const prev = this.awareness.getLocalState()?.slides as { caret?: unknown } | undefined
+    const keep = caret === undefined ? (this.editingId || this.cellEdit ? prev?.caret : undefined) : caret
+    this.awareness.setLocalStateField('slides', { slide: this.slideId, sel: this.selection, editing: this.editingId ?? (this.cellEdit?.id || null), ...(keep ? { caret: keep } : {}) })
   }
 
   peers(): RemotePeer[] {
     const out: RemotePeer[] = []
     this.awareness.getStates().forEach((st, clientId) => {
       if (clientId === this.awareness.clientID || !st?.user) return
-      const s = st.slides as { slide?: string; sel?: string[]; editing?: string | null } | undefined
-      out.push({ clientId, user: st.user as OfficeUser, slide: s?.slide, sel: s?.sel ?? [], editing: s?.editing ?? undefined })
+      const s = st.slides as { slide?: string; sel?: string[]; editing?: string | null; caret?: RemotePeer['caret'] } | undefined
+      out.push({ clientId, user: st.user as OfficeUser, slide: s?.slide, sel: s?.sel ?? [], editing: s?.editing ?? undefined, ...(s?.caret ? { caret: s.caret } : {}) })
     })
     return out
   }
@@ -196,7 +308,12 @@ export class SlidesController {
   goToSlide(id: string, opts: { keepSlides?: boolean } = {}) {
     if (!id) return
     this.stopEditing()
-    if (this.slideId !== id) this.selection = []
+    this.cellEdit = undefined
+    if (this.slideId !== id) {
+      this.selection = []
+      this.tableSel = undefined
+      this.cropId = undefined
+    }
     this.slideId = id
     if (!opts.keepSlides) this.selectedSlides = [id]
     this.publish()
@@ -241,7 +358,7 @@ export class SlidesController {
     this.editingId = undefined
     this.quill = undefined
     this.undo.stopCapturing()
-    this.publish()
+    this.publish(null)
     if (notify) this.changed()
   }
 
@@ -249,8 +366,11 @@ export class SlidesController {
 
   run(command: string, args?: unknown): void {
     const a = (args ?? {}) as Record<string, unknown>
-    const write = !/^(view\.|present\.|find\.(open|close|set|next|prev)|slide\.(next|prev|goto)|edit\.(copy|select|selectAll|deselect))/.test(command)
+    const write = !READ_ONLY.test(command)
     if (write && this.readOnly) return
+    // Each command is its own undo step (drags and typing do not come through here).
+    if (write) this.undo.stopCapturing()
+    if (runRound2(this, command, a)) return
     switch (command as CommandName) {
       case 'slide.add': {
         const idx = this.model.slideIndex(this.slideId)
@@ -265,7 +385,7 @@ export class SlidesController {
         this.model.transact(() => {
           ids.forEach((id, k) => {
             const snap = this.model.slide(id)
-            if (snap) last = this.model.insertSlideSnapshot(snap, end + 1 + k)
+            if (snap) last = this.model.insertSlideSnapshot(snap, end + 1 + k, { morph: true })
           })
         })
         if (last) this.goToSlide(last)
@@ -306,7 +426,7 @@ export class SlidesController {
         return
       }
       case 'slide.transition': {
-        const t: SlideTransition = { type: (a.type as SlideTransition['type']) ?? 'fade', duration: Number(a.duration ?? 500) }
+        const t: SlideTransition = { type: (a.type as SlideTransition['type']) ?? 'fade', duration: Number(a.duration ?? 500), ...(a.dir ? { dir: a.dir as SlideTransition['dir'] } : {}) }
         const ids = a.all ? this.model.slideIds() : this.slideTargets(a)
         this.model.transact(() => ids.forEach((id) => this.model.setSlideProps(id, { transition: t.type === 'none' ? null : t })))
         return
@@ -438,20 +558,8 @@ export class SlidesController {
         this.model.transact(() => ids.forEach((id) => this.model.updateElement(this.slideId, id, patch)))
         return
       }
-      case 'element.animation': {
-        const type = a.type as 'appear' | 'fade' | 'none'
-        const els = this.currentSlide()?.elements ?? []
-        let order = Math.max(0, ...els.map((e) => e.anim?.order ?? 0))
-        this.model.transact(() =>
-          this.selection.forEach((id) => {
-            const el = els.find((e) => e.id === id)
-            if (!el) return
-            if (type === 'none') this.model.updateElement(this.slideId, id, { anim: undefined })
-            else this.model.updateElement(this.slideId, id, { anim: { type, order: el.anim?.order ?? ++order } })
-          }),
-        )
-        return
-      }
+      case 'element.animation':
+        return this.setAnimation(String(a.type ?? 'none'), a)
       case 'element.link':
         this.model.transact(() => this.selection.forEach((id) => this.model.updateElement(this.slideId, id, { link: a.url ? String(a.url) : undefined })))
         return
@@ -547,10 +655,12 @@ export class SlidesController {
       }
       case 'view.sorter':
         this.stopEditing(false)
+        if (this.view === 'master') this.leaveMaster()
         this.view = 'sorter'
         this.changed()
         return
       case 'view.normal':
+        if (this.view === 'master') this.leaveMaster()
         this.view = 'normal'
         this.changed()
         return
@@ -561,26 +671,49 @@ export class SlidesController {
 
       case 'present.start': {
         this.stopEditing(false)
-        const ids = this.visibleSlideIds()
+        if (this.view === 'master') this.leaveMaster()
+        this.preview = undefined
+        const show = this.model.show ?? {}
+        const ids = this.showSlideIds()
         let index = a.from === 'current' ? Math.max(0, ids.indexOf(this.slideId)) : Number(a.from ?? 0)
         if (index < 0 || index >= ids.length) index = 0
-        this.present = { index, step: 0, presenter: Boolean(a.presenter), laser: false, startedAt: Date.now() }
+        const now = Date.now()
+        this.present = {
+          index,
+          step: 0,
+          presenter: Boolean(a.presenter),
+          laser: false,
+          startedAt: now,
+          enteredAt: now,
+          forward: true,
+          loop: Boolean(show.loop),
+          noAnimations: Boolean(show.noAnimations),
+          inkColor: show.penColor ?? '#ef4444',
+          ...(a.rehearse ? { rehearse: { times: {}, slideStart: now, total: 0 } } : {}),
+        }
         this.changed()
         return
       }
-      case 'present.stop':
+      case 'present.stop': {
+        const p = this.present
+        if (p?.rehearse) {
+          const r = this.closeRehearsalSlide(p)
+          this.rehearsal = { times: r.times, total: r.total }
+          this.dialog = { kind: 'rehearsal' }
+        }
         this.present = undefined
         this.changed()
         return
+      }
       case 'present.next':
         return this.presentStep(1)
       case 'present.prev':
         return this.presentStep(-1)
       case 'present.goto':
         if (this.present) {
-          const n = this.visibleSlideIds().length
-          this.present = { ...this.present, index: Math.max(0, Math.min(n - 1, Number(a.index ?? 0))), step: 0, blank: undefined }
-          this.changed()
+          const n = this.showSlideIds().length
+          const index = Math.max(0, Math.min(n - 1, Number(a.index ?? 0)))
+          this.enterPresentSlide({ ...this.present, index, step: 0, blank: undefined, forward: true })
         }
         return
       case 'present.presenter':
@@ -626,7 +759,7 @@ export class SlidesController {
     throw new Error(`Unbekannter Befehl: ${command}`)
   }
 
-  private slideTargets(a: Record<string, unknown>): string[] {
+  slideTargets(a: Record<string, unknown>): string[] {
     if (Array.isArray(a.ids)) return a.ids as string[]
     if (typeof a.id === 'string') return [a.id]
     return this.selectedSlides.length ? this.selectedSlides : [this.slideId]
@@ -637,7 +770,78 @@ export class SlidesController {
     return d.slides.filter((s) => !s.hidden).map((s) => s.id)
   }
 
-  private insert(el: Omit<SlideElement, 'id' | 'z'>, a: Record<string, unknown>, edit = false) {
+  /** Slides of the show: not hidden, inside the range of the show settings. */
+  showSlideIds(): string[] {
+    const d = this.deck()
+    const show = this.model.show
+    const from = Math.max(1, Number(show?.from ?? 1))
+    const to = Math.min(d.slides.length, Number(show?.to ?? d.slides.length))
+    const ids = d.slides.filter((s, i) => !s.hidden && i + 1 >= from && i + 1 <= to).map((s) => s.id)
+    return ids.length ? ids : this.visibleSlideIds()
+  }
+
+  /** Click steps of a slide in the show (0 when the show runs without animations). */
+  presentSteps(slide: SlideSnapshot | undefined): number {
+    if (!slide || this.present?.noAnimations) return 0
+    return animPlan(slide.elements).steps
+  }
+
+  /** Go to a slide in present mode; the rehearsal clock books the time of the slide left. */
+  enterPresentSlide(next: PresentState) {
+    const p = this.present
+    if (!p) return
+    let n = next
+    if (p.rehearse && next.index !== p.index) n = { ...next, rehearse: this.closeRehearsalSlide(p) }
+    if (next.index !== p.index) n = { ...n, enteredAt: Date.now() }
+    this.present = n
+    this.changed()
+  }
+
+  private closeRehearsalSlide(p: PresentState): NonNullable<PresentState['rehearse']> {
+    const r = p.rehearse!
+    const id = this.showSlideIds()[p.index]
+    const now = r.pausedAt ?? Date.now()
+    const spent = Math.max(0, now - r.slideStart)
+    const times = { ...r.times, [id]: (r.times[id] ?? 0) + spent }
+    return { times, slideStart: Date.now(), total: r.total + spent }
+  }
+
+  /** Leave the master view (back to the first slide). */
+  leaveMaster() {
+    if (this.view !== 'master') return
+    this.view = 'normal'
+    this.selection = []
+    this.editingId = undefined
+    const ids = this.model.slideIds()
+    this.slideId = ids[0] ?? ''
+    this.selectedSlides = this.slideId ? [this.slideId] : []
+    this.publish()
+  }
+
+  /** Set the animation of the selected elements (none removes it). */
+  setAnimation(type: string, a: Record<string, unknown> = {}) {
+    const els = this.currentSlide()?.elements ?? []
+    let order = Math.max(0, ...els.map((e) => e.anim?.order ?? 0))
+    const ids = Array.isArray(a.ids) ? (a.ids as string[]) : this.selection
+    if (!ids.length) throw new Error('Zuerst ein Element auf der Folie wählen.')
+    this.model.transact(() =>
+      ids.forEach((id) => {
+        const el = els.find((e) => e.id === id)
+        if (!el) return
+        if (type === 'none') this.model.updateElement(this.slideId, id, { anim: undefined })
+        else {
+          const prev = el.anim
+          const anim = { ...(prev ?? {}), type, order: prev?.order ?? ++order } as NonNullable<SlideElement['anim']>
+          if (a.dir) anim.dir = a.dir as NonNullable<SlideElement['anim']>['dir']
+          else if (prev?.type !== type) delete anim.dir
+          if (prev && prev.type !== type) delete anim.duration
+          this.model.updateElement(this.slideId, id, { anim })
+        }
+      }),
+    )
+  }
+
+  insert(el: Omit<SlideElement, 'id' | 'z'>, a: Record<string, unknown>, edit = false) {
     const size = this.model.size
     const x = a.x !== undefined ? Number(a.x) : Math.round((size.w - el.w) / 2)
     const y = a.y !== undefined ? Number(a.y) : Math.round((size.h - el.h) / 2)
@@ -728,7 +932,7 @@ export class SlidesController {
     return this.selectedElements().filter((e) => e.type === 'text' || (e.type === 'shape' && e.shape !== 'line') || e.type === 'table')
   }
 
-  private toggleMark(mark: 'bold' | 'italic' | 'underline' | 'strike') {
+  toggleMark(mark: 'bold' | 'italic' | 'underline' | 'strike') {
     if (this.quill && this.editingId) {
       const f = this.quill.getFormat()
       this.quill.format(mark, !f[mark], 'user')
@@ -874,19 +1078,19 @@ export class SlidesController {
       this.changed()
       return
     }
-    const ids = this.visibleSlideIds()
+    const ids = this.showSlideIds()
     const slide = this.deck().slides.find((s) => s.id === ids[p.index])
-    const steps = slide ? Math.max(0, ...slide.elements.map((e) => e.anim?.order ?? 0)) : 0
+    const steps = this.presentSteps(slide)
     if (dir === 1) {
-      if (p.step < steps) this.present = { ...p, step: p.step + 1 }
-      else if (p.index < ids.length - 1) this.present = { ...p, index: p.index + 1, step: 0 }
+      if (p.step < steps) this.present = { ...p, step: p.step + 1, forward: true }
+      else if (p.index < ids.length - 1) return this.enterPresentSlide({ ...p, index: p.index + 1, step: 0, forward: true })
+      else if (p.loop) return this.enterPresentSlide({ ...p, index: 0, step: 0, forward: true })
       else return
     } else {
-      if (p.step > 0) this.present = { ...p, step: p.step - 1 }
+      if (p.step > 0) this.present = { ...p, step: p.step - 1, forward: false }
       else if (p.index > 0) {
         const prev = this.deck().slides.find((s) => s.id === ids[p.index - 1])
-        const prevSteps = prev ? Math.max(0, ...prev.elements.map((e) => e.anim?.order ?? 0)) : 0
-        this.present = { ...p, index: p.index - 1, step: prevSteps }
+        return this.enterPresentSlide({ ...p, index: p.index - 1, step: this.presentSteps(prev), forward: false })
       } else return
     }
     this.changed()
@@ -926,6 +1130,7 @@ export class SlidesController {
     if (editing && first?.bold) fmt.bold = true
     const d = this.deck()
     const idx = d.slides.findIndex((s) => s.id === this.slideId)
+    const cur = this.currentSlide()
     return {
       slideId: this.slideId,
       slideIndex: idx,
@@ -945,10 +1150,51 @@ export class SlidesController {
       color: (fmt.color as string) ?? first?.color,
       fill: first?.fill,
       autofit: first?.autofit,
-      layout: d.slides[idx]?.layout,
-      hidden: d.slides[idx]?.hidden,
-      transition: d.slides[idx]?.transition?.type ?? 'none',
+      layout: cur?.layout,
+      hidden: cur?.hidden,
+      transition: cur?.transition?.type ?? 'none',
+      transitionDuration: (cur?.transition?.duration ?? 500) / 1000,
+      transitionDir: cur?.transition?.dir ?? null,
+      advanceOnClick: cur?.advance?.onClick !== false,
+      advanceAfter: cur?.advance?.after !== undefined ? cur.advance.after / 1000 : null,
       animation: first?.anim?.type ?? 'none',
+      animationStart: first?.anim?.start ?? 'onClick',
+      animationDuration: first?.anim ? (first.anim.duration ?? (first.anim.type === 'appear' || first.anim.type === 'disappear' ? 0 : first.anim.type === 'pulse' || first.anim.type === 'spin' ? 800 : 500)) / 1000 : null,
+      animationDelay: first?.anim ? (first.anim.delay ?? 0) / 1000 : null,
+      animationDir: first?.anim?.dir ?? null,
+      animationPane: this.panel === 'animations',
+      commentsPane: this.panel === 'comments',
+      designerOpen: this.panel === 'designer',
+      panel: this.panel,
+      dialog: this.dialog?.kind ?? null,
+      gridlines: this.gridlines,
+      ruler: this.ruler,
+      snapToGrid: this.snapToGrid,
+      spellcheck: this.spellcheck,
+      painter: Boolean(this.painter),
+      cropping: this.cropId ?? null,
+      tableSel: this.tableSel ? { ...this.tableSel } : null,
+      cellEditing: this.cellEdit ? { ...this.cellEdit } : null,
+      masterView: this.view === 'master',
+      sections: this.model.sections().map((x) => ({ id: x.id, name: x.name, start: x.start, slides: this.model.sectionSlides(x.id).length })),
+      section: this.view === 'master' ? null : (this.model.sectionOf(this.slideId)?.name ?? null),
+      footer: this.model.footer ?? null,
+      show: this.model.show ?? null,
+      layouts: this.model.layouts(),
+      presenterView: Boolean(this.present?.presenter || this.present?.popout),
+      rehearsing: Boolean(this.present?.rehearse),
+      ink: this.present?.ink ?? null,
+      activeComment: this.activeComment,
+      comments: listComments(this.model.doc).map((c) => ({
+        id: c.id,
+        author: c.author,
+        text: c.text,
+        resolved: c.resolved,
+        replies: c.replies.length,
+        slideId: c.slideId,
+        elementId: c.elementId,
+        anchored: Boolean(c.elementId && this.model.slideOfElement(c.elementId)),
+      })),
       theme: d.theme.id,
       themes: THEMES.map((t) => t.id),
       ratio: d.size.ratio,
@@ -967,6 +1213,10 @@ export class SlidesController {
   getStatus(): Record<string, string | number> {
     const d = this.deck()
     const idx = d.slides.findIndex((s) => s.id === this.slideId)
+    if (this.view === 'master') {
+      const cur = this.currentSlide()
+      return { slide: idx + 1, slides: d.slides.length, text: `Folienmaster: ${cur?.name ?? ''}`, selected: this.selection.length }
+    }
     return { slide: idx + 1, slides: d.slides.length, text: `Folie ${idx + 1} von ${d.slides.length}`, selected: this.selection.length }
   }
 }

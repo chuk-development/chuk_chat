@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import JSZip from 'jszip'
+import { animPlan } from '../src/model/anim'
+import type { SlideElement } from '../src/model/schema'
 import { describe, expect, it } from 'vitest'
 
 import { htmlToParagraphs, htmlToText } from '../src/io/html'
@@ -130,7 +132,9 @@ describe('pptx export', () => {
     expect(s2).toContain('Roadmap 2027')
     const s3 = await zip.file('ppt/slides/slide3.xml')!.async('string')
     expect(s3).toContain('<p:push dir="l"/>')
-    expect((s3.match(/nodeType="clickEffect"/g) ?? []).length).toBe(6)
+    // Three clicks with two effects each: the first of a click is a click effect, the second plays with it.
+    expect((s3.match(/nodeType="clickEffect"/g) ?? []).length).toBe(3)
+    expect((s3.match(/nodeType="withEffect"/g) ?? []).length).toBe(3)
     expect(s3.indexOf('<p:transition')).toBeLessThan(s3.indexOf('<p:timing>'))
     const s4 = await zip.file('ppt/slides/slide4.xml')!.async('string')
     expect(s4).toMatch(/<p:sld[^>]*show="0"/)
@@ -154,7 +158,10 @@ describe('pptx export', () => {
     const anims = back.slides[2].elements.filter((e) => e.anim)
     expect(anims.length).toBe(6)
     expect(anims.map((e) => e.anim!.type)).toEqual(Array(6).fill('fade'))
-    expect(new Set(anims.map((e) => e.anim!.order))).toEqual(new Set([1, 2, 3]))
+    // Same clicks after the round trip: 3 steps with 2 effects each.
+    const plan = animPlan(back.slides[2].elements as SlideElement[])
+    expect(plan.steps).toBe(3)
+    expect(plan.byStep.slice(1).map((x) => x.length)).toEqual([2, 2, 2])
     // Geometry survives within a point.
     const title = back.slides[1].elements.find((e) => paragraphsToPlain(e.paragraphs) === 'Roadmap 2027')!
     expect(title.x).toBeCloseTo(64, 0)
