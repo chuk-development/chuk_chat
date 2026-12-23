@@ -93,7 +93,7 @@ void main() {
   group('prepare', () {
     test('success puts the transcript in the payload and the bubble', () async {
       final path = await saved();
-      VoiceOutboxPreparer.transcribe = (wav) async {
+      VoiceOutboxPreparer.transcribe = (wav, _) async {
         expect(wav, Uint8List.fromList([1, 2, 3]));
         return '  hello world  ';
       };
@@ -107,9 +107,27 @@ void main() {
       expect(File(path).existsSync(), isTrue);
     });
 
+    test('the names of the chat go along and are not stored', () async {
+      final path = await saved();
+      final asked = <String>[];
+      VoiceOutboxPreparer.promptFor = (chatId) async {
+        asked.add(chatId);
+        return 'Anneliese, Kiel';
+      };
+      String? got;
+      VoiceOutboxPreparer.transcribe = (_, prompt) async {
+        got = prompt;
+        return 'hi';
+      };
+      final r = await VoiceOutboxPreparer.prepare(_row(path));
+      expect(asked, ['c1']);
+      expect(got, 'Anneliese, Kiel');
+      expect('${r.payload}', isNot(contains('Anneliese')));
+    });
+
     test('auto-send off holds the row', () async {
       final path = await saved();
-      VoiceOutboxPreparer.transcribe = (_) async => 'hi';
+      VoiceOutboxPreparer.transcribe = (_, _) async => 'hi';
       final r = await VoiceOutboxPreparer.prepare(_row(path, autoSend: false));
       expect(r.success, isTrue);
       expect(r.hold, isTrue);
@@ -119,7 +137,7 @@ void main() {
       final path = await saved();
       VoiceOutboxPreparer.accessToken = () async => null;
       var called = false;
-      VoiceOutboxPreparer.transcribe = (_) async {
+      VoiceOutboxPreparer.transcribe = (_, _) async {
         called = true;
         return 'x';
       };
@@ -131,7 +149,7 @@ void main() {
 
     test('network failure keeps the file and says network', () async {
       final path = await saved();
-      VoiceOutboxPreparer.transcribe = (_) async =>
+      VoiceOutboxPreparer.transcribe = (_, _) async =>
           throw const SocketException('Failed host lookup');
       final r = await VoiceOutboxPreparer.prepare(_row(path));
       expect(r.success, isFalse);
@@ -143,7 +161,7 @@ void main() {
 
     test('a 5xx counts as network', () async {
       final path = await saved();
-      VoiceOutboxPreparer.transcribe = (_) async =>
+      VoiceOutboxPreparer.transcribe = (_, _) async =>
           throw const TranscriptionException('down', statusCode: 503);
       final r = await VoiceOutboxPreparer.prepare(_row(path));
       expect(r.error, startsWith('network:'));
@@ -151,7 +169,7 @@ void main() {
 
     test('a 400 is a hard failure', () async {
       final path = await saved();
-      VoiceOutboxPreparer.transcribe = (_) async =>
+      VoiceOutboxPreparer.transcribe = (_, _) async =>
           throw const TranscriptionException('bad audio', statusCode: 400);
       final r = await VoiceOutboxPreparer.prepare(_row(path));
       expect(r.success, isFalse);
@@ -161,7 +179,7 @@ void main() {
 
     test('empty transcript fails', () async {
       final path = await saved();
-      VoiceOutboxPreparer.transcribe = (_) async => '   ';
+      VoiceOutboxPreparer.transcribe = (_, _) async => '   ';
       final r = await VoiceOutboxPreparer.prepare(_row(path));
       expect(r.error, 'empty transcription');
     });
@@ -205,7 +223,7 @@ void main() {
     test('transcribes, sends the text, deletes the file', () async {
       final path = await saved();
       final id = await enqueueVoice(path);
-      VoiceOutboxPreparer.transcribe = (_) async => 'hello';
+      VoiceOutboxPreparer.transcribe = (_, _) async => 'hello';
       final sent = <String>[];
       OfflineRetryManager.instance.registerExecutor((msg) async {
         sent.add(msg.sendPayload['messageText'] as String);
@@ -222,7 +240,7 @@ void main() {
     test('network failure keeps row queued and file on disk', () async {
       final path = await saved();
       final id = await enqueueVoice(path);
-      VoiceOutboxPreparer.transcribe = (_) async =>
+      VoiceOutboxPreparer.transcribe = (_, _) async =>
           throw const SocketException('Network is unreachable');
       var sends = 0;
       OfflineRetryManager.instance.registerExecutor((msg) async {
@@ -243,7 +261,7 @@ void main() {
     test('auto-send off: row is held with the transcript', () async {
       final path = await saved();
       final id = await enqueueVoice(path, autoSend: false);
-      VoiceOutboxPreparer.transcribe = (_) async => 'later';
+      VoiceOutboxPreparer.transcribe = (_, _) async => 'later';
       var sends = 0;
       OfflineRetryManager.instance.registerExecutor((msg) async {
         sends++;

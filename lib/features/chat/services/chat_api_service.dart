@@ -105,11 +105,40 @@ class ChatApiService {
   }
 
   /// Transcribe audio from raw bytes (used on web where file paths are unavailable)
+  ///
+  /// [prompt] holds names in their right spelling. It must never cost a
+  /// recording: when the service refuses the request, one more goes out
+  /// without it.
   Future<TranscriptionResult> transcribeAudioBytes({
     required Uint8List bytes,
     required String filename,
     required String accessToken,
     String? language,
+    String? prompt,
+  }) async {
+    Future<TranscriptionResult> run(String? prompt) => _transcribe(
+      bytes: bytes,
+      filename: filename,
+      accessToken: accessToken,
+      language: language,
+      prompt: prompt,
+    );
+    if (prompt == null || prompt.isEmpty) return run(null);
+    try {
+      return await run(prompt);
+    } on TranscriptionException catch (e) {
+      // The API answers 502 for whatever the transcription service refuses.
+      if (!const <int>{400, 422, 502}.contains(e.statusCode)) rethrow;
+      return run(null);
+    }
+  }
+
+  Future<TranscriptionResult> _transcribe({
+    required Uint8List bytes,
+    required String filename,
+    required String accessToken,
+    required String? language,
+    required String? prompt,
   }) async {
     final Uri endpoint = Uri.parse(
       '${ApiConfigService.apiBaseUrl}/v1/ai/transcribe-audio',
@@ -128,6 +157,7 @@ class ChatApiService {
     if (language != null && language.isNotEmpty) {
       request.fields['language'] = language;
     }
+    if (prompt != null) request.fields['prompt'] = prompt;
     final client = http.Client();
     try {
       // The deadline includes reading the body, even if headers arrive early.

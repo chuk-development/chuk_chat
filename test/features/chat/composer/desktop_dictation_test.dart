@@ -18,6 +18,7 @@ class _Recorder extends Fake implements AudioRecordingHandler {
   Future<TranscriptionResult?> stopAndTranscribe({
     required ChatApiService apiService,
     required Future<String?> Function() getAccessToken,
+    Future<String?> Function()? prompt,
     VoidCallback? onStateChanged,
   }) async => TranscriptionResult(success: true, text: 'dictated question');
 }

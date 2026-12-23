@@ -2268,6 +2268,181 @@ class AppLocalizations {
   String get approvalCreateAgentsConfirmed =>
       _get('approvalCreateAgentsConfirmed');
   // ── end CHAT-303 ──
+  // ── CHAT-423: history of the memory ──
+  String get memHistTitle => _get('memHistTitle');
+  String get memHistOpen => _get('memHistOpen');
+  String memHistOf(String title) =>
+      _get('memHistOf').replaceAll('{title}', title);
+  String get memHistWhoUser => _get('memHistWhoUser');
+  String get memHistWhoAgent => _get('memHistWhoAgent');
+  String get memHistWhoImport => _get('memHistWhoImport');
+  String get memHistWhoUpkeep => _get('memHistWhoUpkeep');
+  String get memHistWhoTakeover => _get('memHistWhoTakeover');
+  String get memHistSourceVoice => _get('memHistSourceVoice');
+  String get memHistSourceChat => _get('memHistSourceChat');
+  String get memHistSourceNote => _get('memHistSourceNote');
+  String get memHistAddedOne => _get('memHistAddedOne');
+  String memHistAddedMany(int n) =>
+      _get('memHistAddedMany').replaceAll('{n}', '$n');
+  String get memHistChangedOne => _get('memHistChangedOne');
+  String memHistChangedMany(int n) =>
+      _get('memHistChangedMany').replaceAll('{n}', '$n');
+  String get memHistEndedOne => _get('memHistEndedOne');
+  String memHistEndedMany(int n) =>
+      _get('memHistEndedMany').replaceAll('{n}', '$n');
+  String get memHistRemovedOne => _get('memHistRemovedOne');
+  String memHistRemovedMany(int n) =>
+      _get('memHistRemovedMany').replaceAll('{n}', '$n');
+  String memHistAlsoAdded(int n) =>
+      _get('memHistAlsoAdded').replaceAll('{n}', '$n');
+  String memHistAlsoChanged(int n) =>
+      _get('memHistAlsoChanged').replaceAll('{n}', '$n');
+  String memHistAlsoEnded(int n) =>
+      _get('memHistAlsoEnded').replaceAll('{n}', '$n');
+  String memHistAlsoRemoved(int n) =>
+      _get('memHistAlsoRemoved').replaceAll('{n}', '$n');
+  String get memHistNotesEdited => _get('memHistNotesEdited');
+  String get memHistWentBack => _get('memHistWentBack');
+  String get memHistStart => _get('memHistStart');
+  String get memHistStartText => _get('memHistStartText');
+  String memHistMoved(String place) =>
+      _get('memHistMoved').replaceAll('{place}', place);
+  String memHistAndMore(int n) =>
+      _get('memHistAndMore').replaceAll('{n}', '$n');
+  String memHistMore(String first, int n) =>
+      _get('memHistMore').replaceAll('{first}', first).replaceAll('{n}', '$n');
+  String get memHistDayUnknown => _get('memHistDayUnknown');
+  String get memHistToday => _get('memHistToday');
+  String get memHistYesterday => _get('memHistYesterday');
+  String get memHistGoBackDay => _get('memHistGoBackDay');
+  String get memHistEmptyTitle => _get('memHistEmptyTitle');
+  String get memHistEmptyText => _get('memHistEmptyText');
+  String get memHistOfflineTitle => _get('memHistOfflineTitle');
+  String get memHistOfflineText => _get('memHistOfflineText');
+  String get memHistOldHostText => _get('memHistOldHostText');
+  String get memHistOldHostTitle => _get('memHistOldHostTitle');
+  String get memHistErrorTitle => _get('memHistErrorTitle');
+  String get memHistEntryErrorTitle => _get('memHistEntryErrorTitle');
+  String get memHistTimeout => _get('memHistTimeout');
+  String get memHistRetry => _get('memHistRetry');
+  String get memHistEntryGone => _get('memHistEntryGone');
+  String get memHistChoose => _get('memHistChoose');
+  String get memHistEntryTitle => _get('memHistEntryTitle');
+  String get memHistNew => _get('memHistNew');
+  String get memHistBefore => _get('memHistBefore');
+  String get memHistAfter => _get('memHistAfter');
+  String get memHistNow => _get('memHistNow');
+  String get memHistEnded => _get('memHistEnded');
+  String get memHistDeleted => _get('memHistDeleted');
+  String get memHistComesBack => _get('memHistComesBack');
+  String get memHistGoesAway => _get('memHistGoesAway');
+  String get memHistAfterwards => _get('memHistAfterwards');
+  String get memHistNothingThere => _get('memHistNothingThere');
+  String get memHistTakeBack => _get('memHistTakeBack');
+  String get memHistTakeAllBack => _get('memHistTakeAllBack');
+  String get memHistTakeThisBack => _get('memHistTakeThisBack');
+  String get memHistTaken => _get('memHistTaken');
+  String get memHistDone => _get('memHistDone');
+  String get memHistDayDone => _get('memHistDayDone');
+  String get memHistUndo => _get('memHistUndo');
+  String get memHistUndone => _get('memHistUndone');
+  String get memHistNothing => _get('memHistNothing');
+  String get memHistKept => _get('memHistKept');
+  String memHistDayAsk(String day) =>
+      _get('memHistDayAsk').replaceAll('{day}', day);
+  String get memHistDayText => _get('memHistDayText');
+  String get memHistDayChanges => _get('memHistDayChanges');
+  String get memHistDayNewer => _get('memHistDayNewer');
+  String get memHistDayYes => _get('memHistDayYes');
+  String get memHistCancel => _get('memHistCancel');
+  String get memHistClose => _get('memHistClose');
+  String get memHistCollisionTitle => _get('memHistCollisionTitle');
+  String get memHistCollisionText => _get('memHistCollisionText');
+  String get memHistUseOldOne => _get('memHistUseOldOne');
+  String get memHistUseOldMany => _get('memHistUseOldMany');
+  String get memHistKeepNow => _get('memHistKeepNow');
+  String get memHistFileUser => _get('memHistFileUser');
+  String get memHistFileMemory => _get('memHistFileMemory');
+  String get memHistFileSoul => _get('memHistFileSoul');
+  String get memHistFileAgents => _get('memHistFileAgents');
+  String get memHistFileNames => _get('memHistFileNames');
+  // ── end CHAT-423 ──
+  // ── CHAT-423: memory screen ──
+  String get memTitle => _get('memTitle');
+  String get memRowSubtitle => _get('memRowSubtitle');
+  String get memSearchHint => _get('memSearchHint');
+  String memOfflineText(String name) =>
+      _get('memOfflineText').replaceAll('{name}', name);
+  String memOldHostText(String name) =>
+      _get('memOldHostText').replaceAll('{name}', name);
+  String get memErrorTitle => _get('memErrorTitle');
+  String get memErrorUnknown => _get('memErrorUnknown');
+  String get memEmptyTitle => _get('memEmptyTitle');
+  String memEmptyText(String name) =>
+      _get('memEmptyText').replaceAll('{name}', name);
+  String memStale(String problem) =>
+      _get('memStale').replaceAll('{problem}', problem);
+  String get memPleaseCheck => _get('memPleaseCheck');
+  String get memRecent => _get('memRecent');
+  String get memShowLess => _get('memShowLess');
+  String get memShowAll => _get('memShowAll');
+  String get memNothingNew => _get('memNothingNew');
+  String get memTopics => _get('memTopics');
+  String get memOther => _get('memOther');
+  String memSearchNone(String name, String query) =>
+      _get('memSearchNone')
+          .replaceAll('{name}', name)
+          .replaceAll('{query}', query);
+  String memUntil(String date) => _get('memUntil').replaceAll('{date}', date);
+  String get memWhatIsNew => _get('memWhatIsNew');
+  String get memQuestionOne => _get('memQuestionOne');
+  String memQuestionMany(int n) =>
+      _get('memQuestionMany').replaceAll('{n}', '$n');
+  String get memFactOne => _get('memFactOne');
+  String memFactMany(int n) => _get('memFactMany').replaceAll('{n}', '$n');
+  String get memOldFactOne => _get('memOldFactOne');
+  String memOldFactMany(int n) =>
+      _get('memOldFactMany').replaceAll('{n}', '$n');
+  String memChangedWhen(String when) =>
+      _get('memChangedWhen').replaceAll('{when}', when);
+  String get memJustNow => _get('memJustNow');
+  String memMinutesAgo(int n) => _get('memMinutesAgo').replaceAll('{n}', '$n');
+  String get memToday => _get('memToday');
+  String get memYesterday => _get('memYesterday');
+  String memDaysAgo(int n) => _get('memDaysAgo').replaceAll('{n}', '$n');
+  String get memKindUpdated => _get('memKindUpdated');
+  String get memKindMoved => _get('memKindMoved');
+  String get memBothRight => _get('memBothRight');
+  String get memReading => _get('memReading');
+  String memReadingCount(String done, String total) =>
+      _get('memReadingCount')
+          .replaceAll('{done}', done)
+          .replaceAll('{total}', total);
+  String memReadingFailed(int n) =>
+      _get('memReadingFailed').replaceAll('{n}', '$n');
+  String get memSourceImport => _get('memSourceImport');
+  String get memSourceUser => _get('memSourceUser');
+  String get memTopicGoneTitle => _get('memTopicGoneTitle');
+  String get memTopicGoneText => _get('memTopicGoneText');
+  String get memTopicErrorTitle => _get('memTopicErrorTitle');
+  String get memNothingCurrent => _get('memNothingCurrent');
+  String get memResolved => _get('memResolved');
+  String get memBothStay => _get('memBothStay');
+  String get memOfflineNote => _get('memOfflineNote');
+  String get memMoveTo => _get('memMoveTo');
+  String memMovedTo(String title) =>
+      _get('memMovedTo').replaceAll('{title}', title);
+  String get memForgetAsk => _get('memForgetAsk');
+  String get memForgetText => _get('memForgetText');
+  String get memForget => _get('memForget');
+  String get memForgotten => _get('memForgotten');
+  String get memYouSaid => _get('memYouSaid');
+  String get memNoSource => _get('memNoSource');
+  String get memEdit => _get('memEdit');
+  String get memMove => _get('memMove');
+  String get memSave => _get('memSave');
+  String get memEditHint => _get('memEditHint');
+  // ── end CHAT-423 screen ──
 }
 
 class _AppLocalizationsDelegate

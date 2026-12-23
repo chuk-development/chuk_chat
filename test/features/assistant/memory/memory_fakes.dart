@@ -36,6 +36,24 @@ class FakeMemoryHost implements TopicMemoryHost {
   @override
   final ValueNotifier<MemoryHostState> state;
 
+  /// A host from before the history, until [fillHistory].
+  @override
+  final ValueNotifier<Set<String>> capabilities = ValueNotifier<Set<String>>(
+    const <String>{kTopicMemoryCapability},
+  );
+
+  /// The newest first, as the host sends them.
+  List<Map<String, dynamic>> versions = <Map<String, dynamic>>[];
+  final Map<String, List<Map<String, dynamic>>> versionChanges =
+      <String, List<Map<String, dynamic>>>{};
+
+  /// What stands in the way of a step back without `force`.
+  List<Map<String, dynamic>> collisions = <Map<String, dynamic>>[];
+
+  /// What a step back answers in place of the reversed entry.
+  List<Map<String, dynamic>>? restoreChanges;
+  List<String> names = <String>[];
+
   final AgentsReplyFrames frames = AgentsReplyFrames();
   final List<Map<String, dynamic>> sent = <Map<String, dynamic>>[];
 
@@ -135,7 +153,318 @@ class FakeMemoryHost implements TopicMemoryHost {
         }
         return <String, dynamic>{'ok': true};
     }
-    return <String, dynamic>{'ok': false, 'error': 'unknown'};
+    return switch (type) {
+      'memory_versions' => _versions(frame),
+      'memory_version' => <String, dynamic>{
+        'id': frame['id'],
+        'changes': _changesOf(frame['id'], frame['path']),
+      },
+      'memory_restore' => _restore(frame),
+      'memory_names' => <String, dynamic>{'names': names},
+      _ => <String, dynamic>{'ok': false, 'error': 'unknown'},
+    };
+  }
+
+  List<Map<String, dynamic>> _changesOf(Object? id, Object? path) =>
+      <Map<String, dynamic>>[
+        for (final Map<String, dynamic> c
+            in versionChanges[id] ?? const <Map<String, dynamic>>[])
+          if (path == null || c['path'] == path) c,
+      ];
+
+  Map<String, dynamic> _versions(Map<String, dynamic> frame) {
+    final Object? path = frame['path'];
+    final List<Map<String, dynamic>> all = <Map<String, dynamic>>[
+      for (final Map<String, dynamic> v in versions)
+        if (path == null || (v['paths'] as List<String>).contains(path)) v,
+    ];
+    final int from = frame['before'] == null
+        ? 0
+        : all.indexWhere(
+                (Map<String, dynamic> v) => v['id'] == frame['before'],
+              ) +
+              1;
+    final int to = from + (frame['limit'] as int);
+    return <String, dynamic>{
+      'versions': all.sublist(from, to.clamp(from, all.length)),
+      if (to < all.length) 'next': all[to - 1]['id'],
+    };
+  }
+
+  Map<String, dynamic> _restore(Map<String, dynamic> frame) {
+    if (collisions.isNotEmpty && frame['force'] != true) {
+      return <String, dynamic>{
+        'ok': frame['dry_run'] == true,
+        'changes': restoreChanges ?? const <Map<String, dynamic>>[],
+        'collisions': collisions,
+        'error': 'A newer note is in the way.',
+      };
+    }
+    final List<Map<String, dynamic>> back =
+        restoreChanges ??
+        <Map<String, dynamic>>[
+          for (final Map<String, dynamic> c in _changesOf(
+            frame['version'],
+            frame['path'],
+          ))
+            if (frame['fact_id'] == null || c['fact_id'] == frame['fact_id'])
+              <String, dynamic>{
+                ...c,
+                'kind': c['before'] == null ? 'removed' : 'changed',
+                'before': c['after'],
+                'after': c['before'],
+              },
+        ];
+    if (frame['dry_run'] == true || back.isEmpty) {
+      return <String, dynamic>{
+        'ok': true,
+        'changes': back,
+        'collisions': const <Object>[],
+      };
+    }
+    final String id = 'r${versions.length}';
+    versions = <Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': id,
+        'at': DateTime.now().toUtc().toIso8601String(),
+        'who': 'restore',
+        'reason': '',
+        'source_title': '',
+        'paths': <String>[
+          for (final Map<String, dynamic> c in back) c['path'] as String,
+        ],
+        'changed': back.length,
+        'restored_from': frame['version'],
+      },
+      ...versions,
+    ];
+    versionChanges[id] = back;
+    return <String, dynamic>{
+      'ok': true,
+      'version': id,
+      'changes': back,
+      'collisions': const <Object>[],
+    };
+  }
+
+  /// A host with a history of some days.
+  void fillHistory(DateTime now, {int older = 0}) {
+    capabilities.value = const <String>{
+      kTopicMemoryCapability,
+      kMemoryVersionsCapability,
+      kMemoryNamesCapability,
+    };
+    Map<String, dynamic> version(
+      String id,
+      DateTime at,
+      String who, {
+      String source = '',
+      List<String> paths = const <String>[],
+      List<Map<String, dynamic>> changes = const <Map<String, dynamic>>[],
+      int added = 0,
+      int changed = 0,
+      int ended = 0,
+      int removed = 0,
+    }) {
+      versionChanges[id] = changes;
+      return <String, dynamic>{
+        'id': id,
+        'at': at.toUtc().toIso8601String(),
+        'who': who,
+        'reason': '',
+        'source_title': source,
+        'paths': paths,
+        'added': added,
+        'changed': changed,
+        'ended': ended,
+        'removed': removed,
+      };
+    }
+
+    Map<String, dynamic> change(
+      String path,
+      String title,
+      String kind,
+      String factId, {
+      String? before,
+      String? after,
+    }) => <String, dynamic>{
+      'path': path,
+      'title': title,
+      'kind': kind,
+      'fact_id': factId,
+      'before': ?before,
+      'after': ?after,
+    };
+
+    DateTime day(int ago, int hour, int minute) =>
+        DateTime(now.year, now.month, now.day - ago, hour, minute);
+    versions = <Map<String, dynamic>>[
+      version(
+        'v9',
+        day(0, 9, 14),
+        'agent',
+        source: 'Voice note',
+        paths: <String>['home/car.md', 'people/anna.md'],
+        added: 2,
+        ended: 1,
+        changed: 1,
+        changes: <Map<String, dynamic>>[
+          change(
+            'home/car.md',
+            'Car',
+            'added',
+            'f2',
+            after:
+                'The insurance is with Allianz, since the start of December. '
+                'The contract runs for one year.',
+          ),
+          change(
+            'home/car.md',
+            'Car',
+            'ended',
+            'f5',
+            before: 'The insurance is with HUK.',
+          ),
+          change(
+            'people/anna.md',
+            'Anna',
+            'changed',
+            'f20',
+            before: 'Anna lives in Lübeck.',
+            after: 'Anna lives in Kiel.',
+          ),
+          change(
+            'people/anna.md',
+            'Anna',
+            'added',
+            'f21',
+            after: 'Anna has a new job at the harbour.',
+          ),
+        ],
+      ),
+      version(
+        'v8',
+        day(0, 8, 2),
+        'user',
+        paths: <String>['health.md'],
+        changed: 1,
+        changes: <Map<String, dynamic>>[
+          change(
+            'health.md',
+            'Health',
+            'changed',
+            'f30',
+            before: 'The user runs once a week.',
+            after: 'The user runs twice a week.',
+          ),
+        ],
+      ),
+      version(
+        'v7',
+        day(1, 18, 40),
+        'import',
+        source: 'notes-2026.zip',
+        paths: <String>[
+          'work/website-relaunch.md',
+          'home/flat.md',
+          'people/jonas.md',
+          'people/anna.md',
+          'health.md',
+        ],
+        added: 38,
+        changed: 4,
+        changes: <Map<String, dynamic>>[
+          for (int i = 0; i < 42; i++)
+            change(
+              i < 20 ? 'home/flat.md' : 'work/website-relaunch.md',
+              i < 20 ? 'Flat in Kiel' : 'Website relaunch',
+              'added',
+              'i$i',
+              after: 'Statement number $i from the file.',
+            ),
+        ],
+      ),
+      version(
+        'v6',
+        day(1, 3, 0),
+        'upkeep',
+        paths: <String>['people/anna.md'],
+        changed: 1,
+        removed: 1,
+        changes: <Map<String, dynamic>>[
+          change(
+            'people/anna.md',
+            'Anna',
+            'removed',
+            'f22',
+            before: 'Anna has two kids.',
+          ),
+          change(
+            'people/anna.md',
+            'Anna',
+            'changed',
+            'f23',
+            before: 'Anna has two children.',
+            after: 'Anna has two children, Emil and Ida.',
+          ),
+        ],
+      ),
+      version(
+        'v5',
+        day(4, 12, 30),
+        'agent',
+        source: 'Chat',
+        paths: <String>['USER.md'],
+        added: 1,
+        changes: <Map<String, dynamic>>[
+          change(
+            'USER.md',
+            'USER',
+            'added',
+            'f40',
+            after: '- **Works** from home on Fridays. <!-- f:f40 -->',
+          ),
+        ],
+      ),
+      for (int i = 0; i < older; i++)
+        version(
+          'o$i',
+          day(6 + i ~/ 4, 12, 59 - i % 4),
+          'agent',
+          source: 'Chat',
+          paths: <String>['health.md'],
+          added: 1 + i % 3,
+        ),
+      if (older == 0)
+        <String, dynamic>{
+          ...version(
+            'v0',
+            day(9, 10, 0),
+            'upkeep',
+            paths: <String>['health.md', 'home/car.md'],
+            added: 2,
+            changes: <Map<String, dynamic>>[
+              change(
+                'health.md',
+                'Health',
+                'added',
+                'f50',
+                after: 'The user is allergic to nuts.',
+              ),
+              change(
+                'home/car.md',
+                'Car',
+                'added',
+                'f1',
+                after: 'The car is a VW Golf.',
+              ),
+            ],
+          ),
+          'reason': 'start',
+        },
+    ];
+    names = <String>['Anna', 'Jonas', 'Anneliese Größenwahn', 'Allianz'];
   }
 
   @override

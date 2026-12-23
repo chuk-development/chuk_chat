@@ -2046,6 +2046,10 @@ class AgentsRelayClient
       case 'memory_topic_result':
       case 'memory_search_result':
       case 'memory_edit_result':
+      case 'memory_versions_result':
+      case 'memory_version_result':
+      case 'memory_restore_result':
+      case 'memory_names_result':
       case 'memory_changed':
         AgentsReplyFrames.instance.add(payload);
       case 'skill_proposal_result':

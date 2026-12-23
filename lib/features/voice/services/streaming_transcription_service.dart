@@ -48,14 +48,28 @@ class StreamingTranscriptionService {
   /// audio, so the caller must upload its own full copy over HTTP instead.
   bool _dropped = false;
 
+  /// The server said that it uses the prompt of [connect].
+  bool get takesPrompt => _takesPrompt;
+  bool _takesPrompt = false;
+
+  /// The server answered a prompt without a word about it, so it is from
+  /// before the field. A dictation with a prompt then goes over HTTP, which
+  /// has it. Known until the next start of the app.
+  static bool serverIgnoresPrompt = false;
+
   /// Whether the socket broke after it was ready. See [_dropped].
   bool get hasDropped => _dropped;
 
   /// Whether the socket is up and has every chunk sent to it so far.
   bool get isHealthy => _isConnected && !_dropped && !_disposed;
 
+  /// Test seam: a server on this machine.
+  @visibleForTesting
+  static Uri? debugUrl;
+
   /// Construct the WebSocket URL from the HTTP API base URL.
   static Uri get _wsUrl {
+    if (debugUrl case final Uri url) return url;
     final httpUrl = ApiConfigService.apiBaseUrl;
     final uri = Uri.parse(httpUrl);
     final wsScheme = uri.scheme == 'https' ? 'wss' : 'ws';
@@ -76,6 +90,7 @@ class StreamingTranscriptionService {
     required String accessToken,
     int sampleRate = 16000,
     int channels = 1,
+    String? prompt,
   }) async {
     if (_disposed) return false;
 
@@ -103,6 +118,7 @@ class StreamingTranscriptionService {
             'sample_rate': sampleRate,
             'channels': channels,
             'encoding': 'pcm16',
+            'prompt': ?prompt,
           },
         }),
       );
@@ -110,6 +126,7 @@ class StreamingTranscriptionService {
       // Wait for the server's {"status": "ready"} response.
       final ready = await _readyCompleter!.future.timeout(_connectionTimeout);
       _isConnected = ready;
+      if (ready && prompt != null && !_takesPrompt) serverIgnoresPrompt = true;
       return ready;
     } on TimeoutException {
       if (kDebugMode) {
@@ -200,6 +217,7 @@ class StreamingTranscriptionService {
 
       // Handle the "ready" handshake response.
       if (data.containsKey('status') && data['status'] == 'ready') {
+        _takesPrompt = data['prompt'] == true;
         if (_readyCompleter != null && !_readyCompleter!.isCompleted) {
           _readyCompleter!.complete(true);
         }

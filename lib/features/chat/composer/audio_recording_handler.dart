@@ -69,6 +69,9 @@ class AudioRecordingHandler {
   StreamingTranscriptionService? _streamingService;
   bool _isStreamingMode = false;
 
+  /// The names that the socket got for this recording.
+  String? _streamingPrompt;
+
   bool get isMicActive => _isMicActive;
   bool get isTranscribingAudio => _isTranscribingAudio;
   List<double> get audioLevels => _levelMeter.levels;
@@ -87,7 +90,10 @@ class AudioRecordingHandler {
   /// connection is opened in the background; once ready the buffered audio
   /// is flushed and live chunks are forwarded. The caller does not wait for
   /// the WebSocket — recording never blocks on network.
-  Future<bool> _startRecording({String? accessToken}) async {
+  Future<bool> _startRecording({
+    String? accessToken,
+    Future<String?> Function()? prompt,
+  }) async {
     try {
       if (!await _ensureMicPermission()) return false;
 
@@ -119,7 +125,7 @@ class AudioRecordingHandler {
       _isStreamingMode = false;
 
       if (accessToken != null) {
-        unawaited(_tryConnectStreaming(accessToken));
+        unawaited(_tryConnectStreaming(accessToken, prompt));
       }
       return true;
     } catch (error, stackTrace) {
@@ -135,8 +141,12 @@ class AudioRecordingHandler {
 
   /// Toggles recording while keeping recorder state transitions identical on
   /// desktop and mobile.
+  ///
+  /// [prompt] gives the names that the chat knows (null for none). It is
+  /// asked for at the start and again at the stop, in [stopAndTranscribe].
   Future<AudioRecordingChange> toggleRecording({
     required String? accessToken,
+    Future<String?> Function()? prompt,
     VoidCallback? handleLevelsChanged,
   }) async {
     if (_isChangingRecordingState) return AudioRecordingChange.busy;
@@ -149,7 +159,10 @@ class AudioRecordingHandler {
       }
 
       onLevelsChanged = null;
-      final started = await _startRecording(accessToken: accessToken);
+      final started = await _startRecording(
+        accessToken: accessToken,
+        prompt: prompt,
+      );
       if (!started) return AudioRecordingChange.failed;
 
       _resetAudioLevels();
@@ -206,6 +219,7 @@ class AudioRecordingHandler {
   Future<TranscriptionResult?> stopAndTranscribe({
     required ChatApiService apiService,
     required Future<String?> Function() getAccessToken,
+    Future<String?> Function()? prompt,
     VoidCallback? onStateChanged,
   }) async {
     if (_isChangingRecordingState || !_isMicActive || _isTranscribingAudio) {
@@ -258,10 +272,15 @@ class AudioRecordingHandler {
             savedPath: savedPath,
             durationMs: durationMs,
             accessToken: null,
-            upload: (bytes, token) => _upload(apiService, bytes, token),
+            upload: (bytes, token) => _upload(apiService, bytes, token, null),
           );
         } else {
-          if (wasStreaming && streamingService.isHealthy) {
+          final String? names = await prompt?.call();
+          // The chat can be another one than at the start, and the names can
+          // have come only now: the socket counts only with the same names.
+          if (wasStreaming &&
+              streamingService.isHealthy &&
+              names == _streamingPrompt) {
             result = await _transcribeStreaming(
               streamingService,
               savedPath: savedPath,
@@ -277,7 +296,7 @@ class AudioRecordingHandler {
             savedPath: savedPath,
             durationMs: durationMs,
             accessToken: accessToken,
-            upload: (bytes, token) => _upload(apiService, bytes, token),
+            upload: (bytes, token) => _upload(apiService, bytes, token, names),
             refreshToken: () => _freshToken(accessToken),
           );
         }
@@ -319,11 +338,13 @@ class AudioRecordingHandler {
     ChatApiService apiService,
     Uint8List wav,
     String accessToken,
+    String? prompt,
   ) async {
     final transcription = await apiService.transcribeAudioBytes(
       bytes: wav,
       filename: 'recording.wav',
       accessToken: accessToken,
+      prompt: prompt,
     );
     return transcription.text;
   }
@@ -494,19 +515,32 @@ class AudioRecordingHandler {
 
   /// Connect the WebSocket in the background. On success, send the PCM
   /// buffered since mic press and switch future chunks to the live path.
-  Future<void> _tryConnectStreaming(String accessToken) async {
+  Future<void> _tryConnectStreaming(
+    String accessToken,
+    Future<String?> Function()? prompt,
+  ) async {
     StreamingTranscriptionService? service;
     try {
+      final String? names = await prompt?.call();
+      if (!_isMicActive ||
+          (names != null &&
+              StreamingTranscriptionService.serverIgnoresPrompt)) {
+        return;
+      }
       service = StreamingTranscriptionService();
       final bool connected = await service.connect(
         accessToken: accessToken,
         sampleRate: _sampleRate,
         channels: _channels,
+        prompt: names,
       );
 
       // If the user already stopped, or we already have a streaming
       // session, discard this connection.
-      if (!connected || !_isMicActive || _isStreamingMode) {
+      if (!connected ||
+          !_isMicActive ||
+          _isStreamingMode ||
+          (names != null && !service.takesPrompt)) {
         await service.dispose();
         if (kDebugMode && !connected) {
           debugPrint('WS connect failed — staying in buffered/HTTP fallback');
@@ -519,6 +553,7 @@ class AudioRecordingHandler {
       // is the full recording that is saved at stop.
       final Uint8List buffered = _pcmBuffer.toBytes();
       _streamingService = service;
+      _streamingPrompt = names;
       _isStreamingMode = true;
 
       if (buffered.isNotEmpty) {

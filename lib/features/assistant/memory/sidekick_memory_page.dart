@@ -11,6 +11,10 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
 import 'package:chuk_chat/features/assistant/memory/memory_fact_view.dart';
+import 'package:chuk_chat/features/assistant/memory/memory_history_models.dart';
+import 'package:chuk_chat/features/assistant/memory/memory_history_page.dart';
+import 'package:chuk_chat/features/assistant/memory/memory_history_text.dart';
+import 'package:chuk_chat/features/assistant/memory/memory_restore_flow.dart';
 import 'package:chuk_chat/features/assistant/memory/memory_topic_view.dart';
 import 'package:chuk_chat/features/assistant/memory/memory_widgets.dart';
 import 'package:chuk_chat/features/assistant/memory/sidekick_memory_controller.dart';
@@ -20,6 +24,7 @@ import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_search_bar.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_surface.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/shared/components/state_surface.dart';
 import 'package:chuk_chat/shared/expressive/loading_indicator.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
@@ -91,6 +96,8 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
   final TextEditingController _search = TextEditingController();
   bool _allRecent = false;
 
+  AppLocalizations get _l => memoryStrings(context);
+
   /// The fact a search hit opened its topic for.
   String? _openFact;
 
@@ -143,11 +150,15 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
           final bool list = view == MemoryView.ready && !empty;
           return FloatingPageScaffold(
             appBar: FloatingAppBar(
-              title: const Text('Memory'),
+              title: Text(memoryStrings(context).memTitle),
+              actions: <Widget>[
+                // Also over an empty memory: the history can fill it again.
+                if (view == MemoryView.ready) ?memoryHistoryButton(context, _c),
+              ],
               bottom: list && !wide
                   ? PinnedSettingsSearchBar(
                       controller: _search,
-                      hintText: 'Search everything it knows',
+                      hintText: _l.memSearchHint,
                       textInputAction: TextInputAction.search,
                     )
                   : null,
@@ -172,26 +183,24 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
     MemoryView.offline => MemoryStateView(
       key: const ValueKey<String>('memory-offline'),
       icon: HugeIcons.cloudOff,
-      title: 'Your computer is offline',
-      text:
-          '${widget.agentName} keeps its memory on your computer. It shows '
-          'here as soon as the computer is back.',
+      title: _l.memHistOfflineTitle,
+      text: _l.memOfflineText(widget.agentName),
     ),
     MemoryView.unsupported => MemoryStateView(
       key: const ValueKey<String>('memory-unsupported'),
       icon: HugeIcons.computer,
-      title: 'Your computer needs an update',
-      text:
-          'The Sidekick program on your computer is older than this screen. '
-          'Update it to see what ${widget.agentName} remembers. Nothing is '
-          'lost.',
+      title: _l.memHistOldHostTitle,
+      text: _l.memOldHostText(widget.agentName),
     ),
     MemoryView.error => MemoryStateView(
       key: const ValueKey<String>('memory-error'),
       icon: HugeIcons.alertCircle,
-      title: 'The memory did not open',
-      text: _c.error ?? 'Something went wrong.',
-      actionLabel: 'Try again',
+      title: _l.memErrorTitle,
+      text: switch (_c.error) {
+        final TopicMemoryException e => memoryProblem(_l, e),
+        null => _l.memErrorUnknown,
+      },
+      actionLabel: _l.memHistRetry,
       onAction: () => unawaited(_c.load()),
     ),
     MemoryView.loading || MemoryView.ready => const Center(
@@ -211,11 +220,8 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
     return MemoryStateView(
       key: const ValueKey<String>('memory-empty'),
       icon: HugeIcons.bookOpen01,
-      title: 'Nothing learned yet',
-      text:
-          '${widget.agentName} files what you tell it here, by topic. You can '
-          'read it, correct it and delete it. You can also drop files or a '
-          'ZIP into the chat.',
+      title: _l.memEmptyTitle,
+      text: _l.memEmptyText(widget.agentName),
     );
   }
 
@@ -255,7 +261,7 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
             children: <Widget>[
               SettingsSearchBar(
                 controller: _search,
-                hintText: 'Search everything it knows',
+                hintText: _l.memSearchHint,
               ),
               const SizedBox(height: 12),
               if (_c.searchOpen)
@@ -317,67 +323,104 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
   /// was learned last.
   List<Widget> _news(BuildContext context, {required bool wide}) {
     final MemoryOverview all = _c.overview ?? const MemoryOverview();
-    final List<MemoryChange> changes = all.changes;
-    final bool short = !wide && !_allRecent && changes.length > _kRecentShort;
+    final List<Widget> recent = _recent(context, all, wide: wide);
+    final bool short = !wide && !_allRecent && recent.length > _kRecentShort;
     return <Widget>[
       if (!_c.online) ...<Widget>[
         const MemoryOfflineNote(),
         const SizedBox(height: 8),
       ],
-      if (_c.online && _c.error != null) ...<Widget>[
+      if (_c.error case final TopicMemoryException e
+          when _c.online) ...<Widget>[
         ExpressiveInfoCard(
           key: const ValueKey<String>('memory-stale'),
           icon: Icons.error_outline,
-          text: '${_c.error} This is what was here before.',
+          text: _l.memStale(memoryProblem(_l, e)),
         ),
         const SizedBox(height: 8),
       ],
       if (_reading case final MemoryReading r) MemoryReadingCard(reading: r),
       if (all.conflicts.isNotEmpty) ...<Widget>[
-        const ExpressiveSectionHeader('Please check'),
+        ExpressiveSectionHeader(_l.memPleaseCheck),
         for (final (int i, MemoryConflict c) in all.conflicts.indexed) ...[
           if (i > 0) const SizedBox(height: 8),
           memoryConflictCard(context, _c, c),
         ],
       ],
-      if (changes.isNotEmpty) ...<Widget>[
+      if (recent.isNotEmpty) ...<Widget>[
         ExpressiveSectionHeader(
-          'Recently learned',
-          trailing: !wide && changes.length > _kRecentShort
+          _l.memRecent,
+          trailing: !wide && recent.length > _kRecentShort
               ? MemoryAction(
                   key: const ValueKey<String>('memory-recent-all'),
-                  label: _allRecent ? 'Show less' : 'Show all',
+                  label: _allRecent ? _l.memShowLess : _l.memShowAll,
                   onTap: () => setState(() => _allRecent = !_allRecent),
                 )
               : null,
         ),
         ExpressiveGroup(
-          children: <Widget>[
-            for (final MemoryChange c
-                in short ? changes.take(_kRecentShort) : changes)
-              MemoryChangeTile(
-                key: ValueKey<String>('memory-change-${c.id}'),
-                change: c,
-                topicTitle: c.path.isEmpty
-                    ? ''
-                    : all.topicAt(c.path)?.title ?? titleFromPath(c.path),
-                busy: _c.busy.contains(c.id),
-                onUndo: _c.online
-                    ? () => unawaited(
-                        runMemoryEdit(context, _c.undo(c), done: 'Undone'),
-                      )
-                    : null,
-                onTap: all.topicAt(c.path) == null
-                    ? null
-                    : () => unawaited(_openTopic(c.path, wide: wide)),
-              ),
-          ],
+          children: short ? recent.take(_kRecentShort).toList() : recent,
         ),
       ],
-      if (wide && changes.isEmpty && all.conflicts.isEmpty && _reading == null)
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: MemoryMeta('Nothing new. Choose a topic.', maxLines: 2),
+      if (wide && recent.isEmpty && all.conflicts.isEmpty && _reading == null)
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: MemoryMeta(_l.memNothingNew, maxLines: 2),
+        ),
+    ];
+  }
+
+  /// The rows of "Recently learned": from the history where the computer
+  /// keeps one, else from its list of changes.
+  List<Widget> _recent(
+    BuildContext context,
+    MemoryOverview all, {
+    required bool wide,
+  }) {
+    if (_c.recentLoading) return const <Widget>[];
+    final List<MemoryRecent>? recent = _c.hasHistory ? _c.recent : null;
+    if (recent != null) {
+      return <Widget>[
+        for (final MemoryRecent r in recent)
+          MemoryRecentTile(
+            key: ValueKey<String>('memory-recent-${r.version.id}'),
+            recent: r,
+            titleOf: (String path) =>
+                all.topicAt(path)?.title ?? titleFromPath(path),
+            busy: _c.busy.contains(r.version.id),
+            onUndo: _c.online
+                ? () => unawaited(
+                    runMemoryRestore(
+                      context,
+                      _c,
+                      MemoryRestore.entry(r.version.id),
+                      key: r.version.id,
+                    ),
+                  )
+                : null,
+            onTap: () => unawaited(
+              MemoryHistoryPage.open(context, _c, entry: r.version),
+            ),
+          ),
+      ];
+    }
+    return <Widget>[
+      for (final MemoryChange c in all.changes)
+        MemoryChangeTile(
+          key: ValueKey<String>('memory-change-${c.id}'),
+          change: c,
+          topicTitle: c.path.isEmpty
+              ? ''
+              : all.topicAt(c.path)?.title ?? titleFromPath(c.path),
+          busy: _c.busy.contains(c.id),
+          onUndo: _c.online
+              ? () => unawaited(
+                  runMemoryEdit(context, _c.undo(c), done: _l.memHistUndone),
+                )
+              : null,
+          onTap: all.topicAt(c.path) == null
+              ? null
+              : () => unawaited(_openTopic(c.path, wide: wide)),
         ),
     ];
   }
@@ -392,8 +435,8 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
           folder.isNotEmpty
               ? folder
               : folders.length == 1
-              ? 'Topics'
-              : 'Other',
+              ? _l.memTopics
+              : _l.memOther,
         ),
         for (final (int i, MemoryTopic t) in topics.indexed) ...<Widget>[
           if (i > 0) const SizedBox(height: kListItemGap),
@@ -412,13 +455,13 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
 
   List<Widget> _results(BuildContext context, {required bool wide}) {
     final List<MemoryFact>? found = _c.results;
-    final String? problem = _c.searchError;
+    final TopicMemoryException? problem = _c.searchError;
     if (problem != null) {
       return <Widget>[
         ExpressiveInfoCard(
           key: const ValueKey<String>('memory-search-error'),
           icon: Icons.error_outline,
-          text: problem,
+          text: memoryProblem(_l, problem),
         ),
       ];
     }
@@ -436,7 +479,7 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
           key: const ValueKey<String>('memory-search-none'),
           padding: const EdgeInsets.fromLTRB(8, 24, 8, 0),
           child: Text(
-            '${widget.agentName} knows nothing about "${_c.query}".',
+            _l.memSearchNone(widget.agentName, _c.query),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(color: Theme.of(context).m3.onSurfaceVariant),
@@ -471,7 +514,7 @@ class _SidekickMemoryPageState extends State<SidekickMemoryPage> {
                       _c.overview?.topicAt(f.path)?.title ??
                           titleFromPath(f.path),
                       if (f.until case final DateTime until)
-                        'until ${memoryDate(context, until)}'
+                        _l.memUntil(memoryDate(context, until))
                       else if (f.date case final DateTime date)
                         memoryDate(context, date),
                     ].join(' · '),
@@ -499,6 +542,7 @@ class _NewsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l = memoryStrings(context);
     final ThemeData theme = Theme.of(context);
     return StateSurface(
       key: const ValueKey<String>('memory-news-tile'),
@@ -513,7 +557,7 @@ class _NewsTile extends StatelessWidget {
         children: <Widget>[
           Expanded(
             child: Text(
-              'What is new',
+              l.memWhatIsNew,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: selected ? theme.colorScheme.onSecondaryContainer : null,
@@ -521,9 +565,72 @@ class _NewsTile extends StatelessWidget {
             ),
           ),
           if (questions > 0)
-            MemoryMeta(countOf(questions, 'question', 'questions')),
+            MemoryMeta(
+              questions == 1 ? l.memQuestionOne : l.memQuestionMany(questions),
+            ),
         ],
       ),
+    );
+  }
+}
+
+/// One entry of the history as a row of "Recently learned".
+class MemoryRecentTile extends StatelessWidget {
+  const MemoryRecentTile({
+    super.key,
+    required this.recent,
+    required this.titleOf,
+    required this.busy,
+    required this.onUndo,
+    required this.onTap,
+  });
+
+  /// Statements that a row spells out.
+  static const int _kLines = 2;
+
+  final MemoryRecent recent;
+  final String Function(String path) titleOf;
+  final bool busy;
+  final VoidCallback? onUndo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l = memoryStrings(context);
+    final MemoryVersion v = recent.version;
+    final List<MemoryDiff> changes =
+        recent.detail?.changes ?? const <MemoryDiff>[];
+    final List<String> now = <String>[
+      for (final MemoryDiff c in changes)
+        if (c.kind == MemoryDiffKind.added || c.kind == MemoryDiffKind.changed)
+          c.text,
+    ];
+    final List<String> before = <String>[
+      for (final MemoryDiff c in changes)
+        if (c.kind != MemoryDiffKind.added) c.before,
+    ].where((String s) => s.isNotEmpty).toList();
+    // Nothing came in: what went away is the news.
+    final List<String> lines = now.isEmpty ? before : now;
+    final String what = memoryWhat(l, v);
+    return MemoryRecentRow(
+      lines: lines.isEmpty ? <String>[what] : lines.take(_kLines).toList(),
+      before: now.length == 1 && before.length == 1
+          ? '${l.memHistBefore}: ${before.single}'
+          : '',
+      meta: <String>[
+        if (lines.length > _kLines || now.isEmpty && lines.isNotEmpty) what,
+        memoryPlaces(l, <String>[
+          for (final String p in v.paths) memoryPlaceTitle(l, p, titleOf(p)),
+        ]),
+        memorySource(l, v),
+        if (v.at != null)
+          '${memoryDay(context, v.day)} ${memoryTime(context, v.at)}',
+      ].where((String s) => s.isNotEmpty).join(' · '),
+      busy: busy,
+      undoKey: 'memory-recent-undo-${v.id}',
+      undoLabel: l.memHistTakeBack,
+      onUndo: onUndo,
+      onTap: onTap,
     );
   }
 }

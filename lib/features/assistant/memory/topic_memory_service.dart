@@ -13,9 +13,16 @@ import 'package:flutter/foundation.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/features/agents/relay/agents_reply_frames.dart';
+import 'package:chuk_chat/features/assistant/memory/memory_history_models.dart';
 import 'package:chuk_chat/features/assistant/memory/topic_memory_models.dart';
 
 const String kTopicMemoryCapability = 'topic_memory';
+
+/// The host keeps every state of the memory and can bring one back.
+const String kMemoryVersionsCapability = 'memory_versions';
+
+/// The host gives the names that the Sidekick knows, for dictation.
+const String kMemoryNamesCapability = 'memory_names';
 
 /// What the computer of the Sidekick can do right now.
 enum MemoryHostState {
@@ -31,6 +38,10 @@ enum MemoryHostState {
 /// The computer the Sidekick runs on. Tests pass a fake.
 abstract interface class TopicMemoryHost {
   ValueListenable<MemoryHostState> get state;
+
+  /// What the computer said it can do. The last answer stays while it is
+  /// offline, so that the screen does not change its shape.
+  ValueListenable<Set<String>> get capabilities;
   Future<void> send(Map<String, dynamic> frame);
   void dispose();
 }
@@ -56,6 +67,9 @@ class RelayTopicMemoryHost implements TopicMemoryHost {
   final ValueNotifier<MemoryHostState> _state = ValueNotifier<MemoryHostState>(
     MemoryHostState.offline,
   );
+  final ValueNotifier<Set<String>> _capabilities = ValueNotifier<Set<String>>(
+    const <String>{},
+  );
   AgentsRelayLink? _link;
   AgentsRelayController? _controller;
   Timer? _silent;
@@ -63,6 +77,9 @@ class RelayTopicMemoryHost implements TopicMemoryHost {
 
   @override
   ValueListenable<MemoryHostState> get state => _state;
+
+  @override
+  ValueListenable<Set<String>> get capabilities => _capabilities;
 
   void _follow() {
     final AgentsRelayLink link = AgentsRelayLinks.instance.linkFor(hostId);
@@ -100,6 +117,7 @@ class RelayTopicMemoryHost implements TopicMemoryHost {
       return;
     }
     final Set<String> can = c.capabilities.value;
+    if (can.isNotEmpty) _capabilities.value = can;
     if (can.contains(kTopicMemoryCapability)) {
       _state.value = MemoryHostState.ready;
     } else if (can.isNotEmpty || _gaveUp) {
@@ -130,6 +148,7 @@ class RelayTopicMemoryHost implements TopicMemoryHost {
     _link?.controller.removeListener(_follow);
     _dropController();
     _state.dispose();
+    _capabilities.dispose();
   }
 }
 
@@ -217,9 +236,71 @@ class TopicMemoryService {
     }, needsOk: true);
   }
 
+  // ---------------------------------------------------------- history --
+
+  bool get hasHistory =>
+      host.capabilities.value.contains(kMemoryVersionsCapability);
+
+  /// The history, the newest entry first; of one topic with [path]. [before]
+  /// is [MemoryVersionPage.next] of the last page.
+  Future<MemoryVersionPage> versions({
+    String? path,
+    Object? before,
+    int limit = 30,
+  }) async => MemoryVersionPage.fromJson(
+    await _request(<String, dynamic>{
+      'type': 'memory_versions',
+      'path': ?path,
+      'before': ?before,
+      'limit': limit,
+    }),
+  );
+
+  Future<MemoryVersionDetail> version(String id, {String? path}) async =>
+      MemoryVersionDetail.fromJson(
+        await _request(<String, dynamic>{
+          'type': 'memory_version',
+          'id': id,
+          'path': ?path,
+        }),
+        id: id,
+      );
+
+  /// Goes back, or with [dryRun] only says what that would do. A collision
+  /// is an answer, not a failure: see [MemoryRestoreResult.blocked].
+  Future<MemoryRestoreResult> restore(
+    MemoryRestore step, {
+    bool dryRun = false,
+  }) async => MemoryRestoreResult.fromJson(
+    await _request(
+      <String, dynamic>{
+        'type': 'memory_restore',
+        ...step.toJson(dryRun: dryRun),
+      },
+      needsOk: true,
+      isAnswer: (Map<String, dynamic> a) =>
+          memoryMaps(a['collisions']).isNotEmpty,
+    ),
+  );
+
+  /// The names the Sidekick knows, the most used first.
+  Future<List<String>> names({int limit = 60}) async {
+    final Object? names = (await _request(<String, dynamic>{
+      'type': 'memory_names',
+      'limit': limit,
+    }))['names'];
+    return <String>[
+      if (names is List)
+        for (final Object? n in names)
+          if (n is String && n.trim().isNotEmpty) n.trim(),
+    ];
+  }
+
+  /// [isAnswer] accepts an answer with `ok: false` that is not a failure.
   Future<Map<String, dynamic>> _request(
     Map<String, dynamic> frame, {
     bool needsOk = false,
+    bool Function(Map<String, dynamic> answer)? isAnswer,
   }) async {
     switch (host.state.value) {
       case MemoryHostState.unsupported:
@@ -273,6 +354,7 @@ class TopicMemoryService {
     } finally {
       host.state.removeListener(watch);
     }
+    if (isAnswer != null && isAnswer(answer)) return answer;
     final Object? error = answer['error'];
     final bool refused =
         answer['ok'] == false ||
@@ -281,9 +363,7 @@ class TopicMemoryService {
     if (refused) {
       throw TopicMemoryException(
         MemoryProblem.refused,
-        error is String && error.isNotEmpty
-            ? error
-            : 'That did not work. Try again.',
+        error is String && error.isNotEmpty ? error : '',
       );
     }
     return answer;

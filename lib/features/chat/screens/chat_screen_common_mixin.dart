@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/features/assistant/memory/sidekick_names.dart';
 import 'package:chuk_chat/features/chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/features/chat/screens/chat_screen.dart';
 import 'package:chuk_chat/features/tools/models/tool_call.dart';
@@ -269,11 +270,16 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   AppLocalizations get chatStrings =>
       AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
 
+  /// The names of the Sidekick whose chat this is; null in every other chat.
+  Future<String?> _dictationNames() =>
+      SidekickNames.instance.promptFor(activeChatId);
+
   Future<void> handleMicTap() async {
     // The level meter listens to `audioHandler.levelsListenable` and
     // repaints alone; the screen rebuilds only on start and stop (CHAT-246).
     final change = await audioHandler.toggleRecording(
       accessToken: SupabaseService.auth.currentSession?.accessToken,
+      prompt: _dictationNames,
     );
     if (!mounted) return;
     setState(() {});
@@ -292,6 +298,7 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
     bool sessionLookupFailed = false;
     final result = await audioHandler.stopAndTranscribe(
       apiService: chatApiService,
+      prompt: _dictationNames,
       getAccessToken: () async {
         final token = await transcriptionToken();
         sessionLookupFailed = token == null;

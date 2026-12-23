@@ -6,6 +6,7 @@
 // as for any text row. Design: docs/OFFLINE_SEND.md.
 import 'package:flutter/foundation.dart';
 
+import 'package:chuk_chat/features/assistant/memory/sidekick_names.dart';
 import 'package:chuk_chat/features/chat/models/queued_message.dart';
 import 'package:chuk_chat/features/chat/services/chat_api_service.dart';
 import 'package:chuk_chat/features/chat/offline/offline_retry_manager.dart';
@@ -13,8 +14,12 @@ import 'package:chuk_chat/features/chat/offline/offline_send_coordinator.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/chat/offline/voice_spool_service.dart';
 
-/// Turns raw WAV bytes into a transcript. Throws on failure.
-typedef VoiceTranscriber = Future<String> Function(Uint8List wav);
+/// Turns raw WAV bytes into a transcript. [prompt] holds the names that the
+/// Sidekick of the chat knows, if any. Throws on failure.
+typedef VoiceTranscriber = Future<String> Function(
+  Uint8List wav,
+  String? prompt,
+);
 
 abstract final class VoiceOutboxPreparer {
   static const String name = 'voice';
@@ -27,6 +32,14 @@ abstract final class VoiceOutboxPreparer {
   /// `/v1/ai/transcribe-audio` and retries once with a fresh token on 401.
   @visibleForTesting
   static VoiceTranscriber transcribe = _defaultTranscribe;
+
+  /// Test seam: the names for the chat of a row. They are asked for when the
+  /// row runs and are never stored with it.
+  @visibleForTesting
+  static Future<String?> Function(String chatId) promptFor = _defaultPrompt;
+
+  static Future<String?> _defaultPrompt(String chatId) => SidekickNames.instance
+      .promptFor(chatId, wait: const Duration(seconds: 4));
 
   /// Test seam: writes the transcript into the chat bubble.
   @visibleForTesting
@@ -80,7 +93,7 @@ abstract final class VoiceOutboxPreparer {
 
     String text;
     try {
-      text = (await transcribe(wav)).trim();
+      text = (await transcribe(wav, await promptFor(row.chatId))).trim();
     } catch (error) {
       if (TranscriptionException.shouldRetry(error)) {
         // "network" in the message makes the manager retry with backoff.
@@ -134,7 +147,10 @@ abstract final class VoiceOutboxPreparer {
     }
   }
 
-  static Future<String> _defaultTranscribe(Uint8List wav) async {
+  static Future<String> _defaultTranscribe(
+    Uint8List wav,
+    String? prompt,
+  ) async {
     final String? token = await accessToken();
     if (token == null || token.isEmpty) {
       throw const TranscriptionException('Network error: no session');
@@ -145,6 +161,7 @@ abstract final class VoiceOutboxPreparer {
         bytes: wav,
         filename: 'recording.wav',
         accessToken: token,
+        prompt: prompt,
       );
       return result.text;
     } on TranscriptionException catch (error) {
@@ -157,6 +174,7 @@ abstract final class VoiceOutboxPreparer {
         bytes: wav,
         filename: 'recording.wav',
         accessToken: fresh,
+        prompt: prompt,
       );
       return result.text;
     }
@@ -166,6 +184,7 @@ abstract final class VoiceOutboxPreparer {
   static void reset() {
     accessToken = _defaultAccessToken;
     transcribe = _defaultTranscribe;
+    promptFor = _defaultPrompt;
     applyTranscript = OfflineSendCoordinator.applyTranscript;
   }
 }

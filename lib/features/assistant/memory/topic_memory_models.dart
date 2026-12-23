@@ -7,19 +7,21 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-String _str(Object? v) => v is String ? v.trim() : '';
+/// Lenient readers of wire values, shared with the history models.
+String memoryString(Object? v) => v is String ? v.trim() : '';
 
 String? _strOrNull(Object? v) {
-  final String s = _str(v);
+  final String s = memoryString(v);
   return s.isEmpty ? null : s;
 }
 
-int _int(Object? v) => v is num ? v.toInt() : 0;
+int memoryInt(Object? v) => v is num ? v.toInt() : 0;
 
-DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v) : null;
+DateTime? memoryDateTime(Object? v) =>
+    v is String ? DateTime.tryParse(v) : null;
 
 /// The maps of a wire list; anything else in it is skipped.
-Iterable<Map<String, dynamic>> _maps(Object? v) => v is List
+Iterable<Map<String, dynamic>> memoryMaps(Object? v) => v is List
     ? v.whereType<Map<Object?, Object?>>().map(
         (Map<Object?, Object?> m) => <String, dynamic>{
           for (final MapEntry<Object?, Object?> e in m.entries)
@@ -60,14 +62,14 @@ class MemoryTopic {
   });
 
   static MemoryTopic? fromJson(Map<String, dynamic> j) {
-    final String path = _str(j['path']);
+    final String path = memoryString(j['path']);
     if (path.isEmpty) return null;
     return MemoryTopic(
       path: path,
       title: _strOrNull(j['title']) ?? titleFromPath(path),
-      summary: _str(j['summary']),
-      factCount: _int(j['fact_count']),
-      updatedAt: _date(j['updated_at']),
+      summary: memoryString(j['summary']),
+      factCount: memoryInt(j['fact_count']),
+      updatedAt: memoryDateTime(j['updated_at']),
     );
   }
 
@@ -97,18 +99,18 @@ class MemoryFact {
   });
 
   static MemoryFact? fromJson(Map<String, dynamic> j, {String path = ''}) {
-    final String id = _str(j['id']);
-    final String text = _str(j['text']);
+    final String id = memoryString(j['id']);
+    final String text = memoryString(j['text']);
     if (id.isEmpty || text.isEmpty) return null;
     return MemoryFact(
       id: id,
       text: text,
       path: _strOrNull(j['path']) ?? path,
-      date: _date(j['date']),
-      sourceKind: _str(j['source_kind']),
-      sourceTitle: _str(j['source_title']),
-      quote: _str(j['quote']),
-      until: _date(j['until']),
+      date: memoryDateTime(j['date']),
+      sourceKind: memoryString(j['source_kind']),
+      sourceTitle: memoryString(j['source_title']),
+      quote: memoryString(j['quote']),
+      until: memoryDateTime(j['until']),
       replacedBy: _strOrNull(j['replaced_by']),
       conflictWith: _strOrNull(j['conflict_with']),
     );
@@ -126,22 +128,6 @@ class MemoryFact {
   final DateTime? until;
   final String? replacedBy;
   final String? conflictWith;
-
-  /// The source in plain words.
-  String get sourceLabel {
-    final String kind = switch (sourceKind) {
-      'voice' => 'Voice note',
-      'turn' => 'Chat',
-      'note' => 'Note',
-      'import' => 'Imported chat',
-      'user' => 'You wrote this',
-      _ => '',
-    };
-    if (sourceTitle.isEmpty) return kind;
-    return kind.isEmpty || sourceKind == 'user'
-        ? sourceTitle
-        : '$kind: $sourceTitle';
-  }
 }
 
 /// Two statements that cannot both be the current truth.
@@ -187,13 +173,13 @@ class MemoryChange {
   });
 
   static MemoryChange? fromJson(Map<String, dynamic> j) {
-    final String id = _str(j['id']);
-    final String text = _strOrNull(j['text']) ?? _str(j['after']);
-    final String before = _str(j['before']);
+    final String id = memoryString(j['id']);
+    final String text = _strOrNull(j['text']) ?? memoryString(j['after']);
+    final String before = memoryString(j['before']);
     if (id.isEmpty || (text.isEmpty && before.isEmpty)) return null;
     return MemoryChange(
       id: id,
-      kind: switch (_str(j['kind'])) {
+      kind: switch (memoryString(j['kind'])) {
         _ when text.isEmpty => MemoryChangeKind.removed,
         'moved' || 'move' => MemoryChangeKind.moved,
         'added' || 'new' => MemoryChangeKind.added,
@@ -202,8 +188,8 @@ class MemoryChange {
       },
       text: text,
       before: before == text ? '' : before,
-      path: _str(j['path']),
-      at: _date(j['at']),
+      path: memoryString(j['path']),
+      at: memoryDateTime(j['at']),
     );
   }
 
@@ -228,12 +214,12 @@ class MemoryReading {
 
   static MemoryReading? fromJson(Object? v) {
     if (v is! Map) return null;
-    final int total = _int(v['total']);
+    final int total = memoryInt(v['total']);
     if (total <= 0) return null;
     return MemoryReading(
       total: total,
-      done: _int(v['done']).clamp(0, total),
-      failed: _int(v['failed']).clamp(0, total),
+      done: memoryInt(v['done']).clamp(0, total),
+      failed: memoryInt(v['failed']).clamp(0, total),
     );
   }
 
@@ -256,9 +242,9 @@ class MemoryOverview {
 
   factory MemoryOverview.fromJson(Map<String, dynamic> j) {
     final Map<String, MemoryConflict> conflicts = <String, MemoryConflict>{};
-    for (final Map<String, dynamic> c in _maps(j['conflicts'])) {
+    for (final Map<String, dynamic> c in memoryMaps(j['conflicts'])) {
       final List<MemoryFact> pair = <MemoryFact>[
-        for (final Map<String, dynamic> f in _maps(c['facts']))
+        for (final Map<String, dynamic> f in memoryMaps(c['facts']))
           ?MemoryFact.fromJson(f),
       ];
       if (pair.length < 2) continue;
@@ -267,11 +253,11 @@ class MemoryOverview {
     }
     return MemoryOverview(
       topics: <MemoryTopic>[
-        for (final Map<String, dynamic> t in _maps(j['topics']))
+        for (final Map<String, dynamic> t in memoryMaps(j['topics']))
           ?MemoryTopic.fromJson(t),
       ],
       changes: <MemoryChange>[
-        for (final Map<String, dynamic> c in _maps(j['changes']))
+        for (final Map<String, dynamic> c in memoryMaps(j['changes']))
           ?MemoryChange.fromJson(c),
       ],
       conflicts: conflicts.values.toList(),
@@ -340,7 +326,7 @@ class MemoryTopicDetail {
     return MemoryTopicDetail(
       path: at,
       title: _strOrNull(j['title']) ?? titleFromPath(at),
-      summary: _str(j['summary']),
+      summary: memoryString(j['summary']),
       facts: factsFromJson(j['facts'], path: at),
       history: factsFromJson(j['history'], path: at),
     );
@@ -354,6 +340,6 @@ class MemoryTopicDetail {
 }
 
 List<MemoryFact> factsFromJson(Object? v, {String path = ''}) => <MemoryFact>[
-  for (final Map<String, dynamic> f in _maps(v))
+  for (final Map<String, dynamic> f in memoryMaps(v))
     ?MemoryFact.fromJson(f, path: path),
 ];

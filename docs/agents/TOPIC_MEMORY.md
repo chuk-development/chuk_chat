@@ -338,3 +338,29 @@ used names first, in the right spelling. The app gives them to the
 transcription as `prompt` for dictation in the chat of this Sidekick only
 (Whisper: at most 224 tokens). No list or an old host: as before. The names are
 never logged. Capability `memory_names`.
+
+## History and names in the app
+
+`lib/features/assistant/memory/`: `memory_history_*` (list, entry, words),
+`memory_restore_flow.dart` (take back, collision, undo), `sidekick_names.dart`
+(dictation). An old host has no history button and keeps `memory_edit undo`.
+
+| The user taps | Frame |
+|---|---|
+| Take back on one fact | `scope: fact, to: before` with `fact_id` and `path` |
+| Take back on a topic of the entry | `scope: topic, to: before` with `path` |
+| Take all of this back | `scope: all, to: before`: only what this entry changed |
+| Go back to this day | `scope: all, to: at` with the last entry of that day, first as `dry_run` |
+| Undo in the notice | `scope: all, to: before` with the `version` of the answer |
+
+- A step that changed something answers with `version`. `collisions` without
+  `version` means: nothing changed, ask the user. `force` takes `then` for all.
+- `source_title` is shown as it is ("Voice note"). `reason` is not shown;
+  `start` marks the first entry, which nobody can take back.
+- The names are in the memory of the app only: once per Sidekick and start, again
+  after `memory_changed`. `dictationPrompt` cuts whole names below 224 tokens; its
+  count is an upper bound, because the app has no tokenizer. When the service
+  refuses a request with names, one more goes out without them.
+- Live dictation: the socket gets `config.prompt`. Only a server that answers
+  `{"status": "ready", "prompt": true}` transcribes there. With an
+  older server, a dictation with names is uploaded at the stop.

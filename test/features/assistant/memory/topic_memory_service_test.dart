@@ -186,7 +186,7 @@ void main() {
       final SidekickMemoryController c = _controller(host);
       await _settle();
       expect(c.view, MemoryView.error);
-      expect(c.error, 'The disk is full.');
+      expect(c.error?.message, 'The disk is full.');
       host.refuse.clear();
       await c.load();
       expect(c.view, MemoryView.ready);
@@ -261,7 +261,7 @@ void main() {
         <(String, String)>[('edit', 'f1'), ('undo', 'c1'), ('resolve', 'f11')],
       );
       host.refuse['memory_edit'] = 'The file is locked.';
-      expect(await c.forgetFact(golf), 'The file is locked.');
+      expect((await c.forgetFact(golf))?.message, 'The file is locked.');
       expect(c.busy, isEmpty);
     });
 

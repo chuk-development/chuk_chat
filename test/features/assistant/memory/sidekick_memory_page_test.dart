@@ -40,6 +40,7 @@ void main() {
     WidgetTester tester, {
     Size size = _phone,
     double textScale = 1,
+    Locale? locale,
   }) async {
     tester.view.physicalSize = size * 2;
     tester.view.devicePixelRatio = 2;
@@ -61,6 +62,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
+        locale: locale,
         theme: AppThemeService.instance.buildTheme(),
         localizationsDelegates: kTestLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -313,6 +315,53 @@ void main() {
       // The hit is an old fact: the history opens for it.
       await tap(tester, 'memory-hit-f5');
       expect(_key('memory-source-f5'), findsOneWidget);
+    });
+
+    testWidgets('German: the list, a topic, forget', (
+      WidgetTester tester,
+    ) async {
+      host.refuse['memory_edit'] = '';
+      await pump(tester, locale: const Locale('de'));
+      for (final String text in <String>[
+        'Erinnerung',
+        'Alles durchsuchen, was er weiß',
+        'Bitte prüfen',
+        'Was stimmt?',
+        'Beides stimmt',
+        'Zuletzt gelernt',
+        '4 Fakten · geändert vor 12 Min.',
+        'Sonstiges',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      expect(find.textContaining('Sprachnotiz'), findsOneWidget);
+      await shot(tester, 'phone_german_list');
+      await tap(tester, 'memory-topic-tile-home/car.md');
+      await tap(tester, 'memory-fact-f2');
+      await tap(tester, 'memory-history');
+      expect(find.text('Du hast gesagt'), findsOneWidget);
+      expect(find.text('Nicht mehr aktuell'), findsOneWidget);
+      expect(find.text('2 alte Fakten'), findsOneWidget);
+      expect(find.text('bis 22. Dez. 2026'), findsOneWidget);
+      await shot(tester, 'phone_german_topic');
+      await tap(tester, 'memory-forget-f2');
+      expect(find.text('Für immer vergessen?'), findsOneWidget);
+      await tap(tester, 'memory-forget-yes');
+      // A refusal without a reason has words of its own.
+      expect(
+        find.text('Das hat nicht geklappt. Versuch es noch einmal.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('German: the states', (WidgetTester tester) async {
+      host.state.value = MemoryHostState.offline;
+      await pump(tester, locale: const Locale('de'));
+      expect(find.text('Dein Computer ist offline'), findsOneWidget);
+      expect(find.textContaining('Die Erinnerung von Mila'), findsOneWidget);
+      host.state.value = MemoryHostState.unsupported;
+      await settle(tester);
+      expect(find.text('Dein Computer braucht ein Update'), findsOneWidget);
     });
 
     testWidgets('no overflow at 360 px and 1.3 text scale', (

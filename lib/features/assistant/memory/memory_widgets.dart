@@ -4,8 +4,10 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/features/assistant/memory/memory_history_text.dart';
 import 'package:chuk_chat/features/assistant/memory/topic_memory_models.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/shared/components/state_surface.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
@@ -13,11 +15,12 @@ import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 
 /// "just now", "5 min ago", "today", "yesterday", "3 days ago", then the date.
 String memoryWhen(BuildContext context, DateTime when, {DateTime? now}) {
+  final AppLocalizations l = memoryStrings(context);
   final DateTime n = now ?? DateTime.now();
   final DateTime w = when.toLocal();
   final int minutes = n.difference(w).inMinutes;
   if (minutes >= 0 && minutes < 60) {
-    return minutes < 1 ? 'just now' : '$minutes min ago';
+    return minutes < 1 ? l.memJustNow : l.memMinutesAgo(minutes);
   }
   final int days = DateTime.utc(
     n.year,
@@ -25,9 +28,9 @@ String memoryWhen(BuildContext context, DateTime when, {DateTime? now}) {
     n.day,
   ).difference(DateTime.utc(w.year, w.month, w.day)).inDays;
   return switch (days) {
-    0 => 'today',
-    1 => 'yesterday',
-    > 1 && < 7 => '$days days ago',
+    0 => l.memToday,
+    1 => l.memYesterday,
+    > 1 && < 7 => l.memDaysAgo(days),
     _ => memoryDate(context, when),
   };
 }
@@ -37,9 +40,6 @@ String memoryDate(BuildContext context, DateTime when) =>
 
 String capitalized(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-
-String countOf(int n, String one, String many) =>
-    n == 1 ? '1 $one' : '$n $many';
 
 /// The quiet line under a statement.
 class MemoryMeta extends StatelessWidget {
@@ -84,10 +84,11 @@ class MemoryTopicTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final AppLocalizations l = memoryStrings(context);
     final DateTime? at = topic.updatedAt;
     final String meta = <String>[
-      countOf(topic.factCount, 'fact', 'facts'),
-      if (at != null) 'changed ${memoryWhen(context, at)}',
+      topic.factCount == 1 ? l.memFactOne : l.memFactMany(topic.factCount),
+      if (at != null) l.memChangedWhen(memoryWhen(context, at)),
     ].join(' · ');
     return StateSurface(
       borderRadius: listItemRadius(index: index, length: length),
@@ -153,14 +154,60 @@ class MemoryChangeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
+    final AppLocalizations l = memoryStrings(context);
     final DateTime? at = change.at;
     final String what = switch (change.kind) {
-      MemoryChangeKind.added => 'New',
-      MemoryChangeKind.updated => 'Updated',
-      MemoryChangeKind.moved => 'Moved',
-      MemoryChangeKind.removed => 'Removed',
+      MemoryChangeKind.added => l.memHistNew,
+      MemoryChangeKind.updated => l.memKindUpdated,
+      MemoryChangeKind.moved => l.memKindMoved,
+      MemoryChangeKind.removed => l.memHistDeleted,
     };
+    return MemoryRecentRow(
+      lines: <String>[change.text.isEmpty ? change.before : change.text],
+      before: change.before.isNotEmpty && change.text.isNotEmpty
+          ? '${l.memHistBefore}: ${change.before}'
+          : '',
+      meta: <String>[
+        what,
+        if (topicTitle.isNotEmpty) topicTitle,
+        if (at != null) memoryWhen(context, at),
+      ].join(' · '),
+      busy: busy,
+      undoKey: 'memory-undo-${change.id}',
+      undoLabel: l.memHistUndo,
+      onUndo: onUndo,
+      onTap: onTap,
+    );
+  }
+}
+
+/// The look of a row of "Recently learned": what stands there now, what was
+/// there before, and the undo.
+class MemoryRecentRow extends StatelessWidget {
+  const MemoryRecentRow({
+    super.key,
+    required this.lines,
+    required this.before,
+    required this.meta,
+    required this.busy,
+    required this.undoKey,
+    required this.undoLabel,
+    required this.onUndo,
+    required this.onTap,
+  });
+
+  final List<String> lines;
+  final String before;
+  final String meta;
+  final bool busy;
+  final String undoKey;
+  final String undoLabel;
+  final VoidCallback? onUndo;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
     return ExpressiveTile(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(18, 12, 10, 12),
@@ -170,25 +217,21 @@ class MemoryChangeTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(
-                  change.text.isEmpty ? change.before : change.text,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
-                ),
-                if (change.before.isNotEmpty &&
-                    change.text.isNotEmpty) ...<Widget>[
+                for (final (int i, String line) in lines.indexed) ...<Widget>[
+                  if (i > 0) const SizedBox(height: 4),
+                  Text(
+                    line,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
+                  ),
+                ],
+                if (before.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 2),
-                  MemoryMeta('Before: ${change.before}', maxLines: 2),
+                  MemoryMeta(before, maxLines: 2),
                 ],
                 const SizedBox(height: 4),
-                MemoryMeta(
-                  <String>[
-                    what,
-                    if (topicTitle.isNotEmpty) topicTitle,
-                    if (at != null) memoryWhen(context, at),
-                  ].join(' · '),
-                ),
+                MemoryMeta(meta, maxLines: 2),
               ],
             ),
           ),
@@ -205,9 +248,9 @@ class MemoryChangeTile extends StatelessWidget {
             )
           else
             ExpressiveIconButton(
-              key: ValueKey<String>('memory-undo-${change.id}'),
+              key: ValueKey<String>(undoKey),
               hugeIcon: HugeIcons.undo02,
-              tooltip: 'Undo',
+              tooltip: undoLabel,
               onTap: onUndo,
             ),
         ],
@@ -236,6 +279,7 @@ class MemoryConflictCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final AppLocalizations l = memoryStrings(context);
     final bool on = enabled && !busy;
     return ExpressiveCard(
       padding: const EdgeInsets.all(12),
@@ -245,7 +289,7 @@ class MemoryConflictCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
             child: Text(
-              'Which one is right?',
+              l.memHistCollisionTitle,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
@@ -290,7 +334,7 @@ class MemoryConflictCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: MemoryAction(
               key: ValueKey<String>('memory-both-${conflict.key}'),
-              label: 'Both are right',
+              label: l.memBothRight,
               onTap: on ? onBoth : null,
             ),
           ),
@@ -300,7 +344,9 @@ class MemoryConflictCard extends StatelessWidget {
   }
 
   static String _from(BuildContext context, MemoryFact f) => <String>[
-    if (f.sourceLabel.isNotEmpty) f.sourceLabel,
+    if (memoryFactSource(memoryStrings(context), f) case final String from
+        when from.isNotEmpty)
+      from,
     if (f.date case final DateTime d) memoryDate(context, d),
   ].join(' · ');
 }
@@ -313,6 +359,7 @@ class MemoryReadingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l = memoryStrings(context);
     final ThemeData theme = Theme.of(context);
     return ExpressiveCard(
       key: const ValueKey<String>('memory-reading'),
@@ -321,7 +368,7 @@ class MemoryReadingCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'Reading your files',
+            l.memReading,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
@@ -329,8 +376,8 @@ class MemoryReadingCard extends StatelessWidget {
           const SizedBox(height: 2),
           MemoryMeta(
             <String>[
-              '${reading.done} of ${reading.total}',
-              if (reading.failed > 0) '${reading.failed} could not be read',
+              l.memReadingCount('${reading.done}', '${reading.total}'),
+              if (reading.failed > 0) l.memReadingFailed(reading.failed),
             ].join(' · '),
             maxLines: 2,
           ),
@@ -380,11 +427,13 @@ class MemoryAction extends StatelessWidget {
               HugeIcon(glyph, size: 18, color: ink),
               const SizedBox(width: 8),
             ],
-            Text(
-              label,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: ink,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: ink,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

@@ -280,7 +280,7 @@ class _AgentSettingsViewState extends State<AgentSettingsView> {
                 // What it knows, by topic (docs/agents/TOPIC_MEMORY.md).
                 _row(
                   'Memory',
-                  'Memory',
+                  l.memTitle,
                   Icons.psychology_outlined,
                   () => unawaited(
                     SidekickMemoryPage.open(
@@ -290,7 +290,7 @@ class _AgentSettingsViewState extends State<AgentSettingsView> {
                       hostId: agent.hostId,
                     ),
                   ),
-                  subtitle: 'What it knows about you, to read and correct',
+                  subtitle: l.memRowSubtitle,
                 ),
                 // CHAT-267: memory from ChatGPT, Claude, Grok, Gemini in,
                 // this Sidekick's memory out.

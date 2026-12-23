@@ -33,6 +33,10 @@ const Set<String> kAgentsReplyFrameTypes = <String>{
   'memory_topic_result',
   'memory_search_result',
   'memory_edit_result',
+  'memory_versions_result',
+  'memory_version_result',
+  'memory_restore_result',
+  'memory_names_result',
   'memory_changed',
 };
 

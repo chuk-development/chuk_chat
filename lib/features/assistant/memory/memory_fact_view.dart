@@ -7,9 +7,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/features/agents/desktop/desktop_dialog.dart';
+import 'package:chuk_chat/features/assistant/memory/memory_history_text.dart';
 import 'package:chuk_chat/features/assistant/memory/memory_widgets.dart';
 import 'package:chuk_chat/features/assistant/memory/sidekick_memory_controller.dart';
 import 'package:chuk_chat/features/assistant/memory/topic_memory_models.dart';
+import 'package:chuk_chat/features/assistant/memory/topic_memory_service.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/shared/components/state_surface.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
@@ -21,13 +24,17 @@ import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
 /// Runs [edit] and says how it went. [done] is shown when it worked.
 Future<void> runMemoryEdit(
   BuildContext context,
-  Future<String?> edit, {
+  Future<TopicMemoryException?> edit, {
   String? done,
 }) async {
-  final String? problem = await edit;
+  final TopicMemoryException? problem = await edit;
   if (!context.mounted) return;
   if (problem != null) {
-    AppNotifications.show(context, problem, kind: AppNotificationKind.error);
+    AppNotifications.show(
+      context,
+      memoryProblem(memoryStrings(context), problem),
+      kind: AppNotificationKind.error,
+    );
   } else if (done != null) {
     AppNotifications.show(context, done);
   }
@@ -72,7 +79,7 @@ class _MemoryFactViewState extends State<MemoryFactView> {
       header: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Text(
-          'Move to',
+          memoryStrings(context).memMoveTo,
           style: Theme.of(context).textTheme.titleLarge
               ?.copyWith(fontWeight: FontWeight.w700),
         ),
@@ -98,24 +105,22 @@ class _MemoryFactViewState extends State<MemoryFactView> {
     await runMemoryEdit(
       context,
       _c.moveFact(_fact, path),
-      done: 'Moved to $title',
+      done: memoryStrings(context).memMovedTo(title),
     );
   }
 
   Future<void> _forget() async {
+    final AppLocalizations l = memoryStrings(context);
     final bool? sure = await showDialog<bool>(
       context: context,
       builder: (BuildContext c) => AlertDialog(
         key: const ValueKey<String>('memory-forget-confirm'),
-        title: const Text('Forget this for good?'),
-        content: Text(
-          '"${_fact.text}"\n\nIt is deleted from your computer. '
-          'You cannot undo this.',
-        ),
+        title: Text(l.memForgetAsk),
+        content: Text('"${_fact.text}"\n\n${l.memForgetText}'),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(c).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l.memHistCancel),
           ),
           TextButton(
             key: const ValueKey<String>('memory-forget-yes'),
@@ -123,13 +128,13 @@ class _MemoryFactViewState extends State<MemoryFactView> {
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(c).colorScheme.error,
             ),
-            child: const Text('Forget'),
+            child: Text(l.memForget),
           ),
         ],
       ),
     );
     if (sure != true || !mounted) return;
-    await runMemoryEdit(context, _c.forgetFact(_fact), done: 'Forgotten');
+    await runMemoryEdit(context, _c.forgetFact(_fact), done: l.memForgotten);
   }
 
   @override
@@ -181,7 +186,10 @@ class _MemoryFactViewState extends State<MemoryFactView> {
                     children: <Widget>[
                       Text(_fact.text, style: style),
                       if (_fact.until case final DateTime until)
-                        MemoryMeta('until ${memoryDate(context, until)}'),
+                        MemoryMeta(
+                          memoryStrings(context)
+                              .memUntil(memoryDate(context, until)),
+                        ),
                     ],
                   ),
                 ),
@@ -206,9 +214,12 @@ class _MemoryFactViewState extends State<MemoryFactView> {
 
   Widget _details(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final AppLocalizations l = memoryStrings(context);
     final bool on = _c.online && !_c.busy.contains(_fact.id);
     final String from = <String>[
-      if (_fact.sourceLabel.isNotEmpty) _fact.sourceLabel,
+      if (memoryFactSource(l, _fact) case final String source
+          when source.isNotEmpty)
+        source,
       if (_fact.date case final DateTime d) memoryDate(context, d),
     ].join(' · ');
     final bool wroteIt = _fact.sourceKind == 'user';
@@ -228,7 +239,7 @@ class _MemoryFactViewState extends State<MemoryFactView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  const MemoryMeta('You said'),
+                  MemoryMeta(l.memYouSaid),
                   const SizedBox(height: 2),
                   Text(
                     _fact.quote,
@@ -240,7 +251,7 @@ class _MemoryFactViewState extends State<MemoryFactView> {
           ),
           const SizedBox(height: 10),
         ],
-        MemoryMeta(from.isEmpty ? 'No source was kept.' : from, maxLines: 3),
+        MemoryMeta(from.isEmpty ? l.memNoSource : from, maxLines: 3),
         const SizedBox(height: 14),
         Wrap(
           spacing: 8,
@@ -250,21 +261,21 @@ class _MemoryFactViewState extends State<MemoryFactView> {
               MemoryAction(
                 key: ValueKey<String>('memory-edit-${_fact.id}'),
                 icon: HugeIcons.edit02,
-                label: 'Edit',
+                label: l.memEdit,
                 onTap: on ? () => unawaited(_edit()) : null,
               ),
               if ((_c.overview?.topics.length ?? 0) > 1)
                 MemoryAction(
                   key: ValueKey<String>('memory-move-fact-${_fact.id}'),
                   icon: HugeIcons.folder03,
-                  label: 'Move',
+                  label: l.memMove,
                   onTap: on ? () => unawaited(_move()) : null,
                 ),
             ],
             MemoryAction(
               key: ValueKey<String>('memory-forget-${_fact.id}'),
               icon: HugeIcons.delete02,
-              label: 'Forget',
+              label: l.memForget,
               danger: true,
               onTap: on ? () => unawaited(_forget()) : null,
             ),
@@ -303,6 +314,7 @@ class _EditFactState extends State<_EditFact> {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l = memoryStrings(context);
     final ThemeData theme = Theme.of(context);
     return SafeArea(
       top: false,
@@ -318,16 +330,13 @@ class _EditFactState extends State<_EditFact> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              'Edit',
+              l.memEdit,
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 4),
-            const MemoryMeta(
-              'Your own words always win over what was learned.',
-              maxLines: 2,
-            ),
+            MemoryMeta(l.memEditHint, maxLines: 2),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -357,13 +366,13 @@ class _EditFactState extends State<_EditFact> {
               runSpacing: 8,
               children: <Widget>[
                 ExpressiveButton(
-                  label: 'Cancel',
+                  label: l.memHistCancel,
                   tonal: true,
                   onTap: () => Navigator.of(context).pop(),
                 ),
                 ExpressiveButton(
                   key: const ValueKey<String>('memory-edit-save'),
-                  label: 'Save',
+                  label: l.memSave,
                   onTap: () => Navigator.of(context).pop(_text.text),
                 ),
               ],

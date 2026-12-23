@@ -3,11 +3,14 @@
 // docs/WIRE_CONTRACT.md, "Topic memory".
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:chuk_chat/features/assistant/memory/memory_history_text.dart';
 import 'package:chuk_chat/features/assistant/memory/sidekick_memory_controller.dart';
 import 'package:chuk_chat/features/assistant/memory/topic_memory_models.dart';
 import 'package:chuk_chat/features/assistant/memory/topic_memory_service.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 
 import 'memory_fakes.dart';
 
@@ -107,8 +110,9 @@ void main() {
     final MemoryTopicDetail car = await service.topic('home/car');
     expect(car.path, 'home/car.md');
     expect(car.facts.map((f) => f.id), <String>['01BBBB', '01AAAA']);
-    expect(car.facts.last.sourceLabel, 'You wrote this');
-    expect(car.facts.first.sourceLabel, 'Chat');
+    final AppLocalizations l = AppLocalizations(const Locale('en'));
+    expect(memoryFactSource(l, car.facts.last), 'You wrote this');
+    expect(memoryFactSource(l, car.facts.first), 'Chat');
     expect(car.history.single.until, DateTime(2026));
     expect(car.history.single.replacedBy, '01AAAA');
     expect(MemoryConflict.pairsIn(car.facts), hasLength(1));

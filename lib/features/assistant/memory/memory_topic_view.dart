@@ -6,11 +6,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/features/assistant/memory/memory_fact_view.dart';
+import 'package:chuk_chat/features/assistant/memory/memory_history_page.dart';
+import 'package:chuk_chat/features/assistant/memory/memory_history_text.dart';
 import 'package:chuk_chat/features/assistant/memory/memory_widgets.dart';
 import 'package:chuk_chat/features/assistant/memory/sidekick_memory_controller.dart';
 import 'package:chuk_chat/features/assistant/memory/topic_memory_models.dart';
+import 'package:chuk_chat/features/assistant/memory/topic_memory_service.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/shared/components/state_surface.dart';
 import 'package:chuk_chat/shared/expressive/loading_indicator.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
@@ -36,18 +40,22 @@ class MemoryTopicPage extends StatelessWidget {
   final String? openFact;
 
   @override
-  Widget build(BuildContext context) => FloatingPageScaffold(
-    appBar: FloatingAppBar(
-      title: ListenableBuilder(
-        listenable: controller,
-        builder: (_, _) => Text(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (BuildContext context, Widget? body) => FloatingPageScaffold(
+      appBar: FloatingAppBar(
+        title: Text(
           controller.topic?.title ??
               controller.overview?.topicAt(path)?.title ??
               titleFromPath(path),
         ),
+        actions: <Widget>[
+          ?memoryHistoryButton(context, controller, path: path),
+        ],
       ),
+      body: body ?? const SizedBox.shrink(),
     ),
-    body: MemoryTopicView(
+    child: MemoryTopicView(
       controller: controller,
       path: path,
       openFact: openFact,
@@ -86,29 +94,28 @@ class _MemoryTopicViewState extends State<MemoryTopicView> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _c,
     builder: (BuildContext context, _) {
+      final AppLocalizations l = memoryStrings(context);
       final MemoryTopicDetail? topic = _c.topic;
       if (topic == null) {
-        final String? problem = _c.topicError;
+        final TopicMemoryException? problem = _c.topicError;
         if (problem == null) {
           return const Center(child: M3LoadingIndicator());
         }
         final MemoryOverview? all = _c.overview;
         if (_c.online && all != null && all.topicAt(widget.path) == null) {
-          return const MemoryStateView(
-            key: ValueKey<String>('memory-topic-gone'),
+          return MemoryStateView(
+            key: const ValueKey<String>('memory-topic-gone'),
             icon: HugeIcons.bookOpen01,
-            title: 'This topic is empty now',
-            text: 'Nothing is left in it.',
+            title: l.memTopicGoneTitle,
+            text: l.memTopicGoneText,
           );
         }
         return MemoryStateView(
           key: const ValueKey<String>('memory-topic-error'),
           icon: _c.online ? HugeIcons.alertCircle : HugeIcons.cloudOff,
-          title: _c.online
-              ? 'This topic did not open'
-              : 'Your computer is offline',
-          text: problem,
-          actionLabel: 'Try again',
+          title: _c.online ? l.memTopicErrorTitle : l.memHistOfflineTitle,
+          text: memoryProblem(l, problem),
+          actionLabel: l.memHistRetry,
           onAction: () => unawaited(_c.openTopic(widget.path)),
         );
       }
@@ -142,11 +149,28 @@ class _MemoryTopicViewState extends State<MemoryTopicView> {
       if (widget.showTitle)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: Text(
-            topic.title,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  topic.title,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (_c.hasHistory) ...<Widget>[
+                const SizedBox(width: 8),
+                MemoryAction(
+                  key: const ValueKey<String>('memory-topic-open-history'),
+                  icon: HugeIcons.clock01,
+                  label: memoryStrings(context).memHistTitle,
+                  onTap: () => unawaited(
+                    MemoryHistoryPage.open(context, _c, path: topic.path),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       if (topic.summary.isNotEmpty)
@@ -169,9 +193,12 @@ class _MemoryTopicViewState extends State<MemoryTopicView> {
         const SizedBox(height: 8),
       ],
       if (topic.facts.isEmpty)
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: MemoryMeta('Nothing is current here any more.', maxLines: 2),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: MemoryMeta(
+            memoryStrings(context).memNothingCurrent,
+            maxLines: 2,
+          ),
         ),
       for (final MemoryFact f in topic.facts)
         MemoryFactView(
@@ -189,6 +216,7 @@ class _MemoryTopicViewState extends State<MemoryTopicView> {
 
   Widget _historyRow(BuildContext context, List<MemoryFact> history) {
     final ThemeData theme = Theme.of(context);
+    final AppLocalizations l = memoryStrings(context);
     final bool open =
         _history || history.any((MemoryFact f) => f.id == widget.openFact);
     return Column(
@@ -206,13 +234,18 @@ class _MemoryTopicViewState extends State<MemoryTopicView> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'History',
+                    // "History" is the list of all changes.
+                    l.memHistEnded,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                MemoryMeta(countOf(history.length, 'old fact', 'old facts')),
+                MemoryMeta(
+                  history.length == 1
+                      ? l.memOldFactOne
+                      : l.memOldFactMany(history.length),
+                ),
                 const SizedBox(width: 8),
                 AnimatedRotation(
                   turns: open ? 0.5 : 0,
@@ -265,14 +298,14 @@ Widget memoryConflictCard(
     runMemoryEdit(
       context,
       controller.resolve(conflict, right),
-      done: 'Got it. The other one is in the history now.',
+      done: memoryStrings(context).memResolved,
     ),
   ),
   onBoth: () => unawaited(
     runMemoryEdit(
       context,
       controller.keepBoth(conflict),
-      done: 'Got it. Both stay.',
+      done: memoryStrings(context).memBothStay,
     ),
   ),
 );
@@ -282,11 +315,9 @@ class MemoryOfflineNote extends StatelessWidget {
   const MemoryOfflineNote({super.key});
 
   @override
-  Widget build(BuildContext context) => const ExpressiveInfoCard(
-    key: ValueKey<String>('memory-offline-note'),
+  Widget build(BuildContext context) => ExpressiveInfoCard(
+    key: const ValueKey<String>('memory-offline-note'),
     icon: Icons.cloud_off_rounded,
-    text:
-        'Your computer is offline. You can read, and change things when it '
-        'is back.',
+    text: memoryStrings(context).memOfflineNote,
   );
 }

@@ -101,6 +101,7 @@ import 'package:chuk_chat/core/diagnostics/startup_trace.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/model_selection/screens/model_selector_page.dart';
 import 'package:chuk_chat/app/shell/app_shell_config.dart';
+import 'package:chuk_chat/features/assistant/memory/sidekick_names.dart';
 import 'package:chuk_chat/features/agents/models/agents_agent.dart';
 import 'package:chuk_chat/features/agents/models/agents_room.dart';
 import 'package:chuk_chat/features/agents/screens/agent_host_activity_page.dart';

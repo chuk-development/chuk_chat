@@ -585,6 +585,7 @@ mixin AgentsShellHost on State<MessengerShell> {
     // the thread the reader has open shows no toast.
     AgentsNotifications.instance.threadLabel = _threadLabel;
     AgentsNotifications.instance.threadAgentId = _agentIdForThread;
+    SidekickNames.instance.ownerOf = _sidekickOfThread;
     AgentsNotifications.instance.threadOnScreen = _isThreadOnScreen;
     // The agents' faces as PNG files (notification icons) and on the host
     // (its desktop toast): kept true on every roster or profile change.
@@ -1048,6 +1049,9 @@ mixin AgentsShellHost on State<MessengerShell> {
     _agentProfiles.removeListener(_scheduleAvatarSync);
     AgentsRelayClient.hostCapabilities.removeListener(_scheduleAvatarSync);
     _avatarSyncTimer?.cancel();
+    if (SidekickNames.instance.ownerOf == _sidekickOfThread) {
+      SidekickNames.instance.ownerOf = null;
+    }
     if (WindowTitleService.nameResolver == _windowTitleNameFor) {
       WindowTitleService.nameResolver = null;
     }
@@ -1458,6 +1462,13 @@ mixin AgentsShellHost on State<MessengerShell> {
 
   /// Keeps trying until this device is linked. Disposed with the shell.
   AgentsPairingRestore? _pairingRestore;
+
+  /// The Sidekick of [threadKey] with its computer, for the names that a
+  /// dictation there gets. Null for a group.
+  SidekickOwner? _sidekickOfThread(String threadKey) {
+    final String? id = _agentIdForThread(threadKey);
+    return id == null ? null : (agentId: id, hostId: _roster.byId(id)?.hostId);
+  }
 
   /// Which agent owns [threadKey]. A run's events belong to the thread that
   /// started it, which is not always the one on screen.
