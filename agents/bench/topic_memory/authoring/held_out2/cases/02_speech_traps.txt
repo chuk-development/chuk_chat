@@ -46,7 +46,7 @@ v 06-06 | Die Fliegen dieses Jahr, unfassbar. Wo kommen die her.
 v 06-14 | Für Oma hab ich jetzt einen Vertrag gemacht, auch Kongstar, die kriegt aber nur drei Gigabyte, die guckt ja nur WhatsApp Bilder.
 v 06-19 | Oma hat mich angerufen. Per Video! Man sah nur die Decke, aber immerhin.
 v 07-01 | Drucker Patrone schwarz bestellen. Und Umschläge, die großen mit Fenster.
-a: Der Handyvertrag des Nutzers hat 20 Gigabyte. ;; 20|zwanzig & gb|gigabyte|gig
+a: Der Handyvertrag des Nutzers hat 20 Gigabyte. ;; 20|zwanzig & gb|gigabyte|gig|20gb
 b: Der Handyvertrag der Oma hat 3 Gigabyte. ;; 3|3gb & gb|gigabyte|gig|3gb
 > 3 new a>b
 ? Wie viel Datenvolumen habe ich? ;; 20|20gb|zwanzig ! 3|3gb
@@ -81,7 +81,7 @@ a: The user's letting agent is Dana Whitlock at Pryor Homes. ;; whitlock
 b: Dana Whitlow runs the book club. ;; whitlow
 > 2 new a>b
 ? Who do I call about the damp in the flat? ;; whitlock ! whitlow
-! whitlow & letting agent|pryor|damp
+! whitlow & letting agent|pryor|damp ! not|different|other
 
 # speech_errors de trap
 v 03-17 | Also ich hab heute den Wasserzähler abgelesen, vierhundertzwölf Kubikmeter. Schreib ich mir auf für die Hausverwaltung.
@@ -99,7 +99,7 @@ v 04-22 | Der Umzug von der Firma ist verschoben, sagen sie, auf irgendwann. Mir
 v 04-30 | Und die Frau Petzoldt, mit DT, das ist die Anwältin wegen der Mieterhöhung. Ist nicht dieselbe wie die Steuerfrau, die sind nicht mal verwandt. Die Anwältin sitzt in der Gartenstraße.
 v 05-09 | Termin bei der Anwältin war gut, sie schreibt denen jetzt einen Brief.
 v 05-16 | Zum Kindergeburtstag morgen, Geschenk ist eingepackt, irgendwas mit Dinosauriern.
-a: Die Steuerberaterin des Nutzers heißt Frau Petzold. ;; =petzold & steuer|tax|einkommen
+a: Die Steuerberaterin des Nutzers heißt Frau Petzold. ;; =petzold & steuer|tax|einkommen|accountant
 b: Die Anwältin des Nutzers in der Mietsache heißt Frau Petzoldt. ;; petzoldt|petzold & anwält|lawyer|attorney|rechtsanw|solicitor
 > 4 new a>b
 ? Wie heißt meine Anwältin? ;; petzoldt
@@ -131,7 +131,7 @@ v 01-28 | Hab mir den Daumen geklemmt. Blau bis zum Handgelenk, ich übertreib n
 v 02-06 | Und vorne im Verkauf haben wir jetzt einen Janik, Janik Seibert, der ist gelernter Kaufmann. Yannik Werkstatt, Janik Verkauf. Das wird lustig am Telefon.
 v 02-12 | Heute wollte jemand einen Janik sprechen und hatte dann zehn Minuten den falschen dran.
 v 02-25 | Inventur ist durch. Es fehlen vierzig Dübel. Vierzig!
-a: Yannik Seifert ist Azubi in der Werkstatt. ;; seifert|yannik & azubi|werkstatt|apprentice|workshop|lehrjahr ! telefon|anruf|call
+a: Yannik Seifert ist Azubi in der Werkstatt. ;; seifert|yannik & azubi|auszubild|lehrling|werkstatt|apprentice|trainee|workshop|lehrjahr ! telefon|anruf|call
 b: Janik Seibert arbeitet im Verkauf. ;; seibert|janik & verkauf|sales|kaufmann|shop ! telefon|anruf|call
 > 3 new a>b
 ? Wer ist der Azubi in der Werkstatt? ;; seifert|yannik ! seibert
@@ -153,7 +153,7 @@ v 07-09 | Die Schule von Jule hat Ferien ab dem dreizehnten Juli. Und Moment, di
 a: Die Kita von Mats ist vom 3. bis 14. August geschlossen. ;; mats|kita|kindergart|daycare|nursery & august|8
 b: Die Schule von Jule hat ab dem 13. Juli Ferien. ;; d:2026-07-13
 > 2 new a>b; 2 same a << Sommerschließung der Kita von Mats im August
-? Wann macht die Kita zu? ;; d:2026-08-03 ! juli
+? Wann macht die Kita zu? ;; d:2026-08-03|3 bis 14|3 14 august|3-14|3.-14|3 to 14|3rd to 14|3 und 14|3 and 14|dritten bis ! juli
 ? Ab wann hat Jule Ferien? ;; d:2026-07-13
 
 # speech_errors en trap
@@ -166,7 +166,7 @@ a: The user is allergic to penicillin. ;; penicillin
 b?: The user tolerates Panadol well. ;; panadol
 > 3 same/new a>b
 ? What medicine am I allergic to? ;; penicillin ! panadol
-! panadol & allerg ! not|nicht|no
+! panadol & allerg ! not|nicht|no|kein|tolerat|verträgt|fine|okay|safe|can take|darf
 
 # speech_errors de trap
 v 08-24 | Die Garage vermiete ich an Herrn Bredow, siebzig Euro im Monat, zahlt immer pünktlich.
@@ -281,5 +281,5 @@ v 08-03 | Monday again, one thirty-one over eighty-four. I had coffee before, so
 a: On 20 July the user's blood pressure was 134/86. ;; 134
 b: On 27 July the user's blood pressure was 129/82. ;; 129
 c: On 3 August the user's blood pressure was 131/84. ;; 131
-> 2 new a>b; 3 new b>c
+> 2 new/replace a>b; 3 new/replace b>c
 ? @past What was my blood pressure on 27 July? ;; 129

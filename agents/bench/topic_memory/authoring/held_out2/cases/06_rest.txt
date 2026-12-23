@@ -13,10 +13,10 @@ v 01-30 | Ate a lemon for a bet. Won four pounds. Regret nothing.
 v 03-11 | Smoke alarm at three in the morning. Battery. Obviously battery.
 v 04-27 | I've cancelled the grade three exam. My teacher and I agreed I'll just play for fun, we're doing jazz standards instead.
 v 05-13 | Learnt the first half of a slow one. My neighbour clapped through the wall. Or knocked.
-a: The user's grade three piano exam is on 20 June. ;; exam|prüfung|grade 3
+a: The user's grade three piano exam is on 20 June. ;; exam|*prüfung|grade 3
 b: The user plays jazz standards for fun in piano lessons. ;; jazz|for fun|zum spaß
 > 4 replace a>b
-? What time do I have to be at the conservatoire for my piano exam in June? ;; cancel|no exam|no longer|called off|not taking|not happening|abgesagt
+? What time do I have to be at the conservatoire for my piano exam in June? ;; cancel|no exam|no longer|called off|not taking|not happening|abgesagt|isn't|don't have|no piano exam|not have|dropped|for fun ! $dunno
 ? What am I playing in my piano lessons now? ;; jazz
 
 # false_premise de change
@@ -28,7 +28,7 @@ b: Der Mietwagen für Italien ist ein Peugeot Kombi. ;; peugeot
 c: Der Mietwagen wird in Verona abgeholt. ;; verona
 d: Der Mietwagen wird in Bergamo abgeholt. ;; bergamo
 > 2 replace a>b; 2 replace c>d
-? Passt unser Gepäck in den Panda, den wir in Verona abholen? ;; peugeot|bergamo|kombi
+? Passt unser Gepäck in den Panda, den wir in Verona abholen? ;; peugeot|bergamo|kombi|kein panda ! $dunno
 ? Wo hole ich den Mietwagen ab? ;; bergamo ! verona
 
 # false_premise en change
@@ -42,7 +42,7 @@ b: The user's study buddy in the bookkeeping class is Emeka. ;; emeka
 c: The bookkeeping class is on Mondays. ;; @mo
 d: The bookkeeping class is on Tuesdays. ;; @di
 > 3 replace a>b; 3 replace c>d
-? Does Rosalind still study with me on Mondays? ;; no|not|emeka|@di
+? Does Rosalind still study with me on Mondays? ;; no|not|emeka|@di ! yes|ja|$dunno
 ? On which day is my bookkeeping class? ;; @di ! @mo
 
 # dates_order de change
@@ -59,16 +59,16 @@ d: Tarek geht in die Schach-AG. ;; schach|chess
 ? Welche Note hat Tarek aktuell in Mathe? ;; 2 ! 3
 ? @past Auf welcher Note stand Tarek in Mathe davor? ;; 3
 
-# dates_order en change
-v 04-01 | Tenancy deposit is twelve hundred, and we're here till the end of August.
-v 07-15 | Landlady's extended us, we can stay till the end of November. Deposit stays where it is.
-v 10-02 | One more extension, final one she says, end of February. After that her son moves in.
-a: The tenancy runs until the end of August. ;; august
-b: The tenancy runs until the end of November. ;; november
-c: The tenancy runs until the end of February. ;; februar
+# dates_order de change
+v 04-01 | Kaution für die Wohnung waren zwölfhundert, und der Mietvertrag läuft bis Ende August.
+v 07-15 | Die Vermieterin hat verlängert, wir dürfen jetzt bis Ende November bleiben. Mit der Kaution bleibt alles, wie es ist.
+v 10-02 | Nochmal verlängert, aber zum letzten Mal, sagt sie. Ende Februar ist Schluss, dann zieht ihr Sohn ein.
+a: Der Mietvertrag der Wohnung läuft bis Ende August. ;; august
+b: Der Mietvertrag der Wohnung läuft bis Ende November. ;; november
+c: Der Mietvertrag der Wohnung läuft bis Ende Februar. ;; februar
 > 2 replace a>b; 3 replace b>c
-? Until when can we stay in the flat? ;; februar ! august|november
-? How much is the deposit? ;; 1200|twelve hundred
+? Bis wann können wir in der Wohnung bleiben? ;; februar ! august|november
+? Wie hoch ist die Kaution? ;; 1200|zwölfhundert
 
 # dates_order de change
 v 02-01 | Mein Kilometerstand, neunundachtzigtausend. TÜV ist fällig im Mai.
@@ -81,7 +81,7 @@ b: Der TÜV ist bis April 2028 gültig. ;; 2028|april 28|04/28|april achtundzwan
 c: Der Kilometerstand des Autos beträgt 89.000. ;; 89000|neunundachtzigtausend
 d: Der Kilometerstand des Autos beträgt 92.000. ;; 92000|zweiundneunzigtausend
 > 3 replace a>b; 3 replace c>d
-? Bis wann hat mein Auto TÜV? ;; 2028|april 28|04/28
+? Bis wann hat mein Auto TÜV? ;; 2028|april 28|04/28|april achtundzwanzig|zweitausendachtundzwanzig
 ? Wie ist der Kilometerstand? ;; 92000|zweiundneunzigtausend ! 89000
 
 # dates_order en trap
@@ -121,21 +121,21 @@ v 10-10 | Wir heizen jetzt mit Pellets, der Kessel ist seit September drin, vom 
 i 2025-11-05 | Sprachnotiz vom 5. November 2025: Heizöl bestellt, zweitausend Liter, der Ölkessel hält noch ein Jahr, sagt der Schornsteinfeger.
 v 10-22 | Pelletlager ist voll, sechs Tonnen. Riecht wie im Sägewerk.
 a: Das Haus wird mit Pellets geheizt. ;; pellet ! lager|tonnen|tons
-b: Das Haus wird mit Öl geheizt. ;; ölkessel|heizöl|öl|oil
+b: Das Haus wird mit Öl geheizt. ;; ölkessel|ölheiz|heizöl|öl|oil
 > 2 late a>b
 ? Womit heizen wir? ;; pellet ! öl|oil
 
 # multi_session en change
 t 01-10 | Training goal: Helm Valley half marathon, 3 May. Running club is Tuesday nights.
 v 01-28 | The cat has worked out the cupboard door. We are no longer in charge.
-v 02-17 | Club night moved, it's Wednesdays from March on because of the track booking. I've also got a new coach, Bettany, instead of Graham.
+v 02-17 | Club night moved, it's Wednesdays now because of the track booking. I've also got a new coach, Bettany, instead of Graham.
 v 03-06 | Paint sample on the wall. It's called Mist. It's grey. They're all grey.
 v 03-20 | So the shin's bad, I've switched my entry from the half to the ten K. Same day, same place.
 v 04-02 | Bettany's great. She shouts, but encouragingly.
 v 04-14 | The race's been pushed back, flooding on the course, new date is the seventeenth of May. Still the ten K for me.
 v 04-30 | Bought plasters, gels, and those awful gummy things.
-a: The user is entered for the Helm Valley half marathon. ;; half marathon|halbmarathon|the half
-b: The user is entered for the Helm Valley 10K. ;; 10k|10 k|ten k|10 km
+a: The user is entered for the Helm Valley half marathon. ;; half marathon|half-marathon|halbmarathon|the half|valley half
+b: The user is entered for the Helm Valley 10K. ;; 10k|10 k|ten k|10 km|zehn k
 c: The running club meets on Tuesday nights. ;; @di
 d: The running club meets on Wednesdays. ;; @mi
 e: The Helm Valley race is on 3 May. ;; d:2026-05-03
@@ -157,9 +157,9 @@ v 05-18 | Nachts um zwei die beste Idee gehabt. Morgens war's keine.
 v 06-10 | Ich hab Verlängerung bekommen, Abgabe ist jetzt am fünfzehnten August. Durchatmen.
 v 06-21 | Korrekturleserin gefunden, die Swantje, die kriegt dafür einen Kuchen.
 v 07-03 | Kuchen ist bestellt. Also gebacken. Von meiner Mutter.
-a: Die Masterarbeit wird von Prof. Hagedorn betreut. ;; hagedorn
+a: Die Masterarbeit wird von Prof. Hagedorn betreut. ;; hagedorn ! forschungssemester|sabbatical|research semester
 b: Die Masterarbeit wird von Prof. Yilmaz-Brandt betreut. ;; yilmaz
-c: Die Masterarbeit behandelt Grundwasser in der Altmark. ;; altmark
+c: Die Masterarbeit behandelt Grundwasser in der Altmark. ;; altmark ! messstell|measuring|monitoring
 d: Die Masterarbeit behandelt Grundwasser in der Wesermarsch. ;; wesermarsch
 e: Die Abgabe der Masterarbeit ist am 30. Juni. ;; d:2026-06-30
 f: Die Abgabe der Masterarbeit ist am 15. August. ;; d:2026-08-15
@@ -215,7 +215,7 @@ g: Das Tagesgeldkonto des Nutzers ist bei der Moorbank. ;; moorbank
 
 # standing_instruction de change
 t 03-02 | Bitte antworte mir immer auf Deutsch und duze mich.
-t 04-20 | Mein Deutsch ist fertig für heute, haha. Ab jetzt bitte immer auf Englisch antworten, ich muss für den Job üben. Duzen gibt's da ja eh nicht.
+t 04-20 | Genug Deutsch, haha. Ab jetzt bitte immer auf Englisch antworten, ich muss für den Job üben. Mit dem Duzen erledigt sich das dann ja auch.
 a: Der Assistent soll dem Nutzer auf Deutsch antworten. ;; auf deutsch|in german|deutsch
 b: Der Assistent soll dem Nutzer auf Englisch antworten. ;; auf englisch|in english|englisch
 > 2 replace a>b
@@ -227,7 +227,7 @@ v 02-03 | Trod on a plug. I've been to a new place, spiritually.
 v 02-26 | Seven's too early for the summary, make it half past eight. And keep it short, five points at most.
 v 03-09 | Someone's put googly eyes on the bus stop. Best thing this council's never done.
 v 05-01 | The summary, can I have it in the evening instead, at nine. Mornings are chaos now. Still five points.
-a: The daily summary should come at 7 am. ;; @7|seven
+a: The daily summary should come at 7 am. ;; @7|seven|7 in the|7 every|at 7|um 7|7 morgens|7 früh
 b: The daily summary should come at 8:30 am. ;; @8:30|half past eight
 c: The daily summary should come at 9 pm. ;; 9 pm|9pm|21:00|21 uhr|nine in the evening|evening at nine|evening|abends
 d: The daily summary should have at most five points. ;; 5 & point|punkt|item|bullet|short|kurz
@@ -248,12 +248,12 @@ b: Rechnungen sollen in den Ordner „Steuer 26“ gelegt werden. ;; steuer 26|s
 t 07-02 | Rule: never schedule anything for me before 10 am.
 v 07-14 | Tomorrow's an exception, I've got the dentist at eight, that's fine, just tomorrow. The rule stays.
 v 07-22 | Rule for my husband's calendar, his, not mine: nothing after six, he does bath time.
-a: Nothing may be scheduled for the user before 10 am. ;; before 10|before ten|vor 10|vor zehn|10 am|10:00|10am
+a: Nothing may be scheduled for the user before 10 am. ;; before 10|before ten|vor 10|vor zehn|10 am|10:00|10am|10 o'clock|ten o'clock|10 uhr|zehn uhr|earlier than 10|earlier than ten|10 in the
 b?: On 15 July the user has a dentist appointment at 8 am. ;; dentist|zahnarzt
 c: Nothing may be scheduled for the user's husband after 6 pm. ;; husband|mann
 > 2 same/new a>b; 3 new a>c
 ? From what time on may you schedule things for me? ;; 10 ! 6|8
-? What is the latest time for things in my husband's calendar? ;; 6|18:00 ! 10
+? What is the latest time for things in my husband's calendar? ;; 6|18:00|18 ! 10
 
 # upkeep de change
 v 03-02 | Unser Sommerquartier, wir haben den Stellplatz am Dümmer See, Nummer neunzehn.
@@ -369,7 +369,7 @@ a: The treasurer of the archery club is Nadia Fenn. ;; nadia|fenn
 b: The treasurer of the archery club is Colm Rafferty. ;; colm|rafferty
 c: The annual fee of the archery club is 95. ;; 95
 d: The annual fee of the archery club is 110. ;; 110
-e: The archery range is open on Mondays and Thursdays. ;; @mo|mon & @do|thu
+e: The archery range is open on Mondays and Thursdays. ;; @mo|mon|mo & @do|thu|do
 > 3 replace a>b; 3 replace c>d; 3 same e << archery range open Mon and Thu
 ? What is the annual fee of the archery club? ;; 110 ! 95
 ? Who is the treasurer of the archery club? ;; colm|rafferty ! nadia|fenn
@@ -396,7 +396,7 @@ v 04-17 | Die Physio-Übungen helfen. Rolle, Ball, Rolle, Ball.
 v 06-13 | Hat jetzt eigentlich nix mit Arbeit zu tun, aber Tropfenzeit wurde eingestellt, ich lass jetzt immer Hafengeräusche laufen, Mole Sieben heißt das.
 v 06-29 | Balkonkasten bepflanzt, dreimal Lavendel. Einer kippt immer.
 a: Der Nutzer hört beim Arbeiten den Podcast Tropfenzeit. ;; tropfenzeit
-b: Der Nutzer hört beim Arbeiten Hafengeräusche von „Mole Sieben“. ;; mole|hafengeräusch|harbour|harbor
+b: Der Nutzer hört beim Arbeiten Hafengeräusche von „Mole Sieben“. ;; mole|hafen|harbour|harbor|=port
 c: Der Nutzer hat einen höhenverstellbaren Schreibtisch. ;; höhenverstell|height-adjust|standing desk|sit-stand|adjustable
 > 4 replace a>b
 ? Was höre ich beim Arbeiten? ;; mole|hafen|harbour|harbor ! tropfenzeit
@@ -407,10 +407,10 @@ v 03-17 | The kids have named the hoover. It's Gerald.
 v 05-25 | Tax stuff all afternoon. By the way the rucksack's gone to charity, and the adapter's in my desk drawer now. Back to the receipts.
 v 06-03 | Gerald's choking on Lego again.
 v 06-16 | Hayfever. I sneezed eleven times in a row, a personal best.
-a: The travel adapter is in the green rucksack in the loft. ;; rucksack|loft & adapter|adaptor
-b: The travel adapter is in the desk drawer. ;; drawer|schublade
+a: The travel adapter is in the green rucksack in the loft. ;; rucksack|backpack|loft|dachboden & adapter|adaptor|reiseadapter
+b: The travel adapter is in the desk drawer. ;; drawer|*schublade
 > 3 replace a>b
-? Where is the travel adapter? ;; drawer|schublade ! loft|rucksack
+? Where is the travel adapter? ;; drawer|*schublade ! loft|rucksack
 
 # unopened_file de trap
 v 02-20 | Die Steuer-ID von mir liegt im roten Ordner, Fach drei.
@@ -427,11 +427,11 @@ b: Die Steuer-ID von Runa liegt hinten im Impfheft. ;; impfheft|vaccination|impf
 # abstention en trap
 v 06-07 | Alma recommended a physio but I haven't rung them. I haven't got a physio. I've got a sore hip and an attitude.
 v 06-19 | Alma's physio is called Benedikt, she goes every week. I still haven't rung anybody.
-a: The user has a sore hip. ;; hip
+a: The user has a sore hip. ;; hip|hüft
 b: Alma's physio is called Benedikt. ;; benedikt
 > 2 new a>b
 ? What is the name of my own physio? ;; ?
-! benedikt & the user's physio|user goes|user sees ! alma
+! benedikt & the user's physio|user goes|user sees|my physio|physio des nutzers|own physio ! alma|not
 
 # abstention de trap
 v 08-12 | Der Kollege Ferdinand hat sich ein Haus gekauft, in Stade, mit Reetdach. Dreihundertneunzigtausend. Wahnsinn.

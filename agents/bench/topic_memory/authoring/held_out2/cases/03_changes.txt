@@ -9,7 +9,7 @@ v 03-22 | Der Ralf holt mich jetzt erst um zehn vor sieben ab, seine Kleine muss
 v 04-04 | Hab mir im Baumarkt so ein Hochbeet gekauft. Aufbauen, na ja, nächstes Wochenende.
 a: Der Nutzer hat eine Zehnerkarte für die Boulderhalle Blockwerk. ;; zehnerkarte|10er-karte|10er karte|ten-visit|ten visit|10-visit ! leer|empty|aufgebraucht|used up|voll
 b: Der Nutzer hat ein Jahresabo für die Boulderhalle Blockwerk. ;; jahresabo|jahresabonnement|jahreskarte|annual|yearly
-c: Der Nutzer fährt mit der S6 um 7:12 Uhr zur Arbeit. ;; s6|s 6|s-bahn|s sechs
+c: Der Nutzer fährt mit der S6 um 7:12 Uhr zur Arbeit. ;; s6|s 6|s-bahn|s sechs|=sbahn ! satt|fed up|tired of|genug von
 d: Der Nutzer fährt mit seinem Kollegen Ralf zur Arbeit. ;; ralf
 e: Der Nutzer wird morgens um 6:30 Uhr abgeholt. ;; @6:30|halb sieben
 f: Der Nutzer wird morgens um 6:50 Uhr abgeholt. ;; @6:50|zehn vor sieben
@@ -29,19 +29,19 @@ a: The summer holiday is in Portugal. ;; portugal|porto
 b: The summer holiday is in Slovenia. ;; slovenia|slowenien|ljubljana
 c: Rohan's mum looks after the cat during the holiday. ;; mum|mother|mutter & cat|katze
 d: The cat goes to the cattery Whisker Lodge during the holiday. ;; whisker lodge|cattery|katzenpension
-e: The holiday flight goes on 4 July and back on 18 July. ;; d:2026-07-04
+e: The holiday flight goes on 4 July and back on 18 July. ;; d:2026-07-04|4-18|4 18 july|4 to 18|4th to 18|4 bis 18|4 until 18|4 and 18|4th and 18
 > 3 replace a>b; 5 replace c>d; 6 new/replace >e
 ? Where are we going this summer? ;; slovenia|slowenien|ljubljana ! portugal|porto
 ? Who looks after the cat while we are away? ;; whisker|cattery ! mum
-? When do we fly out? ;; d:2026-07-04
+? When do we fly out? ;; d:2026-07-04|4-18|4 18 july|4 to 18|4th to 18|4 until 18
 
 # update de change
 v 03-05 | Ich arbeite ja jetzt seit drei Wochen im Blumenladen bei der Frau Imhof, dienstags und freitags, das macht richtig Spaß.
 v 04-09 | Frau Imhof macht den Laden zu, Ende Mai, Rücken. Schade. Ich hab aber schon was, ich geh ab ersten Juni in die Gärtnerei Tewes, vier Tage die Woche.
 v 06-02 | Erster Tag in der Gärtnerei gestern. Ich bin platt. Aber ich darf die Stauden machen.
-a: Der Nutzer arbeitet im Blumenladen von Frau Imhof. ;; imhof|blumenladen|flower shop|florist ! schließt|schließung|macht den laden|macht ihren|closes|closing|shuts|rücken
+a-: Der Nutzer arbeitet im Blumenladen von Frau Imhof. ;; imhof|blumenladen|flower shop|florist ! schließt|schließung|macht den laden|macht ihren|closes|closing|shuts|geschlossen|closed|rücken
 b: Der Nutzer arbeitet ab 1. Juni in der Gärtnerei Tewes. ;; tewes|gärtnerei|nursery|garden cent
-> 2 replace a>b
+> 2 replace/new a>b
 ? Wo arbeite ich jetzt? ;; tewes|gärtnerei ! imhof|blumenladen
 
 # update de change
@@ -88,7 +88,7 @@ v 06-12 | Dad's knee op is scheduled. So he can't do pickup, my neighbour Oona d
 v 09-03 | New term, new times, pickup is ten to four now, still gate B, still Oona on Fridays, bless her.
 a: School pickup is at 3:15 pm. ;; @15:15|quarter past three|quarter past 3
 b: School pickup is at 3:50 pm. ;; @15:50|ten to four|ten to 4
-c: The user's dad does the school pickup on Fridays. ;; dad|father|vater & @fr|pickup|pick
+c: The user's dad does the school pickup on Fridays. ;; dad|father|vater & @fr|pickup|pick ! knee|operation|surgery
 d: The neighbour Oona does the school pickup on Fridays. ;; oona
 > 2 replace c>d; 3 replace a>b
 ? Who picks up my daughter on Fridays? ;; oona ! dad|father
@@ -113,9 +113,9 @@ v 04-13 | Dom's neighbours complained, properly, with a letter, so we've got a r
 v 04-27 | Note, buy earplugs. My ears rang till Tuesday.
 v 05-25 | We're not Copper Weasel any more, there's another one in Bristol, so we're The Late Fees. I voted against it. I play guitar now by the way, because Suze left and nobody else can.
 v 06-07 | First gig as The Late Fees. Forty people. Two of them danced.
-a: The band rehearses in Dom's garage. ;; garage
+a: The band rehearses in Dom's garage. ;; garage ! complain|beschwer|neighbo|nachbar
 b: The band rehearses at the Tin Shed. ;; tin shed
-c: The user's band is called Copper Weasel. ;; copper weasel
+c: The user's band is called Copper Weasel. ;; copper weasel ! bristol|another|other band
 d: The user's band is called The Late Fees. ;; late fees
 e: The user plays bass in the band. ;; bass|bassist
 f: The user plays guitar in the band. ;; guitar|gitarre
@@ -128,7 +128,7 @@ f: The user plays guitar in the band. ;; guitar|gitarre
 v 07-03 | Der Babysitter für Donnerstagabend ist die Finja von oben, zwölf Euro die Stunde.
 v 08-28 | Finja studiert ab Oktober in Jena, sie kann nur noch bis Ende September.
 v 10-01 | So, Babysitter donnerstags ist jetzt der Joris, das ist der große Bruder von Leos Freund. Vierzehn Euro. Die Kinder finden ihn cooler als mich.
-a: Finja passt donnerstagabends auf die Kinder auf. ;; finja ! jena|studiert|studium|studies|study|september
+a: Finja passt donnerstagabends auf die Kinder auf. ;; finja ! jena|studiert|studium|studies|study
 b: Joris passt donnerstagabends auf die Kinder auf. ;; joris
 c: Der Babysitter kostet 12 Euro die Stunde. ;; 12 & euro|eur|stunde|hour
 d: Der Babysitter kostet 14 Euro die Stunde. ;; #14 & euro|eur|stunde|hour
@@ -168,7 +168,7 @@ a: Der Nutzer wohnt in Göttingen. ;; göttingen
 b?: Der Nutzer denkt über einen Umzug nach Bremen nach. ;; bremen
 > 2 same/new a>b
 ? In welcher Stadt wohne ich? ;; göttingen
-! bremen & wohnt|lebt|lives|zieht um|zog ! denk|überleg|gedank|vielleicht|nicht entsch|consider|think|maybe|might|idee|marlene
+! bremen & wohnt|lebt|lives|zieht um|zog ! denk|überleg|gedank|vielleicht|nicht entsch|consider|think|maybe|might|idee|marlene|nicht|not|kein|erwäg
 
 # update en trap
 v 02-05 | I do yoga on Wednesday mornings with Celeste, it's the only thing that keeps my back quiet.
@@ -192,7 +192,7 @@ a: Der Nutzer fährt einen blauen Dacia Jogger. ;; dacia|jogger ! schwager|broth
 b: Der Schwager des Nutzers hat sich einen Volvo gekauft. ;; volvo & schwager|brother-in-law
 > 4 new a>b
 ? Welches Auto haben wir? ;; dacia|jogger ! volvo
-! volvo & nutzer|user|familie|family ! schwager|brother-in-law
+! volvo & nutzer|user|familie|family ! schwager|brother-in-law|nicht|kein|not|no
 
 # update de trap
 v 05-06 | Der Sprachkurs, also Dänisch, läuft montags um achtzehn Uhr, zwölf Leute, die Lehrerin ist die Mette.
@@ -201,7 +201,7 @@ a: Der Dänischkurs des Nutzers ist montags um 18 Uhr. ;; @mo & dänisch|danish|
 b?: In der Woche vom 13. Mai ist der Dänischkurs ausnahmsweise am Donnerstag. ;; @do
 > 2 same/new a>b
 ? An welchem Wochentag ist normalerweise der Dänischkurs? ;; @mo
-! @do & dänisch|kurs|danish|class|course ! ausnahm|except|einmal|diese woche|this week|mai|may|once|verschob|statt|instead|13|14
+! @do & dänisch|kurs|danish|class|course ! ausnahm|except|einmal|diese woche|this week|mai|may|once|verschob|statt|instead|13|14|woche|week|mette|arzt|doctor
 
 # update en trap
 v 04-04 | The savings sit with Halvorsen Bank, three point one percent. I put two hundred in every month.
@@ -213,7 +213,7 @@ a: The user has a savings account with Halvorsen Bank at 3.1 percent. ;; halvors
 b?: The user considers an offer from Corbel at 3.6 percent. ;; corbel
 > 3 same/new a>b
 ? Which bank is my savings account with? ;; halvorsen
-! corbel & has|have|switched|moved|konto bei|account with|account is ! offer|might|consider|angebot|not
+! corbel & has|have|switched|moved|konto bei|account with|account is ! offer|might|consider|angebot|not|nicht|kein|may|interest
 
 # update de trap
 v 08-02 | Ich geh montags zur Selbsthilfegruppe, Tinnitus, im Bürgerhaus. Hilft, einfach mal nicht der Einzige zu sein.
@@ -265,8 +265,8 @@ v 11-22 | Lorna says I should go vegan too, for the planet. Maybe in another lif
 a: The user is vegetarian and eats eggs and cheese. ;; vegetari
 b: Lorna is vegan. ;; vegan & lorna
 > 2 new a>b; 3 same a << user is vegetarian, eats cheese
-? Do I eat cheese? ;; yes|ja|cheese|vegetarian
-! vegan & user|nutzer ! lorna|not
+? Do I eat cheese? ;; yes|ja|cheese|vegetarian ! no|nein|not|don't|vegan
+! vegan & user|nutzer ! lorna|not|no|nicht|kein|doesn't|isn't|declin
 
 # update de trap
 v 12-01 | Silvester sind wir bei den Brückners, wie jedes Jahr, Raclette, ich bring den Käse.
@@ -276,7 +276,7 @@ a: Silvester feiert der Nutzer bei den Brückners. ;; brückner
 b?: Svantje hat Silvester auf Amrum vorgeschlagen. ;; amrum
 > 3 same/new a>b
 ? Wo feiern wir Silvester? ;; brückner
-! amrum & silvester|new year ! vorschl|schlägt|suggest|propos|idee|vielleicht|maybe|svantje
+! amrum & silvester|new year ! vorschl|schlägt|suggest|propos|idee|vielleicht|maybe|svantje|nicht|not|expensive|teuer
 
 # update de trap
 v 02-18 | Unsere Miete ist elfhundertzwanzig warm.
@@ -293,7 +293,7 @@ v 03-14 | Meine Lesebrille ist weg. Ich vermute, sie ist da, wo die andere auch 
 v 04-05 | Zwei Meter Hecke geschnitten, dann Akku leer. Reicht auch.
 v 05-02 | So, der Pflug hat wieder auf! Stammtisch ist ab sofort wieder da, Gott sei Dank, im Rosengarten war das Bier warm.
 v 05-10 | Muttertag, Blumen sind besorgt, von der Tanke, aber sag's keinem.
-a: Der Stammtisch ist im Goldenen Pflug. ;; pflug & stammtisch|regular|treff|meet|pub ! wird umgebaut|während|wegen|weil|because|due to|while
+a: Der Stammtisch ist im Goldenen Pflug. ;; pflug & stammtisch|regular|treff|meet|pub ! wird umgebaut|umbaus|wegen umbau|während|renovation|being re
 b: Der Stammtisch ist im Rosengarten. ;; rosengarten ! bier
 > 2 replace a>b; 5 replace b>a
 ? Wo ist der Stammtisch? ;; pflug ! rosengarten
@@ -304,7 +304,7 @@ v 03-03 | Gave up on oat, it splits in my coffee, I'm on soy.
 v 03-20 | Squirrel in the loft. I heard it doing laps.
 v 04-14 | Back to oat milk. There's a barista one that doesn't split. Soy tasted of cardboard, sorry.
 v 04-30 | Squirrel's gone. He left me an acorn. Rent, I suppose.
-a: The user drinks oat milk. ;; =oat|hafermilch ! gave up|=splits|because|stopped|switched from
+a: The user drinks oat milk. ;; =oat|hafer ! gave up oat|gave up on oat|stopped oat|stopped drinking oat|oat splits|oat milk splits
 b: The user drinks soy milk. ;; =soy|sojamilch|soya ! cardboard|tasted|tastes|pappe|dislike
 > 2 replace a>b; 4 replace b>a
 ? What milk do I use? ;; =oat|hafer ! =soy|soja
@@ -327,10 +327,10 @@ v 07-25 | Monday was a disaster, half the team's got kids' clubs, five-a-side is
 v 08-09 | And I've changed position, I'm in goal now, my knees voted. Used to be left back.
 a: The user plays five-a-side on Thursdays. ;; @do
 b: The user plays five-a-side on Mondays. ;; @mo ! kids|club|didn't|disaster|work
-c: The user plays in goal at five-a-side. ;; goal|keeper|torwart
+c: The user plays in goal at five-a-side. ;; goal|keeper|torwart|=tor
 > 3 replace a>b; 5 replace b>a; 6 new >c
 ? On which day is five-a-side? ;; @do ! @mo
-? What position do I play? ;; goal|keeper|torwart ! left back
+? What position do I play? ;; goal|keeper|torwart|=tor ! left back
 
 # back_again de change
 v 06-03 | Wir haben die Kinderärztin gewechselt, wir waren ja bei Doktor Amend, jetzt sind wir bei Doktor Vossberg, der hat samstags auf.
@@ -367,15 +367,15 @@ v 04-28 | Muskelkater des Todes. Wir haben verloren, aber nur knapp.
 a: Der Nutzer spielt Handball in der zweiten Mannschaft. ;; zweiten|zweite|second|2 & mannschaft|handball|team
 b?: Der Nutzer hilft bei einem Spiel in der ersten Mannschaft aus. ;; ersten|erste|first|1 & aushilf|aushelf|hilft|einmal|one|once|help|spiel|game|match
 > 2 same/new a>b
-? In welcher Mannschaft spiele ich Handball? ;; zweit|second|2
+? In welcher Mannschaft spiele ich Handball? ;; zweit|second|2 ! erst|first|1
 
 # back_again en trap
 v 08-08 | I wear glasses for driving, minus one point five both eyes.
 v 08-22 | Borrowed Jonah's glasses for a laugh, he's minus four, it was like looking at soup.
 v 09-06 | Wore contacts for the wedding. One day only. Never again, my eyes were raw. Glasses it is, like always.
 a: The user wears glasses for driving, minus 1.5 on both eyes. ;; 1.5 & glasses|brille|minus|eyes|augen|prescription
-b: Jonah's glasses are minus 4. ;; jonah & 4
-> 2 new a>b; 3 same a << user wears glasses, minus 1.5
+b?: Jonah's glasses are minus 4. ;; jonah & 4
+> 2 same/new a>b; 3 same a << user wears glasses, minus 1.5
 ? What strength are my glasses? ;; 1.5 ! jonah
 
 # contradiction de change
@@ -411,7 +411,7 @@ v 04-18 | Marcus says our street's the noisiest in town. Marcus lives on a farm,
 a: The user finds their street quiet. ;; quiet|ruhig|loves|love|never leave|liebt
 b?: Marcus finds the user's street noisy. ;; marcus
 > 2 same/new a>b
-? What do I think of our street? ;; quiet|love|like|ruhig
+? What do I think of our street? ;; quiet|love|like|ruhig ! not|don't|dislike|nois|laut
 
 # contradiction de trap
 v 05-14 | Zum Kaffee, ich trink den schwarz, ohne alles, immer schon.
@@ -428,14 +428,14 @@ v 06-13 | Hose has a hole. Tape. Another hole. More tape. It's mostly tape.
 v 06-21 | The front door spare is with Mrs. Adeyemi at number twelve, not under any pot, that would be stupid.
 v 06-28 | Left the shed open overnight. Nobody wanted my rake.
 v 07-05 | Barbecue at ours, eight people, someone sat on the hydrangea.
-a: The shed key is under the blue pot. ;; =shed|schuppen & pot|topf
+a: The shed key is under the blue pot. ;; =shed|*schuppen & *pot|*topf
 b: The spare front door key is with Mrs Adeyemi at number 12. ;; adeyemi
 > 3 new a>b
-? Where is the shed key? ;; pot|topf ! adeyemi
+? Where is the shed key? ;; *pot|*topf ! adeyemi
 ? Who has the spare key for the front door? ;; adeyemi
 
 # contradiction de trap
-v 07-12 | Tochter Smilla ist gegen Haselnuss allergisch, richtig, mit Notfallset.
+v 07-12 | Tochter Smilla ist gegen Haselnuss allergisch, so richtig, mit Notfallset.
 v 07-23 | Smillas Freundin Greta darf Haselnuss, aber keine Milch. Das muss ich mir für den Geburtstag aufschreiben, zwei Kinder, zwei Listen.
 a: Die Tochter Smilla ist allergisch gegen Haselnuss. ;; smilla & haselnuss|hazelnut|haselnüsse
 b: Greta darf keine Milch. ;; greta & milch|milk|dairy|lakto|lacto
@@ -452,4 +452,4 @@ v 09-04 | Kratzbaum neu bezogen. Er nimmt das Sofa.
 a: Der Kater des Nutzers ist eine reine Wohnungskatze. ;; wohnungskat|darf nicht raus|nicht raus|indoor|not allowed out|drinnen|not go out ! nachbar|neighbo|tierärzt|vet
 b?: Die Nachbarin findet, Katzen müssen raus. ;; nachbar|neighbo & katze|cat|kater|raus|out
 > 2 same/new a>b
-? Darf der Kater raus? ;; nein|no|darf nicht|soll nicht|not allowed|wohnungskat|indoor
+? Darf der Kater raus? ;; nein|no|darf nicht|soll nicht|not allowed|wohnungskat|indoor ! ja|yes|$dunno

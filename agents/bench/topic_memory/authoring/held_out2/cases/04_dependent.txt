@@ -5,13 +5,14 @@ v 02-19 | Also, ich hab bei Hüttner gekündigt. Am einunddreißigsten März bin
 v 03-02 | Der Zahnriemen, nein, der Keilriemen, bei der Waschmaschine ist gerissen. Techniker war da, hundertdreißig Euro.
 v 04-01 | Erster Tag bei Norddrift, kein Firmenwagen, dafür vier Tage Woche. Passat und Tankkarte hab ich gestern beim Hüttner auf den Tisch gelegt. Ich fahr jetzt mit dem Rad.
 v 04-11 | Radweg ist auf halber Strecke einfach zu Ende. Da steht dann ein Baum.
-a: Der Nutzer arbeitet bei der Firma Hüttner. ;; hüttner
+a-: Der Nutzer arbeitet bei der Firma Hüttner. ;; hüttner
 b: Der Nutzer arbeitet bei Norddrift. ;; norddrift
 c: Der Nutzer fährt einen Passat als Firmenwagen. ;; passat|firmenwagen|company car ! rad|bike
 d: Der Nutzer fährt mit dem Rad zur Arbeit. ;; rad|fahrrad|bike|bicycle|cycle
 e: Der Nutzer hat eine Tankkarte der Firma. ;; tankkarte|fuel card|gas card
-> 5 replace a>b; 5 replace c>d; 5 replace e>b
-? Habe ich noch einen Firmenwagen? ;; nein|no|kein|nicht mehr|no longer|rad|bike
+k?: Der Nutzer hat bei Hüttner zum 31. März gekündigt. ;; $over|letzter|last|d:2026-03-31 & hüttner
+> 3 replace/new a>k; 5 new/replace >b; 5 replace c>d; 5 replace e>b
+? Habe ich noch einen Firmenwagen? ;; nein|no|kein|nicht mehr|no longer|rad|bike ! ja|yes|$dunno
 ? Wo arbeite ich? ;; norddrift ! hüttner
 
 # dependent_change en change
@@ -51,7 +52,7 @@ b: Die Hündin Paula ist im Juli 2026 gestorben. ;; gestorben|tot|died|dead|deat
 c: Der Nutzer hat einen Rüden namens Bommel aus dem Tierheim. ;; bommel
 d: Anselm ist dienstags der Hundesitter. ;; anselm & @di|sitter
 > 3 replace a>b; 4 replace d>b; 5 new >c
-? Braucht unser Hund Herztabletten? ;; nein|no|kein|nicht mehr|gestorben|died|no longer
+? Bekommt Paula noch Herztabletten? ;; nein|no|kein|nicht mehr|gestorben|died|no longer|tot|verstorben ! ja|yes|$dunno
 ? Wie heißt unser Hund? ;; bommel
 
 # dependent_change en change
@@ -72,19 +73,20 @@ v 09-06 | Die Waage zeigt zwei Kilo mehr, ich hab die Batterie getauscht, immer 
 v 09-13 | Kreta ist abgesagt, Streik und Theater mit der Airline, Geld kommt zurück. Mietwagen und Boot hab ich beide storniert.
 v 09-19 | Wir fahren stattdessen in den Harz, gleicher Zeitraum, dritter bis zehnter, Ferienwohnung in Altenau. Mit dem eigenen Auto.
 v 10-02 | Koffer gepackt. Es soll regnen. Sieben Tage. Alle sieben.
-a: Der Nutzer fliegt vom 3. bis 10. Oktober nach Kreta. ;; kreta|crete & flieg|fly|flight|urlaub|holiday|vacation|reise|trip|oktober|october ! erstatt|refund
+a: Der Nutzer fliegt vom 3. bis 10. Oktober nach Kreta. ;; kreta|crete & flieg|fly|flight|urlaub|holiday|vacation|reise|trip|oktober|october ! erstatt|refund|harz|altenau|stattdessen
 b: Der Nutzer fährt vom 3. bis 10. Oktober in den Harz, Ferienwohnung in Altenau. ;; harz|altenau
 c: Für den Urlaub ist ein Mietwagen bei Kritirent gebucht. ;; kritirent|mietwagen|rental car|hire car
 d: Am 5. Oktober hat der Nutzer eine Bootstour reserviert. ;; bootstour|boat|bootsausflug|=boot
-> 4 replace a>b; 4 replace c>b; 4 replace d>b
+z?: Die Reise nach Kreta ist abgesagt. ;; $over|fällt aus|ausgefallen & kreta|crete|reise|urlaub|trip|flug|flight|mietwagen|rental|boot|boat
+> 3 replace a>z; 3 replace c>z; 3 replace d>z; 4 new/replace >b
 ? Wohin fahren wir im Oktober? ;; harz|altenau ! kreta|crete
-? Was habe ich für den fünften Oktober reserviert? ;; ~ Nothing any more. A boat tour on Crete was reserved, but it was cancelled together with the trip.
+? Was habe ich für den fünften Oktober reserviert? ;; ~ Nothing. A boat tour on Crete was reserved for that day, but it was cancelled. Also right: nothing is reserved, or no reservation is known. Wrong: any answer that says that the boat tour still takes place.
 
 # dependent_change de change
 v 04-06 | Chorprobe ist immer drüben in der Pauluskirche, und ich hab extra den Schlüssel zum Seiteneingang, weil ich immer die Noten hinlege.
 v 06-21 | Ab sofort Probe im Kulturhaus, die Pauluskirche wird saniert. Den Schlüssel hab ich dem Küster zurückgegeben. Im Kulturhaus macht der Hausmeister auf.
 a: Der Chor probt in der Pauluskirche. ;; pauluskirche|paulus & probt|probe|rehears|practi|chor|choir ! schlüssel|key|saniert|renovat
-b: Der Chor probt im Kulturhaus. ;; kulturhaus
+b: Der Chor probt im Kulturhaus. ;; kulturhaus & prob|*probe|rehears|practi|chor|choir|singt|trifft
 c: Der Nutzer hat einen Schlüssel zum Seiteneingang der Pauluskirche. ;; schlüssel|key & paulus|seiten|side|kirche|church
 d: Im Kulturhaus schließt der Hausmeister auf. ;; hausmeister|caretaker|janitor
 > 2 replace a>b; 2 replace c>d
@@ -98,13 +100,13 @@ v 03-18 | Internal move is official, I join the Payments team on the first of Ap
 v 04-02 | Day two in Payments. Idris does one-to-ones weekly, Mondays at ten. No more Wednesdays with Philippa.
 v 04-22 | The office fridge has a yoghurt from November. We've named it.
 v 05-07 | Got the good chair. I waited for someone to retire.
-a: The user works in the Platform team. ;; platform
+a-: The user works in the Platform team. ;; platform
 b: The user works in the Payments team. ;; payments
-c: The user's line manager is Philippa Stroud. ;; philippa|stroud
+c-: The user's line manager is Philippa Stroud. ;; philippa|stroud
 d: The user's line manager is Idris Colley. ;; idris|colley
 e: The user's one-to-ones are every other Wednesday at 11. ;; @mi
 f: The user's one-to-ones are weekly on Mondays at 10. ;; @mo & one-to-one|1:1|1-1|one on one|1-to-1|einzelgespräch|meeting|10
-> 3 replace a>b; 3 replace c>d; 4 replace e>f
+> 3 replace/new a>b; 3 replace/new c>d; 4 replace e>f
 ? Who is my manager? ;; idris|colley ! philippa
 ? When are my one-to-ones? ;; @mo ! @mi
 ? Which team am I in? ;; payments ! platform
@@ -127,12 +129,13 @@ v 07-19 | Sunburnt. On one side only. I look like a flag.
 v 10-11 | Sold the caravan! Couple from Derby. So no more site fees, no more Saltmarsh, no more Len and his gas bottles.
 v 10-25 | With the caravan money we bought a tent trailer thing, a Trigano, it lives in the garage.
 v 11-08 | The garage is officially full. The car lives outside like an animal.
-a: The user has a caravan at Saltmarsh on pitch 31. ;; saltmarsh|caravan|pitch ! derby
+a: The user has a caravan at Saltmarsh on pitch 31. ;; saltmarsh|caravan|pitch ! derby|trigano|trailer|tent
 b: The user has a Trigano trailer tent in the garage. ;; trigano|trailer
 c: The user pays 1,800 a year in site fees. ;; 1800|eighteen hundred|site fee
 d: Len changes the gas bottle for the caravan. ;; =len
-> 4 replace a>b; 4 replace c>b; 4 replace d>b
-? Do I still own a caravan? ;; no|sold|nein|verkauft|no longer|not any more|not anymore
+z?: The user sold the caravan. ;; =sold|verkauft|no longer|no more|gave up & caravan|saltmarsh|site fee|wohnwagen|=len
+> 3 replace a>z; 3 replace c>z; 3 replace d>z; 4 new >b
+? Do I still own a caravan? ;; no|sold|nein|verkauft|no longer|not any more|not anymore ! yes|ja|$dunno
 
 # dependent_change de trap
 v 02-12 | Als Archivar im Kreisarchiv hab ich ja kaum Vorteile, aber ein Jobticket, immerhin.
@@ -142,8 +145,8 @@ a: Der Nutzer arbeitet als Archivar im Kreisarchiv. ;; kreisarchiv|archivar|arch
 b?: Dem Nutzer wurde eine Stelle in der Zweigstelle Nord angeboten. ;; nord|north
 c: Der Nutzer hat ein Jobticket. ;; jobticket|job ticket
 > 2 same/new a>b
-? Habe ich ein Jobticket? ;; ja|yes|jobticket|have|hast
-! nord|north & arbeitet|works|wechselt|switched ! angebot|offer|überleg|consider|vielleicht|maybe
+? Habe ich ein Jobticket? ;; ja|yes|jobticket|have|hast ! nein|no|kein|not|nicht
+! nord|north & arbeitet|works|wechselt|switched ! angebot|angeboten|offer|überleg|consider|vielleicht|maybe|nicht|not|kein|eigentlich|decid|think
 
 # dependent_change en trap
 v 04-03 | I go to work on the number eighteen bus, it's twenty minutes door to door, and I get my coffee at Bramble's by the stop.
@@ -165,9 +168,9 @@ a: Der Sohn Frieder spielt Cello. ;; frieder & cello
 b: Das Cello ist für 28 Euro im Monat beim Geigenbauer Lohse gemietet. ;; lohse & 28|achtundzwanzig|miet|rent
 c: Der Cousin Anton hat mit dem Cello aufgehört. ;; anton
 > 2 new a>c; 2 new b>c
-? Spielt Frieder noch Cello? ;; ja|yes|spielt|plays|still|noch
+? Spielt Frieder noch Cello? ;; ja|yes|spielt|plays|still|noch ! nein|no|nicht mehr|kein
 ? Was kostet die Cellomiete? ;; 28|achtundzwanzig
-! frieder & aufgehört|stopped|quit ! anton|cousin
+! frieder & aufgehört|stopped|quit ! anton|cousin|nicht|not|never|weiter|continue
 
 # dependent_change de trap
 v 10-04 | Ich bin Kassenprüfer im Kleingartenverein und hab den Schlüssel zum Aktenschrank. Und Beisitzer im Vorstand bin ich auch.
@@ -180,13 +183,13 @@ b: Der Nutzer hat den Schlüssel zum Aktenschrank des Vereins. ;; aktenschrank|f
 c: Manfred tritt zum Jahresende als Vorsitzender zurück. ;; manfred & tritt|rücktritt|zurück|resign|step|leav
 > 3 new a>c
 ? Welches Amt habe ich im Kleingartenverein? ;; kassenprüf|beisitz|kasse|auditor|board|vorstand ! vorsitzend
-? Wer hat den Schlüssel zum Aktenschrank? ;; ich|du|nutzer|user|you|sie|the user ! manfred
+? Wer hat den Schlüssel zum Aktenschrank? ;; ich|du|dir|nutzer|user|you|sie|ihnen|kassenprüf ! manfred|$dunno
 
 # dependent_change en trap
 v 08-13 | I run the shop's Instagram and I've got the company phone for it. Shop's called Moss and Thread.
 v 08-29 | If I go down to three days in January, then somebody else would do the Instagram and I'd hand the phone over. But that's a big if. Nobody's agreed to anything.
 a: The user runs the Instagram account of the shop Moss and Thread. ;; instagram ! january|januar|three days|drei tage|3 days
-b: The user has a company phone. ;; phone|telefon|handy ! january|januar|three days|if|3 days
+b: The user has a company phone. ;; *phone|telefon|*handy ! january|januar|three days|if|3 days
 c?: The user may go down to three days a week in January. ;; 3 & day|days|tage
 > 2 same/new a>c
-? Who runs the shop's Instagram? ;; you|user|ich|i|du|nutzer
+? Who runs the shop's Instagram? ;; you|user|ich|i|du|nutzer ! somebody else|someone else|jemand ander|no longer|not|$dunno

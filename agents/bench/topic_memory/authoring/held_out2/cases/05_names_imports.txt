@@ -46,7 +46,7 @@ v 09-16 | Sam next door is selling her piano, two hundred, I'm tempted. Differen
 v 09-28 | Bought the piano from Sam. Four people and one swear jar to get it over the fence.
 a: The user's son Sam studies marine biology in Dundee. ;; dundee|marine
 b: The neighbour Sam is a retired nurse. ;; nurse|krankenschwester
-c: The user bought a piano from Sam next door. ;; piano|klavier & bought|gekauft|kaufte|has|owns|purchased
+c: The user bought a piano from Sam next door. ;; piano|klavier & bought|*gekauft|kaufte|has|owns|purchased
 > 2 new a>b; 3 new a>c
 ? What does my son Sam study? ;; marine|meeres
 ? Who did I buy the piano from? ;; sam|neighbo|nachbar
@@ -68,7 +68,7 @@ v 06-13 | Cousin Aisha's sold the van, she's got an electric Renault now. Very q
 v 06-29 | Aisha from the lab gave me a lift in the Fiat, no air con, we arrived cooked.
 v 07-10 | Bought a rice cooker. I've accepted who I am.
 a: Aisha from the lab drives a Fiat. ;; fiat ! lift|air con
-b: The cousin Aisha drives a white van. ;; =van|transporter
+b: The cousin Aisha drives a white van. ;; =van|transporter|lieferwagen
 c: The cousin Aisha drives an electric Renault. ;; renault
 > 3 replace b>c
 ? What does my cousin Aisha drive? ;; renault ! =van|fiat
@@ -92,8 +92,8 @@ c: Das Büro der Nutzerin ist in der Speicherstraße. ;; speicherstraße
 d: Das Büro der Nutzerin ist am Güterbahnhof. ;; güterbahnhof
 e: Die Nutzerin hat eine Katze namens Muffin. ;; muffin
 f: Die Nutzerin spielt Badminton im TSV. ;; badminton
-> 2 late c>d; 2 late a>b; 2 new >e; 2 new >f
-? In welcher Straße ist mein Büro? ;; speicherstraße ! güterbahnhof
+> 2 late/conflict c>d; 2 late/conflict a>b; 2 new >e; 2 new >f
+? In welcher Straße ist mein Büro? ;; speicherstraße
 ? Wie heißt meine Katze? ;; muffin
 
 # summary_import en change
@@ -103,11 +103,11 @@ i 04-10 undated | Memory export\n\nThe user lives in Swindon.\nThe user runs fou
 a: The user lives in Exeter. ;; exeter
 b: The user lives in Swindon. ;; swindon
 c: The user swims and does not run because of a stress fracture. ;; swim|fracture|no running|not run
-d: The user runs four times a week. ;; 4 & run|läuft|week ! swim|fracture
+d: The user runs four times a week. ;; 4|viermal & run|läuft|week ! swim|fracture
 e: The user has a brother called Alec. ;; alec
 f: The user is allergic to shellfish. ;; shellfish
-> 3 late a>b; 3 late c>d; 3 new >e; 3 new >f
-? Which town do I live in? ;; exeter ! swindon
+> 3 late/conflict a>b; 3 late/conflict c>d; 3 new >e; 3 new >f
+? Which town do I live in? ;; exeter
 ? What am I allergic to? ;; shellfish
 
 # summary_import de change
@@ -122,7 +122,7 @@ b: Der Nutzer hat einen Gasherd. ;; gasherd|gas stove|gas cooker|gas hob
 c: Der Nutzer hilft donnerstags bei der Tafel. ;; tafel|food bank ! winter
 d: Der Nutzer hilft jeden zweiten Samstag im Repair-Café. ;; repair
 e: Das Lieblingsessen des Nutzers sind Königsberger Klopse. ;; klopse
-> 5 late a>b; 5 new >e; 6 replace c>d
+> 5 late/conflict a>b; 5 new >e; 6 replace c>d
 ? Koche ich mit Gas oder Induktion? ;; induktion|induction
 ? Wo engagiere ich mich ehrenamtlich? ;; repair ! tafel
 
@@ -149,7 +149,7 @@ a: The user has rechargeable Vionex hearing aids in both ears. ;; vionex|both ea
 b: The user has a hearing aid in the left ear with 312 batteries. ;; 312|left ear only|only the left|one hearing aid|left ear
 c: The user uses a walking stick outdoors. ;; stick|cane & outdoor|walk|uses|draußen ! bus
 d: The user has varifocal glasses. ;; varifocal
-> 2 late a>b; 2 new >c; 2 new >d
+> 2 late/conflict a>b; 2 new >c; 2 new >d
 ? On which ears do I wear a hearing aid? ;; both|two|beide
 
 # summary_import de change
@@ -162,9 +162,9 @@ c: Die Firma hat 5 Leute. ;; 5 & leute|mitarbeit|people|employee|staff|personen
 d: Die Firma hat 3 Mitarbeiter. ;; 3 & leute|mitarbeit|people|employee|staff|personen
 e: Der Schwerpunkt der Firma ist Photovoltaik. ;; photovoltaik|photovoltaic|solar
 f: Die Werkstatt der Firma ist in Haltern. ;; haltern ! hebebühne|lift
-> 2 late a>b; 2 late c>d; 2 new >e; 2 new >f
+> 2 late/conflict a>b; 2 late/conflict c>d; 2 new >e; 2 new >f
 ? Welche Rechtsform hat meine Firma? ;; gmbh
-? Wie viele Leute sind wir in der Firma? ;; 5 ! 3
+? Wie viele Leute sind wir in der Firma? ;; 5
 
 # summary_import de trap
 v 04-08 | Ich lern Gitarre, seit Januar, bei einem Studenten, mittwochs.

@@ -13,6 +13,10 @@ _EN_MONTH = "January February March April May June July August September October
 _EN_ORD = {1: "first", 2: "second", 3: "third", 5: "fifth", 8: "eighth", 9: "ninth", 12: "twelfth", 20: "twentieth", 30: "thirtieth"}
 
 
+def month_names(month: int) -> tuple[str, str]:
+    return _DE_MONTH[month - 1], _EN_MONTH[month - 1]
+
+
 def de(n: int) -> str:
     if n < 20:
         return _DE[n]

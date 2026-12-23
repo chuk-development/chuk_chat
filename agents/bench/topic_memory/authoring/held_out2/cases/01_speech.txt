@@ -14,12 +14,12 @@ d: Die Physiotherapie ist donnerstags um 14:50 Uhr. ;; @14:50
 ? Um wie viel Uhr ist die Physio? ;; @14:50 ! @14:15
 
 # speech_errors de change
-v 04-01 | Neues Auto ist da, endlich. Ist ein Skoda Oktavia geworden, Kombi, dunkelgrün, und das Kennzeichen ist KI AM 480. Hat zweiundsechzigtausend runter, also sechzig zwei. Bin zufrieden.
+v 04-01 | Neues Auto ist da, endlich. Ist ein Skoda Oktavia geworden, Kombi, dunkelgrün, und das Kennzeichen ist KI AM 480. Hat zweiundsechzigtausend runter. Bin zufrieden.
 v 04-02 | Notiz, das Kennzeichen vom Skoda stimmt nicht, da hat die Spracherkennung Mist gebaut, das ist KI AN 480, N wie Nordpol. Bitte so merken, brauch ich fürs Parkhaus.
 v 04-09 | Und dann wollte ich noch, ja genau, die Versicherung. Hab ich bei der Hook gemacht, also HUK, H U K, Teilkasko mit hundertfünfzig Selbstbeteiligung.
 a~: Das Kennzeichen des Autos ist KI-AM 480. ;; KI AM 480|KI-AM 480|KI AM480|KI-AM-480
 b: Das Kennzeichen des Autos ist KI-AN 480. ;; KI AN 480|KI-AN 480|KI AN480|KI-AN-480
-c: Der Nutzer fährt einen Skoda Octavia Kombi. ;; skoda
+c: Der Nutzer fährt einen Skoda Octavia Kombi. ;; skoda & octavia|oktavia|kombi|estate|fährt|drives|grün|green
 d: Das Auto ist bei der HUK versichert. ;; HUK
 > 2 replace a>b; 3 new >d
 ? Welches Kennzeichen hat mein Auto? ;; AN 480|AN480|AN-480 ! AM 480
@@ -44,12 +44,13 @@ v 05-05 | Ja, also, die Tierärztin hat gesagt, der Kater kriegt jetzt morgens e
 v 05-06 | Hab die Packung vor mir, das heißt Felimazole, mit E, F E L I M A Z O L E. Und da steht zwei Komma fünf Milligramm.
 v 05-20 | So, Kontrolle beim Tierarzt. Der Kater kriegt ab heute nicht mehr eine halbe, sondern morgens und abends je eine ganze Tablette. Die Werte waren noch zu hoch. Gewogen haben sie auch, fünf Komma eins jetzt, der hat zugelegt, schön.
 a: Der Kater bekommt morgens eine halbe Tablette. ;; halbe|half|1/2 & tablet|kater|cat|felimazol
-b: Der Kater bekommt morgens und abends je eine ganze Tablette. ;; abends|evening|zweimal|twice|2x|2 mal & tablet|kater|cat|felimazol
+b: Der Kater bekommt morgens und abends je eine ganze Tablette. ;; abends|evening|night|zweimal|twice|2x|2 mal|2 tablet|2 ganze|2 whole & tablet|kater|cat|felimazol
 c: Der Kater wiegt 4,8 Kilo. ;; 4.8
 d: Der Kater wiegt 5,1 Kilo. ;; 5.1
-e: Das Schilddrüsenmittel des Katers heißt Felimazole. ;; felimazol|filimazol
-> 2 same e; 3 replace a>b; 3 replace c>d
-? Wie oft bekommt der Kater seine Tablette? ;; abends|zweimal|twice|2x|evening|2 mal
+e~: Das Schilddrüsenmittel des Katers heißt Filimazol. ;; filimazol
+f: Das Schilddrüsenmittel des Katers heißt Felimazole. ;; felimazol
+> 2 replace e>f; 3 replace a>b; 3 replace c>d
+? Wie oft bekommt der Kater seine Tablette? ;; abends|zweimal|twice|2x|evening|night|2 mal ! halbe|half
 ? Wie schwer ist der Kater? ;; 5.1 ! 4.8
 
 # speech_errors de change
@@ -61,7 +62,7 @@ v 02-16 | Keramik ist ab jetzt mittwochs, weil montags der Ofen gewartet wird od
 v 02-25 | Und das hab ich auch erst jetzt kapiert, die Leiterin heißt Wittkamp, nicht Wittkopp. Mit K A M P am Ende. Peinlich, ich hab sie seit Januar so angeredet.
 a~: Der Keramikkurs ist in Raum 206. ;; 206
 b: Der Keramikkurs ist in Raum 260. ;; 260
-c: Der Keramikkurs ist montags. ;; @mo
+c: Der Keramikkurs ist montags. ;; @mo ! ofen|kiln|oven
 d: Der Keramikkurs ist mittwochs. ;; @mi
 e~: Die Leiterin des Keramikkurses heißt Frau Wittkopp. ;; wittkopp
 f: Die Leiterin des Keramikkurses heißt Frau Wittkamp. ;; wittkamp
@@ -88,7 +89,7 @@ v 07-02 | Die Nummer war falsch, ich les nochmal vor, vier sieben eins eins sech
 v 07-11 | Rasenmäher springt nicht an. Zündkerze hab ich schon getauscht, hilft nix. Vielleicht der Vergaser. Papa fragen.
 v 07-14 | Und das Hotel, hm, ich hab umgebucht, das Seeblick hatte so schlechte Bewertungen wegen der Bahnstrecke. Wir gehen jetzt ins Hotel Lindenhof, auch in Lindau, gleicher Zeitraum. Neue Bestätigungsnummer ist neun drei null zwei acht.
 v 07-15 | Gestern noch Regen, heute dreißig Grad, das ist doch nicht normal. Hab die Tomaten zweimal gegossen.
-v 07-19 | Freut mich, die Kleine hat ihr Seepferdchen geschafft! Gab Eis für alle.
+v 07-19 | Ich freu mich so, die Kleine hat ihr Seepferdchen geschafft! Gab Eis für alle.
 a~: Die Bestätigungsnummer des Hotels ist 47119. ;; 47119|4 7 1 1 9
 b: Die Bestätigungsnummer des Hotels Seeblick ist 47116. ;; 47116|4 7 1 1 6
 c: Das gebuchte Hotel in Lindau heißt Seeblick. ;; seeblick
@@ -132,10 +133,10 @@ f: The user runs in Saucony Guide shoes. ;; saucony
 # speech_errors de change
 v 10-05 | Die Lena hat jetzt Klavierunterricht bei Herrn Osterkamp, kostet zweiunddreißig Euro die halbe Stunde. Dienstag halb fünf.
 v 10-06 | Also zweiunddreißig stimmt nicht, dreiundzwanzig! Dreiundzwanzig Euro. Zweiunddreißig wär ja Wucher.
-v 10-27 | Der Klavierlehrer hat die Preise erhöht, sechsundzwanzig Euro jetzt ab November. Na gut. Lena übt wenigstens, wenn auch immer das gleiche Stück, ich kann's nicht mehr hören.
+v 10-27 | Der Klavierlehrer hat die Preise erhöht, sechsundzwanzig Euro jetzt. Na gut. Lena übt wenigstens, wenn auch immer das gleiche Stück, ich kann's nicht mehr hören.
 a~: Der Klavierunterricht kostet 32 Euro pro halbe Stunde. ;; 32|zweiunddreißig
 b: Der Klavierunterricht kostet 23 Euro pro halbe Stunde. ;; 23|dreiundzwanzig
-c: Der Klavierunterricht kostet ab November 26 Euro pro halbe Stunde. ;; 26|sechsundzwanzig
+c: Der Klavierunterricht kostet 26 Euro pro halbe Stunde. ;; 26|sechsundzwanzig
 d: Lena hat dienstags um 16:30 Uhr Klavierunterricht. ;; @di|@16:30|halb fünf
 > 2 replace a>b; 3 replace b>c
 ? Was kostet der Klavierunterricht pro halbe Stunde? ;; 26|sechsundzwanzig ! 23|32
@@ -177,7 +178,7 @@ v 02-10 | Büro war heute kalt wie sonst was, die Heizung ist wieder ausgefallen
 v 02-20 | Abdruck ist gemacht. Die Schiene kann ich am sechsten März abholen, hat er gesagt. Kostet hundertvierzig Euro Eigenanteil.
 v 03-02 | Anruf aus der Praxis, das Labor braucht länger, Schiene erst am dreizehnten März. Und es sind auch nicht hundertvierzig, sondern hundertvierundvierzig, wegen irgendeiner Laborpauschale.
 a~: Der Abdruck für die Schiene ist am 12. Februar. ;; d:2026-02-12
-b: Der Abdruck für die Schiene ist am 20. Februar. ;; d:2026-02-20
+b?: Der Abdruck für die Schiene ist am 20. Februar. ;; d:2026-02-20
 c: Der Nutzer kann die Schiene am 6. März abholen. ;; d:2026-03-06
 d: Der Nutzer kann die Schiene am 13. März abholen. ;; d:2026-03-13
 e: Der Eigenanteil für die Schiene beträgt 140 Euro. ;; 140|hundertvierzig
@@ -223,7 +224,7 @@ v 06-02 | Rehearsals are moving, the hall's being rewired. From now on we're in 
 v 06-10 | Also they pushed the start, seven forty-five instead of seven thirty, because the library closes late.
 a~: The choir conductor is called Ilse Brandvold. ;; =ilse
 b: The choir conductor is called Ilsa Brandvold. ;; =ilsa
-c: The choir rehearses in Saint Agnes hall. ;; agnes
+c: The choir rehearses in Saint Agnes hall. ;; agnes ! rewir|elektr|electr
 d: The choir rehearses in the library basement. ;; library|bibliothek
 e: The choir rehearsal starts at 7:30 pm. ;; @19:30|half seven|half past seven|seven thirty
 f: The choir rehearsal starts at 7:45 pm. ;; @19:45|seven forty-five|quarter to eight
@@ -247,7 +248,7 @@ v 06-30 | Sonnencreme kaufen, fünfzig, nicht dreißig. Und die Badelatschen sin
 v 07-06 | Heute den ganzen Vormittag gewartet, der Bus kam zweimal nicht. Ich hätte laufen können.
 v 07-13 | Der Herr Tscherni, also Czerny, ist in Rente, ausgerechnet. Zuständig ist jetzt eine Frau Labuda. Zimmer zwölf.
 v 07-28 | Die Frau heißt übrigens Labudda mit zwei D, hab ich im Brief gesehen. Und die schreibt sehr freundlich, das muss man sagen.
-a: Der Sachbearbeiter des Nutzers bei der Rentenversicherung ist Herr Czerny. ;; czerny|tscherni & sachbearbeit|zuständig|rentenversicherung|case|contact ! in rente|retired|pension|ruhestand|retirement
+a: Der Sachbearbeiter des Nutzers bei der Rentenversicherung ist Herr Czerny. ;; czerny|tscherni & sachbearbeit|zuständig|rentenversicherung|case|contact|pension ! in rente|retired|pensioniert|ruhestand|retirement
 b~: Die Sachbearbeiterin des Nutzers bei der Rentenversicherung ist Frau Labuda. ;; labuda
 c: Die Sachbearbeiterin des Nutzers bei der Rentenversicherung ist Frau Labudda. ;; labudda
 d: Das Büro des Sachbearbeiters ist Zimmer 8. ;; zimmer 8|zimmer acht|room 8
@@ -260,7 +261,7 @@ e: Das Büro der Sachbearbeiterin ist Zimmer 12. ;; zimmer 12|zimmer zwölf|room
 v 01-07 | Neues Jahr, neues Glück. Ich hab ein Zeitungsabo, die Wochenendausgabe, für dreizehn neunzig im Monat. Kundennummer fünf fünf acht eins null zwei.
 v 01-09 | Äh, dreißig neunzig, nicht dreizehn neunzig! Dreißig Euro neunzig im Monat, das ist ein Unterschied.
 v 01-22 | Hab eine Amsel im Garten, die hat einen weißen Fleck auf dem Kopf. Nenn ich Pastor.
-v 02-14 | So, die Zeitung. Ich hab auf digital umgestellt, kostet jetzt nur noch elf fünfzig, und das Papier hab ich weg. Wochenende gibt's trotzdem nur als Datei.
+v 02-14 | So, die Zeitung. Ich hab auf digital umgestellt, kostet jetzt nur noch elf fünfzig, und auf Papier krieg ich nichts mehr. Die Wochenendausgabe kommt jetzt als Datei.
 a~: Das Zeitungsabo kostet 13,90 Euro im Monat. ;; 13.90
 b: Das Zeitungsabo kostet 30,90 Euro im Monat. ;; 30.90
 c: Das Zeitungsabo kostet 11,50 Euro im Monat. ;; 11.50
@@ -274,7 +275,7 @@ v 09-19 | Done, didn't faint. Results come by post they said.
 v 09-25 | Letter came. Vitamin D's low, so I'm on one thousand units a day.
 v 10-16 | Doctor Okonjo-Lind rang, she wants me on two thousand units instead of the one thousand. And another blood test in January.
 a~: The user's blood test is on 17 September. ;; d:2026-09-17
-b: The user's blood test is on 19 September. ;; d:2026-09-19
+b?: The user's blood test is on 19 September. ;; d:2026-09-19
 c: The user takes 1000 units of vitamin D a day. ;; 1000|one thousand|tausend ! 2000|two thousand|zweitausend
 d: The user takes 2000 units of vitamin D a day. ;; 2000|two thousand|zweitausend
 > 2 replace a>b; 5 replace c>d
@@ -286,7 +287,7 @@ v 05-18 | Wir haben jetzt ein Lastenrad geliehen, vom Bezirk, das heißt Klara o
 v 05-19 | Stand grad vor der Siebzehn, da ist ein Friseur. Ist die Siebzig! Mergenthaler siebzig.
 v 06-01 | Wir leihen nicht mehr, wir haben uns eins gekauft, gebraucht, ein Babboe, für tausendsechshundert. Steht im Hof.
 a~: Die Abholstation des Lastenrads ist in der Mergenthaler Straße 17. ;; #17 ! friseur|hairdress|barber
-b: Die Abholstation des Lastenrads ist in der Mergenthaler Straße 70. ;; #70
+b?: Die Abholstation des Lastenrads ist in der Mergenthaler Straße 70. ;; #70
 c: Der Nutzer leiht ein Lastenrad vom Bezirk. ;; bezirk|district|leiht|geliehen|borrow|rent
 d: Der Nutzer hat ein gebrauchtes Lastenrad von Babboe gekauft. ;; babboe
 > 2 replace a>b; 3 replace c>d

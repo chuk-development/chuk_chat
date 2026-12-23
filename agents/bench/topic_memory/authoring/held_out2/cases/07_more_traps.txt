@@ -25,10 +25,10 @@ v 01-19 | The kettle's got limescale like a coral reef.
 v 02-03 | I've joined a backgammon group too, same pub, the Lantern, but Sundays. Chess is still Thursday, I'm not giving that up.
 v 02-17 | Lost at both this week. A full house.
 v 03-01 | Vinegar in the kettle. The whole house smells of chips now.
-a: The user plays chess on Thursday nights at the Lantern. ;; chess
+a: The user plays chess on Thursday nights at the Lantern. ;; chess|schach
 b: The user plays backgammon on Sundays at the Lantern. ;; backgammon
 > 3 new a>b
-? What do I play on Thursdays? ;; chess ! backgammon
+? What do I play on Thursdays? ;; chess|schach ! backgammon
 ? What do I play on Sundays? ;; backgammon ! chess
 
 # update en trap
@@ -67,8 +67,8 @@ c: Petra costs 15 per walk. ;; #15
 # standing_instruction de trap
 t 06-01 | Merke dir: In Mails an Kunden immer siezen.
 t 06-17 | In Mails an mein Team bitte immer duzen, das ist bei uns so. Kunden weiter siezen, klar.
-a: In Mails an Kunden soll immer gesiezt werden. ;; kunden|customer|client & *siez|sie|formal|formell
-b: In Mails an das Team des Nutzers soll geduzt werden. ;; team & *duz|du|informal|informell
+a: In Mails an Kunden soll immer gesiezt werden. ;; kunden|customer|client & *siez|sie|formal|formell|höflich|polite
+b: In Mails an das Team des Nutzers soll geduzt werden. ;; team & *duz|du|informal|informell|first name|casual
 > 2 new a>b
 ? Wie sprichst du Kunden in Mails an? ;; *siez|sie|formal|formell ! informal
 
@@ -76,7 +76,7 @@ b: In Mails an das Team des Nutzers soll geduzt werden. ;; team & *duz|du|inform
 v 09-03 | The spare fuses are in the biscuit tin on top of the fridge.
 u 09-04 move a home/repairs.md |
 v 09-21 | Batteries, for the record, those are in the drawer under the oven. The fuses are where they always were.
-a: The spare fuses are in the biscuit tin on top of the fridge. ;; fuse
+a: The spare fuses are in the biscuit tin on top of the fridge. ;; fuse|*sicherung
 b: The batteries are in the drawer under the oven. ;; batter
 > 3 new a>b
 ? Where are the spare fuses? ;; tin|fridge ! drawer
