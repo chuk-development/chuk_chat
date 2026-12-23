@@ -1,9 +1,10 @@
+import { memo } from 'react'
 import type { PageLayout } from '../extensions/pagination'
 
 const PX_PER_CM = 794 / 21
 
 /** Ruler like Word: cm ticks from the left text margin, grey margins. Scaled with the zoom. */
-export function Ruler({ layout, zoom, left, indentPx }: { layout: PageLayout; zoom: number; left: number; indentPx: number }) {
+export const Ruler = memo(function Ruler({ layout, zoom, left, indentPx }: { layout: PageLayout; zoom: number; left: number; indentPx: number }) {
   const { pageW, margin } = layout
   const items = []
   const startCm = -Math.floor(margin.left / PX_PER_CM)
@@ -32,4 +33,4 @@ export function Ruler({ layout, zoom, left, indentPx }: { layout: PageLayout; zo
       </div>
     </div>
   )
-}
+})

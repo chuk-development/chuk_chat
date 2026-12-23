@@ -12,15 +12,18 @@ The editor does not draw the ribbon. The app shell calls commands through
 ```bash
 npm install
 npm run dev        # demo on http://localhost:5181 (two editors, Anna and Jonas)
-npm test           # Vitest: commands, suggestions, comments, AI tools, conversions
+npm test           # Vitest: commands, suggestions, comments, AI tools, conversions, round 2
 npm run e2e        # Playwright, headless system Chrome (channel: 'chrome')
 npm run typecheck
 npm run fixtures   # rebuild test/fixtures (python-docx via uv, LibreOffice headless)
 ```
 
-Demo URL options: `?layout=single` (one editor, 100 %, for mockup
-comparison), `?seed=empty` (no sample text), `?zoom=80`. The demo puts
-`window.__docs = { a, b, docA, docB }` for tests.
+Demo URL options: `?layout=single` (one editor, 100 %), `?seed=empty`,
+`?zoom=80`, `?blobs=1` (in-memory blob store, refs `office-blob:1:demo-n`),
+`?modeB=comment` (Jonas may only comment), `?perf=235` (a 200-page document),
+`?solo=1` (no hidden second editor), `?bare=1` (no demo toolbar). The demo
+puts `window.__docs = { a, b, docA, docB, blobs, snapshot(), zipNames() }`
+for tests.
 
 ## Use
 
@@ -28,231 +31,355 @@ comparison), `?seed=empty` (no sample text), `?zoom=80`. The demo puts
 import { DocsEditor, type EditorApi } from '@office/docs'
 
 <DocsEditor doc={ydoc} awareness={awareness} user={{ id, name, color }}
-  mode="edit" onReady={(api: EditorApi) => …} />
+  mode="edit" blobs={opened.blobs} searchDocuments={find} onOpenLink={open}
+  onReady={(api: EditorApi) => …} />
 ```
 
-Any Yjs provider works: the editor only needs the `Y.Doc` and an
-`Awareness`. Data in the Y doc:
+| Prop | Meaning |
+|---|---|
+| `doc`, `awareness`, `user` | Y.Doc, presence, the person |
+| `mode` | `edit`, `suggest` (track changes), `comment` (may comment, not edit or suggest), `view` |
+| `readOnly` | forces `view` |
+| `blobs?` | `{ put(bytes, mime) → ref, url(ref), get(ref) }` (= `@office/sync` blob client). Pictures go there; without it data URLs (demo) |
+| `searchDocuments?(q)` | documents for document chips in the "@" menu: `{ id, title, url?, app? }[]` |
+| `onOpenLink?(url)` | open a document chip (default: new tab) |
+| `people?` | people for "@" mentions besides the awareness and comment authors |
+
+Data in the Y doc:
 
 | Y type | Content |
 |---|---|
-| `XmlFragment('default')` | The document (TipTap/ProseMirror JSON via y-tiptap). Images are data URLs in it. |
+| `XmlFragment('default')` | The document (TipTap/ProseMirror JSON via y-tiptap). Images keep a blob ref (or a data URL without blob store) |
 | `Map('comments')` | One `Y.Map` per thread: anchors (Y relative positions), text, author, mentions, resolved, `replies` (`Y.Array`) |
-| `Map('docSettings')` | `header`, `footer` (`{page}`, `{pages}`), `title` |
-
-`mode`: `edit`, `suggest` (track changes), `view` (read only). `readOnly`
-forces `view`.
+| `Map('docSettings')` | `header`, `footer` (`{page}`, `{pages}`, `{title}`, `{date}`), `title`, `headerAlign`, `footerAlign`, `firstPageDifferent`, `headerFirst`, `footerFirst`, `page` ({size A4/A5/Letter/Legal, orientation, margins in cm, columns 1–3, columnGap}), `pageColor`, `watermark`, `pageBorder`, `theme`, `font`, `headingFont`, `lineNumbers`, `language`, `restrict` |
+| `Map('docSources')` | citation sources `{ id, author, title, year, publisher?, url? }` |
 
 ## Command names (`api.run(name, args)`)
 
-Unknown names throw. Arguments are one object.
+Unknown names throw. Arguments are one object. Some commands return a value
+(`addComment`, `addSource`, `citation`, `bookmark` return the new id;
+`shape`, `icon`, `imageFile` return a promise).
 
 | Group | Name | Arguments |
 |---|---|---|
 | Characters | `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript` | none (toggle) |
-| | `highlight` | `{ color }` (CSS color; `null` removes) |
-| | `textColor` | `{ color }` (`null` removes) |
-| | `fontFamily` | `{ family }` (`null` removes) |
-| | `fontSize` | `{ size }`: `12`, `"12pt"`, `"16px"` (`null` removes) |
-| | `clearFormatting` | none: marks, alignment, indent, spacing; heading becomes Standard |
-| Styles | `setStyle` | `{ style }`: `standard`, `heading1`, `heading2`, `heading3`, `title`, `quote`, `code` (also German names: `Standard`, `Überschrift 1`…, `Titel`, `Zitat`, `Code`) |
-| Lists | `bulletList`, `orderedList`, `taskList` | none (toggle) |
-| | `indent`, `outdent` | none: list level, else paragraph indent (1.25 cm steps, max 8) |
-| Paragraph | `align` | `{ value }`: `left`, `center`, `right`, `justify` |
-| | `lineSpacing` | `{ value }`: e.g. `1`, `1.15`, `1.5`, `2` (`null` = default) |
-| | `paragraphSpacing` | `{ before?, after? }` in pt (`null` = default) |
-| Insert | `link` | `{ href, text? }` (empty href removes) |
-| | `unlink` | none |
-| | `image` | `{ src, alt?, width? }` (data URL, max 5 MB) |
-| | `imageFile` | `{ file: Blob, alt? }` |
-| | `table` | `{ rows?, cols?, header? }` |
-| | `addRowBefore`, `addRowAfter`, `deleteRow`, `addColumnBefore`, `addColumnAfter`, `deleteColumn`, `mergeCells`, `splitCell`, `toggleHeaderRow`, `toggleHeaderColumn`, `deleteTable` | none |
-| | `horizontalRule`, `pageBreak`, `tableOfContents` | none |
-| | `footnote` | `{ text }` |
-| | `editFootnote` | `{ text }` (selected footnote) |
-| | `specialChar` | `{ char }` (list: `SPECIAL_CHARS`) |
-| | `insertText` | `{ text }` |
-| Find | `find` | `{ query, caseSensitive? }` |
-| | `findNext`, `findPrev`, `clearFind` | none |
-| | `replace`, `replaceAll` | `{ replacement }` |
-| History | `undo`, `redo` | none (Yjs undo manager, only this user's own changes and this user's AI steps) |
-| Comments | `addComment` | `{ text }` on the selection; without text: opens the draft card |
-| | `replyComment` | `{ id, text }` (`@Name` = mention) |
-| | `resolveComment`, `reopenComment`, `deleteComment` | `{ id }` |
-| | `setActiveComment` | `{ id }` or `{ id: null }` |
-| Suggestions | `setMode` | `{ mode }`: `edit`, `suggest`, `view` |
-| | `acceptSuggestion`, `rejectSuggestion` | `{ id }` or `{ ids: [] }` |
-| | `acceptAll`, `rejectAll` | none |
-| | `aiSuggestions` | `{ value }`: AI changes as suggestions (default `true`) |
-| View | `zoom` | `{ value }` 50–200 |
-| | `zoomIn`, `zoomOut` | none (10 % steps) |
-| | `setPageless` | `{ value }` |
-| | `togglePageless` | none |
-| Document | `setHeader`, `setFooter`, `setTitle` | `{ text }` |
-| Other | `focus`, `selectAll`, `clearError` | none |
-| | `selectText` | `{ text, occurrence? }` (select the n-th match; tests and scripts) |
+| | `highlight` | `{ color }` (`null` removes) |
+| | `textColor` | `{ color }` |
+| | `fontFamily` | `{ family }` |
+| | `fontSize` | `{ size }`: `12`, `"12pt"`, `"16px"` |
+| | `clearFormatting` | none: marks, alignment, indents, spacing, shading; heading becomes Standard |
+| | `changeCase` | `{ value }`: `upper`, `lower`, `title`, `sentence` |
+| | `formatPainter` | `{ sticky? }` toggle: copies the format of the selection; the next mouse-up applies it |
+| | `applyFormat` | none (apply the copied format to the selection or the word at the cursor) |
+| Styles | `setStyle` | `{ style }`: `standard`, `title`, `subtitle`, `heading1`–`heading6`, `quote`, `code`, `caption` (German names too) |
+| Lists | `bulletList`, `orderedList`, `taskList`, `checklist`, `multilevelList` | none (toggle); multilevel = 1., 1.1., 1.1.1. |
+| | `indent`, `outdent` | none: list level, else paragraph indent (1.25 cm steps) |
+| Paragraph | `align` | `{ value }`: `left`, `center`, `right`, `justify` (on a selected image: its position) |
+| | `lineSpacing` | `{ value }` (`null` = default) |
+| | `paragraphSpacing` | `{ before?, after? }` pt |
+| | `indentLeft` | `{ value }` cm |
+| | `firstLineIndent` | `{ value }` cm, negative = hanging |
+| | `shading` | `{ color }` paragraph background |
+| Insert | `link` | `{ href, text? }` (empty href removes); `unlink` |
+| | `linkToTarget` | `{ target, text? }` link to a heading, caption or bookmark |
+| | `image` | `{ src or ref, alt?, width?, wrap? }` |
+| | `imageFile` | `{ file: Blob, alt? }` (blob store when present) |
+| | `imageWrap` | `{ value }`: `inline`, `left`, `right`, `center` (selected image) |
+| | `imageAlt`, `imageWidth` | `{ alt }`, `{ width }` |
+| | `shape` | `{ shape: rect / ellipse / triangle / arrow / line, fill?, stroke? }` (SVG picture) |
+| | `icon` | `{ name, color?, size? }` (Lucide icon as SVG picture; names in `INSERT_ICONS`) |
+| | `table` | `{ rows?, cols?, header? }`: in an empty line it takes the line, otherwise it goes after the block (selected text stays) |
+| | table editing | `addRowBefore`, `addRowAfter`, `deleteRow`, `addColumnBefore`, `addColumnAfter`, `deleteColumn`, `mergeCells`, `splitCell`, `toggleHeaderRow`, `toggleHeaderColumn`, `deleteTable`, `cellColor { color }`, `tableBorders { value: all/outer/horizontal/none }` |
+| | `horizontalRule`, `divider` | `{ variant?: solid/dashed/dotted/double/thick }` |
+| | `pageBreak`, `columnBreak`, `blankPage` | none |
+| | `coverPage` | `{ title?, subtitle?, author? }` |
+| | `textBox` | `{ text? }` |
+| | `equation` | `{ latex, display? }` (KaTeX; selected text becomes the formula); `editEquation { latex }` |
+| | `insertDate` | `{ format: long/short/time/datetime }` (text) |
+| | `dateChip`, `mention`, `docChip` | `{ date }` / `{ id?, name, color? }` / `{ id, title, url?, app? }` |
+| | `specialChar`, `symbol` | `{ char }` (list: `SPECIAL_CHARS`); `insertText { text }` |
+| References | `footnote`, `endnote` | `{ text }` (after the selection); `editFootnote { text }` |
+| | `tableOfContents`, `updateToc` | none (live, with page numbers) |
+| | `caption` | `{ kind: figure/table/equation, text }` (after the selected image/table or the block) |
+| | `bookmark` | `{ name, id? }` → id |
+| | `crossReference` | `{ target, show: text/page/number/above }` |
+| | `addSource` | `{ author, title, year, publisher?, url? }` → id |
+| | `citation` | `{ source }` or the source fields, `page?` |
+| | `bibliography` | none |
+| Header/footer | `setHeader`, `setFooter`, `setTitle` | `{ text }` |
+| | `headerFooter` | `{ header?, footer?, headerAlign?, footerAlign?, firstPageDifferent?, headerFirst?, footerFirst? }` |
+| | `editHeader`, `editFooter` | none (opens the in-place editor; double click on a header does the same) |
+| | `pageNumber` | `{ position: header/footer, align, format: n / page-n / page-n-of-m }` |
+| Design | `setTheme` | `{ value }`: `standard`, `modern`, `klassisch`, `elegant`, `kompakt` (`THEMES`) |
+| | `setDocFont` | `{ body, heading? }` |
+| | `pageColor` | `{ color }` |
+| | `watermark` | `{ text, color?, opacity?, layout: diagonal/horizontal }` (empty text removes) |
+| | `pageBorder` | `{ style: single/double/dashed/dotted/none, color?, width? pt }` |
+| Layout | `pageSetup` | `{ size?, orientation?, margins? (preset or {top,right,bottom,left} cm), columns?, columnGap? }` |
+| | `margins`, `orientation`, `pageSize`, `columns` | `{ value }` |
+| | `lineNumbers` | `{ value? }` toggle (restart on each page) |
+| Find | `find` `{ query, caseSensitive? }`, `findNext`, `findPrev`, `clearFind`, `replace`, `replaceAll` `{ replacement }` | |
+| History | `undo`, `redo` | own changes and own AI steps only |
+| Comments | `addComment` `{ text }`, `replyComment` `{ id, text }`, `resolveComment`, `reopenComment`, `deleteComment`, `setActiveComment` `{ id }` | |
+| Review | `setMode` | `{ mode }`: `edit`, `suggest`, `comment`, `view` |
+| | `trackChanges` | `{ value? }` toggle suggest/edit |
+| | `acceptSuggestion`, `rejectSuggestion` | `{ id }` or `{ ids }` |
+| | `acceptAll`, `rejectAll`, `nextChange`, `prevChange`, `acceptAndNext`, `rejectAndNext` | none |
+| | `compareVersions` | `{ doc: Y.Doc or Uint8Array (update/state), label? }`; `closeCompare` |
+| | `protect` | `{ value: none/comment/suggest/view }` (document restriction, client side like Word without password) |
+| | `setLanguage` | `{ lang: 'de-DE', … }` (spell check and PDF language) |
+| | `spellcheck` | `{ value? }` toggle (browser spell check) |
+| | `aiSuggestions` | `{ value }`: AI changes as suggestions (default true) |
+| View (per person) | `ruler`, `navigation`, `focusMode`, `gridlines`, `darkPaper`, `showMarks` | `{ value? }` toggle |
+| | `zoom` `{ value }`, `zoomIn`, `zoomOut`, `setPageless` `{ value }`, `togglePageless` | |
+| | `goTo` | `{ target }` (block id or bookmark id) |
+| Other | `focus`, `selectAll`, `clearError`, `selectText { text, occurrence? }`, `selectNode { pos }` | |
+
+### App command id -> package command
+
+The package also accepts the app's ids (`office/app/COMMANDS.md`) directly,
+with `{ value }` arguments like there. So the app can call
+`pkg.run(id, args)` for these instead of "Folgt":
+
+| App id | Package command |
+|---|---|
+| `format.painter` | `formatPainter` |
+| `format.subscript`, `format.superscript`, `format.highlight` `{value}` | `subscript`, `superscript`, `highlight` |
+| `paragraph.multilevelList` | `multilevelList` |
+| `paragraph.showMarks` | `showMarks` |
+| `paragraph.shading` `{value}` | `shading` |
+| `insert.shape` `{shape}` | `shape` |
+| `insert.icon` `{name}` | `icon` (without name the app shows a picker from `INSERT_ICONS` / `INSERT_ICON_LABELS`) |
+| `insert.textbox` | `textBox` |
+| `insert.coverPage` | `coverPage` |
+| `insert.blankPage`, `insert.pageBreak` | `blankPage`, `pageBreak` |
+| `insert.pageNumber` | `pageNumber` |
+| `insert.header`, `insert.footer` | `editHeader`, `editFooter` (in-place editor) |
+| `insert.date` `{chip?}` | `insertDate` or `dateChip` |
+| `insert.equation`, `insert.bookmark`, `insert.crossReference`, `insert.mention`, `insert.checklist`, `insert.divider` | `equation`, `bookmark`, `crossReference`, `mention`, `taskList`, `horizontalRule` |
+| `design.theme` `{value}` | `setTheme` |
+| `design.fonts` `{value, heading?}` | `setDocFont` |
+| `design.pageColor` `{value}` | `pageColor` |
+| `design.watermark` `{text}` | `watermark` |
+| `design.pageBorders` `{value}` | `pageBorder` |
+| `layout.margins`, `layout.orientation`, `layout.size`, `layout.columns` `{value}` | `margins`, `orientation`, `pageSize`, `columns` |
+| `layout.breaks` `{value?: 'column'}` | `pageBreak` / `columnBreak` |
+| `layout.lineNumbers` | `lineNumbers` |
+| `layout.position`, `layout.wrap` `{value}` | `imageWrap` (selected image) |
+| `layout.indentLeft`, `layout.firstLine`, `layout.spacing` | `indentLeft`, `firstLineIndent`, `paragraphSpacing` |
+| `references.toc`, `references.updateToc` | `tableOfContents`, `updateToc` |
+| `references.footnote`, `references.endnote` `{text}` | `footnote`, `endnote` |
+| `references.citation`, `references.bibliography`, `references.caption`, `references.crossReference` | `citation`, `bibliography`, `caption`, `crossReference` |
+| `review.spelling` | `spellcheck` (toggle) |
+| `review.language` `{value}` | `setLanguage` |
+| `review.trackChanges` | `trackChanges` |
+| `review.accept`, `review.reject` | `acceptAndNext`, `rejectAndNext` (Word: this change, then the next) |
+| `review.acceptAll`, `review.rejectAll`, `review.nextChange`, `review.prevChange` | `acceptAll`, `rejectAll`, `nextChange`, `prevChange` |
+| `review.compare` `{doc}` | `compareVersions` |
+| `review.protect` `{value}` | `protect` |
+| `view.ruler`, `view.gridlines`, `view.navigation`, `view.focus`, `view.darkPaper`, `view.zoom` | `ruler`, `gridlines`, `navigation`, `focusMode`, `darkPaper`, `zoom` |
+| `layout.bringForward`, `layout.group` | not implemented: Docs has no overlapping objects (pictures are in the text flow or float beside it) |
+
+`review.wordCount` stays a dialog of the shell: `getStatus()` has `words`,
+`characters`, `charactersWithSpaces`, `paragraphs`, `pages`,
+`selectionWords`, `selectionCharacters`.
+
+### State
 
 `getState()` keys: `bold`, `italic`, `underline`, `strike`, `code`,
 `subscript`, `superscript`, `highlight`, `color`, `fontFamily`, `fontSize`,
 `style`, `align`, `lineHeight`, `spaceBefore`, `spaceAfter`, `indent`,
-`list`, `inTable`, `link`, `canUndo`, `canRedo`, `selectionEmpty`,
-`selectedText`, `mode`, `zoom`, `pageless`, `find`, `activeComment`,
-`comments`, `suggestions`, `aiSuggestions`, `header`, `footer`, `pages`,
-`error`, `commands`.
+`firstLine`, `shading`, `list`, `multilevelList`, `inTable`, `link`,
+`image` (`{wrap, alt, width}` of a selected image), `canUndo`, `canRedo`,
+`selectionEmpty`, `selectedText`, `mode`, `requestedMode`, `trackChanges`,
+`zoom`, `pageless`, `find`, `activeComment`, `comments`, `suggestions`
+(`{id, type: insertion/deletion/format/split/join, node?, detail?, author, kind, text}`),
+`pageSize`, `orientation`, `margins` (preset or `custom`), `marginsCm`,
+`columns`, `designTheme`, `themes`, `docFont`, `headingFont`, `pageColor`,
+`watermark`, `pageBorder`, `lineNumbers`, `language`, `languages`,
+`restrict`, `headerAlign`, `footerAlign`, `firstPageDifferent`, `ruler`,
+`navigation`, `focus`, `gridlines`, `darkPaper`, `showMarks`, `spellcheck`,
+`formatPainter`, `captions`, `sources`, `outline` (`{level, text, bid, page}`),
+`compare` (`{active, label, insertions, deletions}`), `aiSuggestions`,
+`error`, `header`, `footer`, `pages`, `commands`.
 
 `getStatus()`: `page`, `pages`, `words`, `characters`,
-`charactersWithSpaces`, `selectionWords`, `language`, `pageLabel`
+`charactersWithSpaces`, `paragraphs`, `selectionWords`,
+`selectionCharacters`, `language`, `languageCode`, `pageLabel`
 ("Seite 1 von 3"), `wordLabel` ("412 Wörter").
 
 `importFile(data, format)`: `docx`, `odt`, `md`, `html`, `txt`. Replaces the
-document and its comments (imported comments become threads). Undo can take
-it back. `exportFile(format)`: `docx`, `odt`, `pdf`, `md`, `html`, `txt`,
-`typ` (Typst source).
+document, its comments and (docx) the page setup, header and footer.
+`exportFile(format)`: `docx`, `odt`, `pdf`, `md`, `html`, `txt`, `typ`.
 
 ## Pages: how the paginated view works
 
-Choice: **page decorations**, not a second layout engine. The document
-stays one ProseMirror DOM (so editing, IME, collaboration carets and
-selection stay native). After each change the pagination plugin measures
-the top-level blocks and puts a spacer widget before each block that does
-not fit on the current page any more, or that follows a manual page break.
-React draws the white A4 sheets (794 × 1123 px, 2.54 cm margins), header,
-footer and footnotes behind the text at the same page grid. Footnotes take
-space at the bottom of the text area of their page. A block moves as a
-whole ("keep lines together"). The measurement uses layout offsets, so zoom
-(CSS transform, 50–200 %) does not change it. Pageless mode removes the
-spacers and draws one long sheet.
+Page decorations, not a second layout engine. The document stays one
+ProseMirror DOM (editing, IME, carets and selection stay native). After a
+change the pagination plugin measures the top-level blocks and puts a
+spacer widget before each block that does not fit on the page any more.
+React draws the sheets (page size, margins and orientation from
+`docSettings.page`), header, footer, footnotes, endnotes, watermark and page
+border at the same page grid.
 
-Typst makes the PDF with its own, exact page layout. Page numbers in the
-editor and in the PDF are the same for normal documents; long tables and
-very long paragraphs can split differently (see limits).
+- **Splitting:** a block that crosses the page bottom splits there when it
+  can: tables between rows, lists between items, quotes and text boxes
+  between their blocks, paragraphs between lines (at least two lines on each
+  page, like Word's widow/orphan control). The split is a spacer inside the
+  block (a `tr`, `div` or block `span`). Short paragraphs (< 4 lines) move
+  as a whole. A heading stays with the block after it.
+- **Incremental:** a change measures from the changed block on and stops
+  when a block lands where it was before (typically 2–4 blocks per key). The
+  spacers live in a mapped `DecorationSet`; it is rebuilt only when a spacer
+  changes. Width changes, fonts and image loads measure everything again.
+- **Columns (2, 3):** each column is a slot of one text-area height; blocks
+  move whole to the next column and get a CSS transform to their place.
+- **Centring:** the page is centred in the scroll area like Word. With
+  margin cards (comments, suggestions) it moves left only as far as the
+  cards need, like Google Docs.
+
+Typst makes the PDF with its own exact layout (same page setup, header,
+footer, columns, line numbers, watermark, border).
+
+## Suggestions (track changes)
+
+- Text: `insertion` and `deletion` marks; character format changes: mark
+  `formatChange` with the marks from before (reject puts them back).
+- Blocks: attribute `sug` = `{ id, type, author, … }` with type `split` (a
+  new paragraph, Enter), `join` (Backspace at a paragraph start, or a
+  deletion across paragraphs), `insert` / `delete` (images, tables, rules,
+  table rows, text boxes …), `format` (paragraph style, alignment, indents,
+  spacing; keeps the old type and attributes).
+- Deleting or undoing own suggested content removes it for real (also an
+  own Enter followed by Backspace).
+- Accept/reject per id, all, or `acceptAndNext`/`rejectAndNext` with
+  `nextChange`/`prevChange`. Cards next to the page describe each change
+  ("Neuer Absatz", "Absätze verbunden", "Formatiert: Fett", "Bild eingefügt").
+- Mode `comment`: no editing, no suggesting; comments and replies work.
+- Not tracked: wrapping into lists or quotes, table cell merges.
 
 ## Collaboration
 
-- Remote carets and selections in the user color, with the name label
-  (`@tiptap/extension-collaboration-caret`, awareness field `user`).
-- Undo/redo: Yjs `UndoManager` per editor; it tracks only local changes and
-  the AI origin, so one user never undoes the other.
-- Comments: anchored with Y relative positions, so the anchor moves with
-  concurrent edits. Threads, replies, `@` mentions (autocomplete from the
-  people in the awareness and the comment authors), resolve, reopen,
-  delete. Cards next to the page like the mockup; click opens the thread.
-- Suggestion mode: inserted text gets an `insertion` mark, deleted text
-  stays with a `deletion` mark (author, author id, color, time, kind
-  `user`/`ai`). Deleting own suggested text deletes it for real. Accept or
-  reject one (card) or all. AI suggestions show a sparkle marker in the left
-  margin.
+- Remote carets and selections in the user colour with name labels.
+- Undo/redo per user (Yjs `UndoManager`, local and own AI origin).
+- Comments anchored with Y relative positions; threads, replies, mentions,
+  resolve, reopen, delete.
 
 ## AI toolset (`api.ai`)
 
-`readView()` is Markdown with block ids, one block per line:
+`readView()` is Markdown with block ids, one block per line (chips, citations,
+cross references and equations as text, images with size and wrap).
 
-```
-[b1nda99] # Angebot: Website-Relaunch
-[bdacrj8] Alle Preise … {--monatlich nach Aufwand.--}{++pauschal.++}
-[bapt8p4] - Konzept, Seitenstruktur und Texte
-[bqi961p] | Leistung | Aufwand | Preis |
-…
-Kommentare:
-[cz5nlav19] zu „Alle Preise“ (Anna Berg): Rabatt prüfen?
-```
+Tools: `doc_read`, `doc_outline` (title, headings with ids, levels, pages;
+page setup), `doc_replace_block`, `doc_insert_after`, `doc_delete_block`,
+`doc_find_replace`, `doc_format`, `doc_set_style` (`ids` range or list,
+`style`), `doc_insert_table`, `doc_insert_image` (`after`, `ref` = blob ref,
+`alt`, `width`, `wrap`, `caption`), `doc_page_setup` (size, orientation,
+margins, columns; no arguments = show), `doc_comment`, `doc_render` (page
+image: the live view, or the Typst print layout when no editor is mounted or
+`print: true`), `doc_check`. Read tools carry `readOnly: true`.
 
-Tools: `doc_read` (range `b3-b9`), `doc_replace_block`, `doc_insert_after`
-(`start`/`end` allowed), `doc_delete_block`, `doc_find_replace`,
-`doc_format` (marks on text found by text; `align`, `style`),
-`doc_insert_table`, `doc_comment`, `doc_render` (page → PNG data URL via
-html-to-image), `doc_check` (empty headings, outline jumps, empty or fake
-list items, table column counts, images without alt text, wide/too tall
-blocks, bad links, open suggestions).
-
-Each changing tool runs in **one Yjs transaction with the origin
-`AiOrigin { kind: 'ai', toolCall: '<tool>#<n>' }`**. The undo manager tracks
-that origin, so one undo removes one AI step. With `aiSuggestions` on
-(default) the change is a suggestion by "KI". `doc_replace_block` changes
-only the words that differ, so comments and unchanged text stay. The
-toolset also works without an editor (`createDocsToolset({ doc, schema })`),
-for example on a server-free test or a background agent.
+Each changing tool runs in one Yjs transaction with origin
+`AiOrigin { kind: 'ai', toolCall, run }`; with `aiSuggestions` on the change
+is a suggestion by "KI" (format and style changes too).
 
 ## Formats and fidelity
 
-docx import: mammoth (BSD-2) + our own markers for what mammoth drops.
-docx export: `docx` (MIT). odt: pandoc-wasm (export docx → odt, import odt
-→ docx → our import). PDF: Typst via typst.ts. Tested with python-docx and
-LibreOffice files (`test/fixtures`) and by opening our docx in LibreOffice.
+| Feature | docx import | docx export | PDF (Typst) | Markdown / HTML |
+|---|---|---|---|---|
+| Page size, orientation, margins | yes (sectPr) | yes | yes | no |
+| Columns | yes | yes | yes | no |
+| Header/footer, first page different, alignment, page numbers | yes (text, PAGE/NUMPAGES fields) | yes | yes | no |
+| Watermark (text) | yes (VML text) | yes (Word watermark) | yes | no |
+| Page colour, page border, line numbers | line numbers | yes | yes | no |
+| Indents (left, first line, hanging), spacing, line height, shading | yes | yes | yes | HTML |
+| Tracked changes (w:ins / w:del) | yes → suggestions | yes (text) | shown coloured | CriticMarkup |
+| Table of contents | TOC styles | real Word field with entries and page numbers | `#outline()` | `[TOC]` |
+| Footnotes / endnotes | yes / as footnotes | yes / yes | yes / list at the end | `[^n]` |
+| Captions, cross references, bookmarks | text | numbered text, bookmarks, PAGEREF fields, internal links | labels, links, page numbers | text, `#id` links |
+| Citations, bibliography | text | text | text | text |
+| Equations | no | Word math (linear) | Typst math | `$…$` |
+| Images, wrap, alt text | yes | yes (floating left/right), SVG with fallback | yes (wrap as alignment) | yes |
+| Mentions, date and document chips | text | text / links | text / links | text |
+| Comments | yes | yes | no | no |
 
-| Feature | docx import | docx export | odt (pandoc) | Markdown | HTML | txt | PDF (Typst) |
-|---|---|---|---|---|---|---|---|
-| Headings 1–4, Title | yes | yes (Word styles) | yes | yes (title = `#`) | yes | text | yes |
-| Bold, italic, underline, strike | yes | yes | yes | yes (`<u>`) | yes | no | yes |
-| Sub-/superscript | yes | yes | yes | `<sub>`/`<sup>` | yes | no | yes |
-| Text color, highlight, font, size | yes (markers) | yes | partly | no | yes | no | yes |
-| Alignment | yes (markers) | yes | partly | no | yes | no | yes |
-| Indent, line/paragraph spacing | no | yes | partly | no | yes | no | yes |
-| Links | yes | yes | yes | yes | yes | no | yes |
-| Bullet / numbered lists, nesting | yes | yes | yes | yes | yes | yes | yes |
-| Task lists | as text ☐/☒ | as text ☐/☒ | as text | yes (`- [x]`) | yes | `[x]` | yes |
-| Tables, header row | yes | yes | yes (cells may turn bold) | yes (GFM) | yes | tabs | yes |
-| Merged cells | yes | yes | partly | no | yes | no | yes |
-| Images | yes (data URL, size from docx) | yes | yes | data URL | yes | `[Bild]` | yes |
-| Quote, code block, horizontal rule | yes (style names) | yes (styles Quote, Code, Horizontal Line) | partly | yes | yes | yes | yes |
-| Page breaks | yes (`w:br`, page break before) | yes | yes | `<!-- pagebreak -->` | yes | form feed | yes |
-| Footnotes | yes | yes (real footnotes) | yes | `[^1]` | list at end | no | yes |
-| Table of contents | yes (TOC styles) | static list | static list | `[TOC]` | yes | text | `#outline()` |
-| Comments, replies, resolved | yes (comments.xml, commentsExtended.xml) | yes (threads, resolved) | no | no | no | no | no |
-| Suggestions (track changes) | no (mammoth takes the text as is) | yes (`w:ins`/`w:del`) | no | CriticMarkup `{++ ++}` (import keeps insertions) | yes | text | shown colored |
-| Header / footer, page numbers | no | yes (`{page}`, `{pages}`) | via docx | no | no | no | yes |
+## Performance (200 A4 pages)
+
+`e2e/perf.spec.ts`: production build, 204 pages, 1356 blocks, caret on page
+~100, three rounds of 58 key presses, Chrome trace (main-thread CPU time of
+all tasks between one key and the next: key handling, ProseMirror, Yjs,
+plugins, React, rAF, style, layout, paint). Numbers in
+`_scratch/office/docs/round2/perf.json`.
+
+| Measure (2026-12-23, shared machine, headless Chrome) | Value |
+|---|---|
+| CPU per key, median (best round / rounds) | 15.2 ms / 15.1–17.3 ms |
+| p95 per key | 23 ms (line wraps that move content to the next page) |
+| Pagination per key | 3 blocks measured, 0.4–0.5 ms; 0 full re-measures while typing |
+| Small document (10 pages) | 4–6 ms per key |
+
+Where the 15 ms go: Chrome's own editing and event dispatch in a large
+contenteditable ~5 ms, style/layout/paint ~4 ms, y-prosemirror (diff and
+relative cursor positions) ~2 ms, ProseMirror ~2 ms, our plugins, React and
+state ~2 ms. The test fails above 18 ms (target 16 ms; the build machine is
+shared, so a stricter guard is flaky).
+
+What made it fast: incremental pagination with convergence, mapped spacer
+decorations, kept splits of unchanged blocks, per-block caches (word counts,
+suggestions, captions, block ids), memoised page chrome, editor options
+built once, no chrome re-render for documents without margin cards.
 
 ## Dependencies and licenses
 
 | Package | License | Use |
 |---|---|---|
-| @tiptap/* 3.35 (core, react, pm, starter-kit, extensions) | MIT | Editor |
-| @tiptap/y-tiptap 3.3 | MIT | ProseMirror ↔ Yjs binding |
+| @tiptap/* 3.35, @tiptap/y-tiptap 3.3 | MIT | Editor, Yjs binding |
 | yjs 13.6, y-protocols 1.0 | MIT | CRDT, awareness |
 | react 19, react-dom 19 | MIT | UI |
-| lucide-react | ISC | Icons |
+| lucide-react | ISC | Icons (also inserted icons) |
+| katex 0.16 | MIT | Equations (loaded on first use) |
 | mammoth 1.13 | BSD-2-Clause | docx import |
-| docx 9.19 | MIT | docx export |
+| docx 9.19 | MIT | docx export (incl. `docx/watermarks`) |
 | jszip 3.10 | MIT or GPL-3.0 (we use MIT) | docx zip |
 | marked 18 | MIT | Markdown parser |
-| html-to-image 2.3 | MIT | `doc_render` |
-| @myriaddreamin/typst.ts, typst-ts-web-compiler 0.7 | Apache-2.0 | PDF (Typst in WASM, loaded on first use) |
-| pandoc-wasm 1.2 | GPL-2.0-or-later | odt only. Separate WASM program, loaded on first use; no pandoc code in our source |
-| Geist, Geist Mono (`geist`, `@fontsource-variable/geist`) | OFL-1.1 | Fonts; the TTFs for Typst are in `src/fonts` with `OFL.txt` |
+| html-to-image 2.3 | MIT | `doc_render` of the live view |
+| @myriaddreamin/typst.ts, typst-ts-web-compiler, typst-ts-renderer 0.7 | Apache-2.0 | PDF and print-layout page images (WASM, loaded on first use) |
+| pandoc-wasm 1.2 | GPL-2.0-or-later | odt only; separate WASM program, no pandoc code in our source |
+| Geist, Geist Mono | OFL-1.1 | Fonts; TTFs for Typst in `src/fonts` |
 | Dev: vite, vitest, happy-dom, @playwright/test, typescript | MIT / Apache-2.0 | Build and tests |
 
 ## Tests
 
-- Vitest (76): `test/commands.test.ts` (every command family, undo per
-  user), `suggestions.test.ts`, `comments.test.ts`, `toolset.test.ts` (every
-  tool, AI origin, undo of one AI step), `convert.test.ts` (Markdown, HTML,
-  text, docx round trip, the three fixtures, LibreOffice opens our docx,
-  Typst via CLI and via typst.ts WASM, odt via pandoc-wasm).
-- Playwright (15, `e2e/docs.spec.ts`): typing and carets across two
-  editors, comments (create, reply with mention, resolve), suggestions
-  (accept, reject, accept all), tables, import of each fixture, docx export
-  opened by LibreOffice, PDF page count, undo only own changes, `doc_render`,
-  zoom/pageless/page flow, image paste/drop/limit, footnotes/TOC/find.
-  Screenshots go to `_scratch/office/docs/`.
-- `scripts/shot.mjs` and `scripts/eval.mjs`: headless screenshot / evaluate
-  JS on the running demo (needs `npm run dev`).
+- Vitest (`test/`): commands, suggestions (`suggestions`, `suggest2`:
+  split, join, format, objects, two users, comment mode), comments, toolset,
+  conversions, `round2` (bug fixes, page setup, design, references, objects,
+  blob store, review, compare, math, Typst CLI compile, docx export opened
+  by LibreOffice, docx round trip of tracked changes / header / page setup /
+  indents, new AI tools, Typst page render in Node).
+- Playwright (`e2e/`): `docs.spec.ts` (round 1), `round2.spec.ts`
+  (centring, table/paragraph split, page setup and design with in-place
+  header editing, references, "@" chips, blob-store images with resize,
+  wrap and alt text, suggestions with a comment-only second user, compare,
+  navigation, show marks, line numbers, focus, dark paper, inserted objects),
+  `perf.spec.ts` (200 pages). Screenshots go to `_scratch/office/docs/` and
+  `_scratch/office/docs/round2/`.
 
 ## Known limits
 
-- Pagination moves whole blocks. A table or paragraph taller than one page
-  runs over the page gap in the editor (the PDF splits it correctly).
-- Paragraph splits and joins are not tracked in suggestion mode (they apply
-  directly). Formatting changes are not tracked either. Block images and
-  tables inserted in suggestion mode are not marked.
-- docx import drops tracked changes, fields, sections, columns, text boxes,
-  headers/footers and comment anchors outside paragraphs. Indent and
-  spacing are not imported. Comment replies need `commentsExtended.xml`.
-- odt goes through pandoc: comments are lost, some formatting is lost, the
-  WASM file is about 60 MB (loaded only when odt is used).
-- Footnotes are simple: text only, edited with `editFootnote`; numbering is
-  by order in the document.
-- Images: no resize handles yet (width via `image { width }` or the AI).
-  5 MB limit per image; images live in the Y doc as data URLs.
-- The table of contents in docx/odt is a static list, not a Word field.
-- `doc_render` needs the live view (it renders the DOM, not Typst).
-- Spell check is the browser's (`lang="de"`).
+- Columns: blocks move whole between columns (no split inside a column).
+- Paragraph splits use line positions; a paragraph of < 4 lines moves whole.
+  Table header rows are not repeated on the next page.
+- Text wrap around images: floats in the editor and in docx; Typst places
+  the image left/centre/right without text flowing around it.
+- Line numbers restart on each page and count text lines outside tables.
+- Endnotes are drawn after the last block; Word endnote numbering is i, ii.
+- Themes with a serif font (Klassisch) use Georgia in the editor and docx;
+  the PDF falls back to Geist (only Geist is bundled for Typst).
+- Restriction (`protect`) is a client rule like Word without password; real
+  access control is the share link role.
+- docx import: section breaks, text boxes and floating shapes of Word are
+  flattened; paragraph-mark revisions (Word's inserted/deleted ¶) are not
+  read; comment replies need `commentsExtended.xml`.
+- odt goes through pandoc (about 60 MB WASM, loaded only for odt); comments
+  are lost there.
+- `layout.bringForward` and `layout.group` are not applicable in Docs.

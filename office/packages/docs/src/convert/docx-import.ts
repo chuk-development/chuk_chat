@@ -3,6 +3,7 @@ import mammoth from 'mammoth'
 import { EditorState } from '@tiptap/pm/state'
 import type { Node as PMNode, Schema } from '@tiptap/pm/model'
 import { htmlToDoc } from './markdown'
+import { normalizePage, type DocSettings, type HFAlign } from '../collab/ydoc'
 
 /**
  * docx import: mammoth (BSD-2) converts the body to HTML. Before that we put
@@ -27,6 +28,8 @@ export interface DocxImportResult {
   doc: PMNode
   comments: ImportedComment[]
   warnings: string[]
+  /** Page setup, header and footer of the (last) section. */
+  settings?: Partial<DocSettings>
 }
 
 const HIGHLIGHT: Record<string, string> = {
@@ -92,8 +95,26 @@ function readDefaults(styles: string | null): Defaults {
   return { font: attr(fontTag, 'w:ascii'), size: sizeTag ? Number(attr(sizeTag, 'w:val')) : null }
 }
 
+function enc(v: string) {
+  return encodeURIComponent(v).replace(/[;=⟧]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+}
+
 /** Put the markers into document.xml. */
 export function markDocumentXml(xml: string, defaults: Defaults): string {
+  // 0. Tracked changes: w:ins and w:del become our suggestions. mammoth keeps inserted
+  //    text and drops deleted text, so deleted runs are turned back into normal runs.
+  const marker = (m: string) => `<w:r><w:t xml:space="preserve">${m}</w:t></w:r>`
+  xml = xml.replace(/<w:ins\b([^>]*[^/])>([\s\S]*?)<\/w:ins>/g, (_all, attrs: string, inner: string) => {
+    if (!/<w:t[\s>]/.test(inner)) return inner
+    const meta = `${enc(attr(attrs, 'w:author') ?? 'Unbekannt')};${enc(attr(attrs, 'w:date') ?? '')};${enc(attr(attrs, 'w:id') ?? '')}`
+    return marker(`⟦ins:${meta}⟧`) + inner + marker('⟦/ins⟧')
+  })
+  xml = xml.replace(/<w:del\b([^>]*[^/])>([\s\S]*?)<\/w:del>/g, (_all, attrs: string, inner: string) => {
+    if (!/<w:delText[\s>]/.test(inner)) return ''
+    const meta = `${enc(attr(attrs, 'w:author') ?? 'Unbekannt')};${enc(attr(attrs, 'w:date') ?? '')};${enc(attr(attrs, 'w:id') ?? '')}`
+    const body = inner.replace(/<w:delText\b/g, '<w:t').replace(/<\/w:delText>/g, '</w:t>')
+    return marker(`⟦del:${meta}⟧`) + body + marker('⟦/del⟧')
+  })
   // 1. Run formatting that mammoth drops.
   xml = xml.replace(/<w:r(?=[\s>])([^>]*)>([\s\S]*?)<\/w:r>/g, (all, attrs: string, inner: string) => {
     const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(inner)?.[1]
@@ -132,6 +153,30 @@ export function markDocumentXml(xml: string, defaults: Defaults): string {
     const jc = /<w:jc [^>]*w:val="(\w+)"/.exec(pPr[1])?.[1]
     const align = jc === 'center' ? 'center' : jc === 'right' || jc === 'end' ? 'right' : jc === 'both' || jc === 'distribute' ? 'justify' : null
     if (align) markers.push(`⟦al:${align}⟧`)
+    // Indents and spacing (not for list paragraphs: their indent comes from the numbering).
+    const pf: string[] = []
+    const ind = /<w:ind [^>]*\/?>/.exec(pPr[1])?.[0]
+    if (ind && !/<w:numPr>/.test(pPr[1])) {
+      const left = Number(attr(ind, 'w:left') ?? attr(ind, 'w:start') ?? 0)
+      const first = Number(attr(ind, 'w:firstLine') ?? 0)
+      const hang = Number(attr(ind, 'w:hanging') ?? 0)
+      if (left > 0) pf.push(`ind=${left}`)
+      if (first > 0) pf.push(`fl=${first}`)
+      if (hang > 0) pf.push(`fl=${-hang}`)
+    }
+    const sp = /<w:spacing [^>]*\/?>/.exec(pPr[1])?.[0]
+    if (sp) {
+      const b = attr(sp, 'w:before')
+      const a = attr(sp, 'w:after')
+      const line = attr(sp, 'w:line')
+      const rule = attr(sp, 'w:lineRule')
+      if (b != null) pf.push(`sb=${b}`)
+      if (a != null) pf.push(`sa=${a}`)
+      if (line != null && (!rule || rule === 'auto')) pf.push(`lh=${line}`)
+    }
+    const shd = /<w:shd [^>]*w:fill="([0-9A-Fa-f]{6})"/.exec(pPr[1])?.[1]
+    if (shd && shd.toUpperCase() !== 'FFFFFF' && shd.toUpperCase() !== 'AUTO') pf.push(`sh=${shd}`)
+    if (pf.length) markers.push(`⟦pf:${pf.join(';')}⟧`)
     if (/<w:pageBreakBefore(?:\s*\/>|\s+w:val="(?:1|true|on)")/.test(pPr[1])) markers.push('⟦pb⟧')
     if (!markers.length) return all
     const run = `<w:r><w:t xml:space="preserve">${markers.join('')}</w:t></w:r>`
@@ -226,7 +271,7 @@ function fixMammothHtml(root: HTMLElement, imageWidths: number[]) {
   })
 }
 
-const MARKER_RE = /⟦(\/st|st|cs|ce|pb|al)(?::([^⟧]*))?⟧/g
+const MARKER_RE = /⟦(\/st|st|cs|ce|pb|al|pf|ins|\/ins|del|\/del)(?::([^⟧]*))?⟧/g
 
 interface Found {
   pos: number
@@ -262,9 +307,45 @@ export function applyMarkers(doc: PMNode): { doc: PMNode; comments: Map<string, 
     const depth = $p.parent.isTextblock ? $p.depth : -1
     if (depth > 0 && 'textAlign' in $p.parent.attrs) tr.setNodeMarkup($p.before(depth), undefined, { ...$p.parent.attrs, textAlign: p.val })
   }
+  // Paragraph indents and spacing.
+  for (const p of placed.filter((x) => x.kind === 'pf')) {
+    const $p = tr.doc.resolve(at(p, 1))
+    if (!$p.parent.isTextblock || !('indent' in $p.parent.attrs)) continue
+    const kv = Object.fromEntries(p.val.split(';').map((x) => x.split('=') as [string, string]))
+    const attrs: Record<string, unknown> = { ...$p.parent.attrs }
+    if (kv.ind) attrs.indent = Math.min(8, Math.max(0, Math.round(Number(kv.ind) / 709)))
+    if (kv.fl) attrs.firstLine = Math.round(Number(kv.fl) / 2) / 10
+    if (kv.sb) attrs.spaceBefore = Math.round(Number(kv.sb) / 2) / 10
+    if (kv.sa) attrs.spaceAfter = Math.round(Number(kv.sa) / 2) / 10
+    if (kv.lh) {
+      const v = Math.round((Number(kv.lh) / 240) * 100) / 100
+      // Word's "single" (240) and its default 1.08 (259) are our normal line height.
+      if (v > 1.1 || v < 0.95) attrs.lineHeight = v
+    }
+    if (kv.sh) attrs.shading = '#' + kv.sh.toLowerCase()
+    tr.setNodeMarkup($p.before($p.depth), undefined, attrs)
+  }
+  // Tracked changes -> suggestion marks.
+  const sorted = [...placed].sort((a, b) => a.pos - b.pos)
+  for (const kind of ['ins', 'del'] as const) {
+    const markType = schema.marks[kind === 'ins' ? 'insertion' : 'deletion']
+    if (!markType) continue
+    const open: (Found & { step: number })[] = []
+    for (const p of sorted) {
+      if (p.kind === kind) open.push(p)
+      else if (p.kind === '/' + kind) {
+        const o = open.pop()
+        if (!o) continue
+        const from = at(o, 1)
+        const to = at(p, -1)
+        if (to <= from) continue
+        const [author, date, id] = o.val.split(';').map((x) => decodeURIComponent(x ?? ''))
+        tr.addMark(from, to, markType.create({ id: `docx-${kind}-${id || o.pos}`, authorId: 'import:' + author, author, color: '#52525b', time: Date.parse(date) || 0, kind: 'user' }))
+      }
+    }
+  }
   // Run styles.
   const stack: (Found & { step: number })[] = []
-  const sorted = [...placed].sort((a, b) => a.pos - b.pos)
   for (const p of sorted) {
     if (p.kind === 'st') stack.push(p)
     else if (p.kind === '/st') {
@@ -325,6 +406,126 @@ export function applyMarkers(doc: PMNode): { doc: PMNode; comments: Map<string, 
   return { doc: tr.doc, comments }
 }
 
+/** Header/footer text: fields PAGE and NUMPAGES become {page} and {pages}. */
+export function headerFooterText(xml: string): { text: string; align: HFAlign; watermark: string | null } {
+  const paras: string[] = []
+  let align: HFAlign = 'left'
+  let cur = ''
+  let inInstr = ''
+  let fieldDepth = 0
+  let showResult = true
+  const re = /<w:p[\s>]|<w:jc [^>]*w:val="(\w+)"|<w:fldChar [^>]*w:fldCharType="(begin|separate|end)"[^>]*\/>|<w:instrText[^>]*>([^<]*)<\/w:instrText>|<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:fldSimple [^>]*w:instr="([^"]*)"[^>]*>|<\/w:fldSimple>|<\/w:p>|<w:tab\/>/g
+  let simple: string | null = null
+  for (const m of xml.matchAll(re)) {
+    const t = m[0]
+    if (t.startsWith('<w:p') && !t.startsWith('</')) cur = ''
+    else if (m[1]) {
+      const v = m[1]
+      if (v === 'center') align = 'center'
+      else if (v === 'right' || v === 'end') align = 'right'
+    } else if (m[2] === 'begin') {
+      fieldDepth++
+      inInstr = ''
+      showResult = true
+    } else if (m[2] === 'separate') {
+      const f = inInstr.trim().split(/\s+/)[0]?.toUpperCase()
+      if (f === 'PAGE') cur += '{page}'
+      else if (f === 'NUMPAGES' || f === 'SECTIONPAGES') cur += '{pages}'
+      else if (f === 'TITLE') cur += '{title}'
+      else if (f === 'DATE') cur += '{date}'
+      showResult = !['PAGE', 'NUMPAGES', 'SECTIONPAGES', 'TITLE', 'DATE'].includes(f ?? '')
+    } else if (m[2] === 'end') {
+      fieldDepth = Math.max(0, fieldDepth - 1)
+      showResult = true
+    } else if (m[3] != null) inInstr += m[3]
+    else if (m[4] != null) {
+      if (fieldDepth && !showResult) continue
+      if (simple) continue
+      cur += xmlUnescape(m[4])
+    } else if (m[5] != null) {
+      const f = m[5].trim().split(/\s+/)[0]?.toUpperCase()
+      simple = f === 'PAGE' ? '{page}' : f === 'NUMPAGES' || f === 'SECTIONPAGES' ? '{pages}' : f === 'TITLE' ? '{title}' : null
+      if (simple) cur += simple
+    } else if (t === '</w:fldSimple>') simple = null
+    else if (t === '<w:tab/>') cur += ' '
+    else if (t === '</w:p>') {
+      if (cur.trim()) paras.push(cur.trim())
+      cur = ''
+    }
+  }
+  const wm = /<v:textpath [^>]*string="([^"]*)"/.exec(xml)?.[1]
+  return { text: paras.join(' · '), align, watermark: wm ? xmlUnescape(wm) : null }
+}
+
+const PAPERS: { size: 'A4' | 'A5' | 'Letter' | 'Legal'; w: number; h: number }[] = [
+  { size: 'A4', w: 210, h: 297 },
+  { size: 'A5', w: 148, h: 210 },
+  { size: 'Letter', w: 215.9, h: 279.4 },
+  { size: 'Legal', w: 215.9, h: 355.6 },
+]
+
+/** Page setup, header and footer from the last section of the document. */
+export async function readSection(docXml: string, text: (p: string) => Promise<string | null>): Promise<Partial<DocSettings>> {
+  const all = [...docXml.matchAll(/<w:sectPr[\s>][\s\S]*?<\/w:sectPr>/g)]
+  const sect = all[all.length - 1]?.[0]
+  if (!sect) return {}
+  const out: Partial<DocSettings> = {}
+  const pgSz = /<w:pgSz [^>]*\/?>/.exec(sect)?.[0]
+  const pgMar = /<w:pgMar [^>]*\/?>/.exec(sect)?.[0]
+  const cols = /<w:cols [^>]*\/?>/.exec(sect)?.[0]
+  const cm = (tw: string | null) => (tw == null ? null : Math.round((Number(tw) / 1440) * 2.54 * 100) / 100)
+  const page: Record<string, unknown> = {}
+  if (pgSz) {
+    const w = Number(attr(pgSz, 'w:w') ?? 0)
+    const h = Number(attr(pgSz, 'w:h') ?? 0)
+    const land = attr(pgSz, 'w:orient') === 'landscape' || w > h
+    const mmW = ((land ? h : w) / 1440) * 25.4
+    const mmH = ((land ? w : h) / 1440) * 25.4
+    const best = PAPERS.map((p) => ({ p, d: Math.abs(p.w - mmW) + Math.abs(p.h - mmH) })).sort((a, b) => a.d - b.d)[0]
+    if (best && best.d < 12) page.size = best.p.size
+    page.orientation = land ? 'landscape' : 'portrait'
+  }
+  if (pgMar) page.margins = { top: cm(attr(pgMar, 'w:top')) ?? 2.54, right: cm(attr(pgMar, 'w:right')) ?? 2.54, bottom: cm(attr(pgMar, 'w:bottom')) ?? 2.54, left: cm(attr(pgMar, 'w:left')) ?? 2.54 }
+  if (cols && Number(attr(cols, 'w:num') ?? 1) > 1) {
+    page.columns = Number(attr(cols, 'w:num'))
+    page.columnGap = cm(attr(cols, 'w:space')) ?? 1.25
+  }
+  if (Object.keys(page).length) out.page = normalizePage(page)
+  if (/<w:titlePg(\s*\/>|\s+w:val="(1|true|on)")/.test(sect)) out.firstPageDifferent = true
+  if (/<w:lnNumType /.test(sect)) out.lineNumbers = true
+  const rels = (await text('word/_rels/document.xml.rels')) ?? ''
+  const target = (id: string) => {
+    const m = new RegExp(`<Relationship [^>]*Id="${id}"[^>]*>`).exec(rels)?.[0]
+    const t = m ? attr(m, 'Target') : null
+    return t ? 'word/' + t.replace(/^\/?word\//, '').replace(/^\.\//, '') : null
+  }
+  for (const m of sect.matchAll(/<w:(header|footer)Reference [^>]*\/>/g)) {
+    const kind = m[1] as 'header' | 'footer'
+    const type = attr(m[0], 'w:type') ?? 'default'
+    const id = attr(m[0], 'r:id')
+    const file = id ? target(id) : null
+    const xml = file ? await text(file) : null
+    if (!xml) continue
+    const hf = headerFooterText(xml)
+    if (hf.watermark && !out.watermark) out.watermark = { text: hf.watermark, color: '#a1a1aa', opacity: 0.35, layout: 'diagonal' }
+    if (type === 'first') {
+      if (kind === 'header') out.headerFirst = hf.text
+      else out.footerFirst = hf.text
+    } else if (type === 'default') {
+      if (kind === 'header') {
+        out.header = hf.text
+        out.headerAlign = hf.align
+      } else {
+        out.footer = hf.text
+        out.footerAlign = hf.align
+      }
+    }
+  }
+  // A document with a section but no footer has no footer (not our default page numbers).
+  if (out.footer == null) out.footer = ''
+  return out
+}
+
 async function readZip(data: ArrayBuffer | Uint8Array) {
   const zip = await JSZip.loadAsync(data)
   const text = async (p: string) => (zip.file(p) ? await zip.file(p)!.async('string') : null)
@@ -336,6 +537,7 @@ export async function docxToDoc(data: ArrayBuffer | Uint8Array, schema: Schema):
   const docXml = await text('word/document.xml')
   if (!docXml) throw new Error('Keine gültige docx-Datei (word/document.xml fehlt).')
   const defaults = readDefaults(await text('word/styles.xml'))
+  const settings = await readSection(docXml, text)
   const imageWidths = [...docXml.matchAll(/<w:drawing>[\s\S]*?<wp:extent cx="(\d+)" cy="(\d+)"/g)].map((m) => Number(m[1]) / 9525)
   zip.file('word/document.xml', markDocumentXml(docXml, defaults))
   const marked = await zip.generateAsync({ type: 'uint8array' })
@@ -374,5 +576,5 @@ export async function docxToDoc(data: ArrayBuffer | Uint8Array, schema: Schema):
     byId.set(c.id, ic)
     comments.push(ic)
   }
-  return { doc, comments, warnings: result.messages.map((m) => m.message) }
+  return { doc, comments, warnings: result.messages.map((m) => m.message), settings }
 }

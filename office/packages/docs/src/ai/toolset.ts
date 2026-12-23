@@ -11,6 +11,14 @@ import { collectSuggestions, createSuggestionPlugin, type SuggestionAuthor } fro
 import { findMatches } from '../extensions/findReplace'
 import { docToMarkdown, markdownToFragment } from '../convert/markdown'
 import { checkDocument, formatIssues, type LayoutMeasure } from './check'
+import { getSettings, setSettings, normalizePage, MARGIN_PRESETS, listSources, type MarginPreset, type PageSetup } from '../collab/ydoc'
+import { collectHeadings } from '../extensions/nodes'
+import { pageOfPos, type PageMap } from '../extensions/pagination'
+import { IMAGE_WRAPS } from '../extensions/objects'
+import type { BlobStore } from '../extensions/runtime'
+import { docToTypst } from '../convert/typst'
+import { renderTypstPage, svgToImage } from '../convert/pdf'
+import { resolveImages } from '../convert/blobs'
 
 export const AI_USER: OfficeUser = { id: 'ai', name: 'KI', color: '#71717a' }
 export const AI_AUTHOR: SuggestionAuthor = { id: 'ai', name: 'KI', color: '#71717a', kind: 'ai' }
@@ -26,6 +34,10 @@ export interface DocsToolsetContext {
   render?: (page: number) => Promise<string>
   /** Layout measurements of the live view for doc_check. */
   measure?: () => LayoutMeasure | null
+  /** Pages of the top-level blocks (live view), for doc_outline. */
+  outlinePages?: () => PageMap | null
+  /** Blob store, for doc_render via Typst (images). */
+  blobs?: () => BlobStore | null
 }
 
 const str = { type: 'string' }
@@ -37,6 +49,7 @@ export const DOC_TOOLS: ToolDef[] = [
     name: 'doc_read',
     description: 'Liest das Dokument als Markdown mit Block-IDs ([b12] ...). Optional nur einen Bereich: "b3-b9" oder "b3".',
     parameters: { type: 'object', properties: { range: { ...str, description: 'z. B. "b3-b9"; leer = alles' } } },
+    readOnly: true,
   },
   {
     name: 'doc_replace_block',
@@ -94,13 +107,47 @@ export const DOC_TOOLS: ToolDef[] = [
   },
   {
     name: 'doc_render',
-    description: 'Rendert eine Seite als PNG-Bild (Seite 1 = erste Seite). Nur wenn das Layout geprüft werden muss.',
-    parameters: { type: 'object', properties: { page: { type: 'integer' } }, required: ['page'] },
+    description: 'Rendert eine Seite als Bild (Seite 1 = erste Seite). Mit offener Ansicht wie am Bildschirm, sonst das Drucklayout (Typst). Nur wenn das Layout geprüft werden muss.',
+    parameters: { type: 'object', properties: { page: { type: 'integer' }, print: { type: 'boolean', description: 'true = Drucklayout (Typst) statt Bildschirm' } }, required: ['page'] },
+    readOnly: true,
+  },
+  {
+    name: 'doc_outline',
+    description: 'Gliederung: Titel und Überschriften mit Block-IDs, Ebene und Seite. Kurz, für den Überblick vor Änderungen.',
+    parameters: { type: 'object', properties: {} },
+    readOnly: true,
+  },
+  {
+    name: 'doc_set_style',
+    description: 'Setzt die Formatvorlage von Blöcken: standard, title, subtitle, heading1–heading6, quote, code, caption. ids: eine ID oder mehrere ("b3", "b3-b9" oder Liste).',
+    parameters: {
+      type: 'object',
+      properties: { ids: { description: 'Block-ID(s)', oneOf: [str, { type: 'array', items: str }] }, style: str },
+      required: ['ids', 'style'],
+    },
+  },
+  {
+    name: 'doc_insert_image',
+    description: 'Fügt ein Bild nach einem Block ein (after: Block-ID, "start" oder "end"). ref: Blob-Referenz aus dem verschlüsselten Speicher (oder eine data-URL). alt: Alternativtext (Pflicht für Barrierefreiheit). width in px (max. Textbreite), wrap: inline|left|center|right.',
+    parameters: {
+      type: 'object',
+      properties: { after: str, ref: str, alt: str, width: { type: 'number' }, wrap: str, caption: str },
+      required: ['after', 'ref'],
+    },
+  },
+  {
+    name: 'doc_page_setup',
+    description: 'Seite einrichten: size (A4|A5|Letter|Legal), orientation (portrait|landscape), margins (normal|narrow|moderate|wide oder {top,right,bottom,left} in cm), columns (1–3). Ohne Argumente: zeigt die aktuelle Einrichtung.',
+    parameters: {
+      type: 'object',
+      properties: { size: str, orientation: str, margins: {}, columns: { type: 'integer' } },
+    },
   },
   {
     name: 'doc_check',
     description: 'Prüft Layout und Inhalt: leere Überschriften, Sprünge in der Gliederung, kaputte Listen, Überlauf, Bilder ohne Alternativtext, offene Vorschläge.',
     parameters: { type: 'object', properties: {} },
+    readOnly: true,
   },
 ]
 
@@ -268,7 +315,7 @@ export function createDocsToolset(ctx: DocsToolsetContext): OfficeToolset {
       if (!r) throw new Error(`Unbekannter Bereich: ${options.range}`)
       only = r
     }
-    let out = docToMarkdown(doc, { ids: true, shortImages: true, inlineFootnotes: true, only })
+    let out = docToMarkdown(doc, { ids: true, shortImages: true, inlineFootnotes: true, only, sources: listSources(ydoc) })
     if (!only) {
       const comments = listComments(ydoc).filter((c) => !c.resolved)
       if (comments.length) {
@@ -509,14 +556,115 @@ export function createDocsToolset(ctx: DocsToolsetContext): OfficeToolset {
     },
 
     doc_render: async (a) => {
-      if (!ctx.render) return fail('doc_render braucht die offene Editor-Ansicht.')
       const page = Math.max(1, Number(a.page ?? 1))
-      try {
-        const img = await ctx.render(page)
-        return ok(`Seite ${page} gerendert.`, img)
-      } catch (e) {
-        return fail((e as Error).message)
+      if (ctx.render && !a.print) {
+        try {
+          const img = await ctx.render(page)
+          return ok(`Seite ${page} gerendert.`, img)
+        } catch (e) {
+          return fail((e as Error).message)
+        }
       }
+      // No live view (or print layout asked): the Typst layout of the PDF.
+      try {
+        const { doc } = current()
+        const s = getSettings(ydoc)
+        const d = await resolveImages(doc, ctx.blobs?.() ?? null)
+        const r = await renderTypstPage(docToTypst(d, { header: s.header, footer: s.footer, title: s.title, settings: s, sources: listSources(ydoc) }), page)
+        const img = await svgToImage(r.svg, r.width, r.height)
+        return ok(`Seite ${page} von ${r.pages} im Drucklayout (Typst) gerendert.`, img)
+      } catch (e) {
+        return fail(`doc_render: ${(e as Error).message}`)
+      }
+    },
+
+    doc_outline: () => {
+      const { doc } = current()
+      const map = ctx.outlinePages?.() ?? null
+      const page = (pos: number) => (map && map.starts.length ? pageOfPos(map, pos) : null)
+      const lines: string[] = []
+      doc.forEach((n, pos) => {
+        if (n.type.name === 'heading' && n.attrs.isTitle) lines.push(`[${n.attrs.bid}] Titel: ${n.textContent}${page(pos) ? ` (S. ${page(pos)})` : ''}`)
+      })
+      for (const h of collectHeadings(doc, 6)) lines.push(`${'  '.repeat(h.level - 1)}[${h.bid}] H${h.level} ${h.text}${h.pos != null && page(h.pos) ? ` (S. ${page(h.pos)})` : ''}`)
+      const s = getSettings(ydoc)
+      const head = `Seite: ${s.page.size}, ${s.page.orientation === 'landscape' ? 'quer' : 'hoch'}, ${s.page.columns} Spalte(n)`
+      return ok(lines.length ? `${head}\n${lines.join('\n')}` : `${head}\nKeine Überschriften.`)
+    },
+
+    doc_set_style: (a) =>
+      change('doc_set_style', (tr, doc) => {
+        const style = String(a.style ?? '')
+        const raw = Array.isArray(a.ids) ? a.ids.map(String).join(',') : String(a.ids ?? '')
+        const ids = parseRange(doc, raw)
+        if (!ids || !ids.size) return fail(`Unbekannte Block-ID(s): ${raw}`)
+        const S = schema.nodes
+        const levels: Record<string, number> = { heading1: 1, heading2: 2, heading3: 3, heading4: 4, heading5: 5, heading6: 6, title: 1 }
+        if (!['standard', 'subtitle', 'caption', 'quote', 'code', ...Object.keys(levels)].includes(style)) return fail(`Unbekannter Stil: ${style}`)
+        let n = 0
+        // Text blocks of the given blocks (list items: their first paragraph).
+        const targets: number[] = []
+        forEachIdBlock(doc, (node, pos) => {
+          if (!ids.has(node.attrs.bid)) return
+          if (node.isTextblock) targets.push(pos)
+          else if (ITEM.has(node.type.name) && node.firstChild?.isTextblock) targets.push(pos + 1)
+        })
+        for (const pos of targets.reverse()) {
+          const node = tr.doc.nodeAt(tr.mapping.map(pos))
+          if (!node?.isTextblock) continue
+          const p = tr.mapping.map(pos)
+          if (ITEM.has(tr.doc.resolve(p).parent.type.name) && !['standard', 'subtitle'].includes(style)) return fail(`In einem Listenpunkt geht nur „standard“ (Block ${node.attrs.bid ?? ''}).`)
+          const keep = { bid: node.attrs.bid, textAlign: node.attrs.textAlign ?? null, indent: node.attrs.indent ?? 0 }
+          if (style === 'quote') {
+            const range = tr.doc.resolve(p + 1).blockRange()
+            if (range) tr.wrap(range, [{ type: S.blockquote }])
+          } else if (style === 'code') tr.setNodeMarkup(p, S.codeBlock, { bid: node.attrs.bid })
+          else if (levels[style]) tr.setNodeMarkup(p, S.heading, { ...pickAttrs(node, S.heading), ...keep, level: levels[style], isTitle: style === 'title' })
+          else tr.setNodeMarkup(p, S.paragraph, { ...pickAttrs(node, S.paragraph), ...keep, subtitle: style === 'subtitle', caption: style === 'caption' ? node.attrs.caption ?? 'figure' : null })
+          n++
+        }
+        return `${n} Block/Blöcke auf „${style}“ gesetzt.`
+      }),
+
+    doc_insert_image: (a) =>
+      change('doc_insert_image', (tr, doc) => {
+        const ref = String(a.ref ?? '')
+        if (!ref) return fail('ref fehlt.')
+        if (/^data:/.test(ref) && ref.length > 7_000_000) return fail('Bild ist größer als 5 MB.')
+        const wrap = String(a.wrap ?? 'inline')
+        if (!(IMAGE_WRAPS as string[]).includes(wrap)) return fail(`Unbekannter Umbruch: ${wrap}`)
+        const img = schema.nodes.image.create({ src: ref, alt: a.alt ? String(a.alt) : null, width: a.width ? Math.max(16, Math.round(Number(a.width))) : null, wrap })
+        const nodes: PMNode[] = [img]
+        if (a.caption) nodes.push(schema.nodes.paragraph.create({ caption: 'figure' }, schema.text(String(a.caption))))
+        const after = String(a.after ?? 'end')
+        let pos: number
+        if (after === 'end') pos = doc.content.size
+        else if (after === 'start') pos = 0
+        else {
+          const r = findBlock(doc, after)
+          if (!r) return fail(`Block ${after} nicht gefunden.`)
+          pos = ITEM.has(r.node.type.name) ? doc.resolve(r.pos).after(1) : r.pos + r.node.nodeSize
+        }
+        tr.insert(pos, nodes)
+        return `Bild${a.caption ? ' mit Beschriftung' : ''} eingefügt.${a.alt ? '' : ' Hinweis: Alternativtext fehlt.'}`
+      }),
+
+    doc_page_setup: (a) => {
+      const cur = getSettings(ydoc).page
+      const keys = ['size', 'orientation', 'margins', 'columns'].filter((k) => a[k] != null)
+      const show = (p: PageSetup) => `Format ${p.size}, ${p.orientation === 'landscape' ? 'Querformat' : 'Hochformat'}, Ränder oben ${p.margins.top} / rechts ${p.margins.right} / unten ${p.margins.bottom} / links ${p.margins.left} cm, ${p.columns} Spalte(n).`
+      if (!keys.length) return ok(show(cur))
+      if (a.size && !['A4', 'A5', 'Letter', 'Legal'].includes(String(a.size))) return fail(`Unbekanntes Format: ${a.size}`)
+      if (a.orientation && !['portrait', 'landscape'].includes(String(a.orientation))) return fail(`Unbekannte Ausrichtung: ${a.orientation}`)
+      let margins = cur.margins
+      if (typeof a.margins === 'string') {
+        const m = MARGIN_PRESETS[a.margins as MarginPreset]
+        if (!m) return fail(`Unbekannte Seitenränder: ${a.margins}`)
+        margins = m
+      } else if (a.margins && typeof a.margins === 'object') margins = { ...cur.margins, ...(a.margins as object) }
+      const next = normalizePage({ ...cur, ...(a.size ? { size: a.size } : {}), ...(a.orientation ? { orientation: a.orientation } : {}), ...(a.columns != null ? { columns: a.columns } : {}), margins })
+      setSettings(ydoc, { page: next }, originFor('doc_page_setup'))
+      return { ...ok(`Seite eingerichtet: ${show(next)}`), change: { target: 'page', summary: show(next) } }
     },
 
     doc_check: () => {

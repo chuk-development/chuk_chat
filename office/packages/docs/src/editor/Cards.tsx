@@ -136,21 +136,78 @@ function MentionInput({
   )
 }
 
+const NODE_LABEL: Record<string, string> = {
+  image: 'Bild',
+  table: 'Tabelle',
+  tableRow: 'Tabellenzeile',
+  horizontalRule: 'Trennlinie',
+  pageBreak: 'Seitenumbruch',
+  tableOfContents: 'Inhaltsverzeichnis',
+  textBox: 'Textfeld',
+  bibliography: 'Literaturverzeichnis',
+  bulletList: 'Liste',
+  orderedList: 'Liste',
+  taskList: 'Checkliste',
+}
+
 function suggestionLabel(parts: SuggestionInfo[]): { short: ReactNode; long: ReactNode } {
-  const del = parts.filter((p) => p.type === 'deletion').map((p) => p.text).join(' ')
-  const ins = parts.filter((p) => p.type === 'insertion').map((p) => p.text).join(' ')
+  const text = (t: SuggestionInfo['type']) => parts.filter((p) => p.type === t && !p.node).map((p) => p.text).join(' ')
+  const del = text('deletion')
+  const ins = text('insertion')
   const q = (s: string) => `„${s.length > 80 ? s.slice(0, 80) + '…' : s}“`
-  if (del && ins)
-    return {
-      short: <span className="od-chip-ins">{ins}</span>,
-      long: (
-        <>
-          Ersetzt <span className="od-chip-del">{q(del)}</span> durch <span className="od-chip-ins">{q(ins)}</span>
-        </>
-      ),
+  const extra: ReactNode[] = []
+  const shortExtra: string[] = []
+  for (const p of parts) {
+    if (p.type === 'format') {
+      extra.push(<span key={p.id + 'f'}>Formatiert: {p.detail ?? 'Format'}</span>)
+      shortExtra.push(`Formatiert: ${p.detail ?? 'Format'}`)
+    } else if (p.type === 'split') {
+      extra.push(<span key={p.id + 's'}>Neuer Absatz</span>)
+      shortExtra.push('Neuer Absatz')
+    } else if (p.type === 'join') {
+      extra.push(<span key={p.id + 'j'}>Absätze verbunden</span>)
+      shortExtra.push('Absätze verbunden')
+    } else if (p.node) {
+      const n = NODE_LABEL[p.node] ?? 'Element'
+      extra.push(
+        <span key={p.id + 'n'} className={p.type === 'insertion' ? 'od-chip-ins' : 'od-chip-del'}>
+          {n} {p.type === 'insertion' ? 'eingefügt' : 'gelöscht'}
+        </span>,
+      )
+      shortExtra.push(`${n} ${p.type === 'insertion' ? 'eingefügt' : 'gelöscht'}`)
     }
-  if (ins) return { short: <span className="od-chip-ins">{ins}</span>, long: <>Eingefügt: <span className="od-chip-ins">{q(ins)}</span></> }
-  return { short: <span className="od-chip-del">{del}</span>, long: <>Gelöscht: <span className="od-chip-del">{q(del)}</span></> }
+  }
+  const sep = (list: ReactNode[]) => list.flatMap((x, i) => (i ? [<span key={'sep' + i}> · </span>, x] : [x]))
+  let short: ReactNode
+  let long: ReactNode
+  if (del && ins) {
+    short = <span className="od-chip-ins">{ins}</span>
+    long = (
+      <>
+        Ersetzt <span className="od-chip-del">{q(del)}</span> durch <span className="od-chip-ins">{q(ins)}</span>
+      </>
+    )
+  } else if (ins) {
+    short = <span className="od-chip-ins">{ins}</span>
+    long = (
+      <>
+        Eingefügt: <span className="od-chip-ins">{q(ins)}</span>
+      </>
+    )
+  } else if (del) {
+    short = <span className="od-chip-del">{del}</span>
+    long = (
+      <>
+        Gelöscht: <span className="od-chip-del">{q(del)}</span>
+      </>
+    )
+  } else {
+    short = <span>{shortExtra.join(' · ')}</span>
+    long = <>{sep(extra)}</>
+    return { short, long }
+  }
+  if (extra.length) long = <>{long} · {sep(extra)}</>
+  return { short, long }
 }
 
 export interface CardsProps {
@@ -162,12 +219,14 @@ export interface CardsProps {
   /** Room to the right edge of the visible area (unscaled px); open cards fit into it. */
   room: number
   readOnly: boolean
+  /** May write and reply to comments (true in comment mode, where readOnly is true). */
+  canComment?: boolean
   onActivate: (key: string | null) => void
   run: (command: string, args?: unknown) => void
   onDraftCancel: () => void
 }
 
-export function Cards({ items, active, me, people, width, room, readOnly, onActivate, run, onDraftCancel }: CardsProps) {
+export function Cards({ items, active, me, people, width, room, readOnly, canComment = !readOnly, onActivate, run, onDraftCancel }: CardsProps) {
   const cardW = Math.max(220, Math.min(288, room))
   const cardStyle = (top: number) => ({ top, width: cardW, left: Math.min(0, room - cardW) })
   const refs = useRef(new Map<string, HTMLElement>())
@@ -277,12 +336,12 @@ export function Cards({ items, active, me, people, width, room, readOnly, onActi
                   <div className="od-card-time">{time(t.createdAt)}</div>
                 </div>
                 <div className="od-card-icon-actions">
-                  {!readOnly && (
+                  {canComment && (
                     <button type="button" className="od-icon-btn" title="Als erledigt markieren" aria-label="Erledigt" data-testid="resolve-comment" onClick={() => run('resolveComment', { id: t.id })}>
                       <Check size={16} strokeWidth={1.75} />
                     </button>
                   )}
-                  {!readOnly && t.authorId === me.id && (
+                  {canComment && t.authorId === me.id && (
                     <button type="button" className="od-icon-btn" title="Kommentar löschen" aria-label="Löschen" onClick={() => run('deleteComment', { id: t.id })}>
                       <Trash2 size={16} strokeWidth={1.75} />
                     </button>
@@ -306,7 +365,7 @@ export function Cards({ items, active, me, people, width, room, readOnly, onActi
                   <div className="od-card-text">{withMentions(r.text, known)}</div>
                 </div>
               ))}
-              {!readOnly && (
+              {canComment && (
                 <>
                   <MentionInput value={v} onChange={(x) => setReply((r) => ({ ...r, [t.id]: x }))} people={people} placeholder="Antworten …" testId="reply-input" onSubmit={submit} />
                   <div className="od-card-actions">

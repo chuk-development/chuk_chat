@@ -1,6 +1,6 @@
 import { Node, mergeAttributes } from '@tiptap/core'
-import Image from '@tiptap/extension-image'
 import type { Node as PMNode } from '@tiptap/pm/model'
+import { runtimeOf } from './runtime'
 
 /** Manual page break. A block atom; the pagination puts the next block on a new page. */
 export const PageBreak = Node.create({
@@ -8,6 +8,9 @@ export const PageBreak = Node.create({
   group: 'block',
   atom: true,
   selectable: true,
+  addAttributes() {
+    return { kind: { default: 'page', parseHTML: (el) => (el.getAttribute('data-kind') === 'column' ? 'column' : 'page') } }
+  },
   parseHTML() {
     return [
       { tag: 'div[data-type="page-break"]' },
@@ -17,12 +20,12 @@ export const PageBreak = Node.create({
       },
     ]
   },
-  renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'page-break', class: 'od-page-break', contenteditable: 'false' })]
+  renderHTML({ node, HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'page-break', 'data-kind': node.attrs.kind, class: 'od-page-break', contenteditable: 'false' })]
   },
 })
 
-/** Simple footnote: an inline atom that keeps its text in an attribute. Numbered by order (CSS counter). */
+/** Footnote or endnote (kind): an inline atom that keeps its text in an attribute. Numbered by order (CSS counter). */
 export const Footnote = Node.create({
   name: 'footnote',
   group: 'inline',
@@ -36,6 +39,11 @@ export const Footnote = Node.create({
         parseHTML: (el) => el.getAttribute('data-text') ?? el.getAttribute('title') ?? '',
         renderHTML: (attrs) => ({ 'data-text': attrs.text, title: attrs.text }),
       },
+      kind: {
+        default: 'footnote',
+        parseHTML: (el) => (el.getAttribute('data-kind') === 'endnote' ? 'endnote' : 'footnote'),
+        renderHTML: (attrs) => (attrs.kind === 'endnote' ? { 'data-kind': 'endnote' } : {}),
+      },
     }
   },
   parseHTML() {
@@ -43,7 +51,7 @@ export const Footnote = Node.create({
     return [{ tag: 'sup[data-footnote]', priority: 100 }]
   },
   renderHTML({ HTMLAttributes }) {
-    return ['sup', mergeAttributes(HTMLAttributes, { 'data-footnote': '', class: 'od-footnote' })]
+    return ['sup', mergeAttributes(HTMLAttributes, { 'data-footnote': '', class: HTMLAttributes['data-kind'] === 'endnote' ? 'od-footnote od-endnote' : 'od-footnote' })]
   },
   renderText() {
     return ''
@@ -54,13 +62,16 @@ export interface TocEntry {
   level: number
   text: string
   bid: string | null
+  /** Position of the heading in the document. */
+  pos?: number
 }
 
-export function collectHeadings(doc: PMNode): TocEntry[] {
+/** Headings for the table of contents and the outline (top level and inside text boxes). */
+export function collectHeadings(doc: PMNode, maxLevel = 4): TocEntry[] {
   const out: TocEntry[] = []
-  doc.forEach((node) => {
-    if (node.type.name === 'heading' && !node.attrs.isTitle && node.textContent.trim()) {
-      out.push({ level: node.attrs.level as number, text: node.textContent, bid: node.attrs.bid })
+  doc.forEach((node, offset) => {
+    if (node.type.name === 'heading' && !node.attrs.isTitle && node.textContent.trim() && node.attrs.level <= maxLevel) {
+      out.push({ level: node.attrs.level as number, text: node.textContent, bid: node.attrs.bid, pos: offset })
     }
   })
   return out
@@ -86,8 +97,9 @@ export const TableOfContents = Node.create({
       dom.contentEditable = 'false'
       if (node.attrs.bid) dom.setAttribute('data-bid', node.attrs.bid)
       let last = ''
+      const rt = runtimeOf(editor)
       const render = () => {
-        const entries = collectHeadings(editor.state.doc)
+        const entries = collectHeadings(editor.state.doc).map((e) => ({ ...e, page: e.pos != null ? rt.pageOf(e.pos) : null }))
         const key = JSON.stringify(entries)
         if (key === last) return
         last = key
@@ -105,7 +117,15 @@ export const TableOfContents = Node.create({
         for (const e of entries) {
           const row = document.createElement('div')
           row.className = `od-toc-entry od-toc-l${e.level}`
-          row.textContent = e.text
+          const t = document.createElement('span')
+          t.className = 'od-toc-text'
+          t.textContent = e.text
+          const dots = document.createElement('span')
+          dots.className = 'od-toc-dots'
+          const pg = document.createElement('span')
+          pg.className = 'od-toc-page'
+          pg.textContent = e.page ? String(e.page) : ''
+          row.append(t, dots, pg)
           row.addEventListener('mousedown', (ev) => {
             ev.preventDefault()
             const el = e.bid ? editor.view.dom.querySelector(`[data-bid="${e.bid}"]`) : null
@@ -116,32 +136,16 @@ export const TableOfContents = Node.create({
       }
       render()
       editor.on('update', render)
+      rt.events.addEventListener('layout', render)
       return {
         dom,
         update: (n) => n.type.name === 'tableOfContents',
-        destroy: () => editor.off('update', render),
+        destroy: () => {
+          editor.off('update', render)
+          rt.events.removeEventListener('layout', render)
+        },
         ignoreMutation: () => true,
       }
     }
   },
 })
-
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-
-/** Image stored as a data URL in the document, with an optional width in px. */
-export const DocImage = Image.extend({
-  addAttributes() {
-    return {
-      ...this.parent?.(),
-      width: {
-        default: null,
-        parseHTML: (el) => {
-          const w = el.getAttribute('width') || (el as HTMLElement).style?.width
-          const n = w ? parseFloat(w) : NaN
-          return Number.isFinite(n) && n > 0 ? Math.round(n) : null
-        },
-        renderHTML: (attrs) => (attrs.width ? { width: attrs.width, style: `width:${attrs.width}px` } : {}),
-      },
-    }
-  },
-}).configure({ allowBase64: true, inline: false })

@@ -36,9 +36,11 @@ async function shot(page: Page, name: string) {
 }
 
 async function caretAfter(page: Page, who: 'a' | 'b', text: string) {
-  await run(page, who, 'selectText', { text })
   await page.locator(`${who === 'a' ? A : B} .ProseMirror`).focus()
+  await run(page, who, 'selectText', { text })
   await page.keyboard.press('ArrowRight')
+  // The key must have collapsed the selection before typing starts.
+  await expect.poll(() => page.evaluate((w) => (window as unknown as { __docs: Record<string, { getState: () => { selectionEmpty: boolean } }> }).__docs[w].getState().selectionEmpty, who)).toBe(true)
 }
 
 test('typing in A appears in B, with the remote cursor and name', async ({ page }) => {

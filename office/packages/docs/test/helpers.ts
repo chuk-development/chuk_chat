@@ -7,8 +7,12 @@ import { createDocsExtensions, ensureBlockIds, getDocsSchema, type SuggestionMod
 import { CommentsHighlight } from '../src/collab/comments'
 import { FRAGMENT, readDoc, writeDoc } from '../src/collab/ydoc'
 import { markdownToDoc } from '../src/convert/markdown'
-import { createCommandRunner, type CommandEnv } from '../src/editor/commands'
+import { createCommandRunner, DEFAULT_VIEW, type CommandEnv, type PainterFormat } from '../src/editor/commands'
+import type { BlobStore } from '../src/extensions/runtime'
 import { AiOrigin, type OfficeUser } from '../src/types'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { setTypstEnv } from '../src/convert/pdf'
 
 export const ANNA: OfficeUser = { id: 'anna', name: 'Anna Berg', color: '#0d9488' }
 export const JONAS: OfficeUser = { id: 'jonas', name: 'Jonas Keller', color: '#2563eb' }
@@ -39,14 +43,14 @@ export function linkedDocs() {
 
 export interface TestEditor {
   editor: Editor
-  run: (name: string, args?: unknown) => void
-  env: CommandEnv & { mode: SuggestionMode; active: string | null; zoom: number; pageless: boolean; draft: boolean; error: string | null }
+  run: (name: string, args?: unknown) => any
+  env: CommandEnv & { mode: SuggestionMode; active: string | null; zoom: number; pageless: boolean; draft: boolean; error: string | null; view: typeof DEFAULT_VIEW; painter: PainterFormat | null; compare: unknown; activeSuggestion: string[] | null }
   ydoc: Y.Doc
 }
 
 /** A real TipTap editor (happy-dom) bound to a Y doc, with the command runner. */
-export async function makeEditor(ydoc: Y.Doc, user: OfficeUser = ANNA, mode: SuggestionMode = 'edit'): Promise<TestEditor> {
-  const state = { mode, active: null as string | null, zoom: 100, pageless: false, draft: false, error: null as string | null }
+export async function makeEditor(ydoc: Y.Doc, user: OfficeUser = ANNA, mode: SuggestionMode = 'edit', opts: { blobs?: BlobStore } = {}): Promise<TestEditor> {
+  const state = { mode, active: null as string | null, zoom: 100, pageless: false, draft: false, error: null as string | null, view: { ...DEFAULT_VIEW }, painter: null as PainterFormat | null, compare: null as unknown, activeSuggestion: null as string[] | null }
   const el = document.createElement('div')
   document.body.appendChild(el)
   const editor = new Editor({
@@ -77,9 +81,18 @@ export async function makeEditor(ydoc: Y.Doc, user: OfficeUser = ANNA, mode: Sug
     openDraft: () => void (state.draft = true),
     knownNames: () => ['Anna Berg', 'Jonas Keller'],
     setError: (m: string | null) => void (state.error = m),
+    getView: () => state.view,
+    setView: (p: Partial<typeof state.view>) => void (state.view = { ...state.view, ...p }),
+    getPainter: () => state.painter,
+    setPainter: (f: PainterFormat | null) => void (state.painter = f),
+    openCompare: (v: unknown) => void (state.compare = v),
+    closeCompare: () => void (state.compare = null),
+    setActiveSuggestion: (ids: string[] | null) => void (state.activeSuggestion = ids),
+    getActiveSuggestion: () => state.activeSuggestion,
+    blobs: opts.blobs ?? null,
   })
   const runner = createCommandRunner(env)
-  return { editor, run: runner.run, env, ydoc }
+  return { editor, run: runner.run as (name: string, args?: unknown) => unknown as TestEditor['run'], env, ydoc }
 }
 
 export function selectText(t: TestEditor, text: string, occurrence = 1) {
@@ -91,3 +104,15 @@ export function awareness(doc: Y.Doc) {
 }
 
 export const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+
+/** typst.ts compiler and renderer from node_modules, fonts from src/fonts (Node tests). */
+export function useNodeTypst() {
+  const root = resolve(__dirname, '..')
+  const read = (p: string) => new Uint8Array(readFileSync(join(root, p)))
+  const fonts = ['Geist-Regular', 'Geist-Italic', 'Geist-Medium', 'Geist-SemiBold', 'Geist-SemiBoldItalic', 'Geist-Bold', 'Geist-BoldItalic', 'GeistMono-Regular', 'GeistMono-Bold'].map((f) => read(`src/fonts/${f}.ttf`))
+  setTypstEnv({
+    wasm: async () => read('node_modules/@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm'),
+    fonts: async () => fonts,
+    rendererWasm: async () => read('node_modules/@myriaddreamin/typst-ts-renderer/pkg/typst_ts_renderer_bg.wasm'),
+  })
+}

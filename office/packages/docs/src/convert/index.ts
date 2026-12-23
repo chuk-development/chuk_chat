@@ -1,4 +1,5 @@
 import type { Node as PMNode, Schema } from '@tiptap/pm/model'
+import type { DocSettings, Source } from '../collab/ydoc'
 import type { CommentExport } from './docx-export'
 import type { ImportedComment } from './docx-import'
 import { docToHtml, docToText, htmlStringToDoc, textToDoc } from './html'
@@ -29,6 +30,12 @@ export interface ExportContext {
   header?: string
   footer?: string
   title?: string
+  /** All document settings (page setup, design, header/footer details). */
+  settings?: DocSettings
+  /** Page of a position (cached TOC page numbers); from the live view. */
+  pageOf?: (pos: number) => number | null
+  /** Sources for citations and the bibliography. */
+  sources?: Source[]
 }
 
 export function normalizeFormat(f: string): string {
@@ -40,6 +47,10 @@ export function normalizeFormat(f: string): string {
   return x
 }
 
+function typstOpts(ctx: ExportContext) {
+  return { header: ctx.header, footer: ctx.footer, title: ctx.title, settings: ctx.settings, sources: ctx.sources }
+}
+
 export async function exportDoc(doc: PMNode, format: string, ctx: ExportContext = {}): Promise<Uint8Array> {
   const f = normalizeFormat(format)
   const enc = (s: string) => new TextEncoder().encode(s)
@@ -49,21 +60,29 @@ export async function exportDoc(doc: PMNode, format: string, ctx: ExportContext 
     case 'odt':
       return docxToOdt(await (await docxExport())(doc, ctx))
     case 'md':
-      return enc(docToMarkdown(doc))
+      return enc(docToMarkdown(doc, { sources: ctx.sources }))
     case 'html':
-      return enc(docToHtml(doc, ctx.title || 'Dokument'))
+      return enc(docToHtml(doc, ctx.title || 'Dokument', ctx))
     case 'txt':
       return enc(docToText(doc))
     case 'typ':
-      return enc(docToTypst(doc, ctx).source)
+      return enc(docToTypst(doc, typstOpts(ctx)).source)
     case 'pdf':
-      return compileTypstPdf(docToTypst(doc, ctx))
+      return compileTypstPdf(docToTypst(doc, typstOpts(ctx)))
     default:
       throw new Error(`Unbekanntes Exportformat: ${format}`)
   }
 }
 
-export async function importDoc(data: ArrayBuffer | Uint8Array, format: string, schema: Schema): Promise<{ doc: PMNode; comments: ImportedComment[]; warnings: string[] }> {
+export interface ImportResult {
+  doc: PMNode
+  comments: ImportedComment[]
+  warnings: string[]
+  /** Page setup, header and footer from the file (docx). */
+  settings?: Partial<DocSettings>
+}
+
+export async function importDoc(data: ArrayBuffer | Uint8Array, format: string, schema: Schema): Promise<ImportResult> {
   const f = normalizeFormat(format)
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
   const text = () => new TextDecoder().decode(bytes)
@@ -89,6 +108,7 @@ export * from './typst'
 export * from './pdf'
 export * from './odt'
 export * from './image'
+export * from './blobs'
 export type { CommentExport } from './docx-export'
 export type { ImportedComment } from './docx-import'
 export { cssColorToHex, cssSizeToPt, firstFamily } from './css'

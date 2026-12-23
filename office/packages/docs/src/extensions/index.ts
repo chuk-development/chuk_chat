@@ -11,8 +11,10 @@ import TextAlign from '@tiptap/extension-text-align'
 import Typography from '@tiptap/extension-typography'
 import { BlockAttrs } from './blockAttrs'
 import { BlockIds } from './blockIds'
-import { DocImage, Footnote, PageBreak, TableOfContents } from './nodes'
-import { Deletion, Insertion, Suggestions, type SuggestionAuthor, type SuggestionMode } from './suggestions'
+import { Footnote, PageBreak, TableOfContents } from './nodes'
+import { Bibliography, Bookmark, Citation, CrossRef, DateChip, DocChip, DocImage, Equation, Mention, TextBox } from './objects'
+import { DocsContext } from './runtime'
+import { Deletion, FormatChange, Insertion, Suggestions, type SuggestionAuthor, type SuggestionMode } from './suggestions'
 import { FindReplace } from './findReplace'
 
 export const GERMAN_QUOTES = { openDoubleQuote: '„', closeDoubleQuote: '“', openSingleQuote: '‚', closeSingleQuote: '‘' }
@@ -30,7 +32,7 @@ export function createDocsExtensions(o: DocsExtensionOptions = {}): AnyExtension
     StarterKit.configure({
       undoRedo: false,
       trailingNode: false,
-      heading: { levels: [1, 2, 3, 4] },
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
       dropcursor: { color: '#2563eb', width: 2 },
     }),
@@ -55,8 +57,19 @@ export function createDocsExtensions(o: DocsExtensionOptions = {}): AnyExtension
     PageBreak,
     Footnote,
     TableOfContents,
+    Mention,
+    DateChip,
+    DocChip,
+    Bookmark,
+    CrossRef,
+    Citation,
+    Bibliography,
+    Equation,
+    TextBox,
+    DocsContext,
     Insertion,
     Deletion,
+    FormatChange,
     Suggestions.configure({
       ...(o.getMode ? { getMode: o.getMode } : {}),
       ...(o.getAuthor ? { getAuthor: o.getAuthor } : {}),
@@ -74,6 +87,10 @@ export function getDocsSchema(): Schema {
 export * from './blockAttrs'
 export * from './blockIds'
 export * from './nodes'
+export * from './objects'
+export * from './runtime'
 export * from './suggestions'
 export * from './findReplace'
 export * from './pagination'
+export * from './showMarks'
+export * from './atMenu'

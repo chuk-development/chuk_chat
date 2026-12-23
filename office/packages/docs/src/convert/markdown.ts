@@ -1,5 +1,7 @@
 import { marked } from 'marked'
 import { DOMParser as PMDOMParser, type Mark, type Node as PMNode, type Schema, type Fragment } from '@tiptap/pm/model'
+import { bibliographyLine, citationLabel, type Source } from '../collab/ydoc'
+import { captionLabels, citedSources, crossRefText, formatDate } from '../extensions/objects'
 
 // ---------------------------------------------------------------------------
 // Serializer: ProseMirror document -> Markdown (also the AI read view)
@@ -13,6 +15,8 @@ export interface MarkdownOptions {
   inlineFootnotes?: boolean
   /** Only blocks whose id is in this set (AI read view range). */
   only?: Set<string>
+  /** Sources for citations and the bibliography. */
+  sources?: Source[]
 }
 
 const MARK_ORDER = ['link', 'insertion', 'deletion', 'bold', 'italic', 'underline', 'strike', 'highlight', 'subscript', 'superscript', 'code']
@@ -82,6 +86,7 @@ function escapeText(t: string): string {
 interface Ctx {
   opts: MarkdownOptions
   footnotes: string[]
+  doc?: PMNode
 }
 
 export function inlineToMarkdown(node: PMNode, ctx: Ctx): string {
@@ -111,7 +116,7 @@ export function inlineToMarkdown(node: PMNode, ctx: Ctx): string {
         text = `[^${ctx.footnotes.length}]`
       }
     } else if (child.type.name === 'image') text = imageMd(child, ctx)
-    else text = child.textContent
+    else text = inlineAtomMd(child, ctx)
     const lead = /^\s+/.exec(text)?.[0] ?? ''
     if (lead && marks.length > stack.length) {
       out += lead
@@ -130,13 +135,37 @@ export function inlineToMarkdown(node: PMNode, ctx: Ctx): string {
   return out
 }
 
+function inlineAtomMd(child: PMNode, ctx: Ctx): string {
+  const a = child.attrs
+  switch (child.type.name) {
+    case 'mention':
+      return `@${escapeText(String(a.name ?? ''))}`
+    case 'dateChip':
+      return formatDate(String(a.date ?? ''))
+    case 'docChip':
+      return a.url ? `[${escapeText(String(a.title ?? ''))}](${String(a.url).replace(/\)/g, '%29')})` : escapeText(String(a.title ?? ''))
+    case 'citation':
+      return escapeText(citationLabel(ctx.opts.sources?.find((x) => x.id === a.source), a.page ?? undefined))
+    case 'crossRef':
+      return ctx.doc ? `[${escapeText(crossRefText(ctx.doc, String(a.target ?? ''), a.show, () => null))}](#${a.target})` : `[→](#${a.target})`
+    case 'equation':
+      return a.display ? `$$${a.latex}$$` : `$${a.latex}$`
+    case 'bookmark':
+      return ctx.opts.ids ? `<a id="${a.id}"></a>` : ''
+    default:
+      return child.textContent
+  }
+}
+
 function imageMd(node: PMNode, ctx: Ctx): string {
   const alt = String(node.attrs.alt ?? '')
   const src = String(node.attrs.src ?? '')
+  const extra = node.attrs.wrap && node.attrs.wrap !== 'inline' ? `, ${node.attrs.wrap}` : ''
   if (ctx.opts.shortImages && src.startsWith('data:')) {
     const kb = Math.round((src.length * 3) / 4 / 1024)
-    return `![${alt}](bild ${node.attrs.width ? node.attrs.width + 'px, ' : ''}${kb} KB)`
+    return `![${alt}](bild ${node.attrs.width ? node.attrs.width + 'px, ' : ''}${kb} KB${extra})`
   }
+  if (ctx.opts.shortImages && (node.attrs.width || extra)) return `![${alt}](${src} "${node.attrs.width ? node.attrs.width + 'px' : ''}${extra}")`
   return `![${alt}](${src})`
 }
 
@@ -197,6 +226,7 @@ function listMd(node: PMNode, ctx: Ctx, depth: number): string[] {
 function blockMd(node: PMNode, ctx: Ctx): string {
   switch (node.type.name) {
     case 'paragraph':
+      if (node.attrs.caption && ctx.doc) return `*${captionLabels(ctx.doc).get(node.attrs.bid) ?? ''}: ${inlineToMarkdown(node, ctx)}*`
       return inlineToMarkdown(node, ctx)
     case 'heading':
       return `${'#'.repeat(node.attrs.isTitle ? 1 : node.attrs.level)} ${inlineToMarkdown(node, ctx)}`
@@ -221,6 +251,15 @@ function blockMd(node: PMNode, ctx: Ctx): string {
       return '<!-- pagebreak -->'
     case 'tableOfContents':
       return '[TOC]'
+    case 'textBox': {
+      const inner: string[] = []
+      node.forEach((c) => inner.push(blockMd(c, ctx)))
+      return ['<div data-type="text-box">', ...inner, '</div>'].join('\n\n')
+    }
+    case 'bibliography': {
+      const list = ctx.doc ? citedSources(ctx.doc, ctx.opts.sources ?? []) : []
+      return ['## Literaturverzeichnis', ...list.map((x) => escapeText(bibliographyLine(x)))].join('\n\n')
+    }
     default:
       return node.textContent
   }
@@ -230,7 +269,7 @@ const LIST_TYPES = new Set(['bulletList', 'orderedList', 'taskList'])
 
 /** Markdown of the whole document. With `ids`, each block line starts with `[bid] `. */
 export function docToMarkdown(doc: PMNode, opts: MarkdownOptions = {}): string {
-  const ctx: Ctx = { opts, footnotes: [] }
+  const ctx: Ctx = { opts, footnotes: [], doc }
   const blocks: string[] = []
   doc.forEach((node) => {
     if (LIST_TYPES.has(node.type.name)) {

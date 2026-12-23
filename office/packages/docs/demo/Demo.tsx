@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as Y from 'yjs'
+import JSZip from 'jszip'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import {
   AlignCenter,
@@ -26,7 +27,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { DocsEditor, type EditorApi, type OfficeUser } from '../src'
-import { OFFER_MD } from './seed'
+import { OFFER_MD, longMarkdown } from './seed'
 
 const REMOTE = Symbol('remote')
 
@@ -55,9 +56,43 @@ function createPair() {
   return { docA, docB, awA, awB }
 }
 
+/** In-memory stand-in for the encrypted blob store of @office/sync (same shape). */
+function createMemoryBlobs() {
+  const store = new Map<string, { bytes: Uint8Array; mime: string }>()
+  const urls = new Map<string, string>()
+  let n = 0
+  return {
+    store,
+    async put(bytes: Uint8Array, mime: string) {
+      const ref = `office-blob:1:demo-${++n}`
+      store.set(ref, { bytes: new Uint8Array(bytes), mime })
+      return ref
+    },
+    async get(ref: string) {
+      const b = store.get(ref)
+      if (!b) throw new Error('Blob fehlt')
+      return b.bytes
+    },
+    async url(ref: string) {
+      const b = store.get(ref)
+      if (!b) throw new Error('Blob fehlt')
+      let u = urls.get(ref)
+      if (!u) urls.set(ref, (u = URL.createObjectURL(new Blob([b.bytes as BlobPart], { type: b.mime }))))
+      return u
+    },
+  }
+}
+
+const DEMO_DOCS = [
+  { id: 'd1', title: 'Projektplan 2027', app: 'docs' as const, url: '#doc-d1' },
+  { id: 'd2', title: 'Budget Website', app: 'sheets' as const, url: '#doc-d2' },
+  { id: 'd3', title: 'Kick-off Präsentation', app: 'slides' as const, url: '#doc-d3' },
+]
+const searchDocuments = async (q: string) => DEMO_DOCS.filter((d) => d.title.toLowerCase().includes(q.toLowerCase()))
+
 declare global {
   interface Window {
-    __docs: { a?: EditorApi; b?: EditorApi; docA: Y.Doc; docB: Y.Doc; ready: boolean; seeded: boolean }
+    __docs: { a?: EditorApi; b?: EditorApi; docA: Y.Doc; docB: Y.Doc; ready: boolean; seeded: boolean; blobs?: ReturnType<typeof createMemoryBlobs>; snapshot: () => Uint8Array; zipNames: (b: ArrayBuffer) => Promise<string[]> }
   }
 }
 
@@ -269,7 +304,7 @@ function StatusBar({ api }: { api: EditorApi | undefined }) {
       <span>{String(st.st.pageLabel)}</span>
       <span>{String(st.st.wordLabel)}</span>
       <span>{String(st.st.language)}</span>
-      <span style={{ marginLeft: 'auto' }}>{st.s.mode === 'suggest' ? 'Vorschlagsmodus' : st.s.mode === 'view' ? 'Lesemodus' : 'Bearbeitungsmodus'}</span>
+      <span style={{ marginLeft: 'auto' }}>{st.s.mode === 'suggest' ? 'Vorschlagsmodus' : st.s.mode === 'view' ? 'Lesemodus' : st.s.mode === 'comment' ? 'Kommentarmodus' : 'Bearbeitungsmodus'}</span>
     </div>
   )
 }
@@ -296,18 +331,42 @@ async function seed(api: EditorApi) {
   api.run('selectText', { text: 'Ziel ist' })
 }
 
+/** Performance tests: like an app shell, read the state once per change, draw nothing heavy. */
+function ShellStandIn({ api }: { api: EditorApi | undefined }) {
+  const st = useApiState(api)
+  return <div className="tb" data-testid="toolbar-bare">{String(st?.s.style ?? '')}</div>
+}
+
+/** Without the hidden second editor (performance tests): a stand-in api so the demo starts. */
+function SoloB({ onReady }: { onReady: (a: EditorApi) => void }) {
+  useEffect(() => onReady({ run() {}, getState: () => ({}), subscribe: () => () => {}, importFile: async () => {}, exportFile: async () => new Blob(), ai: { app: 'docs', tools: [], readView: () => '', execute: async () => ({ ok: false, result: '' }) }, getStatus: () => ({}) }), [onReady])
+  return null
+}
+
 export function Demo() {
   const params = new URLSearchParams(location.search)
   const layout = params.get('layout') ?? 'split'
   const seedMode = params.get('seed') ?? 'offer'
   const pair = useMemo(() => createPair(), [])
+  const blobs = useMemo(() => (params.get('blobs') ? createMemoryBlobs() : undefined), [])
   const [apiA, setApiA] = useState<EditorApi>()
   const [apiB, setApiB] = useState<EditorApi>()
   const seeded = useRef(false)
 
   useEffect(() => {
-    window.__docs = { a: apiA, b: apiB, docA: pair.docA, docB: pair.docB, ready: !!(apiA && apiB), seeded: window.__docs?.seeded ?? false }
-  }, [apiA, apiB, pair])
+    window.__docs = {
+      a: apiA,
+      b: apiB,
+      docA: pair.docA,
+      docB: pair.docB,
+      ready: !!(apiA && apiB),
+      seeded: window.__docs?.seeded ?? false,
+      blobs,
+      // Test helpers: a version of the shared doc, and the file names in a zip (docx).
+      snapshot: () => Y.encodeStateAsUpdate(pair.docA),
+      zipNames: async (b) => Object.keys((await JSZip.loadAsync(b)).files),
+    }
+  }, [apiA, apiB, pair, blobs])
 
   useEffect(() => {
     if (!apiA || !apiB || seeded.current) return
@@ -319,7 +378,9 @@ export function Demo() {
       window.__docs.seeded = true
       document.body.dataset.seeded = 'true'
     }
-    if (seedMode === 'offer') void seed(apiA).then(done)
+    const perf = Number(params.get('perf') ?? 0)
+    if (perf > 0) void apiA.importFile(new TextEncoder().encode(longMarkdown(perf)).buffer as ArrayBuffer, 'md').then(done)
+    else if (seedMode === 'offer') void seed(apiA).then(done)
     else done()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiA, apiB])
@@ -328,15 +389,19 @@ export function Demo() {
     return (
       <div className="demo single">
         <div className="pane" data-testid="pane-a">
-          <Toolbar api={apiA} label="a" />
+          {params.get('bare') ? <ShellStandIn api={apiA} /> : <Toolbar api={apiA} label="a" />}
           <div className="editor-host">
-            <DocsEditor doc={pair.docA} awareness={pair.awA} user={ANNA} onReady={setApiA} />
+            <DocsEditor doc={pair.docA} awareness={pair.awA} user={ANNA} onReady={setApiA} blobs={blobs} searchDocuments={searchDocuments} />
           </div>
           <StatusBar api={apiA} />
         </div>
-        <div style={{ display: 'none' }}>
-          <DocsEditor doc={pair.docB} awareness={pair.awB} user={JONAS} onReady={setApiB} />
-        </div>
+        {params.get('solo') ? (
+          <SoloB onReady={setApiB} />
+        ) : (
+          <div style={{ display: 'none' }}>
+            <DocsEditor doc={pair.docB} awareness={pair.awB} user={JONAS} onReady={setApiB} blobs={blobs} searchDocuments={searchDocuments} mode={(params.get('modeB') as 'edit') ?? undefined} />
+          </div>
+        )}
       </div>
     )
   }
@@ -349,7 +414,7 @@ export function Demo() {
         </div>
         <Toolbar api={apiA} label="a" />
         <div className="editor-host">
-          <DocsEditor doc={pair.docA} awareness={pair.awA} user={ANNA} onReady={setApiA} />
+          <DocsEditor doc={pair.docA} awareness={pair.awA} user={ANNA} onReady={setApiA} blobs={blobs} searchDocuments={searchDocuments} />
         </div>
         <StatusBar api={apiA} />
       </div>
@@ -360,7 +425,7 @@ export function Demo() {
         </div>
         <Toolbar api={apiB} label="b" />
         <div className="editor-host">
-          <DocsEditor doc={pair.docB} awareness={pair.awB} user={JONAS} onReady={setApiB} />
+          <DocsEditor doc={pair.docB} awareness={pair.awB} user={JONAS} onReady={setApiB} blobs={blobs} searchDocuments={searchDocuments} mode={(params.get('modeB') as 'edit') ?? undefined} />
         </div>
         <StatusBar api={apiB} />
       </div>

@@ -9,6 +9,8 @@ import type { TypstSource } from './typst'
 export interface TypstEnv {
   wasm: () => Promise<string | Uint8Array | ArrayBuffer>
   fonts: () => Promise<Uint8Array[]>
+  /** The SVG renderer WASM (typst-ts-renderer), for page images without the editor. */
+  rendererWasm?: () => Promise<string | Uint8Array | ArrayBuffer>
 }
 
 const FONT_URLS = [
@@ -25,6 +27,7 @@ const FONT_URLS = [
 
 const browserEnv: TypstEnv = {
   wasm: async () => (await import('@myriaddreamin/typst-ts-web-compiler/wasm?url')).default as string,
+  rendererWasm: async () => (await import('@myriaddreamin/typst-ts-renderer/wasm?url')).default as string,
   fonts: async () => {
     const urls = await Promise.all(FONT_URLS.map((f) => f()))
     return Promise.all(urls.map(async (u) => new Uint8Array(await (await fetch(u.default)).arrayBuffer())))
@@ -39,6 +42,80 @@ let compilerPromise: Promise<Compiler> | null = null
 export function setTypstEnv(e: TypstEnv) {
   env = e
   compilerPromise = null
+  rendererPromise = null
+}
+
+type Renderer = { renderSvg: (o: { format: 'vector'; artifactContent: Uint8Array }) => Promise<string> }
+let rendererPromise: Promise<Renderer> | null = null
+
+async function makeRenderer(): Promise<Renderer> {
+  const typst = await import('@myriaddreamin/typst.ts')
+  if (!env.rendererWasm) throw new Error('Kein Typst-Renderer.')
+  const r = typst.createTypstRenderer()
+  const wasm = await env.rendererWasm()
+  await r.init({ getModule: () => wasm })
+  return r as unknown as Renderer
+}
+
+async function compileVector(src: TypstSource): Promise<Uint8Array> {
+  if (!compilerPromise) compilerPromise = makeCompiler()
+  const compiler = await compilerPromise
+  const job = queue.then(async () => {
+    compiler.resetShadow()
+    compiler.addSource('/main.typ', src.source)
+    for (const [name, bytes] of Object.entries(src.files)) compiler.mapShadow('/' + name, bytes)
+    const res = await compiler.compile({ mainFilePath: '/main.typ', format: 0 as never, diagnostics: 'unix' })
+    if (!res.result) throw new Error('Typst: ' + (res.diagnostics ?? []).join('\n'))
+    return res.result
+  })
+  queue = job.catch(() => undefined)
+  return job
+}
+
+/**
+ * One page of the Typst layout as SVG (the exact PDF layout; works without
+ * the editor view). Returns the SVG, the page count and the page size in pt.
+ */
+export async function renderTypstPage(src: TypstSource, page: number): Promise<{ svg: string; pages: number; width: number; height: number }> {
+  const vector = await compileVector(src)
+  if (!rendererPromise) rendererPromise = makeRenderer()
+  const svg = await (await rendererPromise).renderSvg({ format: 'vector', artifactContent: vector })
+  const groups = [...svg.matchAll(/<g[^>]*class="typst-page"[^>]*transform="translate\(([\d.]+),\s*([\d.]+)\)"[^>]*data-page-width="([\d.]+)"[^>]*data-page-height="([\d.]+)"/g)]
+  if (!groups.length) throw new Error('Typst: keine Seiten.')
+  if (page < 1 || page > groups.length) throw new Error(`Das Dokument hat nur ${groups.length} Seite(n).`)
+  const g = groups[page - 1]
+  const [x, y, w, h] = [Number(g[1]), Number(g[2]), Number(g[3]), Number(g[4])]
+  // Crop the stacked pages to one page.
+  const out = svg.replace(/<svg([^>]*)>/, (_m, attrs: string) => {
+    const a = attrs.replace(/\s(width|height|viewBox)="[^"]*"/g, '')
+    return `<svg${a} width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">`
+  })
+  return { svg: out, pages: groups.length, width: w, height: h }
+}
+
+/** SVG -> PNG data URL in a browser; SVG data URL where there is no canvas (Node). */
+export async function svgToImage(svg: string, width: number, height: number, scale = 1.333): Promise<string> {
+  const svgUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)))
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return svgUrl
+  try {
+    const img = new Image()
+    await new Promise<void>((ok, bad) => {
+      img.onload = () => ok()
+      img.onerror = () => bad(new Error('SVG'))
+      img.src = svgUrl
+    })
+    const c = document.createElement('canvas')
+    c.width = Math.round(width * scale)
+    c.height = Math.round(height * scale)
+    const ctx = c.getContext('2d')
+    if (!ctx) return svgUrl
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, c.width, c.height)
+    ctx.drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/png')
+  } catch {
+    return svgUrl
+  }
 }
 
 async function makeCompiler() {

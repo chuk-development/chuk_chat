@@ -5,7 +5,7 @@ import { collectSuggestions } from '../src/extensions/suggestions'
 import { listComments } from '../src/collab/comments'
 import { readDoc } from '../src/collab/ydoc'
 import { AiOrigin } from '../src/types'
-import { makeEditor, schema, seedMarkdown, tick } from './helpers'
+import { makeEditor, schema, seedMarkdown, tick, useNodeTypst } from './helpers'
 
 const MD = `# Angebot
 
@@ -52,6 +52,10 @@ describe('AI toolset', () => {
       'doc_insert_table',
       'doc_comment',
       'doc_render',
+      'doc_outline',
+      'doc_set_style',
+      'doc_insert_image',
+      'doc_page_setup',
       'doc_check',
     ])
     for (const t of ts.tools) expect(t.parameters).toHaveProperty('type', 'object')
@@ -173,9 +177,15 @@ describe('AI toolset', () => {
     expect(ts.readView()).toContain('Kommentare:')
   })
 
-  it('doc_render needs a view; doc_check finds problems', async () => {
+  it('doc_render without a view uses the Typst layout; doc_check finds problems', async () => {
+    useNodeTypst()
     const { ts } = setup()
-    expect((await ts.execute('doc_render', { page: 1 })).ok).toBe(false)
+    const img = await ts.execute('doc_render', { page: 1 })
+    expect(img.ok).toBe(true)
+    expect(img.result).toMatch(/Drucklayout/)
+    expect(img.image).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(atob(img.image!.split(',')[1])).toContain('Angebot'.length ? '<svg' : '')
+    expect((await ts.execute('doc_render', { page: 9 })).ok).toBe(false)
     await ts.execute('doc_insert_after', { id: 'end', markdown: '#### \n\n- \n\n1. erstens ohne Liste' })
     await ts.execute('doc_insert_after', { id: 'end', markdown: '[kaputt](www-ohne-schema)' })
     const r = await ts.execute('doc_check', {})

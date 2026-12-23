@@ -8,13 +8,37 @@ export interface OfficeUser {
   color: string
 }
 
+/** Encrypted blob store (same shape as the blob client of @office/sync). */
+export interface EditorBlobs {
+  put(bytes: Uint8Array, mime: string): Promise<string>
+  url(ref: string): Promise<string>
+  get(ref: string): Promise<Uint8Array>
+}
+
+/** A document for a document chip (the "@" menu). */
+export interface DocLink {
+  id: string
+  title: string
+  url?: string
+  app?: 'docs' | 'sheets' | 'slides'
+}
+
 export interface EditorProps {
   doc: Y.Doc
   awareness: Awareness
   user: OfficeUser
   readOnly?: boolean
-  mode?: 'edit' | 'suggest' | 'view'
+  /** Contract extension: 'comment' = may comment, not edit or suggest (Google "Kommentator"). */
+  mode?: 'edit' | 'suggest' | 'view' | 'comment'
   onReady?: (api: EditorApi) => void
+  /** Contract extension: images go through the encrypted blob store; without it they stay data URLs (demo). */
+  blobs?: EditorBlobs
+  /** Contract extension: documents for document chips in the "@" menu. */
+  searchDocuments?: (query: string) => Promise<DocLink[]>
+  /** Contract extension: open a link of a document chip (default: new tab). */
+  onOpenLink?: (url: string) => void
+  /** Contract extension: people for "@" mentions (besides those in the awareness and comments). */
+  people?: OfficeUser[]
 }
 
 export interface EditorApi {
@@ -34,6 +58,8 @@ export interface ToolDef {
   name: string
   description: string
   parameters: object
+  /** Contract extension: the tool only reads (no change). */
+  readOnly?: boolean
 }
 
 export interface ToolResult {

@@ -18,7 +18,7 @@ ins.od-ins{color:#15803d;text-decoration:underline}del.od-del{color:#dc2626}div.
 img{max-width:100%}blockquote{border-left:3px solid #e4e4e7;margin-left:0;padding-left:1rem;color:#52525b}`
 
 /** A standalone HTML file. Footnotes are listed at the end. */
-export function docToHtml(doc: PMNode, title = 'Dokument'): string {
+export function docToHtml(doc: PMNode, title = 'Dokument', _ctx: unknown = {}): string {
   let body = docToHtmlFragment(doc)
   const notes: string[] = []
   doc.descendants((n) => {
