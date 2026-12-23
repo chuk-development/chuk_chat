@@ -1,0 +1,23 @@
+{
+  "name": "@office/qa-stress",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Chaos, fuzz, load and soak tests for Chuk Office (sync + server + app). Tests only, changes nothing in the packages.",
+  "scripts": {
+    "test": "vitest run test/rotate-ack-loss.test.ts test/late-ack.test.ts test/busy-owner.test.ts test/commenter-faults.test.ts test/fuzz.test.ts test/load.test.ts test/chaos-slides.test.ts",
+    "test:chaos": "vitest run test/chaos-slides.test.ts test/chaos-sheets.test.ts test/chaos-docs.test.ts test/chaos-norotate.test.ts",
+    "test:all": "vitest run",
+    "test:ui": "playwright test --config ui/playwright.config.ts",
+    "soak": "node scripts/soak.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
+    "vitest": "5.1.2",
+    "ws": "8.23.4"
+  }
+}
