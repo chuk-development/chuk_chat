@@ -9,6 +9,7 @@
  * Commands come in through window.chukOffice.receive(msgOrJson) or a
  * window "message" event (postMessage from the host or the parent frame).
  */
+import { installAiBridge } from './ai-bridge'
 import { installHost } from './host'
 import { installModuleLoader } from './modules'
 import { BRIDGE_VERSION, parseCommand, type BridgeCommands, type BridgeEvents, type CommandMessage, type CommandName, type EventName, type ResultMessage } from './protocol'
@@ -81,6 +82,11 @@ export function createBridge(w: Window = window): Bridge {
   }
 
   const onMessage = (e: MessageEvent) => {
+    // Commands only from this window (the host's evaluateJavascript/postMessage)
+    // or, inside an iframe, from the parent. Another window (a page that opened
+    // this one, a popup, a child frame) must not set the account, config or token.
+    const src = e.source as unknown
+    if (src && src !== w && !(transport === 'parent' && src === w.parent)) return
     void receive(e.data)
   }
   w.addEventListener('message', onMessage)
@@ -119,6 +125,7 @@ export function bridge(): Bridge {
     shared = createBridge()
     installModuleLoader()
     installHost(shared)
+    installAiBridge(shared)
   }
   return shared
 }

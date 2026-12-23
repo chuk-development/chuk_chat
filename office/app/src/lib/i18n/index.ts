@@ -10,6 +10,8 @@
  * (they are the ids people see in COMMANDS.md); `ribbon.en.ts` maps each
  * German label to English.
  */
+import { useCallback } from 'react'
+
 import { settingsStore, useSettings, type Language } from '@/stores/settings'
 
 import { de } from './de'
@@ -40,9 +42,10 @@ export function t(key: I18nKey, vars?: Vars): string {
 
 export type TFn = (key: I18nKey, vars?: Vars) => string
 
+/** Stable per language (a new function per render made every callback that uses it change each render). */
 export function useT(): TFn {
   const l = useSettings((s) => s.language)
-  return (key: I18nKey, vars?: Vars) => translate(l, key, vars)
+  return useCallback((key: I18nKey, vars?: Vars) => translate(l, key, vars), [l])
 }
 
 export function useLang(): Language {
@@ -74,7 +77,7 @@ export function trLabel(text: string, l: Language = lang()): string {
 
 export function useTr(): (text: string) => string {
   const l = useSettings((s) => s.language)
-  return (text: string) => trLabel(text, l)
+  return useCallback((text: string) => trLabel(text, l), [l])
 }
 
 export function locale(l: Language = lang()): string {

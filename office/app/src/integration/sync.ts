@@ -46,7 +46,7 @@ import * as Y from 'yjs'
 
 import { getAccessTokenOrNull, onAccessToken } from './auth'
 import { canComment, linkOrigin, newSlot, passwordFragment, publicKeyFingerprint, randomId, recordFragment, toStoredKeys, type LinkRole, type ShareLinkInfo, type StoredKeys } from './crypto'
-import type { AppId, OfficeUser, OpenedDocument, SyncStatus, VersionInfo } from './types'
+import type { AppId, EditorBlobs, OfficeUser, OpenedDocument, SyncStatus, VersionInfo } from './types'
 
 /** The adapters are real. (Kept for the info pane and older code paths.) */
 export const PLACEHOLDER = false
@@ -645,3 +645,16 @@ export function memberFingerprint(key: string): string {
 
 /** True when these keys may comment (re-exported for the panes). */
 export { canComment }
+
+/**
+ * The encrypted blob store of an open document, in the shape the editors take
+ * (`EditorProps.blobs`): pictures and videos go there, the Y.Doc keeps the ref.
+ */
+export function blobStore(o: RealOpened): EditorBlobs {
+  const b = o.raw.blobs
+  return {
+    put: (bytes, mime) => b.put(bytes, mime),
+    url: (ref) => b.url(ref),
+    get: (ref) => b.get(ref),
+  }
+}

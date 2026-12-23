@@ -71,11 +71,19 @@ export function wrapApi(pkg: EditorApi, spec: AdapterSpec): AppEditorApi {
   for (const id of Object.keys(spec.commands)) if (!all[id]) throw new Error(`adapter ${spec.app}: unknown shell command ${id}`)
 
   const listeners = new Set<() => void>()
-  const compute = () => ({ ...spec.mapState(pkg.getState()), ...spec.local?.() })
+  const status = () => (spec.mapStatus ? spec.mapStatus(pkg.getStatus()) : pkg.getStatus())
+  // `__status`: the status bar (words, pages, selection sum) is part of the snapshot, so it updates too.
+  const compute = () => ({ ...spec.mapState(pkg.getState()), ...spec.local?.(), __status: status() })
   let snapshot = compute()
   let queued = false
+  // The packages notify on every awareness tick, caret move and remote change,
+  // and return a new state object each time. The shell must only re-render
+  // when a mapped value really changed: a new snapshot object per tick made
+  // every subscriber (title bar, ribbon, open search results) render in a loop.
   const refresh = () => {
-    snapshot = compute()
+    const next = compute()
+    if (sameState(snapshot, next)) return
+    snapshot = next
     listeners.forEach((l) => l())
   }
   const onChange = () => {
@@ -121,7 +129,7 @@ export function wrapApi(pkg: EditorApi, spec: AdapterSpec): AppEditorApi {
       return pkg.exportFile(format)
     },
     ai: pkg.ai,
-    getStatus: () => (spec.mapStatus ? spec.mapStatus(pkg.getStatus()) : pkg.getStatus()),
+    getStatus: status,
     unavailable(command) {
       const h = spec.commands[command]
       return typeof h === 'string' ? h : null
@@ -137,6 +145,26 @@ export function wrapApi(pkg: EditorApi, spec: AdapterSpec): AppEditorApi {
     raw: pkg,
   }
   return api
+}
+
+/** Shallow equality of two mapped states (values compared by JSON for small objects). */
+export function sameState(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const ka = Object.keys(a)
+  if (ka.length !== Object.keys(b).length) return false
+  for (const k of ka) {
+    const x = a[k]
+    const y = b[k]
+    if (Object.is(x, y)) continue
+    if (x && y && typeof x === 'object' && typeof y === 'object') {
+      try {
+        if (JSON.stringify(x) === JSON.stringify(y)) continue
+      } catch {
+        return false
+      }
+    }
+    return false
+  }
+  return true
 }
 
 /** Number from "11pt", "16px", 11 … (pt). */

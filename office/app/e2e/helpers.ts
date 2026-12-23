@@ -24,6 +24,9 @@ export const ANNA: Person = { id: 'u-anna', name: 'Anna Berg', color: '#0f766e' 
 export const JONAS: Person = { id: 'u-jonas', name: 'Jonas Keller', color: '#9f1239' }
 export const LENA: Person = { id: 'u-lena', name: 'Lena Vogt', color: '#1e40af' }
 
+/** OFFICE_E2E_SLOW (playwright.config.ts): factor for the fixed waits of the helpers on a loaded machine. */
+export const SLOW = Math.max(1, Number(process.env.OFFICE_E2E_SLOW ?? 1) || 1)
+
 export function serverUrl(): string {
   const s = process.env.OFFICE_E2E_SERVER
   if (!s) throw new Error('OFFICE_E2E_SERVER missing (global setup)')
@@ -52,11 +55,11 @@ export async function newUser(browser: Browser, user: Person, opts: { viewport?:
 
 export async function waitEditor(page: Page, app: App) {
   await expect(page.locator(`[data-page="editor"][data-app="${app}"]`)).toBeVisible()
-  await expect(page.locator(`[data-editor="${app}"]`)).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator(`[data-editor="${app}"]`)).toBeVisible({ timeout: 30_000 * SLOW })
   await page.waitForFunction(() => !!(window as unknown as { __chukOffice?: { api?: unknown } }).__chukOffice?.api)
 }
 
-export async function waitSynced(page: Page, timeout = 20_000) {
+export async function waitSynced(page: Page, timeout = 20_000 * SLOW) {
   await expect(page.locator('[data-save-state="synced"]').first()).toBeAttached({ timeout })
 }
 
@@ -82,7 +85,7 @@ export async function shareLink(page: Page, opts: { role: 'viewer' | 'editor'; p
     await dlg.getByLabel('Passwort', { exact: true }).fill(opts.password)
   }
   await dlg.getByRole('button', { name: 'Link erstellen' }).click()
-  await expect(page.getByText('Link erstellt und kopiert')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Link erstellt und kopiert')).toBeVisible({ timeout: 30_000 * SLOW })
   const url = await page.evaluate(() => navigator.clipboard.readText())
   await dlg.getByRole('button', { name: 'Fertig' }).click()
   await expect(dlg).toBeHidden()

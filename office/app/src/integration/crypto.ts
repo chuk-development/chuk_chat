@@ -7,6 +7,7 @@
 import { decodeShareFragment, encodeShareFragment, fromB64u, keyFingerprint, newDocId, sha256 } from '@office/crypto'
 
 import type { AppId, DocKeys } from './types'
+import { hostConfig } from '@/bridge/host'
 
 export type LinkRole = 'viewer' | 'commenter' | 'editor'
 
@@ -113,8 +114,13 @@ export function passwordFragment(slot: string, app: AppId): string {
   return `${encodeShareFragment({ kind: 'password', slot })}&a=${app}`
 }
 
+/** Origin for share links. Never a loopback or file: origin (SEC-02): inside
+ *  the Flutter host the page runs on 127.0.0.1, so the host sends linkBase. */
 export function linkOrigin(): string {
-  return typeof location !== 'undefined' ? location.origin : 'https://office.chuk.chat'
+  const base = hostConfig.get().linkBase
+  if (base) return base.replace(/\/$/, '')
+  const o = typeof location !== 'undefined' ? location.origin : ''
+  return /^https:\/\//.test(o) && !/\/\/(127\.|localhost|\[::1\])/.test(o) ? o : 'https://office.chuk.chat'
 }
 
 export type ParsedFragment =

@@ -44,7 +44,7 @@ export default async function globalSetup() {
   const log = fs.createWriteStream(path.join(data, 'server.log'))
   proc.stdout?.pipe(log)
   proc.stderr?.pipe(log)
-  const until = Date.now() + 30_000
+  const until = Date.now() + 180_000
   for (;;) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/health`)

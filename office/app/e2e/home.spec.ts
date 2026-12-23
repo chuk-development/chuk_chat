@@ -21,7 +21,8 @@ test.describe('home', () => {
     await page.keyboard.press('Enter')
     await expect(page.locator('button[data-doc-title]')).toContainText('Testbericht Q4')
 
-    // Back home: the new file is first.
+    // Back home (a full page load here, so let the index write to IndexedDB finish first): the new file is first.
+    await page.waitForTimeout(500)
     await page.goto('/')
     const row = page.locator('[data-doc-row]').filter({ hasText: 'Testbericht Q4' })
     await expect(page.locator('[data-doc-row]').first()).toContainText('Testbericht Q4')

@@ -2,9 +2,10 @@
  * Print (Strg+P) through the export path, so the paper looks like the export:
  *   Docs    PDF of the pages (Typst), printed from a hidden frame
  *   Slides  PDF, one slide per page
- *   Sheets  the print area as a table (today the used range of the active
- *           sheet, from the CSV export; a PDF export of the package wins when
- *           it has one)
+ *   Sheets  the package's print pages (exportFile('html'): print area, print
+ *           titles, orientation, margins, gridlines and headings of the
+ *           sheet's print setup); an older package without them: the used
+ *           range as a table from the CSV export
  * A browser that cannot print a PDF from a frame (some WebViews) gets the
  * file as a download instead.
  */
@@ -92,6 +93,7 @@ tr { break-inside: avoid; }
 /** Build the print job of the open document (no dialog yet). */
 export async function buildPrintJob(api: AppEditorApi, app: AppId, title: string): Promise<PrintJob> {
   if (app !== 'sheets' || api.exportFormats.includes('pdf')) return { app, format: 'pdf', blob: await api.exportFile('pdf'), title }
+  if (api.exportFormats.includes('html')) return { app, format: 'html', blob: await api.exportFile('html'), title }
   const csv = await (await api.exportFile('csv')).text()
   return { app, format: 'html', blob: new Blob([tableHtml(title, printArea(parseCsv(csv)))], { type: 'text/html' }), title }
 }
@@ -105,6 +107,11 @@ function download(blob: Blob, name: string) {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
+/** True when the e2e/dev hook takes print jobs instead of the dialog. */
+export function printCaptured(): boolean {
+  return (import.meta.env.DEV || import.meta.env.MODE === 'e2e') && !!window.__chukOfficePrint
 }
 
 /** Open the print dialog for a job (hidden frame). Returns "printed" or "downloaded". */

@@ -73,7 +73,8 @@ function Card({ app, template, label, sub, onClick, width }: { app: AppId; templ
       </span>
       <span className="flex w-full min-w-0 flex-col gap-0.5 px-0.5">
         <span className="truncate text-[13px] leading-5 font-medium">{label}</span>
-        {sub && <span className="truncate text-xs leading-4 text-muted-foreground">{sub}</span>}
+        {/* Two lines: on a phone the description of a narrow card was cut after a few words. */}
+        {sub && <span className="line-clamp-2 min-h-8 text-xs leading-4 break-words text-muted-foreground">{sub}</span>}
       </span>
     </button>
   )

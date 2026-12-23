@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { createBridge, detectTransport } from './bridge'
-import { parseCommand } from './protocol'
+import { parseCommand, secretBytes } from './protocol'
 
 function fakeWindow(extra: Record<string, unknown> = {}) {
   const listeners: ((e: MessageEvent) => void)[] = []
@@ -9,7 +9,7 @@ function fakeWindow(extra: Record<string, unknown> = {}) {
     ...extra,
     addEventListener: (_: string, l: (e: MessageEvent) => void) => listeners.push(l),
     removeEventListener: () => {},
-    dispatch: (data: unknown) => listeners.forEach((l) => l({ data } as MessageEvent)),
+    dispatch: (data: unknown, source?: unknown) => listeners.forEach((l) => l({ data, source: source ?? null } as MessageEvent)),
   } as unknown as Window & { dispatch: (d: unknown) => void; parent: unknown }
   ;(w as { parent: unknown }).parent = w
   return w
@@ -88,6 +88,39 @@ describe('bridge transports', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(setUser).toHaveBeenCalledWith({ id: 'u1', name: 'Lena' })
     b.dispose()
+  })
+
+  it('ignores postMessage commands from other windows', async () => {
+    const w = fakeWindow({ ChukOfficeHost: { postMessage: vi.fn() } })
+    const b = createBridge(w)
+    const setUser = vi.fn()
+    b.on({ setUser })
+    const msg = { v: 1, type: 'command', name: 'setUser', data: { id: 'u1', name: 'Lena' } }
+    const other = {}
+    ;(w as unknown as { dispatch: (d: unknown, s?: unknown) => void }).dispatch(msg, other)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(setUser).not.toHaveBeenCalled()
+    ;(w as unknown as { dispatch: (d: unknown, s?: unknown) => void }).dispatch(msg, w)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(setUser).toHaveBeenCalledTimes(1)
+    b.dispose()
+  })
+
+  it('validates setAccount and setContacts', () => {
+    const secret = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)))
+    expect(parseCommand({ v: 1, type: 'command', name: 'setAccount', data: { userId: 'u1', secret } })?.name).toBe('setAccount')
+    expect(parseCommand({ v: 1, type: 'command', name: 'setAccount', data: { userId: 'u1', secret: null } })?.name).toBe('setAccount')
+    expect(parseCommand({ v: 1, type: 'command', name: 'setAccount', data: { userId: 'u1', secret: btoa('short') } })).toBeNull()
+    expect(parseCommand({ v: 1, type: 'command', name: 'setAccount', data: { userId: '', secret } })).toBeNull()
+    expect(parseCommand({ v: 1, type: 'command', name: 'setAccount', data: { userId: 'u1', secret: 'not base64!' } })).toBeNull()
+    expect(parseCommand({ v: 1, type: 'command', name: 'setContacts', data: { contacts: [{ id: 'u2', name: 'Jonas', email: 'j@example.org' }] } })?.name).toBe('setContacts')
+    expect(parseCommand({ v: 1, type: 'command', name: 'setContacts', data: { contacts: [{ name: 'ohne id' }] } })).toBeNull()
+    expect(parseCommand({ v: 1, type: 'command', name: 'setContacts', data: { contacts: 'x' } })).toBeNull()
+    // base64 and base64url decode to the same bytes
+    const raw = Uint8Array.from({ length: 40 }, (_, i) => (i * 37 + 250) % 256)
+    const b64 = btoa(String.fromCharCode(...raw))
+    expect([...secretBytes(b64)]).toEqual([...raw])
+    expect([...secretBytes(b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''))]).toEqual([...raw])
   })
 
   it('is a no-op without host', () => {

@@ -21,6 +21,7 @@ npm test             # Vitest (unit: stores, command maps, themes, bridge, adapt
 npm run test:e2e     # Playwright, headless system Chrome (channel "chrome"): starts a real
                      # office server on a random port (e2e/global-setup.ts), builds dist-e2e
                      # in mode "e2e" and serves it on :5190
+OFFICE_E2E_SLOW=3 npx playwright test --workers=1   # a machine under heavy load: longer waits
 npm run shots        # only the screenshot spec -> _scratch/office/app/*.png
 npm run lint         # oxlint
 UPDATE=1 npx vitest run src/commands/markdown.test.ts   # regenerate COMMANDS.md
@@ -141,9 +142,20 @@ The only folder that imports `@office/*` (path aliases in `vite.config.ts`,
 Opening a document: local copy first (IndexedDB), then the server. A
 document seen for the first time on a device waits for the server copy
 before the editor mounts (so no editor seeds a second empty document). A
-template is written once by the creator. Ribbon buttons whose command the
-package does not have yet are disabled with a tooltip "…: Folgt" (counts:
-Docs 72 real / 32 Folgt, Sheets 45 / 43, Slides 60 / 20; `e2e/ribbon.spec.ts`).
+template is written once by the creator. Since round 4 every ribbon,
+backstage and context-menu command reaches its package (the packages take the
+app ids; the adapters pass them through or ask for the value first with the
+shell's choice/text/form dialogs, `components/shell/Ask.tsx`). Disabled with
+their reason as tooltip are only: Docs `layout.bringForward`, `layout.group`
+(Docs has no overlapping objects) and Sheets `review.spelling` (no German
+dictionary in the package). Editor props from the shell: `blobs` (the
+encrypted blob store, `blobStore(opened)`), `mode` (`edit`, `comment` for
+commenter links and members, `view`), Docs `searchDocuments` (document chips
+from the local index) and `onOpenLink`. Sheets and Slides comments are the
+packages' own (`api.comments`); old `officeComments` threads move in once per
+document (`comments.migrate`, writers only). Sheets prints its own pages
+(print area, titles, orientation: `run('file.print')`, e2e through
+`exportFile('html')`).
 
 Local index: `stores/documents.ts` keeps title, type, owner, links, folder,
 star, trash and the key set per document in IndexedDB (`chuk-office`:
@@ -188,11 +200,26 @@ Host -> web commands: `{ v: 1, type: 'command', id?, name, data }`; with an
 | `setConfig` | `{ syncUrl?: 'ws(s)://…', assetBaseUrl?: 'http(s)://…/', features?: { [name]: boolean } }`, merged into the current config |
 | `setChrome` | `{ hostTitleBar: boolean, hostBack: boolean }`: what the host draws around the page |
 | `importFile` | `{ transferId, name, mime?, index, count, data }`: a file to open as a new document, base64 in parts; the page acts on the last part (max 25 MB) |
+| `setAccount` | `{ userId, secret: string \| null, name? }`: the Chuk account for invites by account and the account index. `secret` = base64 or base64url of 32 to 1024 bytes, the same on every device of the account (e.g. HKDF of the chuk_chat user key); `null` = signed out. Goes to `configureAccount` (`integration/sync.ts`), memory only. The access token comes separately (`setAccessToken`) |
+| `setContacts` | `{ contacts: { id, name, email?, color?, publicKey? }[] }` (max 5000): people for the share dialog; `id` = Chuk account id. Replaces the host's list (`stores/contacts.ts`) |
+
+Commands arrive through `window.chukOffice.receive` or a `message` event. A
+`message` event counts only from the page's own window (the host's
+`postMessage` into the page) or, inside an iframe, from the parent; a page
+that opened this one, a popup or a child frame cannot set the account, the
+config or the token.
 
 Where the new messages land in the page (`src/bridge/host.ts`, installed by
 `bridge()`):
 
-- `setConfig`: kept in `hostConfig` (a store, `src/bridge/host.ts`).
+- `setConfig`: kept in `hostConfig` (a store, `src/bridge/host.ts`), then the
+  merged config goes to the registry `window.__officeConfig.apply(config)` that
+  `src/integration/config.ts` installs at start (`main.tsx`): `syncUrl` ->
+  `setSyncConfig` (open documents reconnect to the new server, documents made
+  offline register there), `assetBaseUrl` -> the WASM loader. Only changed
+  values are applied; a non-ws(s) `syncUrl` answers `ok: false`. Without a
+  registry (bridge tests) the page sets `window.__chukOfficeServer` and the
+  module base itself. Older notes for the same message:
   `syncUrl` goes to `window.__chukOfficeServer` (read at call time by
   `src/integration/sync.ts`), `assetBaseUrl` to the WASM loader. Then the
   whole merged config goes to **`window.__officeConfig.apply(config)`** when
@@ -339,30 +366,36 @@ three busy workers was about 3 to 5 times slower.
   this browser; 31 templates in 5 categories.
 - **Command search**: the title bar search lists commands under "Im Dokument suchen";
   Alt+Q opens the palette (">" = commands only). Every ribbon command of the app,
-  options (alignment, styles, fonts) and the shell commands; "Folgt" ones stay listed,
-  disabled. German and English names both match.
+  options (alignment, styles, fonts) and the shell commands; the few the packages do
+  not have stay listed, disabled. German and English names both match.
 - **Print** (Strg+P, Datei > Drucken): Docs and Slides print their PDF export (pages,
-  one slide per page) from a hidden frame; Sheets prints the used range of the active
-  sheet as an A4 landscape table from the CSV export. A browser that cannot print a
-  PDF from a frame downloads it.
+  one slide per page) from a hidden frame; Sheets prints the package's print pages
+  (print area, print titles, orientation, margins of the sheet's print setup). A
+  browser that cannot print a PDF from a frame downloads it.
 - **i18n**: every shell string is in `src/lib/i18n/de.ts` / `en.ts` (a test checks keys
   and placeholders); command, ribbon, tab and group labels stay German in the maps and
   are translated through `ribbon.en.ts` (a test checks every label).
 
+## Render checks (dev and e2e builds)
+
+`src/lib/renderCount.ts`: `countRender(name)` in EditorShell, TitleBar, Ribbon,
+StatusBar, CommentsPane and the command results adds to
+`window.__chukOfficeRenders`. `e2e/r4-idle.spec.ts` connects two people and
+expects zero renders of the shell while nobody types. `wrapApi` keeps the same
+state snapshot while the package notifies without a change (awareness ticks,
+caret moves); the status bar values are part of the snapshot (`__status`).
+
 ## Limits
 
-- Commands marked "Folgt" (page setup, design tab, many formula tools, some
-  slide animations) are not in the packages yet. Sheets has no zoom.
-- Inviting by account needs the host to call `configureAccount` (account secret) and
+- Not wired because the package does not do it: Docs "Ebene nach vorne" and
+  "Gruppieren" (no overlapping objects), Sheets "Rechtschreibung".
+- Inviting by account needs the host to send `setAccount` (account secret) and
   contacts with Chuk account ids; without them people are "Vorgemerkt". Member roles
   after an invite change only in the local list (no server function for it yet).
 - The expiry date of a link with a server record is fixed when it is made (no
   function to change it).
 - Notifications are local: a mention reaches a person when they open the document
   (no push yet; a content-free push needs the server).
-- Comments of Sheets and Slides without a package model are anchored to a cell
-  reference / slide number, not to a moving range.
-- Print area of Sheets is the used range (the package has no print area yet).
 - Text inside the editor packages (their own toolbars, dialogs, cards) is the
   packages' own and German.
 - QA list: `QA.md`.

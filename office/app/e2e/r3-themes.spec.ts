@@ -9,7 +9,7 @@ import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { ANNA, createDoc, JONAS, raw, shareLink, waitEditor } from './helpers'
+import { ANNA, createDoc, JONAS, raw, shareLink, waitEditor, SLOW } from './helpers'
 import { contrastIssues, person, R3, shot3, type ContrastIssue } from './r3'
 
 const THEMES = ['light', 'dark', 'graphit', 'nachtblau', 'sepia', 'kontrast'] as const
@@ -23,7 +23,7 @@ async function setTheme(page: Page, theme: string) {
 }
 
 test('all themes, all new screens, contrast', async ({ browser }) => {
-  test.setTimeout(900_000)
+  test.setTimeout(900_000 * SLOW)
   const results: Record<string, { lowest: number; checked: number; issues: ContrastIssue[] }> = {}
 
   // State: a document with a comment that mentions Anna (bell), a version, a link, a member.

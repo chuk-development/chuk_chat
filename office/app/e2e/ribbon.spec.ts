@@ -5,13 +5,13 @@
  */
 import { expect } from '@playwright/test'
 
-import { createDoc, raw, shot, test } from './helpers'
+import { createDoc, raw, shot, test, SLOW } from './helpers'
 
 const TEMPLATE = { docs: 'docs-offer', sheets: 'sheets-budget', slides: 'slides-roadmap' } as const
 
 for (const app of ['docs', 'sheets', 'slides'] as const) {
   test(`${app}: every ribbon button is real or marked "Folgt"`, async ({ page }) => {
-    test.setTimeout(600_000)
+    test.setTimeout(600_000 * SLOW)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('filechooser', (fc) => void fc.setFiles([]).catch(() => {}))
@@ -35,7 +35,7 @@ for (const app of ['docs', 'sheets', 'slides'] as const) {
             // Radix opens the tooltip on keyboard focus too (no pointer races with other tooltips).
             await page.mouse.move(1, 1)
             await b.focus()
-            await expect(page.getByRole('tooltip').filter({ hasText: /Folgt|Browser|folgt/ }).first()).toBeVisible()
+            await expect(page.getByRole('tooltip').filter({ hasText: /Folgt|Browser|folgt|Nicht in/ }).first()).toBeVisible()
             tipChecked++
             await b.blur()
           }

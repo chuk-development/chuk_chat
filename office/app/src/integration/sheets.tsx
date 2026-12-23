@@ -7,13 +7,13 @@
 import { initEngine, NUMBER_FORMATS, SheetsEditor as Real, type EditorApi as PkgApi } from '@office/sheets'
 import * as SheetsPkg from '@office/sheets'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { t, trLabel } from '@/lib/i18n'
 import type * as Y from 'yjs'
 
 import { askText } from '@/components/shell/Ask'
+import { Button } from '@/components/ui/button'
 
-import { execClipboard, FOLGT, fontName, num, wrapApi, type Args, type HandlerCtx } from './adapter'
+import { execClipboard, fontName, num, wrapApi, type Args, type HandlerCtx } from './adapter'
 import { editorComments, mergedComments, shellComments, type CommentsApi, type PkgThread } from './comments'
 import { followDom } from './follow'
 import type { AppEditorApi, AppEditorProps } from './types'
@@ -22,27 +22,36 @@ const FORMAT_NAME: Record<string, string> = Object.fromEntries(Object.entries(NU
 const FORMAT_IN: Record<string, string> = { accounting: 'currency' }
 
 /**
- * Comments: the package's own model when it has one (same shape and
- * commands as @office/docs: export listComments + state.comments), plus
- * the older shell threads (map "officeComments"); else shell threads only.
+ * Comments: the package's own model (`api.comments`, anchored to stable row
+ * and column ids) plus the older shell threads (map "officeComments") until
+ * `comments.migrate` has moved them in; without a package model, shell threads only.
  */
 function commentsFor(doc: Y.Doc, pkg: PkgApi, onFocus: (anchor: string) => void): CommentsApi {
   const legacy = shellComments(doc, onFocus)
+  const own = (pkg as { comments?: CommentsApi }).comments
+  if (own && typeof own.list === 'function') return mergedComments(own, legacy)
   const list = (SheetsPkg as unknown as Record<string, unknown>).listComments as ((d: Y.Doc) => PkgThread[]) | undefined
   if (typeof list !== 'function' || !Array.isArray(pkg.getState().comments)) return legacy
-  const own = editorComments({
-    list: () => list(doc),
-    subscribe: (cb) => pkg.subscribe(cb),
-    run: (c, a) => pkg.run(c, a),
-    activeId: () => (pkg.getState().activeComment as string | null | undefined) ?? null,
-  })
-  return mergedComments(own, legacy)
+  return mergedComments(
+    editorComments({
+      list: () => list(doc),
+      subscribe: (cb) => pkg.subscribe(cb),
+      run: (c, a) => pkg.run(c, a),
+      activeId: () => (pkg.getState().activeComment as string | null | undefined) ?? null,
+    }),
+    legacy,
+  )
 }
 
+/**
+ * Shell command -> @office/sheets command. Since round 2 the package takes
+ * the app ids itself (same id, `pass`); without arguments its commands open
+ * the package's own dialogs. Strings: not available (with the reason).
+ */
 export function commands() {
   const r = (name: string, map?: (a: Args, c: HandlerCtx) => Args) => (a: Args, c: HandlerCtx) => c.run(name, map ? map(a, c) : undefined)
+  const pass = (id: string) => (a: Args, c: HandlerCtx) => c.run(id, Object.keys(a).length ? a : undefined)
   const fontStep = (d: number) => (_a: Args, c: HandlerCtx) => c.run('fontSize', { size: Math.max(1, (num(c.pkgState().fontSize, 11) ?? 11) + d) })
-  const chart = (type: string) => (_a: Args, c: HandlerCtx) => c.run('insertChart', { type })
   const what = (ins: boolean) => (a: Args, c: HandlerCtx) => {
     const w = String(a.what ?? 'row')
     if (w === 'sheet') return c.run(ins ? 'addSheet' : 'deleteSheet')
@@ -62,7 +71,7 @@ export function commands() {
       execClipboard('copy')
     },
     'clipboard.paste': r('paste'),
-    'format.painter': FOLGT,
+    'format.painter': pass('format.painter'),
     'edit.find': r('find'),
     'edit.findNext': r('find'),
     'edit.replace': r('replace'),
@@ -78,19 +87,18 @@ export function commands() {
     'format.fontShrink': fontStep(-1),
     'format.color': r('fontColor', (a) => ({ color: a.value ?? null })),
     'format.clear': r('clearFormats'),
-    'insert.link': FOLGT,
+    'insert.link': pass('insert.link'),
+    // The comments pane writes the thread (api.comments.add on the active cell).
     'insert.comment': () => {},
-    'insert.image': FOLGT,
-    'insert.table': FOLGT,
-    'insert.shape': FOLGT,
-    'insert.symbol': FOLGT,
-    'review.spelling': FOLGT,
-    'review.prevComment': () => {},
-    'review.nextComment': () => {},
-    'view.zoom': FOLGT,
-    'view.mode': (a: Args) => {
-      if (a.value !== 'normal') toast(t('adapter.pageLayoutSoon'))
-    },
+    'insert.image': pass('insert.image'),
+    'insert.table': pass('insert.table'),
+    'insert.shape': pass('insert.shape'),
+    'insert.symbol': pass('insert.symbol'),
+    'review.spelling': t('adapter.noSpellSheets'),
+    'review.prevComment': pass('review.prevComment'),
+    'review.nextComment': pass('review.nextComment'),
+    'view.zoom': (a: Args, c: HandlerCtx) => c.run('view.zoom', { value: Number(a.value ?? 100) }),
+    'view.mode': (a: Args, c: HandlerCtx) => c.run('view.mode', { value: a.value === 'page' ? 'page' : 'normal' }),
     'view.followUser': () => {},
     'cell.borders': r('borders', (a) => ({ kind: a.value ?? 'all' })),
     'cell.fill': r('fillColor', (a) => ({ color: a.value ?? null })),
@@ -103,12 +111,13 @@ export function commands() {
     'number.percent': r('formatPercent'),
     'number.decimalsDecrease': r('decreaseDecimals'),
     'number.decimalsIncrease': r('increaseDecimals'),
-    'style.conditional': r('conditionalFormat', (a) => (a.rule ? { rule: a.rule } : {})),
-    'style.asTable': FOLGT,
-    'style.cell': FOLGT,
+    // Without a rule: the package's conditional formatting manager.
+    'style.conditional': pass('style.conditional'),
+    'style.asTable': pass('style.asTable'),
+    'style.cell': pass('style.cell'),
     'cells.insert': what(true),
     'cells.delete': what(false),
-    'cells.format': FOLGT,
+    'cells.format': pass('cells.format'),
     'row.insert': r('insertRowsAbove'),
     'column.insert': r('insertColsLeft'),
     'row.delete': r('deleteRows'),
@@ -116,53 +125,55 @@ export function commands() {
     'edit.autoSum': r('autoSum'),
     'edit.sortFilter': r('toggleFilter'),
     'edit.clear': r('clear', () => ({ what: 'all' })),
-    'insert.pivot': FOLGT,
-    'insert.chart': r('insertChart', (a) => ({ type: a.type === 'area' ? 'line' : (a.type ?? 'column') })),
-    'insert.chartColumn': chart('column'),
-    'insert.chartLine': chart('line'),
-    'insert.chartPie': chart('pie'),
-    'insert.sparkline': FOLGT,
-    'insert.function': FOLGT,
-    'formula.financial': FOLGT,
-    'formula.logical': FOLGT,
-    'formula.text': FOLGT,
-    'formula.dateTime': FOLGT,
-    'formula.lookup': FOLGT,
-    'formula.math': FOLGT,
-    'formula.nameManager': FOLGT,
+    'insert.pivot': pass('insert.pivot'),
+    'insert.chart': (a: Args, c: HandlerCtx) => c.run('insert.chart', { ...a, type: a.type ?? 'column' }),
+    'insert.chartColumn': pass('insert.chartColumn'),
+    'insert.chartLine': pass('insert.chartLine'),
+    'insert.chartPie': pass('insert.chartPie'),
+    'insert.sparkline': pass('insert.sparkline'),
+    'insert.function': pass('insert.function'),
+    'formula.financial': pass('formula.financial'),
+    'formula.logical': pass('formula.logical'),
+    'formula.text': pass('formula.text'),
+    'formula.dateTime': pass('formula.dateTime'),
+    'formula.lookup': pass('formula.lookup'),
+    'formula.math': pass('formula.math'),
+    'formula.nameManager': pass('formula.nameManager'),
     'formula.defineName': async (_a: Args, c: HandlerCtx) => {
       const name = await askText({ title: trLabel('Namen definieren'), label: t('home.colName'), description: t('adapter.forRange', { r: String(c.pkgState().selection ?? '') }) })
       if (name) c.run('defineName', { name })
     },
-    'formula.tracePrecedents': FOLGT,
-    'formula.traceDependents': FOLGT,
-    'formula.showFormulas': FOLGT,
-    'formula.calculateNow': () => void toast(t('adapter.calculated'), { description: t('adapter.calculatedText') }),
-    'data.get': FOLGT,
-    'data.refreshAll': FOLGT,
+    'formula.tracePrecedents': pass('formula.tracePrecedents'),
+    'formula.traceDependents': pass('formula.traceDependents'),
+    'formula.showFormulas': pass('formula.showFormulas'),
+    'formula.calculateNow': pass('formula.calculateNow'),
+    'data.get': pass('data.get'),
+    'data.refreshAll': pass('data.refreshAll'),
     'data.sortAsc': r('sortAsc'),
     'data.sortDesc': r('sortDesc'),
-    'data.sort': r('sortAsc'),
+    'data.sort': pass('data.sort'),
     'data.filter': r('toggleFilter'),
-    'data.textToColumns': FOLGT,
-    'data.removeDuplicates': FOLGT,
-    'data.validation': async (_a: Args, c: HandlerCtx) => {
-      const items = await askText({ title: trLabel('Datenüberprüfung'), label: t('adapter.allowed'), placeholder: t('adapter.allowedPlaceholder'), description: t('adapter.allowedText') })
-      if (items) c.run('dataValidation', { kind: 'list', items: items.split(';').map((s) => s.trim()).filter(Boolean) })
+    'data.textToColumns': pass('data.textToColumns'),
+    'data.removeDuplicates': pass('data.removeDuplicates'),
+    'data.validation': pass('data.validation'),
+    'data.group': pass('data.group'),
+    'page.margins': pass('page.margins'),
+    // One button: portrait <-> landscape (pressed = landscape).
+    'page.orientation': (a: Args, c: HandlerCtx) => {
+      const cur = String(c.pkgState().orientation ?? 'portrait')
+      const want = a.value ? String(a.value) : 'landscape'
+      c.run('page.orientation', { value: want === cur ? (cur === 'portrait' ? 'landscape' : 'portrait') : want })
     },
-    'data.group': FOLGT,
-    'page.margins': FOLGT,
-    'page.orientation': FOLGT,
-    'page.size': FOLGT,
-    'page.printArea': FOLGT,
-    'page.printTitles': FOLGT,
-    'page.gridlines': FOLGT,
-    'page.headings': FOLGT,
-    'review.protectSheet': FOLGT,
-    'review.protectWorkbook': FOLGT,
-    'view.gridlines': FOLGT,
-    'view.formulaBar': FOLGT,
-    'view.headings': FOLGT,
+    'page.size': pass('page.size'),
+    'page.printArea': pass('page.printArea'),
+    'page.printTitles': pass('page.printTitles'),
+    'page.gridlines': pass('page.gridlines'),
+    'page.headings': pass('page.headings'),
+    'review.protectSheet': pass('review.protectSheet'),
+    'review.protectWorkbook': pass('review.protectWorkbook'),
+    'view.gridlines': pass('view.gridlines'),
+    'view.formulaBar': pass('view.formulaBar'),
+    'view.headings': pass('view.headings'),
     'view.freeze': (a: Args, c: HandlerCtx) => {
       const v = String(a.value ?? 'panes')
       const s = c.pkgState()
@@ -206,31 +217,55 @@ function mapState(s: Record<string, unknown>): Record<string, unknown> {
     selection: `${s.sheetName ? `${s.sheetName}!` : ''}${s.activeCell ?? 'A1'}`,
     canUndo: !!s.canUndo,
     canRedo: !!s.canRedo,
-    viewMode: 'normal',
-    zoom: 100,
+    viewMode: s.viewMode === 'page' ? 'page' : 'normal',
+    zoom: Number(s.zoom ?? 100),
+    formatPainter: !!s.painter,
+    showFormulas: !!s.showFormulas,
+    gridlines: s.gridlines !== false,
+    headings: s.headings !== false,
+    formulaBar: s.formulaBar !== false,
+    printGridlines: !!s.printGridlines,
+    printHeadings: !!s.printHeadings,
+    orientation: s.orientation ?? 'portrait',
+    sheetProtected: !!s.sheetProtected,
+    mode: s.mode,
   }
 }
 
 let engineReady: Promise<void> | null = null
 
+/** IronCalc WASM, loaded once. A failed load is not kept: the next open (or "Erneut versuchen") loads again. */
+export function loadEngine(init: () => Promise<void> = initEngine): Promise<void> {
+  if (!engineReady) {
+    const p = init()
+    engineReady = p
+    p.catch(() => {
+      if (engineReady === p) engineReady = null
+    })
+  }
+  return engineReady
+}
+
 export function SheetsEditor(props: AppEditorProps) {
   const { onReady, doc, awareness } = props
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const pkgRef = useRef<PkgApi | null>(null)
   const followRef = useRef<() => void>(() => {})
+  useEffect(() => () => followRef.current(), [])
   useEffect(() => {
     let alive = true
-    engineReady ??= initEngine()
-    engineReady.then(
+    setFailed(null)
+    loadEngine().then(
       () => alive && setReady(true),
       (e: unknown) => alive && setFailed(e instanceof Error ? e.message : String(e)),
     )
     return () => {
       alive = false
-      followRef.current()
     }
-  }, [])
+  }, [attempt])
+  const canMigrate = !props.readOnly && (props.mode === undefined || props.mode === 'edit')
   const onPkg = useCallback(
     (pkg: PkgApi) => {
       pkgRef.current = pkg
@@ -241,7 +276,8 @@ export function SheetsEditor(props: AppEditorProps) {
         mapState,
         mapStatus: (s) => ({ ...s, language: 'Deutsch (Deutschland)' }),
         importFormats: ['xlsx', 'ods', 'csv'],
-        exportFormats: ['xlsx', 'ods', 'csv'],
+        // html = the print pages of the package (print setup, print area)
+        exportFormats: ['xlsx', 'ods', 'csv', 'html'],
         comments: commentsFor(doc, pkg, (anchor) => {
           try {
             pkg.run('select', { range: anchor })
@@ -267,15 +303,33 @@ export function SheetsEditor(props: AppEditorProps) {
                 )
         },
       })
+      // Old shell threads (map "officeComments") move into the package model once.
+      if (canMigrate && doc.getMap('officeComments').size) {
+        try {
+          pkg.run('comments.migrate')
+        } catch {
+          /* an older package: the threads stay readable as shell threads */
+        }
+      }
       onReady?.(api)
     },
-    [onReady, doc, awareness],
+    [onReady, doc, awareness, canMigrate],
   )
-  if (failed) return <div className="flex flex-1 items-center justify-center bg-canvas p-6 text-[13px] text-destructive">Die Rechen-Engine konnte nicht geladen werden: {failed}</div>
+  if (failed)
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-canvas p-6 text-center text-[13px]" data-engine-failed="">
+        <p className="text-destructive">{t('sheets.engineFailed', { error: failed })}</p>
+        <Button variant="outline" className="h-8 px-3 text-[13px]" onClick={() => setAttempt((n) => n + 1)}>
+          {t('sheets.retry')}
+        </Button>
+      </div>
+    )
   if (!ready) return <div className="flex-1 bg-canvas" aria-busy="true" data-loading="sheets" />
+  // Sheets has no suggestion mode: its "suggest" is comment-only (= the commenter role).
+  const mode = props.mode === 'comment' ? 'suggest' : props.mode === 'suggest' ? 'edit' : props.mode
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-editor="sheets">
-      <Real doc={props.doc} awareness={props.awareness} user={props.user} readOnly={props.readOnly} mode={props.mode} onReady={onPkg} />
+      <Real doc={props.doc} awareness={props.awareness} user={props.user} readOnly={props.readOnly} mode={mode} onReady={onPkg} blobs={props.blobs} />
     </div>
   )
 }

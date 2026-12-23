@@ -50,6 +50,8 @@ export interface EditorApi {
   exportFile(format: string): Promise<Blob>
   ai: OfficeToolset
   getStatus(): Record<string, string | number>
+  /** Contract extension (Sheets, Slides round 2): the package's own comment threads (the shape of CommentsApi). */
+  comments?: unknown
 }
 
 /** What the shell gets from an adapter: the contract plus shell helpers. */
@@ -69,18 +71,42 @@ export interface AppEditorApi extends EditorApi {
   raw: EditorApi
 }
 
+/** The encrypted blob store of @office/sync (opened.blobs): pictures, videos. */
+export interface EditorBlobs {
+  put(bytes: Uint8Array | ArrayBuffer | Blob, mime: string): Promise<string>
+  url(ref: string): Promise<string>
+  get(ref: string): Promise<Uint8Array>
+}
+
+/** A document for a document chip (Docs "@" menu). */
+export interface DocLink {
+  id: string
+  title: string
+  url?: string
+  app?: AppId
+}
+
 export interface EditorProps {
   doc: Y.Doc
   awareness: Awareness
   user: OfficeUser
   readOnly?: boolean
-  mode?: 'edit' | 'suggest' | 'view'
+  /** 'comment' = may comment and reply, not edit (commenter links and members). */
+  mode?: 'edit' | 'suggest' | 'comment' | 'view'
   onReady?: (api: EditorApi) => void
+  /** Encrypted blob store: pictures go there, the Y.Doc keeps the ref. */
+  blobs?: EditorBlobs
 }
 
 /** Props of an adapter component (the shell's view of an editor). */
 export interface AppEditorProps extends Omit<EditorProps, 'onReady'> {
   onReady?: (api: AppEditorApi) => void
+  /** Docs: documents for document chips. */
+  searchDocuments?: (query: string) => Promise<DocLink[]>
+  /** Docs: open the link of a document chip. */
+  onOpenLink?: (url: string) => void
+  /** Docs: people for "@" mentions besides the awareness. */
+  people?: OfficeUser[]
 }
 
 export interface DocKeys {

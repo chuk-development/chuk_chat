@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 
 import { IconButton } from '../common'
 import { ColorIcon, LargeButton, RibbonBody, RibbonGroup, RibbonSelect, Row, Rows, SmallIcon, SmallLabeled, Stack3 } from './primitives'
+import { countRender } from '@/lib/renderCount'
 
 export interface RibbonCtx {
   app: AppId
@@ -191,6 +192,7 @@ export function useRovingFocus(dep: unknown) {
 }
 
 export function Ribbon({ tab, ctx, variant = 'full' }: { tab: string; ctx: RibbonCtx; variant?: 'full' | 'simplified' | 'wrap' }) {
+  countRender('Ribbon')
   const groups: RGroup[] = RIBBONS[ctx.app][tab] ?? []
   const { ref, onKeyDown } = useRovingFocus(`${ctx.app}:${tab}:${variant}`)
   if (variant === 'full') {

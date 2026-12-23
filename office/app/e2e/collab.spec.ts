@@ -10,7 +10,7 @@ import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { ANNA, createDoc, expectNoPlaintext, FIXTURES, JONAS, LENA, newUser, pkgState, raw, readView, setTestModel, shareLink, shot, waitEditor, waitSynced, type App } from './helpers'
+import { ANNA, createDoc, expectNoPlaintext, FIXTURES, JONAS, LENA, newUser, pkgState, raw, readView, setTestModel, shareLink, shot, waitEditor, SLOW, waitSynced, type App } from './helpers'
 
 interface Ops {
   /** Add text through the real UI (keyboard where the editor allows it). */
@@ -108,7 +108,7 @@ async function converge(a: Page, b: Page, ops: Ops, mustContain: string[]) {
 
 for (const app of ['docs', 'sheets', 'slides'] as App[]) {
   test(`${app}: zwei Personen, Link, gleichzeitig, Kommentare, Versionen, offline, Rechte, Import/Export, KI`, async ({ browser }) => {
-    test.setTimeout(420_000)
+    test.setTimeout(420_000 * SLOW)
     const ops = OPS[app]
     const M = (s: string) => `${s}${app.toUpperCase()}${Math.random().toString(36).slice(2, 7)}`
     const markers: string[] = []

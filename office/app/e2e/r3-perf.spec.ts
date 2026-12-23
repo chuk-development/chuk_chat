@@ -9,7 +9,7 @@ import path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { ANNA, createDoc, openHome, waitEditor, type App } from './helpers'
+import { ANNA, createDoc, openHome, waitEditor, type App, SLOW } from './helpers'
 import { person, R3 } from './r3'
 
 const TITLE: Record<App, string> = { docs: 'Angebot', sheets: 'Jahresbudget', slides: 'Pitch-Deck' }
@@ -50,7 +50,7 @@ async function frames(page: Page, run: () => Promise<void>) {
 }
 
 test('performance: start page, editors, pane toggles', async ({ browser }) => {
-  test.setTimeout(300_000)
+  test.setTimeout(300_000 * SLOW)
   const out: Record<string, unknown> = {}
 
   // Data: one document per type.
@@ -124,8 +124,8 @@ test('performance: start page, editors, pane toggles', async ({ browser }) => {
 
   fs.writeFileSync(path.join(R3, 'perf.json'), JSON.stringify(out, null, 1))
   console.log(JSON.stringify(out, null, 1))
-  expect(start.tti).toBeLessThan(5000)
-  for (const app of Object.keys(open)) expect(open[app].second).toBeLessThan(8000)
+  expect(start.tti).toBeLessThan(5000 * SLOW)
+  for (const app of Object.keys(open)) expect(open[app].second).toBeLessThan(8000 * SLOW)
   expect((out.paneLayout as { sameWidth: boolean }).sameWidth).toBe(true)
   await ctx.close()
 })

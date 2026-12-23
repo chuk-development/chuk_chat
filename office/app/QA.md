@@ -36,7 +36,7 @@ full runs, then fixed and run again. Unit tests: `npm test`.
 | 1 | Docs | With a side pane open the page sits left of centre (the package keeps room for its comment cards right of the page) | `packages/docs/src/editor/DocsEditor.tsx` (`SHEET_W`) |
 | 2 | Sheets | Formula results (template sums) appear 0.1–1 s after opening (worker); an early screenshot shows empty sums | by design of the worker engine |
 | 3 | Docs | "Tabelle" replaces selected text (TipTap insert) instead of inserting after it as Word does | `packages/docs/src/editor/commands.ts` (`table`) |
-| 5 | Ribbon | 95 commands are "Folgt" (Docs 32, Sheets 43, Slides 20): page setup, design tab, formula category menus, Sheets zoom, slide animations beyond appear/fade | tables in `src/integration/{docs,sheets,slides}.tsx` |
+| 5 | Ribbon | (done in round 4) | see "Round 4" below |
 | 6 | Share | Invite by account works only when the host configured the account (`configureAccount`) and the contact carries a Chuk account id; member role changes after an invite stay local | `src/components/shell/ShareDialog.tsx`, sync functions in `office/INTEGRATION_REQUESTS.md` item 8 |
 | 7 | Title for link users | Now read from the encrypted meta record (`getDocMeta`) before opening; the Y.Doc `officeMeta` map stays as fallback for documents made before | `src/integration/sync.ts` (`fetchDocMeta`) |
 
@@ -82,6 +82,48 @@ and 390x844), looked at after each of three runs and fixed.
 |---|---|---|---|
 | 8 | Bell | Notifications are local: a mention reaches the person when they open the document | content-free push needs the server (feature research 4.2) |
 | 9 | Compare, Docs | Plain text per block (no heading or bold styles); tables as tab-separated rows | `src/integration/diff.ts` (`extractDocsText`) |
-| 10 | Print, Sheets | Print area = used range of the active sheet (CSV values, no cell styles) | needs `page.printArea` / a PDF export in `@office/sheets` |
+| 10 | Print, Sheets | (done in round 4: the package's print pages) | |
 | 11 | Editors | Strings inside the packages (their toolbars, cards, dialogs) are German only | packages' own i18n |
 | 12 | Unit tests | Docs text extraction cannot run under Vitest (y-tiptap loads its own yjs copy); covered by the e2e compare test | `src/integration/round3.test.ts` |
+
+## Round 4 (2026-12-23): editor features wired, app bugs
+
+Checked with `npm test` (unit), the new specs `e2e/r4-commands.spec.ts`
+(former "Folgt" buttons per app, clicked in the real ribbon with their
+dialogs, effect checked in the document; comments of Sheets and Slides for
+two people through the package model; `comments.migrate`),
+`e2e/r4-idle.spec.ts` (render counters, title search race),
+`e2e/r4-layout.spec.ts` (phone in a mobile viewport, tablet, 1280 px) and
+`e2e/r4-shots.spec.ts` (every ribbon tab and the package dialogs, light and
+dark, with a token check), plus all older specs. Screenshots:
+`_scratch/office/wiring/` (`shots/`, `e2e/`, `layout/`), looked at in three
+rounds.
+
+### Found and fixed
+
+| # | Where | What was wrong | Fix |
+|---|---|---|---|
+| 38 | Ribbon | 95 commands were "Folgt" although the packages have them now | adapters pass the app ids through (`pass`), ask for values with the shell's choice / text / form dialogs (`Ask.tsx`: `current` mark, `askForm`), new state keys for pressed buttons; ribbon buttons with a fixed value that should ask (margins, size, columns, theme, page colour, slide size, durations, animation start) lost the fixed value |
+| 39 | Title search | The result rows disappeared right after they opened ("element was detached from the DOM", `r3-commands`). Cause: not a render loop but a stale timer: picking a result blurred the field, the blur set a 120 ms close timer, and the next search typed inside those 120 ms was closed by it (often under load) | the timer is cancelled on focus, typing and pick (`CommandSearch.tsx`); `e2e/r4-idle.spec.ts` types the next search at once, three times |
+| 40 | Shell renders | Every package notification (awareness tick, caret move, remote change) gave a new state object, so the title bar, ribbon, status bar and open search results rendered again each time; `useT()`/`useTr()` gave a new function per render, so every callback built on them (`reason`, `enabled`, `why`, palette rows) changed each render | `wrapApi` keeps the snapshot when the mapped state and the status are equal (`sameState`), i18n hooks are memoised per language, the editor gets stable `user`, `blobs`, `searchDocuments`; dev-only render counter, idle test with two people: 0 renders |
+| 41 | Phone, Docs | In a mobile viewport (WebView) the page was 942 px wide in 390 px, text cut on the right: the package sets the zoom box width inline since round 2, the phone CSS had no `!important` there | `index.css` phone rules win over the inline width/height |
+| 42 | Tablet, Docs | The A4 page touched the right edge at 820 px | zoom to the width on tablets (`EditorPage.tsx`) |
+| 43 | Title bar, 1280 px | Long titles were cut (E2E label and save text took the room); the title sat above the centre line (`items-baseline`) | below 1360 px the two labels become icons (tooltip and screen reader text stay), title centred |
+| 44 | Phone start page | Template descriptions were cut after a few words | two lines (`line-clamp-2`) |
+| 45 | Docs package | A failed Typst / pandoc load stayed cached: every later PDF/odt export failed until reload | `pdf.ts`, `odt.ts` forget a rejected promise (`test/moduleRetry.test.ts`) |
+| 46 | Sheets | A failed IronCalc load stayed cached in the app | `loadEngine()` forgets a failure; "Erneut versuchen" button |
+| 47 | Bridge | `setContacts` was never accepted (not in the protocol list); there was no way to hand the account secret over | `setContacts` and `setAccount` in `protocol.ts` (validated), handlers in `App.tsx`; `setConfig` goes to `window.__officeConfig.apply` (`integration/config.ts`: `setSyncConfig`, module base) |
+| 48 | Bridge | Any window could post commands (a page that opened Chuk Office could set the sync URL and so receive the access token) | `message` events only from the own window or, in an iframe, the parent |
+| 49 | Comments | Commenter links opened read only, no comments (`canComment` was "writer") | `mode: 'comment'` for the comment role: Docs `comment`, Sheets comment-only (`suggest`), Slides new `commentOnly` (package change, `test/commentOnly.test.ts`) |
+| 50 | Rename | A late meta record (e.g. the registration of a document made offline) could undo a rename just done | own rename wins for 15 s in both title observers |
+| 51 | Package dialogs | Slides checkboxes in the system grey, dialog titles bold 700 | app CSS: `accent-color: var(--primary)`, titles 600 |
+
+### Left (with place)
+
+| # | Where | What | Note |
+|---|---|---|---|
+| 13 | Docs | "Ebene nach vorne", "Gruppieren" disabled with reason | `@office/docs` has no overlapping objects (README of the package) |
+| 14 | Sheets | "Rechtschreibung" disabled with reason | no German dictionary in `@office/sheets` |
+| 15 | Comments | Two writers opening an old document at the same moment both run `comments.migrate`; a thread keeps its id, replies may appear twice | `packages/sheets` `migrateShellComments`, `packages/slides` `importShellComments` |
+| 16 | Sheets dialogs | Native `<select>` elements (tokens, but no shadcn select) | `packages/sheets/src/ui/Dialogs.tsx` |
+| 17 | e2e | On a machine under heavy load (load average 40 to 70 during this round) single steps need far longer than usual; the preview build may take minutes (`webServer.timeout` raised to 15 min) | `playwright.config.ts` |

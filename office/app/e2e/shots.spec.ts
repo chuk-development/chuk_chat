@@ -4,10 +4,10 @@
  */
 import { expect } from '@playwright/test'
 
-import { createDoc, openHome, shareLink, shot, test, waitEditor } from './helpers'
+import { createDoc, openHome, shareLink, shot, test, waitEditor, SLOW } from './helpers'
 
 test('home with real documents, templates, backstage, share, settings', async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(240_000 * SLOW)
   await openHome(page)
   await shot(page, 'ui-01-start-leer')
   await createDoc(page, 'docs', 'docs-letter')
@@ -46,7 +46,7 @@ test('home with real documents, templates, backstage, share, settings', async ({
 })
 
 test('tablet and phone with a real sheet and deck', async ({ page }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(180_000 * SLOW)
   await page.setViewportSize({ width: 1024, height: 768 })
   await createDoc(page, 'sheets', 'sheets-household')
   await shot(page, 'ui-12-tablet-tabelle')

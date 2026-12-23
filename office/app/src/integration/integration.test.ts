@@ -110,9 +110,28 @@ describe('adapter', () => {
       expect(api.unavailable(id)).toBeTruthy()
       expect(() => api.run(id)).toThrow()
     }
-    // Most commands are real (a handler, not a reason).
-    expect(unavailable.length).toBeLessThan(Object.keys(table).length / 2)
+    // Round 2 of the packages: only what a package says it does not do is left, each with its reason (no "Folgt").
+    expect(unavailable.sort()).toEqual({ docs: ['layout.bringForward', 'layout.group'], sheets: ['review.spelling'], slides: [] as string[] }[app])
+    for (const id of unavailable) expect(table[id]).not.toBe(FOLGT)
     expect(FOLGT).toBe('Folgt')
+  })
+
+  it.each(['docs', 'sheets', 'slides'] as const)('%s: every former "Folgt" id reaches the package under its app id', async (app) => {
+    const mod = app === 'docs' ? await import('./docs') : app === 'sheets' ? await import('./sheets') : await import('./slides')
+    const table = (mod.commands as (x?: unknown) => Record<string, unknown>)({ on: false })
+    const ran: string[] = []
+    const pkg = { ...fake(), run: (c: string) => void ran.push(c), getState: () => ({ fontSize: '12pt', zoom: 1, selection: ['e1'], orientation: 'portrait', sheets: [{ id: 's1' }], image: { wrap: 'inline' } }) }
+    const api = wrapApi(pkg, { app, commands: table as never, mapState: (s) => s, importFormats: [], exportFormats: [], comments: shellComments(new Y.Doc()), follow: () => {} })
+    const direct: Record<string, string[]> = {
+      docs: ['format.painter', 'paragraph.multilevelList', 'paragraph.showMarks', 'insert.coverPage', 'insert.blankPage', 'insert.textbox', 'insert.header', 'insert.footer', 'insert.date', 'layout.lineNumbers', 'layout.orientation', 'references.updateToc', 'references.bibliography', 'review.trackChanges', 'review.accept', 'review.reject', 'view.ruler', 'view.gridlines', 'view.navigation', 'view.focus'],
+      sheets: ['format.painter', 'insert.link', 'insert.image', 'insert.table', 'insert.symbol', 'style.asTable', 'style.cell', 'style.conditional', 'cells.format', 'insert.pivot', 'insert.sparkline', 'insert.function', 'formula.financial', 'formula.nameManager', 'formula.tracePrecedents', 'formula.showFormulas', 'data.get', 'data.sort', 'data.textToColumns', 'data.removeDuplicates', 'data.validation', 'data.group', 'page.margins', 'page.printArea', 'page.gridlines', 'review.protectSheet', 'review.protectWorkbook', 'view.gridlines', 'view.formulaBar', 'view.headings'],
+      slides: ['format.painter', 'format.clear', 'insert.symbol', 'review.spelling', 'slide.section', 'arrange.quickStyle', 'insert.footer', 'insert.slideNumber', 'insert.video', 'insert.icon', 'design.variant', 'design.slideSize', 'design.background', 'transition.set', 'transition.preview', 'transition.onClick', 'transition.applyAll', 'animation.set', 'animation.preview', 'animation.pane', 'show.setup', 'show.rehearse', 'view.ruler', 'view.gridlines'],
+    }
+    for (const id of direct[app]) {
+      ran.length = 0
+      api.run(id, id === 'transition.set' || id === 'animation.set' ? { value: 'fade' } : undefined)
+      expect(ran, id).toContain(id)
+    }
   })
 
   it('reads sizes in pt', () => {
@@ -165,5 +184,48 @@ describe('templates', () => {
   it('ignores blank and foreign templates', async () => {
     expect(await applyTemplate('docs', new Y.Doc(), 'docs-blank')).toBe(false)
     expect(await applyTemplate('docs', new Y.Doc(), 'sheets-budget')).toBe(false)
+  })
+})
+
+describe('wrapApi snapshot', () => {
+  it('keeps the same snapshot while the package notifies without a change (no render loop)', async () => {
+    const { wrapApi, sameState } = await import('./adapter')
+    const { EDITOR_COMMANDS } = await import('@/commands/maps')
+    const listeners = new Set<() => void>()
+    let bold = false
+    let words = 3
+    const pkg = {
+      run: () => {},
+      getState: () => ({ bold, comments: [], selection: { a: 1 } }),
+      subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
+      importFile: async () => {},
+      exportFile: async () => new Blob(),
+      ai: { app: 'docs', tools: [], readView: () => '', execute: async () => ({ ok: true, result: '' }) },
+      getStatus: () => ({ words }),
+    }
+    const commands = Object.fromEntries(Object.keys(EDITOR_COMMANDS.docs).map((k) => [k, () => {}]))
+    const api = wrapApi(pkg as never, { app: 'docs', commands, mapState: (s) => ({ bold: !!s.bold, sel: s.selection }), importFormats: [], exportFormats: [], comments: {} as never, follow: () => {} })
+    let calls = 0
+    api.subscribe(() => calls++)
+    const first = api.getState()
+    for (let i = 0; i < 20; i++) listeners.forEach((l) => l())
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.getState()).toBe(first)
+    expect(calls).toBe(0)
+    bold = true
+    listeners.forEach((l) => l())
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.getState()).not.toBe(first)
+    expect(api.getState().bold).toBe(true)
+    expect(calls).toBe(1)
+    // A status change (word count) is a change too.
+    const second = api.getState()
+    words = 4
+    listeners.forEach((l) => l())
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.getState()).not.toBe(second)
+    expect(calls).toBe(2)
+    expect(sameState({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] })).toBe(true)
+    expect(sameState({ a: 1 }, { a: 1, b: undefined })).toBe(false)
   })
 })

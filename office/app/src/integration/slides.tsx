@@ -6,13 +6,12 @@
 import { LAYOUTS, SlidesEditor as Real, THEMES, type EditorApi as PkgApi } from '@office/slides'
 import * as SlidesPkg from '@office/slides'
 import { useCallback, useEffect, useRef } from 'react'
-import { toast } from 'sonner'
 import { t, trLabel } from '@/lib/i18n'
 import type * as Y from 'yjs'
 
 import { askChoice, askText } from '@/components/shell/Ask'
 
-import { clipboardPaste, FOLGT, fontName, num, pickFile, wrapApi, type Args, type HandlerCtx } from './adapter'
+import { clipboardPaste, fontName, num, wrapApi, type Args, type HandlerCtx } from './adapter'
 import { editorComments, mergedComments, shellComments, type CommentsApi, type PkgThread } from './comments'
 import { followDom } from './follow'
 import type { AppEditorApi, AppEditorProps } from './types'
@@ -21,26 +20,53 @@ const LAYOUT_IN: Record<string, string> = { title: 'titel', titleContent: 'titel
 const LAYOUT_OUT: Record<string, string> = Object.fromEntries(Object.entries(LAYOUT_IN).map(([k, v]) => [v, k]))
 
 /**
- * Comments: the package's own model when it has one (same shape and
- * commands as @office/docs: export listComments + state.comments), plus
- * the older shell threads (map "officeComments"); else shell threads only.
+ * Comments: the package's own model (`api.comments`, anchored to an element
+ * or the slide) plus the older shell threads (map "officeComments") until
+ * `comments.migrate` has moved them in; without a package model, shell threads only.
  */
 function commentsFor(doc: Y.Doc, pkg: PkgApi, onFocus: (anchor: string) => void): CommentsApi {
   const legacy = shellComments(doc, onFocus)
+  const own = (pkg as { comments?: CommentsApi }).comments
+  if (own && typeof own.list === 'function') return mergedComments(own, legacy)
   const list = (SlidesPkg as unknown as Record<string, unknown>).listComments as ((d: Y.Doc) => PkgThread[]) | undefined
   if (typeof list !== 'function' || !Array.isArray(pkg.getState().comments)) return legacy
-  const own = editorComments({
-    list: () => list(doc),
-    subscribe: (cb) => pkg.subscribe(cb),
-    run: (c, a) => pkg.run(c, a),
-    activeId: () => (pkg.getState().activeComment as string | null | undefined) ?? null,
-  })
-  return mergedComments(own, legacy)
+  return mergedComments(
+    editorComments({
+      list: () => list(doc),
+      subscribe: (cb) => pkg.subscribe(cb),
+      run: (c, a) => pkg.run(c, a),
+      activeId: () => (pkg.getState().activeComment as string | null | undefined) ?? null,
+    }),
+    legacy,
+  )
 }
 
+/** Seconds from "0,5", "1.5 s", 2 … */
+function seconds(v: string | null): number | null {
+  if (v == null) return null
+  const n = Number(v.replace(',', '.').replace(/\s*s$/, '').trim())
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
+/**
+ * Shell command -> @office/slides command. Since round 2 every former "Folgt"
+ * id is a package command with the same id (`pass`); without arguments it
+ * opens the package's own dialog. The shell asks only where the package
+ * needs a value and has no dialog (theme, durations, animation start).
+ */
 export function commands() {
   const r = (name: string, map?: (a: Args, c: HandlerCtx) => Args) => (a: Args, c: HandlerCtx) => c.run(name, map ? map(a, c) : undefined)
+  const pass = (id: string) => (a: Args, c: HandlerCtx) => c.run(id, Object.keys(a).length ? a : undefined)
   const shape = (s: string) => (_a: Args, c: HandlerCtx) => c.run('insert.shape', { shape: s })
+  const needSelection = (c: HandlerCtx) => {
+    if (!(c.pkgState().selection as string[]).length) throw new Error(t('adapter.selectElementFirst'))
+  }
+  const askSeconds = (id: string, title: string, current: (c: HandlerCtx) => unknown, needsElement = false) => async (a: Args, c: HandlerCtx) => {
+    if (needsElement) needSelection(c)
+    const v = a.value !== undefined ? Number(a.value) : seconds(await askText({ title, label: t('adapter.seconds'), initial: String(current(c) ?? '0,5').replace('.', ',') }))
+    if (v == null || !Number.isFinite(v)) return
+    c.run(id, { value: v })
+  }
   return {
     'edit.undo': r('edit.undo'),
     'edit.redo': r('edit.redo'),
@@ -50,7 +76,7 @@ export function commands() {
       if (c.pkgState().editingText) return clipboardPaste((t) => document.execCommand('insertText', false, t))
       c.run('edit.paste')
     },
-    'format.painter': FOLGT,
+    'format.painter': pass('format.painter'),
     'edit.find': (a: Args, c: HandlerCtx) => {
       c.run('find.open')
       if (a.query) c.run('find.set', { query: a.query })
@@ -71,34 +97,22 @@ export function commands() {
     'format.fontGrow': r('text.grow'),
     'format.fontShrink': r('text.shrink'),
     'format.color': r('text.color', (a) => ({ color: a.value ?? '$text' })),
-    'format.clear': FOLGT,
+    'format.clear': pass('format.clear'),
     'insert.link': async (a: Args, c: HandlerCtx) => {
-      if (!(c.pkgState().selection as string[]).length) throw new Error(t('adapter.selectElementFirst'))
+      needSelection(c)
       const url = (a.url as string | undefined) ?? (await askText({ title: trLabel('Link'), label: t('adapter.address'), initial: 'https://' }))
       if (url != null) c.run('element.link', { url })
     },
+    // The comments pane writes the thread (api.comments.add on the selected element or the slide).
     'insert.comment': () => {},
-    'insert.image': async (a: Args, c: HandlerCtx) => {
-      if (a.src) return c.run('insert.image', { src: a.src })
-      const f = await pickFile('image/*')
-      if (!f) return
-      const src = await new Promise<string>((res, rej) => {
-        const fr = new FileReader()
-        fr.onload = () => res(String(fr.result))
-        fr.onerror = () => rej(fr.error)
-        fr.readAsDataURL(f)
-      })
-      const img = new Image()
-      img.src = src
-      await img.decode().catch(() => {})
-      c.run('insert.image', { src, width: img.naturalWidth || 400, height: img.naturalHeight || 300 })
-    },
+    // Without src the package opens the file picker; the picture goes to the blob store.
+    'insert.image': (a: Args, c: HandlerCtx) => c.run('insert.image', a.src ? { src: a.src } : undefined),
     'insert.table': r('insert.table', (a) => ({ rows: a.rows ?? 3, cols: a.cols ?? 3 })),
     'insert.shape': r('insert.shape', (a) => ({ shape: a.shape ?? 'rect' })),
-    'insert.symbol': FOLGT,
-    'review.spelling': FOLGT,
-    'review.prevComment': () => {},
-    'review.nextComment': () => {},
+    'insert.symbol': pass('insert.symbol'),
+    'review.spelling': pass('review.spelling'),
+    'review.prevComment': pass('review.prevComment'),
+    'review.nextComment': pass('review.nextComment'),
     'view.zoom': r('view.zoom', (a) => ({ value: Number(a.value ?? 100) / 100 })),
     'view.mode': (a: Args, c: HandlerCtx) => {
       const v = String(a.value)
@@ -109,7 +123,7 @@ export function commands() {
     'view.followUser': () => {},
     'slide.new': r('slide.add', (a) => ({ layout: LAYOUT_IN[String(a.layout ?? 'titleContent')] ?? 'titel-inhalt' })),
     'slide.layout': async (a: Args, c: HandlerCtx) => {
-      const v = await askChoice({ title: trLabel('Layout'), options: LAYOUTS.map((l) => ({ value: l.id, label: l.name })) })
+      const v = await askChoice({ title: trLabel('Layout'), current: String(c.pkgState().layout ?? ''), options: LAYOUTS.map((l) => ({ value: l.id, label: l.name })) })
       void a
       if (v) c.run('slide.layout', { layout: v })
     },
@@ -117,7 +131,7 @@ export function commands() {
       const l = c.pkgState().layout
       if (l) c.run('slide.layout', { layout: l })
     },
-    'slide.section': FOLGT,
+    'slide.section': pass('slide.section'),
     'slide.duplicate': r('slide.duplicate'),
     'slide.delete': r('slide.delete'),
     'slide.select': r('slide.goto', (a) => ({ index: Number(a.value ?? 1) - 1 })),
@@ -144,66 +158,55 @@ export function commands() {
         }))
       if (v) c.run(`arrange.${v}`)
     },
-    'arrange.quickStyle': FOLGT,
+    'arrange.quickStyle': pass('arrange.quickStyle'),
     'arrange.group': r('arrange.group'),
-    'insert.footer': FOLGT,
-    'insert.slideNumber': FOLGT,
-    'insert.video': FOLGT,
-    'insert.icon': FOLGT,
-    'design.theme': async (_a: Args, c: HandlerCtx) => {
-      const v = await askChoice({ title: trLabel('Entwurf'), options: THEMES.map((th) => ({ value: th.id, label: th.name })) })
-      if (v) c.run('theme.apply', { id: v })
+    'insert.footer': pass('insert.footer'),
+    'insert.slideNumber': pass('insert.slideNumber'),
+    'insert.video': pass('insert.video'),
+    'insert.icon': pass('insert.icon'),
+    'design.theme': async (a: Args, c: HandlerCtx) => {
+      const v = (a.value as string | undefined) ?? (await askChoice({ title: trLabel('Designs'), current: String(c.pkgState().theme ?? ''), options: THEMES.map((th) => ({ value: th.id, label: th.name })) }))
+      if (v) c.run('design.theme', { value: v })
     },
-    'design.variant': FOLGT,
-    'design.slideSize': async (_a: Args, c: HandlerCtx) => {
-      const v = await askChoice({
-        title: trLabel('Foliengröße'),
-        options: [
-          { value: '16:9', label: t('adapter.wide'), sample: '16:9' },
-          { value: '4:3', label: trLabel('Standard'), sample: '4:3' },
-        ],
-      })
-      if (v) c.run('deck.ratio', { ratio: v })
-    },
-    'design.background': async (_a: Args, c: HandlerCtx) => {
-      const v = await askText({ title: trLabel('Hintergrund'), label: t('adapter.color'), initial: '#ffffff', description: t('adapter.colorText') })
-      if (v == null) return
-      c.run('slide.background', v.trim() ? { color: v.trim() } : { reset: true })
-    },
-    'transition.set': (a: Args, c: HandlerCtx) => {
-      const v = String(a.value)
-      if (v !== 'none' && v !== 'fade' && v !== 'push') return void toast(t('adapter.transitionSoon', { v }), { description: t('adapter.transitionText') })
-      c.run('slide.transition', { type: v })
-    },
-    'transition.preview': FOLGT,
-    'transition.duration': async (_a: Args, c: HandlerCtx) => {
-      const v = await askText({ title: t('adapter.transitionDuration'), label: t('adapter.seconds'), initial: '0,5' })
-      const s = v ? Number(v.replace(',', '.')) : NaN
-      if (!Number.isFinite(s)) return
-      const type = String(c.pkgState().transition ?? 'fade')
-      c.run('slide.transition', { type: type === 'none' ? 'fade' : type, duration: Math.round(s * 1000) })
-    },
-    'transition.onClick': FOLGT,
-    'transition.applyAll': (_a: Args, c: HandlerCtx) => c.run('slide.transition', { type: String(c.pkgState().transition ?? 'none'), all: true }),
+    'design.variant': pass('design.variant'),
+    'design.slideSize': pass('design.slideSize'),
+    'design.background': pass('design.background'),
+    'transition.set': (a: Args, c: HandlerCtx) => c.run('transition.set', { value: a.value ?? 'fade' }),
+    'transition.preview': pass('transition.preview'),
+    'transition.duration': askSeconds('transition.duration', t('adapter.transitionDuration'), (c) => c.pkgState().transitionDuration),
+    'transition.onClick': pass('transition.onClick'),
+    'transition.applyAll': pass('transition.applyAll'),
     'animation.set': (a: Args, c: HandlerCtx) => {
-      const v = String(a.value)
-      if (v !== 'none' && v !== 'appear' && v !== 'fade') return void toast(t('adapter.animationSoon', { v }), { description: t('adapter.animationText') })
-      if (!(c.pkgState().selection as string[]).length) throw new Error(t('adapter.selectElementFirst'))
-      c.run('element.animation', { type: v })
+      needSelection(c)
+      c.run('animation.set', { value: a.value ?? 'fade' })
     },
-    'animation.preview': FOLGT,
-    'animation.pane': FOLGT,
-    'animation.start': FOLGT,
-    'animation.duration': FOLGT,
-    'animation.delay': FOLGT,
+    'animation.preview': pass('animation.preview'),
+    'animation.pane': pass('animation.pane'),
+    'animation.start': async (a: Args, c: HandlerCtx) => {
+      needSelection(c)
+      const v =
+        (a.value as string | undefined) ??
+        (await askChoice({
+          title: trLabel('Start'),
+          current: String(c.pkgState().animationStart ?? ''),
+          options: [
+            { value: 'onClick', label: t('adapter.animOnClick') },
+            { value: 'withPrevious', label: t('adapter.animWithPrevious') },
+            { value: 'afterPrevious', label: t('adapter.animAfterPrevious') },
+          ],
+        }))
+      if (v) c.run('animation.start', { value: v })
+    },
+    'animation.duration': askSeconds('animation.duration', t('adapter.animDuration'), (c) => c.pkgState().animationDuration, true),
+    'animation.delay': askSeconds('animation.delay', t('adapter.animDelay'), (c) => c.pkgState().animationDelay ?? 0, true),
     'show.fromStart': r('present.start', () => ({ from: 0 })),
     'show.fromCurrent': r('present.start', () => ({ from: 'current' })),
-    'show.setup': FOLGT,
-    'show.rehearse': FOLGT,
+    'show.setup': pass('show.setup'),
+    'show.rehearse': pass('show.rehearse'),
     'show.presenterView': r('present.start', () => ({ from: 'current', presenter: true })),
     'view.notes': r('view.notes'),
-    'view.ruler': FOLGT,
-    'view.gridlines': FOLGT,
+    'view.ruler': pass('view.ruler'),
+    'view.gridlines': pass('view.gridlines'),
   }
 }
 
@@ -223,12 +226,19 @@ function mapState(s: Record<string, unknown>): Record<string, unknown> {
     layout: LAYOUT_OUT[String(s.layout)] ?? s.layout,
     slide: Number(s.slideIndex ?? 0) + 1,
     transition: s.transition ?? 'none',
+    transitionDuration: s.transitionDuration ?? null,
+    advanceOnClick: s.advanceOnClick !== false,
     animation: s.animation ?? 'none',
+    animationStart: s.animationStart ?? null,
+    animationPane: !!s.animationPane,
+    formatPainter: !!s.painter,
+    ruler: !!s.ruler,
+    gridlines: !!s.gridlines,
     notes: !!s.notesOpen,
     designTheme: s.theme,
     slideSize: s.ratio,
     viewMode: s.presenting ? 'show' : s.view === 'sorter' ? 'sorter' : 'normal',
-    presenterView: false,
+    presenterView: !!s.presenterView,
     zoom: Math.round(zoom * 100),
     canUndo: !!s.canUndo,
     canRedo: !!s.canRedo,
@@ -239,6 +249,7 @@ export function SlidesEditor(props: AppEditorProps) {
   const { onReady, doc, awareness } = props
   const followRef = useRef<() => void>(() => {})
   useEffect(() => () => followRef.current(), [])
+  const canMigrate = !props.readOnly && (props.mode === undefined || props.mode === 'edit')
   const onPkg = useCallback(
     (pkg: PkgApi) => {
       let following: number | null = null
@@ -271,13 +282,21 @@ export function SlidesEditor(props: AppEditorProps) {
                 )
         },
       })
+      // Old shell threads (map "officeComments") move into the package model once.
+      if (canMigrate && doc.getMap('officeComments').size) {
+        try {
+          pkg.run('comments.migrate')
+        } catch {
+          /* an older package: the threads stay readable as shell threads */
+        }
+      }
       onReady?.(api)
     },
-    [onReady, doc, awareness],
+    [onReady, doc, awareness, canMigrate],
   )
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-editor="slides">
-      <Real doc={props.doc} awareness={props.awareness} user={props.user} readOnly={props.readOnly} mode={props.mode} onReady={onPkg} />
+      <Real doc={props.doc} awareness={props.awareness} user={props.user} readOnly={props.readOnly} mode={props.mode === 'suggest' ? 'edit' : props.mode} onReady={onPkg} blobs={props.blobs} />
     </div>
   )
 }

@@ -5,7 +5,7 @@
  */
 import { expect, test } from '@playwright/test'
 
-import { ANNA, createDoc, JONAS, raw, shareLink, waitEditor, type App } from './helpers'
+import { ANNA, createDoc, JONAS, raw, shareLink, waitEditor, type App, SLOW } from './helpers'
 import { person, shot3 } from './r3'
 
 const SELECT: Record<App, (p: import('@playwright/test').Page) => Promise<void>> = {
@@ -17,7 +17,7 @@ const TEMPLATE: Record<App, string> = { docs: 'docs-offer', sheets: 'sheets-budg
 
 for (const app of ['docs', 'sheets', 'slides'] as App[]) {
   test(`${app}: mention, filters, jump, bell`, async ({ browser }) => {
-    test.setTimeout(240_000)
+    test.setTimeout(240_000 * SLOW)
     const A = await person(browser, ANNA)
     const B = await person(browser, JONAS)
     const docId = await createDoc(A.page, app, TEMPLATE[app])

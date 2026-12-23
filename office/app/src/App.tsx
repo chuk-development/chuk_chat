@@ -10,6 +10,7 @@ import { HomePage } from '@/pages/HomePage'
 import { NewDocPage } from '@/pages/NewDocPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { bridge } from '@/bridge/bridge'
+import { secretBytes } from '@/bridge/protocol'
 import { isThemeId, THEMES, resolveTheme } from '@/themes/themes'
 import { registerDefaultContactSources, setHostContacts } from '@/stores/contacts'
 import { loadIndex, upsertSharedDoc } from '@/stores/documents'
@@ -43,13 +44,18 @@ function BridgeConnector() {
       setAccessToken(d) {
         setAccessToken(d.token)
       },
-    })
-    // Contacts for the share dialog (when the host protocol has the command; INTEGRATION_REQUESTS.md item 8).
-    const offContacts = b.on({
-      setContacts(d: { contacts: Parameters<typeof setHostContacts>[0] }) {
-        setHostContacts(Array.isArray(d?.contacts) ? d.contacts : [])
+      // Invites by account and the account index: the account secret from the host (memory only).
+      async setAccount(d) {
+        const cur = settingsStore.get().user
+        if (d.secret !== null && (d.userId !== cur.id || (d.name && d.name !== cur.name))) updateSettings({ user: { id: d.userId, name: d.name ?? cur.name, color: cur.color } })
+        const { configureAccount } = await import('@/integration/sync')
+        configureAccount(d.secret === null ? null : { secret: secretBytes(d.secret) })
       },
-    } as never)
+      // People for the share dialog.
+      setContacts(d) {
+        setHostContacts(d.contacts)
+      },
+    })
     b.emit('ready', { version: 1, app: 'chuk-office', route: window.location.pathname })
     const offTheme = settingsStore.subscribe(() => {
       const id = resolveTheme(settingsStore.get().theme)
@@ -57,7 +63,6 @@ function BridgeConnector() {
     })
     return () => {
       off()
-      offContacts()
       offTheme()
     }
   }, [navigate])

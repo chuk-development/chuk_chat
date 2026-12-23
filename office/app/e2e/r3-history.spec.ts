@@ -6,7 +6,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 
-import { ANNA, createDoc, raw, waitSynced, type App } from './helpers'
+import { ANNA, createDoc, raw, waitSynced, type App, SLOW } from './helpers'
 import { person, shot3 } from './r3'
 
 async function saveVersion(page: Page, name: string) {
@@ -36,7 +36,7 @@ const TEMPLATE: Record<App, string> = { docs: 'docs-offer', sheets: 'sheets-budg
 
 for (const app of ['docs', 'sheets', 'slides'] as App[]) {
   test(`${app}: live state, named versions, compare, restore, copy`, async ({ browser }) => {
-    test.setTimeout(240_000)
+    test.setTimeout(240_000 * SLOW)
     const A = await person(browser, ANNA)
     await createDoc(A.page, app, TEMPLATE[app])
     await A.page.locator('[data-pane-toggle="history"]').click()

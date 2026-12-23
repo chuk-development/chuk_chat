@@ -13,6 +13,7 @@ import { Kbd } from '@/components/ui/kbd'
 import type { AppId } from '@/integration/types'
 import { useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { countRender } from '@/lib/renderCount'
 
 export interface CommandSearchProps {
   app: AppId
@@ -96,6 +97,7 @@ function useListKeys(rows: Row[], onPick: (r: Row) => void, reset: unknown) {
 }
 
 function Results({ rows, active, setActive, pick, listId, header }: { rows: Row[]; active: number; setActive: (n: number) => void; pick: (r: Row) => void; listId: string; header?: ReactNode }) {
+  countRender('CommandResults')
   const t = useT()
   const ref = useRef<HTMLUListElement>(null)
   useEffect(() => {
@@ -125,12 +127,24 @@ export const TitleSearch = forwardRef<HTMLInputElement, CommandSearchProps & { c
   const rows = useRows(app, q, why, { findFirst: true, limit: 8 })
   const listId = useId()
   const inputRef = useRef<HTMLInputElement | null>(null)
+  // Closing on blur waits a moment (a click on a row must land first). That
+  // timer must die when the field is used again: a timer left over from the
+  // last pick closed the next results right after they opened, so the rows
+  // were removed under the pointer ("element was detached" in r3-commands).
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelClose = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current)
+    closeTimer.current = null
+  }
+  useEffect(() => cancelClose, [])
   const pick = (r: Row) => {
+    cancelClose()
     setOpen(false)
     if (r.kind === 'find') onFind(r.query)
     else {
       setQ('')
       inputRef.current?.blur()
+      cancelClose()
       onRun(r.entry.cmd, r.entry.args)
     }
   }
@@ -151,11 +165,21 @@ export const TitleSearch = forwardRef<HTMLInputElement, CommandSearchProps & { c
           }}
           value={q}
           onChange={(e) => {
+            cancelClose()
             setQ(e.target.value)
             setOpen(true)
           }}
-          onFocus={() => q && setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 120)}
+          onFocus={() => {
+            cancelClose()
+            if (q) setOpen(true)
+          }}
+          onBlur={() => {
+            cancelClose()
+            closeTimer.current = setTimeout(() => {
+              closeTimer.current = null
+              setOpen(false)
+            }, 120)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               setQ('')

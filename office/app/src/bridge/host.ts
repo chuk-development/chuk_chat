@@ -2,12 +2,13 @@
  * What the bridge does in the page for the newer host messages
  * (office/app/README.md, "Bridge protocol"; docs/OFFICE.md):
  *
- *  - setConfig: keeps the host settings in `hostConfig`, sets the sync URL
- *    (window.__chukOfficeServer, read by src/integration/sync.ts at call
- *    time), the module base URL (./modules.ts), and hands the whole config
- *    to `window.__officeConfig.apply(config)` when a registry is there (the
- *    sync side can install one; it also finds the last config in
- *    `window.__chukOfficeHostConfig`).
+ *  - setConfig: keeps the host settings in `hostConfig` and hands the whole
+ *    merged config to `window.__officeConfig.apply(config)`, the registry
+ *    that src/integration/config.ts installs (sync URL -> setSyncConfig,
+ *    which moves open documents; module base URL -> ./modules.ts). Without a
+ *    registry (bridge tests, a page without the sync side) it sets
+ *    window.__chukOfficeServer and the module base itself. A registry that
+ *    comes later finds the last config in `window.__chukOfficeHostConfig`.
  *  - setChrome: keeps it in `hostChrome` and as data attributes on <html>
  *    (data-host-title-bar, data-host-back), so page components and CSS can
  *    leave out their duplicate title row or back chip.
@@ -166,11 +167,11 @@ export function installHost(b: Bridge, opts: HostOptions = {}): () => void {
         const prev = hostConfig.get()
         const next: HostConfig = { ...prev, ...c, ...(c.features || prev.features ? { features: { ...prev.features, ...c.features } } : {}) }
         hostConfig.set(next)
-        if (c.syncUrl) w.__chukOfficeServer = c.syncUrl
-        if (c.assetBaseUrl) setModuleBase(c.assetBaseUrl)
         w.__chukOfficeHostConfig = next
         const reg = w.__officeConfig
-        if (reg && typeof reg.apply === 'function') await reg.apply(next)
+        if (reg && typeof reg.apply === 'function') return void (await reg.apply(next))
+        if (c.syncUrl) w.__chukOfficeServer = c.syncUrl
+        if (c.assetBaseUrl) setModuleBase(c.assetBaseUrl)
       },
       setChrome(c) {
         hostChrome.set({ hostTitleBar: c.hostTitleBar, hostBack: c.hostBack })

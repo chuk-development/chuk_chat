@@ -118,7 +118,7 @@ const DOCS: RibbonSpec = {
   Einfügen: [
     g('Seiten', L('insert.coverPage'), L('insert.blankPage', 'Leere\nSeite'), L('insert.pageBreak', 'Seiten-\numbruch')),
     g('Tabellen', L('insert.table', undefined, { rows: 3, cols: 3 })),
-    g('Illustrationen', L('insert.image'), L('insert.shape', undefined, { shape: 'rect' }), L('insert.icon')),
+    g('Illustrationen', L('insert.image'), L('insert.shape'), L('insert.icon')),
     g('Links', L('insert.link')),
     g('Kommentare', L('insert.comment', 'Kommentar')),
     g('Kopf- und Fußzeile', stack(T('insert.header', undefined, true), T('insert.footer', undefined, true), T('insert.pageNumber', undefined, true))),
@@ -126,17 +126,17 @@ const DOCS: RibbonSpec = {
     aiGroup,
   ],
   Entwurf: [
-    g('Dokumentformatierung', L('design.theme', undefined, { value: 'standard' }), L('design.fonts', 'Schrift-\narten')),
-    g('Seitenhintergrund', L('design.watermark', 'Wasser-\nzeichen'), L('design.pageColor', 'Seiten-\nfarbe', { value: '#fafaf9' }), L('design.pageBorders', 'Seiten-\nränder')),
+    g('Dokumentformatierung', L('design.theme'), L('design.fonts', 'Schrift-\narten')),
+    g('Seitenhintergrund', L('design.watermark', 'Wasser-\nzeichen'), L('design.pageColor', 'Seiten-\nfarbe'), L('design.pageBorders', 'Seiten-\nränder')),
     aiGroup,
   ],
   Layout: [
     g(
       'Seite einrichten',
-      L('layout.margins', 'Seiten-\nränder', { value: 'normal' }),
+      L('layout.margins', 'Seiten-\nränder'),
       L('layout.orientation', 'Ausrich-\ntung', { value: 'landscape' }),
-      L('layout.size', undefined, { value: 'A4' }),
-      L('layout.columns', undefined, { value: 2 }),
+      L('layout.size'),
+      L('layout.columns'),
       stack(T('layout.breaks', undefined, true), T('layout.lineNumbers', undefined, true)),
     ),
     g('Absatz', stack(T('paragraph.indent', 'Einzug vergrößern'), T('paragraph.outdent', 'Einzug verkleinern'), T('paragraph.lineSpacing', 'Abstand', true, { value: 1.15 }))),
@@ -302,8 +302,8 @@ const SLIDES: RibbonSpec = {
     aiGroup,
   ],
   Entwurf: [
-    g('Designs', L('design.theme', undefined, { value: 'standard' }), L('design.variant')),
-    g('Anpassen', L('design.slideSize', 'Folien-\ngröße', { value: '16:9' }), L('design.background', 'Hinter-\ngrund')),
+    g('Designs', L('design.theme'), L('design.variant')),
+    g('Anpassen', L('design.slideSize', 'Folien-\ngröße'), L('design.background', 'Hinter-\ngrund')),
     aiGroup,
   ],
   Übergänge: [
@@ -315,7 +315,7 @@ const SLIDES: RibbonSpec = {
       L('transition.set', 'Schieben', { value: 'push' }, Move),
       L('transition.set', 'Zoom', { value: 'zoom' }, ZoomIn),
     ),
-    g('Anzeigedauer', stack(T('transition.duration', undefined, false, { value: 1 }), T('transition.onClick'), T('transition.applyAll'))),
+    g('Anzeigedauer', stack(T('transition.duration'), T('transition.onClick'), T('transition.applyAll'))),
   ],
   Animationen: [
     g('Vorschau', L('animation.preview')),
@@ -327,7 +327,7 @@ const SLIDES: RibbonSpec = {
       L('animation.set', 'Einfliegen', { value: 'flyIn' }, Move),
     ),
     g('Erweiterte Animation', L('animation.pane', 'Animations-\nbereich')),
-    g('Anzeigedauer', stack(T('animation.start', undefined, true, { value: 'onClick' }), T('animation.duration'), T('animation.delay'))),
+    g('Anzeigedauer', stack(T('animation.start', undefined, true), T('animation.duration'), T('animation.delay'))),
   ],
   Bildschirmpräsentation: [
     g('Starten', L('show.fromStart', 'Von\nAnfang an'), L('show.fromCurrent', 'Ab aktueller\nFolie')),

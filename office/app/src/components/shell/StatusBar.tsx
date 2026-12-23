@@ -6,6 +6,7 @@ import type { AppId, SyncStatus } from '@/integration/types'
 import { formatNumber, t, trLabel, useT } from '@/lib/i18n'
 
 import { IconButton } from './common'
+import { countRender } from '@/lib/renderCount'
 
 /** Left status texts from EditorApi.getStatus(), per app. */
 export function statusTexts(app: AppId, s: Record<string, string | number>): string[] {
@@ -28,6 +29,7 @@ export function selectionText(app: AppId, s: Record<string, string | number>): s
 }
 
 export function StatusBar({ app, status, sync, viewMode, zoom, zoomEnabled = true, onExec, compact }: { app: AppId; status: Record<string, string | number>; sync: SyncStatus; viewMode: string; zoom: number; zoomEnabled?: boolean; onExec: (cmd: string, args?: unknown) => void; compact?: boolean }) {
+  countRender('StatusBar')
   const tt = useT()
   const texts = statusTexts(app, status)
   const sel = selectionText(app, status)

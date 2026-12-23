@@ -16,6 +16,7 @@ import { TitleSearch } from './CommandSearch'
 import { AiAvatar, AppTile, IconButton, PersonAvatar, Tip } from './common'
 import { NotificationBell } from './NotificationBell'
 import { ThemeMenu } from './ThemeMenu'
+import { countRender } from '@/lib/renderCount'
 
 export interface Presence {
   clientId: number
@@ -37,7 +38,8 @@ export function SaveState({ status, compact }: { status: SyncStatus; compact?: b
   return (
     <span className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground" role="status" aria-live="polite" data-save-state={status} title={text}>
       <Icon className={cn('size-3.5', spin && 'animate-spin [animation-duration:1.6s]')} strokeWidth={1.75} aria-hidden />
-      {compact ? <span className="sr-only">{text}</span> : text}
+      {/* Below 1360 px the label gives its room to the title (icon + tooltip stay). */}
+      <span className={compact ? 'sr-only' : 'max-[1360px]:sr-only'}>{text}</span>
     </span>
   )
 }
@@ -48,9 +50,9 @@ export function E2EBadge({ fingerprint }: { fingerprint: string }) {
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={t('title.showEncryption')} data-e2e-badge="">
-          <Badge variant="outline" className="h-5 cursor-pointer gap-1 rounded-full px-2 text-[11px] font-medium text-foreground hover:bg-accent">
+          <Badge variant="outline" className="h-5 cursor-pointer gap-1 rounded-full px-2 text-[11px] font-medium text-foreground hover:bg-accent max-[1360px]:px-1.5">
             <Lock className="size-3" strokeWidth={2} />
-            {t('title.e2e')}
+            <span className="max-[1360px]:sr-only">{t('title.e2e')}</span>
           </Badge>
         </button>
       </PopoverTrigger>
@@ -113,7 +115,7 @@ export function TitleInput({ title, ext, onRename, readOnly }: { title: string; 
         disabled={readOnly}
         onClick={() => setEditing(true)}
         data-doc-title=""
-        className="flex h-7 min-w-0 items-baseline rounded-sm px-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:hover:bg-transparent"
+        className="flex h-7 min-w-0 items-center rounded-sm px-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:hover:bg-transparent"
       >
         <span className="truncate text-[13px] font-medium">{title}</span>
         <span className="shrink-0 text-[13px] text-muted-foreground">{ext}</span>
@@ -175,6 +177,7 @@ export interface TitleBarProps {
 }
 
 export function TitleBar(p: TitleBarProps) {
+  countRender('TitleBar')
   const t = useT()
   const lang = useLang()
   const navigate = useNavigate()

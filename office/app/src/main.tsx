@@ -8,6 +8,7 @@ import { indexStore, loadIndex, patchDoc } from './stores/documents'
 import { addNotifications, loadNotifications, notificationsStore } from './stores/notifications'
 import { settingsStore, startThemeSync, updateSettings } from './stores/settings'
 import { isThemeId } from './themes/themes'
+import { installConfigRegistry } from './integration/config'
 
 // Deep link: ?theme=<id>|system and ?paper=dark|white (screenshots, host apps).
 const q = new URLSearchParams(window.location.search)
@@ -16,6 +17,8 @@ if (qt && (qt === 'system' || isThemeId(qt))) updateSettings({ theme: qt })
 if (q.get('paper')) updateSettings({ darkPaper: q.get('paper') === 'dark' })
 
 startThemeSync()
+// setConfig of the host: sync URL and module base URL (window.__officeConfig).
+installConfigRegistry()
 void loadIndex()
 // Notifications of the person on this device (again when the host app sets another person).
 loadNotifications(settingsStore.get().user.id)

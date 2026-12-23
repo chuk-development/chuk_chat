@@ -5,11 +5,11 @@
  */
 import { expect, test } from '@playwright/test'
 
-import { ANNA, createDoc, openHome, waitEditor } from './helpers'
+import { ANNA, createDoc, openHome, waitEditor, SLOW } from './helpers'
 import { person, shot3 } from './r3'
 
 test('folders tree, drag and drop, bulk actions, sort, recent', async ({ browser }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(240_000 * SLOW)
   const A = await person(browser, ANNA)
   const page = A.page
   await createDoc(page, 'docs', 'docs-letter')
@@ -92,7 +92,7 @@ test('folders tree, drag and drop, bulk actions, sort, recent', async ({ browser
 })
 
 test('templates gallery with categories; new templates write real content', async ({ browser }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(120_000 * SLOW)
   const A = await person(browser, ANNA)
   const page = A.page
   await openHome(page)

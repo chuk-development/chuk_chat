@@ -179,7 +179,8 @@
 [data-layout='phone'] [data-editor='docs'] .od-cards,
 [data-layout='phone'] [data-editor='docs'] .od-page { display: none; }
 [data-layout='phone'] [data-editor='docs'] .od-sizer { width: 100% !important; height: auto !important; margin: 0; }
-[data-layout='phone'] [data-editor='docs'] .od-zoom { position: relative; transform: none !important; width: 100%; }
+/* The package sets width/height inline on these (round 2): only !important beats that. */
+[data-layout='phone'] [data-editor='docs'] .od-zoom { position: relative; transform: none !important; width: 100% !important; height: auto !important; }
 [data-layout='phone'] [data-editor='docs'] .od-sheet,
 [data-layout='phone'] [data-editor='docs'] .od-page-editor { width: 100% !important; height: auto !important; }
 [data-layout='phone'] [data-editor='docs'] .od-page-editor .ProseMirror { padding: 20px 16px 48px; border: 0; border-radius: 0; box-shadow: none; min-height: 100%; }
@@ -200,3 +201,8 @@
    Buttons keep their red background; only red text is lighter. */
 .dark .text-destructive,
 .dark .hover\:text-destructive:hover { color: #f87171; }
+
+/* Package dialogs (Slides, Sheets) in the app's look: checkboxes and radios in the primary token, titles semibold like shadcn dialogs. */
+[data-editor] input[type='checkbox'],
+[data-editor] input[type='radio'] { accent-color: var(--primary); width: 16px; height: 16px; }
+[data-editor='slides'] .os-dialog-head b { font-weight: 600; }

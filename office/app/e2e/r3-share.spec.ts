@@ -6,7 +6,7 @@
  */
 import { expect, test } from '@playwright/test'
 
-import { ANNA, createDoc, JONAS, LENA, waitEditor } from './helpers'
+import { ANNA, createDoc, JONAS, LENA, waitEditor, SLOW } from './helpers'
 import { indexDoc, person, shot3 } from './r3'
 
 const CONTACTS = [
@@ -15,7 +15,7 @@ const CONTACTS = [
 ]
 
 test('invite, roles, safety number, expiry, revoke one link', async ({ browser }) => {
-  test.setTimeout(300_000)
+  test.setTimeout(300_000 * SLOW)
   const A = await person(browser, ANNA, { contacts: CONTACTS })
   const docId = await createDoc(A.page, 'docs', 'docs-letter')
   const dlg = A.page.locator('[data-dialog="share"]')
@@ -121,7 +121,7 @@ test('invite, roles, safety number, expiry, revoke one link', async ({ browser }
 })
 
 test('the sync functions, when present, carry invites, roles and expiry (test backend)', async ({ browser }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(180_000 * SLOW)
   const A = await person(browser, ANNA, { contacts: CONTACTS })
   await createDoc(A.page, 'sheets')
   await A.page.evaluate(() => {

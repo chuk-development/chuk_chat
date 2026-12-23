@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 
 import { AiAvatar, IconButton, PersonAvatar } from '../common'
 import { PaneHeader } from './PaneHeader'
+import { countRender } from '@/lib/renderCount'
 
 export type CommentFilter = 'open' | 'resolved' | 'mine' | 'mentions' | 'all'
 
@@ -230,6 +231,7 @@ export interface CommentsPaneProps {
 }
 
 export function CommentsPane({ api, me, composing, composeAnchor, onCompose, onComposeDone, onClose, readOnly, activeId, onSelect, onError, people = [], unread, initialFilter = 'open' }: CommentsPaneProps) {
+  countRender('CommentsPane')
   const t = useT()
   const guard = (fn: () => void) => {
     try {

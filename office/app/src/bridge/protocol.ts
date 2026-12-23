@@ -34,6 +34,8 @@ export interface BridgeEvents {
    * in parts: same transferId, index 0..count-1, data = base64 of the part.
    */
   saveFile: { transferId: string; name: string; mime: string; size: number; index: number; count: number; data: string }
+  /** Answer to aiExecute (./ai-bridge.ts). result: text for the model; image: PNG data URL; fileTransferId: the saveFile transfer of an export. */
+  aiResult: { callId: string; ok: boolean; result: string; image?: string; docId?: string; app?: AppId; title?: string; fileTransferId?: string }
 }
 
 /** Runtime settings from the host (all fields optional). */
@@ -44,6 +46,19 @@ export interface HostConfig {
   assetBaseUrl?: string
   /** Feature switches by name. */
   features?: Record<string, boolean>
+  /** Public origin of share links (https://office.chuk.chat); the page's own origin is the host's loopback server (SEC-02). */
+  linkBase?: string
+}
+
+/** A person the share dialog can invite (host app contacts with a Chuk account). */
+export interface HostContact {
+  /** Chuk account id (user id); invites by account need it. */
+  id: string
+  name: string
+  email?: string
+  color?: string
+  /** Account box key, when the host knows it (else looked up on the server). */
+  publicKey?: string
 }
 
 export interface BridgeCommands {
@@ -71,6 +86,18 @@ export interface BridgeCommands {
    * The page creates the document when the last part is in.
    */
   importFile: { transferId: string; name: string; mime?: string; index: number; count: number; data: string }
+  /**
+   * The Chuk account for invites by account and the account index (the same
+   * document list on every device). `secret`: base64 or base64url of >= 32
+   * bytes that are the same on every device of the account (e.g. HKDF of the
+   * chuk_chat user key); null = signed out. Memory only, never stored.
+   * The access token comes separately (setAccessToken).
+   */
+  setAccount: { userId: string; secret: string | null; name?: string }
+  /** People for the share dialog (replaces the list from the host). */
+  setContacts: { contacts: HostContact[] }
+  /** One AI step from the host's chat (./ai-bridge.ts); answered with the aiResult event. */
+  aiExecute: { callId: string; op: 'create' | 'status' | 'read' | 'edit' | 'export'; docId?: string; args?: Record<string, unknown> }
 }
 
 export type EventName = keyof BridgeEvents
@@ -99,7 +126,17 @@ export interface ResultMessage {
   error?: string
 }
 
-const COMMANDS: CommandName[] = ['openDocument', 'setTheme', 'setUser', 'navigate', 'setAccessToken', 'setConfig', 'setChrome', 'importFile']
+const COMMANDS: CommandName[] = ['openDocument', 'setTheme', 'setUser', 'navigate', 'setAccessToken', 'setConfig', 'setChrome', 'importFile', 'setAccount', 'setContacts', 'aiExecute']
+
+/** Most contacts one setContacts message may carry. */
+export const MAX_CONTACTS = 5000
+
+/** Bytes of a base64 / base64url string (null when it is not one). */
+export function base64Length(s: string): number | null {
+  const t = s.replace(/=+$/, '')
+  if (!/^[A-Za-z0-9+/_-]*$/.test(t)) return null
+  return Math.floor((t.length * 3) / 4)
+}
 
 /** Largest file the page imports through the bridge (bytes). */
 export const MAX_IMPORT_BYTES = 25 * 1024 * 1024
@@ -146,6 +183,7 @@ export function parseCommand(raw: unknown): CommandMessage | null {
       if (!isOptString(d.syncUrl) || !isOptString(d.assetBaseUrl)) return null
       if (typeof d.syncUrl === 'string' && !/^wss?:\/\//.test(d.syncUrl)) return null
       if (typeof d.assetBaseUrl === 'string' && !/^https?:\/\/.+\/$/.test(d.assetBaseUrl)) return null
+      if (d.linkBase !== undefined && (typeof d.linkBase !== 'string' || !/^https:\/\/[^/?#\s]+\/?$/.test(d.linkBase))) return null
       if (d.features !== undefined) {
         if (!d.features || typeof d.features !== 'object' || Array.isArray(d.features)) return null
         if (!Object.values(d.features as object).every((v) => typeof v === 'boolean')) return null
@@ -154,6 +192,33 @@ export function parseCommand(raw: unknown): CommandMessage | null {
     }
     case 'setChrome':
       if (typeof d.hostTitleBar !== 'boolean' || typeof d.hostBack !== 'boolean') return null
+      break
+    case 'setAccount': {
+      if (typeof d.userId !== 'string' || !d.userId || d.userId.length > 200) return null
+      if (!isOptString(d.name)) return null
+      if (d.secret !== null) {
+        if (typeof d.secret !== 'string') return null
+        const n = base64Length(d.secret)
+        if (n === null || n < 32 || n > 1024) return null
+      }
+      break
+    }
+    case 'setContacts': {
+      const list = d.contacts
+      if (!Array.isArray(list) || list.length > MAX_CONTACTS) return null
+      for (const c of list) {
+        if (!c || typeof c !== 'object') return null
+        const x = c as Record<string, unknown>
+        if (typeof x.id !== 'string' || !x.id || typeof x.name !== 'string') return null
+        if (!isOptString(x.email) || !isOptString(x.color) || !isOptString(x.publicKey)) return null
+      }
+      break
+    }
+    case 'aiExecute':
+      if (typeof d.callId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(d.callId)) return null
+      if (!['create', 'status', 'read', 'edit', 'export'].includes(d.op as string)) return null
+      if (d.docId !== undefined && typeof d.docId !== 'string') return null
+      if (d.args !== undefined && (!d.args || typeof d.args !== 'object' || Array.isArray(d.args))) return null
       break
     case 'importFile': {
       if (typeof d.transferId !== 'string' || !d.transferId || typeof d.name !== 'string' || !d.name) return null
@@ -166,4 +231,11 @@ export function parseCommand(raw: unknown): CommandMessage | null {
     }
   }
   return o as unknown as CommandMessage
+}
+
+/** base64 / base64url -> bytes (the account secret of setAccount). */
+export function secretBytes(s: string): Uint8Array {
+  const b64 = s.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '')
+  const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0))
 }

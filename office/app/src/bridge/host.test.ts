@@ -86,15 +86,23 @@ describe('protocol: new commands', () => {
 })
 
 describe('setConfig', () => {
-  it('sets the sync URL, the module base and calls the registry', async () => {
+  it('without a registry sets the sync URL and the module base itself', async () => {
+    const { b, w } = setup()
+    const res = await b.receive(cmd('setConfig', { syncUrl: 'ws://127.0.0.1:8787', assetBaseUrl: 'https://mirror.example/a/' }, 'c0'))
+    expect(res).toMatchObject({ ok: true })
+    expect((w as unknown as { __chukOfficeServer: string }).__chukOfficeServer).toBe('ws://127.0.0.1:8787')
+    expect(moduleBase()).toBe('https://mirror.example/a/')
+  })
+
+  it('hands the merged config to the registry (integration/config.ts)', async () => {
     const { b, w } = setup()
     const apply = vi.fn()
     ;(w as unknown as { __officeConfig: unknown }).__officeConfig = { apply }
     const res = await b.receive(cmd('setConfig', { syncUrl: 'ws://127.0.0.1:8787', assetBaseUrl: 'https://mirror.example/a/', features: { ai: false } }, 'c1'))
     expect(res).toMatchObject({ ok: true })
-    expect((w as unknown as { __chukOfficeServer: string }).__chukOfficeServer).toBe('ws://127.0.0.1:8787')
-    expect(moduleBase()).toBe('https://mirror.example/a/')
-    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ syncUrl: 'ws://127.0.0.1:8787', features: { ai: false } }))
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ syncUrl: 'ws://127.0.0.1:8787', assetBaseUrl: 'https://mirror.example/a/', features: { ai: false } }))
+    // The registry owns the URLs then (setSyncConfig moves open documents).
+    expect((w as unknown as { __chukOfficeServer?: string }).__chukOfficeServer).toBeUndefined()
     // Merged, not replaced.
     await b.receive(cmd('setConfig', { features: { comments: true } }))
     expect(hostConfig.get().features).toEqual({ ai: false, comments: true })

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import type * as Y from 'yjs'
 
 import { bridge } from '@/bridge/bridge'
+import { registerAiEditor } from '@/bridge/ai-editors'
 import { findCommand, INITIAL_STATE } from '@/commands/maps'
 import { PHONE_TOOLBAR } from '@/commands/ribbon'
 import { commandForEvent, IN_INPUT } from '@/commands/shortcuts'
@@ -25,16 +26,17 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { useLayoutMode } from '@/hooks/useLayoutMode'
-import { canWrite, fingerprint as keyFingerprint, parseShareFragment, toStoredKeys, type ParsedFragment, type StoredKeys } from '@/integration/crypto'
+import { canComment as canCommentKeys, canWrite, fingerprint as keyFingerprint, parseShareFragment, toStoredKeys, type ParsedFragment, type StoredKeys } from '@/integration/crypto'
 import { EDITORS } from '@/integration/editors'
-import { createAutoVersion, fetchDocMeta, nameVersion, openDocument, readMeta, setTitleRecord, unlockWithPassword, writeMeta, type RealOpened } from '@/integration/sync'
-import { buildPrintJob, runPrintJob } from '@/integration/print'
+import { blobStore, createAutoVersion, fetchDocMeta, nameVersion, openDocument, readMeta, setTitleRecord, unlockWithPassword, writeMeta, type RealOpened } from '@/integration/sync'
+import { buildPrintJob, printCaptured, runPrintJob } from '@/integration/print'
 import { applyTemplate, isEmptyDoc } from '@/integration/templates'
 import { copyVersionToNewDoc } from '@/integration/versionCopy'
-import type { AppEditorApi, AppId, PresenceState, SyncStatus, VersionInfo } from '@/integration/types'
+import type { AppEditorApi, AppId, DocLink, PresenceState, SyncStatus, VersionInfo } from '@/integration/types'
 import { APPS, appLabel } from '@/lib/apps'
 import { formatDateTime, t, useLang, useT, useTr, type I18nKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { countRender } from '@/lib/renderCount'
 import { clearPendingTemplate, createDoc, indexStore, loadIndex, markEdited, me, patchDoc, renameDoc, takePendingImport, touchDoc, upsertSharedDoc, useIndex, type DocEntry } from '@/stores/documents'
 import { enforceLinkExpiry } from '@/stores/links'
 import { addNotifications, deriveCommentNotifications, loadNotifications, markThreadRead, shareNotification, useNotifications } from '@/stores/notifications'
@@ -235,6 +237,7 @@ function usePresence(awareness: RealOpened['awareness'] | null): Presence[] {
 type Phase = 'opening' | 'waiting' | 'unavailable' | 'ready'
 
 function EditorShell({ doc }: { doc: DocEntry }) {
+  countRender('EditorShell')
   const app = doc.app
   const info = APPS[app]
   const navigate = useNavigate()
@@ -277,10 +280,13 @@ function EditorShell({ doc }: { doc: DocEntry }) {
   const meId = me().id
   const writer = canWrite(doc.keys)
   const readOnly = !writer || !!preview || !!compare
-  const canComment = !preview && !compare && writer
+  // Commenter links and members with the comment role: read only, but comments.
+  const canComment = !preview && !compare && canCommentKeys(doc.keys)
+  const editorMode: 'edit' | 'comment' | 'view' = !readOnly ? 'edit' : canComment ? 'comment' : 'view'
   const state = useEditorState(api, app)
   const people = usePresence(opened?.awareness ?? null)
   const lastVersionAt = useRef(0)
+  const localTitle = useRef<{ title: string; at: number } | null>(null)
   const rotating = useRef(false)
   const notifications = useNotifications((s) => s.items)
 
@@ -363,16 +369,19 @@ function EditorShell({ doc }: { doc: DocEntry }) {
         () => {},
       )
 
+      // A title from the record or the Y.Doc wins, except right after an own rename: an older
+      // record (e.g. the registration of a document made offline) must not undo it.
+      const staleTitle = (title: string) => !!localTitle.current && Date.now() - localTitle.current.at < 15_000 && title !== localTitle.current.title
       const offRecord = o.raw.meta?.onChange((m) => {
         const cur = indexDoc(doc.id)
-        if (m.title && cur && m.title !== cur.title) void patchDoc(doc.id, { title: m.title })
+        if (m.title && cur && m.title !== cur.title && !staleTitle(m.title)) void patchDoc(doc.id, { title: m.title })
       })
       if (offRecord) offs.push(offRecord)
       const metaMap = o.doc.getMap('officeMeta')
       const onMeta = () => {
         const m = readMeta(o.doc)
         const cur = indexDoc(doc.id)
-        if (m.title && cur && m.title !== cur.title) void patchDoc(doc.id, { title: m.title })
+        if (m.title && cur && m.title !== cur.title && !staleTitle(m.title)) void patchDoc(doc.id, { title: m.title })
       }
       metaMap.observe(onMeta)
       offs.push(() => metaMap.unobserve(onMeta))
@@ -438,6 +447,19 @@ function EditorShell({ doc }: { doc: DocEntry }) {
   /* Phone: Docs reflows without pages (pageless), like Word's mobile view. */
   useEffect(() => {
     if (api && mode === 'phone' && app === 'docs') api.run('view.mode', { value: 'web' })
+  }, [api, mode, app])
+
+  /* Tablet: an A4 page (794 px) does not fit next to the margins: zoom it to the width, like Word on an iPad. */
+  useEffect(() => {
+    if (!api || mode !== 'tablet' || app !== 'docs') return
+    const fit = () => {
+      const w = document.querySelector('[data-editor-root]')?.clientWidth ?? window.innerWidth
+      const z = Math.floor(((w - 48) / 794) * 100)
+      if (z < 100 && Number(api.getState().zoom ?? 100) !== z) api.run('view.zoom', { value: Math.max(50, z) })
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
   }, [api, mode, app])
 
   /* Test hooks (dev and e2e builds). */
@@ -578,6 +600,15 @@ function EditorShell({ doc }: { doc: DocEntry }) {
 
   const print = useCallback(async () => {
     if (!api) return
+    // Sheets prints through the package (its print setup and print area, hidden frame).
+    if (app === 'sheets' && !printCaptured()) {
+      try {
+        api.raw.run('file.print')
+      } catch (e) {
+        toast.error(t('print.failed'), { description: e instanceof Error ? e.message : String(e) })
+      }
+      return
+    }
     const id = toast.loading(t('print.preparing'))
     try {
       const job = await buildPrintJob(api, app, doc.title)
@@ -709,6 +740,27 @@ function EditorShell({ doc }: { doc: DocEntry }) {
   const status2 = api ? api.getStatus() : {}
   const Editor = EDITORS[app]
   const onReady = useCallback((a: AppEditorApi) => setApi(a), [])
+  // The Flutter chat drives the live editor (not a version preview) through the bridge.
+  useEffect(() => (api ? registerAiEditor(doc.id, { app, api, mode: editorMode }) : undefined), [api, doc.id, app, editorMode])
+  // Stable props for the editor: a new object per render would make the packages re-mount or re-init.
+  const editorUser = useMemo(() => ({ id: user.id, name: user.name, color: user.color }), [user.id, user.name, user.color])
+  const blobs = useMemo(() => (opened ? blobStore(opened) : undefined), [opened])
+  const searchDocuments = useCallback(async (query: string): Promise<DocLink[]> => {
+    const q = query.trim().toLocaleLowerCase('de')
+    return indexStore
+      .get()
+      .docs.filter((d) => d.id !== doc.id && d.trashedAt == null && (!q || d.title.toLocaleLowerCase('de').includes(q)))
+      .sort((a, b) => (b.lastOpenedAt ?? b.updatedAt ?? 0) - (a.lastOpenedAt ?? a.updatedAt ?? 0))
+      .slice(0, 8)
+      .map((d) => ({ id: d.id, title: d.title, app: d.app, url: `/d/${d.id}` }))
+  }, [doc.id])
+  const onOpenLink = useCallback(
+    (url: string) => {
+      if (url.startsWith('/')) navigate(url)
+      else if (/^https?:\/\//i.test(url) || url.startsWith('mailto:')) window.open(url, '_blank', 'noopener,noreferrer')
+    },
+    [navigate],
+  )
   const onPreviewReady = useCallback(() => {}, [])
   const accent = `var(--accent-${app})`
 
@@ -894,6 +946,7 @@ function EditorShell({ doc }: { doc: DocEntry }) {
           canUndo={!readOnly && !!state.canUndo}
           canRedo={!readOnly && !!state.canRedo}
           onRename={async (v) => {
+            localTitle.current = { title: v.trim(), at: Date.now() }
             await renameDoc(doc.id, v)
             if (opened && writer) {
               writeMeta(opened.doc, { title: v.trim() })
@@ -1007,9 +1060,21 @@ function EditorShell({ doc }: { doc: DocEntry }) {
                 {compare ? (
                   <CompareView app={app} older={compare.older} newer={compare.newer} />
                 ) : preview ? (
-                  <Editor key={preview.id} doc={preview.doc} awareness={opened.awareness} user={{ id: user.id, name: user.name, color: user.color }} readOnly mode="view" onReady={onPreviewReady} />
+                  <Editor key={preview.id} doc={preview.doc} awareness={opened.awareness} user={editorUser} readOnly mode="view" onReady={onPreviewReady} blobs={blobs} />
                 ) : (
-                  <Editor key="live" doc={opened.doc} awareness={opened.awareness} user={{ id: user.id, name: user.name, color: user.color }} readOnly={readOnly} mode={readOnly ? 'view' : 'edit'} onReady={onReady} />
+                  <Editor
+                    key="live"
+                    doc={opened.doc}
+                    awareness={opened.awareness}
+                    user={editorUser}
+                    readOnly={editorMode === 'view'}
+                    mode={editorMode}
+                    onReady={onReady}
+                    blobs={blobs}
+                    searchDocuments={searchDocuments}
+                    onOpenLink={onOpenLink}
+                    people={mentionPeople}
+                  />
                 )}
               </Suspense>
             ) : phase === 'unavailable' ? (

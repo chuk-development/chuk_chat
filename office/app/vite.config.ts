@@ -23,7 +23,7 @@ export default defineConfig({
   },
   worker: { format: 'es' },
   assetsInclude: ['**/*.wasm', '**/*.ttf'],
-  optimizeDeps: { exclude: ['@ironcalc/wasm', 'pandoc-wasm', '@myriaddreamin/typst-ts-web-compiler'] },
+  optimizeDeps: { exclude: ['@ironcalc/wasm', 'pandoc-wasm', '@myriaddreamin/typst-ts-web-compiler', '@myriaddreamin/typst-ts-renderer'] },
   resolve: {
     alias: {
       '@': src('./src'),
