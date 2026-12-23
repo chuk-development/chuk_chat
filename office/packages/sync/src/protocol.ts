@@ -8,11 +8,13 @@
 //   str   = bytes of UTF-8
 //   bool  = one byte 0/1
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
+/** Protocol versions this code speaks (both ends refuse others with `bad_proto`). */
+export const SUPPORTED_PROTOCOLS: readonly number[] = [3];
 
 export const C = {
-  HELLO: 0x01, // proto:uint, docId:str, readToken:bytes, sinceSeq:uint, sinceHash:bytes (empty = unknown)
-  UPDATE: 0x02, // req:uint, baseSeq:uint, baseHash:bytes, ct:bytes, sig:bytes
+  HELLO: 0x01, // proto:uint, docId:str, readToken:bytes, sinceSeq:uint, sinceHash:bytes (empty = unknown), auth:bytes (credential, empty = none)
+  UPDATE: 0x02, // req:uint, baseSeq:uint, baseHash:bytes, ct:bytes, sig:bytes, signer:bytes (empty = doc sign key)
   AWARENESS: 0x03, // ct:bytes
   SNAPSHOT: 0x04, // req, uptoSeq, chainHash, versionHead, digest, ct, sig (fragmented when large)
   VERSION_CREATE: 0x05, // req, baseSeq, baseHash, record, meta, state, sig, n * blobId:str
@@ -20,6 +22,8 @@ export const C = {
   VERSION_GET: 0x07, // req:uint, id:str
   META_SET: 0x08, // req:uint, rev:uint, ct:bytes, sig:bytes
   ROTATE: 0x09, // key rotation: see ClientMsg 'rotate' (fragmented when large)
+  ROSTER: 0x0a, // req, baseSeq, baseHash, body, sig, signer: a member list change (log entry kind 2)
+  HEADERS_GET: 0x0b, // req, from, to: entry headers (who wrote what) in (from, to]
 } as const;
 
 export const S = {
@@ -38,6 +42,8 @@ export const S = {
   SNAPSHOT_NOTICE: 0x4d, // epoch, uptoSeq, chainHash, versionHead, digest, ctHash, sig
   META: 0x4e, // rev, epoch, ct, sig
   ERROR: 0x4f, // req:uint (0 = not tied to a request), code:str, message:str
+  ROSTERS: 0x50, // n * (seq, epoch, baseSeq, baseHash, body, sig, signer): every member list change, sent on join
+  HEADERS: 0x51, // req, n * EntryHeader
 } as const;
 
 /** Fragment of a larger frame (both directions): id:uint, index:uint, count:uint, data:bytes. */
@@ -59,6 +65,9 @@ export type ErrorCode =
   | 'chain_mismatch'
   | 'stale_base'
   | 'rotated'
+  | 'forbidden'
+  | 'access_revoked'
+  | 'link_expired'
   | 'internal';
 
 const te = new TextEncoder();
@@ -155,8 +164,8 @@ export class Reader {
 // Typed messages
 
 export type ClientMsg =
-  | { t: 'hello'; proto: number; docId: string; readToken: Uint8Array; sinceSeq: number; sinceHash: Uint8Array }
-  | { t: 'update'; req: number; baseSeq: number; baseHash: Uint8Array; ct: Uint8Array; sig: Uint8Array }
+  | { t: 'hello'; proto: number; docId: string; readToken: Uint8Array; sinceSeq: number; sinceHash: Uint8Array; auth?: Uint8Array }
+  | { t: 'update'; req: number; baseSeq: number; baseHash: Uint8Array; ct: Uint8Array; sig: Uint8Array; signer?: Uint8Array }
   | { t: 'awareness'; ct: Uint8Array }
   | {
       t: 'snapshot';
@@ -167,6 +176,7 @@ export type ClientMsg =
       digest: Uint8Array;
       ct: Uint8Array;
       sig: Uint8Array;
+      signer?: Uint8Array;
     }
   | {
       t: 'versionCreate';
@@ -178,11 +188,14 @@ export type ClientMsg =
       state: Uint8Array;
       sig: Uint8Array;
       blobs: string[];
+      signer?: Uint8Array;
     }
   | { t: 'versionList'; req: number }
   | { t: 'versionGet'; req: number; id: string }
-  | { t: 'metaSet'; req: number; rev: number; ct: Uint8Array; sig: Uint8Array }
-  | ({ t: 'rotate'; req: number } & RotateFields);
+  | { t: 'metaSet'; req: number; rev: number; ct: Uint8Array; sig: Uint8Array; signer?: Uint8Array }
+  | ({ t: 'rotate'; req: number } & RotateFields)
+  | { t: 'roster'; req: number; baseSeq: number; baseHash: Uint8Array; body: Uint8Array; sig: Uint8Array; signer: Uint8Array }
+  | { t: 'headersGet'; req: number; from: number; to: number };
 
 /** Key rotation request: new epoch record, the re-encrypted snapshot and (optional) new metadata. */
 export interface RotateFields {
@@ -210,9 +223,11 @@ export interface LogEntry {
   kind: number;
   baseSeq: number;
   baseHash: Uint8Array;
-  /** Update: the encrypted frame. Version: the version record. */
+  /** Update: the encrypted frame. Version: the version record. Roster: the member list change. */
   body: Uint8Array;
   sig: Uint8Array;
+  /** Public key that signed (32 bytes), empty = the document sign key of the epoch. */
+  signer: Uint8Array;
 }
 
 /** Entry header without body (for chain proofs over compacted entries). */
@@ -223,6 +238,18 @@ export interface EntryHeader {
   baseHash: Uint8Array;
   bodyHash: Uint8Array;
   sig: Uint8Array;
+  signer: Uint8Array;
+}
+
+/** A member list change as the server keeps it (sent on join). */
+export interface RosterEntry {
+  seq: number;
+  epoch: number;
+  baseSeq: number;
+  baseHash: Uint8Array;
+  body: Uint8Array;
+  sig: Uint8Array;
+  signer: Uint8Array;
 }
 
 export interface VersionEntry {
@@ -237,6 +264,7 @@ export interface VersionEntry {
   record: Uint8Array;
   meta: Uint8Array;
   sig: Uint8Array;
+  signer: Uint8Array;
 }
 
 export interface EpochInfo {
@@ -277,8 +305,12 @@ export type ServerMsg =
       /** Server chain hash at the client's sinceSeq; empty when the server has none. */
       sinceHash: Uint8Array;
       versionHead: Uint8Array;
+      /** 'open' (the read token is enough) or 'strict' (a link or member credential is needed). */
+      policy: string;
+      /** How this connection joined: 'token', 'link:<role>', 'member:<role>'. */
+      access: string;
     }
-  | ({ t: 'snapshotData'; ct: Uint8Array; sig: Uint8Array } & SnapshotHeader)
+  | ({ t: 'snapshotData'; ct: Uint8Array; sig: Uint8Array; signer: Uint8Array } & SnapshotHeader)
   | { t: 'updates'; entries: LogEntry[] }
   | { t: 'syncDone'; headSeq: number; headHash: Uint8Array }
   | { t: 'ack'; req: number; seq: number }
@@ -289,18 +321,30 @@ export type ServerMsg =
   | ({ t: 'versionData'; req: number; state: Uint8Array } & VersionEntry)
   | ({ t: 'epoch' } & EpochInfo)
   | { t: 'chainProof'; headers: EntryHeader[] }
-  | ({ t: 'snapshotNotice'; ctHash: Uint8Array; sig: Uint8Array } & SnapshotHeader)
-  | { t: 'meta'; rev: number; epoch: number; ct: Uint8Array; sig: Uint8Array }
-  | { t: 'error'; req: number; code: ErrorCode | string; message: string };
+  | ({ t: 'snapshotNotice'; ctHash: Uint8Array; sig: Uint8Array; signer: Uint8Array } & SnapshotHeader)
+  | { t: 'meta'; rev: number; epoch: number; ct: Uint8Array; sig: Uint8Array; signer: Uint8Array }
+  | { t: 'error'; req: number; code: ErrorCode | string; message: string }
+  | { t: 'rosters'; entries: RosterEntry[] }
+  | { t: 'headers'; req: number; headers: EntryHeader[] };
 
 const sizeOf = (...b: Uint8Array[]) => b.reduce((n, x) => n + x.length, 128);
+const EMPTY = new Uint8Array(0);
+const sg = (b: Uint8Array | undefined) => b ?? EMPTY;
 
 export function encodeClient(m: ClientMsg): Uint8Array<ArrayBuffer> {
   switch (m.t) {
     case 'hello':
-      return new Writer().u8(C.HELLO).uint(m.proto).str(m.docId).bytes(m.readToken).uint(m.sinceSeq).bytes(m.sinceHash).done();
+      return new Writer()
+        .u8(C.HELLO)
+        .uint(m.proto)
+        .str(m.docId)
+        .bytes(m.readToken)
+        .uint(m.sinceSeq)
+        .bytes(m.sinceHash)
+        .bytes(sg(m.auth))
+        .done();
     case 'update':
-      return new Writer(sizeOf(m.ct)).u8(C.UPDATE).uint(m.req).uint(m.baseSeq).bytes(m.baseHash).bytes(m.ct).bytes(m.sig).done();
+      return new Writer(sizeOf(m.ct)).u8(C.UPDATE).uint(m.req).uint(m.baseSeq).bytes(m.baseHash).bytes(m.ct).bytes(m.sig).bytes(sg(m.signer)).done();
     case 'awareness':
       return new Writer(sizeOf(m.ct)).u8(C.AWARENESS).bytes(m.ct).done();
     case 'snapshot':
@@ -313,6 +357,7 @@ export function encodeClient(m: ClientMsg): Uint8Array<ArrayBuffer> {
         .bytes(m.digest)
         .bytes(m.ct)
         .bytes(m.sig)
+        .bytes(sg(m.signer))
         .done();
     case 'versionCreate': {
       const w = new Writer(sizeOf(m.meta, m.state, m.record))
@@ -326,14 +371,14 @@ export function encodeClient(m: ClientMsg): Uint8Array<ArrayBuffer> {
         .bytes(m.sig)
         .uint(m.blobs.length);
       for (const b of m.blobs) w.str(b);
-      return w.done();
+      return w.bytes(sg(m.signer)).done();
     }
     case 'versionList':
       return new Writer().u8(C.VERSION_LIST).uint(m.req).done();
     case 'versionGet':
       return new Writer().u8(C.VERSION_GET).uint(m.req).str(m.id).done();
     case 'metaSet':
-      return new Writer(sizeOf(m.ct)).u8(C.META_SET).uint(m.req).uint(m.rev).bytes(m.ct).bytes(m.sig).done();
+      return new Writer(sizeOf(m.ct)).u8(C.META_SET).uint(m.req).uint(m.rev).bytes(m.ct).bytes(m.sig).bytes(sg(m.signer)).done();
     case 'rotate':
       return new Writer(sizeOf(m.snapshot, m.keyHistory, m.metaCt))
         .u8(C.ROTATE)
@@ -354,6 +399,10 @@ export function encodeClient(m: ClientMsg): Uint8Array<ArrayBuffer> {
         .bytes(m.metaCt)
         .bytes(m.metaSig)
         .done();
+    case 'roster':
+      return new Writer(sizeOf(m.body)).u8(C.ROSTER).uint(m.req).uint(m.baseSeq).bytes(m.baseHash).bytes(m.body).bytes(m.sig).bytes(m.signer).done();
+    case 'headersGet':
+      return new Writer().u8(C.HEADERS_GET).uint(m.req).uint(m.from).uint(m.to).done();
   }
 }
 
@@ -362,11 +411,19 @@ export function decodeClient(b: Uint8Array): ClientMsg {
   const type = r.u8();
   let m: ClientMsg;
   switch (type) {
-    case C.HELLO:
-      m = { t: 'hello', proto: r.uint(), docId: r.str(), readToken: r.bytes(), sinceSeq: r.uint(), sinceHash: r.bytes() };
+    case C.HELLO: {
+      const proto = r.uint();
+      const docId = r.str();
+      const readToken = r.bytes();
+      const sinceSeq = r.uint();
+      const sinceHash = r.bytes();
+      // An older client has no auth field: decode it anyway, so the server can answer bad_proto.
+      const auth = r.pos < b.length ? r.bytes() : new Uint8Array(0);
+      m = { t: 'hello', proto, docId, readToken, sinceSeq, sinceHash, auth };
       break;
+    }
     case C.UPDATE:
-      m = { t: 'update', req: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), ct: r.bytes(), sig: r.bytes() };
+      m = { t: 'update', req: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), ct: r.bytes(), sig: r.bytes(), signer: r.bytes() };
       break;
     case C.AWARENESS:
       m = { t: 'awareness', ct: r.bytes() };
@@ -381,6 +438,7 @@ export function decodeClient(b: Uint8Array): ClientMsg {
         digest: r.bytes(),
         ct: r.bytes(),
         sig: r.bytes(),
+        signer: r.bytes(),
       };
       break;
     case C.VERSION_CREATE: {
@@ -395,7 +453,7 @@ export function decodeClient(b: Uint8Array): ClientMsg {
       if (n > 100000) throw new Error('too many blobs');
       const blobs: string[] = [];
       for (let i = 0; i < n; i++) blobs.push(r.str());
-      m = { t: 'versionCreate', req, baseSeq, baseHash, record, meta, state, sig, blobs };
+      m = { t: 'versionCreate', req, baseSeq, baseHash, record, meta, state, sig, blobs, signer: r.bytes() };
       break;
     }
     case C.VERSION_LIST:
@@ -405,7 +463,7 @@ export function decodeClient(b: Uint8Array): ClientMsg {
       m = { t: 'versionGet', req: r.uint(), id: r.str() };
       break;
     case C.META_SET:
-      m = { t: 'metaSet', req: r.uint(), rev: r.uint(), ct: r.bytes(), sig: r.bytes() };
+      m = { t: 'metaSet', req: r.uint(), rev: r.uint(), ct: r.bytes(), sig: r.bytes(), signer: r.bytes() };
       break;
     case C.ROTATE:
       m = {
@@ -428,6 +486,12 @@ export function decodeClient(b: Uint8Array): ClientMsg {
         metaSig: r.bytes(),
       };
       break;
+    case C.ROSTER:
+      m = { t: 'roster', req: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), body: r.bytes(), sig: r.bytes(), signer: r.bytes() };
+      break;
+    case C.HEADERS_GET:
+      m = { t: 'headersGet', req: r.uint(), from: r.uint(), to: r.uint() };
+      break;
     default:
       throw new Error('unknown message type ' + type);
   }
@@ -446,7 +510,8 @@ const writeVersion = (w: Writer, v: VersionEntry) =>
     .bytes(v.baseHash)
     .bytes(v.record)
     .bytes(v.meta)
-    .bytes(v.sig);
+    .bytes(v.sig)
+    .bytes(v.signer);
 const readVersion = (r: Reader): VersionEntry => ({
   id: r.str(),
   createdAt: r.uint(),
@@ -458,6 +523,7 @@ const readVersion = (r: Reader): VersionEntry => ({
   record: r.bytes(),
   meta: r.bytes(),
   sig: r.bytes(),
+  signer: r.bytes(),
 });
 const writeSnapHeader = (w: Writer, h: SnapshotHeader) =>
   w.uint(h.epoch).uint(h.uptoSeq).bytes(h.chainHash).bytes(h.versionHead).bytes(h.digest);
@@ -467,6 +533,17 @@ const readSnapHeader = (r: Reader): SnapshotHeader => ({
   chainHash: r.bytes(),
   versionHead: r.bytes(),
   digest: r.bytes(),
+});
+const writeHeader = (w: Writer, h: EntryHeader) =>
+  w.uint(h.seq).uint(h.kind).uint(h.baseSeq).bytes(h.baseHash).bytes(h.bodyHash).bytes(h.sig).bytes(h.signer);
+const readHeader = (r: Reader): EntryHeader => ({
+  seq: r.uint(),
+  kind: r.uint(),
+  baseSeq: r.uint(),
+  baseHash: r.bytes(),
+  bodyHash: r.bytes(),
+  sig: r.bytes(),
+  signer: r.bytes(),
 });
 
 export function encodeServer(m: ServerMsg): Uint8Array<ArrayBuffer> {
@@ -488,12 +565,14 @@ export function encodeServer(m: ServerMsg): Uint8Array<ArrayBuffer> {
         .bytes(m.headHash)
         .bytes(m.sinceHash)
         .bytes(m.versionHead)
+        .str(m.policy)
+        .str(m.access)
         .done();
     case 'snapshotData':
-      return writeSnapHeader(new Writer(sizeOf(m.ct)).u8(S.SNAPSHOT_DATA), m).bytes(m.ct).bytes(m.sig).done();
+      return writeSnapHeader(new Writer(sizeOf(m.ct)).u8(S.SNAPSHOT_DATA), m).bytes(m.ct).bytes(m.sig).bytes(m.signer).done();
     case 'updates': {
       const w = new Writer(m.entries.reduce((n, e) => n + e.body.length + ENTRY_OVERHEAD, 64)).u8(S.UPDATES).uint(m.entries.length);
-      for (const e of m.entries) w.uint(e.seq).uint(e.kind).uint(e.baseSeq).bytes(e.baseHash).bytes(e.body).bytes(e.sig);
+      for (const e of m.entries) w.uint(e.seq).uint(e.kind).uint(e.baseSeq).bytes(e.baseHash).bytes(e.body).bytes(e.sig).bytes(e.signer);
       return w.done();
     }
     case 'syncDone':
@@ -507,7 +586,7 @@ export function encodeServer(m: ServerMsg): Uint8Array<ArrayBuffer> {
     case 'versionCreated':
       return new Writer().u8(S.VERSION_CREATED).uint(m.req).str(m.id).uint(m.seq).uint(m.createdAt).done();
     case 'versionList': {
-      const w = new Writer(m.versions.reduce((n, v) => n + v.meta.length + 300, 64)).u8(S.VERSION_LIST).uint(m.req).uint(m.versions.length);
+      const w = new Writer(m.versions.reduce((n, v) => n + v.meta.length + 340, 64)).u8(S.VERSION_LIST).uint(m.req).uint(m.versions.length);
       for (const v of m.versions) writeVersion(w, v);
       return w.done();
     }
@@ -527,16 +606,26 @@ export function encodeServer(m: ServerMsg): Uint8Array<ArrayBuffer> {
         .bytes(m.sigNew)
         .done();
     case 'chainProof': {
-      const w = new Writer(64 + m.headers.length * 200).u8(S.CHAIN_PROOF).uint(m.headers.length);
-      for (const h of m.headers) w.uint(h.seq).uint(h.kind).uint(h.baseSeq).bytes(h.baseHash).bytes(h.bodyHash).bytes(h.sig);
+      const w = new Writer(64 + m.headers.length * 240).u8(S.CHAIN_PROOF).uint(m.headers.length);
+      for (const h of m.headers) writeHeader(w, h);
       return w.done();
     }
     case 'snapshotNotice':
-      return writeSnapHeader(new Writer().u8(S.SNAPSHOT_NOTICE), m).bytes(m.ctHash).bytes(m.sig).done();
+      return writeSnapHeader(new Writer().u8(S.SNAPSHOT_NOTICE), m).bytes(m.ctHash).bytes(m.sig).bytes(m.signer).done();
     case 'meta':
-      return new Writer(sizeOf(m.ct)).u8(S.META).uint(m.rev).uint(m.epoch).bytes(m.ct).bytes(m.sig).done();
+      return new Writer(sizeOf(m.ct)).u8(S.META).uint(m.rev).uint(m.epoch).bytes(m.ct).bytes(m.sig).bytes(m.signer).done();
     case 'error':
       return new Writer().u8(S.ERROR).uint(m.req).str(m.code).str(m.message).done();
+    case 'rosters': {
+      const w = new Writer(m.entries.reduce((n, e) => n + e.body.length + 200, 64)).u8(S.ROSTERS).uint(m.entries.length);
+      for (const e of m.entries) w.uint(e.seq).uint(e.epoch).uint(e.baseSeq).bytes(e.baseHash).bytes(e.body).bytes(e.sig).bytes(e.signer);
+      return w.done();
+    }
+    case 'headers': {
+      const w = new Writer(64 + m.headers.length * 240).u8(S.HEADERS).uint(m.req).uint(m.headers.length);
+      for (const h of m.headers) writeHeader(w, h);
+      return w.done();
+    }
   }
 }
 
@@ -562,18 +651,20 @@ export function decodeServer(b: Uint8Array): ServerMsg {
         headHash: r.bytes(),
         sinceHash: r.bytes(),
         versionHead: r.bytes(),
+        policy: r.str(),
+        access: r.str(),
       };
       break;
     case S.SNAPSHOT_DATA: {
       const h = readSnapHeader(r);
-      m = { t: 'snapshotData', ...h, ct: r.bytes(), sig: r.bytes() };
+      m = { t: 'snapshotData', ...h, ct: r.bytes(), sig: r.bytes(), signer: r.bytes() };
       break;
     }
     case S.UPDATES: {
       const n = r.uint();
       const entries: LogEntry[] = [];
       for (let i = 0; i < n; i++) {
-        entries.push({ seq: r.uint(), kind: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), body: r.bytes(), sig: r.bytes() });
+        entries.push({ seq: r.uint(), kind: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), body: r.bytes(), sig: r.bytes(), signer: r.bytes() });
       }
       m = { t: 'updates', entries };
       break;
@@ -624,23 +715,38 @@ export function decodeServer(b: Uint8Array): ServerMsg {
     case S.CHAIN_PROOF: {
       const n = r.uint();
       const headers: EntryHeader[] = [];
-      for (let i = 0; i < n; i++) {
-        headers.push({ seq: r.uint(), kind: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), bodyHash: r.bytes(), sig: r.bytes() });
-      }
+      for (let i = 0; i < n; i++) headers.push(readHeader(r));
       m = { t: 'chainProof', headers };
       break;
     }
     case S.SNAPSHOT_NOTICE: {
       const h = readSnapHeader(r);
-      m = { t: 'snapshotNotice', ...h, ctHash: r.bytes(), sig: r.bytes() };
+      m = { t: 'snapshotNotice', ...h, ctHash: r.bytes(), sig: r.bytes(), signer: r.bytes() };
       break;
     }
     case S.META:
-      m = { t: 'meta', rev: r.uint(), epoch: r.uint(), ct: r.bytes(), sig: r.bytes() };
+      m = { t: 'meta', rev: r.uint(), epoch: r.uint(), ct: r.bytes(), sig: r.bytes(), signer: r.bytes() };
       break;
     case S.ERROR:
       m = { t: 'error', req: r.uint(), code: r.str(), message: r.str() };
       break;
+    case S.ROSTERS: {
+      const n = r.uint();
+      const entries: RosterEntry[] = [];
+      for (let i = 0; i < n; i++) {
+        entries.push({ seq: r.uint(), epoch: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), body: r.bytes(), sig: r.bytes(), signer: r.bytes() });
+      }
+      m = { t: 'rosters', entries };
+      break;
+    }
+    case S.HEADERS: {
+      const req = r.uint();
+      const n = r.uint();
+      const headers: EntryHeader[] = [];
+      for (let i = 0; i < n; i++) headers.push(readHeader(r));
+      m = { t: 'headers', req, headers };
+      break;
+    }
     default:
       throw new Error('unknown message type ' + type);
   }
@@ -649,7 +755,7 @@ export function decodeServer(b: Uint8Array): ServerMsg {
 }
 
 /** Bytes a log entry adds to an UPDATES frame beyond its body (upper bound). */
-export const ENTRY_OVERHEAD = 8 + 2 + 8 + 34 + 5 + 1 + 64;
+export const ENTRY_OVERHEAD = 8 + 2 + 8 + 34 + 5 + 1 + 64 + 33;
 
 // ---------------------------------------------------------------------------
 // Fragmentation: a frame larger than the peer's frame limit is sent as FRAG

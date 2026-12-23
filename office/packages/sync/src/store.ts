@@ -31,6 +31,14 @@ export interface LocalStore {
   /** Replaces everything by one merged state (local compaction). */
   replace(docId: string, rec: StoreRecord & { state: Uint8Array }): Promise<void>;
   clear(docId: string): Promise<void>;
+  // Small key-value records (protocol 3): documents waiting for registration,
+  // metadata changes made offline. Optional: a store without them still works,
+  // but then documents made offline live only in memory until registered.
+  kvGet?(key: string): Promise<unknown>;
+  kvPut?(key: string, value: unknown): Promise<void>;
+  kvDelete?(key: string): Promise<void>;
+  /** Keys that start with `prefix`. */
+  kvKeys?(prefix: string): Promise<string[]>;
 }
 
 /** In-memory store. Used in Node and when IndexedDB is missing; survives reopen in the same process. */
@@ -55,6 +63,20 @@ export class MemoryStore implements LocalStore {
   async clear(docId: string) {
     this.m.delete(docId);
   }
+  private kv = new Map<string, unknown>();
+  async kvGet(key: string) {
+    const v = this.kv.get(key);
+    return v === undefined ? undefined : structuredClone(v);
+  }
+  async kvPut(key: string, value: unknown) {
+    this.kv.set(key, structuredClone(value));
+  }
+  async kvDelete(key: string) {
+    this.kv.delete(key);
+  }
+  async kvKeys(prefix: string) {
+    return [...this.kv.keys()].filter((k) => k.startsWith(prefix));
+  }
 }
 
 const req = <T>(r: IDBRequest<T>) =>
@@ -78,18 +100,19 @@ interface MetaRow {
   count: number;
 }
 
-/** IndexedDB store: database `office-sync`, stores `updates` ([docId, n]) and `meta` (docId). */
+/** IndexedDB store: database `office-sync`, stores `updates` ([docId, n]), `meta` (docId) and `kv` (string keys, version 2). */
 export class IndexedDbStore implements LocalStore {
   private dbp: Promise<IDBDatabase>;
   constructor(
     private idb: IDBFactory = globalThis.indexedDB,
     name = 'office-sync',
   ) {
-    const open = this.idb.open(name, 1);
+    const open = this.idb.open(name, 2);
     open.onupgradeneeded = () => {
       const db = open.result;
-      db.createObjectStore('updates');
-      db.createObjectStore('meta', { keyPath: 'docId' });
+      if (!db.objectStoreNames.contains('updates')) db.createObjectStore('updates');
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'docId' });
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
     };
     this.dbp = req(open);
   }
@@ -152,6 +175,31 @@ export class IndexedDbStore implements LocalStore {
     tx.objectStore('updates').delete(this.range(docId));
     tx.objectStore('meta').delete(docId);
     await done(tx);
+  }
+
+  async kvGet(key: string): Promise<unknown> {
+    const db = await this.dbp;
+    return req(db.transaction('kv', 'readonly').objectStore('kv').get(key));
+  }
+
+  async kvPut(key: string, value: unknown) {
+    const db = await this.dbp;
+    const tx = db.transaction('kv', 'readwrite');
+    tx.objectStore('kv').put(value, key);
+    await done(tx);
+  }
+
+  async kvDelete(key: string) {
+    const db = await this.dbp;
+    const tx = db.transaction('kv', 'readwrite');
+    tx.objectStore('kv').delete(key);
+    await done(tx);
+  }
+
+  async kvKeys(prefix: string): Promise<string[]> {
+    const db = await this.dbp;
+    const keys = (await req(db.transaction('kv', 'readonly').objectStore('kv').getAllKeys(IDBKeyRange.bound(prefix, prefix + '\uffff')))) as string[];
+    return keys.map(String);
   }
 
   async close() {

@@ -1,6 +1,6 @@
 # @office/sync
 
-End-to-end encrypted Yjs provider for Chuk Office. It talks to
+End-to-end encrypted Yjs provider for Chuk Office (protocol 3). It talks to
 `@office/server` over one WebSocket per document. Every Yjs update, snapshot,
 version, awareness frame, metadata record and blob is encrypted with keys the
 server never sees (`@office/crypto`, AES-256-GCM). Writes are signed with the
@@ -13,7 +13,7 @@ see "History integrity"). Works in browsers and in Node 22 (tests).
 
 ```bash
 npm install                 # also run `npm install` in ../crypto and ../../server
-npm test                    # all: unit, integration, browser, load (about 2 min)
+npm test                    # all: unit, integration, browser, load (97 tests, about 3 min)
 npm run test:unit
 npm run test:integration    # real server on a random port, 2 to 5 clients
 npm run load                # 20 clients, 2000 updates
@@ -23,6 +23,38 @@ npm run typecheck
 The browser test uses the system Chrome, headless (`playwright-core`,
 `channel: 'chrome'`, no browser download). Test data goes to
 `_scratch/office/sync/data/`.
+
+## Protocol 3 in short (2026-12-23)
+
+- **Offline-first creation:** `createLocalDocument()` makes id, all keys, the
+  owner key, the first member list and the first metadata record on the
+  device and returns at once. The signed registration waits in the local
+  store and is sent later (idempotent, cannot collide). Opening a known
+  document shows the local copy at once; sync runs in the background.
+- **Durability:** every Yjs transaction goes to IndexedDB in the same task (a
+  microtask later), not after a timer; `visibilitychange` (hidden),
+  `pagehide` and `freeze` flush and send. Tested by SIGKILLing Chrome.
+- **Status:** errors before WELCOME (another protocol version) and a missing
+  answer (`handshakeTimeout`) no longer leave the status at "connecting".
+- **Members and roles:** every member can have an own Ed25519 key; the
+  member list ("roster", log entries of kind 2) is signed by the owner key;
+  roles `owner`, `edit`, `comment`, `view`. Server and clients accept a write
+  only from a key with the right role at that log position. The document sign
+  key stays valid as the "anonymous link member" (edit links).
+- **Comment role:** updates signed by a comment key may only touch the
+  comment maps (`DEFAULT_COMMENT_ROOTS`, configurable); every client checks
+  by applying them to a scratch copy and drops the rest.
+- **Authorship:** remote changes carry `tr.origin` = `RemoteOrigin { author }`;
+  versions carry `signedBy`; `versions.changes(id)` and `authors(from, to)`
+  tell who changed what, checked against the member list.
+- **Link records:** each share link can have a record (role, expiry, revoked);
+  with the link policy `strict` a join needs such a link or a member key, so
+  expiry and revoking one link work without key rotation.
+- **Invite by account:** `AccountIndex.invite()` adds a member key and seals
+  the keys to the invitee's box key; the invitee accepts (and swaps the key)
+  or declines.
+- **Runtime config:** `configure({ serverUrl, accessToken })`; open documents
+  with `followConfig` move to the new server.
 
 ## API
 
@@ -87,6 +119,50 @@ Extras beyond the contract on the returned object: `readOnly`, `provider`
 mode), `rotated` (keys changed: re-open with the new keys), `deleted`,
 `bad_meta`, `quota_exceeded`.
 
+### API additions (protocol 3, all additive)
+
+| Name | What it does |
+|---|---|
+| `createLocalDocument({ serverUrl?, accessToken?, meta?, user?, policy?, roster? = true, store?, register? = true })` | Offline-first: returns `{ docId, keys, registered }` at once (`keys.memberKey` = owner key, `keys.role = 'owner'`); `registered` resolves with the first registration attempt's state |
+| `prepareDocument(opts)` | The signed registration body without sending it |
+| `createDocument(url, { roster?, policy?, user? })` | Old online path; `roster: true` adds the member list (default false, the old behaviour) |
+| `registerDocument(docId, opts)` / `registerPending(opts)` / `pendingRegistrations(store?)` | Send waiting registrations (idempotent: the server answers 200 `existing` for the same keys) |
+| `ensureRegistered(docId, opts)` | Before sharing; throws with `code` `offline`, `auth_required`, `failed` |
+| `registrationState(docId)`, `registrationError(docId)`, `onRegistration(cb)` | `local`, `registering`, `registered`, `auth_required`, `failed` |
+| `configure({ serverUrl?, accessToken? })`, `getConfig()`, `onConfig(cb)` | Runtime config; providers opened with `followConfig` (default when `serverUrl` is left out) reconnect to a new server; a registration waiting for a sign-in is tried again with a new token |
+| `openDocument` options | `serverUrl` optional (with `followConfig`), `followConfig`, `accessToken`, `commentRoots`, `persistDelay` (default 0 = write at once), `handshakeTimeout` (default 10 s) |
+| `DocKeys.memberKey`, `.role`, `.link` | Own member key (secret), its role, link credential `<id>.<secret>` |
+| `o.canComment`, `o.role()`, `o.keys()` | Rights; `role()` is `owner`/`edit`/`comment`/`view`, `link` (sign key only) or null |
+| `o.members.list()` / `.onChange(cb)` / `.add(m)` / `.remove(key)` / `.set(list)` | Member list (owner writes it; names are encrypted) |
+| `o.members.claim()` | Old document without a member list: the sign key holder becomes owner (returns new keys) |
+| `o.members.rekey()` | Swap the own member key (after accepting an invitation) |
+| `o.authors(from, to)`, `o.versions.changes(id)` | `{ authors: [{ key, role, id, name, entries }], linked, entries }`: who wrote the entries, signatures checked; `linked` = the headers link into the chain at both ends |
+| `VersionInfo.signedBy` | Signed author of a version (`null` = document sign key) |
+| `RemoteOrigin` | `tr.origin` of remote changes: `{ kind: 'remote', author }` (`author: null` for a snapshot) |
+| `o.links.create({ role: 'view' \| 'comment' \| 'edit', expiresAt?, label? })` | Link record; returns `{ id, keys, fragment }`. A comment link gets its own comment key in the member list (owner only) |
+| `o.links.list()` / `.revoke(id)` / `.setPolicy('open' \| 'strict')` | Revoke one link (a comment link's key leaves the member list too); policy only by the owner |
+| `createLink`, `listLinks`, `revokeLink`, `setLinkPolicy`, `fetchMembers` | The same over HTTP without an open document |
+| `encodeLinkFragment(keys)`, `keysFromFragment` | Fragments with `m=` (member key), `r=` (role), `l=` (link token) |
+| `setPasswordLink({ linkKeys })` | A password link that wraps the keys of a link record (expiry and revoke apply); `unlockPasswordLink` returns them |
+| `o.registration()`, `o.ensureRegistered()` | Readiness of a document made offline |
+| `o.setServerUrl(url)`, `o.setAccessToken(t)` | Per document runtime config |
+| `o.provider.access` | `{ policy, joinedAs }` (`token`, `link:<role>`, `member:<role>`) |
+| `AccountIndex.lookup(sub)`, `.ownFingerprint()` | Box key of an account with a fingerprint to compare out of band |
+| `AccountIndex.invite({ source, to, role, name?, title?, type?, fromName?, expectFingerprint? })` | Invite an account by user id |
+| `AccountIndex.invites()`, `.acceptInvite(id, { rekey? })`, `.declineInvite(id)`; `acceptInvite(index, id, { user })` | Accept (with key swap) or decline |
+| `DEFAULT_COMMENT_ROOTS`, `isCommentRoot`, `checkRoots`, `rootsOfTransaction`, `scratchCopy` | Comment role checks |
+| `keyFingerprint` | Re-exported from `@office/crypto` |
+
+New `onError` codes: `bad_proto` (the server speaks another protocol: slow
+retry), `handshake_timeout`, `auth_required` (registration needs a sign-in),
+`register_conflict`, `register_failed`, `forbidden` / `link_expired` /
+`access_revoked` (socket closed with 4003, no reconnect), `read_only` (a
+commenter changed something outside the comment maps: kept locally only).
+New integrity kinds (warnings unless noted): `role` (an entry from a key
+without the right; dropped), `roster` (a member list change does not verify;
+violation), `roster_rollback` (the server shows an older member list than
+this client saw; violation).
+
 Share links and passwords:
 
 | Function | What it does |
@@ -99,6 +175,124 @@ Share links and passwords:
 Also exported: `OfficeProvider`, `MemoryStore`, `IndexedDbStore`,
 `defaultStore`, `revertToVersionUpdate`, `docFromState`, `protocol`,
 `BlobClient`, `SyncHttpError`, `httpBase`.
+
+## Offline-first creation
+
+```ts
+const { docId, keys } = await createLocalDocument({ meta: { title: 'Angebot', type: 'docs', ownerName: 'Anna' }, user: { id, name } });
+const o = await openDocument({ docId, keys, user, followConfig: true });  // works at once, no server needed
+// later, or before sharing:
+await o.ensureRegistered();          // or registerPending() on start / on 'online' / after a sign-in
+```
+
+The registration is `POST /v1/docs` with everything signed: id and read
+hash (doc sign key), the first member list as log entry 1 (owner key; the
+owner claim is signed by the doc sign key), the first metadata record, the
+link policy. It is stored in the local store (`kv` record `reg:<docId>`,
+IndexedDB version 2) until the server took it; the server stores it in one
+transaction and answers 200 `{ existing: true }` when it gets the same
+registration again. A different document under the same id is impossible in
+practice (16 random bytes) and refused (409). Local edits made before the
+registration wait as pending updates and go out after the first sync;
+`meta.set` before the registration rewrites the first record, later offline
+changes are kept (`metapending:<docId>`) and sent after the next sync.
+
+A client that opens a link to a document its owner has not registered yet
+gets `not_found` and tries again every 15 to 60 s (at most 20 times).
+
+## Durability
+
+Every local Yjs transaction is written to the store in the same task (one
+IndexedDB transaction per Yjs transaction); `persistDelay` restores a timer
+if a load test wants fewer writes. On `visibilitychange` to hidden,
+`pagehide` and `freeze` the provider writes and sends at once. Tested in
+`test/browser/durability.test.ts`: Chrome (system, headless, own profile) is
+killed with SIGKILL 30 ms after the last of 40 keystrokes and in the same
+task as the last keystroke; after a restart all text and every map entry
+were there (and reached the server). The same test with a 1 s timer (the old
+behaviour was 100 ms) loses the change, so the test does detect the bug.
+Result: `_scratch/office/sync/durability-result.json`.
+
+A change the editor itself keeps outside the Y.Doc (for example a sheet cell
+still in its input box) is not covered; the editor must commit it on
+`visibilitychange`.
+
+## Members, roles and authorship (protocol 3)
+
+The member list is a chain of log entries of kind 2 (`ENTRY_KIND.roster`).
+Body (JSON, `@office/crypto` `roster.ts`):
+
+- `set`: `{ v: 1, op: 'set', rev, owner, members: [{ k, r }], claim?, info? }`,
+  entry signed by the owner key. Rev 1 must carry `claim`: the document sign
+  key of that key epoch signs `ownerClaimMessage(docId, epoch, owner)`. So
+  only someone with write access can name an owner, and the owner key never
+  changes. `info` = display names, AES-GCM with the doc key of the epoch.
+- `rekey`: `{ v: 1, op: 'rekey', rev, from, to, proof }`, entry signed by the
+  member's current key `from`, `proof` = signature of the new key `to`. A
+  member swaps its own key without the owner (after an invitation, so the
+  inviter does not know the key that signs the member's changes).
+
+Server and clients apply the same `rosterStep()`: rev + 1, signer, claim,
+proof. Every later entry is checked against the member list that was valid
+at its position: an update needs `owner`, `edit` or `comment`; versions,
+snapshots, metadata, blobs and links need `owner` or `edit`; the document
+sign key counts as `edit` ("anonymous link member"). A removed key is
+refused by the server at once; a hostile server that relays one anyway is
+not believed by any client (`role` warning, entry dropped, chain kept).
+Removing a member stops its writes, not its reading: rotate the keys for
+that (`o.rotate({ members })` keeps the member keys; members only need the
+new doc key).
+
+The server sends all member list changes on join (`ROSTERS`); they are also
+in the hash chain, so a client that saw the log checks them there too
+(`roster` violation when they differ). Each client keeps the highest rev it
+saw (`roster_rollback` when the server shows less).
+
+Comment role: a commenter's provider sends only changes whose roots are in
+`commentRoots` (others stay local, `read_only`, and the client continues
+under a new Yjs client id so its later comments do not depend on unsent
+content). Receivers apply each commenter update to a scratch copy of their
+document (`checkRoots`): any changed root outside the list, or a change that
+needs content they do not have, drops the update. All clients see the same
+log in the same order, so all drop the same updates.
+
+Authorship: `RemoteOrigin.author` on remote transactions (editors can show
+"changed by"), `VersionInfo.signedBy`, `authors(from, to)` over entry
+headers (`HEADERS_GET`), each signature checked against the member list.
+
+## Link records, expiry, single revoke
+
+`o.links.create({ role, expiresAt })` stores a record on the server (`PUT
+/v1/docs/:id/links/:linkId`, signed by an editor): role, expiry, SHA-256 of a
+32-byte secret. The link carries `l=<id>.<secret>`; joins (`HELLO.auth`) and
+HTTP calls (`x-office-access`) present it. The server refuses an expired
+(`link_expired`) or revoked (`access_revoked`) link and closes open sockets
+that joined with it (on revoke at once, on expiry within 5 s). With the link
+policy `strict` (`setPolicy`, owner only, or `createLocalDocument({ policy:
+'strict' })`) a join needs a valid link or member credential; the read token
+from the doc key alone is no longer enough, so expiry and single revoke
+really end access. With `open` (default, and every document made before)
+older links without a record keep working. Members join with a signed
+`joinMessage(docId, ts)` (±5 min).
+
+## Invite by account
+
+```ts
+await bob.publishBoxKey();                                         // once per account
+const box = await alice.lookup('bob');                             // { publicKey, fingerprint }
+await alice.invite({ source: opened, to: 'bob', role: 'edit', name: 'Bob', expectFingerprint: box.fingerprint });
+await bob.sync(); const [inv] = bob.invites();                     // waits until accepted or declined
+await acceptInvite(bob, inv.id, { user });                         // index entry + key swap (rekey)
+await bob.declineInvite(inv.id);
+```
+
+**Risk: the server hands out box keys.** A hostile server can hand out its
+own key for `bob`, read the invitation (doc key, member key) and join as
+Bob. Show `lookup(sub).fingerprint` to the inviter and
+`ownFingerprint()` to the invitee and let them compare once out of band (or
+pass `expectFingerprint`). The invitee swaps the member key on accept, so
+after that the inviter cannot sign as the invitee; the server learns who
+invited whom.
 
 ## Images and attachments: how editors use the blob store
 
@@ -239,6 +433,16 @@ Attacker classes from "Data-strophy" (Li, Song, Tang, Yung, Zhang, ACM CCS
 | Same key pair for encryption and signing; signature on a secret (§4.4) | — | Separate keys: AES doc key, Ed25519 sign key, X25519 box key, HKDF-derived subkeys. Nothing signs a secret | Yes |
 | Document name leakage (§4.4) | server | Titles, type, times, owner name in the encrypted metadata record; index entries encrypted under opaque ids; no e-mail invitations through the server | Yes |
 
+Protocol 3 adds to the table:
+
+| Attack | Who | Our answer | Covered |
+|---|---|---|---|
+| Forged update by a revoked member | removed member (+ server) | Server refuses keys not in the member list; every client checks each entry against the list at its position | Yes |
+| Commenter changes the text | commenter (+ server) | Clients apply commenter updates to a scratch copy and drop any outside the comment roots | Yes, unless the commenter guesses ids of another client's unsent local items (that client then keeps a comment the others dropped; comment content only) |
+| Owner key swap / fake member list | edit-link holder, server | Owner claimed once by the doc key, then only the owner key; rev chain; part of the hash chain; rollback check | Yes. A new joiner after compaction trusts the list the server sends, bounded by the owner's signatures (no older-list rollback for clients that saw newer) |
+| Expired or revoked link | link holder | Server refuses the credential; with `strict` the doc key alone does not join | Yes with `strict`; with `open`, old-style access by the doc key stays possible (documented) |
+| Box key substitution at invite | server | Fingerprints to compare, `expectFingerprint`, key swap on accept | Only if the people compare; otherwise the server can read that one invitation |
+
 What the server still sees: document ids, sizes and timing of everything,
 IPs, which account owns which document (when created with a token), number
 and size of index entries, inbox traffic between accounts (who sends keys to
@@ -266,6 +470,8 @@ there is no size limit from the WebSocket frame: entries up to
 | C→S | 0x07 | VERSION_GET | req, id |
 | C→S | 0x08 | META_SET | req, rev, ct, sig |
 | C→S | 0x09 | ROTATE | req, newEpoch, startSeq, prevHead, newVerifyKey, newReadHash, keyHistory, sigOld, sigNew, versionHead, digest, snapshot, snapshotSig, metaRev, metaCt, metaSig |
+| C→S | 0x0A | ROSTER | req, baseSeq, baseHash, body, sig, signer (protocol 3) |
+| C→S | 0x0B | HEADERS_GET | req, from, to (protocol 3) |
 | S→C | 0x41 | WELCOME | proto, headSeq, snapSeq, maxMessage, maxDoc, docBytes, maxEntry, maxSnapshot, fragSize, epoch, epochSeq, headHash, sinceHash, versionHead |
 | S→C | 0x42 | SNAPSHOT_DATA | epoch, uptoSeq, chainHash, versionHead, digest, ct, sig |
 | S→C | 0x43 | UPDATES | n × (seq, kind, baseSeq, baseHash, body, sig) |
@@ -281,18 +487,28 @@ there is no size limit from the WebSocket frame: entries up to
 | S→C | 0x4D | SNAPSHOT_NOTICE | epoch, uptoSeq, chainHash, versionHead, digest, ctHash, sig |
 | S→C | 0x4E | META | rev, epoch, ct, sig |
 | S→C | 0x4F | ERROR | req (0 = none), code, message |
+| S→C | 0x50 | ROSTERS | n × (seq, epoch, baseSeq, baseHash, body, sig, signer) (protocol 3) |
+| S→C | 0x51 | HEADERS | req, n × (seq, kind, baseSeq, baseHash, bodyHash, sig, signer) (protocol 3) |
+
+Protocol 3 also adds `auth` to HELLO (join credential, empty = none),
+`signer` (32-byte public key, empty = document sign key) at the end of
+UPDATE, SNAPSHOT, VERSION_CREATE, META_SET, of every entry in UPDATES,
+CHAIN_PROOF and HEADERS, of SNAPSHOT_DATA, SNAPSHOT_NOTICE, META and the
+version entries, and `policy`, `access` to WELCOME. A protocol 2 HELLO is
+answered with `bad_proto` and close code 1002.
 | both | 0x7F | FRAG | id, index, count, data |
 
-Join order: WELCOME, EPOCH records, CHAIN_PROOF (only for a client behind the
-snapshot), SNAPSHOT_DATA, UPDATES, META, SYNC_DONE.
+Join order: WELCOME, EPOCH records, ROSTERS (protocol 3), CHAIN_PROOF (only
+for a client behind the snapshot), SNAPSHOT_DATA, UPDATES, META, SYNC_DONE.
 
 Error codes: `bad_message`, `bad_proto`, `not_found` (also wrong read token;
 socket closes with 4004), `bad_signature`, `duplicate`, `too_large`,
 `doc_too_large`, `quota_exceeded`, `rate_limited`, `not_ready`, `conflict`,
 `chain_mismatch` (base hash is not the server's chain), `stale_base` (base
 before the current key epoch), `rotated` (socket closes with 4010),
-`internal`. Close codes: 4004 not found, 4010 rotated, 4011 deleted, 1012
-server restart (reconnect).
+`forbidden`, `link_expired`, `access_revoked` (socket closes with 4003),
+`internal`. Close codes: 1002 other protocol, 4003 access denied, 4004 not
+found, 4010 rotated, 4011 deleted, 1012 server restart (reconnect).
 
 Versions in every envelope: every encrypted frame starts with its version
 byte (0x01 = AES-256-GCM), every signed message starts with a versioned
@@ -356,6 +572,27 @@ so these are worst cases. Under this load a snapshot ACK can wait longer than
 the 30 s request timeout behind queued updates; the server still stores the
 snapshot, only the client counter `snapshotsMade` misses it. Raw numbers:
 `_scratch/office/sync/load-result.json`.
+
+**Protocol 3 (2026-12-23):** the same test, member keys off (old-style
+documents), Node 22.23, dev PC shared with other jobs (UnrealEditor, other
+agents' test runs, swap 41 of 42 GB in use), so the times swing even more.
+`LOAD_PERSIST_DELAY=100 npm run load` restores the old write timer for an
+A/B run.
+
+| Run (load average) | Write timer | Write all edits | All 20 equal | Late joiner |
+|---|---|---|---|---|
+| quiet phase (≈ 22) | none (protocol 3) | 1.7 s / 1.8 s | 5.5 s / 6.7 s | 58 / 106 ms |
+| quiet phase (≈ 26) | 100 ms (old) | 3.1 s / 1.6 s | 7.8 s / 5.0 s | 34 / 116 ms |
+| busy phase (≈ 12–16) | none | 4.3–4.7 s / 2.5–3.2 s | 14.6–16.0 s / 6.4–10.8 s | 73–390 ms |
+| busy phase (≈ 13) | 100 ms | 1.4 s / 1.6 s | 3.9 s / 6.3 s | 36 / 124 ms |
+| swap-bound phase | both | 10–24 s | 15–66 s | 110–1189 ms |
+
+(two numbers = "default limits" / "per-IP limits raised"). Every run: 2000
+edits, all clients equal, no integrity event, 60–90 KB on the server for a
+61 KB Yjs state. Writing every local transaction at once costs some CPU in
+this test (20 clients in one Node thread, each edit is also one store
+write); remote changes are written after 100 ms as before. Raw numbers of
+the last run: `_scratch/office/sync/load-result-protocol3.json`.
 
 30 MB document (`test/integration/large.test.ts`, two runs): one 30 MB
 change goes up as 31 fragments in 2.8 to 5.6 s and reaches the second client

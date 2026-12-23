@@ -11,9 +11,10 @@
     "paths": {
       "@office/crypto/messages": ["../packages/crypto/src/messages.ts"],
       "@office/crypto/bytes": ["../packages/crypto/src/bytes.ts"],
+      "@office/crypto/roster": ["../packages/crypto/src/roster.ts"],
       "@office/protocol": ["../packages/sync/src/protocol.ts"],
       "@office/crypto": ["../packages/crypto/src/index.ts"]
     }
   },
-  "include": ["src", "test", "../packages/crypto/src/index.ts", "../packages/crypto/src/messages.ts", "../packages/crypto/src/bytes.ts", "../packages/sync/src/protocol.ts"]
+  "include": ["src", "test", "../packages/crypto/src/index.ts", "../packages/crypto/src/messages.ts", "../packages/crypto/src/bytes.ts", "../packages/crypto/src/roster.ts", "../packages/sync/src/protocol.ts"]
 }

@@ -10,14 +10,25 @@ document index and an inbox per account. It relays encrypted presence
 sign keys or passwords.
 
 Write access: every document has an Ed25519 verify key per key epoch,
-registered when the document is made (or rotated). The server stores an
-update, a snapshot, a version, a metadata record, a blob or a password wrap
-only with a valid signature from the sign key. It also checks that each
-update names the current chain (see `office/packages/sync/README.md`,
-"History integrity").
+registered when the document is made (or rotated), and (protocol 3) a member
+list: member keys with a role (`owner`, `edit`, `comment`, `view`), signed by
+the owner key. The server stores an update, a snapshot, a version, a
+metadata record, a blob, a link record or a password wrap only with a valid
+signature from the document sign key or from a member key whose role allows
+it (updates: owner, edit, comment; everything else: owner, edit). It also
+checks that each entry names the current chain (see
+`office/packages/sync/README.md`, "History integrity"). It cannot check what
+a commenter's update changes (it cannot read it); the clients do.
 
-The wire protocol (version 2) is in `office/packages/sync/src/protocol.ts`
-(shared file) and described in `office/packages/sync/README.md`.
+Join access (protocol 3): every join needs the read token. With the link
+policy `strict` it also needs a credential: a link record (`l=` in the link:
+not expired, not revoked) or a member key (signed `joinMessage`, ±5 min).
+Sockets whose access ends (link revoked or expired, member removed, policy
+switched to strict) are closed with 4003.
+
+The wire protocol (version 3; a protocol 2 HELLO gets `bad_proto` and close
+1002) is in `office/packages/sync/src/protocol.ts` (shared file) and
+described in `office/packages/sync/README.md`.
 
 ## Commands
 
@@ -26,7 +37,7 @@ npm install
 npm run dev        # tsx src/main.ts, port 8787, data in ./data
 npm run build      # esbuild bundle -> dist/server.mjs
 npm start          # node dist/server.mjs
-npm test           # vitest, 18 server tests (the big integration suite is in packages/sync)
+npm test           # vitest, 19 server tests (the big integration suite is in packages/sync)
 npm run typecheck
 node dist/server.mjs backup /path/backup.sqlite   # consistent copy while the server runs
 ```
@@ -103,7 +114,10 @@ on an unknown `kid`, at most every 30 s.
 ## HTTP endpoints
 
 All bodies are JSON (binary fields base64url) unless noted. `read` = header
-`x-office-read: <base64url read token>`. `token` = `Authorization: Bearer
+`x-office-read: <base64url read token>`, plus `x-office-access: <base64url
+credential>` when the document's link policy is `strict` (then every write
+needs it too). `editor` = signed by the document sign key or by a member key
+with role owner or edit (`signer` / `x-office-signer` = its public key). `token` = `Authorization: Bearer
 <Supabase access token>`.
 
 | Method and path | Auth | Body / answer |
@@ -111,17 +125,22 @@ All bodies are JSON (binary fields base64url) unless noted. `read` = header
 | `GET /health` | — | `{ ok, service, version, protocol, accounts }` (503 while shutting down) |
 | `GET /health/ready` | — | `{ ok }` after `SELECT 1` (Docker healthcheck) |
 | `GET /metrics` | `METRICS_TOKEN` | Prometheus text, counts only |
-| `POST /v1/docs` | token (accounts on) | `{ docId, verifyKey, readHash, sig }` → 201. 403 `quota_exceeded`, 409 exists |
+| `POST /v1/docs` | token (accounts on) | `{ docId, verifyKey, readHash, sig, roster?: { body, sig }, meta?: { rev, ct, sig, signer? }, policy? }` → 201; the same registration again → 200 `{ existing: true }` (idempotent: documents made offline); another key for the id → 409. `roster` becomes log entry 1 (owner claim + owner signature checked), `meta` the first metadata record, all in one transaction. 403 `quota_exceeded` |
 | `DELETE /v1/docs/:id` | sign key (+ owner token) | `{ ts, sig }` over `docDeleteMessage` |
-| `GET /v1/docs/:id/meta` | read | `{ rev, epoch, ct, sig }` (`ct: null` = no record) |
-| `PUT /v1/docs/:id/meta` | sign key | `{ rev, ct, sig }`; `rev` must grow (409 otherwise); max 64 KiB |
-| `PUT /v1/docs/:id/blobs/:blobId` | sign key | raw bytes, header `x-office-sig` = sig over `blobPutMessage(docId, blobId, size)`; `blobId` must be SHA-256 of the body. 201, 200 if it exists, 413 too large |
+| `GET /v1/docs/:id/meta` | read | `{ rev, epoch, ct, sig, signer }` (`ct: null` = no record) |
+| `PUT /v1/docs/:id/meta` | editor | `{ rev, ct, sig, signer? }`; `rev` must grow (409 otherwise); max 64 KiB |
+| `GET /v1/docs/:id/roster` | read | `{ epoch, entries: [{ seq, epoch, baseSeq, baseHash, body, sig, signer }] }` (member list changes) |
+| `GET /v1/docs/:id/links` | read | `{ policy, links: [{ id, role, expiresAt, revoked, createdAt }] }` (no secrets) |
+| `PUT /v1/docs/:id/links/:linkId` | editor | `{ secretHash, role: view\|comment\|edit, expiresAt \| null, signer?, sig }` over `linkPutMessage`; max 200 per document; a revoked id stays revoked (409) |
+| `DELETE /v1/docs/:id/links/:linkId` | editor | `{ ts, signer?, sig }` over `linkRevokeMessage`; closes its sockets |
+| `PUT /v1/docs/:id/policy` | owner key (doc sign key without member list) | `{ policy: open\|strict, ts, signer?, sig }` over `linkPolicyMessage` |
+| `PUT /v1/docs/:id/blobs/:blobId` | editor | raw bytes, header `x-office-sig` = sig over `blobPutMessage(docId, blobId, size)`, `x-office-signer` = member key (optional); `blobId` must be SHA-256 of the body. 201, 200 if it exists, 413 too large |
 | `GET` / `HEAD /v1/docs/:id/blobs/:blobId` | read | raw bytes |
-| `POST /v1/docs/:id/blobs/gc` | sign key | `{ ts, keep: [blobId], sig }` → `{ deleted, kept }`; keeps blobs named in `keep`, in any version, or younger than the grace time |
+| `POST /v1/docs/:id/blobs/gc` | editor | `{ ts, keep: [blobId], sig, signer? }` → `{ deleted, kept }`; keeps blobs named in `keep`, in any version, or younger than the grace time |
 | `GET /v1/docs/:id/passwords/:slot` | — | `{ salt, params }` or 404 |
 | `POST /v1/docs/:id/passwords/:slot/unlock` | — | `{ auth }` → `{ wrapped }`, 403 `wrong_password`, 429 `{ retryAfterMs }` |
-| `PUT /v1/docs/:id/passwords/:slot` | sign key | `{ salt, params, authHash, wrapped, sig }`. Max 16 slots |
-| `DELETE /v1/docs/:id/passwords/:slot` | sign key | `{ ts, sig }`; `ts` within 5 minutes |
+| `PUT /v1/docs/:id/passwords/:slot` | editor | `{ salt, params, authHash, wrapped, sig, signer? }`. Max 16 slots |
+| `DELETE /v1/docs/:id/passwords/:slot` | editor | `{ ts, sig, signer? }`; `ts` within 5 minutes |
 | `GET /v1/account` | token | `{ sub, docs, bytes, indexEntries, quota, boxKey }` |
 | `GET /v1/account/index?since=rev` | token | `{ rev, entries: [{ id, rev, ct \| null }] }` (null = deleted) |
 | `PUT /v1/account/index/:entryId` | token | `{ ct, ifRev? }` → `{ id, rev }`; 409 when `ifRev` is stale; max 16 KiB |
@@ -135,7 +154,12 @@ WebSocket: `GET /v1/ws` (one socket per open document). Binary frames only.
 
 ## Storage
 
-SQLite (`PRAGMA user_version = 2`, WAL, `auto_vacuum = INCREMENTAL`):
+SQLite (`PRAGMA user_version = 3`, WAL, `auto_vacuum = INCREMENTAL`;
+schema 2 is migrated in place: new columns `signer` on `log` and `versions`,
+`meta_signer`, `snap_signer`, `owner_key`, `roster_rev`, `link_policy` on
+`docs`, new tables `members` (current member keys and roles), `rosters`
+(every member list change, kept for ever) and `links` (link records: SHA-256
+of the secret, role, expiry, revoked)):
 `docs` (keys of the current epoch, head and chain hash, snapshot header,
 version head, byte counters, owner, metadata record), `log` (one row per
 entry: header with hashes and signature kept for ever, body dropped by
@@ -210,6 +234,17 @@ had the old keys anyway; content after the rotation stays secret).
 **What someone with only a view key can do:** read, send presence and
 unsigned checkpoints (reported as warnings only), download blobs. Their
 writes have no valid signature and are refused.
+
+**Protocol 3, what the server now also sees:** the member list in plain
+(public keys and roles; names are encrypted), which member key signed which
+entry, link records (role, expiry, revoked, creation time; not the secret),
+the link policy, and how each socket joined (read token only, which link,
+which member key). **What it can do with it:** refuse or close access (it
+could always refuse service); it cannot add a member (owner signature), cannot
+sign as a member, and cannot make a commenter's text change count (clients
+check). It could show a new joiner an older member list after compaction
+(signed by the owner, so only one that existed); clients that saw a newer
+one report `roster_rollback`.
 
 **What someone with only a document id can do:** nothing useful. A join, a
 metadata read and a blob download need the read token, which comes from the

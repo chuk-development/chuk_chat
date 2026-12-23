@@ -110,7 +110,17 @@ describe('http', () => {
       method: 'POST',
       body: JSON.stringify({ docId: d.docId, verifyKey: d.verifyKey, readHash: toB64u(await readTokenHash(d.readToken)), sig: toB64u(sign(d.signKey, createMessage(d.docId, await readTokenHash(d.readToken)))) }),
     });
-    expect(dup.status).toBe(409);
+    // registration is idempotent (a client registering a document it made offline may send twice) ...
+    expect(dup.status).toBe(200);
+    expect(await dup.json()).toMatchObject({ existing: true });
+    // ... but another key for the same id is refused
+    const other = generateSigningKeys();
+    const rh = await readTokenHash(d.readToken);
+    const clash = await fetch(s.url + '/v1/docs', {
+      method: 'POST',
+      body: JSON.stringify({ docId: d.docId, verifyKey: other.verifyKey, readHash: toB64u(rh), sig: toB64u(sign(other.signKey, createMessage(d.docId, rh))) }),
+    });
+    expect(clash.status).toBe(409);
     expect((await fetch(`${s.url}/v1/docs/${d.docId}/passwords/default`)).status).toBe(404);
   });
 
@@ -139,8 +149,10 @@ describe('websocket relay', () => {
     const b = await ws(s.url);
     b.send({ t: 'hello', proto: 1, docId: d.docId, readToken: d.readToken, sinceSeq: 0, sinceHash: new Uint8Array(0) });
     await b.until(() => b.msgs.some((m) => m.t === 'error' && m.code === 'bad_proto'));
-    b.s.send('text');
-    await b.until(() => b.code() === 1003);
+    await b.until(() => b.code() === 1002);
+    const t = await ws(s.url);
+    t.s.send('text');
+    await t.until(() => t.code() === 1003);
   });
 
   it('stores signed updates in order, relays them, compacts, and keeps them across a restart', async () => {

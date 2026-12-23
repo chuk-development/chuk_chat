@@ -85,7 +85,7 @@ export const CHAIN_DOMAIN = {
 } as const;
 
 /** Kinds of log entries. Each kind has its own signed message. */
-export const ENTRY_KIND = { update: 0, version: 1 } as const;
+export const ENTRY_KIND = { update: 0, version: 1, roster: 2 } as const;
 export type EntryKind = (typeof ENTRY_KIND)[keyof typeof ENTRY_KIND];
 
 /** 32 zero bytes: "no previous version" and "no hash known". */
@@ -104,7 +104,14 @@ export function entryMessage(
   baseHash: Uint8Array,
   bodyHash: Uint8Array,
 ): Uint8Array {
-  const tag = kind === ENTRY_KIND.version ? SIG_DOMAIN_V2.entryVersion : kind === ENTRY_KIND.update ? SIG_DOMAIN_V2.entryUpdate : '';
+  const tag =
+    kind === ENTRY_KIND.version
+      ? SIG_DOMAIN_V2.entryVersion
+      : kind === ENTRY_KIND.update
+        ? SIG_DOMAIN_V2.entryUpdate
+        : kind === ENTRY_KIND.roster
+          ? SIG_DOMAIN_V3.entryRoster
+          : '';
   if (!tag) throw new Error('unknown entry kind');
   return concat(lp(utf8(tag)), lp(utf8(docId)), u64be(epoch), u64be(baseSeq), lp(baseHash), lp(bodyHash));
 }
@@ -248,4 +255,56 @@ export function checkpointMessage(docId: string, epoch: number, seq: number, has
 /** Deletes a document. ts = milliseconds since epoch (server allows +-5 min). */
 export function docDeleteMessage(docId: string, ts: number): Uint8Array {
   return concat(lp(utf8(SIG_DOMAIN_V2.docDelete)), lp(utf8(docId)), u64be(ts));
+}
+
+// ---------------------------------------------------------------------------
+// Protocol 3: members (own Ed25519 keys), roles, link records, join credentials.
+
+export const SIG_DOMAIN_V3 = {
+  entryRoster: 'office/entry-roster/v1',
+  ownerClaim: 'office/owner-claim/v1',
+  rekey: 'office/rekey/v1',
+  join: 'office/join/v1',
+  linkPut: 'office/link-put/v1',
+  linkRevoke: 'office/link-revoke/v1',
+  linkPolicy: 'office/link-policy/v1',
+} as const;
+
+/**
+ * The first member list of a document names its owner key. The document's
+ * sign key of that key epoch signs this claim, so only someone with write
+ * access can name the owner.
+ */
+export function ownerClaimMessage(docId: string, epoch: number, ownerKey: Uint8Array): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V3.ownerClaim)), lp(utf8(docId)), u64be(epoch), lp(ownerKey));
+}
+
+/** A member replaces its own key (`from`) with a new one (`to`); `to` signs this to prove it holds the key. */
+export function rekeyMessage(docId: string, rev: number, from: Uint8Array, to: Uint8Array): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V3.rekey)), lp(utf8(docId)), u64be(rev), lp(from), lp(to));
+}
+
+/** Join (WebSocket HELLO or HTTP request) as a member: signed by the member key. ts = ms since epoch (server allows +-5 min). */
+export function joinMessage(docId: string, ts: number): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V3.join)), lp(utf8(docId)), u64be(ts));
+}
+
+/** Canonical bytes of a link record (hashed for linkPutMessage). expiresAt = ms since epoch, 0 = never. */
+export function linkRecordBody(f: { secretHash: Uint8Array; role: string; expiresAt: number }): Uint8Array {
+  return concat(lp(f.secretHash), lp(utf8(f.role)), u64be(f.expiresAt));
+}
+
+/** Creates or replaces a link record. */
+export function linkPutMessage(docId: string, linkId: string, bodyHash: Uint8Array): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V3.linkPut)), lp(utf8(docId)), lp(utf8(linkId)), lp(bodyHash));
+}
+
+/** Revokes one link. */
+export function linkRevokeMessage(docId: string, linkId: string, ts: number): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V3.linkRevoke)), lp(utf8(docId)), lp(utf8(linkId)), u64be(ts));
+}
+
+/** Link policy: 'open' (the read token from the doc key is enough to join) or 'strict' (a link or member credential is needed too). */
+export function linkPolicyMessage(docId: string, policy: string, ts: number): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V3.linkPolicy)), lp(utf8(docId)), lp(utf8(policy)), u64be(ts));
 }

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { chainLinkInput } from '@office/crypto/messages';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export interface DocRow {
   id: string;
@@ -45,6 +45,34 @@ export interface DocRow {
   meta_epoch: number;
   meta_ct: Uint8Array | null;
   meta_sig: Uint8Array | null;
+  // protocol 3
+  /** Signer of the metadata record and of the snapshot (empty = doc sign key). */
+  meta_signer: Uint8Array;
+  snap_signer: Uint8Array;
+  /** Owner key from the first member list (null = no member list yet). */
+  owner_key: Uint8Array | null;
+  roster_rev: number;
+  /** 'open' = the read token is enough to join, 'strict' = a link or member credential is needed. */
+  link_policy: string;
+}
+
+export interface LinkRow {
+  id: string;
+  secret_hash: Uint8Array;
+  role: string;
+  expires_at: number;
+  revoked: number;
+  created_at: number;
+}
+
+export interface RosterRow {
+  seq: number;
+  epoch: number;
+  baseSeq: number;
+  baseHash: Uint8Array;
+  body: Uint8Array;
+  sig: Uint8Array;
+  signer: Uint8Array;
 }
 
 export interface WrapRow {
@@ -89,6 +117,7 @@ export interface VersionRow {
   record: Uint8Array;
   meta: Uint8Array;
   sig: Uint8Array;
+  signer: Uint8Array;
 }
 
 const SCHEMA = `
@@ -121,7 +150,12 @@ CREATE TABLE IF NOT EXISTS docs (
   meta_rev INTEGER NOT NULL DEFAULT 0,
   meta_epoch INTEGER NOT NULL DEFAULT 0,
   meta_ct BLOB,
-  meta_sig BLOB
+  meta_sig BLOB,
+  meta_signer BLOB NOT NULL DEFAULT x'',
+  snap_signer BLOB NOT NULL DEFAULT x'',
+  owner_key BLOB,
+  roster_rev INTEGER NOT NULL DEFAULT 0,
+  link_policy TEXT NOT NULL DEFAULT 'open'
 );
 CREATE INDEX IF NOT EXISTS docs_owner ON docs(owner);
 -- One row per log entry. The body is dropped (NULL) by compaction; the
@@ -136,6 +170,7 @@ CREATE TABLE IF NOT EXISTS log (
   sig BLOB NOT NULL,
   hash BLOB NOT NULL,
   body BLOB,
+  signer BLOB NOT NULL DEFAULT x'',
   PRIMARY KEY (doc_id, seq)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS log_body ON log(doc_id, body_hash);
@@ -171,6 +206,7 @@ CREATE TABLE IF NOT EXISTS versions (
   meta_ct BLOB NOT NULL,
   state_ct BLOB NOT NULL,
   sig BLOB NOT NULL,
+  signer BLOB NOT NULL DEFAULT x'',
   PRIMARY KEY (doc_id, id)
 );
 CREATE INDEX IF NOT EXISTS versions_seq ON versions(doc_id, seq);
@@ -221,6 +257,35 @@ CREATE TABLE IF NOT EXISTS inbox (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS inbox_sub ON inbox(sub, id);
+-- protocol 3: member list (current state + every change), link records
+CREATE TABLE IF NOT EXISTS members (
+  doc_id TEXT NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
+  key BLOB NOT NULL,
+  role TEXT NOT NULL,
+  PRIMARY KEY (doc_id, key)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS rosters (
+  doc_id TEXT NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
+  rev INTEGER NOT NULL,
+  seq INTEGER NOT NULL,
+  epoch INTEGER NOT NULL,
+  base_seq INTEGER NOT NULL,
+  base_hash BLOB NOT NULL,
+  body BLOB NOT NULL,
+  sig BLOB NOT NULL,
+  signer BLOB NOT NULL,
+  PRIMARY KEY (doc_id, rev)
+);
+CREATE TABLE IF NOT EXISTS links (
+  doc_id TEXT NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  secret_hash BLOB NOT NULL,
+  role TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (doc_id, id)
+);
 CREATE TABLE IF NOT EXISTS limits (
   name TEXT NOT NULL,
   key TEXT NOT NULL,
@@ -231,6 +296,8 @@ CREATE TABLE IF NOT EXISTS limits (
 `;
 
 const u8 = (v: unknown) => (v instanceof Uint8Array ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : (v as null));
+const EMPTY = new Uint8Array(0);
+const b64u = (b: Uint8Array) => Buffer.from(b).toString('base64url');
 const SNAP_CHUNK = 1024 * 1024;
 
 export class Store {
@@ -266,6 +333,22 @@ export class Store {
       if (tables > 0) db.exec('VACUUM');
     }
     db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+    const hasDocs = !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='docs'").get();
+    if (hasDocs && ver === 2) {
+      // schema 2 -> 3: new columns; the new tables come from SCHEMA below
+      const cols = (t: string) => new Set((db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name));
+      const add = (t: string, col: string, def: string) => {
+        if (!cols(t).has(col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${def}`);
+      };
+      add('docs', 'meta_signer', "BLOB NOT NULL DEFAULT x''");
+      add('docs', 'snap_signer', "BLOB NOT NULL DEFAULT x''");
+      add('docs', 'owner_key', 'BLOB');
+      add('docs', 'roster_rev', 'INTEGER NOT NULL DEFAULT 0');
+      add('docs', 'link_policy', "TEXT NOT NULL DEFAULT 'open'");
+      add('log', 'signer', "BLOB NOT NULL DEFAULT x''");
+      add('versions', 'signer', "BLOB NOT NULL DEFAULT x''");
+      onWarn('schema 2 migrated to 3');
+    }
     db.exec(SCHEMA);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     const p = (sql: string) => db.prepare(sql);
@@ -279,27 +362,27 @@ export class Store {
       ),
       deleteDoc: p('DELETE FROM docs WHERE id = ?'),
       countDocs: p('SELECT COUNT(*) AS n FROM docs'),
-      insertLog: p('INSERT INTO log (doc_id, seq, kind, base_seq, base_hash, body_hash, sig, hash, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+      insertLog: p('INSERT INTO log (doc_id, seq, kind, base_seq, base_hash, body_hash, sig, hash, body, signer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
       bumpHead: p('UPDATE docs SET head_seq = ?, head_hash = ?, bytes = bytes + ? WHERE id = ?'),
       hasBody: p('SELECT seq FROM log WHERE doc_id = ? AND body_hash = ?'),
       chainAt: p('SELECT hash FROM log WHERE doc_id = ? AND seq = ?'),
-      entriesAfter: p('SELECT seq, kind, base_seq, base_hash, body, sig FROM log WHERE doc_id = ? AND seq > ? AND body IS NOT NULL ORDER BY seq'),
-      headersBetween: p('SELECT seq, kind, base_seq, base_hash, body_hash, sig FROM log WHERE doc_id = ? AND seq > ? AND seq <= ? ORDER BY seq'),
+      entriesAfter: p('SELECT seq, kind, base_seq, base_hash, body, sig, signer FROM log WHERE doc_id = ? AND seq > ? AND body IS NOT NULL ORDER BY seq'),
+      headersBetween: p('SELECT seq, kind, base_seq, base_hash, body_hash, sig, signer FROM log WHERE doc_id = ? AND seq > ? AND seq <= ? ORDER BY seq LIMIT ?'),
       dropBodies: p('UPDATE log SET body = NULL WHERE doc_id = ? AND seq <= ? AND body IS NOT NULL'),
       pruneHeaders: p('DELETE FROM log WHERE doc_id = ? AND seq < ? AND body IS NULL'),
       logBytes: p('SELECT COALESCE(SUM(LENGTH(body)), 0) AS n FROM log WHERE doc_id = ? AND body IS NOT NULL'),
       logCount: p('SELECT COUNT(*) AS n FROM log WHERE doc_id = ? AND body IS NOT NULL'),
       setSnap: p(`UPDATE docs SET snap_seq = ?, snap_epoch = ?, snap_chain = ?, snap_vhead = ?, snap_digest = ?, snap_sig = ?,
-        snap_hash = ?, snap_size = ?, snap_gen = ?, bytes = ? WHERE id = ?`),
+        snap_hash = ?, snap_size = ?, snap_gen = ?, bytes = ?, snap_signer = ? WHERE id = ?`),
       putChunk: p('INSERT INTO snap_chunks (doc_id, gen, idx, data) VALUES (?, ?, ?, ?)'),
       getChunks: p('SELECT data FROM snap_chunks WHERE doc_id = ? AND gen = ? ORDER BY idx'),
       dropOtherChunks: p('DELETE FROM snap_chunks WHERE doc_id = ? AND gen != ?'),
-      insertVersion: p(`INSERT INTO versions (doc_id, id, seq, epoch, base_seq, base_hash, record, created_at, meta_ct, state_ct, sig)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+      insertVersion: p(`INSERT INTO versions (doc_id, id, seq, epoch, base_seq, base_hash, record, created_at, meta_ct, state_ct, sig, signer)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
       bumpVersions: p('UPDATE docs SET version_count = version_count + 1, version_bytes = version_bytes + ?, version_head = ? WHERE id = ?'),
-      listVersions: p(`SELECT id, created_at, LENGTH(state_ct) AS size, seq, epoch, base_seq, base_hash, record, meta_ct, sig
+      listVersions: p(`SELECT id, created_at, LENGTH(state_ct) AS size, seq, epoch, base_seq, base_hash, record, meta_ct, sig, signer
         FROM versions WHERE doc_id = ? ORDER BY seq`),
-      getVersion: p('SELECT id, created_at, LENGTH(state_ct) AS size, seq, epoch, base_seq, base_hash, record, meta_ct, sig, state_ct FROM versions WHERE doc_id = ? AND id = ?'),
+      getVersion: p('SELECT id, created_at, LENGTH(state_ct) AS size, seq, epoch, base_seq, base_hash, record, meta_ct, sig, signer, state_ct FROM versions WHERE doc_id = ? AND id = ?'),
       hasVersion: p('SELECT 1 AS x FROM versions WHERE doc_id = ? AND id = ?'),
       versionHeadAt: p('SELECT record FROM versions WHERE doc_id = ? AND seq <= ? ORDER BY seq DESC LIMIT 1'),
       addVersionBlob: p('INSERT OR IGNORE INTO version_blobs (doc_id, blob_id) VALUES (?, ?)'),
@@ -311,7 +394,21 @@ export class Store {
         auth_hash = excluded.auth_hash, wrapped = excluded.wrapped, created_at = excluded.created_at`),
       deleteWrap: p('DELETE FROM wraps WHERE doc_id = ? AND slot = ?'),
       deleteWraps: p('DELETE FROM wraps WHERE doc_id = ?'),
-      setMeta: p('UPDATE docs SET meta_rev = ?, meta_epoch = ?, meta_ct = ?, meta_sig = ? WHERE id = ?'),
+      setMeta: p('UPDATE docs SET meta_rev = ?, meta_epoch = ?, meta_ct = ?, meta_sig = ?, meta_signer = ? WHERE id = ?'),
+      // members and links (protocol 3)
+      membersOf: p('SELECT key, role FROM members WHERE doc_id = ?'),
+      clearMembers: p('DELETE FROM members WHERE doc_id = ?'),
+      insertMember: p('INSERT INTO members (doc_id, key, role) VALUES (?, ?, ?)'),
+      insertRoster: p(`INSERT INTO rosters (doc_id, rev, seq, epoch, base_seq, base_hash, body, sig, signer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+      rostersOf: p('SELECT seq, epoch, base_seq, base_hash, body, sig, signer FROM rosters WHERE doc_id = ? ORDER BY rev'),
+      setRosterHead: p('UPDATE docs SET owner_key = ?, roster_rev = ? WHERE id = ?'),
+      getLink: p('SELECT id, secret_hash, role, expires_at, revoked, created_at FROM links WHERE doc_id = ? AND id = ?'),
+      listLinks: p('SELECT id, secret_hash, role, expires_at, revoked, created_at FROM links WHERE doc_id = ? ORDER BY created_at'),
+      countLinks: p('SELECT COUNT(*) AS n FROM links WHERE doc_id = ?'),
+      putLink: p(`INSERT INTO links (doc_id, id, secret_hash, role, expires_at, revoked, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)
+        ON CONFLICT(doc_id, id) DO UPDATE SET secret_hash = excluded.secret_hash, role = excluded.role, expires_at = excluded.expires_at`),
+      revokeLink: p('UPDATE links SET revoked = 1 WHERE doc_id = ? AND id = ?'),
+      setPolicy: p('UPDATE docs SET link_policy = ? WHERE id = ?'),
       insertEpoch: p(`INSERT INTO epochs (doc_id, epoch, start_seq, prev_head, verify_key, prev_verify_key, read_hash, key_history, sig_old, sig_new)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
       epochsFrom: p('SELECT * FROM epochs WHERE doc_id = ? AND (start_seq > ? OR epoch = ?) ORDER BY epoch'),
@@ -418,13 +515,13 @@ export class Store {
   /** Appends one entry with its chain hash. Returns its sequence number. */
   appendEntry(
     doc: DocRow,
-    e: { kind: number; baseSeq: number; baseHash: Uint8Array; bodyHash: Uint8Array; sig: Uint8Array; body: Uint8Array },
+    e: { kind: number; baseSeq: number; baseHash: Uint8Array; bodyHash: Uint8Array; sig: Uint8Array; body: Uint8Array; signer?: Uint8Array },
     hash: Uint8Array,
     extra?: () => void,
   ): number {
     const seq = doc.head_seq + 1;
     this.tx(() => {
-      this.st.insertLog.run(doc.id, seq, e.kind, e.baseSeq, e.baseHash, e.bodyHash, e.sig, hash, e.body);
+      this.st.insertLog.run(doc.id, seq, e.kind, e.baseSeq, e.baseHash, e.bodyHash, e.sig, hash, e.body, e.signer ?? EMPTY);
       this.st.bumpHead.run(seq, hash, e.body.length, doc.id);
       if (doc.owner) this.usage(doc.owner, 0, e.body.length);
       extra?.();
@@ -435,7 +532,10 @@ export class Store {
     return seq;
   }
 
-  *entriesAfter(docId: string, seq: number): Generator<{ seq: number; kind: number; baseSeq: number; baseHash: Uint8Array; body: Uint8Array; sig: Uint8Array }> {
+  *entriesAfter(
+    docId: string,
+    seq: number,
+  ): Generator<{ seq: number; kind: number; baseSeq: number; baseHash: Uint8Array; body: Uint8Array; sig: Uint8Array; signer: Uint8Array }> {
     for (const r of this.st.entriesAfter.iterate(docId, seq) as Iterable<Record<string, unknown>>) {
       yield {
         seq: r.seq as number,
@@ -444,6 +544,7 @@ export class Store {
         baseHash: u8(r.base_hash)!,
         body: u8(r.body)!,
         sig: u8(r.sig)!,
+        signer: u8(r.signer) ?? EMPTY,
       };
     }
   }
@@ -466,14 +567,15 @@ export class Store {
   }
 
   /** Entry headers with from < seq <= to (bodies may be gone). */
-  headersBetween(docId: string, from: number, to: number) {
-    return (this.st.headersBetween.all(docId, from, to) as Record<string, unknown>[]).map((r) => ({
+  headersBetween(docId: string, from: number, to: number, limit = 1_000_000_000) {
+    return (this.st.headersBetween.all(docId, from, to, limit) as Record<string, unknown>[]).map((r) => ({
       seq: r.seq as number,
       kind: r.kind as number,
       baseSeq: r.base_seq as number,
       baseHash: u8(r.base_hash)!,
       bodyHash: u8(r.body_hash)!,
       sig: u8(r.sig)!,
+      signer: u8(r.signer) ?? EMPTY,
     }));
   }
 
@@ -484,7 +586,17 @@ export class Store {
   /** Stores a snapshot in chunks and drops the bodies of log entries it covers. */
   compact(
     doc: DocRow,
-    s: { epoch: number; uptoSeq: number; chainHash: Uint8Array; versionHead: Uint8Array; digest: Uint8Array; ct: Uint8Array; sig: Uint8Array; ctHash: Uint8Array },
+    s: {
+      epoch: number;
+      uptoSeq: number;
+      chainHash: Uint8Array;
+      versionHead: Uint8Array;
+      digest: Uint8Array;
+      ct: Uint8Array;
+      sig: Uint8Array;
+      ctHash: Uint8Array;
+      signer?: Uint8Array;
+    },
     keepHeaders = 0,
   ): number {
     const gen = crypto.randomBytes(9).toString('base64url');
@@ -497,7 +609,7 @@ export class Store {
       if (keepHeaders > 0) this.st.pruneHeaders.run(doc.id, s.uptoSeq - keepHeaders);
       const log = (this.st.logBytes.get(doc.id) as { n: number }).n;
       const bytes = log + s.ct.length;
-      this.st.setSnap.run(s.uptoSeq, s.epoch, s.chainHash, s.versionHead, s.digest, s.sig, s.ctHash, s.ct.length, gen, bytes, doc.id);
+      this.st.setSnap.run(s.uptoSeq, s.epoch, s.chainHash, s.versionHead, s.digest, s.sig, s.ctHash, s.ct.length, gen, bytes, s.signer ?? EMPTY, doc.id);
       if (doc.owner) this.usage(doc.owner, 0, bytes - doc.bytes);
       Object.assign(doc, {
         snap_seq: s.uptoSeq,
@@ -509,6 +621,7 @@ export class Store {
         snap_hash: s.ctHash,
         snap_size: s.ct.length,
         snap_gen: gen,
+        snap_signer: s.signer ?? EMPTY,
         bytes,
       });
       return bytes;
@@ -538,10 +651,22 @@ export class Store {
 
   addVersion(
     doc: DocRow,
-    v: { id: string; seq: number; baseSeq: number; baseHash: Uint8Array; record: Uint8Array; meta: Uint8Array; state: Uint8Array; sig: Uint8Array; versionHash: Uint8Array; blobs: string[] },
+    v: {
+      id: string;
+      seq: number;
+      baseSeq: number;
+      baseHash: Uint8Array;
+      record: Uint8Array;
+      meta: Uint8Array;
+      state: Uint8Array;
+      sig: Uint8Array;
+      versionHash: Uint8Array;
+      blobs: string[];
+      signer?: Uint8Array;
+    },
   ): number {
     const createdAt = Date.now();
-    this.st.insertVersion.run(doc.id, v.id, v.seq, doc.epoch, v.baseSeq, v.baseHash, v.record, createdAt, v.meta, v.state, v.sig);
+    this.st.insertVersion.run(doc.id, v.id, v.seq, doc.epoch, v.baseSeq, v.baseHash, v.record, createdAt, v.meta, v.state, v.sig, v.signer ?? EMPTY);
     this.st.bumpVersions.run(v.meta.length + v.state.length, v.versionHash, doc.id);
     for (const b of v.blobs) this.st.addVersionBlob.run(doc.id, b);
     if (doc.owner) this.usage(doc.owner, 0, v.meta.length + v.state.length);
@@ -563,6 +688,7 @@ export class Store {
       record: u8(r.record)!,
       meta: u8(r.meta_ct)!,
       sig: u8(r.sig)!,
+      signer: u8(r.signer) ?? EMPTY,
     };
   }
 
@@ -605,12 +731,73 @@ export class Store {
     return Number(this.st.deleteWrap.run(docId, slot).changes) > 0;
   }
 
-  setMeta(doc: DocRow, rev: number, ct: Uint8Array, sig: Uint8Array) {
-    this.st.setMeta.run(rev, doc.epoch, ct, sig, doc.id);
+  setMeta(doc: DocRow, rev: number, ct: Uint8Array, sig: Uint8Array, signer: Uint8Array = EMPTY) {
+    this.st.setMeta.run(rev, doc.epoch, ct, sig, signer, doc.id);
     doc.meta_rev = rev;
     doc.meta_epoch = doc.epoch;
     doc.meta_ct = ct;
     doc.meta_sig = sig;
+    doc.meta_signer = signer;
+  }
+
+  // -------------------------------------------------------------------------
+  // members, member list changes, link records (protocol 3)
+
+  /** Current members: base64url key -> role. */
+  members(docId: string): Map<string, string> {
+    const m = new Map<string, string>();
+    for (const r of this.st.membersOf.all(docId) as { key: Uint8Array; role: string }[]) m.set(b64u(u8(r.key)!), r.role);
+    return m;
+  }
+
+  /** Stores a member list change (the log entry itself goes through appendEntry). */
+  saveRoster(doc: DocRow, rev: number, row: RosterRow, owner: Uint8Array, members: [Uint8Array, string][]) {
+    this.tx(() => {
+      this.st.insertRoster.run(doc.id, rev, row.seq, row.epoch, row.baseSeq, row.baseHash, row.body, row.sig, row.signer);
+      this.st.clearMembers.run(doc.id);
+      for (const [k, r] of members) this.st.insertMember.run(doc.id, k, r);
+      this.st.setRosterHead.run(owner, rev, doc.id);
+    });
+    doc.owner_key = owner;
+    doc.roster_rev = rev;
+  }
+
+  rosterEntries(docId: string): RosterRow[] {
+    return (this.st.rostersOf.all(docId) as Record<string, unknown>[]).map((r) => ({
+      seq: r.seq as number,
+      epoch: r.epoch as number,
+      baseSeq: r.base_seq as number,
+      baseHash: u8(r.base_hash)!,
+      body: u8(r.body)!,
+      sig: u8(r.sig)!,
+      signer: u8(r.signer) ?? EMPTY,
+    }));
+  }
+
+  getLink(docId: string, id: string): LinkRow | undefined {
+    const r = this.st.getLink.get(docId, id) as Record<string, unknown> | undefined;
+    return r ? ({ ...r, secret_hash: u8(r.secret_hash)! } as unknown as LinkRow) : undefined;
+  }
+
+  listLinks(docId: string): LinkRow[] {
+    return (this.st.listLinks.all(docId) as Record<string, unknown>[]).map((r) => ({ ...r, secret_hash: u8(r.secret_hash)! }) as unknown as LinkRow);
+  }
+
+  countLinks(docId: string): number {
+    return (this.st.countLinks.get(docId) as { n: number }).n;
+  }
+
+  putLink(docId: string, id: string, secretHash: Uint8Array, role: string, expiresAt: number) {
+    this.st.putLink.run(docId, id, secretHash, role, expiresAt, Date.now());
+  }
+
+  revokeLink(docId: string, id: string): boolean {
+    return Number(this.st.revokeLink.run(docId, id).changes) > 0;
+  }
+
+  setPolicy(doc: DocRow, policy: string) {
+    this.st.setPolicy.run(policy, doc.id);
+    doc.link_policy = policy;
   }
 
   epochsAfter(doc: DocRow, seq: number): EpochRow[] {
@@ -650,7 +837,7 @@ export class Store {
       if (meta) this.setMeta(doc, meta.rev, meta.ct, meta.sig);
       else {
         // the old record is encrypted with the old key: drop it, keep rev so it can only grow
-        this.st.setMeta.run(doc.meta_rev, e.epoch, null, null, doc.id);
+        this.st.setMeta.run(doc.meta_rev, e.epoch, null, null, EMPTY, doc.id);
         doc.meta_ct = null;
         doc.meta_sig = null;
       }

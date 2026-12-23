@@ -6,6 +6,7 @@ export default defineConfig({
     alias: {
       '@office/crypto/messages': r('../crypto/src/messages.ts'),
       '@office/crypto/bytes': r('../crypto/src/bytes.ts'),
+      '@office/crypto/roster': r('../crypto/src/roster.ts'),
       '@office/crypto': r('../crypto/src/index.ts'),
       '@office/protocol': r('./src/protocol.ts'),
       '@office/server': r('../../server/src/server.ts'),

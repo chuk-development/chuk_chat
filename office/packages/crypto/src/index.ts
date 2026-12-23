@@ -6,9 +6,11 @@ import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js';
 import { argon2id } from 'hash-wasm';
 import { concat, fromB64u, fromUtf8, own, randomBytes, toB64u, utf8 } from './bytes.js';
 import { chainEpochInput, chainGenesisInput, chainLinkInput } from './messages.js';
+import { LINK_ID_RE, MEMBER_ROLES, type MemberRole } from './roster.js';
 
 export * from './bytes.js';
 export * from './messages.js';
+export * from './roster.js';
 
 const subtle = () => {
   const s = globalThis.crypto?.subtle;
@@ -119,7 +121,7 @@ export async function decrypt(key: CryptoKey, frame: Uint8Array, aad: string | U
 }
 
 /** Associated data used by @office/sync: binds a frame to its kind and document. */
-export type AadKind = 'update' | 'snapshot' | 'awareness' | 'version-meta' | 'version-state' | 'doc-meta' | 'key-history';
+export type AadKind = 'update' | 'snapshot' | 'awareness' | 'version-meta' | 'version-state' | 'doc-meta' | 'key-history' | 'roster-info';
 export function aadFor(kind: AadKind, docId: string): string {
   return `office/${kind}/v1|${docId}`;
 }
@@ -398,7 +400,18 @@ export async function unwrapWithPassword(opts: {
 // Share links (URL fragment, never sent to the server)
 
 export type ShareFragment =
-  | { kind: 'key'; docKey: string; signKey?: string; verifyKey: string }
+  | {
+      kind: 'key';
+      docKey: string;
+      signKey?: string;
+      verifyKey: string;
+      /** Ed25519 secret of a member key (comment links carry the document's comment key). */
+      memberKey?: string;
+      /** Role the link gives (informational; the keys decide what works). */
+      role?: MemberRole;
+      /** Link credential `<id>.<secret>` (protocol 3 link records: expiry, single revoke). */
+      link?: string;
+    }
   | { kind: 'password'; slot: string };
 
 /**
@@ -416,6 +429,12 @@ export function encodeShareFragment(f: ShareFragment): string {
     q.set('k', f.docKey);
     if (f.signKey) q.set('s', f.signKey);
     else q.set('v', f.verifyKey);
+    if (f.memberKey) {
+      if (fromB64u(f.memberKey).length !== 32) throw new Error('member key must be 32 bytes');
+      q.set('m', f.memberKey);
+    }
+    if (f.role) q.set('r', f.role);
+    if (f.link) q.set('l', f.link);
   }
   return '#' + q.toString();
 }
@@ -442,13 +461,42 @@ export function decodeShareFragment(fragment: string): ShareFragment {
   if (docKey.length !== 32) throw new Error('invalid share link: bad key');
   const s = q.get('s') ?? undefined;
   const v = q.get('v') ?? undefined;
+  const extra: { memberKey?: string; role?: MemberRole; link?: string } = {};
+  const m = q.get('m');
+  if (m !== null) {
+    let ok = false;
+    try {
+      ok = fromB64u(m).length === 32;
+    } catch {
+      ok = false;
+    }
+    if (!ok) throw new Error('invalid share link: bad member key');
+    extra.memberKey = m;
+  }
+  const r = q.get('r');
+  if (r !== null) {
+    if (!MEMBER_ROLES.includes(r as MemberRole)) throw new Error('invalid share link: bad role');
+    extra.role = r as MemberRole;
+  }
+  const l = q.get('l');
+  if (l !== null) {
+    const i = l.indexOf('.');
+    let ok = i > 0 && LINK_ID_RE.test(l.slice(0, i));
+    try {
+      ok = ok && fromB64u(l.slice(i + 1)).length === 32;
+    } catch {
+      ok = false;
+    }
+    if (!ok) throw new Error('invalid share link: bad link id');
+    extra.link = l;
+  }
   if (s) {
     const derived = verifyKeyFromSignKey(s);
     if (v && v !== derived) throw new Error('invalid share link: key mismatch');
-    return { kind: 'key', docKey: k, signKey: s, verifyKey: derived };
+    return { kind: 'key', docKey: k, signKey: s, verifyKey: derived, ...extra };
   }
   if (!v || fromB64u(v).length !== 32) throw new Error('invalid share link: no verify key');
-  return { kind: 'key', docKey: k, verifyKey: v };
+  return { kind: 'key', docKey: k, verifyKey: v, ...extra };
 }
 
 export function shareUrl(base: string, docId: string, f: ShareFragment): string {
@@ -714,4 +762,29 @@ export async function openKeyHistory(docKey: DocKeyInput, docId: string, epoch: 
   const o = JSON.parse(fromUtf8(await decrypt(await importDocKey(docKey), ct, `${aadFor('key-history', docId)}|${epoch}`)));
   if (o.v !== 1 || o.epoch !== epoch || !Array.isArray(o.history)) throw new DecryptError('bad key history');
   return o.history as KeyEpoch[];
+}
+
+// ---------------------------------------------------------------------------
+// Members (protocol 3)
+
+/** Short form of a public key (box key of an account, member key) for people to compare, e.g. "K3QF-9ZTA-M2XH-PW7C". */
+export function keyFingerprint(publicKey: string | Uint8Array): string {
+  const pk = typeof publicKey === 'string' ? fromB64u(publicKey) : publicKey;
+  return chainFingerprint(nobleSha256(concat(utf8('office/key-fingerprint/v1'), pk)));
+}
+
+/** Display names of roster members, encrypted with the doc key of the entry's epoch. */
+export interface RosterInfo {
+  /** key -> who it is (account id and name, as the owner wrote them). */
+  m: Record<string, { id?: string; name?: string; link?: boolean }>;
+}
+
+export async function sealRosterInfo(docKey: DocKeyInput, docId: string, epoch: number, rev: number, info: RosterInfo): Promise<string> {
+  return toB64u(await encrypt(await importDocKey(docKey), utf8(JSON.stringify({ v: 1, ...info })), `${aadFor('roster-info', docId)}|${epoch}|${rev}`));
+}
+
+export async function openRosterInfo(docKey: DocKeyInput, docId: string, epoch: number, rev: number, ct: string): Promise<RosterInfo> {
+  const o = JSON.parse(fromUtf8(await decrypt(await importDocKey(docKey), fromB64u(ct), `${aadFor('roster-info', docId)}|${epoch}|${rev}`)));
+  if (o.v !== 1 || !o.m || typeof o.m !== 'object') throw new DecryptError('bad roster info');
+  return { m: o.m };
 }

@@ -18,6 +18,23 @@ import {
   chainLink,
   checkpointMessage,
   decodeBlobRef,
+  decodeLinkToken,
+  decodeRoster,
+  encodeCredential,
+  encodeRoster,
+  joinMessage,
+  openRosterInfo,
+  ownerClaimMessage,
+  rekeyMessage,
+  roleCan,
+  rosterMembers,
+  rosterStep,
+  sealRosterInfo,
+  generateSigningKeys as newMemberKeys,
+  type MemberRole,
+  type RosterInfo,
+  type RosterRecord,
+  type RosterState,
   decodeVersionRecord,
   decrypt,
   deriveReadToken,
@@ -55,14 +72,19 @@ import {
   fragment,
   isFragment,
   type ClientMsg,
+  type EntryHeader,
   type EpochInfo,
   type LogEntry,
+  type RosterEntry,
   type ServerMsg,
 } from './protocol.js';
+import { DEFAULT_COMMENT_ROOTS, checkRoots, isCommentRoot, rootsOfTransaction, scratchCopy } from './roots.js';
 import type { LocalStore } from './store.js';
 import { docFromState, revertToVersionUpdate } from './restore.js';
 import { stateDigest } from './digest.js';
 import { BlobClient, collectBlobRefs } from './blobs.js';
+import { SyncHttpError, bearer, call, tokenOf } from './http.js';
+import { getConfig, memoryRegistrations, setRegistrationState, trackProvider } from './registry.js';
 
 export type SyncStatus = 'connecting' | 'online' | 'offline' | 'synced';
 
@@ -74,9 +96,38 @@ export interface OfficeUser {
 
 export interface DocKeys {
   docKey: CryptoKey | string;
-  /** Present = this client may write. */
+  /** Present = this client may write (the document sign key: "anyone with the edit link"). */
   signKey?: string;
   verifyKey: string;
+  /** Protocol 3: own Ed25519 secret of this member (base64url). Writes are signed with it, so the history shows the real author. */
+  memberKey?: string;
+  /** Role of `memberKey` in the member list ('owner', 'edit', 'comment', 'view'). */
+  role?: MemberRole;
+  /** Link credential `<id>.<secret>` of the share link these keys came from (link records: expiry, single revoke). */
+  link?: string;
+}
+
+/** Who wrote an entry, as far as the signature and the member list tell. */
+export interface EntryAuthor {
+  /** Signing public key (base64url); '' = the document sign key (someone with an edit link). */
+  key: string;
+  role: MemberRole | 'link';
+  /** Account id and name the owner wrote into the member list (encrypted). */
+  id?: string;
+  name?: string;
+  /** A key that belongs to a share link (for example a comment link). */
+  link?: boolean;
+}
+
+/** Origin of remote changes applied by the provider (`tr.origin`). `author` = who signed them (null: a snapshot). */
+export class RemoteOrigin {
+  readonly kind = 'remote' as const;
+  constructor(readonly author: EntryAuthor | null) {}
+}
+
+export interface MemberInfo extends EntryAuthor {
+  /** This client's own key. */
+  self: boolean;
 }
 
 export interface VersionInfo {
@@ -91,6 +142,8 @@ export interface VersionInfo {
   seq?: number;
   /** Key epoch the version was made in. */
   epoch?: number;
+  /** Protocol 3: who signed the version (checked against the member list), null = the document sign key. */
+  signedBy?: EntryAuthor | null;
 }
 
 export interface SyncError {
@@ -126,7 +179,10 @@ export type IntegrityKind =
   | 'rollback' // the server has less history than we do (restored backup or rollback attack)
   | 'forged_entry' // an entry without a valid signature (dropped, not applied)
   | 'unlinked' // a snapshot could not be linked to our chain (headers pruned on the server)
-  | 'meta_rollback'; // an older metadata record than the one we have
+  | 'meta_rollback' // an older metadata record than the one we have
+  | 'roster' // a member list change does not verify
+  | 'roster_rollback' // the server shows an older member list than we saw
+  | 'role'; // an entry from a key without the right role (e.g. a commenter that changed the text): dropped
 
 export interface IntegrityEvent {
   kind: IntegrityKind;
@@ -175,6 +231,16 @@ export interface ProviderOptions {
   checkpoints?: boolean;
   /** Memory for checking snapshots against the history we saw (bytes, default 32 MiB). */
   verifyBudget?: number;
+  /** Root names a commenter may change (default DEFAULT_COMMENT_ROOTS). */
+  commentRoots?: readonly string[];
+  /** Write local changes to the store after this many ms (0 = in the same task, the default). */
+  persistDelay?: number;
+  /** No answer to HELLO within this time: reconnect (ms, default 10 s). */
+  handshakeTimeout?: number;
+  /** Supabase access token, for registering a document made offline (servers with accounts). */
+  accessToken?: string | (() => string | Promise<string>);
+  /** Follow `configure({ serverUrl, accessToken })` at run time (default false). */
+  followConfig?: boolean;
 }
 
 interface Pending {
@@ -202,11 +268,13 @@ interface OwnEntry {
   baseHash: Uint8Array;
   bodyHash: Uint8Array;
   sig: Uint8Array;
+  signer: Uint8Array;
   update?: Uint8Array;
+  roster?: { body: Uint8Array };
 }
 
 type Req = {
-  kind: 'update' | 'snapshot' | 'version' | 'meta' | 'rotate';
+  kind: 'update' | 'snapshot' | 'version' | 'meta' | 'rotate' | 'roster' | 'headers';
   resolve: (m: ServerMsg) => void;
   reject: (e: Error) => void;
   timer?: ReturnType<typeof setTimeout>;
@@ -214,8 +282,15 @@ type Req = {
   snapshot?: { uptoSeq: number; state: Uint8Array };
 };
 
-const REMOTE = Symbol('office-sync-remote');
 const LOCAL_LOAD = Symbol('office-sync-local-load');
+const newClientId = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
+const SNAPSHOT_ORIGIN = new RemoteOrigin(null);
+const isRemote = (o: unknown) => o instanceof RemoteOrigin;
+const EMPTY = new Uint8Array(0);
+const LINK_AUTHOR: EntryAuthor = { key: '', role: 'link' };
+/** Key-value record of a document made offline that the server does not know yet. */
+export const REG_PREFIX = 'reg:';
+const META_PENDING_PREFIX = 'metapending:';
 const ORIGIN_RESTORE = (versionId: string) => ({ kind: 'restore', versionId });
 const RECENT_MAX = 20000;
 const SEEN_MAX = 200000;
@@ -238,12 +313,32 @@ export class OfficeProvider {
   readonly doc: Y.Doc;
   readonly awareness: Awareness;
   readonly docId: string;
-  readonly canWrite: boolean;
 
-  private o: Required<Omit<ProviderOptions, 'doc' | 'store' | 'WebSocket' | 'connect'>> & {
+  private o: Required<Omit<ProviderOptions, 'doc' | 'store' | 'WebSocket' | 'connect' | 'accessToken' | 'followConfig'>> & {
     store: LocalStore | null;
     WebSocket: typeof WebSocket;
   };
+  private accessToken: ProviderOptions['accessToken'];
+
+  // members (protocol 3)
+  private memberPub: string | null = null;
+  private roster: RosterState | null = null;
+  /** Every member list state with the seq of the entry that made it (entries after that seq are checked against it). */
+  private rosterHist: { seq: number; state: RosterState; bodyHash: Uint8Array }[] = [];
+  private rosterInfo = new Map<string, { id?: string; name?: string; link?: boolean }>();
+  private knownRosterRev = 0;
+  private rosterCbs = new Set<() => void>();
+  private policy = 'open';
+  private accessDesc = '';
+  /** Authors of the entries we saw (seq -> author), bounded. */
+  private authorBySeq = new Map<number, EntryAuthor>();
+  /** A document made offline: the registration the server still needs. */
+  private pendingReg: { body: Record<string, unknown> } | null = null;
+  private registering: Promise<boolean> | null = null;
+  private welcomed = false;
+  private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
+  private waitingForToken = false;
+  private metaPending: Partial<DocMeta> | null = null;
   private key!: CryptoKey;
   private readToken!: Uint8Array;
   private ws: WebSocket | null = null;
@@ -267,7 +362,7 @@ export class OfficeProvider {
   private recent = new Map<number, { hash: Uint8Array; vh: Uint8Array }>();
   private seen = new Map<string, number>();
   private versionHead: Uint8Array = ZERO32;
-  private peerCheckpoints = new Map<number, { e: number; s: number; h: string; g?: string }>();
+  private peerCheckpoints = new Map<number, { e: number; s: number; h: string; g?: string; k?: string }>();
   private checkpointTimer: ReturnType<typeof setTimeout> | null = null;
   private halted = false;
   private events: IntegrityEvent[] = [];
@@ -373,11 +468,22 @@ export class OfficeProvider {
       integrity: opts.integrity ?? 'halt',
       checkpoints: opts.checkpoints ?? true,
       verifyBudget: opts.verifyBudget ?? 32 * 1024 * 1024,
+      commentRoots: opts.commentRoots ?? DEFAULT_COMMENT_ROOTS,
+      persistDelay: opts.persistDelay ?? 0,
+      handshakeTimeout: opts.handshakeTimeout ?? 10000,
     };
+    this.accessToken = opts.accessToken ?? (opts.followConfig ? getConfig().accessToken : undefined);
+    this.untrack = trackProvider({
+      docId: this.docId,
+      followConfig: !!opts.followConfig,
+      setServerUrl: (u) => this.setServerUrl(u),
+      setAccessToken: (t) => this.setAccessToken(t),
+      registrationDone: () => this.registrationDone(),
+    });
     if (opts.keys.signKey && verifyKeyFromSignKey(opts.keys.signKey) !== opts.keys.verifyKey) {
       throw new Error('sign key does not match verify key');
     }
-    this.canWrite = !!opts.keys.signKey;
+    if (opts.keys.memberKey) this.memberPub = verifyKeyFromSignKey(opts.keys.memberKey);
     this.awareness.setLocalStateField('user', { ...opts.user });
 
     this.doc.on('update', this.onDocUpdate);
@@ -387,10 +493,65 @@ export class OfficeProvider {
       globalThis.addEventListener('offline', this.onOffline);
       globalThis.addEventListener('pagehide', this.onPageHide);
       globalThis.addEventListener('pageshow', this.onPageShow);
+      globalThis.addEventListener('freeze', this.onFlush);
+    }
+    if (typeof (globalThis as { document?: Document }).document?.addEventListener === 'function') {
+      globalThis.document.addEventListener('visibilitychange', this.onVisibility);
     }
 
     this.ready = this.init(opts.connect !== false, opts);
   }
+
+  /** May this client change the document content (sign key, or a member key with role owner/edit)? */
+  get canWrite(): boolean {
+    return !!this.o.keys.signKey || (!!this.memberPub && roleCan.edit(this.myRole()));
+  }
+
+  /** May this client add comments (writers, and members with role comment)? */
+  get canComment(): boolean {
+    return this.canWrite || (!!this.memberPub && this.myRole() === 'comment');
+  }
+
+  /** Our role: from the member list when we have it, else what the keys say. */
+  myRole(): MemberRole | null {
+    if (!this.memberPub) return null;
+    if (this.roster) return this.roster.members.get(this.memberPub) ?? null;
+    return this.o.keys.role ?? null;
+  }
+
+  /** The current keys (they change after claimOwnership() or rekey()). */
+  get keys(): DocKeys {
+    return { ...this.o.keys };
+  }
+
+  /**
+   * The key that signs a write: the own member key when its role allows `op`,
+   * else the document sign key (an edit link holder), else null.
+   */
+  private writer(op: 'update' | 'edit'): { signKey: string; signer: Uint8Array } | null {
+    const k = this.o.keys;
+    if (k.memberKey && this.memberPub) {
+      const role = this.myRole();
+      const listed = !this.roster || this.roster.members.has(this.memberPub);
+      if (listed && (op === 'update' ? roleCan.update(role) : roleCan.edit(role))) return { signKey: k.memberKey, signer: fromB64u(this.memberPub) };
+    }
+    if (k.signKey) return { signKey: k.signKey, signer: EMPTY };
+    return null;
+  }
+
+  /** Visible page goes to the background or is frozen: write everything now and send what is queued. */
+  private onVisibility = () => {
+    if (globalThis.document?.visibilityState === 'hidden') this.onFlush();
+  };
+  private onFlush = () => {
+    if (this.destroyed) return;
+    void this.persistNow();
+    if (this.sendTimer) {
+      clearTimeout(this.sendTimer);
+      this.sendTimer = null;
+      this.flushPending();
+    }
+  };
 
   /** Resolves when keys are imported and the local copy is loaded. */
   whenLoaded(): Promise<void> {
@@ -400,7 +561,23 @@ export class OfficeProvider {
   private async init(connect: boolean, opts: ProviderOptions) {
     this.key = await importDocKey(this.o.keys.docKey as DocKeyInput);
     this.readToken = await deriveReadToken(this.o.keys.docKey as DocKeyInput, this.docId);
-    const st = this.o.store ? await this.o.store.load(this.docId) : null;
+    const store = this.o.store;
+    const st = store ? await store.load(this.docId) : null;
+    const reg = store?.kvGet
+      ? ((await store.kvGet(REG_PREFIX + this.docId).catch(() => undefined)) as { body?: Record<string, unknown> } | undefined)
+      : memoryRegistrations.get(this.docId);
+    if (reg?.body) {
+      this.pendingReg = { body: reg.body };
+      setRegistrationState(this.docId, 'local');
+      await this.loadMetaFromRegistration(reg.body).catch(() => {});
+    }
+    if (store?.kvGet) {
+      const mp = (await store.kvGet(META_PENDING_PREFIX + this.docId).catch(() => undefined)) as Partial<DocMeta> | undefined;
+      if (mp && typeof mp === 'object') {
+        this.metaPending = mp;
+        this.metaValue = { ...(this.metaValue ?? { title: '', type: '', createdAt: Date.now(), updatedAt: Date.now(), ownerName: '' }), ...mp };
+      }
+    }
     if (st) {
       this.doc.transact(() => {
         for (const u of st.updates) Y.applyUpdate(this.doc, u, LOCAL_LOAD);
@@ -416,13 +593,17 @@ export class OfficeProvider {
             this.chainEpoch = c.epoch ?? 0;
             this.versionHead = c.vh ? fromB64u(c.vh) : ZERO32;
             this.metaRev = c.metaRev ?? 0;
+            this.knownRosterRev = c.rr ?? 0;
+            if (c.meta && !this.metaValue) {
+              this.metaValue = c.meta;
+            }
             this.remember(c.seq, this.chain.hash);
           }
         } catch {
           /* ignore a broken record: the server anchors us again */
         }
       }
-      if (st.pending && this.canWrite) this.pending.push({ id: this.nextPendingId++, update: st.pending, inflight: 0 });
+      if (st.pending && this.writer('update')) this.pending.push({ id: this.nextPendingId++, update: st.pending, inflight: 0 });
     }
     if (opts.doc && this.canWrite && this.doc.store.clients.size > 0) {
       // content that was in the caller's doc before the provider was attached
@@ -564,10 +745,89 @@ export class OfficeProvider {
     this.setStatus('offline');
   }
 
+  /** The registration of a document made offline, if the server does not have it yet. */
+  get registration(): 'pending' | 'registering' | 'done' {
+    return this.pendingReg ? (this.registering ? 'registering' : 'pending') : 'done';
+  }
+
+  /**
+   * Registers a document made offline (POST /v1/docs, idempotent). True when
+   * the server has it now. Called before the first connection.
+   */
+  async register(): Promise<boolean> {
+    if (!this.pendingReg) return true;
+    if (this.registering) return this.registering;
+    const body = this.pendingReg.body;
+    this.registering = (async () => {
+      setRegistrationState(this.docId, 'registering');
+      try {
+        const token = await tokenOf(this.accessToken ?? getConfig().accessToken).catch(() => undefined);
+        await call(this.o.serverUrl, 'POST', '/v1/docs', body, bearer(token));
+        this.pendingReg = null;
+        await this.o.store?.kvDelete?.(REG_PREFIX + this.docId).catch(() => {});
+        memoryRegistrations.delete(this.docId);
+        this.waitingForToken = false;
+        setRegistrationState(this.docId, 'registered');
+        return true;
+      } catch (e) {
+        // another part of the page (with a token) may have registered it meanwhile
+        const still = this.o.store?.kvGet ? await this.o.store.kvGet(REG_PREFIX + this.docId).catch(() => undefined) : memoryRegistrations.get(this.docId);
+        if (!still) {
+          this.pendingReg = null;
+          setRegistrationState(this.docId, 'registered');
+          return true;
+        }
+        if (e instanceof SyncHttpError) {
+          if (e.status === 401) {
+            this.waitingForToken = true;
+            setRegistrationState(this.docId, 'auth_required', e.code);
+            this.emitError('auth_required', 'sign in to save this document on the server');
+          } else if (e.status === 409) {
+            setRegistrationState(this.docId, 'failed', 'exists');
+            this.emitError('register_conflict', 'another document has this id');
+          } else {
+            setRegistrationState(this.docId, e.status === 429 || e.status >= 500 ? 'local' : 'failed', e.code);
+            this.emitError('register_failed', e.message);
+          }
+        } else {
+          setRegistrationState(this.docId, 'local', 'offline');
+          this.emitError('connect_failed', (e as Error).message);
+        }
+        return false;
+      } finally {
+        this.registering = null;
+      }
+    })();
+    return this.registering;
+  }
+
+  private untrack: () => void;
+
+  /** Another part of the page registered this document. */
+  private registrationDone() {
+    if (!this.pendingReg) return;
+    this.pendingReg = null;
+    if (this.wantConnected && !this.ws && !this.registering) {
+      this.attempt = 0;
+      this.connectNow();
+    }
+  }
+
   private connectNow() {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
-    if (this.halted || this.rotated) return;
+    if (this.halted || this.rotated || this.destroyed) return;
+    if (this.pendingReg) {
+      // a document made offline: the server learns about it first
+      this.setStatus('connecting');
+      void this.register().then((ok) => {
+        if (this.destroyed || !this.wantConnected) return;
+        if (ok) this.connectNow();
+        else if (this.waitingForToken) this.setStatus('offline');
+        else this.scheduleReconnect();
+      });
+      return;
+    }
     let ws: WebSocket;
     try {
       ws = new this.o.WebSocket(wsUrlFor(this.o.serverUrl));
@@ -578,6 +838,7 @@ export class OfficeProvider {
     }
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
+    this.welcomed = false;
     this.setStatus('connecting');
     ws.onopen = () => {
       if (this.ws !== ws) return;
@@ -587,14 +848,28 @@ export class OfficeProvider {
         this.chain = null;
         this.lastSeq = 0;
       }
-      this.send({
-        t: 'hello',
-        proto: PROTOCOL_VERSION,
-        docId: this.docId,
-        readToken: this.readToken,
-        sinceSeq: this.chain?.seq ?? this.lastSeq,
-        sinceHash: this.chain?.hash ?? new Uint8Array(0),
+      void this.credential().then((auth) => {
+        if (this.ws !== ws) return;
+        this.send({
+          t: 'hello',
+          proto: PROTOCOL_VERSION,
+          docId: this.docId,
+          readToken: this.readToken,
+          sinceSeq: this.chain?.seq ?? this.lastSeq,
+          sinceHash: this.chain?.hash ?? new Uint8Array(0),
+          auth,
+        });
       });
+      // A server that never answers (or speaks another protocol and stays quiet) must not leave us at "connecting".
+      if (this.handshakeTimer) clearTimeout(this.handshakeTimer);
+      this.handshakeTimer = setTimeout(() => {
+        this.handshakeTimer = null;
+        if (this.ws !== ws || this.synced) return;
+        this.emitError('handshake_timeout', 'the server did not finish the sync in time');
+        this.onClosed(ws);
+        ws.close();
+        this.scheduleReconnect();
+      }, this.o.handshakeTimeout);
     };
     ws.onmessage = (ev: MessageEvent) => {
       if (this.ws !== ws) return;
@@ -605,9 +880,28 @@ export class OfficeProvider {
       if (this.ws !== ws) return;
       this.onClosed(ws);
       if (ev.code === 4004) {
-        this.wantConnected = false;
+        // Unknown document or wrong key. It may also be a document its owner made offline and has
+        // not registered yet (a link shared early): try again now and then, slowly.
+        this.lostNotFound = true;
         this.emitError('not_found', 'document not found on server or wrong key');
         this.setStatus('offline');
+        this.notFoundTries++;
+        if (this.notFoundTries > 20) this.wantConnected = false;
+        else this.scheduleReconnect(15000 * Math.min(4, this.notFoundTries));
+        return;
+      }
+      if (ev.code === 4003) {
+        // link expired, link or membership revoked, or the document needs a link credential: no reconnect
+        this.wantConnected = false;
+        const code = ['forbidden', 'link_expired', 'access_revoked'].includes(ev.reason) ? ev.reason : this.accessError || 'forbidden';
+        this.emitError(code, code === 'link_expired' ? 'the link has expired' : code === 'access_revoked' ? 'access was revoked' : 'access denied');
+        this.setStatus('offline');
+        return;
+      }
+      if (ev.code === 1002) {
+        // the server speaks another protocol version: try again much later (it may be updated meanwhile)
+        this.emitError('bad_proto', 'the server speaks another protocol version (update the app or the server)');
+        this.scheduleReconnect(30000);
         return;
       }
       if (ev.code === 4010 || ev.code === 4011) {
@@ -624,8 +918,31 @@ export class OfficeProvider {
     };
   }
 
+  private accessError = '';
+
+  /** Join credential for HELLO / HTTP: the link this client came from, else its member key, else none. */
+  private async credential(): Promise<Uint8Array> {
+    const k = this.o.keys;
+    if (k.link) {
+      try {
+        const l = decodeLinkToken(k.link);
+        return encodeCredential({ kind: 'link', id: l.id, secret: l.secret });
+      } catch {
+        /* a broken link token: try the member key */
+      }
+    }
+    if (k.memberKey && this.memberPub) {
+      const ts = Date.now();
+      const sig = await signAsync(k.memberKey, joinMessage(this.docId, ts));
+      return encodeCredential({ kind: 'member', key: fromB64u(this.memberPub), ts, sig });
+    }
+    return EMPTY;
+  }
+
   private onClosed(ws: WebSocket) {
     if (this.ws !== ws) return;
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer);
+    this.handshakeTimer = null;
     this.ws = null;
     this.synced = false;
     this.frags.reset();
@@ -638,18 +955,19 @@ export class OfficeProvider {
     }
     this.compacting = false;
     this.epochBuffer = [];
-    const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID);
-    if (others.length) removeAwarenessStates(this.awareness, others, REMOTE);
+    const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.awareness.clientID);
+    if (others.length) removeAwarenessStates(this.awareness, others, SNAPSHOT_ORIGIN);
     this.setStatus('offline');
   }
 
-  private scheduleReconnect() {
+  private scheduleReconnect(minDelay = 0) {
     if (!this.wantConnected || this.destroyed || this.halted) {
       this.setStatus('offline');
       return;
     }
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     const base = Math.min(10000, 250 * 2 ** this.attempt++);
-    const delay = base / 2 + Math.random() * (base / 2);
+    const delay = Math.max(minDelay, base / 2 + Math.random() * (base / 2));
     this.setStatus('offline');
     this.reconnectTimer = setTimeout(() => this.connectNow(), delay);
   }
@@ -695,6 +1013,109 @@ export class OfficeProvider {
     return this.epochs.get(epoch)?.verifyKey ?? this.keyHistory.find((k) => k.epoch === epoch)?.verifyKey;
   }
 
+  /** The member list that applies to the entry at `seq` (the newest change before it). */
+  private rosterAt(seq: number): RosterState | null {
+    let st: RosterState | null = null;
+    for (const h of this.rosterHist) {
+      if (h.seq < seq) st = h.state;
+      else break;
+    }
+    return st;
+  }
+
+  /** Role of a signer key for the entry at `seq`; '' = the document sign key. seq = -1: the best role the key ever had. */
+  private roleAt(signer: string, seq: number): MemberRole | 'link' | null {
+    if (!signer) return 'link';
+    if (seq === -1) {
+      let best: MemberRole | null = null;
+      for (const h of this.rosterHist) {
+        const r = h.state.members.get(signer);
+        if (r && (!best || roleCan.edit(r))) best = r;
+      }
+      return best;
+    }
+    return this.rosterAt(seq)?.members.get(signer) ?? null;
+  }
+
+  private authorFor(signer: string, role: MemberRole | 'link' | null): EntryAuthor {
+    if (!signer) return LINK_AUTHOR;
+    const info = this.rosterInfo.get(signer);
+    return { key: signer, role: role ?? 'view', ...(info?.id ? { id: info.id } : {}), ...(info?.name ? { name: info.name } : {}), ...(info?.link ? { link: true } : {}) };
+  }
+
+  /**
+   * Checks a signature by `signer` (base64url, '' = document key of `epoch`)
+   * that needs `op` rights at log position `seq`. Returns the author or null.
+   */
+  private async checkSigner(signer: string, op: 'update' | 'edit' | 'any', seq: number, epoch: number, msg: Uint8Array, sig: Uint8Array): Promise<EntryAuthor | null> {
+    const role = this.roleAt(signer, seq);
+    if (!role) return null;
+    if (role !== 'link' && op !== 'any' && !(op === 'update' ? roleCan.update(role) : roleCan.edit(role))) return null;
+    const vk = signer || this.verifyKeyFor(epoch);
+    if (!vk) return null;
+    if (this.o.verifySignatures && !(await verifyAsync(vk, msg, sig))) return null;
+    return this.authorFor(signer, role);
+  }
+
+  private noteAuthor(seq: number, a: EntryAuthor) {
+    this.authorBySeq.set(seq, a);
+    if (this.authorBySeq.size > RECENT_MAX) this.authorBySeq.delete(this.authorBySeq.keys().next().value as number);
+  }
+
+  // -------------------------------------------------------------------------
+  // member list (protocol 3)
+
+  /**
+   * Applies one member list change (verified). `known` = the change is
+   * already in our history (seen in ROSTERS): only compare.
+   */
+  private async applyRosterEntry(e: { seq: number; epoch: number; baseSeq: number; baseHash: Uint8Array; body: Uint8Array; sig: Uint8Array; signer: Uint8Array }): Promise<boolean> {
+    const bodyHash = await sha256(e.body);
+    const known = this.rosterHist.find((h) => h.seq === e.seq);
+    if (known) return equalBytes(known.bodyHash, bodyHash);
+    const rec = decodeRoster(e.body);
+    const step = rosterStep(this.roster, rec, { docId: this.docId, epoch: e.epoch });
+    if (toB64u(e.signer) !== step.signer) throw new Error('member list change signed by the wrong key');
+    if (this.o.verifySignatures) {
+      if (!(await verifyAsync(step.signer, entryMessage(ENTRY_KIND.roster, this.docId, e.epoch, e.baseSeq, e.baseHash, bodyHash), e.sig))) {
+        throw new Error('member list change: bad signature');
+      }
+      for (const c of step.checks) {
+        const vk = c.by === 'doc' ? this.verifyKeyFor(e.epoch) : c.by;
+        if (!vk || !(await verifyAsync(vk, c.msg, c.sig))) throw new Error('member list change: bad proof');
+      }
+    }
+    if (rec.op === 'set' && rec.info) {
+      try {
+        const info = await openRosterInfo(await this.docKeyFor(e.epoch), this.docId, e.epoch, rec.rev, rec.info);
+        this.rosterInfo = new Map(Object.entries(info.m));
+      } catch {
+        /* names are optional */
+      }
+    } else if (rec.op === 'rekey') {
+      const i = this.rosterInfo.get(rec.from);
+      if (i) this.rosterInfo.set(rec.to, i);
+    }
+    this.roster = step.next;
+    this.rosterHist.push({ seq: e.seq, state: step.next, bodyHash });
+    this.knownRosterRev = Math.max(this.knownRosterRev, step.next.rev);
+    for (const cb of this.rosterCbs) cb();
+    return true;
+  }
+
+  private async onRosters(entries: RosterEntry[]) {
+    this.roster = null;
+    this.rosterHist = [];
+    try {
+      for (const e of [...entries].sort((a, b) => a.seq - b.seq)) await this.applyRosterEntry(e);
+    } catch (err) {
+      this.problem('roster', (err as Error).message);
+      return;
+    }
+    const now = (this.roster as RosterState | null)?.rev ?? 0;
+    if (now < this.knownRosterRev) this.problem('roster_rollback', `member list rev ${now} is older than the ${this.knownRosterRev} we saw`);
+  }
+
   private docKeyFor(epoch: number): Promise<CryptoKey> {
     if (epoch === this.epoch) return Promise.resolve(this.key);
     let p = this.oldKeys.get(epoch);
@@ -734,7 +1155,7 @@ export class OfficeProvider {
    * or 'stop' (violation).
    */
   private async link(
-    e: { seq: number; kind: number; baseSeq: number; baseHash: Uint8Array; bodyHash: Uint8Array; sig: Uint8Array },
+    e: { seq: number; kind: number; baseSeq: number; baseHash: Uint8Array; bodyHash: Uint8Array; sig: Uint8Array; signer?: Uint8Array },
     sigOk?: boolean,
   ): Promise<'ok' | 'forged' | 'skip' | 'stop'> {
     if (!this.transition()) return 'stop';
@@ -747,16 +1168,28 @@ export class OfficeProvider {
       if (e.seq <= this.chain.seq) return 'skip'; // warn mode: skip a repeated position
     }
     let result: 'ok' | 'forged' = 'ok';
-    if (this.o.verifySignatures) {
+    if (this.o.verifySignatures && e.kind !== ENTRY_KIND.roster) {
+      const signer = e.signer?.length ? toB64u(e.signer) : '';
       if (sigOk === undefined || this.chainEpoch !== this.epoch) {
-        const vk = this.verifyKeyFor(this.chainEpoch);
+        const vk = signer || this.verifyKeyFor(this.chainEpoch);
         sigOk = !!vk && (await verifyAsync(vk, entryMessage(e.kind, this.docId, this.chainEpoch, e.baseSeq, e.baseHash, e.bodyHash), e.sig));
       }
-      if (!sigOk) {
+      // the key must be allowed to write this kind of entry at this position
+      let roleBad = false;
+      if (sigOk && signer) {
+        const role = this.roleAt(signer, e.seq);
+        roleBad = !(!!role && role !== 'link' && (e.kind === ENTRY_KIND.update ? roleCan.update(role) : roleCan.edit(role)));
+      }
+      if (!sigOk || roleBad) {
         result = 'forged';
         this.stats.rejected++;
-        this.emitError('bad_entry', `entry ${e.seq}: bad signature`);
-        this.problem('forged_entry', 'entry with a bad signature was dropped', e.seq, 'warning');
+        if (roleBad) {
+          this.emitError('bad_entry', `entry ${e.seq}: signed by a key without this right`);
+          this.problem('role', `entry ${e.seq}: the signing key is not a member with this right (removed or never added); dropped`, e.seq, 'warning');
+        } else {
+          this.emitError('bad_entry', `entry ${e.seq}: bad signature`);
+          this.problem('forged_entry', 'entry with a bad signature was dropped', e.seq, 'warning');
+        }
       }
     }
     if (result === 'ok') {
@@ -836,17 +1269,16 @@ export class OfficeProvider {
   }
 
   private async onUpdates(entries: LogEntry[]) {
-    const vk = this.verifyKeyFor(this.epoch)!;
     const pre = await Promise.all(
       entries.map(async (e) => {
         const bodyHash = await sha256(e.body);
-        const sigOk = this.o.verifySignatures
-          ? await verifyAsync(vk, entryMessage(e.kind, this.docId, this.epoch, e.baseSeq, e.baseHash, bodyHash), e.sig)
-          : true;
+        if (e.kind === ENTRY_KIND.roster || !this.o.verifySignatures) return { bodyHash, sigOk: true };
+        const vk = e.signer.length ? toB64u(e.signer) : this.verifyKeyFor(this.epoch)!;
+        const sigOk = await verifyAsync(vk, entryMessage(e.kind, this.docId, this.epoch, e.baseSeq, e.baseHash, bodyHash), e.sig);
         return { bodyHash, sigOk };
       }),
     );
-    const apply: { seq: number; ct: Uint8Array }[] = [];
+    const apply: { seq: number; ct: Uint8Array; author: EntryAuthor; comment: boolean }[] = [];
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       const r = await this.link({ ...e, bodyHash: pre[i].bodyHash }, pre[i].sigOk);
@@ -854,8 +1286,14 @@ export class OfficeProvider {
       if (r === 'skip') continue;
       this.vbasePush(e.seq, null);
       if (r === 'ok') {
-        if (e.kind === ENTRY_KIND.update) apply.push({ seq: e.seq, ct: e.body });
-        else if (e.kind === ENTRY_KIND.version) {
+        const signer = e.signer.length ? toB64u(e.signer) : '';
+        if (e.kind === ENTRY_KIND.update) {
+          const role = this.roleAt(signer, e.seq);
+          const author = this.authorFor(signer, role);
+          this.noteAuthor(e.seq, author);
+          apply.push({ seq: e.seq, ct: e.body, author, comment: role === 'comment' });
+        } else if (e.kind === ENTRY_KIND.version) {
+          this.noteAuthor(e.seq, this.authorFor(signer, this.roleAt(signer, e.seq)));
           try {
             const rec = decodeVersionRecord(e.body);
             if (!equalBytes(rec.prev, this.versionHead)) {
@@ -865,6 +1303,13 @@ export class OfficeProvider {
           } catch {
             if (this.problem('version_chain', `bad version record at ${e.seq}`, e.seq)) break;
           }
+        } else if (e.kind === ENTRY_KIND.roster) {
+          try {
+            if (!(await this.applyRosterEntry({ ...e, epoch: this.chainEpoch }))) throw new Error(`member list change at ${e.seq} differs from the one we know`);
+            this.noteAuthor(e.seq, this.authorFor(signer, this.roleAt(signer, e.seq)));
+          } catch (err) {
+            if (this.problem('roster', (err as Error).message, e.seq)) break;
+          }
         }
       }
       this.afterLink(e.seq);
@@ -872,20 +1317,65 @@ export class OfficeProvider {
     const ups = await Promise.all(
       apply.map(async (a) => {
         try {
-          return { seq: a.seq, u: await decrypt(this.key, a.ct, aadFor('update', this.docId)) };
+          return { ...a, u: (await decrypt(this.key, a.ct, aadFor('update', this.docId))) as Uint8Array | null };
         } catch (err) {
           this.stats.rejected++;
           this.emitError('bad_entry', `entry ${a.seq}: ${(err as Error).message}`);
-          return { seq: a.seq, u: null };
+          return { ...a, u: null as Uint8Array | null };
         }
       }),
     );
+    if (ups.some((x) => x.u && x.comment)) this.filterComments(ups);
     for (const x of ups) this.vbasePush(x.seq, x.u);
-    const good = ups.filter((x) => x.u).map((x) => x.u!);
-    if (good.length) Y.applyUpdate(this.doc, good.length === 1 ? good[0] : Y.mergeUpdates(good), REMOTE);
+    // apply in runs of one author each, so `tr.origin.author` tells the editors who wrote it
+    let run: Uint8Array[] = [];
+    let who: EntryAuthor | null = null;
+    const flush = () => {
+      if (!run.length) return;
+      Y.applyUpdate(this.doc, run.length === 1 ? run[0] : Y.mergeUpdates(run), new RemoteOrigin(who));
+      run = [];
+    };
+    for (const x of ups) {
+      if (!x.u) continue;
+      if (who && x.author.key !== who.key) flush();
+      who = x.author;
+      run.push(x.u);
+    }
+    flush();
     this.markPersist();
     this.checkPeerCheckpoints();
     this.scheduleCheckpoint();
+  }
+
+  /**
+   * Updates signed by a commenter may only change the comment maps. Each one
+   * is applied to a scratch copy in log order; one that changes anything else
+   * (or needs content we do not have) is dropped. Every client does the same,
+   * so all end with the same document.
+   */
+  private filterComments(ups: { seq: number; u: Uint8Array | null; comment: boolean }[]) {
+    let scratch = scratchCopy(this.doc);
+    const accepted: Uint8Array[] = [];
+    try {
+      for (const x of ups) {
+        if (!x.u) continue;
+        if (x.comment) {
+          const c = checkRoots(scratch, x.u, this.o.commentRoots);
+          if (!c.ok) {
+            this.stats.rejected++;
+            this.problem('role', `entry ${x.seq}: a commenter changed ${c.pending ? 'content we do not have' : c.roots.join(', ')}; dropped`, x.seq, 'warning');
+            x.u = null;
+            scratch.destroy();
+            scratch = scratchCopy(this.doc);
+            for (const a of accepted) Y.applyUpdate(scratch, a);
+            continue;
+          }
+        } else Y.applyUpdate(scratch, x.u);
+        accepted.push(x.u);
+      }
+    } finally {
+      scratch.destroy();
+    }
   }
 
   private vbasePush(seq: number, update: Uint8Array | null) {
@@ -999,6 +1489,9 @@ export class OfficeProvider {
     }
     switch (m.t) {
       case 'welcome': {
+        this.welcomed = true;
+        this.policy = m.policy || 'open';
+        this.accessDesc = m.access || '';
         this.maxMessage = m.maxMessage;
         this.maxEntry = m.maxEntry;
         this.maxSnapshot = m.maxSnapshot;
@@ -1055,12 +1548,34 @@ export class OfficeProvider {
         this.epochBuffer.push(m);
         return;
       }
+      case 'rosters': {
+        await this.onRosters(m.entries);
+        return;
+      }
+      case 'headers': {
+        const r = this.requests.get(m.req);
+        if (!r) return;
+        this.requests.delete(m.req);
+        if (r.timer) clearTimeout(r.timer);
+        r.resolve(m);
+        return;
+      }
       case 'chainProof': {
         for (const h of m.headers) {
           const r = await this.link(h);
           if (r === 'stop') return;
           if (r === 'skip') continue;
           if (h.kind === ENTRY_KIND.version && r === 'ok') this.versionHead = h.bodyHash;
+          if (h.kind === ENTRY_KIND.roster) {
+            const known = this.rosterHist.find((x) => x.seq === h.seq);
+            if (!known || !equalBytes(known.bodyHash, h.bodyHash)) {
+              if (this.problem('roster', `member list change at ${h.seq} is missing or differs`, h.seq)) return;
+            }
+          }
+          if (h.signer.length || h.kind !== ENTRY_KIND.roster) {
+            const signer = h.signer.length ? toB64u(h.signer) : '';
+            this.noteAuthor(h.seq, this.authorFor(signer, this.roleAt(signer, h.seq)));
+          }
           this.afterLink(h.seq);
         }
         this.vbase = null;
@@ -1068,12 +1583,17 @@ export class OfficeProvider {
       }
       case 'snapshotData': {
         try {
-          const vk = this.verifyKeyFor(m.epoch);
           const ctHash = await sha256(m.ct);
-          const ok =
-            !this.o.verifySignatures ||
-            (!!vk && (await verifyAsync(vk, snapshotMessageV2(this.docId, m.epoch, m.uptoSeq, m.chainHash, m.versionHead, m.digest, ctHash), m.sig)));
-          if (!ok) throw new Error('bad snapshot signature');
+          const signer = m.signer.length ? toB64u(m.signer) : '';
+          const by = await this.checkSigner(
+            signer,
+            'edit',
+            m.uptoSeq + 1,
+            m.epoch,
+            snapshotMessageV2(this.docId, m.epoch, m.uptoSeq, m.chainHash, m.versionHead, m.digest, ctHash),
+            m.sig,
+          );
+          if (!by) throw new Error('bad snapshot signature');
           if (!this.transition()) return;
           if (this.chain && this.chain.seq === m.uptoSeq) {
             if (!equalBytes(this.chain.hash, m.chainHash)) {
@@ -1089,7 +1609,7 @@ export class OfficeProvider {
           if (this.o.verifySignatures && !equalBytes(stateDigest(state), m.digest)) {
             if (this.problem('snapshot_digest', `snapshot at ${m.uptoSeq} does not match its signed digest`, m.uptoSeq)) return;
           }
-          Y.applyUpdate(this.doc, state, REMOTE);
+          Y.applyUpdate(this.doc, state, SNAPSHOT_ORIGIN);
           this.chain = { seq: m.uptoSeq, hash: m.chainHash };
           this.chainEpoch = m.epoch;
           this.lastSeq = m.uptoSeq;
@@ -1116,9 +1636,13 @@ export class OfficeProvider {
         this.headSeq = m.headSeq;
         this.synced = true;
         this.attempt = 0;
+        this.notFoundTries = 0;
         this.markPersist();
-        void this.sendAwareness([this.doc.clientID]);
+        if (this.handshakeTimer) clearTimeout(this.handshakeTimer);
+        this.handshakeTimer = null;
+        void this.sendAwareness([this.awareness.clientID]);
         this.flushPending();
+        this.flushMetaPending();
         this.refreshStatus();
         this.scheduleCheckpoint(0);
         return;
@@ -1128,11 +1652,29 @@ export class OfficeProvider {
         if (!r) return;
         this.requests.delete(m.req);
         if (r.timer) clearTimeout(r.timer);
-        if (r.kind === 'update') {
+        if (r.kind === 'roster' && r.entry) {
+          const res = await this.link({ seq: m.seq, ...r.entry }, true);
+          if (res === 'stop') return r.reject(errWith('integrity'));
+          if (res !== 'skip') {
+            this.vbasePush(m.seq, null);
+            try {
+              await this.applyRosterEntry({ seq: m.seq, epoch: this.chainEpoch, baseSeq: r.entry.baseSeq, baseHash: r.entry.baseHash, body: r.entry.roster!.body, sig: r.entry.sig, signer: r.entry.signer });
+            } catch (e) {
+              this.problem('roster', (e as Error).message, m.seq);
+            }
+            this.noteAuthor(m.seq, this.authorFor(toB64u(r.entry.signer), this.roleAt(toB64u(r.entry.signer), m.seq)));
+          }
+          this.afterLink(m.seq);
+          this.markPersist();
+        } else if (r.kind === 'update') {
           if (r.entry) {
             const res = await this.link({ seq: m.seq, ...r.entry }, true);
             if (res === 'stop') return;
             if (res !== 'skip') this.vbasePush(m.seq, r.entry.update ?? null);
+            if (res === 'ok') {
+              const signer = r.entry.signer.length ? toB64u(r.entry.signer) : '';
+              this.noteAuthor(m.seq, this.authorFor(signer, this.roleAt(signer, m.seq)));
+            }
             this.afterLink(m.seq);
           }
           this.pending = this.pending.filter((p) => p.inflight !== m.req);
@@ -1154,7 +1696,7 @@ export class OfficeProvider {
       case 'awareness': {
         try {
           const u = await decrypt(this.key, m.ct, aadFor('awareness', this.docId));
-          applyAwarenessUpdate(this.awareness, u, REMOTE);
+          applyAwarenessUpdate(this.awareness, u, SNAPSHOT_ORIGIN);
           this.collectCheckpoints();
         } catch {
           this.stats.rejected++;
@@ -1162,7 +1704,7 @@ export class OfficeProvider {
         return;
       }
       case 'peerJoined':
-        void this.sendAwareness([this.doc.clientID]);
+        void this.sendAwareness([this.awareness.clientID]);
         return;
       case 'meta': {
         await this.onMeta(m);
@@ -1198,6 +1740,19 @@ export class OfficeProvider {
         const r = m.req ? this.requests.get(m.req) : undefined;
         if (!r) {
           if (m.code === 'rotated') this.rotated = true;
+          if (m.code === 'forbidden' || m.code === 'link_expired' || m.code === 'access_revoked') this.accessError = m.code;
+          if (!this.welcomed && (m.code === 'bad_proto' || m.code === 'bad_message')) {
+            // Before WELCOME this means the server did not understand our HELLO: an older or newer
+            // protocol. Without this the status would stay "connecting" for ever.
+            this.emitError('bad_proto', `the server does not speak protocol ${PROTOCOL_VERSION} (${m.message})`);
+            const ws = this.ws;
+            if (ws) {
+              this.onClosed(ws);
+              ws.close();
+            }
+            this.scheduleReconnect(30000);
+            return;
+          }
           this.emitError(m.code, m.message);
           return;
         }
@@ -1213,8 +1768,11 @@ export class OfficeProvider {
 
   private async onSnapshotNotice(m: Extract<ServerMsg, { t: 'snapshotNotice' }>) {
     if (m.epoch !== this.epoch) return;
-    const ok = await verifyAsync(
-      this.o.keys.verifyKey,
+    const ok = await this.checkSigner(
+      m.signer.length ? toB64u(m.signer) : '',
+      'edit',
+      m.uptoSeq + 1,
+      m.epoch,
       snapshotMessageV2(this.docId, m.epoch, m.uptoSeq, m.chainHash, m.versionHead, m.digest, m.ctHash),
       m.sig,
     );
@@ -1303,14 +1861,27 @@ export class OfficeProvider {
   // -------------------------------------------------------------------------
   // outgoing document updates
 
-  private onDocUpdate = (update: Uint8Array, origin: unknown) => {
+  private onDocUpdate = (update: Uint8Array, origin: unknown, _doc?: Y.Doc, tr?: Y.Transaction) => {
     if (origin === LOCAL_LOAD) return;
-    if (origin === REMOTE) {
+    if (isRemote(origin)) {
       this.persistBuf.push(update);
       this.markPersist();
       return;
     }
     if (!this.canWrite) {
+      // A commenter may send changes that touch only the comment maps (everyone else drops the rest).
+      if (this.canComment && tr) {
+        const roots = rootsOfTransaction(this.doc, tr);
+        if ([...roots].every((r) => isCommentRoot(r, this.o.commentRoots))) {
+          this.persistBuf.push(update);
+          this.queueUpdate(update);
+          return;
+        }
+        this.emitError('read_only', `comment role: a change of ${[...roots].join(', ')} stays on this device only`);
+        // That change is never sent, so its Yjs clock numbers would be missing for everyone else and
+        // block every later change of this client. Go on under a new client id.
+        this.doc.clientID = newClientId();
+      }
       this.localDirty = true;
       return; // view link: local edits are neither sent nor stored
     }
@@ -1320,7 +1891,7 @@ export class OfficeProvider {
 
   private queueUpdate(update: Uint8Array) {
     this.pending.push({ id: this.nextPendingId++, update, inflight: 0 });
-    this.markPersist();
+    this.markPersist(true);
     if (this._status === 'synced') this.setStatus('online');
     if (!this.sendTimer) {
       this.sendTimer = setTimeout(() => {
@@ -1331,7 +1902,7 @@ export class OfficeProvider {
   }
 
   private flushPending() {
-    if (!this.synced || !this.ws || this.ws.readyState !== 1 || !this.canWrite || this.halted) return;
+    if (!this.synced || !this.ws || this.ws.readyState !== 1 || !this.writer('update') || this.halted) return;
     const free = this.pending.filter((p) => !p.inflight);
     if (!free.length) return;
     const limit = this.maxEntry - FRAME_OVERHEAD - 256;
@@ -1374,13 +1945,15 @@ export class OfficeProvider {
     const baseSeq = this.chain.seq;
     const baseHash = this.chain.hash;
     const epoch = this.epoch;
+    const w = this.writer('update');
+    if (!w) return;
     const ct = await encrypt(this.key, update, aadFor('update', this.docId));
     const bodyHash = await sha256(ct);
-    const sig = await signAsync(this.o.keys.signKey!, entryMessage(ENTRY_KIND.update, this.docId, epoch, baseSeq, baseHash, bodyHash));
+    const sig = await signAsync(w.signKey, entryMessage(ENTRY_KIND.update, this.docId, epoch, baseSeq, baseHash, bodyHash));
     const r = this.requests.get(req);
     if (!r) return; // connection dropped meanwhile
-    r.entry = { kind: ENTRY_KIND.update, baseSeq, baseHash, bodyHash, sig, update };
-    if (!this.send({ t: 'update', req, baseSeq, baseHash, ct, sig })) {
+    r.entry = { kind: ENTRY_KIND.update, baseSeq, baseHash, bodyHash, sig, signer: w.signer, update };
+    if (!this.send({ t: 'update', req, baseSeq, baseHash, ct, sig, signer: w.signer })) {
       this.requests.delete(req);
       for (const p of this.pending) if (p.inflight === req) p.inflight = 0;
     }
@@ -1393,7 +1966,7 @@ export class OfficeProvider {
     { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
     origin: unknown,
   ) => {
-    if (origin === REMOTE) return;
+    if (isRemote(origin)) return;
     void this.sendAwareness([...added, ...updated, ...removed]);
   };
 
@@ -1418,17 +1991,21 @@ export class OfficeProvider {
     const cur = this.awareness.getLocalState()?.[CHECKPOINT_FIELD] as { s?: number } | undefined;
     if (cur?.s === this.chain.seq && !force) return;
     const { seq, hash } = this.chain;
-    const cp: { e: number; s: number; h: string; g?: string } = { e: this.chainEpoch, s: seq, h: toB64u(hash) };
-    if (this.canWrite) cp.g = toB64u(await signAsync(this.o.keys.signKey!, checkpointMessage(this.docId, cp.e, seq, hash)));
+    const cp: { e: number; s: number; h: string; g?: string; k?: string } = { e: this.chainEpoch, s: seq, h: toB64u(hash) };
+    const w = this.o.keys.memberKey && this.memberPub && this.roster?.members.has(this.memberPub) ? { signKey: this.o.keys.memberKey, signer: fromB64u(this.memberPub) } : this.writer('edit');
+    if (w) {
+      cp.g = toB64u(await signAsync(w.signKey, checkpointMessage(this.docId, cp.e, seq, hash)));
+      if (w.signer.length) cp.k = toB64u(w.signer);
+    }
     if (this.destroyed || !this.awareness.getLocalState()) return;
     this.awareness.setLocalStateField(CHECKPOINT_FIELD, cp);
-    if (force) await this.sendAwareness([this.doc.clientID]);
+    if (force) await this.sendAwareness([this.awareness.clientID]);
   }
 
   private collectCheckpoints() {
     for (const [id, st] of this.awareness.getStates()) {
-      if (id === this.doc.clientID) continue;
-      const cp = st?.[CHECKPOINT_FIELD] as { e: number; s: number; h: string; g?: string } | undefined;
+      if (id === this.awareness.clientID) continue;
+      const cp = st?.[CHECKPOINT_FIELD] as { e: number; s: number; h: string; g?: string; k?: string } | undefined;
       if (cp && typeof cp.s === 'number' && typeof cp.h === 'string') this.peerCheckpoints.set(id, cp);
     }
     this.checkPeerCheckpoints();
@@ -1458,9 +2035,10 @@ export class OfficeProvider {
       }
       const seq = cp.s;
       const sig = cp.g;
+      // signed by the document key, or by a key in the member list
+      const vk = cp.k ? (this.roster?.members.has(cp.k) ? cp.k : null) : this.o.keys.verifyKey;
       void (async () => {
-        const signed =
-          !!sig && (await verifyAsync(this.o.keys.verifyKey, checkpointMessage(this.docId, cp.e, seq, theirs), fromB64u(sig)).catch(() => false));
+        const signed = !!sig && !!vk && (await verifyAsync(vk, checkpointMessage(this.docId, cp.e, seq, theirs), fromB64u(sig)).catch(() => false));
         if (signed) {
           // tell the other side too before we stop: it sees our signed checkpoint at the same seq
           if (this.chain?.seq === seq) await this.publishCheckpoint(true).catch(() => {});
@@ -1480,7 +2058,8 @@ export class OfficeProvider {
    * pending, else the verified base; otherwise it waits until idle.
    */
   async compact(): Promise<boolean> {
-    if (!this.canWrite || this.compacting || !this.synced || this.halted || !this.chain) return false;
+    const w = this.writer('edit');
+    if (!w || this.compacting || !this.synced || this.halted || !this.chain) return false;
     const uptoSeq = this.chain.seq;
     const chainHash = this.chain.hash;
     if (uptoSeq <= this.snapSeq) return false;
@@ -1505,14 +2084,11 @@ export class OfficeProvider {
         this.emitError('too_large', 'snapshot larger than the server limit');
         return false;
       }
-      const sig = await signAsync(
-        this.o.keys.signKey!,
-        snapshotMessageV2(this.docId, this.epoch, uptoSeq, chainHash, this.versionHead, digest, await sha256(ct)),
-      );
+      const sig = await signAsync(w.signKey, snapshotMessageV2(this.docId, this.epoch, uptoSeq, chainHash, this.versionHead, digest, await sha256(ct)));
       const st = state;
       await this.request(
         'snapshot',
-        (req) => ({ t: 'snapshot', req, uptoSeq, chainHash, versionHead: this.versionHead, digest, ct, sig }),
+        (req) => ({ t: 'snapshot', req, uptoSeq, chainHash, versionHead: this.versionHead, digest, ct, sig, signer: w.signer }),
         (r) => (r.snapshot = { uptoSeq, state: st }),
       );
       this.stats.snapshots++;
@@ -1547,16 +2123,13 @@ export class OfficeProvider {
   // -------------------------------------------------------------------------
   // versions
 
-  private async verifyVersion(v: { id: string; epoch: number; baseSeq: number; baseHash: Uint8Array; record: Uint8Array; sig: Uint8Array }) {
+  private async verifyVersion(v: { id: string; seq: number; epoch: number; baseSeq: number; baseHash: Uint8Array; record: Uint8Array; sig: Uint8Array; signer?: Uint8Array }) {
     const rec = decodeVersionRecord(v.record);
     if (rec.id !== v.id) throw new Error('version id mismatch');
-    if (this.o.verifySignatures) {
-      const vk = this.verifyKeyFor(v.epoch);
-      const ok =
-        !!vk && (await verifyAsync(vk, entryMessage(ENTRY_KIND.version, this.docId, v.epoch, v.baseSeq, v.baseHash, await sha256(v.record)), v.sig));
-      if (!ok) throw new Error('bad version signature');
-    }
-    return rec;
+    const signer = v.signer?.length ? toB64u(v.signer) : '';
+    const by = await this.checkSigner(signer, 'edit', v.seq, v.epoch, entryMessage(ENTRY_KIND.version, this.docId, v.epoch, v.baseSeq, v.baseHash, await sha256(v.record)), v.sig);
+    if (!by) throw new Error('bad version signature');
+    return { ...rec, signedBy: signer ? by : null };
   }
 
   readonly versions = {
@@ -1578,11 +2151,12 @@ export class OfficeProvider {
             id: v.id,
             label: String(meta.label ?? ''),
             createdAt: Number(meta.createdAt ?? v.createdAt),
-            author: String(meta.author ?? ''),
-            authorId: String(meta.authorId ?? ''),
+            author: rec.signedBy?.name ?? String(meta.author ?? ''),
+            authorId: rec.signedBy?.id ?? String(meta.authorId ?? ''),
             size: v.size,
             seq: v.seq,
             epoch: v.epoch,
+            signedBy: rec.signedBy,
           });
         } catch (e) {
           this.stats.rejected++;
@@ -1597,7 +2171,8 @@ export class OfficeProvider {
     },
 
     create: async (label = ''): Promise<VersionInfo> => {
-      if (!this.canWrite) throw new Error('read-only: no sign key');
+      const w = this.writer('edit');
+      if (!w) throw new Error('read-only: no sign key');
       for (let attempt = 0; ; attempt++) {
         if (!this.chain) throw errWith('offline');
         const id = toB64u(globalThis.crypto.getRandomValues(new Uint8Array(16)));
@@ -1609,16 +2184,27 @@ export class OfficeProvider {
         const bodyHash = await sha256(record);
         const baseSeq = this.chain.seq;
         const baseHash = this.chain.hash;
-        const sig = await signAsync(this.o.keys.signKey!, entryMessage(ENTRY_KIND.version, this.docId, this.epoch, baseSeq, baseHash, bodyHash));
+        const sig = await signAsync(w.signKey, entryMessage(ENTRY_KIND.version, this.docId, this.epoch, baseSeq, baseHash, bodyHash));
         const blobs = [...collectBlobRefs(this.doc)].map((r) => decodeBlobRef(r).id);
         try {
           const m = await this.request(
             'version',
-            (req) => ({ t: 'versionCreate', req, baseSeq, baseHash, record, meta, state, sig, blobs }),
-            (r) => (r.entry = { kind: ENTRY_KIND.version, baseSeq, baseHash, bodyHash, sig }),
+            (req) => ({ t: 'versionCreate', req, baseSeq, baseHash, record, meta, state, sig, blobs, signer: w.signer }),
+            (r) => (r.entry = { kind: ENTRY_KIND.version, baseSeq, baseHash, bodyHash, sig, signer: w.signer }),
           );
           if (m.t !== 'versionCreated') throw new Error('unexpected reply');
-          return { id: m.id, label, createdAt, author: metaObj.author, authorId: metaObj.authorId, size: state.length, seq: m.seq, epoch: this.epoch };
+          const signer = w.signer.length ? toB64u(w.signer) : '';
+          return {
+            id: m.id,
+            label,
+            createdAt,
+            author: metaObj.author,
+            authorId: metaObj.authorId,
+            size: state.length,
+            seq: m.seq,
+            epoch: this.epoch,
+            signedBy: signer ? this.authorFor(signer, this.myRole()) : null,
+          };
         } catch (e) {
           const code = (e as { code?: string }).code;
           if ((code === 'conflict' || code === 'stale_base' || code === 'chain_mismatch') && attempt < 3) {
@@ -1648,14 +2234,14 @@ export class OfficeProvider {
      * record (`versionLabels`), which list() applies.
      */
     rename: async (id: string, label: string): Promise<void> => {
-      if (!this.canWrite) throw new Error('read-only: no sign key');
+      if (!this.writer('edit')) throw new Error('read-only: no sign key');
       const labels = { ...((this.metaValue?.versionLabels as Record<string, string> | undefined) ?? {}), [id]: label };
       await this.meta.set({ versionLabels: labels });
     },
 
     /** Makes the document look like the version again, as a new change. History stays. */
     restore: async (id: string): Promise<void> => {
-      if (!this.canWrite) throw new Error('read-only: no sign key');
+      if (!this.writer('edit')) throw new Error('read-only: no sign key');
       const state = await this.versions.loadState(id);
       const revert = revertToVersionUpdate(this.doc, state);
       Y.applyUpdate(this.doc, revert, ORIGIN_RESTORE(id));
@@ -1668,9 +2254,10 @@ export class OfficeProvider {
   private async onMeta(m: Extract<ServerMsg, { t: 'meta' }>) {
     if (m.epoch !== this.epoch) return; // encrypted with an old key
     try {
-      if (!(await verifyAsync(this.o.keys.verifyKey, metaMessage(this.docId, m.epoch, m.rev, await sha256(m.ct)), m.sig))) {
-        throw new Error('bad signature');
-      }
+      // the metadata record has no log position: a key that was an editor at some point may have written it
+      // (the server refuses writes of removed keys; an older record is caught by the rev check)
+      const by = await this.checkSigner(m.signer.length ? toB64u(m.signer) : '', 'edit', -1, m.epoch, metaMessage(this.docId, m.epoch, m.rev, await sha256(m.ct)), m.sig);
+      if (!by) throw new Error('bad signature');
       if (m.rev < this.metaRev) {
         this.problem('meta_rollback', `metadata rev ${m.rev} is older than ${this.metaRev}`, undefined, 'warning');
         return;
@@ -1679,9 +2266,9 @@ export class OfficeProvider {
       if (meta.v !== 1) throw new Error('unknown metadata version');
       delete meta.v;
       this.metaRev = m.rev;
-      this.metaValue = meta;
+      this.metaValue = this.metaPending ? { ...meta, ...this.metaPending } : meta;
       this.markPersist();
-      for (const cb of this.metaCbs) cb(meta);
+      for (const cb of this.metaCbs) cb({ ...this.metaValue });
     } catch (e) {
       this.stats.rejected++;
       this.emitError('bad_meta', (e as Error).message);
@@ -1694,20 +2281,69 @@ export class OfficeProvider {
     return { ct, sig };
   }
 
+  /** The metadata record a document made offline will be registered with (so meta.get() works at once). */
+  private async loadMetaFromRegistration(body: Record<string, unknown>) {
+    const m = body.meta as { rev?: number; ct?: string } | undefined;
+    if (!m?.ct) return;
+    const meta = JSON.parse(fromUtf8(await decrypt(this.key, fromB64u(m.ct), metaAad(this.docId, 0)))) as DocMeta & { v?: number };
+    delete meta.v;
+    this.metaValue = meta;
+    this.metaRev = Number(m.rev ?? 1);
+  }
+
+  /** Sends metadata changes made while offline (after the sync). */
+  private flushMetaPending() {
+    const p = this.metaPending;
+    if (!p || !this.synced || !this.writer('edit')) return;
+    void this.meta
+      .set(p)
+      .then(() => {
+        if (this.metaPending === p) {
+          this.metaPending = null;
+          void this.o.store?.kvDelete?.(META_PENDING_PREFIX + this.docId).catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }
+
   readonly meta = {
-    /** The latest verified metadata record, or null. */
+    /** The latest verified metadata record (with changes made offline on top), or null. */
     get: (): DocMeta | null => (this.metaValue ? { ...this.metaValue } : null),
-    /** Writes a new record (merged with the current one). Needs the sign key and a connection. */
+    /**
+     * Writes a new record (merged with the current one). Needs write rights.
+     * Offline (or before the document is registered) the change is kept on
+     * this device and sent after the next sync; the promise resolves at once.
+     */
     set: async (patch: Partial<DocMeta>): Promise<DocMeta> => {
-      if (!this.canWrite) throw new Error('read-only: no sign key');
+      const w = this.writer('edit');
+      if (!w) throw new Error('read-only: no sign key');
+      if (!this.synced) {
+        await this.ready;
+        const now = Date.now();
+        const base: DocMeta = this.metaValue ?? { title: '', type: '', createdAt: now, updatedAt: now, ownerName: '' };
+        const next: DocMeta = { ...base, ...patch, updatedAt: patch.updatedAt ?? now };
+        if (this.pendingReg && this.pendingReg.body.meta) {
+          // not on the server yet: put the change into the first record
+          const { ct, sig } = await this.sealMeta(next, 1, this.key, w.signKey, 0);
+          this.pendingReg.body = { ...this.pendingReg.body, meta: { rev: 1, ct: toB64u(ct), sig: toB64u(sig), ...(w.signer.length ? { signer: toB64u(w.signer) } : {}) } };
+          await this.o.store?.kvPut?.(REG_PREFIX + this.docId, { v: 1, docId: this.docId, body: this.pendingReg.body, createdAt: Date.now() });
+        } else {
+          this.metaPending = { ...(this.metaPending ?? {}), ...patch, updatedAt: next.updatedAt };
+          await this.o.store?.kvPut?.(META_PENDING_PREFIX + this.docId, this.metaPending);
+        }
+        this.metaValue = next;
+        this.markPersist();
+        for (const cb of this.metaCbs) cb({ ...next });
+        return { ...next };
+      }
       for (let attempt = 0; ; attempt++) {
         const now = Date.now();
         const base: DocMeta = this.metaValue ?? { title: '', type: '', createdAt: now, updatedAt: now, ownerName: '' };
         const next: DocMeta = { ...base, ...patch, updatedAt: patch.updatedAt ?? now };
         const rev = this.metaRev + 1;
-        const { ct, sig } = await this.sealMeta(next, rev, this.key, this.o.keys.signKey!, this.epoch);
+        const { ct, sig } = await this.sealMeta(next, rev, this.key, w.signKey, this.epoch);
         try {
-          await this.request('meta', (req) => ({ t: 'metaSet', req, rev, ct, sig }));
+          await this.request('meta', (req) => ({ t: 'metaSet', req, rev, ct, sig, signer: w.signer }));
           this.metaRev = rev;
           this.metaValue = next;
           for (const cb of this.metaCbs) cb(next);
@@ -1734,8 +2370,226 @@ export class OfficeProvider {
 
   /** Encrypted blob store of this document (images, attachments). */
   get blobs(): BlobClient {
-    if (!this._blobs) this._blobs = new BlobClient({ serverUrl: this.o.serverUrl, docId: this.docId, keys: this.o.keys });
+    if (!this._blobs)
+      this._blobs = new BlobClient({
+        serverUrl: this.o.serverUrl,
+        docId: this.docId,
+        keys: this.o.keys,
+        writer: () => this.writer('edit'),
+        access: () => this.credential(),
+      });
     return this._blobs;
+  }
+
+  // -------------------------------------------------------------------------
+  // members, roles, authorship (protocol 3)
+
+  /** The member list we verified (null = the document has none yet). */
+  get memberList(): MemberInfo[] {
+    if (!this.roster) return [];
+    return rosterMembers(this.roster).map((m) => ({ ...this.authorFor(m.k, m.r), self: m.k === this.memberPub }));
+  }
+
+  /** Who wrote the entry at `seq` (when this client saw it). */
+  authorOf(seq: number): EntryAuthor | undefined {
+    return this.authorBySeq.get(seq);
+  }
+
+  onMembers(cb: () => void): () => void {
+    this.rosterCbs.add(cb);
+    return () => this.rosterCbs.delete(cb);
+  }
+
+  /** Link policy of the server ('open' or 'strict') and how this client joined ('token', 'link:<role>', 'member:<role>'). */
+  get access(): { policy: string; joinedAs: string } {
+    return { policy: this.policy, joinedAs: this.accessDesc };
+  }
+
+  /** Sends one member list change and waits for it to be in the log. */
+  private async sendRoster(rec: RosterRecord, signKey: string): Promise<void> {
+    const body = encodeRoster(rec);
+    const bodyHash = await sha256(body);
+    const signer = fromB64u(verifyKeyFromSignKey(signKey));
+    for (let attempt = 0; ; attempt++) {
+      await this.whenSynced();
+      if (!this.chain || this.halted) throw errWith(this.halted ? 'integrity' : 'offline');
+      const baseSeq = this.chain.seq;
+      const baseHash = this.chain.hash;
+      const sig = await signAsync(signKey, entryMessage(ENTRY_KIND.roster, this.docId, this.epoch, baseSeq, baseHash, bodyHash));
+      try {
+        await this.request(
+          'roster',
+          (req) => ({ t: 'roster', req, baseSeq, baseHash, body, sig, signer }),
+          (r) => (r.entry = { kind: ENTRY_KIND.roster, baseSeq, baseHash, bodyHash, sig, signer, roster: { body } }),
+        );
+        return;
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        if ((code === 'chain_mismatch' || code === 'stale_base') && attempt < 3) {
+          await new Promise((r) => setTimeout(r, 100));
+          continue;
+        }
+        throw e;
+      }
+    }
+  }
+
+  /**
+   * Owner only: writes a new member list. `members` = everyone besides the
+   * owner (key, role, and the name to show; names are encrypted). Removing a
+   * key here stops its writes at once (server and clients); to stop reading
+   * too, rotate the keys afterwards.
+   */
+  async setMembers(members: { key: string; role: Exclude<MemberRole, 'owner'>; id?: string; name?: string; link?: boolean }[]): Promise<void> {
+    if (!this.roster || !this.o.keys.memberKey || this.memberPub !== this.roster.owner) throw errWith('not_owner', 'only the owner changes the member list');
+    await this.whenSynced();
+    const rev = this.roster.rev + 1;
+    const owner = this.roster.owner;
+    const list = [{ k: owner, r: 'owner' as MemberRole }, ...members.filter((m) => m.key !== owner).map((m) => ({ k: m.key, r: m.role as MemberRole }))];
+    const names: RosterInfo['m'] = {};
+    const ownInfo = this.rosterInfo.get(owner);
+    names[owner] = { id: ownInfo?.id ?? this.o.user.id, name: ownInfo?.name ?? this.o.user.name };
+    for (const m of members) names[m.key] = { ...(m.id ? { id: m.id } : {}), ...(m.name ? { name: m.name } : {}), ...(m.link ? { link: true } : {}) };
+    const info = await sealRosterInfo(this.key, this.docId, this.epoch, rev, { m: names });
+    await this.sendRoster({ v: 1, op: 'set', rev, owner, members: list, info }, this.o.keys.memberKey);
+  }
+
+  /** Owner only: adds (or changes the role of) one member. */
+  async addMember(m: { key: string; role: Exclude<MemberRole, 'owner'>; id?: string; name?: string; link?: boolean }): Promise<void> {
+    const cur = this.memberList.filter((x) => x.role !== 'owner' && x.key !== m.key);
+    await this.setMembers([...cur.map((x) => ({ key: x.key, role: x.role as Exclude<MemberRole, 'owner'>, id: x.id, name: x.name, link: x.link })), m]);
+  }
+
+  /** Owner only: removes one member key (its later writes are refused by the server and dropped by every client). */
+  async removeMember(key: string): Promise<void> {
+    const cur = this.memberList.filter((x) => x.role !== 'owner' && x.key !== key);
+    await this.setMembers(cur.map((x) => ({ key: x.key, role: x.role as Exclude<MemberRole, 'owner'>, id: x.id, name: x.name, link: x.link })));
+  }
+
+  /**
+   * A document without a member list (made before protocol 3, or without
+   * one): the holder of the document sign key names itself owner with a new
+   * own key. Returns the new keys (store them: they hold the owner key).
+   */
+  async claimOwnership(): Promise<DocKeys> {
+    if (this.roster) throw errWith('conflict', 'the document already has an owner');
+    if (!this.o.keys.signKey) throw new Error('read-only: no sign key');
+    await this.whenSynced();
+    const own = newMemberKeys();
+    const claim = toB64u(await signAsync(this.o.keys.signKey, ownerClaimMessage(this.docId, this.epoch, fromB64u(own.verifyKey))));
+    const info = await sealRosterInfo(this.key, this.docId, this.epoch, 1, { m: { [own.verifyKey]: { id: this.o.user.id, name: this.o.user.name } } });
+    await this.sendRoster({ v: 1, op: 'set', rev: 1, owner: own.verifyKey, members: [{ k: own.verifyKey, r: 'owner' }], claim, info }, own.signKey);
+    this.o.keys = { ...this.o.keys, memberKey: own.signKey, role: 'owner' };
+    this.memberPub = own.verifyKey;
+    return this.keys;
+  }
+
+  /**
+   * A member replaces its own key with a fresh one (for example right after
+   * accepting an invitation, so the inviter no longer knows the key that
+   * signs this member's changes). Returns the new keys; store them.
+   */
+  async rekey(): Promise<DocKeys> {
+    const old = this.o.keys.memberKey;
+    if (!old || !this.memberPub || !this.roster) throw new Error('no member key');
+    await this.whenSynced();
+    const fresh = newMemberKeys();
+    for (let attempt = 0; ; attempt++) {
+      const rev = this.roster.rev + 1;
+      const proof = toB64u(await signAsync(fresh.signKey, rekeyMessage(this.docId, rev, fromB64u(this.memberPub), fromB64u(fresh.verifyKey))));
+      try {
+        await this.sendRoster({ v: 1, op: 'rekey', rev, from: this.memberPub, to: fresh.verifyKey, proof }, old);
+        break;
+      } catch (e) {
+        if ((e as { code?: string }).code === 'conflict' && attempt < 3) {
+          await new Promise((r) => setTimeout(r, 150));
+          continue;
+        }
+        throw e;
+      }
+    }
+    this.o.keys = { ...this.o.keys, memberKey: fresh.signKey };
+    this.memberPub = fresh.verifyKey;
+    return this.keys;
+  }
+
+  /**
+   * Who wrote the entries in (fromSeq, toSeq]: headers from the server, each
+   * signature checked against the member list. `linked` = the headers link
+   * into the chain we know at both ends (complete and in order).
+   */
+  async authorsBetween(fromSeq: number, toSeq: number): Promise<{ authors: (EntryAuthor & { entries: number })[]; linked: boolean; entries: number }> {
+    const m = await this.request('headers', (req) => ({ t: 'headersGet', req, from: fromSeq, to: toSeq }));
+    if (m.t !== 'headers') throw new Error('unexpected reply');
+    const counts = new Map<string, EntryAuthor & { entries: number }>();
+    let start = this.hashAt(fromSeq) ?? (fromSeq === 0 && this.epoch === 0 ? chainGenesis(this.docId, this.verifyKeyFor(0) ?? this.o.keys.verifyKey) : undefined);
+    let h = start;
+    let expect = fromSeq + 1;
+    let contiguous = true;
+    for (const x of m.headers as EntryHeader[]) {
+      if (x.seq !== expect++) contiguous = false;
+      if (h) h = chainLink(h, x);
+      const signer = x.signer.length ? toB64u(x.signer) : '';
+      const epoch = this.epochOfSeq(x.seq);
+      let a: EntryAuthor | null;
+      if (x.kind === ENTRY_KIND.roster) {
+        const role = this.roleAt(signer, x.seq + 1);
+        a = (await verifyAsync(signer, entryMessage(x.kind, this.docId, epoch, x.baseSeq, x.baseHash, x.bodyHash), x.sig)) ? this.authorFor(signer, role) : null;
+      } else {
+        a = await this.checkSigner(signer, x.kind === ENTRY_KIND.update ? 'update' : 'edit', x.seq, epoch, entryMessage(x.kind, this.docId, epoch, x.baseSeq, x.baseHash, x.bodyHash), x.sig);
+      }
+      if (!a) continue;
+      const c = counts.get(a.key) ?? { ...a, entries: 0 };
+      c.entries++;
+      counts.set(a.key, c);
+    }
+    const end = this.hashAt(toSeq);
+    const linked = contiguous && expect === toSeq + 1 && !!start && !!end && !!h && equalBytes(h, end);
+    start = undefined;
+    return { authors: [...counts.values()].sort((a, b) => b.entries - a.entries), linked, entries: m.headers.length };
+  }
+
+  private epochOfSeq(seq: number): number {
+    let e = 0;
+    for (const r of this.epochs.values()) if (r.startSeq < seq && r.epoch > e && r.prevHead.length) e = r.epoch;
+    if (this.epochs.get(this.epoch) && this.epochStartSeq(this.epoch) < seq) e = Math.max(e, this.epoch);
+    return e;
+  }
+
+  // -------------------------------------------------------------------------
+  // runtime configuration (the Flutter host sends server URL and token later)
+
+  /** Points the provider at another server (reconnects). */
+  setServerUrl(url: string) {
+    if (url === this.o.serverUrl) return;
+    this.o.serverUrl = url;
+    this._blobs?.setServerUrl(url);
+    const ws = this.ws;
+    if (ws) {
+      this.onClosed(ws);
+      ws.close();
+    }
+    this.attempt = 0;
+    if (this.wantConnected || this.lostNotFound) {
+      this.lostNotFound = false;
+      this.connect();
+    }
+  }
+  private lostNotFound = false;
+  private notFoundTries = 0;
+
+  /** New access token source (for registering a document made offline). Retries a registration that waited for it. */
+  setAccessToken(t: ProviderOptions['accessToken']) {
+    this.accessToken = t;
+    if (this.waitingForToken && t && this.wantConnected && !this.ws) {
+      this.waitingForToken = false;
+      this.attempt = 0;
+      this.connectNow();
+    }
+  }
+
+  get serverUrl(): string {
+    return this.o.serverUrl;
   }
 
   // -------------------------------------------------------------------------
@@ -1811,8 +2665,16 @@ export class OfficeProvider {
         throw e;
       }
       this.rotated = true;
+      const keep = this.o.keys;
       return {
-        keys: { docKey, signKey, verifyKey },
+        keys: {
+          docKey,
+          signKey,
+          verifyKey,
+          ...(keep.memberKey ? { memberKey: keep.memberKey } : {}),
+          ...(keep.role ? { role: keep.role } : {}),
+          ...(keep.link ? { link: keep.link } : {}),
+        },
         epoch: newEpoch,
         rotation: {
           docId: this.docId,
@@ -1832,16 +2694,46 @@ export class OfficeProvider {
   // -------------------------------------------------------------------------
   // local persistence
 
-  private markPersist() {
+  /**
+   * Marks the store dirty. A local change (`urgent`) is written in the same
+   * task (a microtask later, so one Yjs transaction is one IndexedDB
+   * transaction), not after a timer: a tab or WebView that is killed right
+   * after a keystroke keeps it. Remote changes and chain positions are on the
+   * server anyway: they are written together after 100 ms (fewer writes while
+   * a large history streams in; the stored position always matches the
+   * stored content, so a lost write only means fetching again).
+   */
+  private markPersist(urgent = false) {
     if (!this.o.store) return;
     this.persistDirty = true;
-    if (!this.persistTimer) this.persistTimer = setTimeout(() => void this.persistNow(), 100);
+    if (this.persistQueued) return;
+    if (urgent && this.o.persistDelay === 0) {
+      if (this.persistTimer) clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+      this.persistQueued = true;
+      queueMicrotask(() => {
+        this.persistQueued = false;
+        void this.persistNow();
+      });
+      return;
+    }
+    if (!this.persistTimer) this.persistTimer = setTimeout(() => void this.persistNow(), this.o.persistDelay || 100);
   }
+  private persistQueued = false;
 
   private chainRecord(): Uint8Array | null {
     if (!this.chain) return null;
     return utf8(
-      JSON.stringify({ v: 1, seq: this.chain.seq, hash: toB64u(this.chain.hash), epoch: this.chainEpoch, vh: toB64u(this.versionHead), metaRev: this.metaRev }),
+      JSON.stringify({
+        v: 1,
+        seq: this.chain.seq,
+        hash: toB64u(this.chain.hash),
+        epoch: this.chainEpoch,
+        vh: toB64u(this.versionHead),
+        metaRev: this.metaRev,
+        rr: this.knownRosterRev,
+        ...(this.metaValue ? { meta: this.metaValue } : {}),
+      }),
     );
   }
 
@@ -1880,12 +2772,16 @@ export class OfficeProvider {
   async close(): Promise<void> {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.untrack();
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer);
     if (typeof globalThis.removeEventListener === 'function') {
       globalThis.removeEventListener('online', this.onOnline);
       globalThis.removeEventListener('offline', this.onOffline);
       globalThis.removeEventListener('pagehide', this.onPageHide);
       globalThis.removeEventListener('pageshow', this.onPageShow);
+      globalThis.removeEventListener('freeze', this.onFlush);
     }
+    globalThis.document?.removeEventListener?.('visibilitychange', this.onVisibility);
     if (this.sendTimer) clearTimeout(this.sendTimer);
     if (this.checkpointTimer) clearTimeout(this.checkpointTimer);
     try {
@@ -1897,7 +2793,7 @@ export class OfficeProvider {
     if (this.synced && this.ws) {
       try {
         this.awareness.setLocalState(null);
-        await this.sendAwareness([this.doc.clientID]);
+        await this.sendAwareness([this.awareness.clientID]);
       } catch {
         /* ignore */
       }

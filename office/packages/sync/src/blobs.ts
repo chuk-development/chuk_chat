@@ -36,6 +36,10 @@ export interface BlobClientOptions {
   keys: BlobKeys;
   /** Decrypted bytes kept in memory (LRU), default 64 MiB. */
   cacheBytes?: number;
+  /** Protocol 3: the key that signs uploads (a member key or the doc sign key). Default: keys.signKey. */
+  writer?: () => { signKey: string; signer: Uint8Array } | null;
+  /** Protocol 3: join credential for documents with the 'strict' link policy (header x-office-access). */
+  access?: () => Promise<Uint8Array>;
 }
 
 const toBytes = async (d: Uint8Array | ArrayBuffer | Blob): Promise<Uint8Array> =>
@@ -51,6 +55,24 @@ export class BlobClient {
 
   constructor(private o: BlobClientOptions) {
     this.max = o.cacheBytes ?? 64 * 1024 * 1024;
+  }
+
+  /** Another server (runtime config). */
+  setServerUrl(url: string) {
+    this.o.serverUrl = url;
+  }
+
+  private writerNow(): { signKey: string; signer: Uint8Array } | null {
+    if (this.o.writer) return this.o.writer();
+    return this.o.keys.signKey ? { signKey: this.o.keys.signKey, signer: new Uint8Array(0) } : null;
+  }
+
+  /** Read token plus, when available, the join credential. */
+  private async readHeaders(): Promise<Record<string, string>> {
+    const h: Record<string, string> = { 'x-office-read': await this.token() };
+    const a = this.o.access ? await this.o.access().catch(() => new Uint8Array(0)) : new Uint8Array(0);
+    if (a.length) h['x-office-access'] = toB64u(a);
+    return h;
   }
 
   private base(id: string) {
@@ -76,14 +98,19 @@ export class BlobClient {
 
   /** Encrypts and uploads; returns the ref string to store in the Y.Doc. Needs the sign key. */
   async put(data: Uint8Array | ArrayBuffer | Blob, mime: string): Promise<string> {
-    const signKey = this.o.keys.signKey;
-    if (!signKey) throw new Error('read-only: no sign key');
+    const w = this.writerNow();
+    if (!w) throw new Error('read-only: no sign key');
     const bytes = await toBytes(data);
     const { ref, ct } = await encryptBlob(this.o.keys.docKey as DocKeyInput, this.o.docId, bytes, mime);
-    const sig = await signAsync(signKey, blobPutMessage(this.o.docId, ref.id, ct.length));
+    const sig = await signAsync(w.signKey, blobPutMessage(this.o.docId, ref.id, ct.length));
     const res = await fetch(this.base(ref.id), {
       method: 'PUT',
-      headers: { 'content-type': 'application/octet-stream', 'x-office-sig': toB64u(sig) },
+      headers: {
+        ...(await this.readHeaders()),
+        'content-type': 'application/octet-stream',
+        'x-office-sig': toB64u(sig),
+        ...(w.signer.length ? { 'x-office-signer': toB64u(w.signer) } : {}),
+      },
       body: ct as Uint8Array<ArrayBuffer>,
     });
     if (!res.ok) {
@@ -106,7 +133,7 @@ export class BlobClient {
     let p = this.inflight.get(r.id);
     if (!p) {
       p = (async () => {
-        const res = await fetch(this.base(r.id), { headers: { 'x-office-read': await this.token() } });
+        const res = await fetch(this.base(r.id), { headers: await this.readHeaders() });
         if (!res.ok) {
           const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;
           throw new SyncHttpError(res.status, String(j.error ?? 'error'), undefined, j);
@@ -124,7 +151,7 @@ export class BlobClient {
   /** True when the server has the blob. */
   async has(ref: string | BlobRef): Promise<boolean> {
     const r = typeof ref === 'string' ? decodeBlobRef(ref) : ref;
-    const res = await fetch(this.base(r.id), { method: 'HEAD', headers: { 'x-office-read': await this.token() } });
+    const res = await fetch(this.base(r.id), { method: 'HEAD', headers: await this.readHeaders() });
     return res.ok;
   }
 
@@ -154,16 +181,16 @@ export class BlobClient {
    * blobs of named versions and blobs younger than its grace time.
    */
   async gc(keep: Y.Doc | Iterable<string>): Promise<{ deleted: number; kept: number }> {
-    const signKey = this.o.keys.signKey;
-    if (!signKey) throw new Error('read-only: no sign key');
+    const w = this.writerNow();
+    if (!w) throw new Error('read-only: no sign key');
     const refs = keep instanceof Y.Doc ? collectBlobRefs(keep) : keep;
     const ids = [...new Set([...refs].map((r) => (r.startsWith('office-blob:') ? decodeBlobRef(r).id : r)))];
     const ts = Date.now();
-    const sig = await signAsync(signKey, blobGcMessage(this.o.docId, ts, await sha256(blobKeepList(ids))));
+    const sig = await signAsync(w.signKey, blobGcMessage(this.o.docId, ts, await sha256(blobKeepList(ids))));
     const res = await fetch(`${httpBase(this.o.serverUrl)}/v1/docs/${this.o.docId}/blobs/gc`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ts, keep: ids, sig: toB64u(sig) }),
+      headers: { ...(await this.readHeaders()), 'content-type': 'application/json' },
+      body: JSON.stringify({ ts, keep: ids, sig: toB64u(sig), ...(w.signer.length ? { signer: toB64u(w.signer) } : {}) }),
     });
     const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) throw new SyncHttpError(res.status, String(j.error ?? 'error'), undefined, j);

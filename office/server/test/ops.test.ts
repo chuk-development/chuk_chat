@@ -132,7 +132,41 @@ describe('operations', () => {
     const st = new Store(d, (m) => warnings.push(m));
     expect(warnings[0]).toMatch(/old schema moved/);
     expect(fs.readdirSync(d).some((f) => f.includes('.v1-') && f.endsWith('.bak'))).toBe(true);
-    expect((st.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(2);
+    expect((st.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(3);
+    st.close();
+  });
+
+  it('schema 2 (protocol 2 data) is migrated to 3 in place: rows stay, new columns and tables exist', () => {
+    const d = dir();
+    fs.mkdirSync(d, { recursive: true });
+    const db = new DatabaseSync(path.join(d, 'office.sqlite'));
+    db.exec(`CREATE TABLE docs (id TEXT PRIMARY KEY, owner TEXT, verify_key BLOB NOT NULL, read_hash BLOB NOT NULL, created_at INTEGER NOT NULL,
+      epoch INTEGER NOT NULL DEFAULT 0, epoch_seq INTEGER NOT NULL DEFAULT 0, epoch_hash BLOB NOT NULL, head_seq INTEGER NOT NULL DEFAULT 0,
+      head_hash BLOB NOT NULL, snap_seq INTEGER NOT NULL DEFAULT 0, snap_epoch INTEGER NOT NULL DEFAULT 0, snap_chain BLOB, snap_vhead BLOB,
+      snap_digest BLOB, snap_sig BLOB, snap_hash BLOB, snap_size INTEGER NOT NULL DEFAULT 0, snap_gen TEXT, version_head BLOB NOT NULL,
+      version_count INTEGER NOT NULL DEFAULT 0, version_bytes INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0,
+      blob_bytes INTEGER NOT NULL DEFAULT 0, blob_count INTEGER NOT NULL DEFAULT 0, meta_rev INTEGER NOT NULL DEFAULT 0,
+      meta_epoch INTEGER NOT NULL DEFAULT 0, meta_ct BLOB, meta_sig BLOB);
+      CREATE TABLE log (doc_id TEXT NOT NULL, seq INTEGER NOT NULL, kind INTEGER NOT NULL, base_seq INTEGER NOT NULL, base_hash BLOB NOT NULL,
+      body_hash BLOB NOT NULL, sig BLOB NOT NULL, hash BLOB NOT NULL, body BLOB, PRIMARY KEY (doc_id, seq));
+      CREATE TABLE versions (doc_id TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL, epoch INTEGER NOT NULL, base_seq INTEGER NOT NULL,
+      base_hash BLOB NOT NULL, record BLOB NOT NULL, created_at INTEGER NOT NULL, meta_ct BLOB NOT NULL, state_ct BLOB NOT NULL, sig BLOB NOT NULL,
+      PRIMARY KEY (doc_id, id));
+      PRAGMA user_version = 2;`);
+    const z = new Uint8Array(32);
+    db.prepare('INSERT INTO docs (id, verify_key, read_hash, created_at, epoch_hash, head_hash, version_head, head_seq) VALUES (?, ?, ?, ?, ?, ?, ?, 1)').run('a'.repeat(22), z, z, 1, z, z, z);
+    db.prepare('INSERT INTO log (doc_id, seq, kind, base_seq, base_hash, body_hash, sig, hash, body) VALUES (?, 1, 0, 0, ?, ?, ?, ?, ?)').run('a'.repeat(22), z, z, new Uint8Array(64), z, new Uint8Array([1, 2]));
+    db.close();
+    const warn: string[] = [];
+    const st = new Store(d, (m) => warn.push(m));
+    expect(warn.join()).toMatch(/migrated to 3/);
+    expect((st.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(3);
+    const doc = st.getDoc('a'.repeat(22))!;
+    expect(doc).toMatchObject({ head_seq: 1, link_policy: 'open', roster_rev: 0, owner_key: null });
+    const [e] = [...st.entriesAfter(doc.id, 0)];
+    expect(e.signer.length).toBe(0);
+    expect(st.rosterEntries(doc.id)).toEqual([]);
+    expect(st.listLinks(doc.id)).toEqual([]);
     st.close();
   });
 

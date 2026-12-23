@@ -4,7 +4,7 @@
  * (Argon2id in this browser, the server only keeps the wrap).
  * Only files in src/integration/ import '@office/*'.
  */
-import { decodeShareFragment, encodeShareFragment, fromB64u, newDocId, sha256 } from '@office/crypto'
+import { decodeShareFragment, encodeShareFragment, fromB64u, keyFingerprint, newDocId, sha256 } from '@office/crypto'
 
 import type { AppId, DocKeys } from './types'
 
@@ -20,13 +20,24 @@ export interface ShareLinkInfo {
   /** Epoch ms or null. */
   expiresAt: number | null
   createdAt: number
+  /** Id of the link record on the server (protocol 3: expiry, single revoke). Absent for older links. */
+  recordId?: string
 }
+
+/** Role of an own member key (protocol 3). */
+export type MemberRole = 'owner' | 'edit' | 'comment' | 'view'
 
 /** Keys as stored in the local index (base64url strings). */
 export interface StoredKeys {
   docKey: string
   signKey?: string
   verifyKey: string
+  /** Own Ed25519 member key (secret): writes are signed with it, so the history shows the real author. */
+  memberKey?: string
+  /** Role of `memberKey`. */
+  role?: MemberRole
+  /** Link credential `<id>.<secret>` of the link these keys came from (needed when the document allows only recorded links). */
+  link?: string
 }
 
 export function randomId(bytes = 9): string {
@@ -36,14 +47,36 @@ export function randomId(bytes = 9): string {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-export function toStoredKeys(k: DocKeys): StoredKeys {
+export function toStoredKeys(k: DocKeys & { memberKey?: string; role?: MemberRole; link?: string }): StoredKeys {
   if (typeof k.docKey !== 'string') throw new Error('Der Dokumentschlüssel muss als Text vorliegen')
-  return { docKey: k.docKey, ...(k.signKey ? { signKey: k.signKey } : {}), verifyKey: k.verifyKey }
+  return {
+    docKey: k.docKey,
+    ...(k.signKey ? { signKey: k.signKey } : {}),
+    verifyKey: k.verifyKey,
+    ...(k.memberKey ? { memberKey: k.memberKey } : {}),
+    ...(k.role ? { role: k.role } : {}),
+    ...(k.link ? { link: k.link } : {}),
+  }
 }
 
-/** True when these keys allow writing (an edit link or the owner). */
+/** True when these keys allow writing (an edit link, the owner, or a member with role "edit"). */
 export function canWrite(keys: StoredKeys): boolean {
-  return !!keys.signKey
+  return !!keys.signKey || (!!keys.memberKey && (keys.role === 'owner' || keys.role === 'edit'))
+}
+
+/** True when these keys allow adding comments (writers and the comment role). */
+export function canComment(keys: StoredKeys): boolean {
+  return canWrite(keys) || (!!keys.memberKey && keys.role === 'comment')
+}
+
+/** The role these keys give, for labels ("Kann kommentieren" …). */
+export function linkRoleOf(keys: StoredKeys): LinkRole {
+  return canWrite(keys) ? 'editor' : canComment(keys) ? 'commenter' : 'viewer'
+}
+
+/** Short fingerprint of a public key (an account's box key, a member key) to compare out of band, e.g. "K3QF-9ZTA-M2XH-PW7C". */
+export function publicKeyFingerprint(publicKey: string): string {
+  return keyFingerprint(publicKey)
 }
 
 /**
@@ -101,10 +134,39 @@ export function parseShareFragment(hash: string): ParsedFragment {
   try {
     const f = decodeShareFragment(h)
     if (f.kind === 'password') return { kind: 'password', slot: f.slot, app }
-    return { kind: 'keys', keys: { docKey: f.docKey, ...(f.signKey ? { signKey: f.signKey } : {}), verifyKey: f.verifyKey }, app }
+    return {
+      kind: 'keys',
+      keys: {
+        docKey: f.docKey,
+        ...(f.signKey ? { signKey: f.signKey } : {}),
+        verifyKey: f.verifyKey,
+        ...(f.memberKey ? { memberKey: f.memberKey } : {}),
+        ...(f.role ? { role: f.role } : {}),
+        ...(f.link ? { link: f.link } : {}),
+      },
+      app,
+    }
   } catch (e) {
     return { kind: 'invalid', error: e instanceof Error ? e.message : String(e) }
   }
+}
+
+/**
+ * Link fragment for keys of a link record (from createShareLink): edit
+ * (sign key), comment (comment member key) or view, plus `l=` and the app.
+ */
+export function recordFragment(keys: StoredKeys, app: AppId): string {
+  // "#k=…&s=…" or "#k=…&v=…", then the record fields (m=, r=, l=), then "&a=<app>" last, like keyFragment
+  return `${encodeShareFragment({
+    kind: 'key',
+    docKey: keys.docKey,
+    verifyKey: keys.verifyKey,
+    ...(keys.signKey ? { signKey: keys.signKey } : {}),
+    ...(keys.memberKey ? { memberKey: keys.memberKey } : {}),
+    // a view link needs no role: no sign key and no member key is a view link
+    ...(keys.role && keys.role !== 'view' ? { role: keys.role } : {}),
+    ...(keys.link ? { link: keys.link } : {}),
+  })}&a=${app}`
 }
 
 /** Display form of a link: the keys are masked. */

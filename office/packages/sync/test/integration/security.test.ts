@@ -349,6 +349,6 @@ describe('limits', () => {
     for (let i = 0; i < 3; i++) await createDocument(srv.url);
     await expect(createDocument(srv.url)).rejects.toMatchObject({ status: 429 });
     const h = await (await fetch(srv.url + '/health')).json();
-    expect(h).toMatchObject({ ok: true, protocol: 2 });
+    expect(h).toMatchObject({ ok: true, protocol: 3 });
   });
 });

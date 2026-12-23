@@ -12,7 +12,7 @@ them to check signatures.
 
 ```bash
 npm install
-npm test          # vitest, 34 tests
+npm test          # vitest, 45 tests
 npm run typecheck
 ```
 
@@ -55,6 +55,19 @@ npm run typecheck
 | `sealKeyHistory` / `openKeyHistory`, `KeyEpoch` | Old doc keys, encrypted with the new doc key after a rotation |
 | `aadFor` kinds `doc-meta`, `key-history` | New AAD kinds |
 
+### API additions (protocol 3, all additive)
+
+| Function | What it does |
+|---|---|
+| `ENTRY_KIND.roster` (2), `entryMessage` | Member list changes are log entries with their own domain tag `office/entry-roster/v1` |
+| `roster.ts` (no dependencies, the server imports `@office/crypto/roster`): `encodeRoster` / `decodeRoster`, `rosterStep(state, rec, { docId, epoch })`, `rosterMembers`, `roleCan`, `MEMBER_ROLES`, `MemberRole` | The member list rules, shared by server and clients (see `@office/sync` README, "Members") |
+| `ownerClaimMessage`, `rekeyMessage`, `joinMessage`, `linkRecordBody`, `linkPutMessage`, `linkRevokeMessage`, `linkPolicyMessage` (messages.ts) | Signed messages of protocol 3, each with its own domain |
+| `encodeCredential` / `decodeCredential` | Join credential (HELLO `auth`, header `x-office-access`): link `{ id, secret }` or member `{ key, ts, sig }` |
+| `encodeLinkToken` / `decodeLinkToken`, `LINK_ID_RE` | `<linkId>.<secret>` as it travels in a link (`l=`) |
+| `ShareFragment` fields `memberKey` (`m=`), `role` (`r=`), `link` (`l=`) | Comment links carry a comment member key; older links decode unchanged |
+| `sealRosterInfo` / `openRosterInfo`, AAD kind `roster-info` | Display names in the member list, AES-GCM with the doc key of the epoch, bound to doc, epoch and rev |
+| `keyFingerprint(publicKey)` | "XXXX-XXXX-XXXX-XXXX" of a public key (box keys, member keys) to compare out of band |
+
 ## Crypto choices and parameters
 
 - **Document key:** AES-256-GCM, 32 random bytes per document.
@@ -79,6 +92,11 @@ npm run typecheck
   provides the secret (for example from the chuk_chat user key).
 - **Sealed box:** X25519 with a fresh ephemeral key, HKDF info binds both
   public keys and a context string (the inbox uses `office/key-grant/v1|<sub>`).
+- **Member keys (protocol 3):** each member's own Ed25519 key signs its
+  writes; the owner key signs the member list; the document sign key only
+  signs the owner claim once (and stays the "anyone with the edit link" key).
+  A member key is a separate key pair, never derived from the doc key.
+- **Link secret:** 32 random bytes per link; the server keeps SHA-256 of it.
 - **Separate keys for separate jobs:** AES doc key (encryption), Ed25519 sign
   key (signatures), X25519 box key (key transport), HKDF subkeys for read
   token, password KEK/auth, blobs and account data. No key pair is used for
@@ -113,6 +131,8 @@ The key is in the URL fragment. Browsers do not send the fragment to the server.
 | Link | Fragment |
 |---|---|
 | Edit | `#k=<docKey>&s=<signKey>` (the verify key is derived from `s`) |
+| Edit, with a link record | `#k=…&s=…&l=<id>.<secret>` |
+| Comment | `#k=<docKey>&v=<verifyKey>&m=<commentKey>&r=comment&l=<id>.<secret>` |
 | View | `#k=<docKey>&v=<verifyKey>` |
 | Password, default slot | `#p=1` |
 | Password, named slot | `#p=1&w=<slot>` |

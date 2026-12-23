@@ -28,7 +28,7 @@ it.each(cases)(`load: ${CLIENTS} clients, ${UPDATES} updates, %s`, async (name, 
   const srv = await testServer('load', cfg);
   const { docId, keys } = await createDocument(srv.url);
   const cs: OpenedDocument[] = await Promise.all(
-    Array.from({ length: CLIENTS }, () => client(srv, docId, keys, { sendDelay: 0, compactEvery: 500 })),
+    Array.from({ length: CLIENTS }, () => client(srv, docId, keys, { sendDelay: 0, compactEvery: 500, ...(process.env.LOAD_PERSIST_DELAY ? { persistDelay: Number(process.env.LOAD_PERSIST_DELAY) } : {}) })),
   );
   cleanup.push(async () => {
     await Promise.all(cs.map((c) => c.close()));

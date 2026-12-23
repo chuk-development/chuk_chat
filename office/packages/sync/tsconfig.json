@@ -12,6 +12,7 @@
       "@office/crypto": ["../crypto/src/index.ts"],
       "@office/crypto/messages": ["../crypto/src/messages.ts"],
       "@office/crypto/bytes": ["../crypto/src/bytes.ts"],
+      "@office/crypto/roster": ["../crypto/src/roster.ts"],
       "@office/protocol": ["./src/protocol.ts"],
       "@office/server": ["../../server/src/server.ts"]
     }
