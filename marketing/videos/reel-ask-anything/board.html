@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8">
+<!-- Storyboard stills. ?k=<name>. App pictures come from board.dart. -->
+<script src="../../../_scratch/ask/cipher.js"></script>
+<style>
+@font-face{font-family:I;src:url(../../../assets/fonts/Inter-wght.ttf);font-weight:100 900}
+@font-face{font-family:M;src:url(../../../assets/fonts/JetBrainsMono-wght.ttf);font-weight:100 900}
+*{box-sizing:border-box;margin:0;padding:0}html,body{width:1920px;height:1080px;overflow:hidden}
+#p{position:absolute;inset:0;overflow:hidden;font-family:I;font-weight:600;letter-spacing:-.045em;background:#0f0f10;color:#e4e6e7}
+#p>*{position:absolute}.t{white-space:pre;line-height:1}
+</style><div id="p"></div><script>
+const k=new URLSearchParams(location.search).get('k'),P=document.getElementById('p');
+const A='../../../_scratch/ask/app/',M='../reel-features/media/',B='../../../_scratch/time/work/brand/';
+const add=(tag,css,o={})=>{const e=Object.assign(document.createElement(tag),o);e.style.cssText=css;P.append(e);return e};
+const img=(src,css)=>add('img',css,{src}),txt=(t,x,y,z,css='')=>{const e=add('div',`left:${x}px;font-size:${z}px;${css}`,{className:'t',textContent:t});e.style.top=(y-z*.86)+'px';return e};
+const mid=(t,y,z,css='')=>txt(t,0,y,z,'width:1920px;text-align:center;'+css);
+const full=n=>()=>img(A+n+'.png','left:0;top:0;width:1920px;height:1080px');
+const S={
+ empty:full('empty'),boss:full('boss'),q1:full('q1'),q2:full('q2'),q3:full('q3'),email:full('email'),
+ cipher(){const pre=add('div','left:0;top:-22px;width:1920px;font:500 47px/72px M;letter-spacing:0;word-break:break-all;color:#3d4043;padding:0 26px');pre.textContent=CIPHER.join('').slice(0,1200);
+  add('div','left:0;top:482px;width:1920px;height:144px;background:#0f0f10');txt('This is what we store.',330,586,118)},
+ models(){P.style.background='#0f0f10';const L=['deepseek','moonshot','qwen','zai','mistral','minimax'];
+  L.forEach((n,i)=>{const a=-Math.PI/2+i*2*Math.PI/L.length,x=960+Math.cos(a)*610,y=540+Math.sin(a)*375,s=112;img(M+n+'.svg',`width:${s}px;height:${s}px;left:${x-s/2}px;top:${y-s/2}px`)});
+  img(M+'logo.png','height:250px;left:0;right:0;margin:auto;top:300px;filter:brightness(0) invert(.92)');mid('Only open models.',690,92)},
+ sidekicks(){P.style.background='#f7f7f4';P.style.color='#141415';
+  [['binoculars','034','Finds it.'],['laptop','030','Builds it.'],['letter','040','Sends it.']].forEach(([d,f,t],i)=>{const x=60+i*600;img(`${M}${d}/${f}.png`,`left:${x}px;top:120px;width:600px`);txt(t,x,850,84,'width:600px;text-align:center')});
+  mid('Sidekicks',990,44,'font-weight:500;letter-spacing:-.02em;color:#6b6e72')},
+ sync(){P.style.background='#f7f7f4';img(A+'chat_desktop.png','left:90px;top:150px;width:1387px;height:780px;border-radius:14px');
+  img(A+'chat_phone.png','left:1330px;top:90px;width:500px;height:777px;border-radius:44px;border:12px solid #f7f7f4;box-sizing:content-box')},
+ deal(){P.style.background='#f7f7f4';P.style.color='#141415';['€20 a month.','No ads.','No tracking.'].forEach((t,i)=>txt(t,330,360+i*190,168))},
+ end(){P.style.background='#f7f7f4';P.style.color='#141415';img(B+'mark.png','width:230px;left:845px;top:262px');img(B+'name.png','width:560px;left:680px;top:623px');mid('Private. Secure. Always.',830,48,'font-weight:450;letter-spacing:-.01em')},
+};
+window.ready=Promise.all(['600 90px I','450 48px I','500 47px I','500 47px M'].map(f=>document.fonts.load(f))).then(()=>{S[k]();return Promise.all([...document.images].map(i=>i.decode()))});
+</script>

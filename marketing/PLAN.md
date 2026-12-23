@@ -38,9 +38,8 @@ Read this before you make any ad, reel, post or film for Chuk Chat.
 ## Your time (owner, 2026-12-22)
 
 Premium means plain and calm, never gold or luxury. The position: this app
-does not want your job or your time. It helps, then you close it. The edit
-"The X" (`videos/reel-time/`) shows this and may use the real app UI. Noise,
-grain and flips belong to the other apps. Our own screens stay flat and still.
+does not want your job or your time. It helps. Edits may use the real app UI.
+Our own screens stay flat and still.
 
 ## Why (what the big players do)
 
@@ -90,6 +89,9 @@ and note every item in the film's `SOURCES.md`.
 
 ## Rejected
 
+- "The X" (`videos/reel-time/`), 2026-12-23. It was about other apps and free
+  time. It did not show what Chuk Chat is. **Every shot must show Chuk Chat or
+  something Chuk Chat does.** Next proposal: `videos/reel-ask-anything/`.
 - The dance cut and the lifestyle montage in `films/room/`. The owner
   found no link to Chuk Chat. Retire this direction, including the small
   symbol stacked over a left-aligned name. The German films in that
