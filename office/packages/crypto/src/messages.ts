@@ -308,3 +308,42 @@ export function linkRevokeMessage(docId: string, linkId: string, ts: number): Ui
 export function linkPolicyMessage(docId: string, policy: string, ts: number): Uint8Array {
   return concat(lp(utf8(SIG_DOMAIN_V3.linkPolicy)), lp(utf8(docId)), lp(utf8(policy)), u64be(ts));
 }
+
+// ---------------------------------------------------------------------------
+// Protocol 4 (security fixes 2026-12-23): presence signatures, inbox sender
+// proofs, signed invitations. Key rotation and deletion reuse rotateMessage /
+// docDeleteMessage, signed a second time by the owner key ("authSig").
+
+export const SIG_DOMAIN_V4 = {
+  awareness: 'office/awareness/v1',
+  inboxSend: 'office/inbox-send/v1',
+  invite: 'office/invite/v1',
+} as const;
+
+/**
+ * One presence (awareness) frame, signed by the sender's member key or the
+ * document sign key. `clients` = the Yjs client ids in the frame (sorted),
+ * `ts` = ms since epoch, `updateHash` = SHA-256 of the awareness update.
+ */
+export function awarenessMessage(docId: string, epoch: number, ts: number, clients: number[], updateHash: Uint8Array): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V4.awareness)), lp(utf8(docId)), u64be(epoch), u64be(ts), u64be(clients.length), ...clients.map((c) => u64be(c)), lp(updateHash));
+}
+
+/**
+ * Proof that the sender of an inbox message (invitation, key grant) is a
+ * member of the document it is about. Signed by the sender's member key (or
+ * the document sign key on a document without a member list). `to` = the
+ * account id of the receiver, `ctHash` = SHA-256 of the sealed message.
+ */
+export function inboxSendMessage(docId: string, to: string, ctHash: Uint8Array, ts: number): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V4.inboxSend)), lp(utf8(docId)), lp(utf8(to)), lp(ctHash), u64be(ts));
+}
+
+/**
+ * Inside a sealed invitation: the inviter's member key signs who it invites
+ * (account id), into which document, with which role and which new member
+ * key. The invitee checks it against the member list (SEC-22).
+ */
+export function inviteMessage(docId: string, to: string, role: string, memberKey: Uint8Array, at: number): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V4.invite)), lp(utf8(docId)), lp(utf8(to)), lp(utf8(role)), lp(memberKey), u64be(at));
+}

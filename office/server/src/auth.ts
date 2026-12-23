@@ -45,6 +45,7 @@ const b64json = (s: string): Record<string, unknown> => {
 export class JwtVerifier {
   private keys = new Map<string, { key: crypto.KeyObject; alg: string }>();
   private fetchedAt = 0;
+  private failedAt = 0;
   private fetching: Promise<void> | null = null;
   private readonly jwksUrl: string;
   private readonly issuer: string;
@@ -66,6 +67,8 @@ export class JwtVerifier {
     const age = Date.now() - this.fetchedAt;
     if (!force && age < JWKS_TTL_MS && this.keys.size) return;
     if (force && age < JWKS_MIN_REFETCH_MS) return;
+    // SEC-21: a failed fetch is not retried on every request (no amplification against Supabase)
+    if (Date.now() - this.failedAt < JWKS_MIN_REFETCH_MS) throw new Error('jwks fetch failed recently');
     if (this.fetching) return this.fetching;
     this.fetching = (async () => {
       try {
@@ -88,6 +91,10 @@ export class JwtVerifier {
         }
         this.keys = next;
         this.fetchedAt = Date.now();
+        this.failedAt = 0;
+      } catch (e) {
+        this.failedAt = Date.now();
+        throw e;
       } finally {
         this.fetching = null;
       }

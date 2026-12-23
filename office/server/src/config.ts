@@ -44,8 +44,54 @@ export interface Config {
   pwWindowMs: number;
   /** Failed joins (wrong read token or unknown doc) per IP per minute before the IP is refused. */
   helloFailPerMin: number;
-  /** Take the client IP from the first X-Forwarded-For entry (only behind our own proxy). */
+  /**
+   * Legacy switch (TRUST_PROXY=1). It used to take the first, client-chosen
+   * X-Forwarded-For entry (SEC-05). It now means trustProxyHops = 1.
+   */
   trustProxy: boolean;
+  /**
+   * Number of proxies in front of the server that append to X-Forwarded-For
+   * (0 = off, the default: the socket address counts). The client address is
+   * the entry that many places from the right (the one the outermost trusted
+   * proxy appended). Example dps: Traefik only = 1.
+   */
+  trustProxyHops: number;
+  /**
+   * Trusted proxy addresses / CIDR ranges (comma list, TRUSTED_PROXIES).
+   * When set, the server walks X-Forwarded-For from the right and skips every
+   * entry inside these ranges; the first other entry is the client. Wins over
+   * trustProxyHops.
+   */
+  trustedProxies: string[];
+  /**
+   * Cloudflare in front (TRUST_CLOUDFLARE=1): when the address found above is
+   * a Cloudflare edge address (cloudflareIps), take CF-Connecting-IP instead.
+   */
+  trustCloudflare: boolean;
+  /** Cloudflare ranges (CLOUDFLARE_IPS, comma list). Default: the published list of 2026-12. */
+  cloudflareIps: string[];
+  /** IPv6 clients are limited per /64 (one host gets a whole /64). Prefix length used for keys. */
+  ipv6Prefix: number;
+  /** Close a socket that sent no valid HELLO within this time (ms). */
+  helloTimeoutMs: number;
+  /** Largest frame before HELLO (bytes); fragments are refused before HELLO. */
+  preHelloMax: number;
+  /** Sockets per IP that have not sent a HELLO yet. */
+  maxPreHelloPerIp: number;
+  /** All fragment buffers of all sockets together (bytes). */
+  maxFragmentBytes: number;
+  /** An open fragment sequence without a new part for this long is dropped (ms). */
+  fragmentIdleMs: number;
+  /** Password unlock backoff: base delay after the free tries (ms), doubling, up to pwBackoffMaxMs. */
+  pwBackoffMs: number;
+  pwBackoffMaxMs: number;
+  /** Delay added to every unlock attempt of a document that is under attack (more than pwFailPerDoc failures in the window). */
+  pwDocDelayMs: number;
+  /** Inbox: messages one account may send per hour, and per receiver. */
+  inboxPerSenderHour: number;
+  inboxPerPairDay: number;
+  /** Inbox: messages from one sender that may wait in one receiver's inbox. */
+  inboxPerSenderCap: number;
   corsOrigin: string;
   /** Close sockets that did not answer a ping within this time. */
   pingMs: number;
@@ -68,14 +114,43 @@ export interface Config {
   quotaIndexEntries: number;
   // --- operations ---
   logLevel: 'debug' | 'info' | 'warn' | 'error' | 'silent';
-  /** Bearer token for GET /metrics ('' = open). */
+  /** Bearer token for GET /metrics. Without one, /metrics answers 404 unless metricsOpen is set. */
   metricsToken: string;
+  /** METRICS_OPEN=1: serve /metrics without a token (only on a private network). */
+  metricsOpen: boolean;
   /** Maintenance interval: checkpoint, incremental vacuum, flush of rate limits (ms). */
   maintenanceMs: number;
 }
 
 const num = (v: string | undefined, d: number) => (v === undefined || v === '' ? d : Number(v));
+const list = (v: string | undefined) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const MiB = 1024 * 1024;
+
+/** Cloudflare edge ranges (https://www.cloudflare.com/ips/, 2026-12). Override with CLOUDFLARE_IPS. */
+export const CLOUDFLARE_IPS = [
+  '173.245.48.0/20',
+  '103.21.244.0/22',
+  '103.22.200.0/22',
+  '103.31.4.0/22',
+  '141.101.64.0/18',
+  '108.162.192.0/18',
+  '190.93.240.0/20',
+  '188.114.96.0/20',
+  '197.234.240.0/22',
+  '198.41.128.0/17',
+  '162.158.0.0/15',
+  '104.16.0.0/13',
+  '104.24.0.0/14',
+  '172.64.0.0/13',
+  '131.0.72.0/22',
+  '2400:cb00::/32',
+  '2606:4700::/32',
+  '2803:f800::/32',
+  '2405:b500::/32',
+  '2405:8100::/32',
+  '2a06:98c0::/29',
+  '2c0f:f248::/32',
+];
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
   return {
@@ -106,6 +181,22 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
     pwWindowMs: num(env.PW_WINDOW_MS, 15 * 60 * 1000),
     helloFailPerMin: num(env.HELLO_FAIL_PER_MIN, 20),
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
+    trustProxyHops: num(env.TRUST_PROXY_HOPS, env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true' ? 1 : 0),
+    trustedProxies: list(env.TRUSTED_PROXIES),
+    trustCloudflare: env.TRUST_CLOUDFLARE === '1' || env.TRUST_CLOUDFLARE === 'true',
+    cloudflareIps: env.CLOUDFLARE_IPS ? list(env.CLOUDFLARE_IPS) : CLOUDFLARE_IPS,
+    ipv6Prefix: num(env.IPV6_PREFIX, 64),
+    helloTimeoutMs: num(env.HELLO_TIMEOUT_MS, 10_000),
+    preHelloMax: num(env.PRE_HELLO_MAX_BYTES, 4096),
+    maxPreHelloPerIp: num(env.MAX_PRE_HELLO_PER_IP, 16),
+    maxFragmentBytes: num(env.MAX_FRAGMENT_BYTES, 512 * MiB),
+    fragmentIdleMs: num(env.FRAGMENT_IDLE_MS, 30_000),
+    pwBackoffMs: num(env.PW_BACKOFF_MS, 30_000),
+    pwBackoffMaxMs: num(env.PW_BACKOFF_MAX_MS, 60 * 60 * 1000),
+    pwDocDelayMs: num(env.PW_DOC_DELAY_MS, 1000),
+    inboxPerSenderHour: num(env.INBOX_PER_SENDER_HOUR, 60),
+    inboxPerPairDay: num(env.INBOX_PER_PAIR_DAY, 20),
+    inboxPerSenderCap: num(env.INBOX_PER_SENDER_CAP, 20),
     corsOrigin: env.CORS_ORIGIN ?? '*',
     pingMs: num(env.PING_MS, 30000),
     supabaseUrl: (env.SUPABASE_URL ?? '').replace(/\/+$/, ''),
@@ -118,6 +209,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
     quotaIndexEntries: num(env.QUOTA_INDEX_ENTRIES, 10000),
     logLevel: (env.LOG_LEVEL as Config['logLevel']) ?? 'info',
     metricsToken: env.METRICS_TOKEN ?? '',
+    metricsOpen: env.METRICS_OPEN === '1' || env.METRICS_OPEN === 'true',
     maintenanceMs: num(env.MAINTENANCE_MS, 10 * 60 * 1000),
   };
 }

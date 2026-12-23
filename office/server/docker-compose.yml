@@ -14,15 +14,20 @@ services:
       PORT: 8787
       DATA_DIR: /data
       LOG_LEVEL: info
-      # behind Traefik (Dokploy): take the client IP from X-Forwarded-For
-      TRUST_PROXY: "1"
+      # Client IP (SEC-05). dps: Cloudflare -> Traefik -> this container.
+      # Traefik appends the address it sees (a Cloudflare edge) to X-Forwarded-For,
+      # so the right-most entry is trusted (1 hop) and, because it is a Cloudflare
+      # address, CF-Connecting-IP gives the real client. Never the first XFF entry.
+      TRUST_PROXY_HOPS: "1"
+      TRUST_CLOUDFLARE: "1"
       CORS_ORIGIN: "https://office.chuk.chat"
       # accounts: set one of the two (new projects: JWKS; legacy: HS256 secret)
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
       QUOTA_DOCS: 1000
       QUOTA_BYTES: 5368709120
-      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # required (SEC-21): compose refuses to start without it; /metrics is 404 without a token
+      METRICS_TOKEN: ${METRICS_TOKEN:?set METRICS_TOKEN in the Dokploy environment}
     volumes:
       - office-data:/data
     expose:

@@ -30,9 +30,14 @@ import {
   verifyKeyFromSignKey,
   generateSigningKeys,
   keyFingerprint,
+  inboxSendMessage,
+  inviteMessage,
+  sha256,
+  signAsync,
   type AccountKeys,
   type MemberRole,
 } from '@office/crypto';
+import { fetchMembers } from './api.js';
 import { SyncHttpError, bearer, call, tokenOf, type TokenSource } from './http.js';
 import type { RotationProof } from './provider.js';
 
@@ -82,8 +87,20 @@ export interface Invite {
   role: 'edit' | 'comment' | 'view';
   title?: string;
   type?: string;
-  /** Who sent it: the sender account (the server tells it) and the name the sender gave. */
+  /**
+   * Who sent it: the sender account (the server tells it) and the name the
+   * sender gave. `name` is sender text: show it only next to `sub` and
+   * `sender.verified` (SEC-22), never alone.
+   */
   from: { sub: string; name?: string };
+  /**
+   * Protocol 4 (SEC-22): the inviter's member key, its fingerprint, and
+   * whether it is checked: the invitation is signed by that key AND the
+   * document's member list (signed by the owner) lists it as owner or editor.
+   * `role` is its role there. Unverified invitations should be shown with a
+   * warning (or not at all).
+   */
+  sender: { key: string; fingerprint: string; verified: boolean; role?: MemberRole; reason?: string };
   createdAt: number;
   /** Fingerprint of the member key the sender added to the member list. */
   memberFingerprint: string;
@@ -101,6 +118,7 @@ export interface BoxKeyInfo {
 export interface InviteSource {
   provider: {
     docId: string;
+    serverUrl?: string;
     keys: { docKey: CryptoKey | string; verifyKey: string; signKey?: string; memberKey?: string; role?: MemberRole };
     addMember(m: { key: string; role: 'edit' | 'comment' | 'view'; id?: string; name?: string }): Promise<void>;
   };
@@ -214,11 +232,44 @@ export class AccountIndex {
     return keys.boxPublic;
   }
 
-  /** Seals new document keys to another account (after a rotation). */
-  async sendKeyGrant(toSub: string, grant: KeyGrant): Promise<void> {
+  /**
+   * Seals new document keys to another account (after a rotation).
+   * Protocol 4 (SEC-11): `from` proves membership: the sender's member key
+   * (owner/editor), or the doc sign key on a document without a member list.
+   * Default: grant.keys.memberKey, else grant.keys.signKey.
+   */
+  async sendKeyGrant(toSub: string, grant: KeyGrant, from?: { memberKey?: string; signKey?: string }): Promise<void> {
     const r = await call(this.o.serverUrl, 'GET', `/v1/accounts/${encodeURIComponent(toSub)}/box-key`, undefined, await this.auth());
     const ct = await sealToPublicKey(String(r.publicKey), utf8(JSON.stringify({ v: 1, kind: 'doc-key', ...grant })), GRANT_CONTEXT(toSub));
-    await call(this.o.serverUrl, 'POST', `/v1/accounts/${encodeURIComponent(toSub)}/inbox`, { ct: toB64u(ct) }, await this.auth());
+    const k = from ?? { memberKey: (grant.keys as { memberKey?: string }).memberKey, signKey: grant.keys.signKey };
+    await this.postInbox(toSub, grant.docId, ct, k);
+  }
+
+  /** POST to another account's inbox with the signed sender proof (inboxSendMessage). */
+  private async postInbox(toSub: string, docId: string, ct: Uint8Array, from: { memberKey?: string; signKey?: string }): Promise<void> {
+    const ts = Date.now();
+    const msg = inboxSendMessage(docId, toSub, await sha256(ct), ts);
+    let proof: Record<string, string>;
+    if (from.memberKey) proof = { signer: verifyKeyFromSignKey(from.memberKey), sig: toB64u(await signAsync(from.memberKey, msg)) };
+    else if (from.signKey) proof = { sig: toB64u(await signAsync(from.signKey, msg)) };
+    else throw new Error('only a member of the document can send to an inbox');
+    await call(this.o.serverUrl, 'POST', `/v1/accounts/${encodeURIComponent(toSub)}/inbox`, { ct: toB64u(ct), docId, ts, ...proof }, await this.auth());
+  }
+
+  /** SEC-11: refuse inbox messages from this account (waiting ones are deleted). */
+  async block(sub: string): Promise<void> {
+    await call(this.o.serverUrl, 'PUT', `/v1/account/blocks/${encodeURIComponent(sub)}`, {}, await this.auth());
+    for (const [id, inv] of this.pendingInvites) if (inv.from.sub === sub) this.pendingInvites.delete(id);
+  }
+
+  async unblock(sub: string): Promise<boolean> {
+    const r = await call(this.o.serverUrl, 'DELETE', `/v1/account/blocks/${encodeURIComponent(sub)}`, undefined, await this.auth());
+    return !!r.unblocked;
+  }
+
+  async blocks(): Promise<{ sub: string; createdAt: number }[]> {
+    const r = await call(this.o.serverUrl, 'GET', '/v1/account/blocks', undefined, await this.auth());
+    return (r.blocks as { sub: string; createdAt: number }[]) ?? [];
   }
 
   /**
@@ -265,9 +316,14 @@ export class AccountIndex {
       throw Object.assign(new Error('the box key of this account has another fingerprint'), { code: 'fingerprint_mismatch' });
     }
     const p = opts.source.provider;
+    if (!p.keys.memberKey) throw new Error('only a member (the owner) can invite');
     const member = generateSigningKeys();
     await p.addMember({ key: member.verifyKey, role: opts.role, id: opts.to, ...(opts.name ? { name: opts.name } : {}) });
     const docKey = typeof p.keys.docKey === 'string' ? p.keys.docKey : await exportKey(p.keys.docKey);
+    const at = Date.now();
+    // SEC-22: the inviter's member key signs whom it invites, where, with which role and key
+    const fromKey = verifyKeyFromSignKey(p.keys.memberKey);
+    const fromSig = toB64u(await signAsync(p.keys.memberKey, inviteMessage(p.docId, opts.to, opts.role, fromB64u(member.verifyKey), at)));
     const msg = {
       v: 1,
       kind: 'invite',
@@ -277,10 +333,11 @@ export class AccountIndex {
       ...(opts.title ? { title: opts.title } : {}),
       ...(opts.type ? { type: opts.type } : {}),
       ...(opts.fromName ? { fromName: opts.fromName } : {}),
-      at: Date.now(),
+      from: { key: fromKey, sig: fromSig },
+      at,
     };
     const ct = await sealToPublicKey(box.publicKey, utf8(JSON.stringify(msg)), GRANT_CONTEXT(opts.to));
-    await call(this.o.serverUrl, 'POST', `/v1/accounts/${encodeURIComponent(opts.to)}/inbox`, { ct: toB64u(ct) }, await this.auth());
+    await this.postInbox(opts.to, p.docId, ct, { memberKey: p.keys.memberKey });
     return { inviteKey: member.verifyKey, fingerprint: keyFingerprint(member.verifyKey), boxFingerprint: box.fingerprint };
   }
 
@@ -320,6 +377,31 @@ export class AccountIndex {
   }
 
   /**
+   * SEC-22: checks the inviter's signature inside the invitation and its role
+   * in the document's member list (fetched with the invitation's keys, the
+   * owner signs that list). verified = signed and listed as owner or editor.
+   */
+  private async checkInviter(
+    sub: string,
+    docId: string,
+    inv: { keys: IndexKeys; role: string; at?: number; from?: { key?: string; sig?: string } },
+  ): Promise<InviterCheck> {
+    const key = inv.from?.key ?? '';
+    const out: InviterCheck = { key, fingerprint: key ? keyFingerprint(key) : '', verified: false };
+    if (!key || !inv.from?.sig || !inv.at) return { ...out, reason: 'unsigned' };
+    try {
+      const ok = await verifyAsync(key, inviteMessage(docId, sub, inv.role, fromB64u(verifyKeyFromSignKey(inv.keys.memberKey!)), inv.at), fromB64u(inv.from.sig));
+      if (!ok) return { ...out, reason: 'bad_signature' };
+      const st = await fetchMembers({ serverUrl: this.o.serverUrl, docId, keys: inv.keys as never });
+      const role = st?.members.get(key);
+      if (!role) return { ...out, reason: 'not_member' };
+      return { ...out, role, verified: role === 'owner' || role === 'edit', ...(role === 'owner' || role === 'edit' ? {} : { reason: 'no_rights' }) };
+    } catch (e) {
+      return { ...out, reason: (e as Error).message || 'unchecked' };
+    }
+  }
+
+  /**
    * Reads the inbox: each key grant is checked (rotation signed by the old
    * sign key of a document in this index, new read key and verify key match)
    * and applied to the index entry. Every message is removed from the inbox.
@@ -329,15 +411,17 @@ export class AccountIndex {
     const sub = await this.sub();
     const r = await call(this.o.serverUrl, 'GET', '/v1/account/inbox', undefined, await this.auth());
     const out: InboxResult = { applied: [], rejected: [] };
-    for (const m of (r.messages as { id: number; ct: string; from?: string; createdAt?: number }[]) ?? []) {
+    for (const m of (r.messages as { id: number; ct: string; from?: string; createdAt?: number; docId?: string; fromKey?: string | null }[]) ?? []) {
       let docId = '';
       try {
         const g = JSON.parse(fromUtf8(await openSealed(keys, fromB64u(m.ct), GRANT_CONTEXT(sub)))) as KeyGrant & { v: number; kind: string };
         docId = String(g.docId ?? '');
         if (g.v === 1 && g.kind === 'invite') {
           // kept in the inbox until the person accepts or declines
-          const inv = g as unknown as { keys: IndexKeys; role: Invite['role']; title?: string; type?: string; fromName?: string; at?: number };
+          const inv = g as unknown as { keys: IndexKeys; role: Invite['role']; title?: string; type?: string; fromName?: string; at?: number; from?: { key?: string; sig?: string } };
           if (!inv.keys?.docKey || !inv.keys.verifyKey || !inv.keys.memberKey || !['edit', 'comment', 'view'].includes(inv.role)) throw new Error('bad invitation');
+          if (m.docId && m.docId !== docId) throw new Error('invitation names another document than the server checked');
+          const sender = await this.checkInviter(sub, docId, inv);
           this.pendingInvites.set(m.id, {
             id: m.id,
             docId,
@@ -347,6 +431,7 @@ export class AccountIndex {
             from: { sub: String(m.from ?? ''), ...(inv.fromName ? { name: inv.fromName } : {}) },
             createdAt: Number(m.createdAt ?? inv.at ?? Date.now()),
             memberFingerprint: keyFingerprint(verifyKeyFromSignKey(inv.keys.memberKey)),
+            sender,
             keys: { docKey: inv.keys.docKey, verifyKey: inv.keys.verifyKey, memberKey: inv.keys.memberKey, role: inv.role },
           });
           continue;
@@ -385,6 +470,14 @@ export class AccountIndex {
     }
     return out;
   }
+}
+
+export interface InviterCheck {
+  key: string;
+  fingerprint: string;
+  verified: boolean;
+  role?: MemberRole;
+  reason?: string;
 }
 
 async function exportKey(k: CryptoKey): Promise<string> {

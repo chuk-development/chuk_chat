@@ -47,6 +47,14 @@ export const roleCan = {
   /** Versions, snapshots, metadata, blobs, links. */
   edit: (r: MemberRole | null | undefined) => r === 'owner' || r === 'edit',
   join: (r: MemberRole | null | undefined) => !!r,
+  /**
+   * Protocol 4 (SEC-01, SEC-07, SEC-13): key rotation, deleting the document,
+   * link records, password slots, link policy and blob garbage collection.
+   * Only the owner today; an admin role would be added here (and to
+   * MEMBER_ROLES). On a document without a member list the document sign key
+   * keeps these rights (old documents).
+   */
+  manage: (r: MemberRole | null | undefined) => r === 'owner',
 };
 
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/;

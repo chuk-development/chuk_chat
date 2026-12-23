@@ -7,8 +7,10 @@ import { argon2id } from 'hash-wasm';
 import { concat, fromB64u, fromUtf8, own, randomBytes, toB64u, utf8 } from './bytes.js';
 import { chainEpochInput, chainGenesisInput, chainLinkInput } from './messages.js';
 import { LINK_ID_RE, MEMBER_ROLES, type MemberRole } from './roster.js';
+import { ed25519Precheck, isPrimeOrderR } from './ed25519.js';
 
 export * from './bytes.js';
+export * from './ed25519.js';
 export * from './messages.js';
 export * from './roster.js';
 
@@ -192,11 +194,18 @@ export function sign(signKey: string, message: Uint8Array): Uint8Array {
   return ed25519.sign(message, fromB64u(signKey));
 }
 
+/**
+ * Strict Ed25519 verification (SEC-23): the rules of ed25519.ts first
+ * (canonical S and R, prime-order key), then @noble/curves in RFC 8032 mode.
+ * noble checks the cofactored equation, so R must also be in the prime-order
+ * subgroup; then it accepts exactly what node:crypto and WebCrypto accept.
+ */
 export function verify(verifyKey: string | Uint8Array, message: Uint8Array, signature: Uint8Array): boolean {
   try {
     const pk = typeof verifyKey === 'string' ? fromB64u(verifyKey) : verifyKey;
-    if (pk.length !== 32 || signature.length !== 64) return false;
-    return ed25519.verify(signature, message, pk);
+    if (!ed25519Precheck(pk, signature)) return false;
+    if (!ed25519.verify(signature, message, pk, { zip215: false })) return false;
+    return isPrimeOrderR(signature);
   } catch {
     return false;
   }
@@ -212,6 +221,11 @@ let webEd25519: boolean | undefined;
  */
 export async function verifyAsync(verifyKey: string, message: Uint8Array, signature: Uint8Array): Promise<boolean> {
   if (signature.length !== 64) return false;
+  try {
+    if (!ed25519Precheck(fromB64u(verifyKey), signature)) return false;
+  } catch {
+    return false;
+  }
   if (webEd25519 !== false) {
     let kp = vkCache.get(verifyKey);
     if (!kp) {
@@ -292,8 +306,20 @@ export interface Argon2Params {
  * 0.2-0.5 s on a laptop, 0.5-1.5 s on a mid-range phone.
  */
 export const ARGON2_DEFAULT: Argon2Params = { m: 65536, t: 3, p: 1 };
-/** Hard bounds a client accepts from the server (stops a hostile server from freezing the client). */
-export const ARGON2_BOUNDS = { mMin: 8, mMax: 1048576, tMin: 1, tMax: 20, pMin: 1, pMax: 8 };
+/**
+ * Hard bounds a client accepts from the server (stops a hostile server from
+ * freezing the client, SEC-18): at most 256 MiB, 6 passes, 4 lanes.
+ */
+export const ARGON2_BOUNDS = { mMin: 8, mMax: 262144, tMin: 1, tMax: 6, pMin: 1, pMax: 4 };
+
+/**
+ * True when params cost more than the default (64 MiB, t 3): the app made
+ * them with ARGON2_DEFAULT, so a higher cost from the server is suspect. Show
+ * a warning before running them (they are still inside ARGON2_BOUNDS).
+ */
+export function argon2AboveDefault(p: Argon2Params): boolean {
+  return p.m > ARGON2_DEFAULT.m || p.t > ARGON2_DEFAULT.t || p.p > ARGON2_DEFAULT.p;
+}
 /** Smallest cost wrapWithPassword accepts unless `allowWeak` is set (tests only). */
 export const ARGON2_MIN_CREATE: Argon2Params = { m: 19456, t: 2, p: 1 };
 

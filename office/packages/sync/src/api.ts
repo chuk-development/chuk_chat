@@ -92,7 +92,11 @@ export interface CreateOptions {
    * false here (old behaviour), true in createLocalDocument.
    */
   roster?: boolean;
-  /** Link policy from the start: 'open' (default) or 'strict' (joins need a link or member credential). */
+  /**
+   * Link policy from the start: 'open' or 'strict' (joins need a link or
+   * member credential). Default: 'open' in prepareDocument/createDocument,
+   * 'strict' in createLocalDocument (protocol 4, SEC-08).
+   */
   policy?: 'open' | 'strict';
   /** Who makes it (owner name in the member list; encrypted). */
   user?: { id: string; name: string };
@@ -166,7 +170,8 @@ export interface LocalCreateOptions extends CreateOptions {
 export async function createLocalDocument(
   opts: LocalCreateOptions = {},
 ): Promise<{ docId: string; keys: DocKeys & { signKey: string; docKey: string }; registered: Promise<RegistrationState> }> {
-  const { docId, keys, body } = await prepareDocument({ roster: true, ...opts });
+  // SEC-08: new documents are 'strict' by default, so link expiry and single revoke really end access
+  const { docId, keys, body } = await prepareDocument({ roster: true, ...opts, policy: opts.policy ?? 'strict' });
   const store = opts.store ?? defaultStore();
   const rec = { v: 1 as const, docId, body, createdAt: Date.now() };
   if (store.kvPut) await store.kvPut(REG_PREFIX + docId, rec);
@@ -272,6 +277,17 @@ function httpWriter(keys: DocKeys): { signKey: string; signer?: string } | null 
   return null;
 }
 
+/**
+ * The key for owner-only HTTP calls (protocol 4: links, password slots,
+ * delete): the owner's member key, else the doc sign key (accepted only on a
+ * document without a member list).
+ */
+function httpManager(keys: DocKeys): { signKey: string; signer?: string } | null {
+  if (keys.memberKey && keys.role === 'owner') return { signKey: keys.memberKey, signer: verifyKeyFromSignKey(keys.memberKey) };
+  if (keys.signKey) return { signKey: keys.signKey };
+  return null;
+}
+
 const metaAad = metaAadFor;
 const readHeader = (keys: DocKeys, docId: string) => accessHeaders(docId, keys);
 
@@ -371,12 +387,17 @@ export async function setDocMeta(opts: {
   return { rev };
 }
 
-/** Deletes a document with all its versions, blobs and links (sign key; owner token when the server has accounts). */
+/**
+ * Deletes a document with all its versions, blobs and links. Protocol 4: the
+ * owner key on a document with a member list (the doc sign key only on one
+ * without); plus the owner token when the server has accounts.
+ */
 export async function deleteDocument(opts: { serverUrl: string; docId: string; keys: DocKeys; accessToken?: TokenSource }): Promise<boolean> {
-  if (!opts.keys.signKey) throw new Error('only an editor can delete a document');
+  const w = httpManager(opts.keys);
+  if (!w) throw new Error('only the owner can delete a document');
   const ts = Date.now();
-  const sig = sign(opts.keys.signKey, docDeleteMessage(opts.docId, ts));
-  const r = await call(opts.serverUrl, 'DELETE', `/v1/docs/${opts.docId}`, { ts, sig: toB64u(sig) }, {
+  const sig = await signAsync(w.signKey, docDeleteMessage(opts.docId, ts));
+  const r = await call(opts.serverUrl, 'DELETE', `/v1/docs/${opts.docId}`, { ts, sig: toB64u(sig), ...(w.signer ? { signer: w.signer } : {}) }, {
     ...bearer(await tokenOf(opts.accessToken)),
     ...(await accessHeaders(opts.docId, opts.keys)),
   });
@@ -416,8 +437,9 @@ export async function createLink(opts: {
   memberKey?: string;
   id?: string;
 }): Promise<{ id: string; token: string; keys: DocKeys }> {
-  const w = httpWriter(opts.keys);
-  if (!w) throw new Error('only an editor can make links');
+  // protocol 4 (SEC-07): only the owner makes link records
+  const w = httpManager(opts.keys);
+  if (!w) throw new Error('only the owner can make links');
   const id = opts.id ?? toB64u(randomBytes(12));
   const secret = randomBytes(32);
   const secretHash = await sha256(secret);
@@ -451,8 +473,8 @@ export async function listLinks(opts: { serverUrl: string; docId: string; keys: 
 
 /** Revokes one link (open sockets that joined with it are closed; nothing else changes). */
 export async function revokeLink(opts: { serverUrl: string; docId: string; keys: DocKeys; id: string }): Promise<boolean> {
-  const w = httpWriter(opts.keys);
-  if (!w) throw new Error('only an editor can revoke links');
+  const w = httpManager(opts.keys);
+  if (!w) throw new Error('only the owner can revoke links');
   const ts = Date.now();
   const sig = await signAsync(w.signKey, linkRevokeMessage(opts.docId, opts.id, ts));
   const r = await call(
@@ -608,6 +630,13 @@ export interface OpenedDocument {
   /** Runtime config (Flutter host): another server (reconnects), another token source. */
   setServerUrl(url: string): void;
   setAccessToken(t: TokenSource | undefined): void;
+  // protocol 4
+  /**
+   * SEC-15: who sent the presence (awareness) state of a Yjs client id:
+   * verified member (key, role, name from the member list), verified edit
+   * link (`link`), or unverified (view links; the name is sender text).
+   */
+  presence(clientId: number): ReturnType<OfficeProvider['presenceAuthor']>;
 }
 
 /** Opens a document. Resolves once the local copy is loaded; network sync runs in the background. */
@@ -720,6 +749,7 @@ export async function openDocument(opts: OpenOptions): Promise<OpenedDocument> {
     },
     setServerUrl: (url) => p.setServerUrl(url),
     setAccessToken: (t) => p.setAccessToken(t),
+    presence: (id) => p.presenceAuthor(id),
   };
   return opened;
 }
@@ -778,7 +808,7 @@ export async function rotateDocument(opened: OpenedDocument, opts: RotateOptions
     for (const m of opts.members ?? []) {
       const keys = m.role === 'edit' ? r.keys : { docKey: r.keys.docKey, verifyKey: r.keys.verifyKey };
       try {
-        await opts.index.sendKeyGrant(m.sub, { docId: p.docId, epoch: r.epoch, keys, role: m.role, rotation: r.rotation });
+        await opts.index.sendKeyGrant(m.sub, { docId: p.docId, epoch: r.epoch, keys, role: m.role, rotation: r.rotation }, { memberKey: r.keys.memberKey, signKey: r.keys.signKey });
         delivered.push(m.sub);
       } catch {
         failed.push(m.sub);
@@ -820,12 +850,21 @@ export async function setPasswordLink(opts: {
   allowWeak?: boolean;
   /** Protocol 3: the keys of a link record (createLink) to wrap instead (adds expiry and single revoke). */
   linkKeys?: DocKeys;
-}): Promise<{ slot: string }> {
-  const w0 = httpWriter(opts.keys);
-  if (!w0 || (!opts.keys.signKey && !opts.linkKeys)) throw new Error('only an editor can create password links');
-  const src = opts.linkKeys ?? opts.keys;
+}): Promise<{ slot: string; linkId?: string }> {
+  const w0 = httpManager(opts.keys);
+  if (!w0 || (!opts.keys.signKey && !opts.linkKeys)) throw new Error('only the owner can create password links');
+  // Protocol 4: a password link always wraps a link record (role, expiry,
+  // single revoke), so it also works on a 'strict' document (SEC-08).
+  let linkKeys = opts.linkKeys;
+  let linkId: string | undefined;
+  if (!linkKeys) {
+    const l = await createLink({ serverUrl: opts.serverUrl, docId: opts.docId, keys: opts.keys, role: opts.edit ? 'edit' : 'view' });
+    linkKeys = l.keys;
+    linkId = l.id;
+  }
+  const src = linkKeys;
   const docKey = typeof src.docKey === 'string' ? src.docKey : await exportDocKey(src.docKey);
-  const payload = opts.linkKeys
+  const payload = linkKeys
     ? {
         docKey,
         verifyKey: src.verifyKey,
@@ -852,12 +891,12 @@ export async function setPasswordLink(opts: {
     },
     await accessHeaders(opts.docId, opts.keys),
   );
-  return { slot: w.slot };
+  return { slot: w.slot, ...(linkId ? { linkId } : {}) };
 }
 
 export async function removePasswordLink(opts: { serverUrl: string; docId: string; keys: DocKeys; slot?: string }): Promise<boolean> {
-  const w = httpWriter(opts.keys);
-  if (!w) throw new Error('only an editor can remove password links');
+  const w = httpManager(opts.keys);
+  if (!w) throw new Error('only the owner can remove password links');
   const slot = opts.slot ?? 'default';
   const ts = Date.now();
   const sig = await signAsync(w.signKey, passwordDeleteMessage(opts.docId, slot, ts));

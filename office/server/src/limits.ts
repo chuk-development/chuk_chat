@@ -102,3 +102,74 @@ export class WindowCounter {
     }
   }
 }
+
+/**
+ * Exponential backoff per key (SEC-14: password tries per document and IP).
+ * The first `free` failures cost nothing; then every try must wait
+ * baseMs * 2^(failures - free), at most maxMs. A key is forgotten when it was
+ * quiet for `forgetMs` plus its current delay. Written through like
+ * WindowCounter (a = failures, b = time of the last failure).
+ */
+export class Backoff {
+  private m = new Map<string, { n: number; last: number }>();
+  constructor(
+    private free: number,
+    private baseMs: number,
+    private maxMs: number,
+    private forgetMs: number,
+    private persist?: { store: LimitPersistence; name: string },
+  ) {
+    if (persist) {
+      const now = Date.now();
+      for (const r of persist.store.all(persist.name)) {
+        const e = { n: r.a, last: r.b };
+        if (this.expired(e, now)) persist.store.del(persist.name, r.key);
+        else this.m.set(r.key, e);
+      }
+    }
+  }
+
+  private delay(n: number): number {
+    if (n < this.free) return 0;
+    return Math.min(this.maxMs, this.baseMs * 2 ** Math.min(40, n - this.free));
+  }
+
+  private expired(e: { n: number; last: number }, now: number) {
+    return now - e.last > this.forgetMs + this.delay(e.n);
+  }
+
+  /** Milliseconds until `key` may try again (0 = now). */
+  wait(key: string, now = Date.now()): number {
+    const e = this.m.get(key);
+    if (!e) return 0;
+    if (this.expired(e, now)) {
+      this.reset(key);
+      return 0;
+    }
+    return Math.max(0, e.last + this.delay(e.n) - now);
+  }
+
+  failures(key: string): number {
+    return this.m.get(key)?.n ?? 0;
+  }
+
+  fail(key: string, now = Date.now()): number {
+    let e = this.m.get(key);
+    if (!e || this.expired(e, now)) {
+      e = { n: 0, last: now };
+      this.m.set(key, e);
+    }
+    e.n++;
+    e.last = now;
+    this.persist?.store.put(this.persist.name, key, e.n, e.last);
+    return e.n;
+  }
+
+  reset(key: string) {
+    if (this.m.delete(key)) this.persist?.store.del(this.persist.name, key);
+  }
+
+  sweep(now = Date.now()) {
+    for (const [k, e] of this.m) if (this.expired(e, now)) this.reset(k);
+  }
+}

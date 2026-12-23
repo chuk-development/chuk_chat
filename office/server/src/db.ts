@@ -11,7 +11,7 @@ import path from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { chainLinkInput } from '@office/crypto/messages';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export interface DocRow {
   id: string;
@@ -104,6 +104,9 @@ export interface EpochRow {
   keyHistory: Uint8Array;
   sigOld: Uint8Array;
   sigNew: Uint8Array;
+  /** Protocol 4: owner key and its signature over rotateMessage (empty = document without member list). */
+  authSigner: Uint8Array;
+  authSig: Uint8Array;
 }
 
 export interface VersionRow {
@@ -192,6 +195,8 @@ CREATE TABLE IF NOT EXISTS epochs (
   key_history BLOB NOT NULL,
   sig_old BLOB NOT NULL,
   sig_new BLOB NOT NULL,
+  auth_signer BLOB NOT NULL DEFAULT x'',
+  auth_sig BLOB NOT NULL DEFAULT x'',
   PRIMARY KEY (doc_id, epoch)
 );
 CREATE TABLE IF NOT EXISTS versions (
@@ -254,9 +259,19 @@ CREATE TABLE IF NOT EXISTS inbox (
   sub TEXT NOT NULL,
   sender TEXT NOT NULL,
   ct BLOB NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  doc_id TEXT NOT NULL DEFAULT '',
+  from_key BLOB NOT NULL DEFAULT x''
 );
 CREATE INDEX IF NOT EXISTS inbox_sub ON inbox(sub, id);
+CREATE INDEX IF NOT EXISTS inbox_sender ON inbox(sub, sender);
+-- protocol 4: a receiver blocks a sender account
+CREATE TABLE IF NOT EXISTS blocks (
+  sub TEXT NOT NULL,
+  blocked TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (sub, blocked)
+) WITHOUT ROWID;
 -- protocol 3: member list (current state + every change), link records
 CREATE TABLE IF NOT EXISTS members (
   doc_id TEXT NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
@@ -349,6 +364,19 @@ export class Store {
       add('versions', 'signer', "BLOB NOT NULL DEFAULT x''");
       onWarn('schema 2 migrated to 3');
     }
+    if (hasDocs && (ver === 2 || ver === 3)) {
+      // schema 3 -> 4 (security fixes): owner signature of a rotation, inbox sender proof
+      const cols = (t: string) => new Set((db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name));
+      const add = (t: string, col: string, def: string) => {
+        const c = cols(t);
+        if (c.size && !c.has(col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${def}`);
+      };
+      add('epochs', 'auth_signer', "BLOB NOT NULL DEFAULT x''");
+      add('epochs', 'auth_sig', "BLOB NOT NULL DEFAULT x''");
+      add('inbox', 'doc_id', "TEXT NOT NULL DEFAULT ''");
+      add('inbox', 'from_key', "BLOB NOT NULL DEFAULT x''");
+      onWarn('schema 3 migrated to 4');
+    }
     db.exec(SCHEMA);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     const p = (sql: string) => db.prepare(sql);
@@ -409,8 +437,8 @@ export class Store {
         ON CONFLICT(doc_id, id) DO UPDATE SET secret_hash = excluded.secret_hash, role = excluded.role, expires_at = excluded.expires_at`),
       revokeLink: p('UPDATE links SET revoked = 1 WHERE doc_id = ? AND id = ?'),
       setPolicy: p('UPDATE docs SET link_policy = ? WHERE id = ?'),
-      insertEpoch: p(`INSERT INTO epochs (doc_id, epoch, start_seq, prev_head, verify_key, prev_verify_key, read_hash, key_history, sig_old, sig_new)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+      insertEpoch: p(`INSERT INTO epochs (doc_id, epoch, start_seq, prev_head, verify_key, prev_verify_key, read_hash, key_history, sig_old, sig_new, auth_signer, auth_sig)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
       epochsFrom: p('SELECT * FROM epochs WHERE doc_id = ? AND (start_seq > ? OR epoch = ?) ORDER BY epoch'),
       setEpoch: p('UPDATE docs SET epoch = ?, epoch_seq = ?, epoch_hash = ?, head_hash = ?, verify_key = ?, read_hash = ? WHERE id = ?'),
       // blobs
@@ -430,10 +458,16 @@ export class Store {
         ON CONFLICT(sub, entry_id) DO UPDATE SET rev = excluded.rev, ct = excluded.ct, updated_at = excluded.updated_at`),
       entriesSince: p('SELECT entry_id, rev, ct FROM index_entries WHERE sub = ? AND rev > ? ORDER BY rev'),
       countEntries: p('SELECT COUNT(*) AS n FROM index_entries WHERE sub = ? AND ct IS NOT NULL'),
-      inboxPut: p('INSERT INTO inbox (sub, sender, ct, created_at) VALUES (?, ?, ?, ?) RETURNING id'),
-      inboxList: p('SELECT id, sender, ct, created_at FROM inbox WHERE sub = ? ORDER BY id LIMIT 500'),
+      inboxPut: p('INSERT INTO inbox (sub, sender, ct, created_at, doc_id, from_key) VALUES (?, ?, ?, ?, ?, ?) RETURNING id'),
+      inboxList: p('SELECT id, sender, ct, created_at, doc_id, from_key FROM inbox WHERE sub = ? ORDER BY id LIMIT 500'),
       inboxCount: p('SELECT COUNT(*) AS n FROM inbox WHERE sub = ?'),
+      inboxCountFrom: p('SELECT COUNT(*) AS n FROM inbox WHERE sub = ? AND sender = ?'),
       inboxDelete: p('DELETE FROM inbox WHERE sub = ? AND id = ?'),
+      inboxDeleteFrom: p('DELETE FROM inbox WHERE sub = ? AND sender = ?'),
+      blockPut: p('INSERT OR IGNORE INTO blocks (sub, blocked, created_at) VALUES (?, ?, ?)'),
+      blockDel: p('DELETE FROM blocks WHERE sub = ? AND blocked = ?'),
+      blockHas: p('SELECT 1 AS x FROM blocks WHERE sub = ? AND blocked = ?'),
+      blockList: p('SELECT blocked, created_at FROM blocks WHERE sub = ? ORDER BY created_at LIMIT 1000'),
       // limits
       limitPut: p('INSERT INTO limits (name, key, a, b) VALUES (?, ?, ?, ?) ON CONFLICT(name, key) DO UPDATE SET a = excluded.a, b = excluded.b'),
       limitDel: p('DELETE FROM limits WHERE name = ? AND key = ?'),
@@ -811,6 +845,8 @@ export class Store {
       keyHistory: u8(r.key_history)!,
       sigOld: u8(r.sig_old)!,
       sigNew: u8(r.sig_new)!,
+      authSigner: u8(r.auth_signer) ?? EMPTY,
+      authSig: u8(r.auth_sig) ?? EMPTY,
     }));
   }
 
@@ -822,7 +858,7 @@ export class Store {
     meta: { rev: number; ct: Uint8Array; sig: Uint8Array } | null,
   ) {
     this.tx(() => {
-      this.st.insertEpoch.run(doc.id, e.epoch, e.startSeq, e.prevHead, e.verifyKey, e.prevVerifyKey, e.readHash, e.keyHistory, e.sigOld, e.sigNew);
+      this.st.insertEpoch.run(doc.id, e.epoch, e.startSeq, e.prevHead, e.verifyKey, e.prevVerifyKey, e.readHash, e.keyHistory, e.sigOld, e.sigNew, e.authSigner, e.authSig);
       this.st.setEpoch.run(e.epoch, e.startSeq, e.epochHash, e.epochHash, e.verifyKey, e.readHash, doc.id);
       Object.assign(doc, {
         epoch: e.epoch,
@@ -921,8 +957,14 @@ export class Store {
     return (this.st.countEntries.get(sub) as { n: number }).n;
   }
 
-  inboxPut(sub: string, sender: string, ct: Uint8Array): number {
-    return (this.st.inboxPut.get(sub, sender, ct, Date.now()) as { id: number }).id;
+  /** The account row if it exists (never creates one: lookups of unknown ids must not fill the table). */
+  accountIfExists(sub: string): { sub: string; box_key: Uint8Array | null } | null {
+    const r = this.st.getAccount.get(sub) as Record<string, unknown> | undefined;
+    return r ? { sub, box_key: u8(r.box_key) } : null;
+  }
+
+  inboxPut(sub: string, sender: string, ct: Uint8Array, docId = '', fromKey: Uint8Array = EMPTY): number {
+    return (this.st.inboxPut.get(sub, sender, ct, Date.now(), docId, fromKey) as { id: number }).id;
   }
 
   inboxList(sub: string) {
@@ -931,11 +973,37 @@ export class Store {
       from: r.sender as string,
       ct: u8(r.ct)!,
       createdAt: r.created_at as number,
+      docId: (r.doc_id as string) || '',
+      fromKey: u8(r.from_key) ?? EMPTY,
     }));
   }
 
   inboxCount(sub: string): number {
     return (this.st.inboxCount.get(sub) as { n: number }).n;
+  }
+
+  inboxCountFrom(sub: string, sender: string): number {
+    return (this.st.inboxCountFrom.get(sub, sender) as { n: number }).n;
+  }
+
+  /** `sub` blocks `blocked`: no new messages from it, the waiting ones are deleted. */
+  block(sub: string, blocked: string) {
+    this.tx(() => {
+      this.st.blockPut.run(sub, blocked, Date.now());
+      this.st.inboxDeleteFrom.run(sub, blocked);
+    });
+  }
+
+  unblock(sub: string, blocked: string): boolean {
+    return Number(this.st.blockDel.run(sub, blocked).changes) > 0;
+  }
+
+  isBlocked(sub: string, sender: string): boolean {
+    return !!this.st.blockHas.get(sub, sender);
+  }
+
+  blocks(sub: string): { sub: string; createdAt: number }[] {
+    return (this.st.blockList.all(sub) as Record<string, unknown>[]).map((r) => ({ sub: r.blocked as string, createdAt: r.created_at as number }));
   }
 
   inboxDelete(sub: string, id: number): boolean {

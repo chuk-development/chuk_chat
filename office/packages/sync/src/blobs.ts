@@ -38,6 +38,12 @@ export interface BlobClientOptions {
   cacheBytes?: number;
   /** Protocol 3: the key that signs uploads (a member key or the doc sign key). Default: keys.signKey. */
   writer?: () => { signKey: string; signer: Uint8Array } | null;
+  /**
+   * Protocol 4 (SEC-13): the key that signs a garbage collection (the owner
+   * key on a document with a member list, else the doc sign key). null = this
+   * client may only add blobs; gc() then does nothing. Default: writer.
+   */
+  manager?: () => { signKey: string; signer: Uint8Array } | null;
   /** Protocol 3: join credential for documents with the 'strict' link policy (header x-office-access). */
   access?: () => Promise<Uint8Array>;
 }
@@ -180,9 +186,10 @@ export class BlobClient {
    * refs or ids, or a Y.Doc (all refs in it are kept). The server also keeps
    * blobs of named versions and blobs younger than its grace time.
    */
-  async gc(keep: Y.Doc | Iterable<string>): Promise<{ deleted: number; kept: number }> {
-    const w = this.writerNow();
-    if (!w) throw new Error('read-only: no sign key');
+  async gc(keep: Y.Doc | Iterable<string>): Promise<{ deleted: number; kept: number; skipped?: boolean }> {
+    const w = this.o.manager ? this.o.manager() : this.writerNow();
+    // editors only add; deleting is for the owner (the server refuses others)
+    if (!w) return { deleted: 0, kept: 0, skipped: true };
     const refs = keep instanceof Y.Doc ? collectBlobRefs(keep) : keep;
     const ids = [...new Set([...refs].map((r) => (r.startsWith('office-blob:') ? decodeBlobRef(r).id : r)))];
     const ts = Date.now();

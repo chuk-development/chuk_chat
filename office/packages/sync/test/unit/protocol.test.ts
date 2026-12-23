@@ -55,6 +55,8 @@ describe('protocol codec', () => {
         metaRev: 2,
         metaCt: b(11),
         metaSig: b(12),
+        authSigner: b(13),
+        authSig: b(14),
       },
     ];
     for (const m of msgs) expect(decodeClient(encodeClient(m))).toEqual(m);
@@ -100,7 +102,7 @@ describe('protocol codec', () => {
         versions: [{ id: 'a', createdAt: 1, size: 2, seq: 5, epoch: 0, baseSeq: 4, baseHash: b(1), record: b(2), meta: b(3), sig: b(4), signer: b() }],
       },
       { t: 'versionData', req: 4, id: 'a', createdAt: 1, size: 2, seq: 5, epoch: 0, baseSeq: 4, baseHash: b(1), record: b(2), meta: b(1), sig: b(3), signer: b(1), state: b(2) },
-      { t: 'epoch', epoch: 1, startSeq: 9, prevHead: b(1), verifyKey: b(2), prevVerifyKey: b(3), readHash: b(4), keyHistory: b(5), sigOld: b(6), sigNew: b(7) },
+      { t: 'epoch', epoch: 1, startSeq: 9, prevHead: b(1), verifyKey: b(2), prevVerifyKey: b(3), readHash: b(4), keyHistory: b(5), sigOld: b(6), sigNew: b(7), authSigner: b(8), authSig: b(9) },
       { t: 'chainProof', headers: [{ seq: 1, kind: 0, baseSeq: 0, baseHash: b(1), bodyHash: b(2), sig: b(3), signer: b() }] },
       { t: 'snapshotNotice', epoch: 0, uptoSeq: 3, chainHash: b(1), versionHead: b(2), digest: b(3), ctHash: b(4), sig: b(5), signer: b() },
       { t: 'meta', rev: 2, epoch: 0, ct: b(1), sig: b(2), signer: b(6) },

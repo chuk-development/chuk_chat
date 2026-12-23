@@ -118,11 +118,34 @@ npm run typecheck
   only guess online, and the server limits the tries. The server itself can
   still guess offline, at the cost of one Argon2id per guess (see the threat
   model in `office/server/README.md`).
-- **Bounds:** a client refuses params from the server outside
-  m 8 KiB to 1 GiB, t 1 to 20, p 1 to 8. A hostile server cannot freeze the
-  client with a huge cost. `wrapWithPassword` refuses less than m 19 MiB / t 2
+- **Bounds (SEC-18):** a client refuses params from the server outside
+  m 8 KiB to 256 MiB, t 1 to 6, p 1 to 4 (the server refuses such slots
+  too). A hostile server cannot freeze a phone with a huge cost.
+  `argon2AboveDefault(p)` is true above the default (64 MiB, t 3, p 1): show
+  a warning before running such params. `wrapWithPassword` refuses less than m 19 MiB / t 2
   unless `allowWeak` is set (tests only).
 - **Password text:** NFKC-normalised before hashing.
+
+## Strict Ed25519 (SEC-23)
+
+`ed25519.ts` (no dependencies, BigInt; the server imports it by relative
+path) holds the rules every verifier applies before the library: signature
+64 bytes, key 32 bytes, S < L, canonical R encoding, key canonical and in
+the prime-order subgroup (`isStrictPublicKey`, cached; small-order and
+mixed-order keys are refused). `verify` (noble, RFC 8032 mode, plus a
+torsion check of R because noble checks the cofactored equation),
+`verifyAsync` (WebCrypto, cofactorless) and the server (node:crypto,
+cofactorless) then accept exactly the same signatures. Test vectors with the
+edge cases (S + L, the 8 small-order keys, non-canonical key and R, a key
+with a torsion part, R with a torsion part): `test/ed25519-vectors.ts`,
+checked in `test/ed25519.test.ts` and `office/server/test/security.test.ts`.
+
+Protocol 4 messages (`messages.ts`, `SIG_DOMAIN_V4`): `awarenessMessage`
+(signed presence), `inboxSendMessage` (inbox sender proof), `inviteMessage`
+(the inviter signs whom it invites). Key rotation and delete reuse
+`rotateMessage` / `docDeleteMessage`, signed a second time by the owner key.
+`roleCan.manage` (roster.ts): who may rotate, delete, manage links,
+password slots and blob GC (the owner).
 
 ## Share links
 

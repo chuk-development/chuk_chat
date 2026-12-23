@@ -8,6 +8,8 @@
 
 import * as Y from 'yjs';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
+import * as decoding from 'lib0/decoding';
+import * as encoding from 'lib0/encoding';
 import {
   ENTRY_KIND,
   ZERO32,
@@ -17,6 +19,7 @@ import {
   chainGenesis,
   chainLink,
   checkpointMessage,
+  awarenessMessage,
   decodeBlobRef,
   decodeLinkToken,
   decodeRoster,
@@ -309,6 +312,27 @@ export function wsUrlFor(serverUrl: string): string {
 const metaAad = (docId: string, epoch: number) => `${aadFor('doc-meta', docId)}|${epoch}`;
 const errWith = (code: string, message = code) => Object.assign(new Error(message), { code });
 
+/** Presence frames older or newer than this are refused (clock skew allowance). */
+const PRESENCE_SKEW_MS = 10 * 60 * 1000;
+
+/** The entries of a y-protocols awareness update: varUint n, then n * (clientID, clock, JSON string). */
+function readAwarenessEntries(update: Uint8Array): { id: number; clock: number; json: string }[] {
+  const d = decoding.createDecoder(update);
+  const n = decoding.readVarUint(d);
+  if (n > 10000) throw new Error('too many presence states');
+  const out: { id: number; clock: number; json: string }[] = [];
+  for (let i = 0; i < n; i++) out.push({ id: decoding.readVarUint(d), clock: decoding.readVarUint(d), json: decoding.readVarString(d) });
+  if (decoding.hasContent(d)) throw new Error('trailing presence bytes');
+  return out;
+}
+
+const presenceRank = (who: string) => (who.startsWith('m:') ? 2 : who === 'link' ? 1 : 0);
+
+const awarenessClients = (update: Uint8Array) =>
+  readAwarenessEntries(update)
+    .map((x) => x.id)
+    .sort((a, b) => a - b);
+
 export class OfficeProvider {
   readonly doc: Y.Doc;
   readonly awareness: Awareness;
@@ -357,6 +381,10 @@ export class OfficeProvider {
   private epochs = new Map<number, EpochRec>();
   private epochStarts = new Map<number, EpochRec>();
   private epochBuffer: EpochInfo[] = [];
+  /** Protocol 4: who signed each key rotation besides the old sign key (owner key, '' = nobody). Checked against the member list. */
+  private epochAuth = new Map<number, { startSeq: number; signer: string }>();
+  /** SEC-15: who sends the presence of each Yjs client id ('m:<key>' member, 'link' doc sign key, 'anon' unsigned). First sender wins. */
+  private presenceOwner = new Map<number, string>();
   private keyHistory: KeyEpoch[] = [];
   private oldKeys = new Map<number, Promise<CryptoKey>>();
   private recent = new Map<number, { hash: Uint8Array; vh: Uint8Array }>();
@@ -537,6 +565,22 @@ export class OfficeProvider {
     }
     if (k.signKey) return { signKey: k.signKey, signer: EMPTY };
     return null;
+  }
+
+  /**
+   * The key for owner-only operations (SEC-01, SEC-07, SEC-13: rotation,
+   * delete, links, password slots, blob GC): the owner's member key on a
+   * document with a member list, the doc sign key on one without. null = not
+   * allowed for us.
+   */
+  manager(): { signKey: string; signer: Uint8Array } | null {
+    const k = this.o.keys;
+    if (this.roster) {
+      if (k.memberKey && this.memberPub && roleCan.manage(this.roster.members.get(this.memberPub))) return { signKey: k.memberKey, signer: fromB64u(this.memberPub) };
+      return null;
+    }
+    if (k.memberKey && this.memberPub && k.role === 'owner') return { signKey: k.memberKey, signer: fromB64u(this.memberPub) };
+    return k.signKey ? { signKey: k.signKey, signer: EMPTY } : null;
   }
 
   /** Visible page goes to the background or is frozen: write everything now and send what is queued. */
@@ -955,6 +999,7 @@ export class OfficeProvider {
     }
     this.compacting = false;
     this.epochBuffer = [];
+    this.epochAuth.clear();
     const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.awareness.clientID);
     if (others.length) removeAwarenessStates(this.awareness, others, SNAPSHOT_ORIGIN);
     this.setStatus('offline');
@@ -1095,6 +1140,7 @@ export class OfficeProvider {
     } else if (rec.op === 'rekey') {
       const i = this.rosterInfo.get(rec.from);
       if (i) this.rosterInfo.set(rec.to, i);
+      for (const [id, who] of this.presenceOwner) if (who === 'm:' + rec.from) this.presenceOwner.set(id, 'm:' + rec.to);
     }
     this.roster = step.next;
     this.rosterHist.push({ seq: e.seq, state: step.next, bodyHash });
@@ -1114,6 +1160,23 @@ export class OfficeProvider {
     }
     const now = (this.roster as RosterState | null)?.rev ?? 0;
     if (now < this.knownRosterRev) this.problem('roster_rollback', `member list rev ${now} is older than the ${this.knownRosterRev} we saw`);
+    this.checkEpochAuth();
+  }
+
+  /**
+   * SEC-01: a key rotation of a document that had a member list at that point
+   * must also be signed by the owner. Without it, someone with only the
+   * document sign key (an edit link) rotated, or the server made it up.
+   */
+  private checkEpochAuth(): boolean {
+    for (const [epoch, a] of this.epochAuth) {
+      const st = this.rosterAt(a.startSeq + 1);
+      if (!st) continue;
+      if (!a.signer || !roleCan.manage(st.members.get(a.signer))) {
+        return !this.problem('epoch', `key epoch ${epoch} was not started by the owner`);
+      }
+    }
+    return true;
   }
 
   private docKeyFor(epoch: number): Promise<CryptoKey> {
@@ -1456,6 +1519,13 @@ export class OfficeProvider {
         if (!(await verifyAsync(toB64u(r.verifyKey), msg, r.sigNew)) || !(await verifyAsync(toB64u(r.prevVerifyKey), msg, r.sigOld))) {
           throw new Error(`epoch ${r.epoch}: bad signature`);
         }
+        // SEC-01: the owner's signature (checked against the member list once it is known)
+        let authSigner = '';
+        if (r.authSigner?.length) {
+          authSigner = toB64u(r.authSigner);
+          if (!(await verifyAsync(authSigner, msg, r.authSig))) throw new Error(`epoch ${r.epoch}: bad owner signature`);
+        }
+        this.epochAuth.set(r.epoch, { startSeq: r.startSeq, signer: authSigner });
       }
       if (toB64u(cur.verifyKey) !== this.o.keys.verifyKey) throw new Error('current epoch has another verify key');
       if (!equalBytes(cur.readHash, await readTokenHash(this.readToken))) throw new Error('current epoch has another read key');
@@ -1695,8 +1765,9 @@ export class OfficeProvider {
       }
       case 'awareness': {
         try {
-          const u = await decrypt(this.key, m.ct, aadFor('awareness', this.docId));
-          applyAwarenessUpdate(this.awareness, u, SNAPSHOT_ORIGIN);
+          const env = await decrypt(this.key, m.ct, aadFor('awareness', this.docId));
+          const u = await this.openPresence(env);
+          if (u) applyAwarenessUpdate(this.awareness, u, SNAPSHOT_ORIGIN);
           this.collectCheckpoints();
         } catch {
           this.stats.rejected++;
@@ -1973,8 +2044,110 @@ export class OfficeProvider {
   private async sendAwareness(clients: number[]) {
     if (!this.synced || !this.ws || !clients.length) return;
     const u = encodeAwarenessUpdate(this.awareness, clients);
-    const ct = await encrypt(this.key, u, aadFor('awareness', this.docId));
+    const env = await this.sealPresence(u);
+    const ct = await encrypt(this.key, env, aadFor('awareness', this.docId));
     this.send({ t: 'awareness', ct });
+  }
+
+  // --- signed presence (protocol 4, SEC-15) ----------------------------------
+  //
+  // Plaintext of an awareness frame: [0x02] uint(ts) bytes(signer) bytes(sig)
+  // bytes(update). Signed by the member key when we are in the member list,
+  // else by the document sign key (edit link), else unsigned (view link).
+  // awarenessMessage binds doc, epoch, time, the client ids and the update.
+  // Receivers bind each client id to the first identity that sent it and
+  // drop later states for that id from anyone else, so nobody can move
+  // another person's cursor, rename them or remove them. presenceAuthor()
+  // tells the app whether a state is signed and by whom.
+
+  private presenceSigner(): { signKey: string; signer: Uint8Array } | null {
+    const k = this.o.keys;
+    if (k.memberKey && this.memberPub && this.roster?.members.has(this.memberPub)) return { signKey: k.memberKey, signer: fromB64u(this.memberPub) };
+    if (k.signKey) return { signKey: k.signKey, signer: EMPTY };
+    return null;
+  }
+
+  private async sealPresence(update: Uint8Array): Promise<Uint8Array> {
+    const ts = Date.now();
+    const w = this.presenceSigner();
+    let sig: Uint8Array = EMPTY;
+    let signer: Uint8Array = EMPTY;
+    if (w) {
+      const clients = awarenessClients(update);
+      sig = await signAsync(w.signKey, awarenessMessage(this.docId, this.epoch, ts, clients, await sha256(update)));
+      signer = w.signer;
+    }
+    const e = encoding.createEncoder();
+    encoding.writeUint8(e, 2);
+    encoding.writeVarUint(e, ts);
+    encoding.writeVarUint8Array(e, signer);
+    encoding.writeVarUint8Array(e, sig);
+    encoding.writeVarUint8Array(e, update);
+    return encoding.toUint8Array(e);
+  }
+
+  /** Checks a presence envelope; returns the update with only the states this sender may set (null = nothing). */
+  private async openPresence(env: Uint8Array): Promise<Uint8Array | null> {
+    const d = decoding.createDecoder(env);
+    if (decoding.readUint8(d) !== 2) throw new Error('unknown presence frame');
+    const ts = decoding.readVarUint(d);
+    const signer = decoding.readVarUint8Array(d);
+    const sig = decoding.readVarUint8Array(d);
+    const update = decoding.readVarUint8Array(d);
+    const entries = readAwarenessEntries(update);
+    let who = 'anon';
+    if (sig.length) {
+      if (Math.abs(Date.now() - ts) > PRESENCE_SKEW_MS) throw new Error('presence frame too old');
+      const clients = entries.map((x) => x.id).sort((a, b) => a - b);
+      const msg = awarenessMessage(this.docId, this.epoch, ts, clients, await sha256(update));
+      if (signer.length) {
+        const k = toB64u(signer);
+        if (!this.roster?.members.has(k) || !(await verifyAsync(k, msg, sig))) throw new Error('presence not signed by a member');
+        who = 'm:' + k;
+      } else {
+        if (!(await verifyAsync(this.o.keys.verifyKey, msg, sig))) throw new Error('bad presence signature');
+        who = 'link';
+      }
+    } else if (signer.length) throw new Error('presence signer without signature');
+    const keep = entries.filter((x) => {
+      if (x.id === this.awareness.clientID) return false;
+      const cur = this.presenceOwner.get(x.id);
+      // a stronger identity (member > edit link > unsigned) may take a client id over; an equal one only its own
+      if (cur && cur !== who && presenceRank(who) <= presenceRank(cur)) return false;
+      if (cur !== who) {
+        if (this.presenceOwner.size > 5000) this.presenceOwner.clear();
+        this.presenceOwner.set(x.id, who);
+      }
+      return true;
+    });
+    if (!keep.length) return null;
+    if (keep.length === entries.length) return update;
+    this.stats.rejected += entries.length - keep.length;
+    const e = encoding.createEncoder();
+    encoding.writeVarUint(e, keep.length);
+    for (const x of keep) {
+      encoding.writeVarUint(e, x.id);
+      encoding.writeVarUint(e, x.clock);
+      encoding.writeVarString(e, x.json);
+    }
+    return encoding.toUint8Array(e);
+  }
+
+  /**
+   * Who sent the presence state of a Yjs client id: `verified` = signed by a
+   * member key (`key`, `role`, `name`, `id` from the member list) or by the
+   * document sign key (`link`). Unverified states (view links) should be
+   * shown as such ("nicht bestätigt"); their name is whatever the sender typed.
+   */
+  presenceAuthor(clientId: number): { verified: boolean; link?: boolean; key?: string; role?: MemberRole; name?: string; id?: string } {
+    if (clientId === this.awareness.clientID) return { verified: true, ...(this.memberPub ? { key: this.memberPub } : {}) };
+    const who = this.presenceOwner.get(clientId);
+    if (!who || who === 'anon') return { verified: false };
+    if (who === 'link') return { verified: true, link: true };
+    const key = who.slice(2);
+    const info = this.rosterInfo.get(key);
+    const role = this.roster?.members.get(key);
+    return { verified: true, key, ...(role ? { role } : {}), ...(info?.name ? { name: info.name } : {}), ...(info?.id ? { id: info.id } : {}) };
   }
 
   private scheduleCheckpoint(delay = 3000) {
@@ -2376,6 +2549,7 @@ export class OfficeProvider {
         docId: this.docId,
         keys: this.o.keys,
         writer: () => this.writer('edit'),
+        manager: () => this.manager(),
         access: () => this.credential(),
       });
     return this._blobs;
@@ -2620,6 +2794,16 @@ export class OfficeProvider {
       const keyHistory = await sealKeyHistory(newKey, this.docId, newEpoch, history);
       const fields = { docId: this.docId, oldEpoch: this.epoch, newEpoch, startSeq, prevHead, newVerifyKey: fromB64u(verifyKey), newReadHash, keyHistoryHash: await sha256(keyHistory) };
       const rmsg = rotateMessage(fields);
+      // SEC-01: with a member list the owner signs the rotation too (the server and every client require it)
+      let authSigner: Uint8Array = EMPTY;
+      let authSig: Uint8Array = EMPTY;
+      if (this.roster) {
+        if (!this.memberPub || !this.o.keys.memberKey || !roleCan.manage(this.roster.members.get(this.memberPub))) {
+          throw errWith('forbidden', 'only the owner can rotate the keys of this document');
+        }
+        authSigner = fromB64u(this.memberPub);
+        authSig = await signAsync(this.o.keys.memberKey, rmsg);
+      }
       const sigOld = await signAsync(this.o.keys.signKey!, rmsg);
       const sigNew = await signAsync(signKey, rmsg);
       const epochHash = chainEpochStart(this.docId, newEpoch, verifyKey, prevHead, startSeq);
@@ -2655,6 +2839,8 @@ export class OfficeProvider {
           metaRev,
           metaCt,
           metaSig,
+          authSigner,
+          authSig,
         }));
       } catch (e) {
         const code = (e as { code?: string }).code;

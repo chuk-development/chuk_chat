@@ -8,7 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
@@ -24,6 +24,7 @@ import {
   decodeVersionRecord,
   docDeleteMessage,
   entryMessage,
+  inboxSendMessage,
   joinMessage,
   linkPolicyMessage,
   linkPutMessage,
@@ -37,6 +38,8 @@ import {
   snapshotMessageV2,
 } from '@office/crypto/messages';
 import { fromB64u, toB64u } from '@office/crypto/bytes';
+// strict Ed25519 rules shared with the clients (SEC-23); relative import: no alias needed in any build
+import { ed25519Precheck, isStrictPublicKey } from '../../packages/crypto/src/ed25519.js';
 import {
   LINK_ID_RE,
   MAX_ROSTER_BYTES,
@@ -53,6 +56,7 @@ import {
   ENTRY_OVERHEAD,
   Reassembler,
   decodeClient,
+  type FragmentBudget,
   encodeServer,
   fragment,
   isFragment,
@@ -63,10 +67,10 @@ import {
 import { AuthError, JwtVerifier, type Account } from './auth.js';
 import { authEnabled, configFromEnv, type Config } from './config.js';
 import { Store, type DocRow } from './db.js';
-import { TokenBucket, WindowCounter, type LimitPersistence } from './limits.js';
+import { Backoff, TokenBucket, WindowCounter, type LimitPersistence } from './limits.js';
 import { createLogger, docTag, ipTag, type Logger } from './log.js';
 
-export const SERVER_VERSION = '0.3.0';
+export const SERVER_VERSION = '0.4.0';
 
 const DOC_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const SLOT_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -109,6 +113,9 @@ interface Conn {
   strikes: number;
   frags: Reassembler;
   access?: Access;
+  /** Still waiting for a valid HELLO (SEC-06: tiny frames only, no fragments, short timeout). */
+  preHello: boolean;
+  helloTimer?: ReturnType<typeof setTimeout>;
 }
 
 export interface Metrics {
@@ -127,6 +134,8 @@ export interface RunningServer {
   roomSize(docId: string): number;
   /** For tests: the live row of a document (the one open rooms use). */
   liveDoc(docId: string): DocRow | undefined;
+  /** Bytes held in open fragment sequences of all sockets (SEC-06 budget). */
+  fragmentBytes(): number;
   log: Logger;
 }
 
@@ -192,10 +201,16 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
   const httpBucket = new TokenBucket(cfg.httpPerMin / 60, cfg.httpPerMin, persist('http'));
   const createCounter = new WindowCounter(60 * 60 * 1000, persist('create'));
   const helloFails = new WindowCounter(60 * 1000, persist('hello_fail'));
-  const pwFailDocIp = new WindowCounter(cfg.pwWindowMs, persist('pw_doc_ip'));
+  // SEC-14: per (doc, IP) exponential backoff; the per-doc counter only adds delay, it never locks
+  const pwBackoff = new Backoff(cfg.pwFailPerDocIp, cfg.pwBackoffMs, cfg.pwBackoffMaxMs, cfg.pwWindowMs, persist('pw_backoff'));
   const pwFailDoc = new WindowCounter(cfg.pwWindowMs, persist('pw_doc'));
+  // SEC-11: inbox senders
+  const inboxSender = new WindowCounter(60 * 60 * 1000, persist('inbox_sender'));
+  const inboxPair = new WindowCounter(24 * 60 * 60 * 1000, persist('inbox_pair'));
   const buckets = [msgBucket, byteBucket, httpBucket];
-  const counters = [createCounter, helloFails, pwFailDocIp, pwFailDoc];
+  const counters = [createCounter, helloFails, pwFailDoc, inboxSender, inboxPair];
+  const fragBudget: FragmentBudget = { used: 0, max: cfg.maxFragmentBytes };
+  const preHelloPerIp = new Map<string, number>();
 
   const flushLimits = () => {
     for (const b of buckets) b.flush();
@@ -204,6 +219,7 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
   const sweeper = setInterval(() => {
     for (const b of buckets) b.sweep();
     for (const c of counters) c.sweep();
+    pwBackoff.sweep();
   }, 60_000);
   sweeper.unref();
 
@@ -221,20 +237,34 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
   const maint = setInterval(maintenance, cfg.maintenanceMs);
   maint.unref();
 
+  /** Raw 32 bytes behind each Ed25519 KeyObject (for the strict checks). */
+  const rawOf = new WeakMap<crypto.KeyObject, Uint8Array>();
+  const keyObj = (raw: Uint8Array) => {
+    const k = crypto.createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: toB64u(raw) }, format: 'jwk' });
+    rawOf.set(k, raw);
+    return k;
+  };
   const verifyKeyObj = (doc: DocRow) => {
     const cacheKey = doc.id + '|' + doc.epoch;
     let k = keyCache.get(cacheKey);
     if (!k) {
-      k = crypto.createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: toB64u(doc.verify_key) }, format: 'jwk' });
+      k = keyObj(doc.verify_key);
       if (keyCache.size > 10000) keyCache.clear();
       keyCache.set(cacheKey, k);
     }
     return k;
   };
+  /**
+   * Ed25519 with the strict rules of @office/crypto ed25519.ts (canonical S
+   * and R, prime-order key), then node:crypto (cofactorless, like WebCrypto).
+   * Clients apply the same rules, so all accept the same signatures (SEC-23).
+   */
   const verifyWith = (pub: Uint8Array | crypto.KeyObject, msg: Uint8Array, sig: Uint8Array) => {
     if (sig.length !== 64) return false;
     try {
-      const k = pub instanceof Uint8Array ? crypto.createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: toB64u(pub) }, format: 'jwk' }) : pub;
+      const raw = pub instanceof Uint8Array ? pub : (rawOf.get(pub) ?? fromB64u(String(pub.export({ format: 'jwk' }).x)));
+      if (!ed25519Precheck(raw, sig)) return false;
+      const k = pub instanceof Uint8Array ? keyObj(pub) : pub;
       return crypto.verify(null, msg, k, sig);
     } catch {
       return false;
@@ -254,7 +284,8 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
     let k = pubKeyCache.get(b64);
     if (k === undefined) {
       try {
-        k = crypto.createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: b64 }, format: 'jwk' });
+        const raw = fromB64u(b64);
+        k = raw.length === 32 && isStrictPublicKey(raw) ? keyObj(raw) : null;
       } catch {
         k = null;
       }
@@ -294,6 +325,23 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
     }
     if (w.role !== 'link' && !(op === 'update' ? roleCan.update(w.role) : roleCan.edit(w.role))) return 'forbidden';
     if (!verifyWith(w.key, msg, sig)) {
+      metrics.bad_signature_total++;
+      return 'bad_signature';
+    }
+    return '';
+  };
+  /**
+   * '' = signed by someone who may manage the document (SEC-01, SEC-07,
+   * SEC-13): with a member list only the owner key (roleCan.manage); without
+   * one the document sign key, as before.
+   */
+  const verifyManage = (doc: DocRow, signer: Uint8Array | undefined, msg: Uint8Array, sig: Uint8Array): string => {
+    if (!doc.owner_key) return verifyBy(doc, signer, 'edit', msg, sig);
+    if (!signer || signer.length !== 32) return 'forbidden';
+    const b64k = toB64u(signer);
+    if (!roleCan.manage(membersOf(doc).get(b64k) as MemberRole | undefined)) return 'forbidden';
+    const k = pubKey(b64k);
+    if (!k || !verifyWith(k, msg, sig)) {
       metrics.bad_signature_total++;
       return 'bad_signature';
     }
@@ -357,17 +405,82 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
   const expirySweep = setInterval(() => {
     const now = Date.now();
     for (const [id, room] of rooms) if ([...room].some((c) => c.access?.kind === 'link' && c.access.expiresAt && c.access.expiresAt <= now)) enforceAccess(id);
+    // SEC-06: drop fragment sequences that stopped (their memory counts against the global budget)
+    for (const c of conns) if (c.frags.busy && now - c.frags.lastAt > cfg.fragmentIdleMs) c.frags.reset();
   }, 5_000);
   expirySweep.unref();
 
-  const ipOf = (req: http.IncomingMessage) => {
-    if (cfg.trustProxy) {
-      const xff = req.headers['x-forwarded-for'];
-      const first = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
-      if (first) return first;
+  // --- client address (SEC-05) ---------------------------------------------
+  const blockList = (cidrs: string[]) => {
+    const b = new net.BlockList();
+    for (const c of cidrs) {
+      const [addr, len] = c.split('/');
+      const type = net.isIPv6(addr) ? 'ipv6' : 'ipv4';
+      try {
+        if (len === undefined) b.addAddress(addr, type);
+        else b.addSubnet(addr, Number(len), type);
+      } catch {
+        log.warn('bad_cidr', { cidr: c });
+      }
     }
-    return req.socket.remoteAddress ?? 'unknown';
+    return b;
   };
+  const normIp = (a: string) => {
+    const s = a.trim().replace(/^\[|\]$/g, '');
+    return s.startsWith('::ffff:') && net.isIPv4(s.slice(7)) ? s.slice(7) : s;
+  };
+  const inList = (b: net.BlockList, a: string) => {
+    if (net.isIPv4(a)) return b.check(a, 'ipv4');
+    if (net.isIPv6(a)) return b.check(a, 'ipv6');
+    return false;
+  };
+  const trusted = blockList(cfg.trustedProxies);
+  const cloudflare = blockList(cfg.cloudflareIps);
+  const hops = Math.max(0, Math.floor(cfg.trustProxyHops || (cfg.trustProxy ? 1 : 0)));
+  if (cfg.trustProxy && !cfg.trustProxyHops) log.warn('trust_proxy_legacy', { message: 'TRUST_PROXY=1 now means TRUST_PROXY_HOPS=1 (right-most X-Forwarded-For entry)' });
+  /** IPv6 addresses are keyed per /64 (cfg.ipv6Prefix): one host gets a whole prefix. */
+  const ipKey = (a: string) => {
+    if (!net.isIPv6(a) || a.includes('.')) return a;
+    const parts = a.includes('::') ? expand6(a.toLowerCase()) : a.toLowerCase().split(':');
+    const keep = Math.max(1, Math.min(8, Math.ceil(cfg.ipv6Prefix / 16)));
+    return parts.slice(0, keep).map((x) => x.padStart(4, '0')).join(':') + `::/${keep * 16}`;
+  };
+  const expand6 = (a: string) => {
+    const [l, r] = a.split('::');
+    const left = l ? l.split(':') : [];
+    const right = r ? r.split(':') : [];
+    return [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  };
+  /**
+   * The client address: the socket peer, unless trusted proxies are set up.
+   * TRUSTED_PROXIES: walk X-Forwarded-For from the right, skip trusted
+   * entries. TRUST_PROXY_HOPS = n: the n-th entry from the right (the one
+   * the outermost of n proxies appended). Never the first, client-chosen one.
+   * TRUST_CLOUDFLARE: when that address is a Cloudflare edge, CF-Connecting-IP.
+   */
+  const clientIp = (req: http.IncomingMessage): string => {
+    const peer = normIp(req.socket.remoteAddress ?? 'unknown');
+    let ip = peer;
+    const raw = req.headers['x-forwarded-for'];
+    const xff = (Array.isArray(raw) ? raw.join(',') : (raw ?? '')).split(',').map(normIp).filter(Boolean);
+    if (cfg.trustedProxies.length) {
+      if (inList(trusted, peer)) {
+        const chain = [...xff, peer];
+        let i = chain.length - 1;
+        while (i > 0 && inList(trusted, chain[i])) i--;
+        ip = chain[i];
+      }
+    } else if (hops > 0 && xff.length >= hops) {
+      ip = xff[xff.length - hops];
+    }
+    if (cfg.trustCloudflare && inList(cloudflare, ip)) {
+      const cf = req.headers['cf-connecting-ip'];
+      const v = normIp(Array.isArray(cf) ? cf[0] : (cf ?? ''));
+      if (net.isIP(v)) ip = v;
+    }
+    return net.isIP(ip) ? ip : peer;
+  };
+  const ipOf = (req: http.IncomingMessage) => ipKey(clientIp(req));
 
   /** Bytes still free in the owner's quota (Infinity without accounts or owner). */
   const quotaLeft = (doc: DocRow) => {
@@ -520,6 +633,7 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
       uptime_seconds: Math.round((Date.now() - t0) / 1000),
       ws_connections: conns.size,
       rooms_open: rooms.size,
+      fragment_bytes: fragBudget.used,
       docs: t.docs,
       doc_bytes: t.bytes,
       versions: t.versions,
@@ -571,7 +685,9 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
         return;
       }
       if (req.method === 'GET' && p === '/metrics') {
-        if (cfg.metricsToken && bearer(req) !== cfg.metricsToken) throw new HttpError(401, 'auth_required');
+        // SEC-21: closed without a token, unless METRICS_OPEN=1 (private network only)
+        if (!cfg.metricsToken && !cfg.metricsOpen) throw new HttpError(404, 'not_found');
+        if (cfg.metricsToken && !eq(Buffer.from(bearer(req)), Buffer.from(cfg.metricsToken))) throw new HttpError(401, 'auth_required');
         res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' });
         res.end(metricsText());
         return;
@@ -593,11 +709,12 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
         const sig = b64(body.sig, 64);
         let pub: crypto.KeyObject;
         try {
-          pub = crypto.createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: toB64u(verifyKey) }, format: 'jwk' });
+          if (!isStrictPublicKey(verifyKey)) throw new Error('weak key');
+          pub = keyObj(verifyKey);
         } catch {
           throw new HttpError(400, 'bad_key');
         }
-        if (!crypto.verify(null, createMessage(docId, readHash), pub, sig)) throw new HttpError(403, 'bad_signature');
+        if (!verifyWith(pub, createMessage(docId, readHash), sig)) throw new HttpError(403, 'bad_signature');
         // Registration is idempotent: a client that registers a document it made offline may send it twice.
         const existing = store.getDoc(docId);
         if (existing) {
@@ -685,7 +802,9 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
           const body = await readJson(req);
           const ts = body.ts;
           if (typeof ts !== 'number' || Math.abs(Date.now() - ts) > 5 * 60 * 1000) throw new HttpError(400, 'bad_ts');
-          if (!verifySig(doc, docDeleteMessage(docId, ts), b64(body.sig, 64))) throw new HttpError(403, 'bad_signature');
+          // SEC-01/SEC-13: with a member list only the owner key deletes (an edit link cannot)
+          const dv = verifyManage(doc, signerOf(body.signer), docDeleteMessage(docId, ts), b64(body.sig, 64));
+          if (dv) throw new HttpError(403, dv === 'forbidden' ? 'not_owner' : dv);
           if (authOn && doc.owner) {
             const acct = await accountOf(req, true);
             if (acct!.sub !== doc.owner) throw new HttpError(403, 'not_owner');
@@ -774,7 +893,8 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
             throw new HttpError(400, 'bad_field');
           }
           requireWriteAccess(req, doc, ip);
-          const gv = verifyBy(doc, signerOf(body.signer), 'edit', blobGcMessage(docId, ts, sha256(blobKeepList(keep))), b64(body.sig, 64));
+          // SEC-13: editors may only add blobs; deleting (GC) is for the owner
+          const gv = verifyManage(doc, signerOf(body.signer), blobGcMessage(docId, ts, sha256(blobKeepList(keep))), b64(body.sig, 64));
           if (gv) throw new HttpError(403, gv);
           const keepSet = new Set<string>(keep);
           const pinned = store.versionBlobIds(docId);
@@ -806,32 +926,35 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
             return;
           }
           if (req.method === 'POST' && unlock) {
-            if (pwFailDocIp.count(keyDI) >= cfg.pwFailPerDocIp) {
+            // SEC-14: exponential backoff per (doc, IP). A document under attack
+            // (many failures from all IPs) only slows every try down; it never
+            // locks people with the right password out.
+            const wait = pwBackoff.wait(keyDI);
+            if (wait > 0) {
               metrics.rate_limited_total++;
-              throw new HttpError(429, 'rate_limited', { retryAfterMs: pwFailDocIp.retryAfter(keyDI) });
-            }
-            if (pwFailDoc.count(docId) >= cfg.pwFailPerDoc) {
-              metrics.rate_limited_total++;
-              throw new HttpError(429, 'rate_limited', { retryAfterMs: pwFailDoc.retryAfter(docId) });
+              throw new HttpError(429, 'rate_limited', { retryAfterMs: wait });
             }
             const body = await readJson(req);
             const authKey = b64(body.auth, 32);
+            if (pwFailDoc.count(docId) >= cfg.pwFailPerDoc && cfg.pwDocDelayMs > 0) await new Promise((r) => setTimeout(r, cfg.pwDocDelayMs));
             const w = store.getWrap(docId, slot);
             if (!w) throw new HttpError(404, 'not_found');
             if (!eq(sha256(authKey), w.auth_hash)) {
-              pwFailDocIp.hit(keyDI);
+              pwBackoff.fail(keyDI);
               pwFailDoc.hit(docId);
-              throw new HttpError(403, 'wrong_password');
+              throw new HttpError(403, 'wrong_password', pwBackoff.wait(keyDI) > 0 ? { retryAfterMs: pwBackoff.wait(keyDI) } : {});
             }
-            pwFailDocIp.reset(keyDI);
+            pwBackoff.reset(keyDI);
             send(200, { wrapped: toB64u(w.wrapped) });
             return;
           }
           if (req.method === 'PUT' && !unlock) {
             const body = await readJson(req);
             const salt = b64(body.salt, 16);
-            const params = body.params;
-            if (typeof params !== 'string' || !/^argon2id\$v=19\$m=\d{1,8},t=\d{1,3},p=\d{1,2}$/.test(params)) {
+            const params = typeof body.params === 'string' ? body.params : '';
+            const pm2 = params ? /^argon2id\$v=19\$m=(\d{1,8}),t=(\d{1,3}),p=(\d{1,2})$/.exec(params) : null;
+            // SEC-18: the same bounds as the clients (ARGON2_BOUNDS): at most 256 MiB, 6 passes, 4 lanes
+            if (!pm2 || +pm2[1] < 8 * +pm2[3] || +pm2[1] > 262144 || +pm2[2] < 1 || +pm2[2] > 6 || +pm2[3] < 1 || +pm2[3] > 4) {
               throw new HttpError(400, 'bad_params');
             }
             const authHash = b64(body.authHash, 32);
@@ -839,7 +962,8 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
             const sig = b64(body.sig, 64);
             const msg = passwordSetMessage(docId, slot, sha256(passwordWrapBody({ salt, params, authHash, wrapped })));
             requireWriteAccess(req, doc, ip);
-            const pv = verifyBy(doc, signerOf(body.signer), 'edit', msg, sig);
+            // SEC-07: password slots only by the owner (doc sign key on documents without a member list)
+            const pv = verifyManage(doc, signerOf(body.signer), msg, sig);
             if (pv) throw new HttpError(403, pv);
             if (!store.getWrap(docId, slot) && store.countWraps(docId) >= MAX_SLOTS) throw new HttpError(409, 'too_many_slots');
             store.putWrap({ doc_id: docId, slot, salt, params, auth_hash: authHash, wrapped });
@@ -853,7 +977,7 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
             if (typeof ts !== 'number' || Math.abs(Date.now() - ts) > 5 * 60 * 1000) throw new HttpError(400, 'bad_ts');
             const sig = b64(body.sig, 64);
             requireWriteAccess(req, doc, ip);
-            const dv = verifyBy(doc, signerOf(body.signer), 'edit', passwordDeleteMessage(docId, slot, ts), sig);
+            const dv = verifyManage(doc, signerOf(body.signer), passwordDeleteMessage(docId, slot, ts), sig);
             if (dv) throw new HttpError(403, dv);
             send(200, { deleted: store.deleteWrap(docId, slot) });
             return;
@@ -896,7 +1020,8 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
             const role = body.role;
             const expiresAt = body.expiresAt === null || body.expiresAt === undefined ? 0 : Number(body.expiresAt);
             if (typeof role !== 'string' || !LINK_ROLES.has(role) || !Number.isSafeInteger(expiresAt) || expiresAt < 0) throw new HttpError(400, 'bad_field');
-            const v = verifyBy(doc, signer, 'edit', linkPutMessage(docId, linkId, sha256(linkRecordBody({ secretHash, role, expiresAt }))), b64(body.sig, 64));
+            // SEC-07: link records only by the owner (an edit-link holder cannot mint its own links)
+            const v = verifyManage(doc, signer, linkPutMessage(docId, linkId, sha256(linkRecordBody({ secretHash, role, expiresAt }))), b64(body.sig, 64));
             if (v) throw new HttpError(403, v);
             const cur = store.getLink(docId, linkId);
             if (cur?.revoked) throw new HttpError(409, 'revoked');
@@ -908,7 +1033,7 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
           }
           const ts = body.ts;
           if (typeof ts !== 'number' || Math.abs(Date.now() - ts) > TS_WINDOW_MS) throw new HttpError(400, 'bad_ts');
-          const v = verifyBy(doc, signer, 'edit', linkRevokeMessage(docId, linkId, ts), b64(body.sig, 64));
+          const v = verifyManage(doc, signer, linkRevokeMessage(docId, linkId, ts), b64(body.sig, 64));
           if (v) throw new HttpError(403, v);
           const ok = store.revokeLink(docId, linkId);
           enforceAccess(docId);
@@ -926,7 +1051,8 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
           const msg = linkPolicyMessage(docId, policy, ts);
           const sig = b64(body.sig, 64);
           if (doc.owner_key) {
-            if (!eq(signer, doc.owner_key) || !verifyWith(pubKey(toB64u(signer))!, msg, sig)) throw new HttpError(403, 'not_owner');
+            const k = signer.length === 32 ? pubKey(toB64u(signer)) : null;
+            if (!eq(signer, doc.owner_key) || !k || !verifyWith(k, msg, sig)) throw new HttpError(403, 'not_owner');
           } else if (signer.length || !verifySig(doc, msg, sig)) throw new HttpError(403, 'bad_signature');
           store.setPolicy(doc, policy);
           enforceAccess(docId);
@@ -990,24 +1116,82 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
       const km = /^\/v1\/accounts\/([^/]{1,128})\/(box-key|inbox)$/.exec(p);
       if (km) {
         const a = (await accountOf(req, true))!;
-        const target = decodeURIComponent(km[1]);
+        let target: string;
+        try {
+          target = decodeURIComponent(km[1]);
+        } catch {
+          throw new HttpError(400, 'bad_field');
+        }
         if (km[2] === 'box-key' && req.method === 'GET') {
-          const row = store.account(target);
-          if (!row.box_key) throw new HttpError(404, 'not_found');
+          const row = store.accountIfExists(target);
+          if (!row?.box_key) throw new HttpError(404, 'not_found');
           send(200, { publicKey: toB64u(row.box_key) });
           return;
         }
         if (km[2] === 'inbox' && req.method === 'POST') {
+          // SEC-11: only to accounts that published a box key, only from a
+          // member of the document the message is about (signed proof), per
+          // sender rate limits and caps, and never from a blocked sender.
           const body = await readJson(req, 64 * 1024);
           const ct = b64(body.ct, undefined, 32 * 1024);
-          if (store.inboxCount(target) >= MAX_INBOX) throw new HttpError(429, 'inbox_full');
-          send(201, { id: store.inboxPut(target, a.sub, ct) });
+          const row = store.accountIfExists(target);
+          if (!row?.box_key) throw new HttpError(404, 'no_box_key');
+          if (store.isBlocked(target, a.sub)) throw new HttpError(403, 'blocked');
+          const docId = body.docId;
+          if (typeof docId !== 'string' || !DOC_ID_RE.test(docId)) throw new HttpError(400, 'bad_doc_id');
+          const doc = loadDoc(docId);
+          if (!doc) throw new HttpError(404, 'not_found');
+          const ts = body.ts;
+          if (typeof ts !== 'number' || Math.abs(Date.now() - ts) > TS_WINDOW_MS) throw new HttpError(400, 'bad_ts');
+          const signer = signerOf(body.signer);
+          const msg = inboxSendMessage(docId, target, sha256(ct), ts);
+          const sig = b64(body.sig, 64);
+          let fromKey: Uint8Array = EMPTY;
+          if (doc.owner_key) {
+            // with a member list: a member key with write rights (owner or edit), not an anonymous link key
+            if (signer.length !== 32) throw new HttpError(403, 'not_member');
+            const role = membersOf(doc).get(toB64u(signer)) as MemberRole | undefined;
+            const k = role && roleCan.edit(role) ? pubKey(toB64u(signer)) : null;
+            if (!k) throw new HttpError(403, 'not_member');
+            if (!verifyWith(k, msg, sig)) throw new HttpError(403, 'bad_signature');
+            fromKey = signer;
+          } else if (signer.length || !verifySig(doc, msg, sig)) throw new HttpError(403, 'bad_signature');
+          const pair = `${a.sub}|${target}`;
+          if (inboxSender.count(a.sub) >= cfg.inboxPerSenderHour || inboxPair.count(pair) >= cfg.inboxPerPairDay) {
+            metrics.rate_limited_total++;
+            throw new HttpError(429, 'rate_limited', { retryAfterMs: Math.max(inboxSender.retryAfter(a.sub), inboxPair.retryAfter(pair)) });
+          }
+          if (store.inboxCount(target) >= MAX_INBOX || store.inboxCountFrom(target, a.sub) >= cfg.inboxPerSenderCap) throw new HttpError(429, 'inbox_full');
+          inboxSender.hit(a.sub);
+          inboxPair.hit(pair);
+          send(201, { id: store.inboxPut(target, a.sub, ct, docId, fromKey) });
           return;
         }
       }
       if (p === '/v1/account/inbox' && req.method === 'GET') {
         const a = (await accountOf(req, true))!;
-        send(200, { messages: store.inboxList(a.sub).map((m) => ({ ...m, ct: toB64u(m.ct) })) });
+        send(200, { messages: store.inboxList(a.sub).map((m) => ({ ...m, ct: toB64u(m.ct), fromKey: m.fromKey.length ? toB64u(m.fromKey) : null })) });
+        return;
+      }
+      // SEC-11: the receiver blocks a sender account
+      if (p === '/v1/account/blocks' && req.method === 'GET') {
+        const a = (await accountOf(req, true))!;
+        send(200, { blocks: store.blocks(a.sub) });
+        return;
+      }
+      const blm = /^\/v1\/account\/blocks\/([^/]{1,128})$/.exec(p);
+      if (blm && (req.method === 'PUT' || req.method === 'DELETE')) {
+        const a = (await accountOf(req, true))!;
+        let other: string;
+        try {
+          other = decodeURIComponent(blm[1]);
+        } catch {
+          throw new HttpError(400, 'bad_field');
+        }
+        if (req.method === 'PUT') {
+          store.block(a.sub, other);
+          send(200, { blocked: true });
+        } else send(200, { unblocked: store.unblock(a.sub, other) });
         return;
       }
       const ibm = /^\/v1\/account\/inbox\/(\d{1,15})$/.exec(p);
@@ -1060,7 +1244,7 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
       socket.end(closing ? 'HTTP/1.1 503 Service Unavailable\r\n\r\n' : 'HTTP/1.1 404 Not Found\r\n\r\n');
       return;
     }
-    if ((connsPerIp.get(ip) ?? 0) >= cfg.maxConnPerIp || helloFails.count(ip) >= cfg.helloFailPerMin) {
+    if ((connsPerIp.get(ip) ?? 0) >= cfg.maxConnPerIp || (preHelloPerIp.get(ip) ?? 0) >= cfg.maxPreHelloPerIp || helloFails.count(ip) >= cfg.helloFailPerMin) {
       metrics.rate_limited_total++;
       socket.end('HTTP/1.1 429 Too Many Requests\r\n\r\n');
       return;
@@ -1195,6 +1379,16 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
         return;
       }
       c.access = access;
+      if (c.preHello) {
+        c.preHello = false;
+        if (c.helloTimer) clearTimeout(c.helloTimer);
+        const n = (preHelloPerIp.get(c.ip) ?? 1) - 1;
+        if (n <= 0) preHelloPerIp.delete(c.ip);
+        else preHelloPerIp.set(c.ip, n);
+      }
+      // SEC-06: fragment buffer by role: readers never send big messages
+      const role = access.kind === 'token' ? '' : access.role;
+      c.frags.setMax(role === 'view' ? 1024 * 1024 : Math.max(cfg.maxSnapshot, cfg.maxEntry) + 1024 * 1024);
       docs.set(doc.id, doc);
       c.doc = doc;
       let room = rooms.get(doc.id);
@@ -1362,7 +1556,17 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
           keyHistoryHash: sha256(m.keyHistory),
         });
         if (!verifySig(doc, rmsg, m.sigOld)) return sendErr(c, m.req, 'bad_signature', 'rotation not signed by the current key');
-        if (!verifyWith(m.newVerifyKey, rmsg, m.sigNew)) return sendErr(c, m.req, 'bad_signature', 'rotation not signed by the new key');
+        if (!isStrictPublicKey(m.newVerifyKey) || !verifyWith(m.newVerifyKey, rmsg, m.sigNew)) return sendErr(c, m.req, 'bad_signature', 'rotation not signed by the new key');
+        // SEC-01: on a document with a member list the owner must sign the rotation too;
+        // the document sign key alone (an edit link) cannot lock the owner out
+        let authSigner: Uint8Array = EMPTY;
+        let authSig: Uint8Array = EMPTY;
+        if (doc.owner_key) {
+          const av = verifyManage(doc, m.authSigner, rmsg, m.authSig);
+          if (av) return sendErr(c, m.req, av, av === 'forbidden' ? 'only the owner can rotate the keys' : 'rotation not signed by the owner');
+          authSigner = m.authSigner;
+          authSig = m.authSig;
+        }
         const epochHash = sha256(chainEpochInput(doc.id, m.newEpoch, m.newVerifyKey, m.prevHead, m.startSeq));
         if (!eq(m.versionHead, doc.version_head)) return sendErr(c, m.req, 'chain_mismatch', 'version head');
         const ctHash = sha256(m.snapshot);
@@ -1389,6 +1593,8 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
             keyHistory: m.keyHistory,
             sigOld: m.sigOld,
             sigNew: m.sigNew,
+            authSigner,
+            authSig,
             epochHash,
           },
           { epoch: m.newEpoch, uptoSeq: m.startSeq, chainHash: epochHash, versionHead: m.versionHead, digest: m.digest, ct: m.snapshot, sig: m.snapshotSig, ctHash },
@@ -1459,8 +1665,17 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
   };
 
   const onConnection = (ws: WebSocket, ip: string) => {
-    const c: Conn = { ws, ip, alive: true, strikes: 0, frags: new Reassembler(Math.max(cfg.maxSnapshot, cfg.maxEntry) + 1024 * 1024) };
+    // SEC-06: before HELLO a socket may send one small frame and no fragments; HELLO within helloTimeoutMs
+    const c: Conn = { ws, ip, alive: true, strikes: 0, frags: new Reassembler(0, fragBudget), preHello: true };
     connsPerIp.set(ip, (connsPerIp.get(ip) ?? 0) + 1);
+    preHelloPerIp.set(ip, (preHelloPerIp.get(ip) ?? 0) + 1);
+    c.helloTimer = setTimeout(() => {
+      if (!c.preHello) return;
+      metrics.rate_limited_total++;
+      sendErr(c, 0, 'hello_timeout', 'send HELLO first');
+      c.ws.close(1008, 'hello_timeout');
+    }, cfg.helloTimeoutMs);
+    c.helloTimer.unref?.();
     conns.add(c);
     metrics.ws_connections_total++;
     ws.on('pong', () => (c.alive = true));
@@ -1473,6 +1688,12 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
       metrics.ws_messages_total++;
       metrics.ws_bytes_in_total += buf.length;
       let frame = new Uint8Array(buf.buffer, buf.byteOffset, buf.length);
+      if (c.preHello && (buf.length > cfg.preHelloMax || isFragment(frame))) {
+        metrics.rate_limited_total++;
+        // terminate, not close: a close handshake would keep reading what the peer still sends
+        c.ws.terminate();
+        return;
+      }
       if (!msgBucket.take(ip) || !byteBucket.take(ip, buf.length)) {
         c.strikes++;
         let req = 0;
@@ -1517,6 +1738,14 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
     ws.on('close', () => {
       conns.delete(c);
       leave(c);
+      c.frags.reset();
+      if (c.helloTimer) clearTimeout(c.helloTimer);
+      if (c.preHello) {
+        c.preHello = false;
+        const m = (preHelloPerIp.get(ip) ?? 1) - 1;
+        if (m <= 0) preHelloPerIp.delete(ip);
+        else preHelloPerIp.set(ip, m);
+      }
       const n = (connsPerIp.get(ip) ?? 1) - 1;
       if (n <= 0) connsPerIp.delete(ip);
       else connsPerIp.set(ip, n);
@@ -1553,6 +1782,7 @@ export async function startServer(overrides: Partial<Config> & { fetch?: typeof 
     log,
     roomSize: (id) => rooms.get(id)?.size ?? 0,
     liveDoc: (id) => loadDoc(id),
+    fragmentBytes: () => fragBudget.used,
     close: async () => {
       if (closing) return;
       closing = true;

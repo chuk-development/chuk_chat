@@ -85,11 +85,26 @@ environment, not into the file.
 | `MAX_CONN_PER_IP` | 64 | Open sockets per IP |
 | `RATE_HTTP_PER_MIN` | 600 | HTTP requests per IP (`/health*` and `/metrics` are not limited) |
 | `RATE_CREATE_PER_HOUR` | 200 | New documents per IP |
-| `PW_FAIL_PER_DOC_IP` | 5 | Wrong passwords per (doc, IP) per window |
-| `PW_FAIL_PER_DOC` | 50 | Wrong passwords per doc (all IPs) per window |
-| `PW_WINDOW_MS` | 15 min | Password lockout window |
+| `PW_FAIL_PER_DOC_IP` | 5 | Free wrong passwords per (doc, IP); then exponential backoff (SEC-14) |
+| `PW_BACKOFF_MS` / `PW_BACKOFF_MAX_MS` | 30 s / 1 h | First wait after the free tries, doubling per failure, capped |
+| `PW_FAIL_PER_DOC` | 50 | Wrong passwords per doc (all IPs) per window; above it every try of that doc waits `PW_DOC_DELAY_MS` (no lock for everybody) |
+| `PW_DOC_DELAY_MS` | 1000 | That delay |
+| `PW_WINDOW_MS` | 15 min | Window of the per-doc counter; a quiet (doc, IP) is forgotten after this plus its current wait |
 | `HELLO_FAIL_PER_MIN` | 20 | Failed joins / wrong read tokens per IP, then the IP is refused for the minute |
-| `TRUST_PROXY` | off | Take the IP from the first `X-Forwarded-For` entry. Only behind our own proxy (Traefik on dps) |
+| `HELLO_TIMEOUT_MS` | 10 s | A socket without a valid HELLO in this time is closed (1008) (SEC-06) |
+| `PRE_HELLO_MAX_BYTES` | 4096 | Largest frame before HELLO; fragments before HELLO close the socket |
+| `MAX_PRE_HELLO_PER_IP` | 16 | Sockets per IP that have not joined yet |
+| `MAX_FRAGMENT_BYTES` | 512 MiB | All open fragment sequences of all sockets together; a part above it is refused (`server busy`) |
+| `FRAGMENT_IDLE_MS` | 30 s | An open fragment sequence without a new part is dropped |
+| `TRUST_PROXY_HOPS` | 0 (off) | Proxies in front that append to `X-Forwarded-For`; the client IP is the entry that many places from the right (SEC-05). dps: `1` |
+| `TRUSTED_PROXIES` | — | Comma list of proxy addresses/CIDRs; when set, `X-Forwarded-For` is walked from the right, skipping these. Wins over `TRUST_PROXY_HOPS` |
+| `TRUST_CLOUDFLARE` | off | When the address found is a Cloudflare edge, take `CF-Connecting-IP`. dps: `1` |
+| `CLOUDFLARE_IPS` | published list (2026-12) | Comma list overriding the built-in Cloudflare ranges (refresh from cloudflare.com/ips) |
+| `IPV6_PREFIX` | 64 | IPv6 clients are limited per prefix (one host owns a /64) |
+| `TRUST_PROXY` | off | Legacy. Used to take the first (client-chosen) entry; now the same as `TRUST_PROXY_HOPS=1` |
+| `INBOX_PER_SENDER_HOUR` | 60 | Inbox messages one account may send per hour (SEC-11) |
+| `INBOX_PER_PAIR_DAY` | 20 | Per (sender, receiver) per day |
+| `INBOX_PER_SENDER_CAP` | 20 | Messages of one sender waiting in one inbox |
 | `CORS_ORIGIN` | `*` | No cookies are used, so `*` is safe; set the app origin in production |
 | `PING_MS` | 30000 | Ping interval; a socket without pong is closed |
 | `SUPABASE_URL` | — | Turns accounts on. Keys from `<url>/auth/v1/.well-known/jwks.json` (ES256, RS256, EdDSA); issuer `<url>/auth/v1` |
@@ -100,7 +115,8 @@ environment, not into the file.
 | `QUOTA_BYTES` | 5 GiB | Bytes per account: log, snapshots, versions and blobs of all owned documents |
 | `QUOTA_INDEX_ENTRIES` | 10000 | Entries in the account's document index |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`, `silent` |
-| `METRICS_TOKEN` | — | Bearer token for `/metrics` (unset = open) |
+| `METRICS_TOKEN` | — | Bearer token for `/metrics`. Unset = `/metrics` answers 404 (SEC-21); the compose file refuses to start without it |
+| `METRICS_OPEN` | off | Serve `/metrics` without a token (private networks only) |
 | `MAINTENANCE_MS` | 10 min | Checkpoint, incremental vacuum, saving the rate-limit buckets |
 
 Accounts are off unless `SUPABASE_URL`, `SUPABASE_JWT_SECRET` or `JWKS_URL`
@@ -265,3 +281,68 @@ right password, and tries are limited (also across restarts).
 JWT verification uses `node:crypto` only (no JWT library). Shared source
 (bundled): `packages/crypto/src/{bytes,messages}.ts`,
 `packages/sync/src/protocol.ts`.
+
+## Security fixes of 2026-12-23 (protocol 4)
+
+Review: `_scratch/office/security/REPORT.md`. Tests: `test/security.test.ts`
+here, `office/packages/sync/test/integration/security-fixes.test.ts`.
+
+- **Owner-only operations (SEC-01, SEC-07, SEC-13).** On a document with a
+  member list, key rotation (ROTATE `authSigner`/`authSig` over the same
+  `rotateMessage`), DELETE, link records (PUT/DELETE), password slots
+  (PUT/DELETE), the link policy and blob GC need the owner key
+  (`roleCan.manage`). The document sign key (an edit link) only writes
+  content and adds blobs. Documents without a member list keep the old
+  sign-key rules. The owner signature of a rotation is stored
+  (`epochs.auth_signer/auth_sig`) and sent in EPOCH; clients refuse a
+  rotation of a member-list document without it.
+- **Client address (SEC-05).** See `TRUST_PROXY_HOPS`, `TRUSTED_PROXIES`,
+  `TRUST_CLOUDFLARE` above. The first `X-Forwarded-For` entry is never used.
+  dps (Cloudflare -> Traefik -> container): Traefik appends the address it
+  sees, which is a Cloudflare edge; `TRUST_PROXY_HOPS=1` picks it and
+  `TRUST_CLOUDFLARE=1` swaps it for `CF-Connecting-IP`. Checked read-only on dps
+  (2026-12-23, `/etc/dokploy/traefik/traefik.yml`): the entry points have no
+  `forwardedHeaders.trustedIPs`, so Traefik drops any incoming
+  `X-Forwarded-For` and sends only its peer address (the Cloudflare edge, or
+  the client when the DNS record is not proxied). Both cases give the right
+  client with the settings above; a forged `CF-Connecting-IP` from a
+  non-Cloudflare peer is ignored. Should Traefik ever trust Cloudflare's
+  headers, keep `TRUST_PROXY_HOPS=1`: the right-most entry is still the one
+  Traefik appended. IPv6 is limited per /64.
+- **Before HELLO (SEC-06).** One small frame, no fragments, 10 s timeout,
+  16 such sockets per IP. After HELLO the reassembly limit depends on the
+  role (view: 1 MiB); all sockets share `MAX_FRAGMENT_BYTES`; stalled
+  sequences are dropped. Gauge `office_fragment_bytes`.
+- **Inbox (SEC-11, SEC-22).** POST `/v1/accounts/:sub/inbox` needs `{ ct,
+  docId, ts, signer?, sig }`: the receiver must have a box key; `sig` over
+  `inboxSendMessage(docId, sub, SHA-256(ct), ts)` by a member key with
+  owner/edit role (doc sign key only on a document without a member list).
+  Limits per sender per hour, per pair per day, per sender in one inbox.
+  The receiver blocks a sender: `PUT/DELETE /v1/account/blocks/:sub`, `GET
+  /v1/account/blocks` (blocking deletes the waiting messages). Inbox rows
+  carry `docId` and `fromKey` (the checked member key). Box-key lookups of
+  unknown ids no longer create account rows.
+- **Password unlock (SEC-14).** Exponential backoff per (doc, IP); the
+  per-doc counter only adds `PW_DOC_DELAY_MS`. The server can still guess
+  passwords offline (it has salt, params and `SHA-256(authKey)`): one
+  Argon2id per guess, so only long passwords protect against the server.
+- **Argon2 bounds (SEC-18).** Slots above m 256 MiB, t 6, p 4 are refused
+  (the same bounds the clients apply).
+- **Ed25519 (SEC-23).** Every signature check runs the rules of
+  `office/packages/crypto/src/ed25519.ts` first (S < L, canonical R,
+  prime-order key) and then node:crypto. Clients apply the same rules, so
+  all verifiers accept the same set. Weak keys are refused at registration
+  (`bad_key`) and as member keys.
+- **Operations (SEC-21).** See `METRICS_TOKEN`. A failed JWKS fetch is not
+  retried for 30 s (no request amplification against Supabase). Still open:
+  pinning the `node:22-alpine` digest in the Dockerfile (needs a registry
+  lookup) and an `iss` check for HS256 tokens (set `JWT_ISSUER`; without
+  `SUPABASE_URL` there is no issuer to expect).
+
+Migration: schema 4 adds columns in place (`epochs.auth_*`,
+`inbox.doc_id/from_key`, table `blocks`). Protocol 3 clients get `bad_proto`
+and must update (the app bundles the sync package). A document whose member
+list existed when it was rotated by a protocol 3 client has an epoch record
+without the owner signature: new clients refuse it (`epoch`). Only test
+documents of 2026-12-23 can be affected: open them with `integrity: 'warn'`
+and copy the content into a new document.

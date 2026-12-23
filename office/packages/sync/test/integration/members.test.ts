@@ -48,7 +48,8 @@ async function ownerDoc(name: string) {
   const srv = await testServer(name);
   servers.push(srv);
   const store = new MemoryStore();
-  const { docId, keys } = await createLocalDocument({ serverUrl: srv.url, store, user: { id: 'anna', name: 'Anna' } });
+  // 'open': these tests use raw protocol clients that join with the read token only (strict is the default since protocol 4)
+  const { docId, keys } = await createLocalDocument({ serverUrl: srv.url, store, user: { id: 'anna', name: 'Anna' }, policy: 'open' });
   const owner = track(await openDocument({ serverUrl: srv.url, docId, keys, user: { id: 'anna', name: 'Anna', color: '#111111' }, store }));
   await owner.whenSynced();
   return { srv, docId, keys, owner };

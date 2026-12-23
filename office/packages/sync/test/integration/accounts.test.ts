@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { randomBytes, shareUrl, encodeShareFragment } from '@office/crypto';
+import { randomBytes, shareUrl, encodeShareFragment, sealToPublicKey, utf8 } from '@office/crypto';
 import {
   AccountIndex,
   MemoryStore,
@@ -203,13 +203,19 @@ describe('revoke by key rotation', () => {
     await memberIdx.put({ docId, keys, role: 'edit', addedAt: Date.now() });
     const other = await createDocument(srv.url, { accessToken: tok('evil') });
     // the attacker sends its own document's keys, claiming a rotation of the member's doc
-    await evilIdx.sendKeyGrant('member', {
+    const grant = {
       docId,
       epoch: 1,
       keys: other.keys,
-      role: 'edit',
+      role: 'edit' as const,
       rotation: { docId, oldEpoch: 0, newEpoch: 1, startSeq: 0, prevHead: 'A'.repeat(43), newReadHash: 'A'.repeat(43), keyHistoryHash: 'A'.repeat(43), sigOld: 'A'.repeat(86), oldVerifyKey: keys.verifyKey },
-    });
+    };
+    // protocol 4 (SEC-11): the server already refuses it (no member proof for that document)
+    await expect(evilIdx.sendKeyGrant('member', grant)).rejects.toMatchObject({ status: 403 });
+    // a hostile server delivers it anyway: the client still refuses it
+    const box = await evilIdx.lookup('member');
+    const ct = await sealToPublicKey(box.publicKey, utf8(JSON.stringify({ v: 1, kind: 'doc-key', ...grant })), 'office/key-grant/v1|member');
+    srv.store.inboxPut('member', 'evil', ct, docId);
     const res = await memberIdx.processInbox();
     expect(res.applied).toEqual([]);
     expect(res.rejected.length).toBe(1);

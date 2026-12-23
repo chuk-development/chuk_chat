@@ -52,6 +52,8 @@ async function newDoc(url: string) {
 
 describe('operations', () => {
   it('health, readiness and metrics (counts only, optional token)', async () => {
+    const closed = await start();
+    expect((await fetch(closed.url + '/metrics')).status).toBe(404); // SEC-21: no token = no metrics
     const s = await start({ metricsToken: 'm-token' });
     expect((await fetch(s.url + '/health/ready')).status).toBe(200);
     expect((await fetch(s.url + '/metrics')).status).toBe(401);
@@ -132,7 +134,7 @@ describe('operations', () => {
     const st = new Store(d, (m) => warnings.push(m));
     expect(warnings[0]).toMatch(/old schema moved/);
     expect(fs.readdirSync(d).some((f) => f.includes('.v1-') && f.endsWith('.bak'))).toBe(true);
-    expect((st.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(3);
+    expect((st.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
     st.close();
   });
 
@@ -160,13 +162,33 @@ describe('operations', () => {
     const warn: string[] = [];
     const st = new Store(d, (m) => warn.push(m));
     expect(warn.join()).toMatch(/migrated to 3/);
-    expect((st.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(3);
+    expect((st.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
     const doc = st.getDoc('a'.repeat(22))!;
     expect(doc).toMatchObject({ head_seq: 1, link_policy: 'open', roster_rev: 0, owner_key: null });
     const [e] = [...st.entriesAfter(doc.id, 0)];
     expect(e.signer.length).toBe(0);
     expect(st.rosterEntries(doc.id)).toEqual([]);
     expect(st.listLinks(doc.id)).toEqual([]);
+    st.close();
+  });
+
+  it('schema 3 is migrated to 4 (security fixes): owner signature of a rotation, inbox sender proof, blocks', () => {
+    const d = dir();
+    const first = new Store(d);
+    first.db.exec(`ALTER TABLE epochs DROP COLUMN auth_signer; ALTER TABLE epochs DROP COLUMN auth_sig;
+      DROP INDEX inbox_sender; ALTER TABLE inbox DROP COLUMN doc_id; ALTER TABLE inbox DROP COLUMN from_key; DROP TABLE blocks; PRAGMA user_version = 3;`);
+    first.db.prepare('INSERT INTO inbox (sub, sender, ct, created_at) VALUES (?, ?, ?, ?)').run('bob', 'alice', new Uint8Array([1]), 1);
+    first.close();
+    const warn: string[] = [];
+    const st = new Store(d, (m) => warn.push(m));
+    expect(warn.join()).toMatch(/migrated to 4/);
+    const cols = (t: string) => (st.db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
+    expect(cols('epochs')).toEqual(expect.arrayContaining(['auth_signer', 'auth_sig']));
+    expect(cols('inbox')).toEqual(expect.arrayContaining(['doc_id', 'from_key']));
+    expect(st.inboxList('bob')).toMatchObject([{ from: 'alice', docId: '' }]);
+    st.block('bob', 'alice');
+    expect(st.isBlocked('bob', 'alice')).toBe(true);
+    expect(st.inboxList('bob')).toEqual([]);
     st.close();
   });
 

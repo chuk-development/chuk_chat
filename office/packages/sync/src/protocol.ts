@@ -8,9 +8,14 @@
 //   str   = bytes of UTF-8
 //   bool  = one byte 0/1
 
-export const PROTOCOL_VERSION = 3;
-/** Protocol versions this code speaks (both ends refuse others with `bad_proto`). */
-export const SUPPORTED_PROTOCOLS: readonly number[] = [3];
+export const PROTOCOL_VERSION = 4;
+/**
+ * Protocol versions this code speaks (both ends refuse others with `bad_proto`).
+ * 4 (2026-12-23, security fixes): ROTATE and EPOCH carry the owner's
+ * signature (authSigner, authSig); awareness frames are signed inside the
+ * ciphertext. Stored documents of protocol 3 stay readable.
+ */
+export const SUPPORTED_PROTOCOLS: readonly number[] = [4];
 
 export const C = {
   HELLO: 0x01, // proto:uint, docId:str, readToken:bytes, sinceSeq:uint, sinceHash:bytes (empty = unknown), auth:bytes (credential, empty = none)
@@ -215,6 +220,13 @@ export interface RotateFields {
   metaRev: number;
   metaCt: Uint8Array;
   metaSig: Uint8Array;
+  /**
+   * Protocol 4: the owner key (32 bytes) and its signature over the same
+   * rotateMessage. Required when the document has a member list; empty
+   * otherwise (the old sign key alone decides on such documents).
+   */
+  authSigner: Uint8Array;
+  authSig: Uint8Array;
 }
 
 export interface LogEntry {
@@ -277,6 +289,9 @@ export interface EpochInfo {
   keyHistory: Uint8Array;
   sigOld: Uint8Array;
   sigNew: Uint8Array;
+  /** Protocol 4: owner key and its signature over rotateMessage (empty on documents without a member list). */
+  authSigner: Uint8Array;
+  authSig: Uint8Array;
 }
 
 export interface SnapshotHeader {
@@ -398,6 +413,8 @@ export function encodeClient(m: ClientMsg): Uint8Array<ArrayBuffer> {
         .uint(m.metaRev)
         .bytes(m.metaCt)
         .bytes(m.metaSig)
+        .bytes(m.authSigner)
+        .bytes(m.authSig)
         .done();
     case 'roster':
       return new Writer(sizeOf(m.body)).u8(C.ROSTER).uint(m.req).uint(m.baseSeq).bytes(m.baseHash).bytes(m.body).bytes(m.sig).bytes(m.signer).done();
@@ -484,6 +501,8 @@ export function decodeClient(b: Uint8Array): ClientMsg {
         metaRev: r.uint(),
         metaCt: r.bytes(),
         metaSig: r.bytes(),
+        authSigner: r.bytes(),
+        authSig: r.bytes(),
       };
       break;
     case C.ROSTER:
@@ -604,6 +623,8 @@ export function encodeServer(m: ServerMsg): Uint8Array<ArrayBuffer> {
         .bytes(m.keyHistory)
         .bytes(m.sigOld)
         .bytes(m.sigNew)
+        .bytes(m.authSigner)
+        .bytes(m.authSig)
         .done();
     case 'chainProof': {
       const w = new Writer(64 + m.headers.length * 240).u8(S.CHAIN_PROOF).uint(m.headers.length);
@@ -710,6 +731,8 @@ export function decodeServer(b: Uint8Array): ServerMsg {
         keyHistory: r.bytes(),
         sigOld: r.bytes(),
         sigNew: r.bytes(),
+        authSigner: r.bytes(),
+        authSig: r.bytes(),
       };
       break;
     case S.CHAIN_PROOF: {
@@ -776,6 +799,15 @@ export function isFragment(b: Uint8Array): boolean {
   return b.length > 0 && b[0] === FRAG;
 }
 
+/**
+ * A memory budget shared by many reassemblers (the server: one per socket).
+ * `used` counts the bytes held in open fragment sequences.
+ */
+export interface FragmentBudget {
+  used: number;
+  max: number;
+}
+
 /** Puts fragments back together. One message at a time, fragments in order. */
 export class Reassembler {
   private id = -1;
@@ -783,10 +815,26 @@ export class Reassembler {
   private count = 0;
   private parts: Uint8Array[] = [];
   private size = 0;
-  constructor(private maxBytes: number) {}
+  /** Time of the last fragment of the open sequence (ms), 0 = none open. */
+  lastAt = 0;
+  constructor(
+    private maxBytes: number,
+    private budget?: FragmentBudget,
+  ) {}
 
   get busy(): boolean {
     return this.id >= 0;
+  }
+
+  /** Bytes held by the open sequence. */
+  get held(): number {
+    return this.size;
+  }
+
+  /** A new size limit (the server raises it after HELLO, by role). Resets an open sequence that is above it. */
+  setMax(maxBytes: number) {
+    this.maxBytes = maxBytes;
+    if (this.size > maxBytes) this.reset();
   }
 
   /** Returns the whole frame when the last fragment arrives, otherwise null. Throws on a broken sequence. */
@@ -800,23 +848,27 @@ export class Reassembler {
     r.end();
     if (index === 0) {
       if (count < 2 || count > 1_000_000) throw new Error('bad fragment count');
+      this.reset();
       this.id = id;
-      this.next = 0;
       this.count = count;
-      this.parts = [];
-      this.size = 0;
     }
     if (id !== this.id || index !== this.next || count !== this.count) {
       this.reset();
       throw new Error('fragment out of order');
     }
-    this.size += data.length;
-    if (this.size > this.maxBytes) {
+    if (this.size + data.length > this.maxBytes) {
       this.reset();
       throw new Error('fragmented message too large');
     }
+    if (this.budget && this.budget.used + data.length > this.budget.max) {
+      this.reset();
+      throw new Error('server busy: fragment memory full');
+    }
+    this.size += data.length;
+    if (this.budget) this.budget.used += data.length;
     this.parts.push(data.slice());
     this.next++;
+    this.lastAt = Date.now();
     if (this.next < this.count) return null;
     const out = new Uint8Array(this.size);
     let o = 0;
@@ -829,10 +881,12 @@ export class Reassembler {
   }
 
   reset() {
+    if (this.budget) this.budget.used = Math.max(0, this.budget.used - this.size);
     this.id = -1;
     this.next = 0;
     this.count = 0;
     this.parts = [];
     this.size = 0;
+    this.lastAt = 0;
   }
 }

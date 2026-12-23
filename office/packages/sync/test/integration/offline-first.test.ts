@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import {
   MemoryStore,
   configure,
+  createLink,
   createLocalDocument,
   ensureRegistered,
   getDocMeta,
@@ -84,8 +85,9 @@ describe('offline-first creation', () => {
     expect(registrationState(docId)).toBe('registered');
     expect(await pendingRegistrations(store)).toEqual([]);
 
-    // a second person gets the content and the renamed title
-    const b = track(await openDocument({ serverUrl: srv.url, docId, keys: { docKey: keys.docKey, verifyKey: keys.verifyKey }, user: user(2), store: new MemoryStore() }));
+    // a second person gets the content and the renamed title (through a link record: new documents are strict)
+    const view = await createLink({ serverUrl: srv.url, docId, keys, role: 'view' });
+    const b = track(await openDocument({ serverUrl: srv.url, docId, keys: view.keys, user: user(2), store: new MemoryStore() }));
     await b.whenSynced();
     await waitFor(() => text(b) === 'written before any server existed');
     expect((await getDocMeta({ serverUrl: srv.url, docId, keys }))!.title).toBe('Offline umbenannt');

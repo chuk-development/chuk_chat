@@ -56,6 +56,49 @@ The browser test uses the system Chrome, headless (`playwright-core`,
 - **Runtime config:** `configure({ serverUrl, accessToken })`; open documents
   with `followConfig` move to the new server.
 
+## Protocol 4: security fixes (2026-12-23)
+
+From the review `_scratch/office/security/REPORT.md`; tests in
+`test/integration/security-fixes.test.ts` (each PoC of the report repeated,
+now refused). Server and clients must both speak 4 (`bad_proto` otherwise).
+
+- **Owner-only (SEC-01, SEC-07, SEC-13).** With a member list, these need
+  the owner key (`roleCan.manage`): key rotation (ROTATE and EPOCH carry
+  `authSigner`/`authSig`, the owner's signature over the same
+  `rotateMessage`; every client refuses an epoch of a member-list document
+  without it, integrity kind `epoch`), `deleteDocument`, `createLink`,
+  `revokeLink`, `setPasswordLink`, `removePasswordLink`, `setLinkPolicy`,
+  blob GC. The document sign key (edit link) writes content and adds blobs
+  only. `opened.blobs.gc()` returns `{ skipped: true }` for non-owners.
+  Without a member list (old documents) the sign key keeps these rights; an
+  edit-link holder of such a document can still `members.claim()` it.
+- **Strict by default (SEC-08).** `createLocalDocument` makes `'strict'`
+  documents: expiry and single revoke end access, the doc key alone does
+  not join. Existing documents keep their policy (migration: the owner
+  calls `links.setPolicy('strict')`; links without a record then stop
+  working, so re-share them). `setPasswordLink` without `linkKeys` makes a
+  link record itself (`{ slot, linkId }`).
+- **Signed presence (SEC-15).** The awareness plaintext is
+  `[0x02] ts signer sig update`; `awarenessMessage(docId, epoch, ts,
+  clientIds, SHA-256(update))` is signed by the member key (members, any
+  role), else the doc sign key (edit links), else nothing (view links).
+  Each receiver binds a Yjs client id to the first identity that sends it
+  (a stronger one, member > edit link > unsigned, may take it over) and
+  drops states for that id from others. `opened.presence(clientId)` says
+  `{ verified, link?, key?, role?, name?, id? }`. Cost: one Ed25519
+  signature per sent frame, one check per received frame (about 0.05 to
+  0.2 ms each with WebCrypto). Limits: edit-link holders share one identity
+  (`link`) and can move each other's cursors; unsigned view-link states can
+  carry any name (show them as unverified).
+- **Inbox (SEC-11, SEC-22).** Every POST carries `docId` and a member proof
+  (`inboxSendMessage`, member key with owner/edit role; doc sign key only
+  without a member list). Invitations also carry `from: { key, sig }`
+  (`inviteMessage`); `Invite.sender = { key, fingerprint, verified, role?,
+  reason? }`, checked against the member list fetched with the invitation's
+  keys. `AccountIndex.block(sub)`, `unblock(sub)`, `blocks()`.
+  `sendKeyGrant(to, grant, from?)`.
+- **Ed25519 and Argon2 (SEC-23, SEC-18):** see `@office/crypto` README.
+
 ## API
 
 ```ts
@@ -439,8 +482,12 @@ Protocol 3 adds to the table:
 |---|---|---|---|
 | Forged update by a revoked member | removed member (+ server) | Server refuses keys not in the member list; every client checks each entry against the list at its position | Yes |
 | Commenter changes the text | commenter (+ server) | Clients apply commenter updates to a scratch copy and drop any outside the comment roots | Yes, unless the commenter guesses ids of another client's unsent local items (that client then keeps a comment the others dropped; comment content only) |
-| Owner key swap / fake member list | edit-link holder, server | Owner claimed once by the doc key, then only the owner key; rev chain; part of the hash chain; rollback check | Yes. A new joiner after compaction trusts the list the server sends, bounded by the owner's signatures (no older-list rollback for clients that saw newer) |
-| Expired or revoked link | link holder | Server refuses the credential; with `strict` the doc key alone does not join | Yes with `strict`; with `open`, old-style access by the doc key stays possible (documented) |
+| Owner key swap / fake member list | edit-link holder, server | Owner claimed once by the doc key, then only the owner key; rev chain; part of the hash chain; rollback check | Yes. A new joiner after compaction trusts the list the server sends, bounded by the owner's signatures (no older-list rollback for clients that saw newer). A document without a member list can be claimed by any edit-link holder |
+| Key rotation or delete by an edit-link holder (SEC-01) | edit-link holder (+ server) | Protocol 4: rotation and delete need the owner key; clients refuse an epoch without the owner signature | Yes for documents with a member list; old documents without one keep the sign-key rule |
+| Minting own links / password slots (SEC-07) | edit-link holder | Owner key only for link records, password slots, policy | Yes with a member list |
+| Expired or revoked link | link holder | Server refuses the credential; with `strict` (default for new documents since protocol 4) the doc key alone does not join | Yes with `strict`; with `open` (older documents), old-style access by the doc key stays possible (documented) |
+| Fake presence (SEC-15) | any key holder, server | Signed presence, client ids bound to the signer | Yes for members; edit-link holders share one identity; view-link presence is marked unverified. A server can still drop or replay presence within 10 min |
+| Inbox spam, fake inviter (SEC-11, SEC-22) | any account, server | Box key required, member proof, rate limits, caps, blocking; invitation signed by the inviter's member key and checked against the member list | Yes; the server still learns who invites whom |
 | Box key substitution at invite | server | Fingerprints to compare, `expectFingerprint`, key swap on accept | Only if the people compare; otherwise the server can read that one invitation |
 
 What the server still sees: document ids, sizes and timing of everything,

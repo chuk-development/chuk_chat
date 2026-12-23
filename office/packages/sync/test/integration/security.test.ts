@@ -184,9 +184,16 @@ describe('the server never sees plaintext', () => {
     for (const f of frames) expect(Buffer.from(f).includes(Buffer.from(MARK))).toBe(false);
     // ... but whoever holds the doc key can read it
     const key = await importDocKey(keys.docKey);
-    const ct = (sniff.messages.filter((m) => m.t === 'awareness').at(-1) as { ct: Uint8Array }).ct;
-    const plain = await decrypt(key, ct, aadFor('awareness', docId));
-    expect(Buffer.from(plain).includes(Buffer.from(MARK))).toBe(true);
+    // (any frame: the last one may be Ben's answer to the sniffer's join)
+    await waitFor(() => sniff.messages.filter((m) => m.t === 'awareness').length >= 1);
+    let seen = false;
+    for (let i = 0; i < 100 && !seen; i++) {
+      for (const m of sniff.messages.filter((x) => x.t === 'awareness') as { ct: Uint8Array }[]) {
+        if (Buffer.from(await decrypt(key, m.ct, aadFor('awareness', docId))).includes(Buffer.from(MARK))) seen = true;
+      }
+      if (!seen) await sleep(50);
+    }
+    expect(seen).toBe(true);
     // and awareness is never stored
     expect(dbBytes(srv.store.file).includes(Buffer.from('Anna'))).toBe(false);
     sniff.close();
@@ -258,13 +265,15 @@ describe('limits', () => {
     expect((await unlockPasswordLink({ serverUrl: srv.url, docId: d2.docId, password: 'x' })).docKey).toBe(d2.keys.docKey);
   });
 
-  it('per-doc lockout counts all IPs together', async () => {
-    const srv = await testServer('pwdoc', { pwFailPerDocIp: 100, pwFailPerDoc: 4 });
+  it('per-doc failures (all IPs) slow every try down but never lock the right password out (SEC-14)', async () => {
+    const srv = await testServer('pwdoc', { pwFailPerDocIp: 100, pwFailPerDoc: 4, pwDocDelayMs: 300 });
     servers.push(srv);
     const { docId, keys } = await createDocument(srv.url);
     await setPasswordLink({ serverUrl: srv.url, docId, keys, password: 'secret', params: FAST, allowWeak: true });
     for (let i = 0; i < 4; i++) await unlockPasswordLink({ serverUrl: srv.url, docId, password: 'n' + i }).catch(() => {});
-    await expect(unlockPasswordLink({ serverUrl: srv.url, docId, password: 'secret' })).rejects.toMatchObject({ status: 429 });
+    const t0 = Date.now();
+    expect((await unlockPasswordLink({ serverUrl: srv.url, docId, password: 'secret' })).docKey).toBe(keys.docKey);
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(290);
   });
 
   it('message rate limit per IP: excess frames get rate_limited, edits still arrive later', async () => {
@@ -349,6 +358,6 @@ describe('limits', () => {
     for (let i = 0; i < 3; i++) await createDocument(srv.url);
     await expect(createDocument(srv.url)).rejects.toMatchObject({ status: 429 });
     const h = await (await fetch(srv.url + '/health')).json();
-    expect(h).toMatchObject({ ok: true, protocol: 3 });
+    expect(h).toMatchObject({ ok: true, protocol: 4 });
   });
 });
