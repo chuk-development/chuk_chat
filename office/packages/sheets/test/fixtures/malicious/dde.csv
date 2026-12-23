@@ -1,0 +1,8 @@
+Name;Wert
+DDE;=cmd|' /C calc'!A0
+DDE2;@SUM(1+1)*cmd|' /C calc'!A0
+Web;=WEBSERVICE("https://evil.example")
+Link;=HYPERLINK("http://evil.example";"klick")
+Summe;=1+2
+Minus;-5
+Tel;+49 30 1234

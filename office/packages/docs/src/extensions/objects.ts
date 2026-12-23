@@ -4,6 +4,8 @@ import { NodeSelection } from '@tiptap/pm/state'
 import { citationLabel, listSources, bibliographyLine, SOURCES_KEY, type Source } from '../collab/ydoc'
 import { resolveSrc, runtimeOf, isBlobRef } from './runtime'
 import { uiIcon } from '../editor/icons'
+import { cleanImageSrc } from '../security/sanitizeHtml'
+import { safeLinkUrl } from '../security/url'
 
 /*
  * Objects in the text: images (with resize handles, wrap and alt text),
@@ -41,7 +43,7 @@ export const DocImage = Node.create({
   selectable: true,
   addAttributes() {
     return {
-      src: { default: null, parseHTML: (e) => e.getAttribute('data-src') ?? e.getAttribute('src') },
+      src: { default: null, parseHTML: (e) => cleanImageSrc(e.getAttribute('data-src') ?? e.getAttribute('src')) },
       alt: { default: null },
       title: { default: null },
       width: {
@@ -60,8 +62,11 @@ export const DocImage = Node.create({
   },
   renderHTML({ node }) {
     const a = node.attrs
-    const attrs: Record<string, string> = { src: isBlobRef(a.src) ? '' : a.src ?? '' }
-    if (isBlobRef(a.src)) attrs['data-src'] = a.src
+    // The src comes from the Y.Doc (any collaborator): checked again on the way out.
+    const clean = cleanImageSrc(a.src)
+    const ref = !!clean && isBlobRef(clean)
+    const attrs: Record<string, string> = { src: ref ? '' : clean ?? '' }
+    if (ref) attrs['data-src'] = clean!
     if (a.alt) attrs.alt = a.alt
     if (a.title) attrs.title = a.title
     if (a.width) {
@@ -180,8 +185,11 @@ function imageView(editor: Editor, initial: PMNode, getPos: () => number | undef
             img.alt = 'Bild nicht verfügbar'
           },
         )
-      } else if (a.src) img.src = a.src
-      else img.removeAttribute('src')
+      } else {
+        const shown = cleanImageSrc(a.src)
+        if (shown) img.src = shown
+        else img.removeAttribute('src')
+      }
     }
     renderBar()
   }
@@ -358,7 +366,7 @@ export const DocChip = Node.create({
     return {
       docId: { default: null, parseHTML: (e) => e.getAttribute('data-doc-id') },
       title: { default: '', parseHTML: (e) => e.getAttribute('data-title') ?? e.textContent ?? '' },
-      url: { default: null, parseHTML: (e) => e.getAttribute('href') },
+      url: { default: null, parseHTML: (e) => safeLinkUrl(e.getAttribute('href')) },
       app: { default: 'docs', parseHTML: (e) => e.getAttribute('data-app') ?? 'docs' },
     }
   },
@@ -366,7 +374,7 @@ export const DocChip = Node.create({
     return [{ tag: 'a[data-doc-chip]' }]
   },
   renderHTML({ node }) {
-    return ['a', { 'data-doc-chip': '', 'data-doc-id': node.attrs.docId, 'data-title': node.attrs.title, 'data-app': node.attrs.app, href: node.attrs.url, class: 'od-smart od-doc-chip' }, node.attrs.title]
+    return ['a', { 'data-doc-chip': '', 'data-doc-id': node.attrs.docId, 'data-title': node.attrs.title, 'data-app': node.attrs.app, href: safeLinkUrl(node.attrs.url), class: 'od-smart od-doc-chip' }, node.attrs.title]
   },
   renderText({ node }) {
     return node.attrs.title
@@ -380,14 +388,15 @@ export const DocChip = Node.create({
       const app = (['docs', 'sheets', 'slides'].includes(node.attrs.app) ? node.attrs.app : 'docs') as 'docs' | 'sheets' | 'slides'
       dom.appendChild(uiIcon(app, 12))
       dom.appendChild(el('span', undefined, node.attrs.title || 'Dokument'))
-      dom.title = node.attrs.url ? `Öffnen: ${node.attrs.title}` : node.attrs.title
+      dom.title = safeLinkUrl(node.attrs.url) ? `Öffnen: ${node.attrs.title}` : node.attrs.title
+      const url = safeLinkUrl(node.attrs.url)
       dom.addEventListener('click', (e) => {
-        if (!node.attrs.url) return
+        if (!url) return
         if (editor.isEditable && !(e.ctrlKey || e.metaKey)) return
         e.preventDefault()
-        rt.openLink(node.attrs.url)
+        rt.openLink(url)
       })
-      dom.addEventListener('dblclick', () => node.attrs.url && rt.openLink(node.attrs.url))
+      dom.addEventListener('dblclick', () => url && rt.openLink(url))
       return { dom, ignoreMutation: () => true }
     }
   },

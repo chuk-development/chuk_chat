@@ -42,6 +42,9 @@ import { Ruler } from './Ruler'
 import { Avatar, Cards, type CardItem, type PersonInfo } from './Cards'
 import { CompareView } from './CompareView'
 import { LineNumbers } from './LineNumbers'
+import { sanitizeHtmlString } from '../security/sanitizeHtml'
+import { prepareImageBytes } from '../security/image'
+import { safeLinkUrl } from '../security/url'
 
 const COMMENT_GAP = 12
 const COMMENT_W = 136
@@ -187,6 +190,14 @@ export function DocsEditor(props: EditorProps) {
       shouldRerenderOnTransaction: false,
       editorProps: {
         attributes: { class: 'od-doc', lang: 'de-DE', spellcheck: 'true', 'aria-label': 'Dokument' },
+        // Pasted HTML is cleaned in an inert document before ProseMirror reads it (SEC-09).
+        transformPastedHTML: (html) => {
+          try {
+            return sanitizeHtmlString(html)
+          } catch {
+            return ''
+          }
+        },
         handlePaste: (view, event) => {
           const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
           if (!files.length) {
@@ -238,7 +249,12 @@ export function DocsEditor(props: EditorProps) {
     rt.ydoc = doc
     rt.blobs = props.blobs ?? null
     rt.pageOf = (pos) => pageOfPos(pageMapRef.current, pos)
-    rt.openLink = (url) => (propsRef.current.onOpenLink ? propsRef.current.onOpenLink(url) : window.open(url, '_blank', 'noopener'))
+    rt.openLink = (url) => {
+      const safe = safeLinkUrl(url, { fragment: false })
+      if (!safe) return
+      if (propsRef.current.onOpenLink) propsRef.current.onOpenLink(safe)
+      else window.open(safe, '_blank', 'noopener,noreferrer')
+    }
     rt.searchDocuments = props.searchDocuments ?? null
     rt.readOnly = () => STRENGTH[effMode(modeRef.current)] > 1
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -275,7 +291,11 @@ export function DocsEditor(props: EditorProps) {
       return
     }
     const blobs = blobsRef.current
-    const load = blobs ? file.arrayBuffer().then((b) => blobs.put(new Uint8Array(b), file.type || 'image/png')) : readFileAsDataUrl(file)
+    // Size header checked (decode bombs), SVG sanitised, before it is stored.
+    const load = file.arrayBuffer().then((b) => {
+      const img = prepareImageBytes(new Uint8Array(b), file.type || 'image/png')
+      return blobs ? blobs.put(img.bytes, img.mime) : readFileAsDataUrl(new Blob([img.bytes as BlobPart], { type: img.mime }))
+    })
     void load.then(
       (src) => {
         const ed = editorRef.current

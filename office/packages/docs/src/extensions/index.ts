@@ -16,6 +16,7 @@ import { Bibliography, Bookmark, Citation, CrossRef, DateChip, DocChip, DocImage
 import { DocsContext } from './runtime'
 import { Deletion, FormatChange, Insertion, Suggestions, type SuggestionAuthor, type SuggestionMode } from './suggestions'
 import { FindReplace } from './findReplace'
+import { safeLinkUrl } from '../security/url'
 
 export const GERMAN_QUOTES = { openDoubleQuote: '„', closeDoubleQuote: '“', openSingleQuote: '‚', closeSingleQuote: '‘' }
 
@@ -33,7 +34,8 @@ export function createDocsExtensions(o: DocsExtensionOptions = {}): AnyExtension
       undoRedo: false,
       trailingNode: false,
       heading: { levels: [1, 2, 3, 4, 5, 6] },
-      link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
+      // One URL check for every link (SEC-12): http, https, mailto, tel, #anchor.
+      link: { openOnClick: false, autolink: true, defaultProtocol: 'https', isAllowedUri: (url) => safeLinkUrl(url) !== null },
       dropcursor: { color: '#2563eb', width: 2 },
     }),
     TaskList,

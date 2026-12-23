@@ -4,6 +4,9 @@
 import { fromFileFormula, toFileFormula } from '../model/formula';
 import { emptySheet, type DataValue, type SheetData, type WorkbookData } from './data';
 import type { ParsedInput } from '../engine/engine';
+import { guardWorkbookData, isDangerousFormula } from './guard';
+import { DEFAULT_LIMITS, Deadline, ImportLimitError, LIMIT_MESSAGES, checkTextSize, type ImportLimits } from '../security/limits';
+import { checkOfficeZip, looksLikeZip } from '../security/zip';
 
 // ---- CSV -------------------------------------------------------------------
 
@@ -35,9 +38,30 @@ export function parseCsv(text: string, sep?: string): string[][] {
   return rows;
 }
 
-export function toCsv(grid: string[][], sep = ';'): string {
+/**
+ * A text field that Excel, LibreOffice or Google Sheets would run as a
+ * formula when the CSV is opened there (CSV injection): it starts with
+ * = + - @, a tab or a carriage return. Returns it with a leading apostrophe.
+ */
+export function guardCsvField(s: string): string {
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
+export interface CsvOptions {
+  /**
+   * Formula guard for other programs (default on): text cells that start
+   * with = + - @ get a leading apostrophe. `isText(row, col)` says which
+   * cells are text (numbers like -5 stay as they are); without it every
+   * field is treated as text.
+   */
+  formulaGuard?: boolean;
+  isText?: (row: number, col: number) => boolean;
+}
+
+export function toCsv(grid: string[][], sep = ';', opts: CsvOptions = {}): string {
+  const guard = opts.formulaGuard !== false;
   const esc = (s: string) => (/["\n\r]/.test(s) || s.includes(sep) ? '"' + s.replace(/"/g, '""') + '"' : s);
-  return grid.map((r) => r.map(esc).join(sep)).join('\r\n') + '\r\n';
+  return grid.map((r, ri) => r.map((v, ci) => esc(guard && (!opts.isText || opts.isText(ri, ci)) ? guardCsvField(v) : v)).join(sep)).join('\r\n') + '\r\n';
 }
 
 /**
@@ -82,21 +106,35 @@ export function detectSeparator(text: string): string {
 }
 
 /** CSV (text or file bytes) to workbook data; each field is parsed like typed input. */
-export function importCsv(input: string | ArrayBuffer | Uint8Array, parse: (t: string, lang: 'de' | 'en') => ParsedInput, name = 'Tabelle1', opts: { sep?: string } = {}): WorkbookData {
+export function importCsv(input: string | ArrayBuffer | Uint8Array, parse: (t: string, lang: 'de' | 'en') => ParsedInput, name = 'Tabelle1', opts: { sep?: string; limits?: ImportLimits; deadline?: Deadline } = {}): WorkbookData {
+  const L = opts.limits ?? DEFAULT_LIMITS;
+  const deadline = opts.deadline ?? new Deadline(L.timeBudgetMs);
+  checkTextSize(typeof input === 'string' ? input.length : input.byteLength, L);
   const text = typeof input === 'string' ? input.replace(/^\uFEFF/, '') : decodeCsv(input).text;
   const sep = opts.sep ?? detectSeparator(text);
   // A comma file uses English numbers (1234.5); semicolon and tab files German ones.
   const lang = sep === ',' ? 'en' : 'de';
   const grid = parseCsv(text, sep);
+  const count = grid.reduce((n, line) => n + line.length, 0);
+  if (count > L.cellsMax) throw new ImportLimitError('cells', LIMIT_MESSAGES.cells(count, L.cellsMax));
   const s = emptySheet(name);
+  let dde = false;
   grid.forEach((line, r) => line.forEach((t, c) => {
+    deadline.check();
     if (t === '') return;
-    const p = parse(t, lang);
+    // DDE and external calls (=cmd|' /C calc'!A0, =WEBSERVICE(…)) stay text.
+    if (/^[=+\-@]/.test(t) && isDangerousFormula(t)) {
+      s.cells.push({ row: r, col: c, v: t });
+      dde = true;
+      return;
+    }
+    const p = parse(t.length > L.stringMaxLength ? t.slice(0, L.stringMaxLength) : t, lang);
     let v: DataValue | undefined = p.value as DataValue | undefined;
     if (p.formula) v = { f: p.formula };
     s.cells.push({ row: r, col: c, v, style: p.numFmt ? { numFmt: p.numFmt } : undefined });
   }));
-  return { sheets: [s], names: [] };
+  const wd: WorkbookData = { sheets: [s], names: [], ...(dde ? { warnings: ['Formeln mit DDE- oder externen Aufrufen wurden als Text übernommen.'] } : {}) };
+  return guardWorkbookData(wd, { limits: L, deadline });
 }
 
 // ---- ODS -------------------------------------------------------------------
@@ -124,14 +162,24 @@ function fixOdsFormat(z: string): string {
   return z.replace(/"\s?%"/g, ' %').replace(/"\s?€"/g, ' "€"').replace(/"\."/g, '.');
 }
 
-export async function importOds(buf: ArrayBuffer): Promise<WorkbookData> {
+export async function importOds(buf: ArrayBuffer, opts: { limits?: ImportLimits; deadline?: Deadline } = {}): Promise<WorkbookData> {
+  const L = opts.limits ?? DEFAULT_LIMITS;
+  const deadline = opts.deadline ?? new Deadline(L.timeBudgetMs);
+  const bytes = new Uint8Array(buf);
+  // Only real ODS packages: SheetJS would also guess CSV, HTML or XML from other bytes.
+  if (!looksLikeZip(bytes)) throw new ImportLimitError('format', LIMIT_MESSAGES.format('ods'));
+  const jz = await import('jszip');
+  await checkOfficeZip(bytes, (jz as { default?: typeof import('jszip') }).default ?? (jz as unknown as typeof import('jszip')), L, { deadline });
   const XLSX = await loadXlsx();
-  const book = XLSX.read(new Uint8Array(buf), { type: 'array', cellFormula: true, cellNF: true, cellDates: false });
+  // sheetRows caps rows that ODS "repeat" attributes would expand.
+  const book = XLSX.read(bytes, { type: 'array', cellFormula: true, cellNF: true, cellDates: false, sheetRows: L.rowsMax });
+  if (book.SheetNames.length > L.sheetsMax) throw new ImportLimitError('sheets', LIMIT_MESSAGES.sheets(book.SheetNames.length, L.sheetsMax));
   const sheets: SheetData[] = [];
   for (const name of book.SheetNames) {
     const ws = book.Sheets[name];
     const s = emptySheet(name);
     for (const addr of Object.keys(ws)) {
+      deadline.check();
       if (addr.startsWith('!')) continue;
       const cell = ws[addr] as { t: string; v?: unknown; f?: string; z?: string | number };
       const pos = XLSX.utils.decode_cell(addr);
@@ -162,7 +210,7 @@ export async function importOds(buf: ArrayBuffer): Promise<WorkbookData> {
     const ref = odfToA1(n.Ref.replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
     if (n.Sheet === undefined && ref.includes('!')) names.push({ name: n.Name, ref });
   }
-  return { sheets, names };
+  return guardWorkbookData({ sheets, names }, { limits: L, deadline });
 }
 
 export async function exportOds(data: WorkbookData): Promise<Uint8Array> {

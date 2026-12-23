@@ -5,6 +5,7 @@
  * popups.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { safeLinkUrl } from '../security/url';
 import { normRange, type RangePos } from '../model/a1';
 import type { SheetsController } from './controller';
 import { drawGrid, GUTTER_BTN, labelTimer, readTheme, type Theme } from './render';
@@ -735,8 +736,10 @@ export function openLink(ctl: SheetsController, url: string) {
     try { ctl.run('select', { range: url.slice(1) }); } catch { ctl.flash('Bezug nicht gefunden.', 'error'); }
     return;
   }
-  if (!/^(https?:|mailto:|tel:)/i.test(url)) return;
-  window.open(url, '_blank', 'noopener,noreferrer');
+  // One URL check for every link (SEC-12).
+  const safe = safeLinkUrl(url, { fragment: false });
+  if (!safe) return;
+  window.open(safe, '_blank', 'noopener,noreferrer');
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null;

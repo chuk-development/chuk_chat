@@ -44,6 +44,7 @@ import {
   type IRunOptions,
   type ParagraphChild,
 } from 'docx'
+import { safeLinkUrl } from '../security/url'
 import { TextWatermark } from 'docx/watermarks'
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
 import { decodeDataUrl } from './image'
@@ -175,7 +176,8 @@ function textRuns(text: string, marks: readonly Mark[], ctx: Ctx): ParagraphChil
   if (link && !del && !ins) {
     const href = String(link.attrs.href ?? '')
     if (href.startsWith('#') && ctx.targets.has(href.slice(1))) return [new InternalHyperlink({ anchor: bm(href.slice(1)), children: [run as TextRun] })]
-    return [new ExternalHyperlink({ link: href, children: [run as TextRun] })]
+    const safe = safeLinkUrl(href, { fragment: false })
+    return safe ? [new ExternalHyperlink({ link: safe, children: [run as TextRun] })] : [run]
   }
   return [run]
 }
@@ -217,7 +219,7 @@ function inlineChildren(block: PMNode, contentStart: number, ctx: Ctx): Paragrap
       else if (name === 'dateChip') out.push(new TextRun({ ...opts, text: formatDate(String(child.attrs.date ?? '')) }))
       else if (name === 'docChip') {
         const t = new TextRun({ ...opts, text: String(child.attrs.title ?? ''), style: 'Hyperlink' })
-        out.push(child.attrs.url && /^https?:/.test(child.attrs.url) ? new ExternalHyperlink({ link: child.attrs.url, children: [t] }) : t)
+        out.push(safeLinkUrl(child.attrs.url, { fragment: false }) ? new ExternalHyperlink({ link: safeLinkUrl(child.attrs.url, { fragment: false })!, children: [t] }) : t)
       } else if (name === 'citation') out.push(new TextRun({ ...opts, text: citationLabel(ctx.sources.get(child.attrs.source), child.attrs.page ?? undefined) }))
       else if (name === 'equation') out.push(new DocxMath({ children: [new MathRun(latexToText(String(child.attrs.latex ?? '')))] }))
       else if (name === 'bookmark' && child.attrs.id) out.push(new Bookmark({ id: bm(child.attrs.id), children: [] }))

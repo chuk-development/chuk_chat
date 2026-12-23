@@ -1,5 +1,6 @@
 import { DOMSerializer, type Node as PMNode, type Schema } from '@tiptap/pm/model'
 import { htmlToDoc } from './markdown'
+import { sanitizeHtml } from '../security/sanitizeHtml'
 
 function esc(s: string) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -29,11 +30,11 @@ export function docToHtml(doc: PMNode, title = 'Dokument', _ctx: unknown = {}): 
 }
 
 export function htmlStringToDoc(html: string, schema: Schema): PMNode {
-  const parsed = new DOMParser().parseFromString(html, 'text/html')
+  // Inert document, cleaned (scripts, handlers, unsafe URLs, deep nesting).
+  const body = sanitizeHtml(html)
   // Drop the footnote list we write ourselves (it would come back as text).
-  parsed.querySelectorAll('ol.footnotes').forEach((e) => e.remove())
-  parsed.querySelectorAll('style,script,meta,title').forEach((e) => e.remove())
-  return htmlToDoc(parsed.body as HTMLElement, schema)
+  body.querySelectorAll('ol.footnotes').forEach((e) => e.remove())
+  return htmlToDoc(body, schema)
 }
 
 export function docToText(doc: PMNode): string {

@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core'
+import { safeLinkUrl } from '../security/url'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
 import * as Y from 'yjs'
@@ -586,8 +587,11 @@ export function createCommandRunner(env: CommandEnv) {
 
     // Insert
     link: (x) => {
-      const href = String(x.href ?? x.url ?? '')
-      if (!href) return void chain().extendMarkRange('link').unsetLink().run()
+      const raw = String(x.href ?? x.url ?? '').trim()
+      if (!raw) return void chain().extendMarkRange('link').unsetLink().run()
+      // One URL check (SEC-12); a bare host gets https://.
+      const href = safeLinkUrl(raw) ?? (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(raw) ? safeLinkUrl('https://' + raw) : null)
+      if (!href) throw new Error('Dieser Link ist nicht erlaubt (nur http, https, mailto, tel und Sprungziele im Dokument).')
       if (editor.state.selection.empty && x.text) {
         chain().insertContent({ type: 'text', text: String(x.text), marks: [{ type: 'link', attrs: { href } }] }).run()
       } else if (editor.state.selection.empty && !editor.isActive('link')) {

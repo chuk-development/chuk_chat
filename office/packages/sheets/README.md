@@ -383,6 +383,13 @@ DOM: only visible cells are drawn, so the cost does not depend on the sheet
 size; borders, merges, remote selections, formula reference boxes and the
 fill preview are simple drawing, and no DOM nodes re-layout while scrolling.
 
+## Security (hostile files)
+
+Limits, the zip/XML check, the URL check, SVG sanitising, the import worker
+and the time budget: `../docs/README.md`, "Security". This package's own
+parts: `io/guard.ts` (cells, DDE as text, links, pictures), `io/importRunner.ts` + `io/import.worker.ts`, CSV formula guard in `io/csv-ods.ts`, escaped print HTML (`ui/print.ts`), capped HTML table spans on paste. Corpus `test/fixtures/malicious/`, tests `test/security.test.ts`
+and `e2e/malicious.spec.ts`.
+
 ## Dependencies and licenses
 
 | Package | License | Use |

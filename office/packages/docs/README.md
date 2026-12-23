@@ -329,6 +329,51 @@ decorations, kept splits of unchanged blocks, per-block caches (word counts,
 suggestions, captions, block ids), memoised page chrome, editor options
 built once, no chrome re-render for documents without margin cards.
 
+## Security (hostile files and content)
+
+SEC-09, SEC-12 and SEC-16 of `_scratch/office/security/REPORT.md`. The shared
+module `src/security/` (`url`, `limits`, `zip`, `image`, `svg`) is copied,
+identical, into docs, sheets and slides; `test/security-parity.test.ts`
+fails when the copies drift. Docs adds `sanitizeHtml.ts` (DOM, inert).
+
+- **No untrusted HTML in the live DOM.** Markdown import, AI inserts
+  (`markdownToFragment`), HTML import, paste (`transformPastedHTML`) and
+  mammoth's docx HTML are parsed with `DOMParser` (an inert document: no
+  script, no image load, no handler) and cleaned there: dropped elements
+  (script, style, iframe, object, svg, math, form, ...), no `on*`, URLs
+  through the URL check, `style` only without `url()`/`expression`/escapes,
+  nesting deeper than 64 kept as text. Then ProseMirror reads it.
+- **One URL check** (`safeLinkUrl`, `safeImageSrc`): links http, https,
+  mailto, tel, `#anchor`; images also store refs, `blob:` and raster
+  `data:` (png, jpeg, gif, webp, bmp, avif, ico). SVG data only after
+  `sanitizeSvg`. Used for TipTap links (`isAllowedUri`), images, doc chips,
+  `openLink`, Typst/docx export, Sheets hyperlinks (import, export, open),
+  Slides run and element links, pptx export, AI tool arguments.
+- **Limits** (`DEFAULT_LIMITS`, German `ImportLimitError`): file 100 MB,
+  zip 10 000 entries, 200 MB unpacked in total, 100 MB per entry, ratio
+  200:1 for entries above 1 MB, XML nesting 256, no DOCTYPE/ENTITY at all
+  (no DTD, XXE, billion laughs), text formats 20 MB, HTML 300 000 nodes,
+  images 16 384 px per side and 64 MP, SVG 5 MB, 1000 slides, 2000
+  elements per slide, 200 sheets, 1 000 000 cells, 500 000 rows, 16 384
+  columns, formulas 8192 and strings 32 767 characters, 60 s per import.
+- **Zip check** (`checkOfficeZip`) reads the central directory by hand,
+  then inflates every entry once as a stream with a hard cap (a zip that
+  lies about sizes stops at its claim) and scans XML on the fly. It runs
+  before mammoth, pandoc, ExcelJS, SheetJS and pptxtojson.
+- **Time budget**: `withTimeBudget` + `Deadline.check()` in the loops.
+  Sheets (xlsx, ods) and Slides (pptx) parse in a Web Worker in the page
+  (`io/importRunner.ts`), terminated when the budget runs out; tests and
+  Node use the same code on the main thread.
+- **CSV**: export puts `'` before text cells that start with `= + - @`,
+  tab or CR (`exportFile('csv', { csvFormulaGuard: false })` turns it
+  off; numbers like -5 stay). Import keeps DDE (`cmd|'…'!A0`) and formulas
+  with DDE, CALL, REGISTER, WEBSERVICE, IMPORTXML, ... as text; xlsx and
+  ods imports do the same.
+- **Corpus**: `test/fixtures/malicious/` (`make.mjs` builds it; zip bombs,
+  100k rows and 5000 slides are built in the tests), unit tests
+  `test/security.test.ts`, browser check `e2e/malicious.spec.ts`
+  (`window.__pwned` stays undefined).
+
 ## Dependencies and licenses
 
 | Package | License | Use |

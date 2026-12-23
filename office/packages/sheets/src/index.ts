@@ -29,3 +29,7 @@ export function listComments(doc: Y.Doc): SC[] {
   const wb = new WB(doc);
   try { return new SO(wb, null as never).listComments(); } finally { wb.destroy(); }
 }
+export { runImport } from './io/importRunner';
+export { guardCsvField } from './io/csv-ods';
+export { isDangerousFormula } from './io/guard';
+export { ImportLimitError, DEFAULT_LIMITS, safeLinkUrl, sanitizeSvg } from './security';

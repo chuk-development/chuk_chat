@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState } from 'react'
 
 import type { DeckSnapshot, SlideElement, SlideSnapshot } from '../model/schema'
 import type { BlobStore } from '../types'
+import { safeImageSrc } from '../security/url'
+import { sanitizeSvgDataUrl } from '../security/svg'
 
 /*
  * Pictures and videos may be blob store refs ("office-blob:…", encrypted on
@@ -46,7 +48,28 @@ export function useSrc(src: string | undefined): string | undefined {
       live = false
     }
   }, [src, ref, blobs])
-  return ref ? url : src
+  // Not a ref: only sources that pass the image check are drawn (src comes from the Y.Doc, any collaborator).
+  return ref ? url : shownSrc(src)
+}
+
+const svgSeen = new Map<string, string | null>()
+
+/** A non-ref src as it may be drawn: http(s), blob:, raster data URL, or the sanitised form of an SVG data URL. */
+export function shownSrc(src: string | undefined): string | undefined {
+  if (!src) return undefined
+  // Videos may be data URLs of their own types (a <video> cannot run script).
+  if (/^data:(video\/(mp4|webm|ogg|quicktime)|audio\/(mpeg|mp4|ogg|wav|webm))[;,]/i.test(src.trim())) return src
+  return (
+    safeImageSrc(src, {
+      svg: (u) => {
+        if (!svgSeen.has(u)) {
+          if (svgSeen.size > 64) svgSeen.clear()
+          svgSeen.set(u, sanitizeSvgDataUrl(u))
+        }
+        return svgSeen.get(u)!
+      },
+    }) ?? undefined
+  )
 }
 
 const dataUrls = new Map<string, string>()

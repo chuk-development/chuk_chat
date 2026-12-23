@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { safeLinkUrl } from '../security/url'
 import PptxGenJS from 'pptxgenjs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -70,7 +71,7 @@ function runs(el: SlideElement, theme: Theme, defaultAlign?: 'center'): PptxGenJ
           ...(r.color ? { color: col(r.color, theme) } : {}),
           ...(r.size ? { fontSize: r.size } : {}),
           ...(r.font ? { fontFace: fontName(r.font, theme) } : {}),
-          ...(r.link ? { hyperlink: { url: r.link } } : {}),
+          ...(safeLinkUrl(r.link) ? { hyperlink: { url: safeLinkUrl(r.link)! } } : {}),
           breakLine: ri === rs.length - 1 && !last,
         },
       })
@@ -97,7 +98,7 @@ function textOpts(el: SlideElement, theme: Theme, objectName: string): PptxGenJS
     // Our default 1.2 matches PowerPoint's single spacing.
     ...(el.lineHeight && Math.abs(el.lineHeight - 1.2) > 0.05 ? { lineSpacingMultiple: Math.round((el.lineHeight / 1.2) * 100) / 100 } : {}),
     objectName,
-    ...(el.link ? { hyperlink: { url: el.link } } : {}),
+    ...(safeLinkUrl(el.link) ? { hyperlink: { url: safeLinkUrl(el.link)! } } : {}),
   }
 }
 
@@ -217,7 +218,7 @@ async function addEl(pptx: PptxGenJS, slide: PptxGenJS.Slide, el: SlideElement, 
         objectName,
         // A crop is written as srcRect afterwards; cover/contain only without one.
         ...(!el.crop && (el.fit === 'contain' || el.fit === 'cover') ? { sizing: { type: el.fit, w: IN(el.w), h: IN(el.h) } } : {}),
-        ...(el.link ? { hyperlink: { url: el.link } } : {}),
+        ...(safeLinkUrl(el.link) ? { hyperlink: { url: safeLinkUrl(el.link)! } } : {}),
       })
       return
     }

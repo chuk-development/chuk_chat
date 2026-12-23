@@ -1,4 +1,6 @@
 import * as Y from 'yjs'
+import { safeLinkUrl } from '../security/url'
+import { cleanImageSrc } from '../security/sanitizeHtml'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { Fragment, Slice, type Node as PMNode, type Schema } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
@@ -465,7 +467,11 @@ export function createDocsToolset(ctx: DocsToolsetContext): OfficeToolset {
                 else tr.removeMark(m.from, m.to, M.highlight)
                 break
               case 'link':
-                if (v) tr.addMark(m.from, m.to, M.link.create({ href: String(v) }))
+                if (v) {
+                  // Model output: the same URL check as every other link (SEC-12).
+                  const href = safeLinkUrl(String(v))
+                  if (href) tr.addMark(m.from, m.to, M.link.create({ href }))
+                }
                 else tr.removeMark(m.from, m.to, M.link)
                 break
               case 'color':
@@ -628,9 +634,12 @@ export function createDocsToolset(ctx: DocsToolsetContext): OfficeToolset {
 
     doc_insert_image: (a) =>
       change('doc_insert_image', (tr, doc) => {
-        const ref = String(a.ref ?? '')
-        if (!ref) return fail('ref fehlt.')
-        if (/^data:/.test(ref) && ref.length > 7_000_000) return fail('Bild ist größer als 5 MB.')
+        const given = String(a.ref ?? '')
+        if (!given) return fail('ref fehlt.')
+        if (/^data:/.test(given) && given.length > 7_000_000) return fail('Bild ist größer als 5 MB.')
+        // Store ref, http(s), raster data URL within the size limits, or sanitised SVG.
+        const ref = cleanImageSrc(given)
+        if (!ref) return fail('Diese Bildquelle ist nicht erlaubt (nur Blob-Ref, http(s) oder Bild-Daten bis 16384 Pixel Kantenlänge).')
         const wrap = String(a.wrap ?? 'inline')
         if (!(IMAGE_WRAPS as string[]).includes(wrap)) return fail(`Unbekannter Umbruch: ${wrap}`)
         const img = schema.nodes.image.create({ src: ref, alt: a.alt ? String(a.alt) : null, width: a.width ? Math.max(16, Math.round(Number(a.width))) : null, wrap })

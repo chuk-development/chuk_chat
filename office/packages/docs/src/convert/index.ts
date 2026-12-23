@@ -7,6 +7,8 @@ import { docToMarkdown, markdownToDoc } from './markdown'
 import { docToTypst } from './typst'
 import { compileTypstPdf } from './pdf'
 import { docxToOdt, odtToDocx } from './odt'
+import { Deadline, ImportLimitError, LIMIT_MESSAGES, checkFileSize, checkTextSize, limitsWith, withTimeBudget, type ImportLimits } from '../security/limits'
+import { checkOfficeZip, looksLikeZip } from '../security/zip'
 
 // docx (docx, mammoth, jszip: about 1 MB) loads on first use.
 const docxExport = () => import('./docx-export').then((m) => m.docToDocx)
@@ -82,24 +84,48 @@ export interface ImportResult {
   settings?: Partial<DocSettings>
 }
 
-export async function importDoc(data: ArrayBuffer | Uint8Array, format: string, schema: Schema): Promise<ImportResult> {
+export interface ImportOptions {
+  /** Overrides of the default limits (tests, special hosts). */
+  limits?: Partial<ImportLimits>
+}
+
+/**
+ * Imports a file. Hostile files fail with an ImportLimitError (German
+ * message) instead of freezing the tab: size, zip and XML limits, a wall
+ * time budget, inert HTML parsing. Details: README.md, "Security".
+ */
+export async function importDoc(data: ArrayBuffer | Uint8Array, format: string, schema: Schema, opts: ImportOptions = {}): Promise<ImportResult> {
   const f = normalizeFormat(format)
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
-  const text = () => new TextDecoder().decode(bytes)
-  switch (f) {
-    case 'docx':
-      return (await docxImport())(bytes, schema)
-    case 'odt':
-      return (await docxImport())(await odtToDocx(bytes), schema)
-    case 'md':
-      return { doc: markdownToDoc(text(), schema), comments: [], warnings: [] }
-    case 'html':
-      return { doc: htmlStringToDoc(text(), schema), comments: [], warnings: [] }
-    case 'txt':
-      return { doc: textToDoc(text(), schema), comments: [], warnings: [] }
-    default:
-      throw new Error(`Unbekanntes Importformat: ${format}`)
+  const limits = limitsWith(opts.limits)
+  checkFileSize(bytes.length, limits)
+  const text = () => {
+    checkTextSize(bytes.length, limits)
+    return new TextDecoder().decode(bytes)
   }
+  const zipped = f === 'docx' || f === 'odt'
+  if (zipped && !looksLikeZip(bytes)) throw new ImportLimitError('format', LIMIT_MESSAGES.format(f))
+  const deadline = new Deadline(limits.timeBudgetMs)
+  const run = async (): Promise<ImportResult> => {
+    switch (f) {
+      case 'docx':
+        return (await docxImport())(bytes, schema, { limits, deadline })
+      case 'odt': {
+        // The odt itself is checked before pandoc, the docx from pandoc again by the docx import.
+        await checkOfficeZip(bytes, (await import('jszip')).default, limits, deadline)
+        return (await docxImport())(await odtToDocx(bytes), schema, { limits, deadline })
+      }
+      case 'md':
+        return { doc: markdownToDoc(text(), schema), comments: [], warnings: [] }
+      case 'html':
+        return { doc: htmlStringToDoc(text(), schema), comments: [], warnings: [] }
+      case 'txt':
+        return { doc: textToDoc(text(), schema), comments: [], warnings: [] }
+      default:
+        throw new Error(`Unbekanntes Importformat: ${format}`)
+    }
+  }
+  return withTimeBudget(run, limits.timeBudgetMs)
 }
 
 export * from './markdown'

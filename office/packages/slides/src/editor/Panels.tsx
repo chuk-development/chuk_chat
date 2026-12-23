@@ -167,7 +167,7 @@ function CommentsPanel({ ctl }: { ctl: SlidesController }) {
   return (
     <>
       <Head title="Kommentare" ctl={ctl}>
-        <button type="button" className="os-btn os-icon-btn" aria-label="Neuer Kommentar" data-testid="comment-new" disabled={ctl.readOnly} onClick={() => ctl.run('insert.comment')}>
+        <button type="button" className="os-btn os-icon-btn" aria-label="Neuer Kommentar" data-testid="comment-new" disabled={ctl.readOnly && !ctl.commentOnly} onClick={() => ctl.run('insert.comment')}>
           <MessageSquarePlus size={16} />
         </button>
       </Head>
@@ -236,7 +236,7 @@ function ThreadCard({ ctl, t, names }: { ctl: SlidesController; t: CommentThread
           <small>{timeAgo(t.createdAt)}</small>
         </span>
         <span className="os-spacer" />
-        {!ctl.readOnly &&
+        {(!ctl.readOnly || ctl.commentOnly) &&
           (t.resolved ? (
             <button type="button" className="os-btn os-icon-btn" aria-label="Wieder öffnen" onClick={(e) => (e.stopPropagation(), ctl.run('reopenComment', { id: t.id }))}>
               <RotateCcw size={15} />
@@ -246,7 +246,7 @@ function ThreadCard({ ctl, t, names }: { ctl: SlidesController; t: CommentThread
               <Check size={15} />
             </button>
           ))}
-        {!ctl.readOnly && t.authorId === ctl.user.id && (
+        {(!ctl.readOnly || ctl.commentOnly) && t.authorId === ctl.user.id && (
           <button type="button" className="os-btn os-icon-btn" aria-label="Kommentar löschen" onClick={(e) => (e.stopPropagation(), ctl.run('deleteComment', { id: t.id }))}>
             <Trash2 size={15} />
           </button>
@@ -269,7 +269,7 @@ function ThreadCard({ ctl, t, names }: { ctl: SlidesController; t: CommentThread
           </p>
         </div>
       ))}
-      {active && !ctl.readOnly && <Composer ctl={ctl} testId="reply-input" placeholder="Antworten" onSend={(text) => ctl.run('replyComment', { id: t.id, text })} />}
+      {active && (!ctl.readOnly || ctl.commentOnly) && <Composer ctl={ctl} testId="reply-input" placeholder="Antworten" onSend={(text) => ctl.run('replyComment', { id: t.id, text })} />}
       {t.resolved && t.resolvedBy && <small className="os-muted">Erledigt von {t.resolvedBy}</small>}
     </div>
   )

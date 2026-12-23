@@ -2,6 +2,8 @@ import { marked } from 'marked'
 import { DOMParser as PMDOMParser, type Mark, type Node as PMNode, type Schema, type Fragment } from '@tiptap/pm/model'
 import { bibliographyLine, citationLabel, type Source } from '../collab/ydoc'
 import { captionLabels, citedSources, crossRefText, formatDate } from '../extensions/objects'
+import { sanitizeHtml } from '../security/sanitizeHtml'
+import { checkTextSize } from '../security/limits'
 
 // ---------------------------------------------------------------------------
 // Serializer: ProseMirror document -> Markdown (also the AI read view)
@@ -324,10 +326,13 @@ function fixTaskLists(root: HTMLElement) {
   })
 }
 
+/**
+ * Untrusted HTML (marked output keeps raw HTML) as an element of an inert
+ * document, cleaned (SEC-09): no innerHTML on the live page, no handler or
+ * image load can fire, unsafe URLs and elements are gone.
+ */
 export function htmlToElement(html: string): HTMLElement {
-  const el = document.createElement('div')
-  el.innerHTML = html
-  return el
+  return sanitizeHtml(html)
 }
 
 export function htmlToDoc(html: string | HTMLElement, schema: Schema): PMNode {
@@ -341,8 +346,17 @@ export function htmlToDoc(html: string | HTMLElement, schema: Schema): PMNode {
   return PMDOMParser.fromSchema(schema).parse(el)
 }
 
+/**
+ * Deep quotes and indents make marked and ProseMirror recurse once per
+ * level; more than 64 levels are cut to 64 (the HTML depth limit) first.
+ */
+export function clampMarkdownNesting(md: string): string {
+  return md.replace(/^(?:[ \t]{0,3}>){65,}/gm, '>'.repeat(64)).replace(/^[ \t]{257,}/gm, ' '.repeat(256))
+}
+
 export function markdownToDoc(md: string, schema: Schema): PMNode {
-  return htmlToDoc(markdownToHtml(md), schema)
+  checkTextSize(md.length)
+  return htmlToDoc(markdownToHtml(clampMarkdownNesting(md)), schema)
 }
 
 /** Block content for AI inserts. */

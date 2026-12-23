@@ -1,6 +1,7 @@
 import * as Y from 'yjs'
 
 import type { Align, ListKind, Paragraph, Run } from './schema'
+import { safeCssColor, safeCssFont, safeLinkUrl } from '../security/url'
 
 /*
  * Rich text of a text box is one Y.Text in Quill delta form:
@@ -173,6 +174,10 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ESC[c])
 }
 
+/*
+ * paragraphsToHtml feeds dangerouslySetInnerHTML in SlideView: every value
+ * from the Y.Doc (any collaborator) is escaped or checked here (SEC-12).
+ */
 function runHtml(r: Run): string {
   let h = escapeHtml(r.text)
   if (r.strike) h = `<s>${h}</s>`
@@ -180,11 +185,15 @@ function runHtml(r: Run): string {
   if (r.italic) h = `<em>${h}</em>`
   if (r.bold) h = `<strong>${h}</strong>`
   const st: string[] = []
-  if (r.color) st.push(`color: ${escapeHtml(r.color)}`)
-  if (r.size) st.push(`font-size: ${r.size}px`)
-  if (r.font) st.push(`font-family: ${escapeHtml(r.font)}`)
-  if (st.length) h = `<span style="${st.join('; ')}">${h}</span>`
-  if (r.link) h = `<a href="${escapeHtml(r.link)}" rel="noopener noreferrer" target="_blank">${h}</a>`
+  const color = safeCssColor(r.color)
+  if (color) st.push(`color: ${color}`)
+  const size = Number(r.size)
+  if (r.size && Number.isFinite(size) && size > 0 && size < 2000) st.push(`font-size: ${size}px`)
+  const font = safeCssFont(r.font)
+  if (font) st.push(`font-family: ${font}`)
+  if (st.length) h = `<span style="${escapeHtml(st.join('; '))}">${h}</span>`
+  const link = safeLinkUrl(r.link)
+  if (link) h = `<a href="${escapeHtml(link)}" rel="noopener noreferrer" target="_blank">${h}</a>`
   return h
 }
 
@@ -197,8 +206,9 @@ export function paragraphsToHtml(paragraphs: Paragraph[]): string {
   let inList = false
   for (const p of paragraphs) {
     const cls: string[] = []
-    if (p.align && p.align !== 'left') cls.push(`ql-align-${p.align}`)
-    if (p.indent) cls.push(`ql-indent-${p.indent}`)
+    if (p.align === 'center' || p.align === 'right' || p.align === 'justify') cls.push(`ql-align-${p.align}`)
+    const indent = Math.floor(Number(p.indent))
+    if (indent > 0 && indent <= 8) cls.push(`ql-indent-${indent}`)
     const inner = p.runs.filter((r) => r.text).map(runHtml).join('') || '<br>'
     const clsAttr = cls.length ? ` class="${cls.join(' ')}"` : ''
     if (p.list) {
@@ -206,7 +216,7 @@ export function paragraphsToHtml(paragraphs: Paragraph[]): string {
         html += '<ol>'
         inList = true
       }
-      html += `<li data-list="${p.list}"${clsAttr}><span class="ql-ui" contenteditable="false"></span>${inner}</li>`
+      html += `<li data-list="${p.list === 'ordered' ? 'ordered' : 'bullet'}"${clsAttr}><span class="ql-ui" contenteditable="false"></span>${inner}</li>`
     } else {
       if (inList) {
         html += '</ol>'

@@ -10,6 +10,7 @@ import { MARGINS, PAPER } from '../model/ops';
 import type { CellStyle } from '../model/types';
 import { CELL_BOOL, CELL_ERROR, CELL_NUMBER } from '../engine/engine';
 import type { SheetsController } from './controller';
+import { escapeAttr, safeCssColor, safeCssFont } from '../security/url';
 
 const PX_PER_MM = 96 / 25.4;
 
@@ -40,9 +41,9 @@ export function printLayout(ctl: SheetsController, sid: string): PrintLayout | n
   const area = printArea(ctl, sid);
   if (!area) return null;
   const set = ctl.ops.printSetup(sid);
-  const [pw, ph] = PAPER[set.size ?? 'A4'];
+  const [pw, ph] = PAPER[set.size ?? 'A4'] ?? PAPER.A4;
   const land = set.orientation === 'landscape';
-  const margin = MARGINS[set.margins ?? 'normal'];
+  const margin = MARGINS[set.margins ?? 'normal'] ?? MARGINS.normal;
   const pageW = ((land ? ph : pw) - 2 * margin) * PX_PER_MM;
   const pageH = ((land ? pw : ph) - 2 * margin - 10) * PX_PER_MM;
   const wb = ctl.wb;
@@ -95,7 +96,7 @@ function borderCss(b?: { style: string; color?: string }): string {
   if (!b) return '';
   const w = b.style === 'medium' ? 2 : b.style === 'thick' || b.style === 'double' ? 3 : 1;
   const st = b.style === 'dashed' ? 'dashed' : b.style === 'dotted' ? 'dotted' : b.style === 'double' ? 'double' : 'solid';
-  return `${w}px ${st} ${b.color ?? '#000'}`;
+  return `${w}px ${st} ${safeCssColor(b.color) ?? '#000'}`;
 }
 
 function cellCss(st: CellStyle, type: number, grid: boolean, fill?: string): string {
@@ -108,14 +109,18 @@ function cellCss(st: CellStyle, type: number, grid: boolean, fill?: string): str
   const dec = [st.font?.u ? 'underline' : '', st.font?.s ? 'line-through' : ''].filter(Boolean).join(' ');
   if (dec) css.push(`text-decoration:${dec}`);
   if (st.font?.sz) css.push(`font-size:${Math.round((st.font.sz * 4) / 3)}px`);
-  if (st.font?.color) css.push(`color:${st.font.color}`);
-  if (st.font?.name) css.push(`font-family:"${st.font.name.replace(/"/g, '')}",sans-serif`);
-  if (fill ?? st.fill) css.push(`background:${fill ?? st.fill}`);
+  // Values from the Y.Doc (any collaborator): only plain colours and font names (SEC-12).
+  const color = safeCssColor(st.font?.color);
+  if (color) css.push(`color:${color}`);
+  const font = safeCssFont(st.font?.name);
+  if (font) css.push(`font-family:"${font}",sans-serif`);
+  const bg = safeCssColor(fill ?? st.fill);
+  if (bg) css.push(`background:${bg}`);
   css.push(st.align?.wrap ? 'white-space:pre-wrap' : 'white-space:nowrap');
   const g = grid ? '1px solid #d4d4d8' : '';
   const b = st.border;
   css.push(`border-top:${borderCss(b?.t) || g || 'none'}`, `border-bottom:${borderCss(b?.b) || g || 'none'}`, `border-left:${borderCss(b?.l) || g || 'none'}`, `border-right:${borderCss(b?.r) || g || 'none'}`);
-  return css.join(';');
+  return escapeAttr(css.join(';'));
 }
 
 const CHECK_ON = '<svg width="12" height="12" viewBox="0 0 16 16" style="vertical-align:middle"><rect x="1" y="1" width="14" height="14" rx="3" fill="#16a34a"/><path d="M4.5 8.5l2.5 2.5 4.5-5" stroke="#fff" stroke-width="2" fill="none"/></svg>';
@@ -127,9 +132,11 @@ export function printHtml(ctl: SheetsController, sid: string): string {
   const set = ctl.ops.printSetup(sid);
   const name = esc(ctl.wb.sheetName(sid));
   const land = set.orientation === 'landscape';
-  const margin = MARGINS[set.margins ?? 'normal'];
+  // Print setup comes from the Y.Doc: only known paper sizes and margins reach the <style> block.
+  const margin = MARGINS[set.margins ?? 'normal'] ?? MARGINS.normal;
+  const paper = set.size && Object.prototype.hasOwnProperty.call(PAPER, set.size) ? set.size : 'A4';
   const head = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${name}</title><style>
-@page { size: ${set.size ?? 'A4'} ${land ? 'landscape' : 'portrait'}; margin: ${margin}mm; }
+@page { size: ${paper} ${land ? 'landscape' : 'portrait'}; margin: ${margin}mm; }
 body { margin: 0; font-family: "Geist Variable", Geist, Arial, sans-serif; font-size: 13px; color: #09090b; }
 .page { break-after: page; page-break-after: always; }
 .page:last-child { break-after: auto; page-break-after: auto; }

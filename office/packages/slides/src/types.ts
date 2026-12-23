@@ -14,7 +14,8 @@ export interface EditorProps {
   awareness: Awareness
   user: OfficeUser
   readOnly?: boolean
-  mode?: 'edit' | 'suggest' | 'view'
+  /** 'comment' (contract extension) = read only, but comments may be added and answered (commenter links). */
+  mode?: 'edit' | 'suggest' | 'comment' | 'view'
   onReady?: (api: EditorApi) => void
   /** Contract extension: the encrypted blob store (images, video). Without it pictures are stored as data URLs. */
   blobs?: BlobStore

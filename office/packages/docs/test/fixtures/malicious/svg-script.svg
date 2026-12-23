@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100" onload="window.__pwned='svg-onload'">
+  <script>window.__pwned='svg-script'</script>
+  <rect width="100" height="100" fill="url(https://evil.example/x)" onclick="window.__pwned=1"/>
+  <circle cx="50" cy="50" r="40" fill="#2563eb"/>
+  <foreignObject width="100" height="100"><iframe xmlns="http://www.w3.org/1999/xhtml" src="javascript:window.__pwned='fo'"></iframe></foreignObject>
+  <a xlink:href="javascript:window.__pwned='a'"><text x="10" y="20">klick</text></a>
+  <image href="https://evil.example/track.png" width="10" height="10"/>
+  <use href="https://evil.example/sprite.svg#x"/>
+  <set attributeName="href" to="javascript:window.__pwned='set'"/>
+  <animate attributeName="href" values="javascript:alert(1)"/>
+  <style>@import url(https://evil.example/x.css); circle { fill: url(https://evil.example/y) }</style>
+</svg>

@@ -1,4 +1,6 @@
 import { checkChart } from '../editor/commands2'
+import { safeImageSrc, safeLinkUrl } from '../security/url'
+import { sanitizeSvgDataUrl } from '../security/svg'
 import { addCommentThread } from '../model/comments'
 import { AiOrigin, SlidesModel } from '../model/deck'
 import { TABLE_STYLES, applyDesignIdea, designIdeas } from '../model/design'
@@ -244,6 +246,17 @@ export function createSlidesToolset(model: SlidesModel, opts: SlidesToolsetOptio
     if (src.anim !== undefined) p.anim = src.anim
     for (const k of ['x', 'y', 'w', 'h', 'rot', 'fontSize', 'strokeWidth']) if (p[k] !== undefined) p[k] = Number(p[k])
     if (p.shape !== undefined && !SHAPES.includes(p.shape as ShapeKind)) throw new Error(`Unbekannte Form: ${String(p.shape)} (${SHAPES.join(', ')})`)
+    // Model output passes the same checks as files (SEC-12): links and image sources.
+    if (p.link !== undefined && p.link !== null && p.link !== '') {
+      const link = safeLinkUrl(String(p.link))
+      if (!link) throw new Error('link: nur http, https, mailto oder tel erlaubt')
+      p.link = link
+    }
+    if (p.src !== undefined && p.src !== '') {
+      const clean = safeImageSrc(String(p.src), { svg: (u) => sanitizeSvgDataUrl(u) })
+      if (!clean) throw new Error('src: nur Blob-Ref, https-URL oder Bild-Daten (PNG, JPEG, GIF, WebP, SVG) erlaubt')
+      p.src = clean
+    }
     return p as Partial<SlideElement>
   }
 
@@ -334,7 +347,11 @@ export function createSlidesToolset(model: SlidesModel, opts: SlidesToolsetOptio
         const base: Omit<SlideElement, 'id' | 'z'> = { type, x: 0, y: 0, w: 300, h: 100, rot: 0 }
         if (type === 'text') Object.assign(base, { w: 400, h: 80, fontSize: 20, autofit: 'shrink' })
         else if (type === 'shape') Object.assign(base, { shape: 'rect', w: 200, h: 120, fill: '$accent' })
-        else if (type === 'image') Object.assign(base, { w: 400, h: 300, fit: 'cover', src: String(a.src ?? '') })
+        else if (type === 'image') {
+          const clean = a.src ? safeImageSrc(String(a.src), { svg: (u) => sanitizeSvgDataUrl(u) }) : ''
+          if (clean === null) throw new Error('src: nur Blob-Ref, https-URL oder Bild-Daten (PNG, JPEG, GIF, WebP, SVG) erlaubt')
+          Object.assign(base, { w: 400, h: 300, fit: 'cover', src: clean })
+        }
         else if (type === 'table') Object.assign(base, { w: 600, h: 160, fontSize: 16, headerRow: true, ...tableFromCells(a.cells ?? [['', ''], ['', '']]) })
         else if (type === 'chart') Object.assign(base, { w: 480, h: 300, chart: checkChart(a.chart ?? { kind: 'bar', labels: ['A', 'B', 'C'], series: [{ name: 'Werte', values: [1, 2, 3] }] }) })
         else if (type === 'icon') {

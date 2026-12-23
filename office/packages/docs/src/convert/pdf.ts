@@ -48,6 +48,29 @@ export function setTypstEnv(e: TypstEnv) {
 type Renderer = { renderSvg: (o: { format: 'vector'; artifactContent: Uint8Array }) => Promise<string> }
 let rendererPromise: Promise<Renderer> | null = null
 
+/** The compiler, made once. A failed load (offline, module not fetched) is not kept: the next call tries again. */
+function getCompiler(): Promise<Compiler> {
+  if (!compilerPromise) {
+    const p = makeCompiler()
+    compilerPromise = p
+    p.catch(() => {
+      if (compilerPromise === p) compilerPromise = null
+    })
+  }
+  return compilerPromise
+}
+
+function getRenderer(): Promise<Renderer> {
+  if (!rendererPromise) {
+    const p = makeRenderer()
+    rendererPromise = p
+    p.catch(() => {
+      if (rendererPromise === p) rendererPromise = null
+    })
+  }
+  return rendererPromise
+}
+
 async function makeRenderer(): Promise<Renderer> {
   const typst = await import('@myriaddreamin/typst.ts')
   if (!env.rendererWasm) throw new Error('Kein Typst-Renderer.')
@@ -58,8 +81,7 @@ async function makeRenderer(): Promise<Renderer> {
 }
 
 async function compileVector(src: TypstSource): Promise<Uint8Array> {
-  if (!compilerPromise) compilerPromise = makeCompiler()
-  const compiler = await compilerPromise
+  const compiler = await getCompiler()
   const job = queue.then(async () => {
     compiler.resetShadow()
     compiler.addSource('/main.typ', src.source)
@@ -78,8 +100,7 @@ async function compileVector(src: TypstSource): Promise<Uint8Array> {
  */
 export async function renderTypstPage(src: TypstSource, page: number): Promise<{ svg: string; pages: number; width: number; height: number }> {
   const vector = await compileVector(src)
-  if (!rendererPromise) rendererPromise = makeRenderer()
-  const svg = await (await rendererPromise).renderSvg({ format: 'vector', artifactContent: vector })
+  const svg = await (await getRenderer()).renderSvg({ format: 'vector', artifactContent: vector })
   const groups = [...svg.matchAll(/<g[^>]*class="typst-page"[^>]*transform="translate\(([\d.]+),\s*([\d.]+)\)"[^>]*data-page-width="([\d.]+)"[^>]*data-page-height="([\d.]+)"/g)]
   if (!groups.length) throw new Error('Typst: keine Seiten.')
   if (page < 1 || page > groups.length) throw new Error(`Das Dokument hat nur ${groups.length} Seite(n).`)
@@ -133,8 +154,7 @@ let queue: Promise<unknown> = Promise.resolve()
 
 /** Compile Typst markup to PDF bytes. Throws with the Typst diagnostics on error. */
 export async function compileTypstPdf(src: TypstSource): Promise<Uint8Array> {
-  if (!compilerPromise) compilerPromise = makeCompiler()
-  const compiler = await compilerPromise
+  const compiler = await getCompiler()
   // One compile at a time: the compiler keeps one shadow file system.
   const job = queue.then(async () => {
     compiler.resetShadow()

@@ -9,13 +9,18 @@ import { fromFileFormula, toFileFormula } from '../model/formula';
 import type { BorderSide, BorderStyle, CellStyle, CompareOp } from '../model/types';
 import { addChartsToXlsx, readChartsFromXlsx, readImagesFromXlsx, type FileChart, type FileImage } from './charts-xml';
 import { dateToSerial, emptySheet, type DataCf, type DataValue, type SheetData, type WorkbookData } from './data';
+import { guardWorkbookData } from './guard';
+import { DEFAULT_LIMITS, Deadline, ImportLimitError, LIMIT_MESSAGES, type ImportLimits } from '../security/limits';
+import { checkOfficeZip } from '../security/zip';
+import { safeLinkUrl } from '../security/url';
 
 type ExcelJS = typeof ExcelJSType;
 
 let libs: Promise<{ ExcelJS: ExcelJS; JSZip: typeof JSZipType }> | null = null;
 export function loadLibs() {
   libs ??= (async () => {
-    const isNode = typeof window === 'undefined';
+    // A Web Worker has no window either, but needs the browser build.
+    const isNode = typeof window === 'undefined' && typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope === 'undefined';
     const ex = isNode ? await import('exceljs') : await import('exceljs/dist/exceljs.min.js' as string);
     const jz = await import('jszip');
     const ExcelJS = ((ex as { default?: ExcelJS }).default ?? ex) as ExcelJS;
@@ -137,8 +142,18 @@ function dxfStyle(st?: Partial<ExcelJSType.Style>): CellStyle {
   return s;
 }
 
-export async function importXlsx(buf: ArrayBuffer): Promise<WorkbookData> {
+export interface XlsxImportOptions { limits?: ImportLimits; deadline?: Deadline }
+
+export async function importXlsx(buf: ArrayBuffer, opts: XlsxImportOptions = {}): Promise<WorkbookData> {
   const { ExcelJS, JSZip } = await loadLibs();
+  const L = opts.limits ?? DEFAULT_LIMITS;
+  const deadline = opts.deadline ?? new Deadline(L.timeBudgetMs);
+  // Zip bomb, DTD and nesting checks, and a cell count, before ExcelJS sees the file (SEC-16).
+  const chk = await checkOfficeZip(buf, JSZip, L, { deadline, countElements: { entry: /^xl\/worksheets\/[^/]+\.xml$/, name: 'c' } });
+  const sheetParts = chk.entries.filter((e) => /^xl\/worksheets\/[^/]+\.xml$/.test(e.name)).length;
+  if (sheetParts > L.sheetsMax) throw new ImportLimitError('sheets', LIMIT_MESSAGES.sheets(sheetParts, L.sheetsMax));
+  const cellCount = [...chk.counts.values()].reduce((a, b) => a + b, 0);
+  if (cellCount > L.cellsMax) throw new ImportLimitError('cells', LIMIT_MESSAGES.cells(cellCount, L.cellsMax));
   const book = new ExcelJS.Workbook();
   // ExcelJS fails on some drawing parts (openpyxl writes absolute paths);
   // charts are read separately, so drop drawings before ExcelJS sees them.
@@ -158,9 +173,13 @@ export async function importXlsx(buf: ArrayBuffer): Promise<WorkbookData> {
     s.notes = []; s.links = []; s.comments = []; s.arrays = [];
     const arrayAreas: RangePos[] = [];
     ws.eachRow({ includeEmpty: true }, (row, rn) => {
+      deadline.check();
+      if (rn > L.rowsMax) return;
       if (row.height) s.rowHeights.set(rn - 1, Math.round(row.height * 4 / 3));
       if (row.hidden) s.hiddenRows.push(rn - 1);
       row.eachCell({ includeEmpty: true }, (cell, cn) => {
+        deadline.check();
+        if (cn > L.colsMax) return;
         let v: DataValue | undefined;
         const val = cell.value as unknown;
         const t = cell.type;
@@ -173,8 +192,8 @@ export async function importXlsx(buf: ArrayBuffer): Promise<WorkbookData> {
           else s.notes!.push({ row: rn - 1, col: cn - 1, text: noteText });
         }
         if (val && typeof val === 'object' && 'hyperlink' in (val as object)) {
-          const url = String((val as { hyperlink: string }).hyperlink);
-          if (/^(https?:|mailto:|tel:|#)/i.test(url)) s.links!.push({ row: rn - 1, col: cn - 1, url });
+          const url = safeLinkUrl(String((val as { hyperlink: string }).hyperlink));
+          if (url) s.links!.push({ row: rn - 1, col: cn - 1, url });
         }
         const model = (cell as unknown as { model?: { shareType?: string; ref?: string } }).model;
         if (model?.shareType === 'array' && model.ref) {
@@ -269,7 +288,7 @@ export async function importXlsx(buf: ArrayBuffer): Promise<WorkbookData> {
     const h = rowSpan(s, c.from.row, c.to.row);
     s.charts.push({ type: c.type, title: c.title, range: c.range, series: c.series, dataSheet: c.dataSheet && c.dataSheet !== c.sheet ? c.dataSheet : undefined, at: c.from, w: Math.max(200, w), h: Math.max(140, h) });
   }
-  return { sheets, names };
+  return guardWorkbookData({ sheets, names }, { limits: L, deadline });
 }
 
 async function stripDrawings(buf: ArrayBuffer, JSZip: typeof JSZipType): Promise<ArrayBuffer> {
@@ -347,7 +366,8 @@ export async function exportXlsx(data: WorkbookData, opts: { blob?: (ref: string
     for (const [r, px] of s.rowHeights) ws.getRow(r + 1).height = px * 3 / 4;
     for (const r of s.hiddenRows) ws.getRow(r + 1).hidden = true;
     const arrays = new Map((s.arrays ?? []).map((a) => [a.row + ':' + a.col, a.area]));
-    const links = new Map((s.links ?? []).map((l) => [l.row + ':' + l.col, l.url]));
+    // Only links that pass the URL check go into the file (SEC-12).
+    const links = new Map((s.links ?? []).flatMap((l) => { const u = safeLinkUrl(l.url); return u ? [[l.row + ':' + l.col, u] as [string, string]] : []; }));
     for (const c of s.cells) {
       const cell = ws.getCell(c.row + 1, c.col + 1);
       const v = c.v;

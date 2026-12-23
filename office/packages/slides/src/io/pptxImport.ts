@@ -8,6 +8,10 @@ import { SlidesModel, layoutSlideId, newId, sizeFor } from '../model/deck'
 import type { AnimType, CellStyle, ChartData, DeckSize, Direction, ElementAnim, ShapeKind, SlideAdvance, SlideElement, SlideSnapshot, SlideTransition, TableMerge, Theme, TransitionType } from '../model/schema'
 import { DEFAULT_THEME } from '../model/themes'
 import { htmlToParagraphs, htmlToText } from './html'
+import { DEFAULT_LIMITS, Deadline, ImportLimitError, LIMIT_MESSAGES, type ImportLimits } from '../security/limits'
+import { checkOfficeZip } from '../security/zip'
+import { cleanPictureDataUrl } from '../security/image'
+import { safeLinkUrl } from '../security/url'
 
 /*
  * pptx import: pptxtojson (MIT) parses the package; we map its elements to
@@ -220,10 +224,36 @@ async function readThemeFonts(zip: JSZip): Promise<{ major?: string; minor?: str
   return { major: major || undefined, minor: minor || undefined }
 }
 
-export async function importPptx(data: ArrayBuffer): Promise<ImportedDeck> {
+export interface PptxImportOptions {
+  limits?: ImportLimits
+  deadline?: Deadline
+}
+
+/** A picture from the file that may be stored and shown (raster within the size limits, or sanitised SVG), else null. */
+function cleanPicture(src: string, limits: ImportLimits): string | null {
+  // The bytes decide, not the label: an "image/png" that is SVG is sanitised as SVG.
+  return cleanPictureDataUrl(src, limits)
+}
+
+export async function importPptx(data: ArrayBuffer, opts: PptxImportOptions = {}): Promise<ImportedDeck> {
   const warnings: string[] = []
-  const zip = await JSZip.loadAsync(data)
+  const L = opts.limits ?? DEFAULT_LIMITS
+  const deadline = opts.deadline ?? new Deadline(L.timeBudgetMs)
+  // Zip bomb, DTD and nesting checks before pptxtojson sees the file (SEC-16).
+  const { zip, entries } = await checkOfficeZip(data, JSZip, L, { deadline })
+  const slideParts = entries.filter((e) => /^ppt\/slides\/slide\d+\.xml$/.test(e.name)).length
+  if (slideParts > L.slidesMax) throw new ImportLimitError('slides', LIMIT_MESSAGES.slides(slideParts, L.slidesMax))
   const [json, xmls, fonts, sections] = await Promise.all([parse(data, { imageMode: 'base64', videoMode: 'none', audioMode: 'none' }), readSlides(zip), readThemeFonts(zip), readSections(zip)])
+  deadline.checkNow()
+  if (json.slides.length > L.slidesMax) throw new ImportLimitError('slides', LIMIT_MESSAGES.slides(json.slides.length, L.slidesMax))
+  let droppedPictures = 0
+  let droppedLinks = 0
+  const picture = (src: string | undefined): string | undefined => {
+    if (!src) return undefined
+    const clean = cleanPicture(src, L)
+    if (!clean) droppedPictures++
+    return clean ?? undefined
+  }
 
   const src = json.size ?? { width: 960, height: 540 }
   const ratio = src.width / Math.max(1, src.height) < 1.55 ? '4:3' : '16:9'
@@ -256,6 +286,13 @@ export async function importPptx(data: ArrayBuffer): Promise<ImportedDeck> {
 
     const add = (e: PElement, ox: number, oy: number, group: string | undefined, into: Omit<SlideElement, 'z'>[] = els) => {
       const els2 = into
+      deadline.check()
+      if (els2.length >= L.slideMaxElements) {
+        warnings.push(`Folie ${si + 1}: mehr als ${L.slideMaxElements} Elemente, der Rest wurde nicht übernommen`)
+        return
+      }
+      const link = typeof e.link === 'string' && e.link ? safeLinkUrl(e.link) : null
+      if (typeof e.link === 'string' && e.link && !link) droppedLinks++
       const x = (e.left + ox) * sx
       const y = (e.top + oy) * sy
       const w = e.width * sx
@@ -270,7 +307,7 @@ export async function importPptx(data: ArrayBuffer): Promise<ImportedDeck> {
         ...(e.isFlipH ? { flipH: true } : {}),
         ...(e.isFlipV ? { flipV: true } : {}),
         ...(group ? { group } : {}),
-        ...(typeof e.link === 'string' && e.link ? { link: e.link } : {}),
+        ...(link ? { link } : {}),
         ...(e.id && slideAnims.get(String(e.id)) ? { anim: slideAnims.get(String(e.id)) } : {}),
       }
       switch (e.type) {
@@ -296,7 +333,7 @@ export async function importPptx(data: ArrayBuffer): Promise<ImportedDeck> {
             ...(e.borderType === 'dashed' ? { dash: 'dash' as const } : e.borderType === 'dotted' ? { dash: 'dot' as const } : {}),
           }
           if (e.type === 'text') {
-            const img = fillImage(e.fill)
+            const img = picture(fillImage(e.fill))
             if (img) els2.push({ ...base, type: 'image', src: img, fit: 'cover' })
             els2.push({ ...base, ...(img ? { id: `${base.id}t` } : {}), type: 'text', fill: fillColor(e.fill) ?? null, ...textProps })
             return
@@ -317,11 +354,13 @@ export async function importPptx(data: ArrayBuffer): Promise<ImportedDeck> {
           return
         }
         case 'image': {
-          const src = String(e.base64 ?? '')
-          if (!src) {
+          const raw = String(e.base64 ?? '')
+          if (!raw) {
             warnings.push(`Folie ${si + 1}: Bild ohne Daten übersprungen`)
             return
           }
+          const src = picture(raw)
+          if (!src) return
           const stroke = Number(e.borderWidth ?? 0) > 0 ? hex(e.borderColor) : undefined
           const rc = e.rect as { t?: number; b?: number; l?: number; r?: number } | undefined
           const crop = rc && (rc.t || rc.b || rc.l || rc.r) ? { l: (rc.l ?? 0) / 100, t: (rc.t ?? 0) / 100, r: (rc.r ?? 0) / 100, b: (rc.b ?? 0) / 100 } : undefined
@@ -380,7 +419,7 @@ export async function importPptx(data: ArrayBuffer): Promise<ImportedDeck> {
           return
         }
         case 'math': {
-          const pic = String(e.picBase64 ?? '')
+          const pic = picture(String(e.picBase64 ?? '')) ?? ''
           if (pic) els2.push({ ...base, type: 'image', src: pic, fit: 'contain' })
           return
         }
@@ -406,7 +445,7 @@ export async function importPptx(data: ArrayBuffer): Promise<ImportedDeck> {
     for (const e of main) add(e, 0, 0, undefined)
 
     const bgColor = fillColor(s.fill)
-    const bgImage = fillImage(s.fill)
+    const bgImage = picture(fillImage(s.fill))
     const t = s.transition as { type?: string; duration?: number } | null | undefined
     const fromLib: SlideTransition | undefined =
       t && t.type && t.type !== 'none' ? { type: TRANS[t.type] && TRANS[t.type] !== 'none' ? TRANS[t.type] : 'fade', duration: Math.min(2000, t.duration ?? 500) } : undefined
@@ -423,6 +462,22 @@ export async function importPptx(data: ArrayBuffer): Promise<ImportedDeck> {
     }
   })
   for (const l of layouts) l.name = (await layoutName(zip, l.name)) ?? `Layout ${l.id.slice(4)}`
+  // Links inside the text runs (pptxtojson HTML) pass the same URL check.
+  const cleanRuns = (els: { paragraphs?: { runs: { link?: string }[] }[] }[]) => {
+    for (const e of els) for (const p of e.paragraphs ?? []) for (const r of p.runs) {
+      if (r.link === undefined) continue
+      const u = safeLinkUrl(r.link)
+      if (u) r.link = u
+      else {
+        delete r.link
+        droppedLinks++
+      }
+    }
+  }
+  for (const sl of slides) cleanRuns(sl.elements)
+  for (const l of layouts) cleanRuns(l.elements)
+  if (droppedPictures) warnings.push(`${droppedPictures} Bild${droppedPictures === 1 ? '' : 'er'} nicht übernommen (zu groß oder ungültig)`)
+  if (droppedLinks) warnings.push(`${droppedLinks} Link${droppedLinks === 1 ? '' : 's'} mit nicht erlaubtem Ziel entfernt`)
   return { size, theme, slides, warnings, ...(layouts.length ? { layouts } : {}), ...(sections.length ? { sections } : {}) }
 }
 

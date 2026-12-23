@@ -1,4 +1,6 @@
 import type Quill from 'quill'
+import { safeImageSrc, safeLinkUrl } from '../security/url'
+import { sanitizeSvgDataUrl } from '../security/svg'
 import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 
@@ -126,6 +128,8 @@ export type CommandName = (typeof COMMANDS)[number]
 export const ALL_COMMANDS: string[] = [...COMMANDS, ...COMMANDS2]
 
 /** Commands that do not change the document (allowed in view mode). */
+/** Commands a commenter may run (they only write the comment map). */
+const COMMENT_COMMANDS = /^(addComment|replyComment|editComment|resolveComment|reopenComment|deleteComment|insert\.comment|view\.comments|comments\.migrate|comment\.cancel)$/
 const READ_ONLY = /^(view\.|present\.|find\.(open|close|set|next|prev)|slide\.(next|prev|goto)|edit\.(copy|select|selectAll|deselect)|dialog\.|design\.ideas|animation\.(pane|preview)|transition\.preview|setActiveComment|review\.(prev|next)Comment|table\.selectCells|show\.(rehearse|discardTimings)|section\.collapse|format\.painter$|image\.crop$|master\.close|preview\.|table\.stopEdit|comment\.cancel)/
 
 export class SlidesController {
@@ -134,6 +138,8 @@ export class SlidesController {
   readonly user: OfficeUser
   readonly awareness: Awareness
   readOnly: boolean
+  /** Read only, but comment commands still run (mode 'comment'). */
+  commentOnly = false
 
   slideId = ''
   selection: string[] = []
@@ -367,7 +373,7 @@ export class SlidesController {
   run(command: string, args?: unknown): void {
     const a = (args ?? {}) as Record<string, unknown>
     const write = !READ_ONLY.test(command)
-    if (write && this.readOnly) return
+    if (write && this.readOnly && !(this.commentOnly && COMMENT_COMMANDS.test(command))) return
     // Each command is its own undo step (drags and typing do not come through here).
     if (write) this.undo.stopCapturing()
     if (runRound2(this, command, a)) return
@@ -469,6 +475,10 @@ export class SlidesController {
           this.pickImage?.()
           return
         }
+        // Store refs, http(s), blob:, raster data URLs; SVG data URLs come out sanitised.
+        const cleanSrc = safeImageSrc(String(a.src), { svg: (u) => sanitizeSvgDataUrl(u) })
+        if (!cleanSrc) throw new Error('Diese Bildquelle ist nicht erlaubt.')
+        a.src = cleanSrc
         const w0 = Number(a.width ?? 400)
         const h0 = Number(a.height ?? 300)
         const size = this.model.size
@@ -561,7 +571,12 @@ export class SlidesController {
       case 'element.animation':
         return this.setAnimation(String(a.type ?? 'none'), a)
       case 'element.link':
-        this.model.transact(() => this.selection.forEach((id) => this.model.updateElement(this.slideId, id, { link: a.url ? String(a.url) : undefined })))
+        {
+          // One URL check (SEC-12): http, https, mailto, tel, #anchor.
+          const link = a.url ? safeLinkUrl(String(a.url)) : undefined
+          if (a.url && !link) throw new Error('Dieser Link ist nicht erlaubt (nur http, https, mailto und tel).')
+          this.model.transact(() => this.selection.forEach((id) => this.model.updateElement(this.slideId, id, { link: link ?? undefined })))
+        }
         return
 
       case 'arrange.forward':
@@ -1207,6 +1222,7 @@ export class SlidesController {
       canUndo: this.undo.canUndo(),
       canRedo: this.undo.canRedo(),
       readOnly: this.readOnly,
+      canComment: !this.readOnly || this.commentOnly,
     }
   }
 

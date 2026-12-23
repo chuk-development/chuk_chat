@@ -3,6 +3,9 @@ import mammoth from 'mammoth'
 import { EditorState } from '@tiptap/pm/state'
 import type { Node as PMNode, Schema } from '@tiptap/pm/model'
 import { htmlToDoc } from './markdown'
+import { checkOfficeZip } from '../security/zip'
+import { inertBody, sanitizeElement, type SanitizeReport } from '../security/sanitizeHtml'
+import { DEFAULT_LIMITS, type Deadline, type ImportLimits } from '../security/limits'
 import { normalizePage, type DocSettings, type HFAlign } from '../collab/ydoc'
 
 /**
@@ -526,14 +529,21 @@ export async function readSection(docXml: string, text: (p: string) => Promise<s
   return out
 }
 
-async function readZip(data: ArrayBuffer | Uint8Array) {
-  const zip = await JSZip.loadAsync(data)
+async function readZip(data: ArrayBuffer | Uint8Array, limits: ImportLimits, deadline?: Deadline) {
+  // Zip bomb, DTD and nesting checks before mammoth sees the file (SEC-16).
+  const { zip } = await checkOfficeZip(data, JSZip, limits, deadline)
   const text = async (p: string) => (zip.file(p) ? await zip.file(p)!.async('string') : null)
   return { zip, text }
 }
 
-export async function docxToDoc(data: ArrayBuffer | Uint8Array, schema: Schema): Promise<DocxImportResult> {
-  const { zip, text } = await readZip(data)
+export interface DocxImportOptions {
+  limits?: ImportLimits
+  deadline?: Deadline
+}
+
+export async function docxToDoc(data: ArrayBuffer | Uint8Array, schema: Schema, opts: DocxImportOptions = {}): Promise<DocxImportResult> {
+  const limits = opts.limits ?? DEFAULT_LIMITS
+  const { zip, text } = await readZip(data, limits, opts.deadline)
   const docXml = await text('word/document.xml')
   if (!docXml) throw new Error('Keine gültige docx-Datei (word/document.xml fehlt).')
   const defaults = readDefaults(await text('word/styles.xml'))
@@ -545,9 +555,12 @@ export async function docxToDoc(data: ArrayBuffer | Uint8Array, schema: Schema):
   // Node (tests) reads `buffer`, the browser build reads `arrayBuffer`.
   if (typeof Buffer !== 'undefined') input.buffer = Buffer.from(marked)
   const result = await mammoth.convertToHtml(input as unknown as { arrayBuffer: ArrayBuffer }, { styleMap: STYLE_MAP, includeDefaultStyleMap: true })
-  const root = document.createElement('div')
-  root.innerHTML = result.value
+  opts.deadline?.checkNow()
+  // mammoth's HTML goes into an inert document and is cleaned there (SEC-09).
+  const root = inertBody(result.value, { ...limits, maxTextBytes: Math.max(limits.maxTextBytes, limits.zipMaxTotalBytes * 2) })
   fixMammothHtml(root, imageWidths)
+  const report: SanitizeReport = { removedElements: 0, removedAttributes: 0, flattened: 0, droppedImages: 0 }
+  sanitizeElement(root, { limits, report })
   const parsed = htmlToDoc(root, schema)
   const { doc, comments: anchors } = applyMarkers(parsed)
 
@@ -576,5 +589,8 @@ export async function docxToDoc(data: ArrayBuffer | Uint8Array, schema: Schema):
     byId.set(c.id, ic)
     comments.push(ic)
   }
-  return { doc, comments, warnings: result.messages.map((m) => m.message), settings }
+  const warnings = result.messages.map((m) => m.message)
+  if (report.droppedImages) warnings.push(`${report.droppedImages} Bild${report.droppedImages === 1 ? '' : 'er'} nicht übernommen (zu groß oder ungültig).`)
+  if (report.flattened) warnings.push('Zu tief verschachtelter Inhalt wurde als einfacher Text übernommen.')
+  return { doc, comments, warnings, settings }
 }

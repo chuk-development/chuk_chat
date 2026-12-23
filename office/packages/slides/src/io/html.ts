@@ -1,3 +1,4 @@
+import { safeCssColor, safeCssFont, safeLinkUrl } from '../security/url'
 import type { Align, Paragraph, Run } from '../model/schema'
 
 /*
@@ -44,7 +45,7 @@ function toPt(v: string | undefined, scale: number): number | undefined {
 function cleanFont(f: string | undefined): string | undefined {
   if (!f) return undefined
   const first = f.split(',')[0].trim().replace(/^["']|["']$/g, '')
-  return first || undefined
+  return safeCssFont(first) ?? undefined
 }
 
 interface Frame {
@@ -100,13 +101,15 @@ export function htmlToParagraphs(html: string, scale = 1): Paragraph[] {
       const deco = st['text-decoration'] ?? st['text-decoration-line'] ?? ''
       if (f.tag === 'u' || deco.includes('underline')) r.underline = true
       if (f.tag === 's' || f.tag === 'strike' || deco.includes('line-through')) r.strike = true
-      if (st.color && /^#|^rgb/i.test(st.color)) r.color = st.color.length === 7 ? st.color.toLowerCase() : st.color
+      const color = safeCssColor(st.color)
+      if (color && /^#|^rgb/i.test(color)) r.color = color
       const size = toPt(st['font-size'], scale)
       if (size) r.size = size
       const font = cleanFont(st['font-family'])
       if (font) r.font = font
       if (f.tag === 'a') {
-        const href = attr(f.attrs, 'href')
+        // One URL check for every link (SEC-12).
+        const href = safeLinkUrl(attr(f.attrs, 'href'))
         if (href) r.link = href
       }
     }

@@ -56,6 +56,8 @@ export interface WorkbookData {
   sheets: SheetData[];
   /** English refs with sheet names, e.g. "Budget!$B$2:$B$13". */
   names: { name: string; ref: string }[];
+  /** Import notes for the user (cut texts, dropped links or pictures); German. */
+  warnings?: string[];
 }
 
 export function emptySheet(name: string): SheetData {

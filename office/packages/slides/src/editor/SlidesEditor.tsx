@@ -1,4 +1,5 @@
 import 'quill/dist/quill.core.css'
+import { prepareImageBytes } from '../security/image'
 import '../styles.css'
 
 import { LayoutTemplate, X } from 'lucide-react'
@@ -7,7 +8,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { createSlidesToolset } from '../ai/toolset'
 import { buildPdf, dataUrlToBytes } from '../io/pdf'
 import { exportVectorPdf } from '../io/pdfVector'
-import { type ImportedDeck, applyImport, importPptx } from '../io/pptxImport'
+import { type ImportedDeck, applyImport } from '../io/pptxImport'
+import { runPptxImport } from '../io/importRunner'
 import { exportPptx } from '../io/pptxExport'
 import { BlobContext, isBlobRef, resolveDeckRefs } from '../render/blobs'
 import { measureTextDom, renderSlidePng } from '../render/rasterize'
@@ -109,7 +111,8 @@ export function createApi(ctl: SlidesController): EditorApi & { comments: Slides
     async importFile(data, format) {
       const f = format.toLowerCase().replace(/^\./, '')
       if (f !== 'pptx') throw new Error(`Format ${format} wird nicht unterstützt (nur pptx)`)
-      let deck = await importPptx(data)
+      // Limits, time budget and a worker: io/importRunner.ts (German ImportLimitError on hostile files).
+      let deck = await runPptxImport(data)
       if (ctl.blobs) deck = await importToBlobs(deck, ctl.blobs)
       ctl.stopEditing(false)
       if (ctl.view === 'master') ctl.leaveMaster()
@@ -144,7 +147,7 @@ export function createApi(ctl: SlidesController): EditorApi & { comments: Slides
 }
 
 export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady, blobs }: EditorProps) {
-  const ro = Boolean(readOnly) || mode === 'view'
+  const ro = Boolean(readOnly) || mode === 'view' || mode === 'comment'
   const ctl = useMemo(() => {
     const c = new SlidesController(doc, awareness, user, ro)
     if (c.model.isEmpty && !ro) {
@@ -155,6 +158,7 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady, bl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, awareness, user.id])
   ctl.readOnly = ro
+  ctl.commentOnly = !readOnly && mode === 'comment'
   ctl.blobs = blobs
   useSyncExternalStore(ctl.subscribe, ctl.getVersion)
   const api = useMemo(() => createApi(ctl), [ctl])
@@ -188,7 +192,13 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady, bl
   ctl.pickReplace = () => replaceRef.current?.click()
 
   /** Picture as a blob store ref (encrypted) when the app gives a store, else as a data URL. */
-  const storeFile = async (file: File): Promise<{ src: string; w: number; h: number }> => {
+  const storeFile = async (input: File): Promise<{ src: string; w: number; h: number }> => {
+    let file: Blob = input
+    if (input.type.startsWith('image/') || /\.svg$/i.test(input.name)) {
+      // Header size checked before the browser decodes it (decode bombs), SVG sanitised (scripts, external refs).
+      const img = prepareImageBytes(new Uint8Array(await input.arrayBuffer()), input.type || 'image/png')
+      file = new Blob([img.bytes as BlobPart], { type: img.mime })
+    }
     const local = URL.createObjectURL(file)
     try {
       const { w, h } = file.type.startsWith('image/') ? await imageSize(local) : { w: 640, h: 360 }
@@ -311,7 +321,7 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady, bl
     e.preventDefault()
     const file = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'))
     if (file) {
-      void insertImageFile(file)
+      void insertImageFile(file).catch(fail)
       return
     }
     const text = e.clipboardData.getData('text/plain')
@@ -329,7 +339,7 @@ export function SlidesEditor({ doc, awareness, user, readOnly, mode, onReady, bl
     const file = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/'))
     if (!file || ctl.readOnly) return
     e.preventDefault()
-    void insertImageFile(file)
+    void insertImageFile(file).catch(fail)
   }
 
   return (

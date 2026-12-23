@@ -187,12 +187,15 @@ describe('AI toolset', () => {
     expect(atob(img.image!.split(',')[1])).toContain('Angebot'.length ? '<svg' : '')
     expect((await ts.execute('doc_render', { page: 9 })).ok).toBe(false)
     await ts.execute('doc_insert_after', { id: 'end', markdown: '#### \n\n- \n\n1. erstens ohne Liste' })
-    await ts.execute('doc_insert_after', { id: 'end', markdown: '[kaputt](www-ohne-schema)' })
+    // A link without a scheme is dropped on the way in (one URL check, SEC-12): the words stay, the link goes.
+    await ts.execute('doc_insert_after', { id: 'end', markdown: '[kaputt](www-ohne-schema) [weg](javascript:alert(1))' })
+    expect(ts.readView()).toContain('kaputt')
+    expect(ts.readView()).not.toContain('www-ohne-schema')
+    expect(ts.readView()).not.toContain('javascript:')
     const r = await ts.execute('doc_check', {})
     expect(r.result).toMatch(/Leere Überschrift/)
     expect(r.result).toMatch(/springt von Ebene 2 auf 4/)
     expect(r.result).toMatch(/Leerer Listenpunkt/)
-    expect(r.result).toMatch(/Link ohne gültiges Ziel/)
   })
 
   it('unknown tool and bad id give an error result, not an exception', async () => {

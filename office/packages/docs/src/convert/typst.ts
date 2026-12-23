@@ -1,4 +1,5 @@
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
+import { safeLinkUrl } from '../security/url'
 import { decodeDataUrl } from './image'
 import { cssColorToHex, cssSizeToPt, firstFamily } from './css'
 import { latexToTypst } from './math'
@@ -73,7 +74,8 @@ function wrap(content: string, m: Mark, ctx: Ctx): string {
     case 'link': {
       const href = String(m.attrs.href ?? '')
       if (href.startsWith('#') && ctx.targets.has(href.slice(1))) return `#link(${label(href.slice(1))})[${content}];`
-      return `#link(${typstString(href)})[${content}];`
+      const safe = safeLinkUrl(href, { fragment: false })
+      return safe ? `#link(${typstString(safe)})[${content}];` : content
     }
     case 'insertion':
       return `#underline(stroke: rgb("#16a34a"))[#text(fill: rgb("#15803d"))[${content}]];`
@@ -122,7 +124,7 @@ function inline(node: PMNode, ctx: Ctx): string {
           s = escapeTypst(formatDate(String(child.attrs.date ?? '')))
           break
         case 'docChip':
-          s = child.attrs.url && /^https?:/.test(child.attrs.url) ? `#link(${typstString(child.attrs.url)})[${escapeTypst(child.attrs.title ?? '')}];` : escapeTypst(String(child.attrs.title ?? ''))
+          s = safeLinkUrl(child.attrs.url, { fragment: false }) ? `#link(${typstString(safeLinkUrl(child.attrs.url, { fragment: false })!)})[${escapeTypst(child.attrs.title ?? '')}];` : escapeTypst(String(child.attrs.title ?? ''))
           break
         case 'bookmark':
           s = child.attrs.id ? `#metadata(none)${label(child.attrs.id)}` : ''

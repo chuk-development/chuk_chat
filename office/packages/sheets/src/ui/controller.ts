@@ -4,6 +4,8 @@
  * presence and all commands. React components read it and call it.
  */
 import * as Y from 'yjs';
+import { prepareImageBytes } from '../security/image';
+import { safeImageSrc } from '../security/url';
 import type { Awareness } from 'y-protocols/awareness';
 import { CalcEngine, CELL_BOOL, CELL_ERROR, CELL_NUMBER } from '../engine/engine';
 import { DisplayEngine } from '../engine/worker-engine';
@@ -1493,9 +1495,12 @@ export class SheetsController {
   /** Inserts an image: bytes go to the encrypted blob store when there is one, else a data URL. */
   async insertImage(a: Record<string, unknown>): Promise<string> {
     let src = String(a.src ?? '');
-    const mime = String(a.mime ?? (src.startsWith('data:') ? src.slice(5, src.indexOf(';')) : 'image/png'));
+    let mime = String(a.mime ?? (src.startsWith('data:') ? src.slice(5, src.indexOf(';')) : 'image/png'));
     let bytes: Uint8Array | null = a.data ? (a.data instanceof Uint8Array ? a.data : new Uint8Array(a.data as ArrayBuffer)) : null;
     if (!bytes && src.startsWith('data:')) bytes = dataUrlBytes(src);
+    // Header size checked (decode bombs), SVG sanitised; other sources must pass the URL check.
+    if (bytes) ({ bytes, mime } = prepareImageBytes(bytes, mime));
+    else if (src && !safeImageSrc(src)) throw new Error('Diese Bildquelle ist nicht erlaubt.');
     if (bytes && this.blobs) src = await this.blobs.put(bytes, mime);
     else if (bytes) src = 'data:' + mime + ';base64,' + b64(bytes);
     if (!src) throw new Error('Kein Bild.');
@@ -1512,7 +1517,7 @@ export class SheetsController {
   /** URL to draw an image (blob store refs are resolved once and cached). */
   imageUrl(src: string): string | null {
     if (!src) return null;
-    if (/^(data:|https?:|blob:)/.test(src)) return src;
+    if (/^(data:|https?:|blob:)/.test(src)) return safeImageSrc(src, { svg: (u) => u }) ;
     const hit = this.imageUrls.get(src);
     if (hit) return hit;
     if (!this.blobs) return null;
@@ -1523,14 +1528,19 @@ export class SheetsController {
 
   private async importAsSheet(data: ArrayBuffer, format: string, name?: string): Promise<void> {
     const f = format.toLowerCase().replace(/^\./, '');
+    // Limits, time budget and (for xlsx/ods) a worker: see io/importRunner.ts.
+    const { runImport } = await import('../io/importRunner');
     let wd;
-    if (f === 'xlsx' || f === 'xlsm') wd = await (await import('../io/xlsx')).importXlsx(data);
-    else if (f === 'ods') wd = await (await import('../io/csv-ods')).importOds(data);
-    else wd = (await import('../io/csv-ods')).importCsv(data, (t, lang) => this.engine.parseInput(t, lang), name || 'Daten');
+    try {
+      wd = await runImport(data, ['xlsx', 'xlsm', 'ods'].includes(f) ? f : 'csv', { parse: (t, lang) => this.engine.parseInput(t, lang), name: name || 'Daten' });
+    } catch (e) {
+      this.flash((e as Error).message);
+      return;
+    }
     const { appendSheets } = await import('../io/data');
     const ids = appendSheets(this.wb, wd, this.origin);
     if (ids[0]) this.setActiveSheet(ids[0]);
-    this.flash(`${ids.length} Blatt${ids.length === 1 ? '' : 'er'} importiert.`);
+    this.flash(`${ids.length} Blatt${ids.length === 1 ? '' : 'er'} importiert.${wd.warnings?.length ? ' ' + wd.warnings.join(' ') : ''}`);
   }
 
   // ---- trace arrows ----------------------------------------------------------------------
@@ -1790,13 +1800,12 @@ export class SheetsController {
   async importFile(data: ArrayBuffer, format: string): Promise<void> {
     if (this.readOnly) throw new Error('Nur Lesen');
     const f = format.toLowerCase().replace(/^\./, '');
-    let wd;
-    if (f === 'xlsx' || f === 'xlsm') wd = await (await import('../io/xlsx')).importXlsx(data);
-    else if (f === 'ods') wd = await (await import('../io/csv-ods')).importOds(data);
-    else if (f === 'csv' || f === 'tsv' || f === 'txt') {
-      wd = (await import('../io/csv-ods')).importCsv(data, (t, lang) => this.engine.parseInput(t, lang));
-    } else throw new Error(`Format nicht unterstützt: ${format}`);
+    if (!['xlsx', 'xlsm', 'ods', 'csv', 'tsv', 'txt'].includes(f)) throw new Error(`Format nicht unterstützt: ${format}`);
+    // Limits, time budget and (for xlsx/ods) a worker: see io/importRunner.ts. Errors are German ImportLimitErrors.
+    const { runImport } = await import('../io/importRunner');
+    const wd = await runImport(data, f, { parse: (t, lang) => this.engine.parseInput(t, lang), name: 'Tabelle1' });
     loadWorkbookData(this.wb, wd, this.origin, { user: this.user });
+    if (wd.warnings?.length) this.flash(wd.warnings.join(' '));
     void this.moveImagesToStore();
     this.sid = this.visibleSheets()[0] ?? this.wb.sheetIds()[0];
     this.resetSelection();
@@ -1829,7 +1838,11 @@ export class SheetsController {
     return r1 < 0 ? null : { r0: 0, c0: 0, r1, c1 };
   }
 
-  async exportFile(format: string): Promise<Blob> {
+  /**
+   * CSV export for other programs: text cells that start with = + - @ get
+   * a leading apostrophe (CSV injection). Off: `exportFile('csv', { csvFormulaGuard: false })`.
+   */
+  async exportFile(format: string, opts: { csvFormulaGuard?: boolean } = {}): Promise<Blob> {
     const f = format.toLowerCase().replace(/^\./, '');
     await this.engine.idle();
     if (f === 'html') return new Blob([printHtml(this, this.sid)], { type: 'text/html;charset=utf-8' });
@@ -1842,7 +1855,9 @@ export class SheetsController {
         grid.push(line);
       }
       const { toCsv } = await import('../io/csv-ods');
-      return new Blob(['\uFEFF' + toCsv(grid)], { type: 'text/csv;charset=utf-8' });
+      const sid = this.sid;
+      const isText = (row: number, col: number) => { const t = this.engine.cellType(sid, row, col); return t !== CELL_NUMBER && t !== CELL_BOOL; };
+      return new Blob(['\uFEFF' + toCsv(grid, ';', { formulaGuard: opts.csvFormulaGuard !== false, isText })], { type: 'text/csv;charset=utf-8' });
     }
     const data = collectWorkbookData(this.wb, this.engine, this.ops);
     if (f === 'xlsx') {

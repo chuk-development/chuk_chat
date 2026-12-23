@@ -108,8 +108,10 @@ export function parseHtmlTable(html: string): { grid: string[][]; styles: (CellS
       if (/<b>|<strong>|font-weight:\s*(bold|[6-9]00)/i.test(td[3])) style = { ...style, font: { ...style?.font, b: true } };
       row[c] = text;
       srow[c] = style;
-      const cs = +(/colspan="?(\d+)/.exec(attrs)?.[1] ?? 1);
-      const rs = +(/rowspan="?(\d+)/.exec(attrs)?.[1] ?? 1);
+      // Spans from the clipboard are capped: colspan=999999999 must not build a billion blanks.
+      const cs = Math.min(1000, Math.max(1, +(/colspan="?(\d+)/.exec(attrs)?.[1] ?? 1) || 1));
+      const rs0 = Math.min(1000, Math.max(1, +(/rowspan="?(\d+)/.exec(attrs)?.[1] ?? 1) || 1));
+      const rs = cs * rs0 > 10_000 ? Math.max(1, Math.floor(10_000 / cs)) : rs0;
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) spans.set(`${r + i}:${c + j}`, true);
       c++;
     }

@@ -1,3 +1,4 @@
+import { isStoreRef, safeLinkUrl } from '../security/url'
 import { Extension, type Editor } from '@tiptap/core'
 import type * as Y from 'yjs'
 
@@ -37,7 +38,8 @@ export function createRuntime(): DocsRuntime {
     blobs: null,
     pageOf: () => null,
     openLink: (url) => {
-      if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener')
+      const safe = safeLinkUrl(url, { fragment: false })
+      if (safe && typeof window !== 'undefined') window.open(safe, '_blank', 'noopener,noreferrer')
     },
     searchDocuments: null,
     events: typeof EventTarget !== 'undefined' ? new EventTarget() : ({ addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true } as unknown as EventTarget),
@@ -61,8 +63,8 @@ const FALLBACK = createRuntime()
 
 /** True for a src that is a blob ref (not a data, http or blob URL). */
 export function isBlobRef(src: string | null | undefined): boolean {
-  if (!src) return false
-  return !/^(data:|https?:|blob:|\/|\.)/i.test(src)
+  // `office-blob:…` or a scheme-less store token; never javascript:, file: and the like.
+  return isStoreRef(src)
 }
 
 const urlCache = new WeakMap<BlobStore, Map<string, Promise<string>>>()

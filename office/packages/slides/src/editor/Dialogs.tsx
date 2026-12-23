@@ -1,4 +1,5 @@
 import { Minus, Pipette, Plus, X } from 'lucide-react'
+import { prepareImageBytes } from '../security/image'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { QUICK_STYLES, themeVariants } from '../model/design'
@@ -627,10 +628,19 @@ function BackgroundDialog({ ctl, close, safe }: DProps) {
         onChange={async (e) => {
           const f = e.target.files?.[0]
           if (!f) return
-          const src = ctl.blobs ? await ctl.blobs.put(f, f.type) : await new Promise<string>((res) => {
+          // Size header checked (decode bombs), SVG sanitised, before it is stored.
+          let img: { bytes: Uint8Array; mime: string }
+          try {
+            img = prepareImageBytes(new Uint8Array(await f.arrayBuffer()), f.type || 'image/png')
+          } catch (err) {
+            window.dispatchEvent(new CustomEvent('os-error', { detail: (err as Error).message }))
+            return
+          }
+          const blob = new Blob([img.bytes as BlobPart], { type: img.mime })
+          const src = ctl.blobs ? await ctl.blobs.put(blob, img.mime) : await new Promise<string>((res) => {
             const r = new FileReader()
             r.onload = () => res(String(r.result))
-            r.readAsDataURL(f)
+            r.readAsDataURL(blob)
           })
           ctl.run('slide.background', { image: src })
           close()

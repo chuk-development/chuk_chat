@@ -374,6 +374,13 @@ timing; raw XML where python-pptx has no API), `picture.png`, `basic.pptx` and
 shapes, line, notes, picture, table, bar and pie chart, full-bleed picture),
 `libreoffice.pptx` converted by LibreOffice from a generated flat ODP.
 
+## Security (hostile files)
+
+Limits, the zip/XML check, the URL check, SVG sanitising, the import worker
+and the time budget: `../docs/README.md`, "Security". This package's own
+parts: `io/importRunner.ts` + `io/import.worker.ts`, picture and link checks in `io/pptxImport.ts` and `io/html.ts`, checked values in `paragraphsToHtml` (the only `dangerouslySetInnerHTML`), `shownSrc` in `render/blobs.tsx`. Corpus `test/fixtures/malicious/`, tests `test/security.test.ts`
+and `e2e/malicious.spec.ts`.
+
 ## Dependencies
 
 | Package | License | Use |

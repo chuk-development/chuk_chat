@@ -28,8 +28,15 @@ export function setPandocLoader(l: PandocLoader) {
   instance = null
 }
 
+/** pandoc, loaded once. A failed load (offline, module not fetched) is not kept: the next call tries again. */
 async function pandoc() {
-  if (!instance) instance = loader()
+  if (!instance) {
+    const p = loader()
+    instance = p
+    p.catch(() => {
+      if (instance === p) instance = null
+    })
+  }
   return instance
 }
 
