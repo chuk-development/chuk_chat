@@ -91,7 +91,7 @@ and note every item in the film's `SOURCES.md`.
 
 - "The X" (`videos/reel-time/`), 2026-12-23. It was about other apps and free
   time. It did not show what Chuk Chat is. **Every shot must show Chuk Chat or
-  something Chuk Chat does.** Next proposal: `videos/reel-ask-anything/`.
+  something Chuk Chat does.** Built from it: `videos/reel-ask-anything/`.
 - The dance cut and the lifestyle montage in `films/room/`. The owner
   found no link to Chuk Chat. Retire this direction, including the small
   symbol stacked over a left-aligned name. The German films in that

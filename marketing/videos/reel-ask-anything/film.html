@@ -57,7 +57,7 @@ function wall(f,{only=null,clip=1e9,k=1,color=ON,blank=()=>false}={}){
     const lead=only===null||f>=81?LEAD:0;
     const e=txt(FLOW.slice(i*COLS+(LEAD-lead),i*COLS+COLS),AX-lead*ADV+go,AY+r*MP,MF,`color:${color};`,z);
     e.className='t m';
-    if(clip<1e9){e.style.width=clip*ADV+'px';e.style.overflow='hidden'}
+    if(clip<1e9){e.style.width=clip*ADV+'px';e.style.overflowX='clip'}
   }
 }
 
@@ -78,7 +78,7 @@ function hook(f){
     const [,z]=typed('boss',blink?'off':n,push);
     if(f>=76){
       const wide=WORDS[Math.floor(f)-76]??WORDS[4];
-      add('div',`left:${AX-14}px;top:${AY-(T?76:96)}px;width:${wide+18}px;height:${T?104:130}px;background:${INK}`,z);
+      add('div',`left:${AX-14}px;top:${AY-(T?76:96)}px;width:${wide+9}px;height:${T?104:130}px;background:${INK}`,z);
       wall(f,{only:0,clip:Math.floor((wide-8)/(ADV*BIG)),k:BIG*push});
     }
   }else wall(f,{only:0,k:BIG*push});
