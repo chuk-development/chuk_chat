@@ -29,7 +29,7 @@
   --secondary: #f4f4f5;
   --secondary-foreground: #18181b;
   --muted: #f4f4f5;
-  --muted-foreground: #71717a;
+  --muted-foreground: #6b6b74;
   --accent: #f4f4f5;
   --accent-foreground: #18181b;
   --destructive: #dc2626;
@@ -184,3 +184,19 @@
 [data-layout='phone'] [data-editor='docs'] .od-page-editor { width: 100% !important; height: auto !important; }
 [data-layout='phone'] [data-editor='docs'] .od-page-editor .ProseMirror { padding: 20px 16px 48px; border: 0; border-radius: 0; box-shadow: none; min-height: 100%; }
 [data-layout='phone'] [data-editor='docs'] .od-page-editor .ProseMirror table { display: block; overflow-x: auto; }
+
+/* Version compare: added text underlined on a light green, removed text struck through on a light red.
+   Text keeps the page colour, so it reads on white and on dark paper. */
+.diff-ins { background: color-mix(in srgb, #16a34a 20%, transparent); text-decoration: underline; text-decoration-color: #15803d; text-decoration-thickness: 2px; text-underline-offset: 3px; color: inherit; border-radius: 2px; }
+.diff-del { background: color-mix(in srgb, #dc2626 16%, transparent); text-decoration: line-through; text-decoration-color: #b91c1c; text-decoration-thickness: 2px; color: inherit; border-radius: 2px; }
+.diff-cell-ins { background: color-mix(in srgb, #16a34a 16%, transparent); outline: 2px solid #16a34a; outline-offset: -2px; }
+.diff-cell-chg { background: color-mix(in srgb, #ca8a04 16%, transparent); outline: 2px solid #ca8a04; outline-offset: -2px; }
+.diff-cell-del { background: color-mix(in srgb, #dc2626 12%, transparent); outline: 2px solid #dc2626; outline-offset: -2px; }
+.diff-box-ins { border-color: #16a34a; }
+.diff-box-chg { border-color: #ca8a04; border-style: dashed; }
+.diff-box-del { border-color: #dc2626; }
+
+/* Red text on dark surfaces: the button red (#dc2626 / #ef4444) reads below 4.5:1 there.
+   Buttons keep their red background; only red text is lighter. */
+.dark .text-destructive,
+.dark .hover\:text-destructive:hover { color: #f87171; }

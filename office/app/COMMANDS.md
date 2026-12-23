@@ -264,6 +264,7 @@ Initial state of the placeholder: `{"bold":false,"italic":false,"underline":fals
 | `view.zoomOut` | Verkleinern | action |  |  | Mod+- |
 | `view.zoom100` | 100 % | action |  |  |  |
 | `view.focusSearch` | Suchen | action |  |  | Mod+F |
+| `view.commands` | Befehle suchen | action |  |  | Alt+Q |
 | `ai.edit` | Mit KI bearbeiten | action |  |  | Mod+J |
 | `ai.summarize` | Zusammenfassen | action |  |  |  |
 | `ai.rewrite` | Umformulieren | action |  |  |  |

@@ -4,18 +4,39 @@
  * in the Y.Doc anchored to "Folie n" (the package has no comment model yet).
  */
 import { LAYOUTS, SlidesEditor as Real, THEMES, type EditorApi as PkgApi } from '@office/slides'
+import * as SlidesPkg from '@office/slides'
 import { useCallback, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
+import { t, trLabel } from '@/lib/i18n'
+import type * as Y from 'yjs'
 
 import { askChoice, askText } from '@/components/shell/Ask'
 
 import { clipboardPaste, FOLGT, fontName, num, pickFile, wrapApi, type Args, type HandlerCtx } from './adapter'
-import { shellComments } from './comments'
+import { editorComments, mergedComments, shellComments, type CommentsApi, type PkgThread } from './comments'
 import { followDom } from './follow'
 import type { AppEditorApi, AppEditorProps } from './types'
 
 const LAYOUT_IN: Record<string, string> = { title: 'titel', titleContent: 'titel-inhalt', twoContent: 'zwei-spalten', section: 'abschnitt', blank: 'leer' }
 const LAYOUT_OUT: Record<string, string> = Object.fromEntries(Object.entries(LAYOUT_IN).map(([k, v]) => [v, k]))
+
+/**
+ * Comments: the package's own model when it has one (same shape and
+ * commands as @office/docs: export listComments + state.comments), plus
+ * the older shell threads (map "officeComments"); else shell threads only.
+ */
+function commentsFor(doc: Y.Doc, pkg: PkgApi, onFocus: (anchor: string) => void): CommentsApi {
+  const legacy = shellComments(doc, onFocus)
+  const list = (SlidesPkg as unknown as Record<string, unknown>).listComments as ((d: Y.Doc) => PkgThread[]) | undefined
+  if (typeof list !== 'function' || !Array.isArray(pkg.getState().comments)) return legacy
+  const own = editorComments({
+    list: () => list(doc),
+    subscribe: (cb) => pkg.subscribe(cb),
+    run: (c, a) => pkg.run(c, a),
+    activeId: () => (pkg.getState().activeComment as string | null | undefined) ?? null,
+  })
+  return mergedComments(own, legacy)
+}
 
 export function commands() {
   const r = (name: string, map?: (a: Args, c: HandlerCtx) => Args) => (a: Args, c: HandlerCtx) => c.run(name, map ? map(a, c) : undefined)
@@ -52,8 +73,8 @@ export function commands() {
     'format.color': r('text.color', (a) => ({ color: a.value ?? '$text' })),
     'format.clear': FOLGT,
     'insert.link': async (a: Args, c: HandlerCtx) => {
-      if (!(c.pkgState().selection as string[]).length) throw new Error('Zuerst ein Element auf der Folie wählen.')
-      const url = (a.url as string | undefined) ?? (await askText({ title: 'Link', label: 'Adresse', initial: 'https://' }))
+      if (!(c.pkgState().selection as string[]).length) throw new Error(t('adapter.selectElementFirst'))
+      const url = (a.url as string | undefined) ?? (await askText({ title: trLabel('Link'), label: t('adapter.address'), initial: 'https://' }))
       if (url != null) c.run('element.link', { url })
     },
     'insert.comment': () => {},
@@ -88,7 +109,7 @@ export function commands() {
     'view.followUser': () => {},
     'slide.new': r('slide.add', (a) => ({ layout: LAYOUT_IN[String(a.layout ?? 'titleContent')] ?? 'titel-inhalt' })),
     'slide.layout': async (a: Args, c: HandlerCtx) => {
-      const v = await askChoice({ title: 'Layout', options: LAYOUTS.map((l) => ({ value: l.id, label: l.name })) })
+      const v = await askChoice({ title: trLabel('Layout'), options: LAYOUTS.map((l) => ({ value: l.id, label: l.name })) })
       void a
       if (v) c.run('slide.layout', { layout: v })
     },
@@ -113,12 +134,12 @@ export function commands() {
       const v =
         (a.value as string | undefined) ??
         (await askChoice({
-          title: 'Anordnen',
+          title: trLabel('Anordnen'),
           options: [
-            { value: 'front', label: 'In den Vordergrund' },
-            { value: 'forward', label: 'Eine Ebene nach vorne' },
-            { value: 'backward', label: 'Eine Ebene nach hinten' },
-            { value: 'back', label: 'In den Hintergrund' },
+            { value: 'front', label: t('adapter.toFront') },
+            { value: 'forward', label: t('adapter.forward') },
+            { value: 'backward', label: t('adapter.backward') },
+            { value: 'back', label: t('adapter.toBack') },
           ],
         }))
       if (v) c.run(`arrange.${v}`)
@@ -130,33 +151,33 @@ export function commands() {
     'insert.video': FOLGT,
     'insert.icon': FOLGT,
     'design.theme': async (_a: Args, c: HandlerCtx) => {
-      const v = await askChoice({ title: 'Design', options: THEMES.map((t) => ({ value: t.id, label: t.name })) })
+      const v = await askChoice({ title: trLabel('Entwurf'), options: THEMES.map((th) => ({ value: th.id, label: th.name })) })
       if (v) c.run('theme.apply', { id: v })
     },
     'design.variant': FOLGT,
     'design.slideSize': async (_a: Args, c: HandlerCtx) => {
       const v = await askChoice({
-        title: 'Foliengröße',
+        title: trLabel('Foliengröße'),
         options: [
-          { value: '16:9', label: 'Breitbild', sample: '16:9' },
-          { value: '4:3', label: 'Standard', sample: '4:3' },
+          { value: '16:9', label: t('adapter.wide'), sample: '16:9' },
+          { value: '4:3', label: trLabel('Standard'), sample: '4:3' },
         ],
       })
       if (v) c.run('deck.ratio', { ratio: v })
     },
     'design.background': async (_a: Args, c: HandlerCtx) => {
-      const v = await askText({ title: 'Hintergrund', label: 'Farbe', initial: '#ffffff', description: 'Farbe als #rrggbb, leer = Design-Hintergrund.' })
+      const v = await askText({ title: trLabel('Hintergrund'), label: t('adapter.color'), initial: '#ffffff', description: t('adapter.colorText') })
       if (v == null) return
       c.run('slide.background', v.trim() ? { color: v.trim() } : { reset: true })
     },
     'transition.set': (a: Args, c: HandlerCtx) => {
       const v = String(a.value)
-      if (v !== 'none' && v !== 'fade' && v !== 'push') return void toast(`Übergang „${v}“ folgt`, { description: 'Möglich sind Ohne, Verblassen und Schieben.' })
+      if (v !== 'none' && v !== 'fade' && v !== 'push') return void toast(t('adapter.transitionSoon', { v }), { description: t('adapter.transitionText') })
       c.run('slide.transition', { type: v })
     },
     'transition.preview': FOLGT,
     'transition.duration': async (_a: Args, c: HandlerCtx) => {
-      const v = await askText({ title: 'Dauer des Übergangs', label: 'Sekunden', initial: '0,5' })
+      const v = await askText({ title: t('adapter.transitionDuration'), label: t('adapter.seconds'), initial: '0,5' })
       const s = v ? Number(v.replace(',', '.')) : NaN
       if (!Number.isFinite(s)) return
       const type = String(c.pkgState().transition ?? 'fade')
@@ -166,8 +187,8 @@ export function commands() {
     'transition.applyAll': (_a: Args, c: HandlerCtx) => c.run('slide.transition', { type: String(c.pkgState().transition ?? 'none'), all: true }),
     'animation.set': (a: Args, c: HandlerCtx) => {
       const v = String(a.value)
-      if (v !== 'none' && v !== 'appear' && v !== 'fade') return void toast(`Animation „${v}“ folgt`, { description: 'Möglich sind Ohne, Erscheinen und Verblassen.' })
-      if (!(c.pkgState().selection as string[]).length) throw new Error('Zuerst ein Element auf der Folie wählen.')
+      if (v !== 'none' && v !== 'appear' && v !== 'fade') return void toast(t('adapter.animationSoon', { v }), { description: t('adapter.animationText') })
+      if (!(c.pkgState().selection as string[]).length) throw new Error(t('adapter.selectElementFirst'))
       c.run('element.animation', { type: v })
     },
     'animation.preview': FOLGT,
@@ -228,7 +249,7 @@ export function SlidesEditor(props: AppEditorProps) {
         mapStatus: (s) => ({ ...s, language: 'Deutsch (Deutschland)' }),
         importFormats: ['pptx'],
         exportFormats: ['pptx', 'pdf', 'png'],
-        comments: shellComments(doc, (anchor) => {
+        comments: commentsFor(doc, pkg, (anchor) => {
           const n = Number(/(\d+)/.exec(anchor)?.[1] ?? 0)
           if (n > 0) pkg.run('slide.goto', { index: n - 1 })
         }),

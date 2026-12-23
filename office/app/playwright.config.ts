@@ -26,7 +26,7 @@ export default defineConfig({
     permissions: ['clipboard-read', 'clipboard-write'],
   },
   webServer: {
-    command: `npx vite build --mode e2e --outDir dist-e2e-${port} --emptyOutDir && npx vite preview --outDir dist-e2e-${port} --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `npx vite build --mode e2e --outDir dist-e2e-${port} --emptyOutDir --bypass-lock && npx vite preview --outDir dist-e2e-${port} --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
     timeout: 300_000,

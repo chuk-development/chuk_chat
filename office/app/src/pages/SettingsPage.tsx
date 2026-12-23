@@ -1,16 +1,18 @@
-import { ArrowLeft, Eye, EyeOff, Keyboard, Monitor, Palette, Sparkles, Type, User } from 'lucide-react'
+import { ArrowLeft, BookUser, Eye, EyeOff, Keyboard, Monitor, Palette, Plus, Sparkles, Trash2, Type, User } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 
 import { shortcutTable } from '@/commands/shortcuts'
 import { IconButton, PersonAvatar } from '@/components/shell/common'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import type { AppId } from '@/integration/types'
-import { APP_ORDER, APPS } from '@/lib/apps'
-import { useT } from '@/lib/i18n'
+import { APP_ORDER, appLabel } from '@/lib/apps'
+import { useT, useTr } from '@/lib/i18n'
+import { addContact, removeContact } from '@/stores/contacts'
 import { cn } from '@/lib/utils'
 import { AI_MODELS, FONTS, updateAi, updateSettings, useSettings, type AiProviderKind, type Language } from '@/stores/settings'
 import { THEME_ORDER, THEMES, resolveTheme, type ThemeId } from '@/themes/themes'
@@ -72,8 +74,11 @@ function ThemePreview({ id }: { id: ThemeId }) {
 
 export function SettingsPage() {
   const t = useT()
+  const tr = useTr()
   const navigate = useNavigate()
   const s = useSettings((x) => x)
+  const [cName, setCName] = useState('')
+  const [cMail, setCMail] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [scApp, setScApp] = useState<AppId>('docs')
   const effective = resolveTheme(s.theme)
@@ -82,6 +87,7 @@ export function SettingsPage() {
   const nav = [
     ['appearance', t('settings.appearance')],
     ['profile', t('settings.profile')],
+    ['contacts', t('settings.contacts')],
     ['editor', t('settings.editor')],
     ['ai', t('settings.ai')],
     ['shortcuts', t('settings.shortcuts')],
@@ -138,7 +144,7 @@ export function SettingsPage() {
                     <ThemePreview id={id} />
                     <span className="flex flex-col gap-0.5 px-0.5">
                       <span className="text-[13px] font-medium">{lang === 'en' ? THEMES[id].labelEn : THEMES[id].label}</span>
-                      <span className="text-xs leading-4 text-muted-foreground">{THEMES[id].description}</span>
+                      <span className="text-xs leading-4 text-muted-foreground">{lang === 'en' ? (THEMES[id].descriptionEn ?? THEMES[id].description) : THEMES[id].description}</span>
                     </span>
                   </button>
                 ))}
@@ -172,6 +178,42 @@ export function SettingsPage() {
               </Field>
             </Section>
 
+            <Section id="contacts" icon={BookUser} title={t('settings.contacts')} text={t('settings.contactsText')}>
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!cName.trim()) return
+                  addContact({ name: cName.trim(), ...(cMail.trim() ? { email: cMail.trim() } : {}) })
+                  setCName('')
+                  setCMail('')
+                }}
+              >
+                <Input value={cName} onChange={(e) => setCName(e.target.value)} placeholder={t('settings.contactName')} aria-label={t('settings.contactName')} className="h-9 w-56 text-[13px] md:text-[13px]" />
+                <Input value={cMail} onChange={(e) => setCMail(e.target.value)} type="email" placeholder={t('settings.contactMail')} aria-label={t('settings.contactMail')} className="h-9 w-64 text-[13px] md:text-[13px]" />
+                <Button type="submit" variant="outline" className="h-9 gap-1.5 px-3 text-[13px]" disabled={!cName.trim()} data-add-contact="">
+                  <Plus className="size-4" strokeWidth={1.75} />
+                  {t('settings.contactAdd')}
+                </Button>
+              </form>
+              {s.contacts.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t('settings.contactsEmpty')}</p>
+              ) : (
+                <ul className="flex flex-col divide-y rounded-lg border" aria-label={t('settings.contacts')}>
+                  {s.contacts.map((c) => (
+                    <li key={c.id} className="flex items-center gap-3 px-3 py-2" data-contact-row={c.email ?? c.id}>
+                      <PersonAvatar name={c.name} color={c.color} size={28} />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-[13px] font-medium">{c.name}</span>
+                        {c.email && <span className="truncate text-xs text-muted-foreground">{c.email}</span>}
+                      </span>
+                      <IconButton icon={Trash2} label={t('settings.contactRemove', { name: c.name })} size={28} onClick={() => removeContact(c.id)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+
             <Section id="editor" icon={Type} title={t('settings.editor')}>
               <Field label={t('settings.defaultFont')} text={t('settings.defaultFontText')}>
                 <Select value={s.defaultFont} onValueChange={(v) => updateSettings({ defaultFont: v })}>
@@ -190,17 +232,17 @@ export function SettingsPage() {
             </Section>
 
             <Section id="ai" icon={Sparkles} title={t('settings.ai')} text={t('settings.aiText')}>
-              <Field label="Anbieter" text={s.ai.provider === 'chuk' ? 'Mit dem Chuk-Konto, abgerechnet über das Abo.' : 'Der Schlüssel bleibt in diesem Browser.'}>
+              <Field label={t('settings.aiProvider')} text={s.ai.provider === 'chuk' ? t('settings.aiProviderChuk') : t('settings.aiProviderOwn')}>
                 <Select value={s.ai.provider} onValueChange={(v) => updateAi({ provider: v as AiProviderKind })}>
-                  <SelectTrigger className="h-9 w-72 text-[13px]" aria-label="Anbieter">
+                  <SelectTrigger className="h-9 w-72 text-[13px]" aria-label={t('settings.aiProvider')}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="chuk" className="text-[13px]">Chuk-Konto (api.chuk.chat)</SelectItem>
-                    <SelectItem value="openai" className="text-[13px]">OpenAI-kompatible API</SelectItem>
-                    <SelectItem value="anthropic" className="text-[13px]">Anthropic-kompatible API</SelectItem>
+                    <SelectItem value="chuk" className="text-[13px]">{t('settings.aiChuk')}</SelectItem>
+                    <SelectItem value="openai" className="text-[13px]">{t('settings.aiOpenAi')}</SelectItem>
+                    <SelectItem value="anthropic" className="text-[13px]">{t('settings.aiAnthropic')}</SelectItem>
                     {(import.meta.env.DEV || import.meta.env.MODE === 'e2e') && (
-                      <SelectItem value="test" className="text-[13px]">Testmodell (nur Entwicklung)</SelectItem>
+                      <SelectItem value="test" className="text-[13px]">{t('settings.aiTest')}</SelectItem>
                     )}
                   </SelectContent>
                 </Select>
@@ -227,24 +269,24 @@ export function SettingsPage() {
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Eigene Modell-ID" text="Überschreibt die Auswahl, z. B. für einen eigenen Anbieter." htmlFor="ai-model-id">
+              <Field label={t('settings.aiModelId')} text={t('settings.aiModelIdText')} htmlFor="ai-model-id">
                 <Input id="ai-model-id" value={s.ai.model} onChange={(e) => updateAi({ model: e.target.value.trim() })} className="h-9 w-72 font-mono text-xs md:text-xs" />
               </Field>
               <Field label={t('settings.aiKey')} text={t('settings.aiKeyText')} htmlFor="ai-key">
                 <div className="relative w-72">
                   <Input id="ai-key" type={showKey ? 'text' : 'password'} autoComplete="off" value={s.ai.apiKey} placeholder="sk-…" onChange={(e) => updateAi({ apiKey: e.target.value.trim() })} className="h-9 pr-10 font-mono text-xs md:text-xs" />
                   <div className="absolute inset-y-0 right-1 flex items-center">
-                    <IconButton icon={showKey ? EyeOff : Eye} label={showKey ? 'Schlüssel verbergen' : 'Schlüssel anzeigen'} size={28} onClick={() => setShowKey((v) => !v)} />
+                    <IconButton icon={showKey ? EyeOff : Eye} label={showKey ? t('settings.hideKey') : t('settings.showKey')} size={28} onClick={() => setShowKey((v) => !v)} />
                   </div>
                 </div>
               </Field>
             </Section>
 
             <Section id="shortcuts" icon={Keyboard} title={t('settings.shortcuts')}>
-              <div role="tablist" aria-label="App" className="flex w-fit gap-1 rounded-lg bg-muted p-1">
+              <div role="tablist" aria-label={t('templates.type')} className="flex w-fit gap-1 rounded-lg bg-muted p-1">
                 {APP_ORDER.map((a) => (
                   <button key={a} type="button" role="tab" aria-selected={scApp === a} onClick={() => setScApp(a)} className={cn('h-7 rounded-md px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring', scApp === a ? 'bg-background font-medium shadow-xs' : 'text-muted-foreground hover:text-foreground')}>
-                    {APPS[a].label}
+                    {appLabel(a, lang)}
                   </button>
                 ))}
               </div>
@@ -252,7 +294,7 @@ export function SettingsPage() {
                 <tbody>
                   {shortcutTable(scApp).map((r) => (
                     <tr key={r.label + r.keys} className="border-b last:border-b-0">
-                      <td className="py-2 pr-4">{r.label}</td>
+                      <td className="py-2 pr-4">{tr(r.label)}</td>
                       <td className="py-2 text-right">
                         <Kbd className="h-6 border bg-muted px-2 font-sans text-xs">{r.keys}</Kbd>
                       </td>

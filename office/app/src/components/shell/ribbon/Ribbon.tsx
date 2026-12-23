@@ -5,6 +5,7 @@ import { findCommand, type CommandDef } from '@/commands/maps'
 import { RIBBONS, flattenGroup, type RGroup, type RItem, type RLayout } from '@/commands/ribbon'
 import { shortcutLabel } from '@/commands/shortcuts'
 import type { AppId } from '@/integration/types'
+import { t, trLabel } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { IconButton } from '../common'
@@ -47,9 +48,9 @@ export function renderItem(item: RItem, ctx: RibbonCtx, key: string | number, si
       <RibbonSelect
         key={key}
         cmd={item.cmd}
-        label={item.label ?? def.label}
+        label={trLabel(item.label ?? def.label)}
         value={v === undefined || v === null ? '' : String(v)}
-        options={item.options}
+        options={item.options.map((o) => ({ ...o, label: trLabel(o.label) }))}
         width={simplified ? Math.min(item.width, 112) : item.width}
         disabled={disabled}
         onChange={(val) => {
@@ -61,10 +62,10 @@ export function renderItem(item: RItem, ctx: RibbonCtx, key: string | number, si
   }
   if (item.k === 'align') {
     return (
-      <div key={key} role="radiogroup" aria-label={def.label} className="flex items-center gap-0.5">
+      <div key={key} role="radiogroup" aria-label={trLabel(def.label)} className="flex items-center gap-0.5">
         {item.options.map((o) => {
           const on = def.state ? ctx.state[def.state] === o.value : false
-          return <SmallIcon key={o.value} cmd={item.cmd} icon={o.icon} label={o.label} active={on} disabled={disabled} onClick={() => ctx.exec(item.cmd, { value: o.value })} />
+          return <SmallIcon key={o.value} cmd={item.cmd} icon={o.icon} label={trLabel(o.label)} active={on} disabled={disabled} onClick={() => ctx.exec(item.cmd, { value: o.value })} />
         })}
       </div>
     )
@@ -76,9 +77,9 @@ export function renderItem(item: RItem, ctx: RibbonCtx, key: string | number, si
         <RibbonSelect
           key={key}
           cmd={item.cmd}
-          label={def.label}
+          label={trLabel(def.label)}
           value={String(current ?? 'normal')}
-          options={item.styles.map((s) => ({ value: s.value, label: s.name }))}
+          options={item.styles.map((s) => ({ value: s.value, label: trLabel(s.name) }))}
           width={128}
           disabled={disabled}
           onChange={(val) => ctx.exec(item.cmd, { value: val })}
@@ -86,7 +87,7 @@ export function renderItem(item: RItem, ctx: RibbonCtx, key: string | number, si
       )
     }
     return (
-      <div key={key} className="flex items-center gap-1.5" role="radiogroup" aria-label={def.label}>
+      <div key={key} className="flex items-center gap-1.5" role="radiogroup" aria-label={trLabel(def.label)}>
         {item.styles.map((s) => {
           const on = current === s.value
           return (
@@ -117,19 +118,19 @@ export function renderItem(item: RItem, ctx: RibbonCtx, key: string | number, si
                   <span className="text-[13px]">AaBbCc</span>
                 )}
               </span>
-              <span className="text-[11px] leading-none text-muted-foreground">{s.name}</span>
+              <span className="text-[11px] leading-none text-muted-foreground">{trLabel(s.name)}</span>
             </button>
           )
         })}
         {item.more && (
-          <IconButton icon={ChevronDown} label="Weitere Formatvorlagen" size={28} data-ribbon-item="" data-cmd={item.more} tabIndex={-1} disabled={disabled} onClick={() => ctx.exec(item.more!)} />
+          <IconButton icon={ChevronDown} label={t('ribbon.moreStyles')} size={28} data-ribbon-item="" data-cmd={item.more} tabIndex={-1} disabled={disabled} onClick={() => ctx.exec(item.more!)} />
         )}
       </div>
     )
   }
 
   const icon = ('icon' in item && item.icon) || def.icon!
-  const label = ('label' in item && item.label) || def.label
+  const label = trLabel(('label' in item && item.label) || def.label)
   const active = isItemActive(def, 'args' in item ? item.args : undefined, ctx.state)
   const onClick = () => ctx.exec(item.cmd, 'args' in item ? item.args : undefined)
   const plain = label.replace('-\n', '').replace('\n', ' ')
@@ -137,7 +138,7 @@ export function renderItem(item: RItem, ctx: RibbonCtx, key: string | number, si
   const common = { cmd: item.cmd, icon, label, active, disabled, onClick, tooltip, soft: !!why }
 
   if (simplified) {
-    if (item.k === 'color') return <ColorIcon key={key} {...common} label={def.label} color={item.color} />
+    if (item.k === 'color') return <ColorIcon key={key} {...common} label={trLabel(def.label)} color={item.color} />
     return <SmallIcon key={key} {...common} label={label.replace('-\n', '').replace('\n', ' ')} />
   }
   switch (item.k) {
@@ -150,7 +151,7 @@ export function renderItem(item: RItem, ctx: RibbonCtx, key: string | number, si
     case 'labeled':
       return <SmallLabeled key={key} {...common} compact={item.compact} chevron={item.chevron} />
     case 'color':
-      return <ColorIcon key={key} {...common} label={def.label} color={item.color} />
+      return <ColorIcon key={key} {...common} label={trLabel(def.label)} color={item.color} />
   }
 }
 
@@ -195,7 +196,7 @@ export function Ribbon({ tab, ctx, variant = 'full' }: { tab: string; ctx: Ribbo
   if (variant === 'full') {
     return (
       <div ref={ref} onKeyDown={onKeyDown}>
-        <RibbonBody label={`Menüband ${tab}`} groups={groups.map((g, i) => <RibbonGroup key={i} label={g.label}>{g.items.map((l, j) => renderLayout(l, ctx, j))}</RibbonGroup>)} />
+        <RibbonBody label={t('ribbon.named', { tab: trLabel(tab) })} groups={groups.map((g, i) => <RibbonGroup key={i} label={trLabel(g.label)}>{g.items.map((l, j) => renderLayout(l, ctx, j))}</RibbonGroup>)} />
       </div>
     )
   }
@@ -205,12 +206,12 @@ export function Ribbon({ tab, ctx, variant = 'full' }: { tab: string; ctx: Ribbo
       ref={ref}
       onKeyDown={onKeyDown}
       role="toolbar"
-      aria-label={`Menüband ${tab}`}
+      aria-label={t('ribbon.named', { tab: trLabel(tab) })}
       data-ribbon={variant}
       className={cn(variant === 'wrap' ? 'flex flex-wrap items-center gap-x-1 gap-y-2' : 'flex h-11 shrink-0 items-center overflow-x-auto border-b px-2 [scrollbar-width:none]')}
     >
       {groups.map((g, i) => (
-        <div key={i} role="group" aria-label={g.label} className={cn('flex shrink-0 items-center gap-0.5', variant === 'wrap' && 'mr-3')}>
+        <div key={i} role="group" aria-label={trLabel(g.label)} className={cn('flex shrink-0 items-center gap-0.5', variant === 'wrap' && 'mr-3')}>
           {i > 0 && variant !== 'wrap' && <span className="mx-1.5 h-5 w-px bg-border" aria-hidden />}
           {flattenGroup(g).map((it, j) => renderItem(it, ctx, j, true))}
         </div>

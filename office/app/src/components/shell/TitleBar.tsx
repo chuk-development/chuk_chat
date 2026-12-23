@@ -1,19 +1,20 @@
-import { ArrowLeft, Check, CloudCheck, CloudOff, Ellipsis, Eye, History, Home, Info, Loader2, Lock, MessageSquare, Printer, Redo2, Save, Search, Share2, Sparkles, Undo2, X } from 'lucide-react'
-import { forwardRef, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Check, CloudCheck, CloudOff, Command, Ellipsis, Eye, History, Home, Info, Loader2, Lock, MessageSquare, Printer, Redo2, Save, Search, Share2, Sparkles, Undo2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ENCRYPTION_DETAILS } from '@/integration/crypto'
 import type { SyncStatus } from '@/integration/types'
-import { APP_ORDER, APPS, type AppId } from '@/lib/apps'
-import { useT } from '@/lib/i18n'
+import { APP_ORDER, APPS, appLabel, type AppId } from '@/lib/apps'
+import { useLang, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import { TitleSearch } from './CommandSearch'
 import { AiAvatar, AppTile, IconButton, PersonAvatar, Tip } from './common'
+import { NotificationBell } from './NotificationBell'
 import { ThemeMenu } from './ThemeMenu'
 
 export interface Presence {
@@ -46,7 +47,7 @@ export function E2EBadge({ fingerprint }: { fingerprint: string }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Verschlüsselung anzeigen" data-e2e-badge="">
+        <button type="button" className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={t('title.showEncryption')} data-e2e-badge="">
           <Badge variant="outline" className="h-5 cursor-pointer gap-1 rounded-full px-2 text-[11px] font-medium text-foreground hover:bg-accent">
             <Lock className="size-3" strokeWidth={2} />
             {t('title.e2e')}
@@ -56,15 +57,15 @@ export function E2EBadge({ fingerprint }: { fingerprint: string }) {
       <PopoverContent align="start" className="w-80 gap-3 p-4 text-[13px]">
         <div className="flex items-center gap-2 font-medium">
           <Lock className="size-4" strokeWidth={1.75} />
-          Ende-zu-Ende verschlüsselt
+          {t('common.e2eLong')}
         </div>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">Inhalt, Titel, Kommentare und Versionen werden in diesem Browser verschlüsselt, bevor sie das Gerät verlassen.</p>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">{t('title.e2eText')}</p>
         <dl className="mt-3 grid grid-cols-[96px_1fr] gap-x-3 gap-y-1.5 text-xs">
-          <dt className="text-muted-foreground">Verfahren</dt>
+          <dt className="text-muted-foreground">{t('info.cipher')}</dt>
           <dd>{ENCRYPTION_DETAILS.cipher}</dd>
-          <dt className="text-muted-foreground">Signatur</dt>
+          <dt className="text-muted-foreground">{t('info.signature')}</dt>
           <dd>{ENCRYPTION_DETAILS.signature}</dd>
-          <dt className="text-muted-foreground">Schlüssel</dt>
+          <dt className="text-muted-foreground">{t('info.key')}</dt>
           <dd className="font-mono text-[11px] leading-4">{fingerprint || '…'}</dd>
         </dl>
       </PopoverContent>
@@ -121,51 +122,19 @@ export function TitleInput({ title, ext, onRename, readOnly }: { title: string; 
   )
 }
 
-export const SearchBox = forwardRef<HTMLInputElement, { onSearch: (q: string) => void; className?: string }>(function SearchBox({ onSearch, className }, ref) {
-  const t = useT()
-  const [q, setQ] = useState('')
-  return (
-    <form
-      role="search"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (q.trim()) onSearch(q.trim())
-      }}
-      className={cn('flex h-8 items-center gap-2 rounded-md border bg-background pr-1.5 pl-2.5 text-muted-foreground shadow-xs focus-within:border-ring dark:bg-input/30', className)}
-    >
-      <Search className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-      <input
-        ref={ref}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setQ('')
-            ;(e.target as HTMLInputElement).blur()
-          }
-        }}
-        aria-label="Im Dokument suchen"
-        placeholder={t('title.search')}
-        data-doc-search=""
-        className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
-      />
-      <Kbd className="h-5 border bg-muted px-1.5 font-sans text-[11px]">Strg F</Kbd>
-    </form>
-  )
-})
-
 export function PresenceStack({ people, following, onFollow, max = 3 }: { people: Presence[]; following: number | null; onFollow: (p: Presence | null) => void; max?: number }) {
+  const t = useT()
   const shown = people.slice(0, max)
   const rest = people.length - shown.length
   return (
-    <div className="mr-1 flex items-center" aria-label="Personen im Dokument" role="group">
+    <div className="mr-1 flex items-center" aria-label={t('title.people')} role="group">
       {shown.map((p, i) => {
         const on = following === p.clientId
         return (
-          <Tip key={p.clientId} label={p.ai ? 'KI' : on ? `${p.name}: Folgen beenden` : `${p.name}: Folgen`}>
+          <Tip key={p.clientId} label={p.ai ? t('common.ai') : on ? t('title.unfollowTip', { name: p.name }) : t('title.followTip', { name: p.name })}>
             <button
               type="button"
-              aria-label={p.ai ? 'KI' : on ? `${p.name} nicht mehr folgen` : `${p.name} folgen`}
+              aria-label={p.ai ? t('common.ai') : on ? t('title.unfollow', { name: p.name }) : t('title.follow', { name: p.name })}
               aria-pressed={p.ai ? undefined : on}
               data-presence={p.name}
               disabled={p.ai}
@@ -198,6 +167,8 @@ export interface TitleBarProps {
   onFollow: (p: Presence | null) => void
   onSearch: (q: string) => void
   onExec: (cmd: string, args?: unknown) => void
+  /** Why a command cannot run now (title search lists it disabled). */
+  why: (cmd: string) => string | null
   onNewDoc: (app: AppId) => void
   searchRef: React.Ref<HTMLInputElement>
   variant: 'desktop' | 'tablet' | 'phone'
@@ -205,6 +176,7 @@ export interface TitleBarProps {
 
 export function TitleBar(p: TitleBarProps) {
   const t = useT()
+  const lang = useLang()
   const navigate = useNavigate()
   const info = APPS[p.app]
   const [searchOpen, setSearchOpen] = useState(false)
@@ -218,37 +190,41 @@ export function TitleBar(p: TitleBarProps) {
           <TitleInput title={p.title} ext="" onRename={p.onRename} readOnly={p.readOnly} />
         </div>
         <SaveState status={p.status} compact />
-        <IconButton icon={Undo2} label="Rückgängig" size={32} disabled={p.readOnly || !p.canUndo} onClick={() => p.onExec('edit.undo')} />
+        <NotificationBell size={32} />
+        <IconButton icon={Undo2} label={t('title.undo')} size={32} disabled={p.readOnly || !p.canUndo} onClick={() => p.onExec('edit.undo')} />
         <IconButton icon={Share2} label={t('title.share')} size={32} onClick={() => p.onExec('file.share')} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <IconButton icon={Ellipsis} label={t('action.more')} size={32} data-phone-menu="" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuItem className="gap-2.5 text-[13px]" onSelect={() => p.onExec('view.commands')} data-menu-palette="">
+              <Command className="size-4" strokeWidth={1.75} /> {t('palette.menu')}
+            </DropdownMenuItem>
             <DropdownMenuItem className="gap-2.5 text-[13px]" onSelect={() => p.onExec('view.focusSearch')}>
-              <Search className="size-4" strokeWidth={1.75} /> Suchen
+              <Search className="size-4" strokeWidth={1.75} /> {t('title.searchShort')}
             </DropdownMenuItem>
             <DropdownMenuItem className="gap-2.5 text-[13px]" onSelect={() => p.onExec('pane.ai')}>
-              <Sparkles className="size-4" strokeWidth={1.75} /> KI-Assistent
+              <Sparkles className="size-4" strokeWidth={1.75} /> {t('title.ai')}
             </DropdownMenuItem>
             <DropdownMenuItem className="gap-2.5 text-[13px]" onSelect={() => p.onExec('pane.comments')}>
-              <MessageSquare className="size-4" strokeWidth={1.75} /> Kommentare
+              <MessageSquare className="size-4" strokeWidth={1.75} /> {t('title.comments')}
             </DropdownMenuItem>
             <DropdownMenuItem className="gap-2.5 text-[13px]" onSelect={() => p.onExec('pane.history')}>
-              <History className="size-4" strokeWidth={1.75} /> Versionsverlauf
+              <History className="size-4" strokeWidth={1.75} /> {t('title.history')}
             </DropdownMenuItem>
             <DropdownMenuItem className="gap-2.5 text-[13px]" onSelect={() => p.onExec('pane.info')}>
-              <Info className="size-4" strokeWidth={1.75} /> Dokumentinfo
+              <Info className="size-4" strokeWidth={1.75} /> {t('title.info')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="gap-2.5 text-[13px]" onSelect={() => p.onExec('edit.redo')} disabled={p.readOnly || !p.canRedo}>
-              <Redo2 className="size-4" strokeWidth={1.75} /> Wiederholen
+              <Redo2 className="size-4" strokeWidth={1.75} /> {t('title.redo')}
             </DropdownMenuItem>
             <DropdownMenuItem className="gap-2.5 text-[13px]" onSelect={() => p.onExec('file.export')}>
-              <Save className="size-4" strokeWidth={1.75} /> Exportieren …
+              <Save className="size-4" strokeWidth={1.75} /> {t('title.export')}
             </DropdownMenuItem>
             <DropdownMenuItem className="gap-2.5 text-[13px]" onSelect={() => p.onExec('file.print')}>
-              <Printer className="size-4" strokeWidth={1.75} /> Drucken
+              <Printer className="size-4" strokeWidth={1.75} /> {t('title.print')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -261,9 +237,9 @@ export function TitleBar(p: TitleBarProps) {
     <header className="relative flex h-12 shrink-0 items-center gap-2 border-b px-3" data-titlebar={p.variant}>
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <DropdownMenu>
-          <Tip label="Startseite und neue Datei">
+          <Tip label={t('title.appMenuTip')}>
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label="App-Menü" data-icon-button="" data-app-tile="" className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" aria-label={t('title.appMenu')} data-icon-button="" data-app-tile="" className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <AppTile icon={info.icon} app={p.app} />
               </button>
             </DropdownMenuTrigger>
@@ -276,13 +252,13 @@ export function TitleBar(p: TitleBarProps) {
               {t('title.home')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Neu</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t('home.new')}</DropdownMenuLabel>
             {APP_ORDER.map((id) => {
               const a = APPS[id]
               return (
                 <DropdownMenuItem key={id} onSelect={() => p.onNewDoc(id)} className="gap-2.5 text-[13px]">
                   <AppTile icon={a.icon} app={id} size={24} iconSize={14} />
-                  <span className="flex-1">{a.label}</span>
+                  <span className="flex-1">{appLabel(id, lang)}</span>
                   {id === p.app && <Check className="size-4 text-muted-foreground" />}
                 </DropdownMenuItem>
               )
@@ -290,10 +266,10 @@ export function TitleBar(p: TitleBarProps) {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <div className="flex items-center" role="group" aria-label="Schnellzugriff">
-          <IconButton icon={Save} label="Speichern" tooltip="Speichern (Strg+S)" onClick={() => p.onExec('file.save')} />
-          <IconButton icon={Undo2} label="Rückgängig" tooltip="Rückgängig (Strg+Z)" disabled={p.readOnly || !p.canUndo} onClick={() => p.onExec('edit.undo')} />
-          <IconButton icon={Redo2} label="Wiederholen" tooltip="Wiederholen (Strg+Y)" disabled={p.readOnly || !p.canRedo} onClick={() => p.onExec('edit.redo')} />
+        <div className="flex items-center" role="group" aria-label={t('title.quickAccess')}>
+          <IconButton icon={Save} label={t('title.save')} tooltip={t('title.saveTip')} onClick={() => p.onExec('file.save')} />
+          <IconButton icon={Undo2} label={t('title.undo')} tooltip={t('title.undoTip')} disabled={p.readOnly || !p.canUndo} onClick={() => p.onExec('edit.undo')} />
+          <IconButton icon={Redo2} label={t('title.redo')} tooltip={t('title.redoTip')} disabled={p.readOnly || !p.canRedo} onClick={() => p.onExec('edit.redo')} />
         </div>
 
         <div className="h-5 w-px shrink-0 bg-border" />
@@ -303,15 +279,15 @@ export function TitleBar(p: TitleBarProps) {
         {p.readOnly && (
           <Badge variant="secondary" className="h-5 shrink-0 gap-1 rounded-full px-2 text-[11px] font-medium">
             <Eye className="size-3" strokeWidth={2} />
-            Nur lesen
+            {t('title.readOnly')}
           </Badge>
         )}
         <SaveState status={p.status} compact={tablet} />
       </div>
 
       {!tablet && (
-        <div className="absolute top-1/2 left-1/2 w-80 -translate-x-1/2 -translate-y-1/2 max-[1360px]:w-64">
-          <SearchBox ref={p.searchRef} onSearch={p.onSearch} />
+        <div className="absolute top-1/2 left-1/2 z-50 w-80 -translate-x-1/2 -translate-y-1/2 max-[1360px]:w-64">
+          <TitleSearch ref={p.searchRef} app={p.app} onRun={p.onExec} onFind={p.onSearch} why={p.why} />
         </div>
       )}
       {!tablet && <div className="w-80 shrink-0 max-[1360px]:w-64" aria-hidden />}
@@ -319,8 +295,8 @@ export function TitleBar(p: TitleBarProps) {
       <div className="flex flex-1 items-center justify-end gap-2">
         {p.following && (
           <span className="flex h-7 items-center gap-1.5 rounded-full border pr-1 pl-2.5 text-xs whitespace-nowrap" data-following="">
-            Du folgst {p.following.name}
-            <button type="button" aria-label="Folgen beenden" onClick={() => p.onFollow(null)} className="flex size-5 items-center justify-center rounded-full hover:bg-accent">
+            {t('title.following', { name: p.following.name })}
+            <button type="button" aria-label={t('title.stopFollowing')} onClick={() => p.onFollow(null)} className="flex size-5 items-center justify-center rounded-full hover:bg-accent">
               <X className="size-3" strokeWidth={2} />
             </button>
           </span>
@@ -330,16 +306,17 @@ export function TitleBar(p: TitleBarProps) {
           {tablet && (
             <Popover open={searchOpen} onOpenChange={setSearchOpen}>
               <PopoverTrigger asChild>
-                <IconButton icon={Search} label="Suchen" size={32} />
+                <IconButton icon={Search} label={t('title.searchShort')} size={32} />
               </PopoverTrigger>
               <PopoverContent align="end" className="w-80 p-2">
-                <SearchBox ref={p.searchRef} onSearch={(q) => p.onSearch(q)} />
+                <TitleSearch ref={p.searchRef} app={p.app} onRun={(c, a) => (setSearchOpen(false), p.onExec(c, a))} onFind={(q) => p.onSearch(q)} why={p.why} />
               </PopoverContent>
             </Popover>
           )}
-          <IconButton icon={Sparkles} label="KI-Assistent" tooltip="KI-Assistent (Strg+J)" size={32} active={p.pane === 'ai'} onClick={() => p.onExec('pane.ai')} data-pane-toggle="ai" />
+          <IconButton icon={Sparkles} label={t('title.ai')} tooltip={t('title.aiTip')} size={32} active={p.pane === 'ai'} onClick={() => p.onExec('pane.ai')} data-pane-toggle="ai" />
           <IconButton icon={MessageSquare} label={t('title.comments')} size={32} active={p.pane === 'comments'} onClick={() => p.onExec('pane.comments')} data-pane-toggle="comments" />
           <IconButton icon={History} label={t('title.history')} size={32} active={p.pane === 'history'} onClick={() => p.onExec('pane.history')} data-pane-toggle="history" />
+          <NotificationBell size={32} />
           <ThemeMenu />
         </div>
         <Button size="sm" className="h-8 gap-1.5 px-3 text-[13px]" onClick={() => p.onExec('file.share')} data-share-button="">

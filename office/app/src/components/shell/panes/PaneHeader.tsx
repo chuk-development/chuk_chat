@@ -1,6 +1,8 @@
 import { Ellipsis, X, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { t } from '@/lib/i18n'
+
 import { IconButton } from '../common'
 
 export function PaneHeader({ icon: Icon, title, onClose, menu, actions }: { icon: LucideIcon; title: string; onClose?: () => void; menu?: () => void; actions?: ReactNode }) {
@@ -12,8 +14,8 @@ export function PaneHeader({ icon: Icon, title, onClose, menu, actions }: { icon
       <h2 className="text-[13px] font-semibold">{title}</h2>
       <div className="ml-auto flex items-center gap-0.5">
         {actions}
-        {menu && <IconButton icon={Ellipsis} label="Weitere Optionen" size={28} onClick={menu} />}
-        {onClose && <IconButton icon={X} label="Schließen" size={28} onClick={onClose} />}
+        {menu && <IconButton icon={Ellipsis} label={t('common.moreOptions')} size={28} onClick={menu} />}
+        {onClose && <IconButton icon={X} label={t('common.close')} size={28} onClick={onClose} />}
       </div>
     </div>
   )

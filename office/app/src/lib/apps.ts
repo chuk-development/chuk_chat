@@ -61,6 +61,11 @@ export const APPS: Record<AppId, AppInfo> = {
 
 export const APP_ORDER: AppId[] = ['docs', 'sheets', 'slides']
 
+/** Type name in a language ("Dokument" / "Document"). */
+export function appLabel(app: AppId, lang: 'de' | 'en'): string {
+  return lang === 'en' ? APPS[app].labelEn : APPS[app].label
+}
+
 /** CSS variable of the type accent (set by the theme). */
 export function accentVar(app: AppId) {
   return `var(--accent-${app})`

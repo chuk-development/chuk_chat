@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { IMPORT_ACCEPT, routeImport } from './apps'
 import { formatRelative, DICTIONARIES } from './i18n'
-import { TEMPLATES, templatesFor } from './templates'
+import { TEMPLATE_CATEGORIES, TEMPLATES, templatesFor } from './templates'
 
 describe('import routing', () => {
   it.each([
@@ -29,12 +29,19 @@ describe('import routing', () => {
 })
 
 describe('templates', () => {
-  it('has six templates per app with preview data', () => {
+  it('has at least nine templates per app with preview data, English text and a category', () => {
     for (const app of ['docs', 'sheets', 'slides'] as const) {
       const list = templatesFor(app)
-      expect(list.length).toBe(6)
-      for (const t of list) expect(t.doc ?? t.sheet ?? t.slide, t.id).toBeTruthy()
+      expect(list.length).toBeGreaterThanOrEqual(9)
+      for (const t of list) {
+        expect(t.doc ?? t.sheet ?? t.slide, t.id).toBeTruthy()
+        expect(t.nameEn.length, t.id).toBeGreaterThan(0)
+        expect(t.descriptionEn.length, t.id).toBeGreaterThan(0)
+        expect(TEMPLATE_CATEGORIES).toContain(t.category)
+      }
     }
+    // The ones people ask for most.
+    for (const n of ['Geschäftsbrief', 'Rechnung', 'Lebenslauf', 'Besprechungsprotokoll', 'Projektplan', 'Jahresbudget', 'Stundenzettel', 'Pitch-Deck', 'Quartalsbericht']) expect(TEMPLATES.some((t) => t.name === n), n).toBe(true)
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length)
   })
 })

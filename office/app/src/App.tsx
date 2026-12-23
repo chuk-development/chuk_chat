@@ -11,8 +11,11 @@ import { NewDocPage } from '@/pages/NewDocPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { bridge } from '@/bridge/bridge'
 import { isThemeId, THEMES, resolveTheme } from '@/themes/themes'
+import { registerDefaultContactSources, setHostContacts } from '@/stores/contacts'
 import { loadIndex, upsertSharedDoc } from '@/stores/documents'
 import { settingsStore, updateSettings } from '@/stores/settings'
+
+registerDefaultContactSources()
 
 /** Connects the Flutter host bridge to the router and the stores. */
 function BridgeConnector() {
@@ -41,6 +44,12 @@ function BridgeConnector() {
         setAccessToken(d.token)
       },
     })
+    // Contacts for the share dialog (when the host protocol has the command; INTEGRATION_REQUESTS.md item 8).
+    const offContacts = b.on({
+      setContacts(d: { contacts: Parameters<typeof setHostContacts>[0] }) {
+        setHostContacts(Array.isArray(d?.contacts) ? d.contacts : [])
+      },
+    } as never)
     b.emit('ready', { version: 1, app: 'chuk-office', route: window.location.pathname })
     const offTheme = settingsStore.subscribe(() => {
       const id = resolveTheme(settingsStore.get().theme)
@@ -48,6 +57,7 @@ function BridgeConnector() {
     })
     return () => {
       off()
+      offContacts()
       offTheme()
     }
   }, [navigate])
@@ -67,6 +77,8 @@ export default function App() {
         <BridgeConnector />
         <Routes>
           <Route path="/" element={<HomePage view="home" />} />
+          <Route path="/recent" element={<HomePage view="recent" />} />
+          <Route path="/templates" element={<HomePage view="templates" />} />
           <Route path="/starred" element={<HomePage view="starred" />} />
           <Route path="/shared" element={<HomePage view="shared" />} />
           <Route path="/trash" element={<HomePage view="trash" />} />

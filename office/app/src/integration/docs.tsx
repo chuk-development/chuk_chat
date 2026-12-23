@@ -9,9 +9,10 @@ import { toast } from 'sonner'
 import type * as Y from 'yjs'
 
 import { askChoice, askText } from '@/components/shell/Ask'
+import { t, trLabel } from '@/lib/i18n'
 
 import { clipboardPaste, execClipboard, FOLGT, fontName, num, pickFile, wrapApi, type Args, type HandlerCtx } from './adapter'
-import type { CommentsApi, CommentThread } from './comments'
+import { editorComments, type CommentsApi } from './comments'
 import { followDom } from './follow'
 import type { AppEditorApi, AppEditorProps } from './types'
 
@@ -19,44 +20,19 @@ const STYLE_IN: Record<string, string> = { normal: 'standard', title: 'title', h
 
 function docsComments(doc: Y.Doc, pkg: () => PkgApi | null): CommentsApi {
   const map = doc.getMap('comments')
-  const read = (): CommentThread[] =>
-    listComments(doc)
-      .map((c) => ({
-        id: c.id,
-        anchor: c.quote,
-        author: { id: c.authorId, name: c.author, color: c.color, ai: c.authorId === 'ai' },
-        text: c.text,
-        createdAt: c.createdAt,
-        resolved: c.resolved,
-        replies: c.replies.map((r) => ({ id: r.id, author: { id: r.authorId, name: r.author, color: r.color, ai: r.authorId === 'ai' }, text: r.text, createdAt: r.createdAt })),
-      }))
-      .sort((a, b) => a.createdAt - b.createdAt)
-  let cache = read()
-  const listeners = new Set<() => void>()
-  map.observeDeep(() => {
-    cache = read()
-    listeners.forEach((l) => l())
+  return editorComments({
+    list: () => listComments(doc),
+    subscribe: (cb) => {
+      map.observeDeep(cb)
+      return () => map.unobserveDeep(cb)
+    },
+    run: (c, a) => {
+      const api = pkg()
+      if (!api) throw new Error(t('comments.editorLoading'))
+      api.run(c, a)
+    },
+    activeId: () => (pkg()?.getState().activeComment as string | null | undefined) ?? null,
   })
-  const run = (c: string, a: Args) => {
-    const api = pkg()
-    if (!api) throw new Error('Der Editor lädt noch.')
-    api.run(c, a)
-  }
-  return {
-    list: () => cache,
-    subscribe(cb) {
-      listeners.add(cb)
-      return () => listeners.delete(cb)
-    },
-    add(_anchor, text) {
-      run('addComment', { text })
-      return String(pkg()?.getState().activeComment ?? '')
-    },
-    reply: (id, text) => run('replyComment', { id, text }),
-    setResolved: (id, resolved) => run(resolved ? 'resolveComment' : 'reopenComment', { id }),
-    remove: (id) => run('deleteComment', { id }),
-    focus: (id) => run('setActiveComment', { id }),
-  }
 }
 
 /** Shell command -> @office/docs command (README of the package). Strings: not available yet. */
@@ -64,7 +40,7 @@ export function commands(readMode: { on: boolean }) {
   const r = (name: string, map?: (a: Args, c: HandlerCtx) => Args) => (a: Args, c: HandlerCtx) => c.run(name, map ? map(a, c) : undefined)
   const cycleComment = (dir: 1 | -1) => (_a: Args, c: HandlerCtx) => {
     const list = (c.pkgState().comments as { id: string; resolved: boolean }[]).filter((t) => !t.resolved)
-    if (list.length === 0) return void toast('Keine offenen Kommentare')
+    if (list.length === 0) return void toast(t('comments.noneOpen'))
     const cur = list.findIndex((t) => t.id === c.pkgState().activeComment)
     const next = list[(cur + dir + list.length) % list.length]
     c.run('setActiveComment', { id: next.id })
@@ -84,11 +60,11 @@ export function commands(readMode: { on: boolean }) {
     'clipboard.paste': (_a: Args, c: HandlerCtx) => clipboardPaste((t) => c.run('insertText', { text: t })),
     'format.painter': FOLGT,
     'edit.find': async (a: Args, c: HandlerCtx) => {
-      const q = (a.query as string | undefined) ?? (await askText({ title: 'Suchen', label: 'Suchbegriff', initial: String(c.pkgState().selectedText ?? ''), submit: 'Suchen' }))
+      const q = (a.query as string | undefined) ?? (await askText({ title: t('adapter.find'), label: t('adapter.findTerm'), initial: String(c.pkgState().selectedText ?? ''), submit: t('adapter.find') }))
       if (!q) return c.run('clearFind')
       c.run('find', { query: q })
       const f = c.pkgState().find as { count: number }
-      toast(f.count ? `${f.count} Treffer für „${q}“` : `Keine Treffer für „${q}“`)
+      toast(f.count ? t('adapter.hits', { n: f.count, q }) : t('adapter.noHits', { q }))
     },
     'edit.findNext': (a: Args, c: HandlerCtx) => {
       const f = c.pkgState().find as { query: string }
@@ -96,14 +72,14 @@ export function commands(readMode: { on: boolean }) {
       else c.run('findNext')
     },
     'edit.replace': async (a: Args, c: HandlerCtx) => {
-      const query = (a.query as string | undefined) ?? (await askText({ title: 'Ersetzen', label: 'Suchen nach', initial: String(c.pkgState().selectedText ?? ''), submit: 'Weiter' }))
+      const query = (a.query as string | undefined) ?? (await askText({ title: t('adapter.replace'), label: t('adapter.findWhat'), initial: String(c.pkgState().selectedText ?? ''), submit: t('adapter.next') }))
       if (!query) return
-      const replacement = (a.replacement as string | undefined) ?? (await askText({ title: `„${query}“ ersetzen durch`, label: 'Ersetzen durch', submit: 'Alle ersetzen' }))
+      const replacement = (a.replacement as string | undefined) ?? (await askText({ title: t('adapter.replaceWith', { q: query }), label: t('adapter.replaceBy'), submit: t('adapter.replaceAll') }))
       if (replacement == null) return
       c.run('find', { query })
       const n = (c.pkgState().find as { count: number }).count
       c.run('replaceAll', { replacement })
-      toast(`${n} ${n === 1 ? 'Stelle' : 'Stellen'} ersetzt`)
+      toast(t(n === 1 ? 'adapter.replacedOne' : 'adapter.replaced', { n }))
     },
     'edit.select': r('selectAll'),
     'edit.selectAll': r('selectAll'),
@@ -118,12 +94,12 @@ export function commands(readMode: { on: boolean }) {
     'format.color': r('textColor', (a) => ({ color: a.value ?? null })),
     'format.clear': r('clearFormatting'),
     'insert.link': async (a: Args, c: HandlerCtx) => {
-      const href = (a.url as string | undefined) ?? (await askText({ title: 'Link einfügen', label: 'Adresse', initial: String(c.pkgState().link ?? 'https://'), placeholder: 'https://…' }))
+      const href = (a.url as string | undefined) ?? (await askText({ title: t('adapter.insertLink'), label: t('adapter.address'), initial: String(c.pkgState().link ?? 'https://'), placeholder: 'https://…' }))
       if (href == null) return
       c.run('link', { href, ...(a.text ? { text: a.text } : {}) })
     },
     'insert.comment': (_a: Args, c: HandlerCtx) => {
-      if (c.pkgState().selectionEmpty) throw new Error('Für einen Kommentar zuerst Text markieren.')
+      if (c.pkgState().selectionEmpty) throw new Error(t('adapter.selectTextFirst'))
     },
     'insert.image': async (a: Args, c: HandlerCtx) => {
       if (a.src) return c.run('image', { src: a.src })
@@ -133,7 +109,7 @@ export function commands(readMode: { on: boolean }) {
     'insert.table': r('table', (a) => ({ rows: a.rows ?? 3, cols: a.cols ?? 3 })),
     'insert.shape': FOLGT,
     'insert.symbol': async (_a: Args, c: HandlerCtx) => {
-      const ch = await askChoice({ title: 'Symbol einfügen', grid: true, options: SPECIAL_CHARS.map((s) => ({ value: s, label: s === '\u00a0' ? 'Geschütztes Leerzeichen' : s, sample: s === '\u00a0' ? '⍽' : s })) })
+      const ch = await askChoice({ title: t('adapter.insertSymbol'), grid: true, options: SPECIAL_CHARS.map((s) => ({ value: s, label: s === '\u00a0' ? t('adapter.nbsp') : s, sample: s === '\u00a0' ? '⍽' : s })) })
       if (ch) c.run('specialChar', { char: ch })
     },
     'review.spelling': 'Die Rechtschreibprüfung des Browsers ist aktiv (rote Wellenlinie). Eigene Prüfung folgt.',
@@ -171,14 +147,14 @@ export function commands(readMode: { on: boolean }) {
     'style.apply': r('setStyle', (a) => ({ style: STYLE_IN[String(a.value)] ?? String(a.value) })),
     'style.more': async (_a: Args, c: HandlerCtx) => {
       const v = await askChoice({
-        title: 'Formatvorlage',
+        title: t('adapter.style'),
         options: [
-          { value: 'standard', label: 'Standard' },
-          { value: 'title', label: 'Titel' },
-          { value: 'heading1', label: 'Überschrift 1' },
-          { value: 'heading2', label: 'Überschrift 2' },
-          { value: 'heading3', label: 'Überschrift 3' },
-          { value: 'quote', label: 'Zitat' },
+          { value: 'standard', label: trLabel('Standard') },
+          { value: 'title', label: trLabel('Titel') },
+          { value: 'heading1', label: trLabel('Überschrift 1') },
+          { value: 'heading2', label: trLabel('Überschrift 2') },
+          { value: 'heading3', label: t('adapter.heading3') },
+          { value: 'quote', label: t('adapter.quote') },
           { value: 'code', label: 'Code' },
         ],
       })
@@ -192,12 +168,12 @@ export function commands(readMode: { on: boolean }) {
     'insert.pageBreak': r('pageBreak'),
     'insert.icon': FOLGT,
     'insert.header': async (_a: Args, c: HandlerCtx) => {
-      const t = await askText({ title: 'Kopfzeile', label: 'Text der Kopfzeile', initial: String(c.pkgState().header ?? ''), description: '{page} = Seitenzahl, {pages} = Seitenanzahl' })
-      if (t != null) c.run('setHeader', { text: t })
+      const v = await askText({ title: trLabel('Kopfzeile'), label: t('adapter.headerText'), initial: String(c.pkgState().header ?? ''), description: t('adapter.pageFields') })
+      if (v != null) c.run('setHeader', { text: v })
     },
     'insert.footer': async (_a: Args, c: HandlerCtx) => {
-      const t = await askText({ title: 'Fußzeile', label: 'Text der Fußzeile', initial: String(c.pkgState().footer ?? ''), description: '{page} = Seitenzahl, {pages} = Seitenanzahl' })
-      if (t != null) c.run('setFooter', { text: t })
+      const v = await askText({ title: trLabel('Fußzeile'), label: t('adapter.footerText'), initial: String(c.pkgState().footer ?? ''), description: t('adapter.pageFields') })
+      if (v != null) c.run('setFooter', { text: v })
     },
     'insert.pageNumber': (_a: Args, c: HandlerCtx) => c.run('setFooter', { text: 'Seite {page} von {pages}' }),
     'insert.textbox': FOLGT,
@@ -218,10 +194,10 @@ export function commands(readMode: { on: boolean }) {
     'layout.bringForward': FOLGT,
     'layout.group': FOLGT,
     'references.toc': r('tableOfContents'),
-    'references.updateToc': () => void toast('Inhaltsverzeichnis ist aktuell', { description: 'Es folgt den Überschriften von selbst.' }),
+    'references.updateToc': () => void toast(t('adapter.tocCurrent'), { description: t('adapter.tocCurrentText') }),
     'references.footnote': async (_a: Args, c: HandlerCtx) => {
-      const t = await askText({ title: 'Fußnote einfügen', label: 'Text der Fußnote' })
-      if (t) c.run('footnote', { text: t })
+      const v = await askText({ title: trLabel('Fußnote einfügen'), label: t('adapter.footnoteText') })
+      if (v) c.run('footnote', { text: v })
     },
     'references.endnote': FOLGT,
     'references.citation': FOLGT,
@@ -232,7 +208,7 @@ export function commands(readMode: { on: boolean }) {
     'review.translate': () => {},
     'review.deleteComment': (_a: Args, c: HandlerCtx) => {
       const id = c.pkgState().activeComment
-      if (!id) return void toast('Zuerst einen Kommentar wählen')
+      if (!id) return void toast(t('adapter.pickComment'))
       c.run('deleteComment', { id })
     },
     'review.trackChanges': (_a: Args, c: HandlerCtx) => c.run('setMode', { mode: c.pkgState().mode === 'suggest' ? 'edit' : 'suggest' }),

@@ -4,6 +4,7 @@
  * editors call preventDefault() on keys they handle themselves.
  */
 import type { AppId } from '@/integration/types'
+import { lang } from '@/lib/i18n'
 
 import { EDITOR_COMMANDS, SHELL_COMMANDS, type CommandDef } from './maps'
 
@@ -23,10 +24,11 @@ export function parseShortcut(s: string): ParsedShortcut {
 
 export const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
-export function shortcutLabel(s: string, mac = isMac()): string {
+export function shortcutLabel(s: string, mac = isMac(), l: 'de' | 'en' = lang()): string {
+  const en = l === 'en'
   return s
     .split('+')
-    .map((p) => (p === 'Mod' ? (mac ? '⌘' : 'Strg') : p === 'Shift' ? (mac ? '⇧' : 'Umschalt') : p === 'Alt' ? (mac ? '⌥' : 'Alt') : p.length === 1 ? p.toUpperCase() : p))
+    .map((p) => (p === 'Mod' ? (mac ? '⌘' : en ? 'Ctrl' : 'Strg') : p === 'Shift' ? (mac ? '⇧' : en ? 'Shift' : 'Umschalt') : p === 'Alt' ? (mac ? '⌥' : 'Alt') : p.length === 1 ? p.toUpperCase() : p))
     .join(mac ? '' : '+')
 }
 
@@ -53,7 +55,7 @@ export function matches(e: KeyLike, s: ParsedShortcut, mac = isMac()): boolean {
 const NATIVE = new Set(['clipboard.cut', 'clipboard.copy', 'clipboard.paste', 'edit.selectAll', 'paragraph.indent', 'paragraph.outdent', 'insert.pageBreak'])
 
 /** Commands allowed while typing in a shell input (title, search). */
-export const IN_INPUT = new Set(['file.save', 'file.print', 'view.focusSearch'])
+export const IN_INPUT = new Set(['file.save', 'file.print', 'view.focusSearch', 'view.commands'])
 
 export function shortcutCommands(app: AppId): CommandDef[] {
   const all = [...Object.values(SHELL_COMMANDS), ...Object.values(EDITOR_COMMANDS[app])]

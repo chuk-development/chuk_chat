@@ -4,6 +4,7 @@ import { findCommand } from '@/commands/maps'
 import { shortcutLabel } from '@/commands/shortcuts'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
 import type { AppId } from '@/integration/types'
+import { useTr } from '@/lib/i18n'
 
 type Entry = [string, unknown?] | '-'
 
@@ -21,6 +22,7 @@ const LABEL_OVERRIDE: Record<string, string> = {
 }
 
 export function EditorContextMenu({ app, exec, enabled, children }: { app: AppId; exec: (cmd: string, args?: unknown) => void; enabled: (cmd: string) => boolean; children: ReactNode }) {
+  const tr = useTr()
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
@@ -33,7 +35,7 @@ export function EditorContextMenu({ app, exec, enabled, children }: { app: AppId
           return (
             <ContextMenuItem key={i} className="gap-2.5 text-[13px]" disabled={!enabled(cmd)} onSelect={() => exec(cmd, args)} data-cmd={cmd}>
               {Icon && <Icon className="size-4" strokeWidth={1.75} />}
-              {LABEL_OVERRIDE[cmd] ?? def.label}
+              {tr(LABEL_OVERRIDE[cmd] ?? def.label)}
               {def.shortcut && <ContextMenuShortcut>{shortcutLabel(def.shortcut)}</ContextMenuShortcut>}
             </ContextMenuItem>
           )

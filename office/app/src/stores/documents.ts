@@ -25,6 +25,17 @@ export type MemberRole = 'owner' | LinkRole
 export interface Member {
   person: Person
   role: MemberRole
+  /** Account public key of the person (from the contact or the server). */
+  publicKey?: string
+  /** Server member id (sync adapter), when the invite reached the server. */
+  memberId?: string
+  /** "prepared": kept on this device only, no key has left it yet (invites without the server function). */
+  status?: 'prepared' | 'invited' | 'active'
+  /** Fingerprint of the account key the server handed out for the person (invite by account). */
+  fingerprint?: string
+  /** The safety number was compared and marked as verified. */
+  verified?: boolean
+  addedAt?: number
 }
 
 export interface DocEntry {
@@ -53,6 +64,8 @@ export interface Folder {
   id: string
   name: string
   createdAt: number
+  /** Parent folder (null or missing = top level). */
+  parentId?: string | null
 }
 
 export interface IndexState {
@@ -82,7 +95,9 @@ export function isShared(d: DocEntry) {
 
 /* Query (pure, tested) */
 
-export type HomeView = 'home' | 'starred' | 'shared' | 'trash' | 'folder'
+export type HomeView = 'home' | 'recent' | 'starred' | 'shared' | 'trash' | 'folder'
+
+export type SortKey = 'updated' | 'opened' | 'name' | 'owner' | 'created'
 
 export interface DocQuery {
   view: HomeView
@@ -90,17 +105,46 @@ export interface DocQuery {
   search?: string
   type?: AppId | 'all'
   owner?: 'any' | 'me' | 'others'
+  /** Default: newest change first (trash: deleted last first; recent: opened last first). */
+  sort?: SortKey
+  dir?: 'asc' | 'desc'
+}
+
+function sortValue(d: DocEntry, k: SortKey): number | string {
+  switch (k) {
+    case 'name':
+      return d.title.toLocaleLowerCase('de')
+    case 'owner':
+      return d.owner.name.toLocaleLowerCase('de')
+    case 'opened':
+      return d.lastOpenedAt ?? 0
+    case 'created':
+      return d.createdAt
+    default:
+      return d.updatedAt
+  }
+}
+
+export function sortDocs(list: DocEntry[], k: SortKey, dir: 'asc' | 'desc'): DocEntry[] {
+  const f = dir === 'asc' ? 1 : -1
+  return [...list].sort((a, b) => {
+    const x = sortValue(a, k)
+    const y = sortValue(b, k)
+    const c = typeof x === 'string' ? x.localeCompare(y as string, 'de') : x - (y as number)
+    return c !== 0 ? c * f : b.updatedAt - a.updatedAt
+  })
 }
 
 export function queryDocs(docs: DocEntry[], q: DocQuery, meId: string): DocEntry[] {
   const s = (q.search ?? '').trim().toLocaleLowerCase('de')
-  return docs
+  const out = docs
     .filter((d) => {
       if (q.view === 'trash') {
         if (d.trashedAt == null) return false
       } else if (d.trashedAt != null) return false
       if (q.view === 'starred' && !d.starred) return false
       if (q.view === 'shared' && d.owner.id === meId) return false
+      if (q.view === 'recent' && d.lastOpenedAt == null) return false
       if (q.view === 'folder' && d.folderId !== (q.folderId ?? null)) return false
       if (q.type && q.type !== 'all' && d.app !== q.type) return false
       if (q.owner === 'me' && d.owner.id !== meId) return false
@@ -111,7 +155,58 @@ export function queryDocs(docs: DocEntry[], q: DocQuery, meId: string): DocEntry
       }
       return true
     })
-    .sort((a, b) => (q.view === 'trash' ? (b.trashedAt ?? 0) - (a.trashedAt ?? 0) : b.updatedAt - a.updatedAt))
+  if (q.sort) return sortDocs(out, q.sort, q.dir ?? (q.sort === 'name' || q.sort === 'owner' ? 'asc' : 'desc'))
+  if (q.view === 'trash') return out.sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0))
+  if (q.view === 'recent') return out.sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
+  return out.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/* Folder tree (pure, tested) */
+
+export function childFolders(folders: Folder[], parentId: string | null): Folder[] {
+  return folders.filter((f) => (f.parentId ?? null) === parentId).sort((a, b) => a.name.localeCompare(b.name, 'de'))
+}
+
+/** Root first: [Projekte, 2027, Angebote]. */
+export function folderPath(folders: Folder[], id: string | null | undefined): Folder[] {
+  const out: Folder[] = []
+  const seen = new Set<string>()
+  let cur = folders.find((f) => f.id === id)
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id)
+    out.unshift(cur)
+    cur = folders.find((f) => f.id === cur!.parentId)
+  }
+  return out
+}
+
+/** The folder and every folder below it. */
+export function descendantIds(folders: Folder[], id: string): Set<string> {
+  const out = new Set<string>([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const f of folders) if (f.parentId && out.has(f.parentId) && !out.has(f.id)) {
+      out.add(f.id)
+      grew = true
+    }
+  }
+  return out
+}
+
+/** Folders in tree order with their depth (menus, pickers). */
+export function flatFolderTree(folders: Folder[]): { folder: Folder; depth: number }[] {
+  const out: { folder: Folder; depth: number }[] = []
+  const walk = (parent: string | null, depth: number, seen: Set<string>) => {
+    for (const f of childFolders(folders, parent)) {
+      if (seen.has(f.id)) continue
+      seen.add(f.id)
+      out.push({ folder: f, depth })
+      walk(f.id, depth + 1, seen)
+    }
+  }
+  walk(null, 0, new Set())
+  return out
 }
 
 /* Persistence */
@@ -147,6 +242,7 @@ export function loadIndex(): Promise<void> {
     }
     folders.sort((a, b) => a.name.localeCompare(b.name, 'de'))
     indexStore.set({ loaded: true, docs, folders })
+    adoptAll()
   })()
   return loading
 }
@@ -266,8 +362,8 @@ export async function upsertSharedDoc(opts: { id: string; app: AppId; title?: st
 
 /* Folders */
 
-export async function createFolder(name: string): Promise<Folder> {
-  const f: Folder = { id: crypto.randomUUID().slice(0, 8), name: name.trim() || 'Neuer Ordner', createdAt: Date.now() }
+export async function createFolder(name: string, parentId: string | null = null): Promise<Folder> {
+  const f: Folder = { id: crypto.randomUUID().slice(0, 8), name: name.trim() || 'Neuer Ordner', createdAt: Date.now(), parentId }
   indexStore.set((s) => ({ folders: [...s.folders, f].sort((a, b) => a.name.localeCompare(b.name, 'de')) }))
   await put('folders', f)
   return f
@@ -281,10 +377,99 @@ export async function renameFolder(id: string, name: string) {
   await put('folders', next)
 }
 
-/** Delete a folder; its documents move to the top level. */
+/** Move a folder under another (null = top level). Refuses to move a folder into itself or below itself. */
+export async function moveFolder(id: string, parentId: string | null): Promise<boolean> {
+  const all = indexStore.get().folders
+  const f = all.find((x) => x.id === id)
+  if (!f) return false
+  if (parentId && descendantIds(all, id).has(parentId)) return false
+  const next = { ...f, parentId }
+  indexStore.set((s) => ({ folders: s.folders.map((x) => (x.id === id ? next : x)) }))
+  await put('folders', next)
+  return true
+}
+
+/** Delete a folder; its documents and subfolders move one level up. */
 export async function deleteFolder(id: string) {
+  const f = indexStore.get().folders.find((x) => x.id === id)
+  const parent = f?.parentId ?? null
   const docs = indexStore.get().docs.filter((d) => d.folderId === id)
-  for (const d of docs) await moveToFolder(d.id, null)
+  for (const d of docs) await moveToFolder(d.id, parent)
+  for (const sub of indexStore.get().folders.filter((x) => x.parentId === id)) await moveFolder(sub.id, parent)
   indexStore.set((s) => ({ folders: s.folders.filter((x) => x.id !== id) }))
   await del('folders', id)
 }
+
+/* Bulk actions (home list selection) */
+
+export async function bulkStar(ids: string[], starred: boolean) {
+  for (const id of ids) await setStarred(id, starred)
+}
+export async function bulkTrash(ids: string[]) {
+  for (const id of ids) await trashDoc(id)
+}
+export async function bulkRestore(ids: string[]) {
+  for (const id of ids) await restoreDoc(id)
+}
+export async function bulkMove(ids: string[], folderId: string | null) {
+  for (const id of ids) await moveToFolder(id, folderId)
+}
+export async function bulkDeleteForever(ids: string[]) {
+  for (const id of ids) await deleteForever(id)
+}
+
+/* The person changed (host sign-in) or renamed: documents this browser made follow. */
+
+const GUEST_IDS_KEY = 'chuk-office.guestIds'
+/** Local guest ids look like this (settings.newLocalUser); "me" is the old default. */
+export const isGuestId = (id: string) => id === 'me' || /^u-[0-9a-f]{12}$/.test(id)
+
+function guestIds(): Set<string> {
+  const out = new Set<string>(['me'])
+  try {
+    for (const id of JSON.parse(localStorage.getItem(GUEST_IDS_KEY) ?? '[]') as string[]) out.add(id)
+  } catch {
+    /* none */
+  }
+  return out
+}
+
+function rememberGuest(id: string) {
+  if (!isGuestId(id) || id === 'me') return
+  const ids = guestIds()
+  if (ids.has(id)) return
+  ids.add(id)
+  try {
+    localStorage.setItem(GUEST_IDS_KEY, JSON.stringify([...ids].filter((x) => x !== 'me').slice(-20)))
+  } catch {
+    /* private mode */
+  }
+}
+
+/**
+ * Documents a local guest of this browser owns go to the person now signed
+ * in (the host app's account replaces the guest), and own documents follow
+ * a new display name or colour. Documents of other real accounts stay.
+ */
+export function adoptOwner(docs: DocEntry[], guests: Set<string>, cur: Person): DocEntry[] {
+  return docs
+    .filter((d) => (d.owner.id !== cur.id && guests.has(d.owner.id)) || (d.owner.id === cur.id && (d.owner.name !== cur.name || d.owner.color !== cur.color)))
+    .map((d) => ({ ...d, owner: { ...d.owner, id: cur.id, name: cur.name, color: cur.color } }))
+}
+
+function adoptAll() {
+  if (!indexStore.get().loaded) return
+  for (const d of adoptOwner(indexStore.get().docs, guestIds(), me())) void replaceDoc(d)
+}
+
+let lastPerson = ''
+function onPerson() {
+  const p = me()
+  const key = `${p.id}\u0000${p.name}\u0000${p.color}`
+  if (key === lastPerson) return
+  lastPerson = key
+  rememberGuest(p.id)
+  adoptAll()
+}
+settingsStore.subscribe(onPerson)
+onPerson()

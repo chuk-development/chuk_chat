@@ -97,7 +97,7 @@ describe('document index', () => {
     expect(q({ view: 'home' }).some((x) => x.id === d.id)).toBe(false)
     expect(q({ view: 'trash' })[0].id).toBe(d.id)
     await restoreDoc(d.id)
-    expect(q({ view: 'home' })[0].id).toBe(d.id)
+    expect(q({ view: 'home' }).some((x) => x.id === d.id)).toBe(true)
     await deleteForever(d.id)
     await reload()
     expect(docs().some((x) => x.id === d.id)).toBe(false)

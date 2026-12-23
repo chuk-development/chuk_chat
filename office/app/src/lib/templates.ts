@@ -29,11 +29,17 @@ export interface SlidePreview {
   dark?: boolean
 }
 
+export type TemplateCategory = 'business' | 'finance' | 'projects' | 'personal' | 'education'
+
 export interface Template {
   id: string
   app: AppId
   name: string
   description: string
+  /** English name and description (UI in English). */
+  nameEn: string
+  descriptionEn: string
+  category: TemplateCategory
   doc?: DocBlock[]
   sheet?: SheetPreview
   slide?: SlidePreview
@@ -48,6 +54,9 @@ export const TEMPLATES: Template[] = [
     app: 'docs',
     name: 'Geschäftsbrief',
     description: 'DIN-5008-Brief mit Absender und Betreff',
+    nameEn: 'Business letter',
+    descriptionEn: 'DIN 5008 letter with sender and subject',
+    category: 'business',
     doc: [
       { t: 'small', text: 'Muster GmbH · Hafenstraße 12 · 24103 Kiel' },
       { t: 'gap' },
@@ -70,6 +79,9 @@ export const TEMPLATES: Template[] = [
     app: 'docs',
     name: 'Angebot',
     description: 'Leistungen, Preise und Zahlungsbedingungen',
+    nameEn: 'Quote',
+    descriptionEn: 'Services, prices and payment terms',
+    category: 'business',
     doc: [
       { t: 'h1', text: 'Angebot: Website-Relaunch' },
       { t: 'meta', text: 'Für Muster GmbH · Stand 22.12.2026 · Version 3' },
@@ -97,6 +109,9 @@ export const TEMPLATES: Template[] = [
     app: 'docs',
     name: 'Besprechungsprotokoll',
     description: 'Teilnehmer, Beschlüsse und Aufgaben',
+    nameEn: 'Meeting minutes',
+    descriptionEn: 'Attendees, decisions and tasks',
+    category: 'projects',
     doc: [
       { t: 'h1', text: 'Protokoll: Wochenrunde' },
       { t: 'meta', text: 'Montag, 21.12.2026 · 10:00 bis 10:45 Uhr · Raum Ostsee' },
@@ -122,6 +137,9 @@ export const TEMPLATES: Template[] = [
     app: 'docs',
     name: 'Lebenslauf',
     description: 'Klar gegliedert, eine Seite',
+    nameEn: 'CV',
+    descriptionEn: 'Clear structure, one page',
+    category: 'personal',
     doc: [
       { t: 'h1', text: 'Lena Vogt' },
       { t: 'meta', text: 'Produktdesignerin · Hamburg · lena@beispiel.de' },
@@ -142,6 +160,9 @@ export const TEMPLATES: Template[] = [
     app: 'docs',
     name: 'Projektbericht',
     description: 'Status, Risiken und nächste Schritte',
+    nameEn: 'Project report',
+    descriptionEn: 'Status, risks and next steps',
+    category: 'projects',
     doc: [
       { t: 'h1', text: 'Projektbericht Dezember' },
       { t: 'meta', text: 'Projekt Relaunch · Bericht Nr. 4 · Status: im Plan' },
@@ -160,6 +181,9 @@ export const TEMPLATES: Template[] = [
     app: 'docs',
     name: 'Konzeptpapier',
     description: 'Idee, Ziel, Umsetzung auf zwei Seiten',
+    nameEn: 'Concept paper',
+    descriptionEn: 'Idea, goal, plan on two pages',
+    category: 'business',
     doc: [
       { t: 'h1', text: 'Konzept: Kundenportal' },
       { t: 'meta', text: 'Entwurf 1 · Abteilung Vertrieb' },
@@ -173,6 +197,141 @@ export const TEMPLATES: Template[] = [
       { t: 'li', text: 'Phase 3: Terminbuchung' },
     ],
   },
+  {
+    id: 'docs-invoice',
+    app: 'docs',
+    name: 'Rechnung',
+    description: 'Rechnung als Brief mit Positionen',
+    nameEn: 'Invoice letter',
+    descriptionEn: 'Invoice as a letter with items',
+    category: 'finance',
+    doc: [
+      { t: 'small', text: 'Muster GmbH · Hafenstraße 12 · 24103 Kiel' },
+      { t: 'gap' },
+      L('Beispiel AG'),
+      L('Lindenallee 4'),
+      L('20095 Hamburg'),
+      { t: 'right', text: 'Kiel, 22. Dezember 2026' },
+      { t: 'h2', text: 'Rechnung Nr. 2026-118' },
+      L('Leistungszeitraum: November 2026 · Kundennummer: 4711'),
+      {
+        t: 'table',
+        rows: [
+          ['Leistung', 'Menge', 'Betrag'],
+          ['Konzept und UX', '6 Tage', '5.400 €'],
+          ['Design', '8 Tage', '7.200 €'],
+          ['Netto', '', '12.600 €'],
+          ['USt. 19 %', '', '2.394 €'],
+          ['Summe', '', '14.994 €'],
+        ],
+      },
+      L('Bitte überweisen Sie den Betrag bis zum 5. Januar 2027 auf das unten genannte Konto.'),
+      { t: 'small', text: 'IBAN DE00 0000 0000 0000 0000 00 · Steuernummer 00/000/00000' },
+    ],
+  },
+  {
+    id: 'docs-application',
+    app: 'docs',
+    name: 'Bewerbung',
+    description: 'Anschreiben für eine Stelle',
+    nameEn: 'Cover letter',
+    descriptionEn: 'Letter for a job application',
+    category: 'personal',
+    doc: [
+      { t: 'small', text: 'Lena Vogt · Lindenallee 4 · 20095 Hamburg · lena@beispiel.de' },
+      { t: 'gap' },
+      L('Beispiel AG'),
+      L('Personalabteilung'),
+      L('Hafenstraße 12, 24103 Kiel'),
+      { t: 'right', text: 'Hamburg, 22. Dezember 2026' },
+      { t: 'h2', text: 'Bewerbung als Produktdesignerin' },
+      L('Sehr geehrte Damen und Herren,'),
+      L('mit großem Interesse habe ich Ihre Anzeige gelesen. In den letzten vier Jahren habe ich das Designsystem von vier Produkten geleitet und ein Team von fünf Personen aufgebaut.'),
+      L('Gern zeige ich Ihnen in einem Gespräch, wie ich Ihr Team unterstützen kann.'),
+      L('Mit freundlichen Grüßen'),
+      { t: 'gap' },
+      L('Lena Vogt'),
+    ],
+  },
+  {
+    id: 'docs-agenda',
+    app: 'docs',
+    name: 'Tagesordnung',
+    description: 'Punkte, Zeiten und Verantwortliche',
+    nameEn: 'Meeting agenda',
+    descriptionEn: 'Items, times and owners',
+    category: 'projects',
+    doc: [
+      { t: 'h1', text: 'Tagesordnung: Jahresplanung' },
+      { t: 'meta', text: 'Donnerstag, 7. Januar 2027 · 9:00 bis 12:00 Uhr · Raum Ostsee' },
+      {
+        t: 'table',
+        rows: [
+          ['Zeit', 'Punkt', 'Wer'],
+          ['09:00', 'Begrüßung und Ziele', 'Anna'],
+          ['09:15', 'Rückblick 2026', 'Jonas'],
+          ['10:00', 'Budget 2027', 'Lena'],
+          ['11:00', 'Projekte und Termine', 'Alle'],
+          ['11:45', 'Nächste Schritte', 'Anna'],
+        ],
+      },
+      { t: 'h2', text: 'Vorbereitung' },
+      { t: 'li', text: 'Zahlen aus dem Jahresbudget mitbringen' },
+      { t: 'li', text: 'Je Team drei Ziele für 2027' },
+    ],
+  },
+  {
+    id: 'docs-termination',
+    app: 'docs',
+    name: 'Kündigung',
+    description: 'Vertrag fristgerecht kündigen',
+    nameEn: 'Notice of termination',
+    descriptionEn: 'End a contract on time',
+    category: 'personal',
+    doc: [
+      { t: 'small', text: 'Tim Roth · Seeweg 3 · 23552 Lübeck' },
+      { t: 'gap' },
+      L('Nordlicht Mobilfunk GmbH'),
+      L('Kundenservice'),
+      L('Postfach 1234, 20001 Hamburg'),
+      { t: 'right', text: 'Lübeck, 22. Dezember 2026' },
+      { t: 'h2', text: 'Kündigung meines Vertrags, Kundennummer 123456' },
+      L('Sehr geehrte Damen und Herren,'),
+      L('hiermit kündige ich meinen Vertrag fristgerecht zum nächstmöglichen Termin. Bitte bestätigen Sie mir die Kündigung und das Vertragsende schriftlich.'),
+      L('Mit freundlichen Grüßen'),
+      { t: 'gap' },
+      L('Tim Roth'),
+    ],
+  },
+  {
+    id: 'docs-projectplan',
+    app: 'docs',
+    name: 'Projektplan',
+    description: 'Ziele, Phasen, Rollen und Termine',
+    nameEn: 'Project plan',
+    descriptionEn: 'Goals, phases, roles and dates',
+    category: 'projects',
+    doc: [
+      { t: 'h1', text: 'Projektplan: Kundenportal' },
+      { t: 'meta', text: 'Version 1 · Projektleitung Anna Berg' },
+      { t: 'h2', text: 'Ziele' },
+      { t: 'li', text: 'Kunden sehen Aufträge und Rechnungen selbst' },
+      { t: 'li', text: '30 % weniger Anrufe im Kundenservice' },
+      { t: 'h2', text: 'Phasen' },
+      {
+        t: 'table',
+        rows: [
+          ['Phase', 'Zeitraum', 'Verantwortlich'],
+          ['Konzept', 'Januar', 'Anna'],
+          ['Design', 'Februar', 'Tim'],
+          ['Entwicklung', 'März bis April', 'Jonas'],
+          ['Start', 'Mai', 'Alle'],
+        ],
+      },
+      { t: 'h2', text: 'Risiken' },
+      L('Schnittstelle zum Rechnungssystem ist noch offen.'),
+    ],
+  },
 
   /* Sheets */
   {
@@ -180,6 +339,9 @@ export const TEMPLATES: Template[] = [
     app: 'sheets',
     name: 'Jahresbudget',
     description: 'Umsatz, Kosten und Marge je Monat',
+    nameEn: 'Annual budget',
+    descriptionEn: 'Revenue, costs and margin per month',
+    category: 'finance',
     sheet: {
       header: ['Monat', 'Umsatz', 'Kosten', 'Gewinn', 'Marge'],
       rows: [
@@ -201,6 +363,9 @@ export const TEMPLATES: Template[] = [
     app: 'sheets',
     name: 'Rechnung',
     description: 'Positionen, Steuer und Summe',
+    nameEn: 'Invoice',
+    descriptionEn: 'Items, tax and total',
+    category: 'finance',
     sheet: {
       title: 'Rechnung 2026-118',
       header: ['Pos.', 'Leistung', 'Menge', 'Preis', 'Betrag'],
@@ -221,6 +386,9 @@ export const TEMPLATES: Template[] = [
     app: 'sheets',
     name: 'Projektplan',
     description: 'Aufgaben, Verantwortliche, Termine',
+    nameEn: 'Project plan',
+    descriptionEn: 'Tasks, owners, dates',
+    category: 'projects',
     sheet: {
       header: ['Aufgabe', 'Wer', 'Start', 'Ende', 'Status'],
       rows: [
@@ -237,6 +405,9 @@ export const TEMPLATES: Template[] = [
     app: 'sheets',
     name: 'Stundenzettel',
     description: 'Arbeitszeit pro Tag und Woche',
+    nameEn: 'Timesheet',
+    descriptionEn: 'Working hours per day and week',
+    category: 'personal',
     sheet: {
       header: ['Datum', 'Beginn', 'Ende', 'Pause', 'Stunden'],
       rows: [
@@ -255,6 +426,9 @@ export const TEMPLATES: Template[] = [
     app: 'sheets',
     name: 'Haushaltsbuch',
     description: 'Einnahmen und Ausgaben im Blick',
+    nameEn: 'Household budget',
+    descriptionEn: 'Income and spending at a glance',
+    category: 'personal',
     sheet: {
       header: ['Kategorie', 'Plan', 'Ist', 'Differenz'],
       rows: [
@@ -274,6 +448,9 @@ export const TEMPLATES: Template[] = [
     app: 'sheets',
     name: 'Kundenliste',
     description: 'Kontakte mit Umsatz und Status',
+    nameEn: 'Customer list',
+    descriptionEn: 'Contacts with revenue and status',
+    category: 'business',
     sheet: {
       header: ['Firma', 'Kontakt', 'Ort', 'Umsatz'],
       rows: [
@@ -286,6 +463,85 @@ export const TEMPLATES: Template[] = [
       numCols: [3],
     },
   },
+  {
+    id: 'sheets-travel',
+    app: 'sheets',
+    name: 'Reisekosten',
+    description: 'Fahrt, Hotel und Verpflegung',
+    nameEn: 'Travel expenses',
+    descriptionEn: 'Travel, hotel and meals',
+    category: 'finance',
+    sheet: {
+      header: ['Datum', 'Art', 'Beschreibung', 'Betrag'],
+      rows: [
+        ['14.12.', 'Bahn', 'Kiel nach München', '89 €'],
+        ['14.12.', 'Hotel', 'Zwei Nächte', '238 €'],
+        ['15.12.', 'Essen', 'Abendessen Kunde', '64 €'],
+        ['16.12.', 'Bahn', 'München nach Kiel', '89 €'],
+        ['Summe', '', '', '480 €'],
+      ],
+      numCols: [3],
+      totalRow: true,
+    },
+  },
+  {
+    id: 'sheets-inventory',
+    app: 'sheets',
+    name: 'Inventarliste',
+    description: 'Geräte, Standort und Wert',
+    nameEn: 'Inventory',
+    descriptionEn: 'Devices, place and value',
+    category: 'business',
+    sheet: {
+      header: ['Gerät', 'Standort', 'Anzahl', 'Wert'],
+      rows: [
+        ['Laptop', 'Büro Kiel', '8', '9.600 €'],
+        ['Monitor', 'Büro Kiel', '12', '2.880 €'],
+        ['Drucker', 'Empfang', '1', '420 €'],
+        ['Beamer', 'Raum Ostsee', '1', '780 €'],
+        ['Summe', '', '22', '13.680 €'],
+      ],
+      numCols: [2, 3],
+      totalRow: true,
+    },
+  },
+  {
+    id: 'sheets-shifts',
+    app: 'sheets',
+    name: 'Schichtplan',
+    description: 'Wer arbeitet wann in der Woche',
+    nameEn: 'Shift plan',
+    descriptionEn: 'Who works when this week',
+    category: 'projects',
+    sheet: {
+      header: ['Name', 'Mo', 'Di', 'Mi', 'Do', 'Fr'],
+      rows: [
+        ['Anna', 'Früh', 'Früh', 'Frei', 'Spät', 'Spät'],
+        ['Jonas', 'Spät', 'Spät', 'Früh', 'Frei', 'Früh'],
+        ['Lena', 'Frei', 'Früh', 'Spät', 'Früh', 'Frei'],
+        ['Tim', 'Früh', 'Frei', 'Früh', 'Spät', 'Spät'],
+      ],
+    },
+  },
+  {
+    id: 'sheets-grades',
+    app: 'sheets',
+    name: 'Notenliste',
+    description: 'Noten je Fach und Schnitt',
+    nameEn: 'Grade sheet',
+    descriptionEn: 'Grades per subject and average',
+    category: 'education',
+    sheet: {
+      header: ['Name', 'Deutsch', 'Mathe', 'Englisch', 'Schnitt'],
+      rows: [
+        ['Mia', '2', '1', '2', '1,67'],
+        ['Ben', '3', '2', '2', '2,33'],
+        ['Lea', '1', '2', '1', '1,33'],
+        ['Paul', '2', '3', '3', '2,67'],
+      ],
+      numCols: [1, 2, 3, 4],
+    },
+  },
 
   /* Slides */
   {
@@ -293,6 +549,9 @@ export const TEMPLATES: Template[] = [
     app: 'slides',
     name: 'Pitch-Deck',
     description: 'Problem, Lösung, Markt in zehn Folien',
+    nameEn: 'Pitch deck',
+    descriptionEn: 'Problem, solution, market in ten slides',
+    category: 'business',
     slide: { layout: 'title', title: 'Nordlicht', subtitle: 'Termine buchen ohne Telefon', dark: true },
   },
   {
@@ -300,6 +559,9 @@ export const TEMPLATES: Template[] = [
     app: 'slides',
     name: 'Roadmap',
     description: 'Quartale auf einer Zeitleiste',
+    nameEn: 'Roadmap',
+    descriptionEn: 'Quarters on a timeline',
+    category: 'projects',
     slide: { layout: 'timeline', title: 'Roadmap 2027', items: ['Q1', 'Q2', 'Q3', 'Q4'] },
   },
   {
@@ -307,6 +569,9 @@ export const TEMPLATES: Template[] = [
     app: 'slides',
     name: 'Quartalsbericht',
     description: 'Kennzahlen groß und klar',
+    nameEn: 'Quarterly report',
+    descriptionEn: 'Key figures, big and clear',
+    category: 'finance',
     slide: { layout: 'stats', title: 'Q4 in Zahlen', items: ['412 T€|Umsatz', '+18 %|Wachstum', '96 %|Zufriedenheit'] },
   },
   {
@@ -314,6 +579,9 @@ export const TEMPLATES: Template[] = [
     app: 'slides',
     name: 'Workshop',
     description: 'Agenda mit Zeiten und Zielen',
+    nameEn: 'Workshop',
+    descriptionEn: 'Agenda with times and goals',
+    category: 'education',
     slide: { layout: 'agenda', title: 'Agenda', items: ['09:00 Ankommen', '09:30 Ziele klären', '11:00 Ideen sammeln', '13:00 Mittag', '14:00 Entscheiden'] },
   },
   {
@@ -321,6 +589,9 @@ export const TEMPLATES: Template[] = [
     app: 'slides',
     name: 'Produktvorstellung',
     description: 'Bild und Text nebeneinander',
+    nameEn: 'Product launch',
+    descriptionEn: 'Image and text side by side',
+    category: 'business',
     slide: { layout: 'split', title: 'Das neue Portal', subtitle: 'Alle Aufträge, Rechnungen und Termine an einem Ort.' },
   },
   {
@@ -328,9 +599,44 @@ export const TEMPLATES: Template[] = [
     app: 'slides',
     name: 'Team-Update',
     description: 'Drei Spalten: erledigt, läuft, als Nächstes',
+    nameEn: 'Team update',
+    descriptionEn: 'Three columns: done, doing, next',
+    category: 'projects',
     slide: { layout: 'columns', title: 'Team-Update', items: ['Erledigt', 'Läuft', 'Als Nächstes'] },
   },
+  {
+    id: 'slides-training',
+    app: 'slides',
+    name: 'Schulung',
+    description: 'Lernziele, Inhalte und Übung',
+    nameEn: 'Training',
+    descriptionEn: 'Goals, content and exercise',
+    category: 'education',
+    slide: { layout: 'agenda', title: 'Schulung: Datenschutz', items: ['Warum Datenschutz zählt', 'Was personenbezogene Daten sind', 'Fünf Regeln für den Alltag', 'Übung in Gruppen'] },
+  },
+  {
+    id: 'slides-review',
+    app: 'slides',
+    name: 'Jahresrückblick',
+    description: 'Höhepunkte des Jahres in Zahlen',
+    nameEn: 'Year in review',
+    descriptionEn: 'Highlights of the year in numbers',
+    category: 'business',
+    slide: { layout: 'stats', title: '2026 im Rückblick', items: ['12|neue Kunden', '4|Produkte', '98 %|Termintreue'], dark: true },
+  },
+  {
+    id: 'slides-status',
+    app: 'slides',
+    name: 'Projektstatus',
+    description: 'Ampel, Meilensteine, Risiken',
+    nameEn: 'Project status',
+    descriptionEn: 'Status, milestones, risks',
+    category: 'projects',
+    slide: { layout: 'columns', title: 'Projektstatus Januar', items: ['Im Plan', 'Risiken', 'Entscheidungen'] },
+  },
 ]
+
+export const TEMPLATE_CATEGORIES: TemplateCategory[] = ['business', 'finance', 'projects', 'personal', 'education']
 
 export function templatesFor(app: AppId): Template[] {
   return TEMPLATES.filter((t) => t.app === app)
@@ -338,6 +644,11 @@ export function templatesFor(app: AppId): Template[] {
 
 export function findTemplate(id: string | undefined): Template | undefined {
   return TEMPLATES.find((t) => t.id === id)
+}
+
+/** Name and description in a language. */
+export function templateText(t: Template, lang: 'de' | 'en'): { name: string; description: string } {
+  return lang === 'en' ? { name: t.nameEn, description: t.descriptionEn } : { name: t.name, description: t.description }
 }
 
 export const BLANK_TEMPLATE: Record<AppId, string> = { docs: 'docs-blank', sheets: 'sheets-blank', slides: 'slides-blank' }

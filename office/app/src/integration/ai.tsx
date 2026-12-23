@@ -19,6 +19,8 @@ import {
 import { useEffect, useMemo, useRef } from 'react'
 import type * as Y from 'yjs'
 
+import { t } from '@/lib/i18n'
+
 import type { AiSettings } from '@/stores/settings'
 
 import { getAccessToken } from './auth'
@@ -85,7 +87,7 @@ function undoScope(app: AppId, doc: Y.Doc): Y.AbstractType<unknown>[] {
 
 function Inner({ api, app, doc, settings, models: list, onModelChange, prompt, onClose }: AiPaneProps & { api: AppEditorApi }) {
   const models: ModelOption[] = useMemo(() => {
-    if (settings.provider === 'test' && TEST_BUILD) return [{ id: 'test', label: 'Testmodell', provider: lazyProvider(() => providerFor(settings, 'test')) }]
+    if (settings.provider === 'test' && TEST_BUILD) return [{ id: 'test', label: t('settings.aiTest'), provider: lazyProvider(() => providerFor(settings, 'test')) }]
     if (settings.provider !== 'chuk') return [{ id: settings.model, label: settings.model || 'Eigenes Modell', provider: lazyProvider(() => providerFor(settings, settings.model)) }]
     return list.map((m) => ({ id: m.id, label: m.label, provider: lazyProvider(() => providerFor(settings, m.id)) }))
   }, [settings, list])
@@ -96,7 +98,7 @@ function Inner({ api, app, doc, settings, models: list, onModelChange, prompt, o
   const hooks: ReviewHooks = useMemo(
     () => ({
       undo: (_ids, runId) => {
-        if (!tracker.undoRun(runId)) throw new Error('Diese Änderung lässt sich nicht mehr rückgängig machen.')
+        if (!tracker.undoRun(runId)) throw new Error(t('adapter.cannotUndo'))
       },
       ...(api.suggestions
         ? {

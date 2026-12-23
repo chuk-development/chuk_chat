@@ -13,11 +13,11 @@ describe('theme tokens', () => {
     for (const n of TOKEN_NAMES) expect(t[n], `${id}.${n}`).toMatch(/^#[0-9a-f]{6}$/i)
   })
 
-  it('light and dark are the exact mockup tokens (DESIGN.md)', () => {
+  it('light and dark are the mockup tokens (DESIGN.md), light muted text one step darker for AA', () => {
     const l = THEMES.light.tokens
     const d = THEMES.dark.tokens
     expect([l.background, l.foreground, l.muted, l['muted-foreground'], l.border, l.input, l.primary, l['primary-foreground'], l.accent, l.canvas, l.page, l.ring]).toEqual([
-      '#ffffff', '#09090b', '#f4f4f5', '#71717a', '#e4e4e7', '#e4e4e7', '#18181b', '#fafafa', '#f4f4f5', '#f4f4f5', '#ffffff', '#a1a1aa',
+      '#ffffff', '#09090b', '#f4f4f5', '#6b6b74', '#e4e4e7', '#e4e4e7', '#18181b', '#fafafa', '#f4f4f5', '#f4f4f5', '#ffffff', '#a1a1aa',
     ])
     expect([d.background, d.foreground, d.muted, d['muted-foreground'], d.border, d.input, d.primary, d['primary-foreground'], d.accent, d.canvas, d.page, d.ring]).toEqual([
       '#09090b', '#fafafa', '#27272a', '#a1a1aa', '#27272a', '#27272a', '#fafafa', '#18181b', '#27272a', '#18181b', '#ffffff', '#52525b',
@@ -38,6 +38,9 @@ describe('theme tokens', () => {
       const t = themeTokens(id, darkPaper)
       expect(contrast(t.foreground, t.background)).toBeGreaterThanOrEqual(7)
       expect(contrast(t['muted-foreground'], t.background)).toBeGreaterThanOrEqual(4.5)
+      // Muted text also sits on muted and accent surfaces (tabs, keys, selected rows).
+      expect(contrast(t['muted-foreground'], t.muted), `${id} muted on muted`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t['muted-foreground'], t.accent), `${id} muted on accent`).toBeGreaterThanOrEqual(4.5)
       expect(contrast(t['primary-foreground'], t.primary)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(t['page-foreground'], t.page)).toBeGreaterThanOrEqual(7)
       expect(contrast(t['page-muted'], t.page)).toBeGreaterThanOrEqual(4.5)

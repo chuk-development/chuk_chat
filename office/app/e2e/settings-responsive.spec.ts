@@ -47,7 +47,7 @@ test('settings: theme, dark paper, language, AI settings, shortcuts persist', as
   await page.getByRole('option', { name: 'English' }).click()
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Recent' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'All files' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Shared with me' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
 })

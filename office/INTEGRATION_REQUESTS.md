@@ -52,3 +52,86 @@ Kept for protocol 2: `packages/sync/test/integration/security.test.ts` sends raw
 ## 7. Protocol change while the app tests ran (done)
 
 Done: `npm run test:e2e` in office/app against the working tree (protocol 2, real server): 24 of 24 passed (2026-12-23, log in `_scratch/office/sync/app-e2e.log`).
+
+Protocol 3 (2026-12-23, 15:00): 46 of 46 passed against the working tree (real server, protocol 3; log `_scratch/office/sync/app-e2e.log`). Servers started from an older checkout or an old `dist/` (protocol 1 or 2) now give the error `bad_proto` and the status "offline" instead of hanging at "Verbinde …"; rebuild with `npm run build` in office/server.
+
+## 8. Round 3 (app shell): functions the UI calls in `integration/sync.ts`
+
+Written by the app shell (round 3, 2026-12-23). The app looks each name up
+at run time (`src/integration/sharing.ts`, `offline.ts`), so a missing
+function only shows "Folgt" in the UI and nothing breaks. Please export them
+from `office/app/src/integration/sync.ts` with exactly these names and
+shapes (or tell me other names here). Keys are the app's `StoredKeys`.
+
+| Function | Shape | UI that uses it |
+|---|---|---|
+| `inviteMember` | `({ docId, keys, contact: { id, name, email?, publicKey? }, role: 'viewer' \| 'commenter' \| 'editor' }) => Promise<{ memberId: string; publicKey?: string }>` | Share dialog: "Einladen" (wraps the doc key for the contact's account key) |
+| `setMemberRole` | `({ docId, keys, memberId, role }) => Promise<void>` | Share dialog: role select per person |
+| `removeMember` | `({ docId, keys, memberId }) => Promise<{ keys?: StoredKeys }>` | Share dialog: "Zugriff entfernen" (rotation inside is fine; return new keys) |
+| `listMembers` | `({ docId, keys }) => Promise<{ memberId, name, email?, role, publicKey?, addedAt }[]>` | Share dialog: list of members (else the local list) |
+| `setLinkExpiry` | `({ docId, keys, slot, expiresAt: number \| null }) => Promise<void>` | Share dialog: expiry date of a password link, enforced by the server |
+| `createKeyLink` | `({ docId, keys, role, expiresAt? }) => Promise<{ fragment: string; linkId: string }>` | Share dialog: a key link that can be revoked alone and can expire (per-link key wrap) |
+| `revokeLink` | `({ docId, keys, linkId }) => Promise<void>` | Share dialog: revoke one key link without rotating the document |
+| `commenterLinks` | `boolean` (constant) | Share dialog: role "Kann kommentieren" on links |
+| `accountUsage` | `() => Promise<{ usedBytes: number; quotaBytes: number } \| null>` | Home sidebar: storage of the account (signed in) |
+| `localDocStatus` | `(docIds: string[]) => Promise<Record<string, { local: boolean; pending: boolean }>>` | Home list: offline mark per document (today the app reads the `meta` store of the `office-sync` IndexedDB itself) |
+| version list items | `authors?: { id, name, ai? }[]` (all writers since the version before), passed through by `mapVersion` | History pane: author avatars per version |
+
+Until they land the app does: invites are kept in the local index as
+"Einladung vorbereitet" (no key leaves the device); password-link expiry is
+enforced by the owner's client (it deletes the slot when the date has
+passed); a single key link is revoked by rotating the keys and making the
+other key links again; storage shows the local browser use
+(`navigator.storage.estimate`).
+
+Flutter host (bridge): the share dialog takes contacts from a pluggable
+source. A host command `setContacts { contacts: { id, name, email?, color?, publicKey? }[] }`
+would feed it (the app registers the handler in `App.tsx` when the protocol
+has it; until then contacts come from Settings > Kontakte and people seen in
+shared documents).
+
+## 8. Protocol 3 in the app (sync layer done, UI open)
+
+Done in `@office/sync`, `@office/server` and `office/app/src/integration/{sync,crypto,auth}.ts`
+(2026-12-23). What the shell still has to wire (files the sync agent may not touch):
+
+- **New document offline:** `createDocument` in `integration/sync.ts` no
+  longer needs the server (returns at once; `keys` now has `memberKey` and
+  `role: 'owner'`). `OfflineError` is not thrown any more.
+  `src/stores/documents.ts` may pass `ownerId` (the user id) to name the owner
+  in the member list.
+- **Share dialog** (`src/components/shell/ShareDialog.tsx`): use
+  `createShareLink({ doc, role, expiresAt?, password?, user })` instead of
+  `keyFragment` / `createPasswordLink` (gives role "Kann kommentieren",
+  expiry and revoke of one link: `revokeShareLink({ doc, link })`; the
+  returned `ShareLinkInfo` has `recordId`). `shareReadiness(docId)`,
+  `onShareReadiness(cb)` and `SHARE_READINESS_TEXT` give the status of a
+  document that is not on the server yet ("Nur auf diesem Gerät …"). Offer
+  "Ältere Links ohne Ablauf sperren" = `setStrictLinks(doc, true)` (owner).
+- **Invite by account:** `inviteAccount`, `listInvitations`,
+  `acceptInvitation`, `declineInvitation`, `accountFingerprint(userId)` (show
+  it and compare: the server hands out the keys), `ownFingerprint()`. They
+  need `configureAccount({ secret })`: the bridge must get the account
+  secret (≥ 32 bytes, the same on every device, e.g. HKDF of the chuk_chat
+  user key) from the Flutter host.
+- **Bridge `setConfig`:** setting `window.__chukOfficeServer` now moves open
+  documents at run time (sync.ts follows the property); calling
+  `setSyncConfig({ syncUrl })` directly is the clean way. The access token
+  from `setAccessToken` is used for registrations automatically.
+- **Read-only / comment mode:** `canWrite(keys)` is true for members with role
+  `edit` (no sign key); `canComment(keys)` / `opened.canComment` for the
+  comment role: editors in `mode: 'view'` plus comment UI.
+- **History pane:** `VersionInfo.author` is now the signed author when there
+  is one; `opened.versionAuthors(id)` lists who changed what since the
+  version before.
+- **Editors:** commit pending input on `visibilitychange` (see ARCHITECTURE,
+  protocol 3 rules).
+
+App (round 3, later the same day): the sync side shipped protocol 3 under its own
+names; the app uses them now: `createShareLink`, `revokeShareLink`,
+`shareReadiness` / `onShareReadiness`, `inviteAccount`, `hasAccount`,
+`ownFingerprint`, and `versionAuthors` on the opened handle (history avatars).
+Still open from the table above: `setMemberRole` / `removeMember` for invited
+accounts, changing the expiry of an existing link record, `accountUsage`,
+`localDocStatus` (the app reads the `office-sync` meta store meanwhile), and the
+host command `setContacts` (Flutter bridge).

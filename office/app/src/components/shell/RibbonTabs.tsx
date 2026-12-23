@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
 import { useRef, type KeyboardEvent } from 'react'
 
+import { useT, useTr } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { IconButton } from './common'
@@ -17,6 +18,8 @@ interface RibbonTabsProps {
 /** Office-style tab strip. Arrow keys move between tabs (and select them), "Datei" opens on Enter. */
 export function RibbonTabs({ tabs, active, onSelect, collapsed, onToggleCollapsed, showCollapse = true }: RibbonTabsProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const t = useT()
+  const tr = useTr()
   const onKeyDown = (e: KeyboardEvent) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
     const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>('[role=tab]') ?? [])]
@@ -29,8 +32,8 @@ export function RibbonTabs({ tabs, active, onSelect, collapsed, onToggleCollapse
     if (tab !== 'Datei') onSelect(tab)
   }
   return (
-    <nav className="flex h-9 shrink-0 items-stretch border-b px-2" aria-label="Menüband" data-print-hide="">
-      <div ref={ref} role="tablist" aria-label="Menüband-Registerkarten" className="flex min-w-0 items-stretch overflow-x-auto [scrollbar-width:none]" onKeyDown={onKeyDown}>
+    <nav className="flex h-9 shrink-0 items-stretch border-b px-2" aria-label={t('ribbon.label')} data-print-hide="">
+      <div ref={ref} role="tablist" aria-label={t('ribbon.tabs')} className="flex min-w-0 items-stretch overflow-x-auto [scrollbar-width:none]" onKeyDown={onKeyDown}>
         {tabs.map((tab) => {
           const isActive = tab === active
           return (
@@ -50,7 +53,7 @@ export function RibbonTabs({ tabs, active, onSelect, collapsed, onToggleCollapse
               )}
             >
               {tab === 'KI' && <Sparkles className="size-3.5" strokeWidth={1.75} aria-hidden />}
-              {tab}
+              {tr(tab)}
               {isActive && <span className="absolute inset-x-2.5 bottom-0 h-0.5 rounded-full bg-type" aria-hidden />}
             </button>
           )
@@ -58,7 +61,7 @@ export function RibbonTabs({ tabs, active, onSelect, collapsed, onToggleCollapse
       </div>
       {showCollapse && (
         <div className="ml-auto flex items-center pl-2">
-          <IconButton icon={collapsed ? ChevronDown : ChevronUp} label={collapsed ? 'Menüband anzeigen' : 'Menüband reduzieren'} size={28} onClick={onToggleCollapsed} aria-expanded={!collapsed} />
+          <IconButton icon={collapsed ? ChevronDown : ChevronUp} label={collapsed ? t('ribbon.show') : t('ribbon.collapse')} size={28} onClick={onToggleCollapsed} aria-expanded={!collapsed} />
         </div>
       )}
     </nav>

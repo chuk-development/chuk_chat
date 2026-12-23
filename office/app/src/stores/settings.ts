@@ -25,6 +25,12 @@ export interface Settings {
   user: OfficeUser
   ribbonCollapsed: boolean
   homeView: 'list' | 'grid'
+  /** Sort of the home list. */
+  homeSort: { key: 'updated' | 'opened' | 'name' | 'owner' | 'created'; dir: 'asc' | 'desc' } | null
+  /** People for the share dialog (besides the host app's contacts). Stored in this browser only. */
+  contacts: { id: string; name: string; email?: string; color?: string; publicKey?: string }[]
+  /** Folders open in the sidebar tree. */
+  openFolders: string[]
 }
 
 export const SETTINGS_KEY = 'chuk-office.settings.v1'
@@ -46,6 +52,9 @@ export const DEFAULT_SETTINGS: Settings = {
   user: { id: 'me', name: 'Du', color: '#3f3f46' },
   ribbonCollapsed: false,
   homeView: 'list',
+  homeSort: null,
+  contacts: [],
+  openFolders: [],
 }
 
 const PERSON_COLORS = ['#0f766e', '#57534e', '#9f1239', '#1e40af', '#854d0e', '#3f6212', '#6b21a8', '#0e7490']
@@ -80,6 +89,8 @@ function loadRaw(): Settings {
     if (s.theme !== 'system' && !isThemeId(s.theme)) s.theme = 'system'
     if (s.language !== 'de' && s.language !== 'en') s.language = 'de'
     if (!['chuk', 'openai', 'anthropic', 'test'].includes(s.ai.provider)) s.ai.provider = 'chuk'
+    if (!Array.isArray(s.contacts)) s.contacts = []
+    if (!Array.isArray(s.openFolders)) s.openFolders = []
     return s
   } catch {
     return { ...DEFAULT_SETTINGS, ai: { ...DEFAULT_SETTINGS.ai }, user: { ...DEFAULT_SETTINGS.user } }

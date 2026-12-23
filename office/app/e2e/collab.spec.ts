@@ -132,7 +132,7 @@ for (const app of ['docs', 'sheets', 'slides'] as App[]) {
 
     /* 2. Edit link, Jonas opens it. */
     const editUrl = await shareLink(A.page, { role: 'editor' })
-    expect(editUrl).toMatch(/#k=[\w-]+&s=[\w-]+&a=/)
+    expect(editUrl).toMatch(/#k=[\w-]+&s=[\w-]+(&[\w.=-]+)*&a=(docs|sheets|slides)$/)
     await B.page.goto(editUrl)
     await waitEditor(B.page, app)
     await expect(B.page).not.toHaveURL(/#/) // keys leave the address bar
@@ -214,7 +214,7 @@ for (const app of ['docs', 'sheets', 'slides'] as App[]) {
 
     /* 7. View link: read only in the UI, the server takes no change. */
     const viewUrl = await shareLink(A.page, { role: 'viewer' })
-    expect(viewUrl).toMatch(/#k=[\w-]+&v=[\w-]+&a=/)
+    expect(viewUrl).toMatch(/#k=[\w-]+&v=[\w-]+(&[\w.=-]+)*&a=(docs|sheets|slides)$/)
     const C = await newUser(browser, LENA)
     await C.page.goto(viewUrl)
     await waitEditor(C.page, app)

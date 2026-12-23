@@ -5,6 +5,8 @@ const src = (p: string) => path.resolve(import.meta.dirname, p)
 const syncRoot = process.env.OFFICE_SYNC_ROOT ? path.resolve(process.env.OFFICE_SYNC_ROOT) : src('../packages')
 
 export default defineConfig({
+  // The packages live next to the app (their CSS is imported with ?inline by Slides).
+  server: { fs: { allow: [src('..'), syncRoot] } },
   resolve: {
     alias: {
       '@': src('./src'),

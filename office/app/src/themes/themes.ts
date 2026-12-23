@@ -1,7 +1,8 @@
 /*
  * Theme token sets (shadcn variable names). Source of truth for all themes:
  * `applyTheme` writes them as CSS custom properties on <html>.
- * "light" and "dark" are the exact mockup tokens (office/mockup/DESIGN.md).
+ * "light" and "dark" are the mockup tokens (office/mockup/DESIGN.md); light
+ * muted-foreground is one step darker (#6b6b74) for WCAG AA on muted surfaces.
  */
 import type { AppId } from '@/integration/types'
 
@@ -42,6 +43,7 @@ export interface ThemeDef {
   label: string
   labelEn: string
   description: string
+  descriptionEn: string
   dark: boolean
   tokens: Tokens
   /** Page tokens when "dark paper" is on (dark themes only). */
@@ -70,6 +72,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     label: 'Hell',
     labelEn: 'Light',
     description: 'Klar und neutral, wie das Original.',
+    descriptionEn: 'Clear and neutral, like the original.',
     dark: false,
     tokens: {
       background: '#ffffff',
@@ -83,7 +86,8 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       secondary: '#f4f4f5',
       'secondary-foreground': '#18181b',
       muted: '#f4f4f5',
-      'muted-foreground': '#71717a',
+      // #71717a (mockup) reads 4.4:1 on muted surfaces (tabs, kbd, selected rows); this is the nearest grey with AA (4.8:1).
+      'muted-foreground': '#6b6b74',
       accent: '#f4f4f5',
       'accent-foreground': '#18181b',
       destructive: '#dc2626',
@@ -99,6 +103,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     label: 'Dunkel',
     labelEn: 'Dark',
     description: 'Dunkle Oberfläche, weißes Papier.',
+    descriptionEn: 'Dark surface, white paper.',
     dark: true,
     tokens: {
       background: '#09090b',
@@ -135,6 +140,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     label: 'Graphit',
     labelEn: 'Graphite',
     description: 'Fast schwarz, für OLED-Bildschirme.',
+    descriptionEn: 'Near black, for OLED screens.',
     dark: true,
     tokens: {
       background: '#000000',
@@ -172,6 +178,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     label: 'Nacht-Blau',
     labelEn: 'Night blue',
     description: 'Tiefes Blaugrau, ruhig am Abend.',
+    descriptionEn: 'Deep blue grey, calm in the evening.',
     dark: true,
     tokens: {
       background: '#0b1220',
@@ -209,6 +216,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     label: 'Sepia',
     labelEn: 'Sepia',
     description: 'Warmes Papier, schont die Augen.',
+    descriptionEn: 'Warm paper, easy on the eyes.',
     dark: false,
     tokens: {
       background: '#f8f3e8',
@@ -243,6 +251,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     label: 'Hoher Kontrast',
     labelEn: 'High contrast',
     description: 'Schwarz auf Weiß, kräftige Linien.',
+    descriptionEn: 'Black on white, strong lines.',
     dark: false,
     tokens: {
       background: '#ffffff',

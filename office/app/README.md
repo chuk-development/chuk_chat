@@ -47,15 +47,18 @@ src/
     ui/                      shadcn (new-york, neutral) + sonner toaster
     shell/                   TitleBar, RibbonTabs, ribbon/ (renderer, primitives),
                              StatusBar, Backstage (Datei), ShareDialog, ThemeMenu, Ask
-                             (input dialogs for commands), EditorContextMenu,
+                             (input dialogs for commands), EditorContextMenu, CommandSearch (title
+                             search + Alt+Q palette), NotificationBell, CompareView (version compare),
                              panes/ (History, Comments, Info, header)
-    home/                    Sidebar, TemplateGallery, DocViews (list, grid, menus), dialogs
+    home/                    Sidebar (folder tree, drag and drop, storage), TemplateGallery (row, grid,
+                             categories), DocViews (list, grid, selection, sort, offline mark), dialogs
     preview/                 template/page/sheet/slide renderings (thumbnails, placeholders)
   commands/
     maps.ts                  THE COMMAND MAPS (one per app + shared + shell)
     ribbon.ts                ribbon layout per app and tab, phone toolbar
     shortcuts.ts             shortcut parsing and matching (from the maps)
     markdown.ts              renders COMMANDS.md
+    palette.ts               every ribbon + shell command as a searchable entry (palette, title search)
   integration/               the ONLY place that imports @office/* packages (see "Integration")
     types.ts                 contract types + AppEditorApi (the shell's view of an editor)
     adapter.ts               wrapApi: shell command ids -> package commands, state, "Folgt"
@@ -63,10 +66,19 @@ src/
     editors.ts               app id -> lazy editor adapter
     comments.ts              CommentsApi; shell threads for Sheets/Slides (map "officeComments")
     follow.ts                follow mode helper
-  stores/                    settings (localStorage), documents (IndexedDB index)
+    sharing.ts               contacts sources, sharing backend lookup (sync functions by name), safety numbers
+    offline.ts               offline state per document, storage of the device / account
+    diff.ts                  version compare: word diff (Docs), cell diff (Sheets), element diff (Slides)
+    print.ts                 print through the export path (PDF pages / slides, sheet print area)
+    versionCopy.ts           a new document from an old version
+    slideThumb.tsx           read-only slide renderer for the compare view
+  stores/                    settings (localStorage), documents (IndexedDB index, folder tree, sort,
+                             bulk, owner adoption), notifications (bell), contacts, links (expiry)
   themes/themes.ts           all theme token sets, applyTheme, contrast
   bridge/                    Flutter host bridge (protocol.ts, bridge.ts)
-  lib/                       apps (types, import routing), templates, i18n, store helper
+  lib/                       apps (types, import routing), templates, mentions, store helper
+  lib/i18n/                  de.ts (German, the default), en.ts (complete English), ribbon.en.ts
+                             (English for every German command/ribbon label), index.ts (t, useT, trLabel)
 e2e/                         Playwright specs (real server: global-setup.ts; collab, ribbon,
                              export, home, settings, a11y, shots)
 QA.md                        bugs found and fixed, what is left
@@ -77,14 +89,16 @@ COMMANDS.md                  generated table of every command id (for the editor
 
 | Route | Page |
 |---|---|
-| `/` | Start: new from blank or template, recent files |
-| `/shared`, `/starred`, `/trash`, `/folder/:id` | file views |
+| `/` | Start: new from blank or template, all files |
+| `/recent`, `/shared`, `/starred`, `/trash`, `/folder/:id` | file views (folders nest; breadcrumb and subfolders on top) |
+| `/templates` | template gallery with categories |
 | `/new/:app?template=<id>&folder=<id>` | creates a document and opens it |
 | `/d/:docId` | editor frame; a share link fragment (`#k=…`, `#p=1…`) adds the document to the index (password page for `#p=1`), then the fragment is removed from the address bar |
 | `/settings` | theme, language, profile, default font, AI, shortcuts |
 
 Editor deep links (screenshots, host app): `?pane=ai|comments|history|info|none`,
-`?tab=<ribbon tab>`, `?backstage=info|new|open|export|...`, `?dialog=share`.
+`?tab=<ribbon tab>`, `?backstage=info|new|open|export|...`, `?dialog=share|palette`,
+`?thread=<comment id>` (opens the comments pane at that thread; the bell uses it).
 Any page: `?theme=light|dark|graphit|nachtblau|sepia|kontrast|system`, `?paper=dark|white`.
 
 ## Command maps (for the editor agents)
@@ -158,6 +172,8 @@ Web -> host events: `{ v: 1, type: 'event', name, data }`
 | `shareRequested` | `{ docId, title, url? }` (user pressed Teilen) |
 | `route` | `{ path, docId \| null }` |
 | `theme` | `{ theme, dark }` |
+| `documentKeys` | `{ docId, app, title, keys: { docKey, signKey?, verifyKey } }`: every document in the local index, once, and again when its title or keys change (made, imported, opened). Host only; never logged |
+| `saveFile` | `{ transferId, name, mime, size, index, count, data }`: an export for the host to save or share. `data` is base64 of one part (512 KB raw); parts share `transferId` |
 
 Host -> web commands: `{ v: 1, type: 'command', id?, name, data }`; with an
 `id` the web answers `{ v: 1, type: 'result', id, ok, error? }`.
@@ -169,6 +185,46 @@ Host -> web commands: `{ v: 1, type: 'command', id?, name, data }`; with an
 | `setUser` | `{ id, name, color? }` |
 | `navigate` | `{ path }` (must start with `/`) |
 | `setAccessToken` | `{ token: string \| null }` (Chuk account, for the AI; memory only) |
+| `setConfig` | `{ syncUrl?: 'ws(s)://…', assetBaseUrl?: 'http(s)://…/', features?: { [name]: boolean } }`, merged into the current config |
+| `setChrome` | `{ hostTitleBar: boolean, hostBack: boolean }`: what the host draws around the page |
+| `importFile` | `{ transferId, name, mime?, index, count, data }`: a file to open as a new document, base64 in parts; the page acts on the last part (max 25 MB) |
+
+Where the new messages land in the page (`src/bridge/host.ts`, installed by
+`bridge()`):
+
+- `setConfig`: kept in `hostConfig` (a store, `src/bridge/host.ts`).
+  `syncUrl` goes to `window.__chukOfficeServer` (read at call time by
+  `src/integration/sync.ts`), `assetBaseUrl` to the WASM loader. Then the
+  whole merged config goes to **`window.__officeConfig.apply(config)`** when
+  something registered it: that is the hook for the sync side (reconnect to a
+  new server, feature switches). A registry that comes later finds the last
+  config in `window.__chukOfficeHostConfig`. An exception in `apply` is
+  answered as `ok: false`.
+- `setChrome`: kept in `hostChrome` and set on `<html>` as
+  `data-host-title-bar` / `data-host-back` (`"true"`/`"false"`). The Flutter
+  app hides its own header in an editor and sends `hostTitleBar: false`, so
+  the page keeps its title bar; on other pages it shows its header with Back
+  and sends `true` (the page may then leave out a duplicate title or back
+  chip, e.g. `html[data-host-back="true"] …`).
+- `importFile`: the same path as "Importieren" on the start page
+  (`routeImport` + `importFile` in `stores/documents.ts`), then `navigate` to
+  `/d/<id>`. Unknown kinds answer `ok: false` ("Format nicht unterstützt").
+  Kinds: docx, odt, md, txt, html, xlsx, ods, csv, pptx (no odp yet).
+- `saveFile`: with a host, a click on an `<a download>` with a `blob:` or
+  `data:` link (Backstage `downloadBlob`, any other) does not download in the
+  WebView; the file goes to the host. Object URLs are read from a map kept by
+  a wrapped `URL.createObjectURL`, so no `fetch` of a `blob:` URL is needed.
+- `documentKeys`: from `indexStore` (only with a host).
+
+Heavy WASM on demand (`src/bridge/modules.ts`): the app build leaves pandoc
+(odt, 60 MB) and the Typst compiler (PDF, 27 MB) out and writes
+`office-modules.json` (file, size, sha256). `bridge()` wraps `window.fetch`:
+a fetch of a listed `/assets/*.wasm` comes from Cache Storage
+(`chuk-office-modules-v1`) or once from `assetBaseUrl` (default
+`https://office.chuk.chat/assets/`, needs CORS), is checked against its
+SHA-256 and kept. The page shows "Für diesen Export wird einmalig ein Modul
+geladen (x MB)" with a percentage; offline it says so and the export fails
+with a clear message. Without a manifest (the web site) nothing changes.
 
 Keys travel only through `openDocument`, never in a URL. For WebView use,
 serve the build over a local HTTP origin (share links use the `#k=` fragment,
@@ -181,7 +237,7 @@ so the router is a browser router, not a hash router).
 
 | id | Name | Notes |
 |---|---|---|
-| `light` | Hell | exact mockup tokens |
+| `light` | Hell | mockup tokens; muted text #6b6b74 (AA on muted surfaces) |
 | `dark` | Dunkel | exact mockup tokens, page stays white |
 | `graphit` | Graphit | near black for OLED |
 | `nachtblau` | Nacht-Blau | deep blue-grey dark |
@@ -223,19 +279,92 @@ chunk plus the shared code the start page does not have yet). Exports and
 imports load their libraries on first use as well (ExcelJS, SheetJS, docx,
 mammoth, pptxgenjs), not counted above.
 
+## Performance (2026-12-23)
+
+`e2e/r3-perf.spec.ts` (e2e build, headless system Chrome, local server, one
+worker; numbers in `_scratch/office/app/round3/perf.json`). The machine was
+shared with other builds, so take them as orders of magnitude; a run with
+three busy workers was about 3 to 5 times slower.
+
+| What | Result |
+|---|---|
+| Start page, cold context: DOMContentLoaded / first paint = interactive (no long task after) | 220 ms / 368 ms, 2 long tasks during load, 391 KB JS transferred (gzip) |
+| Start page: template gallery visible after `goto` | 397 ms |
+| Open from the list, first / second time: Docs | 350 / 256 ms |
+| Sheets (IronCalc WASM on first open) | 416 / 321 ms |
+| Slides | 900 / 1814 ms (thumbnails render; the second open varied most) |
+| Pane toggles (7 opens, switches, closes in Docs) | 7 long tasks, longest 96 ms; frame p95 83 ms, the same as idle in headless Chrome (no GPU, ~12 fps rAF) |
+| Pane layout | the page keeps its width (794 px) when a pane opens; it moves left (323 to 143 px) to make room, no reflow of the text |
+| Version authors | per version from `versionAuthors` (signed entries), first 20 versions in parallel |
+
+## Shell features (round 3)
+
+- **Share dialog**: invite by account with a contact search (`integration/sharing.ts`
+  sources: host app contacts through the bridge command `setContacts`, Einstellungen >
+  Kontakte, people of shared documents), roles Lesen / Kommentieren / Bearbeiten,
+  member list with a safety number per person (60 digits like Signal, the same on
+  both sides: the two account fingerprints when both are known, else the document
+  key), link expiry with a date picker, revoke one link. Wired to the protocol 3
+  functions of `integration/sync.ts` (looked up by name in `sharing.ts`, so a rename
+  only turns a feature off): `createShareLink` (every link has a server record:
+  role incl. comment, expiry enforced by the server, password), `revokeShareLink`
+  (one link alone, nothing else changes), `inviteAccount` + `hasAccount` +
+  `ownFingerprint` (invite by account, needs the host's account secret and the open
+  document), `shareReadiness` (a document made offline shows why it cannot be shared
+  yet). Without them (older server, no account): invites are "Vorgemerkt" (no key
+  leaves the device), a password link expires through the owner's client (slot
+  deleted on the next open after the date), an older key link without a record is
+  revoked by new keys plus new addresses for the other key links. e2e builds take a
+  test backend on `window.__chukOfficeSharing` for member functions.
+- **Comments pane** (all three apps): filters Offen / Meine / Erwähnungen / Erledigt /
+  Alle, @mentions with suggestions (people in the document, members, owner), jump to
+  the commented place. Docs uses its own comment model; Sheets and Slides use theirs
+  as soon as the package exports `listComments` and reports `state.comments` (same
+  shape and commands as Docs), older shell threads (`officeComments`) stay readable.
+- **Bell** (`stores/notifications.ts`): mentions, replies in my threads, new comments in
+  my documents, documents shared with me. Derived on this device from the decrypted
+  threads of open documents; stored per person in localStorage; a click opens the
+  document at the thread (`?thread=`).
+- **Version history**: "Aktuelle Version" (the live state) on top, author avatars per
+  version (`authors` from the sync adapter when it sends them), named versions and the
+  filter "Nur benannte", compare two versions (or one with the live state): Docs word
+  diff, Sheets changed cells framed, Slides changed elements outlined before/after;
+  restore from the comparison; "Kopie daraus erstellen".
+- **Home**: folder tree with subfolders (drag documents and folders onto folders),
+  Zuletzt geöffnet, Für mich freigegeben, Mit Stern, Vorlagen, Papierkorb; sort by
+  name, owner, change, opening, creation; selection (Strg/Umschalt + click, checkboxes)
+  with bulk star, move, trash, restore, delete; offline mark per document (from the
+  `office-sync` IndexedDB `meta` rows: offline verfügbar / noch nicht synchronisiert /
+  nicht auf diesem Gerät); storage of the account (sync adapter `accountUsage`) or of
+  this browser; 31 templates in 5 categories.
+- **Command search**: the title bar search lists commands under "Im Dokument suchen";
+  Alt+Q opens the palette (">" = commands only). Every ribbon command of the app,
+  options (alignment, styles, fonts) and the shell commands; "Folgt" ones stay listed,
+  disabled. German and English names both match.
+- **Print** (Strg+P, Datei > Drucken): Docs and Slides print their PDF export (pages,
+  one slide per page) from a hidden frame; Sheets prints the used range of the active
+  sheet as an A4 landscape table from the CSV export. A browser that cannot print a
+  PDF from a frame downloads it.
+- **i18n**: every shell string is in `src/lib/i18n/de.ts` / `en.ts` (a test checks keys
+  and placeholders); command, ribbon, tab and group labels stay German in the maps and
+  are translated through `ribbon.en.ts` (a test checks every label).
+
 ## Limits
 
 - Commands marked "Folgt" (page setup, design tab, many formula tools, some
   slide animations) are not in the packages yet. Sheets has no zoom.
-- "Personen einladen" (sharing with an account) waits for the account index;
-  links (edit, view, password) work. "Alle Links widerrufen" rotates the keys.
-- Commenter links are not possible yet (writing a comment needs the sign key).
-- Link expiry is not offered (the server has no expiry).
-- "Vergleichen" (compare versions) is disabled.
-- Comments of Sheets and Slides are anchored to a cell reference / slide
-  number, not to a moving range.
-- Command labels are German only; the UI strings have an English map
-  (`src/lib/i18n.ts`).
+- Inviting by account needs the host to call `configureAccount` (account secret) and
+  contacts with Chuk account ids; without them people are "Vorgemerkt". Member roles
+  after an invite change only in the local list (no server function for it yet).
+- The expiry date of a link with a server record is fixed when it is made (no
+  function to change it).
+- Notifications are local: a mention reaches a person when they open the document
+  (no push yet; a content-free push needs the server).
+- Comments of Sheets and Slides without a package model are anchored to a cell
+  reference / slide number, not to a moving range.
+- Print area of Sheets is the used range (the package has no print area yet).
+- Text inside the editor packages (their own toolbars, dialogs, cards) is the
+  packages' own and German.
 - QA list: `QA.md`.
 
 ## Dependencies (licenses)

@@ -9,6 +9,7 @@
  * state keys and cached (the packages build a new object per call).
  */
 import { toast } from 'sonner'
+import { t, trLabel } from '@/lib/i18n'
 
 import { EDITOR_COMMANDS } from '@/commands/maps'
 
@@ -98,11 +99,11 @@ export function wrapApi(pkg: EditorApi, spec: AdapterSpec): AppEditorApi {
   const api: AppEditorApi = {
     run(command, args) {
       const h = spec.commands[command]
-      if (h === undefined) throw new Error(`Unbekannter Befehl für ${spec.app}: ${command}`)
+      if (h === undefined) throw new Error(t('common.unknownCommand', { cmd: `${spec.app}: ${command}` }))
       if (typeof h === 'string') throw new NotAvailableError(all[command]?.label ?? command, h)
       const out = h((args ?? {}) as Args, ctx)
       if (out && typeof (out as Promise<void>).then === 'function')
-        (out as Promise<void>).then(onChange, (e: unknown) => toast.error('Befehl fehlgeschlagen', { description: e instanceof Error ? e.message : String(e) }))
+        (out as Promise<void>).then(onChange, (e: unknown) => toast.error(t('adapter.commandFailed'), { description: e instanceof Error ? e.message : String(e) }))
       else onChange()
     },
     getState: () => snapshot,
@@ -166,12 +167,12 @@ export async function clipboardPaste(insertText: (t: string) => void) {
     const t = await navigator.clipboard.readText()
     if (t) insertText(t)
   } catch {
-    toast('Einfügen', { description: 'Bitte Strg+V verwenden: der Browser erlaubt das Lesen der Zwischenablage nur über die Tastatur.' })
+    toast(trLabel('Einfügen'), { description: t('adapter.pasteKeys') })
   }
 }
 
 export function execClipboard(kind: 'cut' | 'copy') {
-  if (!document.execCommand(kind)) toast(kind === 'cut' ? 'Ausschneiden' : 'Kopieren', { description: `Bitte Strg+${kind === 'cut' ? 'X' : 'C'} verwenden.` })
+  if (!document.execCommand(kind)) toast(trLabel(kind === 'cut' ? 'Ausschneiden' : 'Kopieren'), { description: t('adapter.useKeys', { k: kind === 'cut' ? 'X' : 'C' }) })
 }
 
 /** Font name for the ribbon select: theme tokens ($heading) and "Geist Variable" read as Geist. */

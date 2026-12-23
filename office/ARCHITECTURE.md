@@ -142,6 +142,96 @@ Shell-side (office/app, not in the packages):
   uses its own `map "comments"`). See `office/INTEGRATION_REQUESTS.md`.
 - Share link fragments may carry `&a=<docs|sheets|slides>` after the keys.
 
+#### Sheets (round 2, 2026-12-23; all additive)
+
+- `EditorProps.blobs?: { put(bytes, mime): Promise<ref>; url(ref): Promise<string>; get(ref): Promise<Uint8Array> }`
+  (= `opened.putBlob / blobUrl / getBlob`). Pictures go there; without it
+  they are data URLs. Docs and Slides may read the same optional prop.
+- `mode: 'suggest'` in Sheets = **comment-only** (no suggestion mode, like
+  Google Sheets): comments yes, cell changes no. `view` = no comments.
+- `EditorApi.comments?` (Sheets): the shape of the app's `CommentsApi`
+  (`list, subscribe, add(anchor "Blatt!B3", text, author), reply, setResolved,
+  remove, focus`). Threads are anchored to stable row/column ids (they follow
+  inserts, sorts and cut + paste); the commands are the Docs names
+  (`addComment, replyComment, resolveComment, reopenComment, deleteComment,
+  setActiveComment`) and `getState()` has `comments` and `activeComment`.
+  `run('comments.migrate')` moves the app's `map "officeComments"` threads in.
+- The Sheets ids that the app marked "Folgt" are package commands with the
+  same ids (table in `packages/sheets/README.md`, "Round 2"); without
+  arguments they open the package's own dialogs.
+- New Y.Doc types (top-level, per sheet): `comments:`, `creplies:`, `cstate:`,
+  `notes:`, `links:`, `images:`, `pivots:`, `protect:`, `groups:`, `bands:`,
+  `sparks:`; map `book`. Spill results and pivot output are never stored
+  (computed per client).
+- New AI tools: `sheet_create_pivot`, `sheet_add_comment`,
+  `sheet_conditional_format`, `sheet_validate`, `sheet_fill_series`,
+  `sheet_render` (`ToolResult.image` PNG); read tools carry `readOnly: true`.
+- `exportFile('html')`: the print pages; `run('file.print')` prints them.
+
+#### Slides (round 2, 2026-12-23; all additive)
+
+- `EditorProps.blobs?` (same shape as Sheets: `put / url / get`): pictures,
+  background pictures, videos and pptx-imported pictures go there; the Y.Doc
+  keeps the ref. Exports resolve refs to data URLs. Without it: data URLs.
+- `EditorApi.comments?`: the app's `CommentsApi` shape (`list, subscribe,
+  add(anchor, text), reply, setResolved, remove, focus`); threads are
+  anchored to an element id (or the slide) and follow the element. Commands
+  are the Docs names (`addComment {text, elementId?}, replyComment,
+  editComment, resolveComment, reopenComment, deleteComment,
+  setActiveComment`), `getState()` has `comments` and `activeComment`;
+  `run('comments.migrate')` moves the app's `officeComments` threads in.
+  Storage: `map "comments"` (Docs layout with `slideId`, `elementId`).
+- Every app id that `integration/slides.tsx` marks "Folgt" is a package
+  command with the same id (table in `packages/slides/README.md`, "App
+  command id -> package command"); without arguments it opens the package's
+  own dialog. `transition.set` takes all seven types, `animation.set` all
+  eleven effects.
+- New Y.Doc types: `map "masters"` (master/layout pseudo slides),
+  `map "sections"`, `map "comments"`; deck keys `footer`, `show`; slide key
+  `advance`; element keys `mid`, `crop`, `filter`, `natural`, `deco`,
+  `poster`; tables get `rowIds`/`colIds` (stable ids), `merges`,
+  `cellStyle`, `colWidths`, cells may be Y.Text.
+- `exportFile('pdf')` is a vector PDF with selectable text (pdf-lib,
+  fontkit, embedded Geist); `pdf:raster` keeps the image PDF.
+- Awareness `slides.caret = { el, anchor, head, cell? }` (Y relative
+  positions): remote text carets with name labels in text boxes and cells.
+- New AI tools: `slide_generate_from_outline`, `slide_designer`,
+  `slide_add_chart`, `slide_add_table`, `slide_set_transition`,
+  `slide_add_comment`; `slide_render`/`slide_check` carry `readOnly: true`.
+
+#### Docs (round 2, 2026-12-23; all additive)
+
+- `EditorProps.blobs?` (same shape: `put / url / get`): pasted, dropped and
+  inserted pictures, shapes and icons are stored there and the Y.Doc keeps
+  the ref (`image.src`); docx/odt/HTML/PDF exports resolve refs to bytes;
+  imports and pasted HTML move data URLs into the store. Without it: data URLs.
+- `EditorProps.mode` also takes `'comment'` (commenter: may comment and reply,
+  not edit or suggest). `EditorProps.searchDocuments?(q)`, `onOpenLink?(url)`,
+  `people?` feed the "@" menu (people, date and document chips).
+- Every Docs app id that `integration/docs.tsx` marks "Folgt" is a package
+  command with the same id, args `{ value }` like `COMMANDS.md` (table in
+  `packages/docs/README.md`, "App command id -> package command"). Not
+  implemented: `layout.bringForward`, `layout.group` (Docs has no
+  overlapping objects). `getState()` has the state keys of `COMMANDS.md`
+  (`formatPainter`, `multilevelList`, `showMarks`, `shading`, `designTheme`,
+  `pageColor`, `margins`, `orientation`, `pageSize`, `columns`,
+  `lineNumbers`, `ruler`, `gridlines`, `navigation`, `focus`,
+  `trackChanges`) plus `outline`, `compare`, `restrict`, `language`.
+- `map "docSettings"` gets keys `page` ({size, orientation, margins cm,
+  columns, columnGap}), `headerAlign`, `footerAlign`, `firstPageDifferent`,
+  `headerFirst`, `footerFirst`, `pageColor`, `watermark`, `pageBorder`,
+  `theme`, `font`, `headingFont`, `lineNumbers`, `language`, `restrict`.
+  New `map "docSources"` (citation sources). Block attribute `sug` and mark
+  `formatChange` hold block and format suggestions (split, join, inserted or
+  deleted objects, style and character format).
+- `run('compareVersions', { doc: Y.Doc | Uint8Array update, label })` shows a
+  read-only redline of that version against the live document (for the
+  history pane: `versions.load(id)` gives the Y.Doc).
+- `ToolDef.readOnly` set on read tools. New AI tools: `doc_outline`,
+  `doc_set_style`, `doc_insert_image` (blob ref), `doc_page_setup`;
+  `doc_render` without a mounted editor (or `print: true`) renders the Typst
+  print layout (SVG in Node, PNG in a browser).
+
 ### Sync (`@office/sync`)
 
 ```ts
@@ -209,6 +299,41 @@ Rules for the editors and the app:
   editors ignore it.
 - Show `opened.integrity()`: a halted document ("Verlauf wurde veraendert")
   and, on request, the `fingerprint` to compare on two devices.
+
+Protocol 3 (2026-12-23, all additive; details in `office/packages/sync/README.md`):
+
+```ts
+// offline-first: no server needed, returns at once; the signed registration waits locally
+createLocalDocument(opts?: { serverUrl?; accessToken?; meta?; user?; policy?: 'open' | 'strict'; store? }):
+  Promise<{ docId; keys: DocKeys /* + memberKey, role: 'owner' */; registered: Promise<RegistrationState> }>;
+registerPending(opts?), registerDocument(docId, opts?), ensureRegistered(docId, opts?),
+registrationState(docId) /* 'local' | 'registering' | 'registered' | 'auth_required' | 'failed' */, onRegistration(cb);
+configure({ serverUrl?, accessToken? });          // runtime config; openDocument({ followConfig: true }) follows it
+interface DocKeys { /* … */ memberKey?: string; role?: 'owner' | 'edit' | 'comment' | 'view'; link?: string }
+opened: {
+  canComment; role(); keys(); registration(); ensureRegistered(); setServerUrl(url); setAccessToken(t);
+  members: { list(); onChange(cb); add({ key, role, id?, name? }); remove(key); set(list); claim(); rekey() };
+  links: { create({ role: 'view' | 'comment' | 'edit', expiresAt? }); list(); revoke(id); setPolicy('open' | 'strict') };
+  authors(fromSeq, toSeq); versions.changes(id);   // who changed what (signatures checked)
+};
+VersionInfo.signedBy; class RemoteOrigin { kind: 'remote'; author }   // tr.origin of remote changes
+AccountIndex: lookup(sub), ownFingerprint(), invite({ source, to, role, … }), invites(), acceptInvite(id), declineInvite(id);
+acceptInvite(index, id, { user })                  // accept + swap the member key
+DEFAULT_COMMENT_ROOTS = ['comments', 'officeComments', 'comments:*', 'creplies:*', 'cstate:*']   // openDocument({ commentRoots })
+```
+
+Rules for the editors and the app (protocol 3):
+- **Comments only in the comment maps.** A commenter's update may change only
+  the roots in `DEFAULT_COMMENT_ROOTS` (or the document's `commentRoots`);
+  everything else is dropped by every client. A package that adds a new
+  comment map must add its name there (sync README).
+- **Commit pending input on `visibilitychange`.** The provider writes every
+  Yjs transaction to IndexedDB at once; text still in an editor's input box
+  (a cell being edited) is not in the Y.Doc yet.
+- `tr.origin instanceof RemoteOrigin` → `tr.origin.author` (`{ key, role,
+  name? }`) says who wrote a remote change.
+- Removing a member stops its writes at once; to stop reading, rotate too.
+
 
 ## Rules for every agent
 

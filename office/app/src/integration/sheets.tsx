@@ -5,18 +5,39 @@
  * has no comment model yet).
  */
 import { initEngine, NUMBER_FORMATS, SheetsEditor as Real, type EditorApi as PkgApi } from '@office/sheets'
+import * as SheetsPkg from '@office/sheets'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { t, trLabel } from '@/lib/i18n'
+import type * as Y from 'yjs'
 
 import { askText } from '@/components/shell/Ask'
 
 import { execClipboard, FOLGT, fontName, num, wrapApi, type Args, type HandlerCtx } from './adapter'
-import { shellComments } from './comments'
+import { editorComments, mergedComments, shellComments, type CommentsApi, type PkgThread } from './comments'
 import { followDom } from './follow'
 import type { AppEditorApi, AppEditorProps } from './types'
 
 const FORMAT_NAME: Record<string, string> = Object.fromEntries(Object.entries(NUMBER_FORMATS).map(([k, v]) => [v, k]))
 const FORMAT_IN: Record<string, string> = { accounting: 'currency' }
+
+/**
+ * Comments: the package's own model when it has one (same shape and
+ * commands as @office/docs: export listComments + state.comments), plus
+ * the older shell threads (map "officeComments"); else shell threads only.
+ */
+function commentsFor(doc: Y.Doc, pkg: PkgApi, onFocus: (anchor: string) => void): CommentsApi {
+  const legacy = shellComments(doc, onFocus)
+  const list = (SheetsPkg as unknown as Record<string, unknown>).listComments as ((d: Y.Doc) => PkgThread[]) | undefined
+  if (typeof list !== 'function' || !Array.isArray(pkg.getState().comments)) return legacy
+  const own = editorComments({
+    list: () => list(doc),
+    subscribe: (cb) => pkg.subscribe(cb),
+    run: (c, a) => pkg.run(c, a),
+    activeId: () => (pkg.getState().activeComment as string | null | undefined) ?? null,
+  })
+  return mergedComments(own, legacy)
+}
 
 export function commands() {
   const r = (name: string, map?: (a: Args, c: HandlerCtx) => Args) => (a: Args, c: HandlerCtx) => c.run(name, map ? map(a, c) : undefined)
@@ -68,7 +89,7 @@ export function commands() {
     'review.nextComment': () => {},
     'view.zoom': FOLGT,
     'view.mode': (a: Args) => {
-      if (a.value !== 'normal') toast('Seitenlayout folgt')
+      if (a.value !== 'normal') toast(t('adapter.pageLayoutSoon'))
     },
     'view.followUser': () => {},
     'cell.borders': r('borders', (a) => ({ kind: a.value ?? 'all' })),
@@ -110,13 +131,13 @@ export function commands() {
     'formula.math': FOLGT,
     'formula.nameManager': FOLGT,
     'formula.defineName': async (_a: Args, c: HandlerCtx) => {
-      const name = await askText({ title: 'Namen definieren', label: 'Name', description: `Für den Bereich ${String(c.pkgState().selection ?? '')}` })
+      const name = await askText({ title: trLabel('Namen definieren'), label: t('home.colName'), description: t('adapter.forRange', { r: String(c.pkgState().selection ?? '') }) })
       if (name) c.run('defineName', { name })
     },
     'formula.tracePrecedents': FOLGT,
     'formula.traceDependents': FOLGT,
     'formula.showFormulas': FOLGT,
-    'formula.calculateNow': () => void toast('Berechnet', { description: 'Formeln werden nach jeder Änderung neu berechnet.' }),
+    'formula.calculateNow': () => void toast(t('adapter.calculated'), { description: t('adapter.calculatedText') }),
     'data.get': FOLGT,
     'data.refreshAll': FOLGT,
     'data.sortAsc': r('sortAsc'),
@@ -126,7 +147,7 @@ export function commands() {
     'data.textToColumns': FOLGT,
     'data.removeDuplicates': FOLGT,
     'data.validation': async (_a: Args, c: HandlerCtx) => {
-      const items = await askText({ title: 'Datenüberprüfung', label: 'Erlaubte Werte', placeholder: 'Ja; Nein; Vielleicht', description: 'Werte durch Semikolon trennen. Die Zelle bekommt eine Auswahlliste.' })
+      const items = await askText({ title: trLabel('Datenüberprüfung'), label: t('adapter.allowed'), placeholder: t('adapter.allowedPlaceholder'), description: t('adapter.allowedText') })
       if (items) c.run('dataValidation', { kind: 'list', items: items.split(';').map((s) => s.trim()).filter(Boolean) })
     },
     'data.group': FOLGT,
@@ -221,7 +242,7 @@ export function SheetsEditor(props: AppEditorProps) {
         mapStatus: (s) => ({ ...s, language: 'Deutsch (Deutschland)' }),
         importFormats: ['xlsx', 'ods', 'csv'],
         exportFormats: ['xlsx', 'ods', 'csv'],
-        comments: shellComments(doc, (anchor) => {
+        comments: commentsFor(doc, pkg, (anchor) => {
           try {
             pkg.run('select', { range: anchor })
           } catch {
