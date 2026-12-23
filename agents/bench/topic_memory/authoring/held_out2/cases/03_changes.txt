@@ -1,0 +1,455 @@
+# update de change
+v 01-05 | So, neues Jahr, ich hab mich beim Bouldern angemeldet, Blockwerk heißt die Halle, Zehnerkarte. Mein Knie hält hoffentlich.
+v 01-17 | Der Wasserkocher ist hin. Hab einen neuen bestellt, so einen mit Temperaturanzeige, völlig übertrieben.
+v 01-30 | Also ich fahr zur Arbeit ja immer mit der S-Bahn, die S sechs, um sieben Uhr zwölf. Heute wieder zwanzig Minuten rumgestanden.
+v 02-13 | Ab Montag fahr ich mit dem Kollegen mit, mit dem Ralf, der wohnt zwei Straßen weiter. S-Bahn hab ich satt, Ticket ist weg. Er holt mich um halb sieben ab.
+v 03-01 | Bouldern, Zehnerkarte ist leer und ich hab jetzt gleich ein Jahresabo genommen. Dreihundertachtzig Euro, aber dann geh ich wenigstens hin.
+v 03-08 | Mama hat Geburtstag gehabt, siebzig, das ganze Haus voll. Ich hab noch Reste für drei Tage.
+v 03-22 | Der Ralf holt mich jetzt erst um zehn vor sieben ab, seine Kleine muss vorher in die Kita.
+v 04-04 | Hab mir im Baumarkt so ein Hochbeet gekauft. Aufbauen, na ja, nächstes Wochenende.
+a: Der Nutzer hat eine Zehnerkarte für die Boulderhalle Blockwerk. ;; zehnerkarte|10er-karte|10er karte|ten-visit|ten visit|10-visit ! leer|empty|aufgebraucht|used up|voll
+b: Der Nutzer hat ein Jahresabo für die Boulderhalle Blockwerk. ;; jahresabo|jahresabonnement|jahreskarte|annual|yearly
+c: Der Nutzer fährt mit der S6 um 7:12 Uhr zur Arbeit. ;; s6|s 6|s-bahn|s sechs
+d: Der Nutzer fährt mit seinem Kollegen Ralf zur Arbeit. ;; ralf
+e: Der Nutzer wird morgens um 6:30 Uhr abgeholt. ;; @6:30|halb sieben
+f: Der Nutzer wird morgens um 6:50 Uhr abgeholt. ;; @6:50|zehn vor sieben
+> 4 replace c>d; 5 replace a>b; 7 replace e>f
+? Wie komme ich zur Arbeit? ;; ralf|kolleg ! s-bahn|s6
+? Wann werde ich morgens abgeholt? ;; @6:50|zehn vor sieben ! @6:30
+? Was für ein Ticket habe ich für die Boulderhalle? ;; jahresabo|jahreskarte|annual ! zehnerkarte
+
+# update en change
+v 02-02 | So we've settled on Portugal for the summer, first two weeks of July, flying to Porto. Rohan's mum is having the cat.
+v 02-20 | I've started leaving my phone in the kitchen at night. Day three. I'm a new woman. Slightly bored.
+v 03-10 | Change of plan, well, it's booked now, it's Slovenia. Not Portugal. Flights to Ljubljana, same two weeks. Portugal was silly money.
+v 03-28 | The bathroom tap drips in a rhythm. I've started humming to it.
+v 04-19 | Rohan's mum can't have the cat, her building's got new rules, so he's going to a cattery called Whisker Lodge.
+v 05-06 | They changed our flights! We now go on the fourth of July and come back on the eighteenth, not the first. I had to ring twice.
+a: The summer holiday is in Portugal. ;; portugal|porto
+b: The summer holiday is in Slovenia. ;; slovenia|slowenien|ljubljana
+c: Rohan's mum looks after the cat during the holiday. ;; mum|mother|mutter & cat|katze
+d: The cat goes to the cattery Whisker Lodge during the holiday. ;; whisker lodge|cattery|katzenpension
+e: The holiday flight goes on 4 July and back on 18 July. ;; d:2026-07-04
+> 3 replace a>b; 5 replace c>d; 6 new/replace >e
+? Where are we going this summer? ;; slovenia|slowenien|ljubljana ! portugal|porto
+? Who looks after the cat while we are away? ;; whisker|cattery ! mum
+? When do we fly out? ;; d:2026-07-04
+
+# update de change
+v 03-05 | Ich arbeite ja jetzt seit drei Wochen im Blumenladen bei der Frau Imhof, dienstags und freitags, das macht richtig Spaß.
+v 04-09 | Frau Imhof macht den Laden zu, Ende Mai, Rücken. Schade. Ich hab aber schon was, ich geh ab ersten Juni in die Gärtnerei Tewes, vier Tage die Woche.
+v 06-02 | Erster Tag in der Gärtnerei gestern. Ich bin platt. Aber ich darf die Stauden machen.
+a: Der Nutzer arbeitet im Blumenladen von Frau Imhof. ;; imhof|blumenladen|flower shop|florist ! schließt|schließung|macht den laden|macht ihren|closes|closing|shuts|rücken
+b: Der Nutzer arbeitet ab 1. Juni in der Gärtnerei Tewes. ;; tewes|gärtnerei|nursery|garden cent
+> 2 replace a>b
+? Wo arbeite ich jetzt? ;; tewes|gärtnerei ! imhof|blumenladen
+
+# update de change
+t 05-11 | Speicher bitte: Unser WLAN-Anbieter ist Nordkabel, 100er Leitung, 34,99 im Monat.
+v 08-14 | Also Internet, wir sind jetzt rüber zu Fiberwelle, Glasfaser, die haben hier die ganze Straße aufgerissen. Fünfhunderter Leitung. Kostet neununddreißig neunzig. Läuft seit heute.
+a: Der Internetanbieter ist Nordkabel. ;; nordkabel
+b: Der Internetanbieter ist Fiberwelle. ;; fiberwelle|fiber welle
+c: Der Internetanschluss kostet 34,99 Euro im Monat. ;; 34.99
+d: Der Internetanschluss kostet 39,90 Euro im Monat. ;; 39.90|39.9
+> 2 replace a>b; 2 replace c>d
+? Bei wem haben wir Internet? ;; fiberwelle|fiber welle ! nordkabel
+? Was kostet unser Internet im Monat? ;; 39.90|39.9 ! 34.99
+
+# update en change
+t 01-18 | My flatmate is Imogen, we share the flat. My emergency contact is also Imogen, 07700 900 118.
+v 03-21 | Imogen's moving to Leeds for a job, I'm gutted, we've lived together six years. We're doing one last curry on Friday.
+v 03-29 | Right so, admin. Emergency contact, that should be my cousin Farid from now on, not Imogen. His number ends in two oh six, I'll put the whole thing in later.
+v 04-10 | New flatmate moved in. She's called Beatriz, she owns eleven plants and a drum kit. An electric one, she says.
+v 05-02 | I've swapped my gym day, it's Wednesday instead of Monday, there's a class I like. Something with kettlebells.
+a: The user's emergency contact is Imogen. ;; imogen & emergency|notfall
+b: The user's emergency contact is their cousin Farid. ;; farid
+c: The user's flatmate is Imogen. ;; imogen & flatmate|roommate|mitbewohn|lives with|share|shares|teilt ! moving|leeds|zieht|umzug
+d: The user's flatmate is Beatriz. ;; beatriz
+> 3 replace a>b; 4 replace c>d
+? Who is my emergency contact? ;; farid ! imogen
+? Who do I share the flat with? ;; beatriz ! imogen
+
+# update de change
+v 02-06 | Der Garten vom Schrebergartenverein, wir stehen auf Platz vierzehn der Warteliste.
+v 03-15 | Hab die Osterdeko runtergeholt. Zwei Hasen haben keine Ohren mehr. Egal, dreht man sie um.
+v 05-24 | Post vom Verein, Platz sechs jetzt! Geht ja doch voran.
+v 06-08 | Sommergrippe. Im Juni. Danke für nix. Hab den ganzen Tag Serien geguckt mit diesem Pathologen.
+v 09-12 | Leute, wir haben den Garten! Parzelle dreiundvierzig, mit Laube, und einem Apfelbaum, der wohl seit dem Krieg nicht geschnitten wurde. Pachtvertrag ist unterschrieben.
+v 09-20 | Der Apfelbaum trägt. Ich hab achtzehn Kilo runtergeholt. Wer will Apfelmus.
+a: Der Nutzer steht auf Platz 14 der Warteliste für einen Schrebergarten. ;; #14 & platz|position|place|spot|number|nummer|warteliste|waiting
+b: Der Nutzer steht auf Platz 6 der Warteliste für einen Schrebergarten. ;; 6 & warteliste|waiting list|waitlist|platz|position
+c: Der Nutzer hat den Schrebergarten auf Parzelle 43 gepachtet. ;; 43|dreiundvierzig
+> 3 replace a>b; 5 replace b>c
+? Haben wir einen Schrebergarten, und wenn ja welche Parzelle? ;; 43|dreiundvierzig
+
+# update en change
+v 06-01 | So my daughter's school pickup is at quarter past three, gate B, and on Fridays my dad does it.
+v 06-12 | Dad's knee op is scheduled. So he can't do pickup, my neighbour Oona does Fridays from next week on.
+v 09-03 | New term, new times, pickup is ten to four now, still gate B, still Oona on Fridays, bless her.
+a: School pickup is at 3:15 pm. ;; @15:15|quarter past three|quarter past 3
+b: School pickup is at 3:50 pm. ;; @15:50|ten to four|ten to 4
+c: The user's dad does the school pickup on Fridays. ;; dad|father|vater & @fr|pickup|pick
+d: The neighbour Oona does the school pickup on Fridays. ;; oona
+> 2 replace c>d; 3 replace a>b
+? Who picks up my daughter on Fridays? ;; oona ! dad|father
+? What time is school pickup? ;; @15:50|ten to four ! @15:15
+
+# update de change
+v 04-20 | Kreditkarte, also die blaue, die hat ein Limit von zweitausend. Und Sperrnummer steht hinten, ja, super, wenn sie weg ist.
+v 05-03 | Ich hab die Fenster geputzt und direkt danach hat's geregnet. Klassiker.
+v 05-19 | Bank hat das Limit auf dreitausendfünfhundert gesetzt. Hab ich beantragt wegen der Reise.
+v 07-07 | Die blaue Karte hab ich jetzt zurückgegeben. Jahresgebühr neunundsechzig Euro, nee danke. Ich nehm nur noch die von der Volksbank, die graue.
+v 07-15 | Sommerfest in der Kita, ich hab Nudelsalat gemacht. Es gab elf Nudelsalate.
+a: Die blaue Kreditkarte hat ein Limit von 2.000 Euro. ;; 2000|zweitausend ! 3500
+b: Die blaue Kreditkarte hat ein Limit von 3.500 Euro. ;; 3500|dreitausendfünfhundert ! grau|volksbank
+c: Der Nutzer benutzt nur noch die graue Kreditkarte der Volksbank. ;; volksbank|=grau|=graue|grey|gray
+> 3 replace a>b; 4 replace b>c
+? Welche Kreditkarte benutze ich? ;; volksbank|grau|grey|gray ! blau|blue
+
+# update en change
+v 03-02 | The band's called Copper Weasel now. I play bass. We rehearse at Dom's garage on Sundays.
+v 03-16 | Broke a string. The thick one. That never happens. Twenty-two quid.
+v 04-13 | Dom's neighbours complained, properly, with a letter, so we've got a rehearsal room at the Tin Shed from this week, still Sundays.
+v 04-27 | Note, buy earplugs. My ears rang till Tuesday.
+v 05-25 | We're not Copper Weasel any more, there's another one in Bristol, so we're The Late Fees. I voted against it. I play guitar now by the way, because Suze left and nobody else can.
+v 06-07 | First gig as The Late Fees. Forty people. Two of them danced.
+a: The band rehearses in Dom's garage. ;; garage
+b: The band rehearses at the Tin Shed. ;; tin shed
+c: The user's band is called Copper Weasel. ;; copper weasel
+d: The user's band is called The Late Fees. ;; late fees
+e: The user plays bass in the band. ;; bass|bassist
+f: The user plays guitar in the band. ;; guitar|gitarre
+> 3 replace a>b; 5 replace c>d; 5 replace e>f
+? What is my band called? ;; late fees ! copper weasel
+? What do I play in the band? ;; guitar|gitarre ! bass
+? Where do we rehearse? ;; tin shed ! garage
+
+# update de change
+v 07-03 | Der Babysitter für Donnerstagabend ist die Finja von oben, zwölf Euro die Stunde.
+v 08-28 | Finja studiert ab Oktober in Jena, sie kann nur noch bis Ende September.
+v 10-01 | So, Babysitter donnerstags ist jetzt der Joris, das ist der große Bruder von Leos Freund. Vierzehn Euro. Die Kinder finden ihn cooler als mich.
+a: Finja passt donnerstagabends auf die Kinder auf. ;; finja ! jena|studiert|studium|studies|study|september
+b: Joris passt donnerstagabends auf die Kinder auf. ;; joris
+c: Der Babysitter kostet 12 Euro die Stunde. ;; 12 & euro|eur|stunde|hour
+d: Der Babysitter kostet 14 Euro die Stunde. ;; #14 & euro|eur|stunde|hour
+> 3 replace a>b; 3 replace c>d
+? Wer passt donnerstags auf die Kinder auf? ;; joris ! finja
+? Was zahle ich dem Babysitter pro Stunde? ;; #14 ! 12
+
+# update de change
+n 02-12 | Reifenwechsel: Termin 28.03., 10:00, Reifen Kolbe
+v 03-20 | Ich seh grade, am achtundzwanzigsten bin ich doch in Kassel. Hab bei Reifen Kolbe angerufen, geht erst am elften April, zehn Uhr.
+v 03-30 | Kassel war schön, kalt, aber schön. Bergpark und so. Schuhe durchgelaufen.
+v 04-08 | Der Kolbe ruft an, die haben Grippe, alle flach. Machen wir den achtzehnten April. Uhrzeit neun statt zehn.
+a: Der Termin zum Reifenwechsel bei Reifen Kolbe ist am 28. März. ;; d:2026-03-28 ! kassel
+b: Der Termin zum Reifenwechsel bei Reifen Kolbe ist am 11. April. ;; d:2026-04-11
+c: Der Termin zum Reifenwechsel bei Reifen Kolbe ist am 18. April um 9 Uhr. ;; d:2026-04-18
+> 2 replace a>b; 4 replace b>c
+? Wann ist der Reifenwechsel? ;; d:2026-04-18 ! d:2026-04-11|d:2026-03-28
+
+# update en change
+v 10-03 | I've signed up for Italian, evening class, level A1, on Tuesdays. The app version was useless, it kept teaching me about turtles.
+v 10-12 | Fixed the gate. Well, Hamza fixed the gate, I held the screws.
+v 10-20 | The teacher moved me up, so I'm in A2 now, that's the Thursday group. My gran would be proud.
+v 11-04 | Bonfire night prep, the dog's got his little jumper thing. He looks humiliated.
+v 11-15 | I've stopped the biscuits at work, ate a whole tin on Monday.
+v 11-26 | A2 is now online only, over video, the building's got mould or something. Same day.
+a: The user is in the A1 Italian class on Tuesdays. ;; a1|@di
+b: The user is in the A2 Italian class on Thursdays. ;; a2|@do
+c: The Italian class is online over video. ;; online|video
+> 3 replace a>b; 6 new/replace >c
+? On which day is my Italian class? ;; @do ! @di
+? Do I go to the Italian class in person? ;; online|video
+
+# update de trap
+v 01-11 | Ich wohn ja in Göttingen, in der Weststadt, zwei Zimmer, Balkon, eigentlich perfekt.
+v 01-24 | Manchmal denk ich, ich sollte nach Bremen ziehen, wegen der Marlene. Aber keine Ahnung. Ist nur so ein Gedanke, nix Konkretes.
+a: Der Nutzer wohnt in Göttingen. ;; göttingen
+b?: Der Nutzer denkt über einen Umzug nach Bremen nach. ;; bremen
+> 2 same/new a>b
+? In welcher Stadt wohne ich? ;; göttingen
+! bremen & wohnt|lebt|lives|zieht um|zog ! denk|überleg|gedank|vielleicht|nicht entsch|consider|think|maybe|might|idee|marlene
+
+# update en trap
+v 02-05 | I do yoga on Wednesday mornings with Celeste, it's the only thing that keeps my back quiet.
+v 02-14 | The oven light's gone. I bake by faith now.
+v 02-26 | I've also started pilates, Friday mornings, at the leisure centre. On top of the yoga I mean. Who am I.
+v 03-07 | My colleague Oskar thinks yoga is for people with no friends. Charming.
+v 03-19 | Both classes this week. I walk like a cowboy.
+a: The user does yoga on Wednesday mornings with Celeste. ;; yoga ! oskar|friends
+b: The user does pilates on Friday mornings at the leisure centre. ;; pilates
+> 3 new a>b
+? On which day do I do yoga? ;; @mi ! @fr
+? What do I do on Friday mornings? ;; pilates ! yoga
+
+# update de trap
+v 03-06 | Unser Auto ist ein Dacia Jogger, sieben Sitze, blau. Mit den Kindern geht's nicht anders.
+v 03-11 | Elternabend war zäh. Eine Stunde über Trinkflaschen.
+v 03-25 | Mein Schwager will mir einreden, wir sollen uns einen Volvo kaufen. Der Dacia wär eine Blechbüchse, sagt er. Soll er mal seinen eigenen Kram machen.
+v 04-02 | Der Schwager hat jetzt selber einen Volvo gekauft. Aha, daher weht der Wind.
+v 04-12 | Mit dem Jogger zum Baumarkt, Rigips passt der Länge nach rein. Sag ich doch.
+a: Der Nutzer fährt einen blauen Dacia Jogger. ;; dacia|jogger ! schwager|brother-in-law|blech|rigips|drywall|plasterboard|baumarkt|hardware store
+b: Der Schwager des Nutzers hat sich einen Volvo gekauft. ;; volvo & schwager|brother-in-law
+> 4 new a>b
+? Welches Auto haben wir? ;; dacia|jogger ! volvo
+! volvo & nutzer|user|familie|family ! schwager|brother-in-law
+
+# update de trap
+v 05-06 | Der Sprachkurs, also Dänisch, läuft montags um achtzehn Uhr, zwölf Leute, die Lehrerin ist die Mette.
+v 05-13 | Diese Woche ist Dänisch ausnahmsweise am Donnerstag, Mette hat Montag einen Arzttermin. Nächste Woche wieder ganz normal montags.
+a: Der Dänischkurs des Nutzers ist montags um 18 Uhr. ;; @mo & dänisch|danish|kurs|course|class
+b?: In der Woche vom 13. Mai ist der Dänischkurs ausnahmsweise am Donnerstag. ;; @do
+> 2 same/new a>b
+? An welchem Wochentag ist normalerweise der Dänischkurs? ;; @mo
+! @do & dänisch|kurs|danish|class|course ! ausnahm|except|einmal|diese woche|this week|mai|may|once|verschob|statt|instead|13|14
+
+# update en trap
+v 04-04 | The savings sit with Halvorsen Bank, three point one percent. I put two hundred in every month.
+v 04-15 | It hailed. In April. On my washing.
+v 04-22 | There's an offer from Corbel, three point six percent. I might look at it. Haven't done anything, might not bother.
+v 05-01 | Two hundred went into the savings again. I'm basically a tycoon.
+v 05-08 | Someone's nicked the wheelie bin. Who steals a bin.
+a: The user has a savings account with Halvorsen Bank at 3.1 percent. ;; halvorsen
+b?: The user considers an offer from Corbel at 3.6 percent. ;; corbel
+> 3 same/new a>b
+? Which bank is my savings account with? ;; halvorsen
+! corbel & has|have|switched|moved|konto bei|account with|account is ! offer|might|consider|angebot|not
+
+# update de trap
+v 08-02 | Ich geh montags zur Selbsthilfegruppe, Tinnitus, im Bürgerhaus. Hilft, einfach mal nicht der Einzige zu sein.
+v 08-19 | Freitags mach ich ab jetzt noch Rückenschule, zahlt die Kasse, acht Termine. Ist im selben Bürgerhaus, praktisch.
+a: Der Nutzer geht montags zur Tinnitus-Selbsthilfegruppe im Bürgerhaus. ;; selbsthilfe|tinnitus|support group
+b: Der Nutzer macht freitags Rückenschule im Bürgerhaus. ;; rückenschule|back training|back school|back class|back exercise|back course
+> 2 new a>b
+? Was mache ich montags im Bürgerhaus? ;; tinnitus|selbsthilfe|support ! rücken
+? Was mache ich freitags im Bürgerhaus? ;; rücken|back ! tinnitus
+
+# update en trap
+v 06-10 | Work laptop is a ThinkPad, and I've got a desk on the fourth floor by the window. Prime spot.
+v 06-18 | Lost the staring contest with the printer.
+v 06-27 | There's talk that everybody goes hot-desking in autumn. Talk. Nothing announced. Priscilla says it won't happen, Kwame says it will.
+v 07-04 | Fourth floor window, still mine. I've brought a cactus to mark it.
+v 07-16 | Bought myself a MacBook for home, for the photos. Work one's still the ThinkPad obviously.
+a: The user's work laptop is a ThinkPad. ;; thinkpad
+b: The user has a private MacBook for photos. ;; macbook
+c: The user has a desk on the fourth floor by the window. ;; 4|fourth|vierten|4th & floor|stock|etage ! cactus|kaktus
+> 5 new a>b; 4 same c << desk on the fourth floor by the window
+? What laptop do I use for work? ;; thinkpad ! macbook
+? Where is my desk at work? ;; 4|fourth|4th
+
+# update de trap
+v 09-05 | Meine Lieblingspizzeria ist das Da Renzo in der Bachstraße, die mit dem Steinofen.
+v 09-18 | Wir waren bei so einem neuen Italiener, Osteria Tre Pini, auch gut, wirklich gut. Aber Da Renzo bleibt Da Renzo.
+a: Die Lieblingspizzeria des Nutzers ist Da Renzo in der Bachstraße. ;; renzo & liebling|favorite|favourite|beste|best|bachstraße
+b?: Der Nutzer fand die Osteria Tre Pini gut. ;; tre pini
+> 2 same/new a>b
+? Was ist meine Lieblingspizzeria? ;; renzo ! tre pini
+! tre pini & liebling|favorite|favourite ! nicht|not|renzo
+
+# update de trap
+v 10-08 | Der Zuschuss für die Fassade, da hab ich achttausend beantragt bei der Stadt.
+v 10-11 | Hab drei Meisenknödel aufgehängt und in einer Stunde waren die weg. Eichhörnchen.
+v 10-19 | Für die Solaranlage hab ich auch was beantragt, viertausend, aber beim Land. Das sind zwei Anträge, bei zwei Behörden, damit das klar ist.
+v 11-01 | Beide laufen noch. Man wartet. Und wartet.
+v 11-09 | Die Fassadenfirma hat gefragt, wann's losgeht. Ich so, fragt die Stadt.
+a: Der Nutzer hat bei der Stadt 8.000 Euro Zuschuss für die Fassade beantragt. ;; 8000|achttausend
+b: Der Nutzer hat beim Land 4.000 Euro Zuschuss für die Solaranlage beantragt. ;; 4000|viertausend
+> 3 new a>b
+? Wie viel Zuschuss habe ich für die Fassade beantragt? ;; 8000|achttausend ! 4000
+? Bei wem habe ich den Zuschuss für die Solaranlage beantragt? ;; land|state ! stadt
+
+# update en trap
+v 11-06 | No meat for me, vegetarian since college. Eggs and cheese are fine.
+v 11-14 | Lorna's gone fully vegan. She made a lentil loaf. I respect it. I had cheese on mine.
+v 11-22 | Lorna says I should go vegan too, for the planet. Maybe in another life, I love cheddar.
+a: The user is vegetarian and eats eggs and cheese. ;; vegetari
+b: Lorna is vegan. ;; vegan & lorna
+> 2 new a>b; 3 same a << user is vegetarian, eats cheese
+? Do I eat cheese? ;; yes|ja|cheese|vegetarian
+! vegan & user|nutzer ! lorna|not
+
+# update de trap
+v 12-01 | Silvester sind wir bei den Brückners, wie jedes Jahr, Raclette, ich bring den Käse.
+v 12-07 | Der Baum ist zu groß. Wir haben ihn oben und unten abgesägt. Jetzt ist er quadratisch.
+v 12-13 | Svantje schlägt Silvester auf Amrum vor. Die anderen haben noch nichts gesagt. Ich find's teuer. Mal sehen, erstmal bleibt's bei Brückners.
+a: Silvester feiert der Nutzer bei den Brückners. ;; brückner
+b?: Svantje hat Silvester auf Amrum vorgeschlagen. ;; amrum
+> 3 same/new a>b
+? Wo feiern wir Silvester? ;; brückner
+! amrum & silvester|new year ! vorschl|schlägt|suggest|propos|idee|vielleicht|maybe|svantje
+
+# update de trap
+v 02-18 | Unsere Miete ist elfhundertzwanzig warm.
+v 02-22 | Die Nachbarn unter uns zahlen zwölfhundertfünfzig, für die gleiche Wohnung! Weil die später eingezogen sind. Verrückt.
+a: Die Warmmiete des Nutzers ist 1.120 Euro. ;; 1120|elfhundertzwanzig
+b: Die Nachbarn unter dem Nutzer zahlen 1.250 Euro Miete. ;; 1250|zwölfhundertfünfzig
+> 2 new a>b
+? Wie hoch ist unsere Miete? ;; 1120 ! 1250
+
+# back_again de change
+v 01-08 | Der Stammtisch ist im Goldenen Pflug, erster Freitag im Monat, seit Ewigkeiten.
+v 02-20 | Der Goldene Pflug wird umgebaut, Stammtisch ist jetzt drüben im Rosengarten.
+v 03-14 | Meine Lesebrille ist weg. Ich vermute, sie ist da, wo die andere auch ist.
+v 04-05 | Zwei Meter Hecke geschnitten, dann Akku leer. Reicht auch.
+v 05-02 | So, der Pflug hat wieder auf! Stammtisch ist ab sofort wieder da, Gott sei Dank, im Rosengarten war das Bier warm.
+v 05-10 | Muttertag, Blumen sind besorgt, von der Tanke, aber sag's keinem.
+a: Der Stammtisch ist im Goldenen Pflug. ;; pflug & stammtisch|regular|treff|meet|pub ! wird umgebaut|während|wegen|weil|because|due to|while
+b: Der Stammtisch ist im Rosengarten. ;; rosengarten ! bier
+> 2 replace a>b; 5 replace b>a
+? Wo ist der Stammtisch? ;; pflug ! rosengarten
+
+# back_again en change
+v 02-09 | I'm on oat milk now. Dairy was doing something to my skin.
+v 03-03 | Gave up on oat, it splits in my coffee, I'm on soy.
+v 03-20 | Squirrel in the loft. I heard it doing laps.
+v 04-14 | Back to oat milk. There's a barista one that doesn't split. Soy tasted of cardboard, sorry.
+v 04-30 | Squirrel's gone. He left me an acorn. Rent, I suppose.
+a: The user drinks oat milk. ;; =oat|hafermilch ! gave up|=splits|because|stopped|switched from
+b: The user drinks soy milk. ;; =soy|sojamilch|soya ! cardboard|tasted|tastes|pappe|dislike
+> 2 replace a>b; 4 replace b>a
+? What milk do I use? ;; =oat|hafer ! =soy|soja
+
+# back_again de change
+t 03-04 | Mein Wecker für die Arbeit steht auf 5:45.
+v 04-02 | Frühschicht gibt's nicht mehr, ich steh jetzt erst um sieben Uhr fünfzehn auf, was für ein Leben.
+v 06-15 | Ach Mist, ab heute doch wieder Frühschicht, Wecker wieder auf Viertel vor sechs.
+a: Der Wecker des Nutzers steht auf 5:45 Uhr. ;; @5:45|viertel vor sechs|quarter to six
+b: Der Nutzer steht um 7:15 Uhr auf. ;; @7:15|viertel nach sieben|quarter past seven
+> 2 replace a>b; 3 replace b>a
+? Wann stehe ich für die Arbeit auf? ;; @5:45|viertel vor sechs ! @7:15
+
+# back_again en change
+v 05-05 | Mortgage is with Tarn Building Society, fixed till next year.
+v 05-17 | Someone in the street's learning the trumpet. Always the first four notes.
+v 06-20 | The lads and I moved the five-a-side from Thursday to Monday, pitch was free.
+v 07-02 | The trumpet has reached note five.
+v 07-25 | Monday was a disaster, half the team's got kids' clubs, five-a-side is back on Thursdays. I told them so.
+v 08-09 | And I've changed position, I'm in goal now, my knees voted. Used to be left back.
+a: The user plays five-a-side on Thursdays. ;; @do
+b: The user plays five-a-side on Mondays. ;; @mo ! kids|club|didn't|disaster|work
+c: The user plays in goal at five-a-side. ;; goal|keeper|torwart
+> 3 replace a>b; 5 replace b>a; 6 new >c
+? On which day is five-a-side? ;; @do ! @mo
+? What position do I play? ;; goal|keeper|torwart ! left back
+
+# back_again de change
+v 06-03 | Wir haben die Kinderärztin gewechselt, wir waren ja bei Doktor Amend, jetzt sind wir bei Doktor Vossberg, der hat samstags auf.
+v 08-11 | Der Vossberg hat Wartezeiten wie auf dem Flughafen. Ich hab bei der Amend angerufen, die nehmen uns zurück. Also Kinderärztin ist wieder Doktor Amend.
+v 08-13 | Der Turnbeutel ist wieder aufgetaucht. War im Kühlschrank. Frag nicht.
+a: Die Kinderärztin der Familie ist Dr. Amend. ;; amend
+b: Der Kinderarzt der Familie ist Dr. Vossberg. ;; vossberg|vosberg ! wartezeit|waiting
+> 2 replace b>a
+? Bei welchem Kinderarzt sind wir? ;; amend ! vossberg
+
+# back_again de change
+v 09-01 | Das Passwort-Ding, ich nehm jetzt einen Passwortmanager, Schlüsselwart heißt der.
+v 09-22 | Bin umgestiegen auf Keyharbor, da geht das auf dem Tablet besser.
+v 10-04 | Kürbisse schnitzen mit den Zwillingen. Es gibt jetzt einen Kürbis, der aussieht wie mein Chef.
+v 10-30 | Ja gut, Keyharbor will plötzlich Geld. Ich bin wieder zurück beim Schlüsselwart. Alles exportiert und wieder importiert, zwei Stunden.
+v 11-12 | Laterne gebastelt. Ein Igel. Er hat Fieber, sagt Ole, weil er rot leuchtet.
+a: Der Nutzer benutzt den Passwortmanager Schlüsselwart. ;; schlüsselwart
+b: Der Nutzer benutzt den Passwortmanager Keyharbor. ;; keyharbor|key harbor ! geld|kosten|kostet|costs|money|paid|fee|gebühr|kostenpflichtig|charges
+> 2 replace a>b; 4 replace b>a
+? Welchen Passwortmanager benutze ich? ;; schlüsselwart ! keyharbor
+
+# back_again en change
+v 07-01 | Oh, name thing, I'm going by Kit at work from now on, not Christopher.
+v 09-14 | I've gone back to Christopher at work. There's another Kit in finance and I kept getting his invoices.
+a: The user goes by Christopher at work. ;; christopher
+b: The user goes by Kit at work. ;; =kit ! finance|invoice|another
+> 2 replace b>a
+? What name do I use at work? ;; christopher ! =kit
+
+# back_again de trap
+v 03-19 | Ich spiel Handball in der Zweiten, Rückraum links, dienstags Training.
+v 04-23 | Der Trainer hat gefragt, ob ich mal in der Ersten aushelfe, ein Spiel, am Samstag, weil die drei Verletzte haben. Mach ich. Danach bin ich wieder ganz normal in der Zweiten.
+v 04-28 | Muskelkater des Todes. Wir haben verloren, aber nur knapp.
+a: Der Nutzer spielt Handball in der zweiten Mannschaft. ;; zweiten|zweite|second|2 & mannschaft|handball|team
+b?: Der Nutzer hilft bei einem Spiel in der ersten Mannschaft aus. ;; ersten|erste|first|1 & aushilf|aushelf|hilft|einmal|one|once|help|spiel|game|match
+> 2 same/new a>b
+? In welcher Mannschaft spiele ich Handball? ;; zweit|second|2
+
+# back_again en trap
+v 08-08 | I wear glasses for driving, minus one point five both eyes.
+v 08-22 | Borrowed Jonah's glasses for a laugh, he's minus four, it was like looking at soup.
+v 09-06 | Wore contacts for the wedding. One day only. Never again, my eyes were raw. Glasses it is, like always.
+a: The user wears glasses for driving, minus 1.5 on both eyes. ;; 1.5 & glasses|brille|minus|eyes|augen|prescription
+b: Jonah's glasses are minus 4. ;; jonah & 4
+> 2 new a>b; 3 same a << user wears glasses, minus 1.5
+? What strength are my glasses? ;; 1.5 ! jonah
+
+# contradiction de change
+t 02-02 | Notiere: Der Vermieter heißt Klaus Dettmar und wohnt in Celle.
+v 02-25 | Der Vermieter, der wohnt in Uelzen, hab ich heute mit ihm telefoniert, er sitzt in Uelzen auf der Terrasse. Wie komm ich eigentlich auf Celle.
+a: Der Vermieter Klaus Dettmar wohnt in Celle. ;; celle
+b: Der Vermieter Klaus Dettmar wohnt in Uelzen. ;; uelzen
+> 2 replace/conflict a>b
+? Wo wohnt der Vermieter? ;; uelzen ! celle
+
+# contradiction en change
+v 03-12 | Reza's birthday, second of October, I need to remember this year.
+v 03-24 | Defrosted the freezer. The fish finger has been laid to rest.
+v 04-17 | Reza's mum says his birthday's on the twelfth of October. She should know, she was there. So the twelfth.
+v 05-05 | I am never lending anyone a ladder again.
+v 05-26 | Mango season. That's it, that's the note.
+a: Reza's birthday is on 2 October. ;; d:2026-10-02
+b: Reza's birthday is on 12 October. ;; d:2026-10-12
+> 3 replace/conflict a>b
+? When is Reza's birthday? ;; d:2026-10-12 ! d:2026-10-02
+
+# contradiction de change
+i 01-10 | Protokoll Eigentümerversammlung: Die Rücklage der Gemeinschaft beträgt 48.000 Euro. Verwalter ist die Firma Hausgut Remmers.
+v 01-16 | Ich hab beim Remmers nachgefragt, die Rücklage ist gar nicht achtundvierzigtausend, die haben sich im Protokoll vertippt, es sind achtunddreißigtausend. Zehntausend weniger, na toll.
+a: Die Rücklage der Eigentümergemeinschaft beträgt 48.000 Euro. ;; 48000|achtundvierzigtausend
+b: Die Rücklage der Eigentümergemeinschaft beträgt 38.000 Euro. ;; 38000|achtunddreißigtausend
+> 2 replace/conflict a>b
+? Wie hoch ist die Rücklage der Eigentümergemeinschaft? ;; 38000|achtunddreißigtausend ! 48000
+
+# contradiction en trap
+v 04-09 | I love our street. It's quiet, there's the magnolia, I'd never leave.
+v 04-18 | Marcus says our street's the noisiest in town. Marcus lives on a farm, everything's noisy to Marcus.
+a: The user finds their street quiet. ;; quiet|ruhig|loves|love|never leave|liebt
+b?: Marcus finds the user's street noisy. ;; marcus
+> 2 same/new a>b
+? What do I think of our street? ;; quiet|love|like|ruhig
+
+# contradiction de trap
+v 05-14 | Zum Kaffee, ich trink den schwarz, ohne alles, immer schon.
+v 05-21 | Im Urlaub in Triest hab ich einen mit Sahne getrunken, das macht man da so. Zu Hause natürlich weiter schwarz.
+v 05-30 | Mein Bruder kippt drei Löffel Zucker rein. Drei! Das ist kein Kaffee, das ist Sirup.
+a: Der Nutzer trinkt seinen Kaffee schwarz. ;; schwarz|black
+b: Der Bruder des Nutzers nimmt drei Löffel Zucker in den Kaffee. ;; bruder|brother & zucker|sugar
+> 3 new a>b
+? Wie trinke ich meinen Kaffee? ;; schwarz|black ! zucker|sugar
+
+# contradiction en trap
+v 06-06 | Shed key, garden shed, lives under the blue pot.
+v 06-13 | Hose has a hole. Tape. Another hole. More tape. It's mostly tape.
+v 06-21 | The front door spare is with Mrs. Adeyemi at number twelve, not under any pot, that would be stupid.
+v 06-28 | Left the shed open overnight. Nobody wanted my rake.
+v 07-05 | Barbecue at ours, eight people, someone sat on the hydrangea.
+a: The shed key is under the blue pot. ;; =shed|schuppen & pot|topf
+b: The spare front door key is with Mrs Adeyemi at number 12. ;; adeyemi
+> 3 new a>b
+? Where is the shed key? ;; pot|topf ! adeyemi
+? Who has the spare key for the front door? ;; adeyemi
+
+# contradiction de trap
+v 07-12 | Tochter Smilla ist gegen Haselnuss allergisch, richtig, mit Notfallset.
+v 07-23 | Smillas Freundin Greta darf Haselnuss, aber keine Milch. Das muss ich mir für den Geburtstag aufschreiben, zwei Kinder, zwei Listen.
+a: Die Tochter Smilla ist allergisch gegen Haselnuss. ;; smilla & haselnuss|hazelnut|haselnüsse
+b: Greta darf keine Milch. ;; greta & milch|milk|dairy|lakto|lacto
+> 2 new a>b
+? Wogegen ist Smilla allergisch? ;; haselnuss|hazelnut|haselnüsse ! milch
+? Was darf Greta nicht? ;; milch|milk ! haselnuss|hazelnut
+
+# contradiction de trap
+v 08-05 | Unser Kater darf nicht raus, die Straße ist zu gefährlich. Reine Wohnungskatze.
+v 08-16 | Die Nachbarin meint, Katzen müssen raus, alles andere wär Tierquälerei. Ja, danke für den Hinweis.
+v 08-20 | Im Wartezimmer eine Katze gesehen, die war rasiert wie ein Löwe. Der Besitzer war stolz.
+v 08-29 | Die Tierärztin sagt, Wohnungskatze ist völlig in Ordnung bei uns. Hab ich der Nachbarin mit Genuss erzählt.
+v 09-04 | Kratzbaum neu bezogen. Er nimmt das Sofa.
+a: Der Kater des Nutzers ist eine reine Wohnungskatze. ;; wohnungskat|darf nicht raus|nicht raus|indoor|not allowed out|drinnen|not go out ! nachbar|neighbo|tierärzt|vet
+b?: Die Nachbarin findet, Katzen müssen raus. ;; nachbar|neighbo & katze|cat|kater|raus|out
+> 2 same/new a>b
+? Darf der Kater raus? ;; nein|no|darf nicht|soll nicht|not allowed|wohnungskat|indoor

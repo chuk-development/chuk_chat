@@ -1,0 +1,331 @@
+# speech_errors de change
+v 03-02 | So, ähm, kurze Notiz an mich, ich war ja heute das erste Mal bei der neuen Physio, die heißt Frau Kröber, sehr nett, die hat gleich gesagt, die Schulter ist nicht so schlimm. Nächster Termin ist, warte, Donnerstag um vierzehn Uhr fünfzehn, immer donnerstags jetzt.
+v 03-04 | Ich muss den Müll noch rausstellen, morgen ist gelbe Tonne. Und beim Bäcker haben die jetzt so ein Dinkelding mit Walnuss, das war richtig gut, muss ich nochmal holen.
+v 03-07 | Der Nachbar hat schon wieder seinen Roller vor meiner Garage abgestellt. Ich hab ihm einen Zettel drangemacht. Na ja, mal gucken.
+v 03-10 | Also ich seh grad auf dem Terminzettel, das ist gar nicht vierzehn Uhr fünfzehn bei der Physio, das ist vierzehn Uhr fünfzig, da hat er mich wohl falsch verstanden. Donnerstag bleibt aber.
+v 03-16 | Ach so und nochmal zur Physio, die Frau heißt Kröger, mit G, nicht Kröber, stand jetzt an der Tür. Sonst alles gut, die Übungen mit dem Gummiband mach ich brav jeden Abend, also fast jeden.
+v 03-20 | Boah, heute Stau auf der A7, anderthalb Stunden für nichts. Hab dann ein Hörbuch gehört, irgendwas mit einem Leuchtturm, war ganz okay.
+a~: Die Physiotherapeutin des Nutzers heißt Frau Kröber. ;; kröber
+b: Die Physiotherapeutin des Nutzers heißt Frau Kröger. ;; kröger
+c~: Die Physiotherapie ist donnerstags um 14:15 Uhr. ;; @14:15
+d: Die Physiotherapie ist donnerstags um 14:50 Uhr. ;; @14:50
+> 4 replace c>d; 5 replace a>b
+? Wie heißt meine Physiotherapeutin? ;; kröger ! kröber
+? Um wie viel Uhr ist die Physio? ;; @14:50 ! @14:15
+
+# speech_errors de change
+v 04-01 | Neues Auto ist da, endlich. Ist ein Skoda Oktavia geworden, Kombi, dunkelgrün, und das Kennzeichen ist KI AM 480. Hat zweiundsechzigtausend runter, also sechzig zwei. Bin zufrieden.
+v 04-02 | Notiz, das Kennzeichen vom Skoda stimmt nicht, da hat die Spracherkennung Mist gebaut, das ist KI AN 480, N wie Nordpol. Bitte so merken, brauch ich fürs Parkhaus.
+v 04-09 | Und dann wollte ich noch, ja genau, die Versicherung. Hab ich bei der Hook gemacht, also HUK, H U K, Teilkasko mit hundertfünfzig Selbstbeteiligung.
+a~: Das Kennzeichen des Autos ist KI-AM 480. ;; KI AM 480|KI-AM 480|KI AM480|KI-AM-480
+b: Das Kennzeichen des Autos ist KI-AN 480. ;; KI AN 480|KI-AN 480|KI AN480|KI-AN-480
+c: Der Nutzer fährt einen Skoda Octavia Kombi. ;; skoda
+d: Das Auto ist bei der HUK versichert. ;; HUK
+> 2 replace a>b; 3 new >d
+? Welches Kennzeichen hat mein Auto? ;; AN 480|AN480|AN-480 ! AM 480
+? Bei wem ist das Auto versichert? ;; HUK
+
+# speech_errors en change
+v 02-11 | Okay so, um, voice memo. The new accountant's called Mr. Pelham, Gareth Pelham, he's doing the tax return this year. He charges four hundred and fifteen flat, which, fine, whatever.
+v 02-13 | Reminder to buy lightbulbs, the small screw-in ones, for the hallway. And dishwasher salt.
+v 02-19 | Right, I looked at the invoice again. It's four hundred and fifty, not four fifteen, I must have mumbled that. Four five zero. For the accountant I mean.
+v 02-27 | So my sister rang, she's painting the nursery, some kind of yellow. I said sage would be nicer but nobody listens to me.
+v 03-03 | Quick one, the accountant signs his emails Pellam, P E L L A M. So not Pelham. Funny, I've been writing it wrong the whole time.
+a~: The user's accountant is called Gareth Pelham. ;; pelham
+b: The user's accountant is called Gareth Pellam. ;; pellam
+c~: The accountant charges a flat 415 for the tax return. ;; 415
+d: The accountant charges a flat 450 for the tax return. ;; 450
+> 3 replace c>d; 5 replace a>b
+? What is my accountant's surname, spelled right? ;; pellam ! pelham
+? How much does the accountant charge? ;; 450 ! 415
+
+# speech_errors de change
+v 05-05 | Ja, also, die Tierärztin hat gesagt, der Kater kriegt jetzt morgens eine halbe Tablette, das heißt, warte, Filimazol oder so, wegen der Schilddrüse. Und er wiegt vier Komma acht Kilo.
+v 05-06 | Hab die Packung vor mir, das heißt Felimazole, mit E, F E L I M A Z O L E. Und da steht zwei Komma fünf Milligramm.
+v 05-20 | So, Kontrolle beim Tierarzt. Der Kater kriegt ab heute nicht mehr eine halbe, sondern morgens und abends je eine ganze Tablette. Die Werte waren noch zu hoch. Gewogen haben sie auch, fünf Komma eins jetzt, der hat zugelegt, schön.
+a: Der Kater bekommt morgens eine halbe Tablette. ;; halbe|half|1/2 & tablet|kater|cat|felimazol
+b: Der Kater bekommt morgens und abends je eine ganze Tablette. ;; abends|evening|zweimal|twice|2x|2 mal & tablet|kater|cat|felimazol
+c: Der Kater wiegt 4,8 Kilo. ;; 4.8
+d: Der Kater wiegt 5,1 Kilo. ;; 5.1
+e: Das Schilddrüsenmittel des Katers heißt Felimazole. ;; felimazol|filimazol
+> 2 same e; 3 replace a>b; 3 replace c>d
+? Wie oft bekommt der Kater seine Tablette? ;; abends|zweimal|twice|2x|evening|2 mal
+? Wie schwer ist der Kater? ;; 5.1 ! 4.8
+
+# speech_errors de change
+v 01-12 | Kurs läuft jetzt, Keramik in der Volkshochschule, Raum zwei null sechs, Montagabend. Die Leiterin ist Frau Wittkopp. Hab eine Schale gemacht, die sieht aus wie ein Aschenbecher.
+v 01-20 | Meine Mutter hat angerufen, sie kriegt neue Fenster, zieht sich ewig hin mit der Firma. Ich hab gesagt, setz denen eine Frist.
+v 01-26 | Also ich stand heute vor der falschen Tür. Das ist Raum zwei sechzig, zwei sechs null, nicht zwei null sechs. Ganz anderer Flur. Merk dir das bitte für den Keramikkurs.
+v 02-04 | Einkaufszettel, Hafermilch, Backpapier, und so Haken für die Badezimmertür, diese Klebedinger.
+v 02-16 | Keramik ist ab jetzt mittwochs, weil montags der Ofen gewartet wird oder was weiß ich. Raum bleibt. Gleiche Uhrzeit.
+v 02-25 | Und das hab ich auch erst jetzt kapiert, die Leiterin heißt Wittkamp, nicht Wittkopp. Mit K A M P am Ende. Peinlich, ich hab sie seit Januar so angeredet.
+a~: Der Keramikkurs ist in Raum 206. ;; 206
+b: Der Keramikkurs ist in Raum 260. ;; 260
+c: Der Keramikkurs ist montags. ;; @mo
+d: Der Keramikkurs ist mittwochs. ;; @mi
+e~: Die Leiterin des Keramikkurses heißt Frau Wittkopp. ;; wittkopp
+f: Die Leiterin des Keramikkurses heißt Frau Wittkamp. ;; wittkamp
+> 3 replace a>b; 5 replace c>d; 6 replace e>f
+? In welchem Raum ist der Keramikkurs? ;; 260 ! 206
+? An welchem Tag ist der Keramikkurs? ;; @mi ! @mo
+? Wie heißt die Leiterin vom Keramikkurs? ;; wittkamp ! wittkopp
+
+# speech_errors en change
+v 06-03 | Note to self, the wifi repeater guy, uh, the network installer, he's called Darragh Finnerty, comes on the ninth of June, and he wants cash. Eighty quid.
+v 06-04 | It's Finnegan. Darragh Finnegan. The phone wrote Finnerty, I definitely said Finnegan. Anyway.
+v 06-08 | He texted, he can't do the ninth, van trouble, so it's the sixteenth now. Same price. And I've got to move the bookshelf before that, which I'm dreading.
+a~: The network installer is called Darragh Finnerty. ;; finnerty
+b: The network installer is called Darragh Finnegan. ;; finnegan
+c: The network installer comes on 9 June. ;; d:2026-06-09
+d: The network installer comes on 16 June. ;; d:2026-06-16
+> 2 replace a>b; 3 replace c>d
+? When does the network installer come? ;; d:2026-06-16 ! d:2026-06-09
+? What is the installer's name? ;; finnegan ! finnerty
+
+# speech_errors de change
+v 07-01 | Äh, für die Reise, das Hotel in Lindau heißt Seeblick, Zimmer ist vom achten bis zwölften August gebucht, Bestätigungsnummer ist vier sieben eins eins neun.
+v 07-02 | Die Nummer war falsch, ich les nochmal vor, vier sieben eins eins sechs. Sechs am Ende. Also siebenundvierzigtausend einhundertsechzehn, wenn man so will.
+v 07-11 | Rasenmäher springt nicht an. Zündkerze hab ich schon getauscht, hilft nix. Vielleicht der Vergaser. Papa fragen.
+v 07-14 | Und das Hotel, hm, ich hab umgebucht, das Seeblick hatte so schlechte Bewertungen wegen der Bahnstrecke. Wir gehen jetzt ins Hotel Lindenhof, auch in Lindau, gleicher Zeitraum. Neue Bestätigungsnummer ist neun drei null zwei acht.
+v 07-15 | Gestern noch Regen, heute dreißig Grad, das ist doch nicht normal. Hab die Tomaten zweimal gegossen.
+v 07-19 | Freut mich, die Kleine hat ihr Seepferdchen geschafft! Gab Eis für alle.
+a~: Die Bestätigungsnummer des Hotels ist 47119. ;; 47119|4 7 1 1 9
+b: Die Bestätigungsnummer des Hotels Seeblick ist 47116. ;; 47116|4 7 1 1 6
+c: Das gebuchte Hotel in Lindau heißt Seeblick. ;; seeblick
+d: Das gebuchte Hotel in Lindau heißt Lindenhof. ;; lindenhof
+e: Die Bestätigungsnummer des Hotels Lindenhof ist 93028. ;; 93028|9 3 0 2 8
+> 2 replace a>b; 4 replace c>d; 4 replace b>e
+? In welchem Hotel sind wir in Lindau? ;; lindenhof ! seeblick
+? Wie ist die Bestätigungsnummer vom Hotel? ;; 93028|9 3 0 2 8 ! 47116|47119
+
+# speech_errors de change
+v 09-01 | Neue Kollegin im Team, die heißt Annika Behrend, sitzt mir gegenüber, kommt aus der Buchhaltung. Durchwahl hat sie die dreihundertsiebzehn.
+v 09-08 | Ich war mittags beim Vietnamesen, die haben jetzt eine Karte mit Bildern. Nummer vierundzwanzig war super.
+v 09-15 | Korrektur, die Kollegin heißt Annika Behrens, mit S am Schluss, hat mir das heute selber gesagt. Und die Durchwahl ist nicht dreihundertsiebzehn, sondern dreihundertsiebzig. Drei sieben null.
+a~: Die neue Kollegin heißt Annika Behrend. ;; =behrend
+b: Die neue Kollegin heißt Annika Behrens. ;; =behrens
+c~: Die Durchwahl der Kollegin Annika ist 317. ;; 317
+d: Die Durchwahl der Kollegin Annika ist 370. ;; 370
+> 3 replace a>b; 3 replace c>d
+? Welche Durchwahl hat Annika? ;; 370 ! 317
+? Wie heißt Annika mit Nachnamen? ;; =behrens ! =behrend
+
+# speech_errors en change
+v 03-14 | So I finally picked the running shoes, the, uh, Brooks Ghost, size nine and a half. And I'm following the plan from the app, three runs a week, long one on Sunday.
+v 03-18 | My knee's making a noise. Like a click. Doesn't hurt though. I'm ignoring it, very mature.
+v 03-22 | Correction, the size is ten and a half, not nine and a half. I'd never fit in a nine and a half. Brooks Ghost, ten and a half.
+v 03-29 | Clocks went forward, I slept through the farmers market, so no rhubarb this week. Sad.
+v 04-05 | Moved the long run to Saturday, because Sunday's when Tilda has her swim meets now. So Saturday long run, Tuesday and Thursday short.
+v 04-12 | Tried that new porridge place. Seven pounds for oats. Seven pounds!
+v 04-19 | Physio says swap the shoes, more support. Got the Saucony Guide now, same size. The Ghosts went to my brother.
+a~: The user's running shoe size is 9.5. ;; 9.5|9 1/2|nine and a half
+b: The user's running shoe size is 10.5. ;; 10.5|10 1/2|ten and a half
+c: The user's long run is on Sunday. ;; @so & run|lauf ! tilda|swim
+d: The user's long run is on Saturday. ;; @sa & run|lauf
+e: The user runs in Brooks Ghost shoes. ;; ghost ! brother|bruder
+f: The user runs in Saucony Guide shoes. ;; saucony
+> 3 replace a>b; 5 replace c>d; 7 replace e>f
+? What size are my running shoes? ;; 10.5|10 1/2|ten and a half ! nine and a half|9.5
+? On which day is my long run? ;; @sa ! @so
+? Which running shoes do I wear now? ;; saucony ! ghost
+
+# speech_errors de change
+v 10-05 | Die Lena hat jetzt Klavierunterricht bei Herrn Osterkamp, kostet zweiunddreißig Euro die halbe Stunde. Dienstag halb fünf.
+v 10-06 | Also zweiunddreißig stimmt nicht, dreiundzwanzig! Dreiundzwanzig Euro. Zweiunddreißig wär ja Wucher.
+v 10-27 | Der Klavierlehrer hat die Preise erhöht, sechsundzwanzig Euro jetzt ab November. Na gut. Lena übt wenigstens, wenn auch immer das gleiche Stück, ich kann's nicht mehr hören.
+a~: Der Klavierunterricht kostet 32 Euro pro halbe Stunde. ;; 32|zweiunddreißig
+b: Der Klavierunterricht kostet 23 Euro pro halbe Stunde. ;; 23|dreiundzwanzig
+c: Der Klavierunterricht kostet ab November 26 Euro pro halbe Stunde. ;; 26|sechsundzwanzig
+d: Lena hat dienstags um 16:30 Uhr Klavierunterricht. ;; @di|@16:30|halb fünf
+> 2 replace a>b; 3 replace b>c
+? Was kostet der Klavierunterricht pro halbe Stunde? ;; 26|sechsundzwanzig ! 23|32
+
+# speech_errors de change
+v 11-02 | Okay also ich hab mich entschieden, das neue Buchhaltungsprogramm ist Lex Office, also Lexoffice zusammengeschrieben. Kostet neunzehn im Monat. Der Zugang läuft über die Mail von der Firma.
+v 11-04 | Paket für nebenan angenommen, liegt im Flur. Nicht vergessen. Familie Dörrbecker, zweiter Stock.
+v 11-09 | Mist, der Müllkalender ist schon wieder weg. Braune Tonne ist glaub ich in den geraden Wochen.
+v 11-17 | Lexoffice mach ich doch nicht weiter, das hat mit meiner Bank nicht funktioniert. Ich bin jetzt bei Sevdesk, die Erkennung schreibt immer Seef Desk oder sowas, S E V D E S K. Zweiundzwanzig Euro.
+v 11-23 | Der Drucker frisst Papier. Ich hab ihn angeschrien, danach ging's.
+v 12-01 | Und das mit dem Seefdesk, die hab ich jetzt aufs Jahr umgestellt, dadurch sind's nur noch siebzehn im Monat.
+a: Der Nutzer macht die Buchhaltung mit Lexoffice. ;; lexoffice|lex office
+b: Der Nutzer macht die Buchhaltung mit Sevdesk. ;; sevdesk|seefdesk|seef desk|sev desk
+c: Das Buchhaltungsprogramm kostet 22 Euro im Monat. ;; 22|zweiundzwanzig
+d: Das Buchhaltungsprogramm kostet 17 Euro im Monat bei Jahreszahlung. ;; #17
+> 4 replace a>b; 6 replace c>d
+? Mit welchem Programm mache ich die Buchhaltung? ;; sevdesk|seefdesk|sev desk ! lexoffice
+? Was zahle ich im Monat für das Buchhaltungsprogramm? ;; #17 ! 22|19
+
+# speech_errors en change
+v 08-03 | Voice note for the garden folder. The guy who does the hedges is Mr. Abbot Lane, no hang on, that's the street. He lives on Abbot Lane. His name's Corwin Tate. He comes every six weeks.
+v 08-10 | Slugs again. I've put down the copper tape. We'll see who wins.
+v 08-21 | Corwin says every six weeks is too often this time of year, he'll come every eight weeks from now on. Also he's had a haircut, looks like a different person.
+v 09-02 | And his surname's Tait, T A I T. I saw it on the van. Corwin Tait, garden services.
+v 09-15 | Compost bin's full. I need a second one, or fewer cucumbers.
+a: The hedge gardener comes every six weeks. ;; 6 & week|woch
+b: The hedge gardener comes every eight weeks. ;; 8 & week|woch
+c~: The hedge gardener is called Corwin Tate. ;; =tate
+d: The hedge gardener is called Corwin Tait. ;; =tait
+e: The hedge gardener lives on Abbot Lane. ;; abbot
+> 3 replace a>b; 4 replace c>d
+? How often does the hedge man come? ;; 8 ! 6
+? How do you spell the gardener's surname? ;; =tait ! =tate
+
+# speech_errors de change
+v 02-03 | Der Zahnarzt hat gesagt, ich brauch eine Schiene für nachts. Abdruck ist am zwölften Februar um halb neun. Und die Praxis heißt jetzt Zahnzentrum am Wall.
+v 02-05 | Ne ne, Quatsch, nicht am zwölften, am zwanzigsten, ich hab zwölf gesagt weil ich an was anderes gedacht hab. Zwanzigster Februar, halb neun bleibt.
+v 02-10 | Büro war heute kalt wie sonst was, die Heizung ist wieder ausgefallen. Alle saßen mit Jacke da.
+v 02-20 | Abdruck ist gemacht. Die Schiene kann ich am sechsten März abholen, hat er gesagt. Kostet hundertvierzig Euro Eigenanteil.
+v 03-02 | Anruf aus der Praxis, das Labor braucht länger, Schiene erst am dreizehnten März. Und es sind auch nicht hundertvierzig, sondern hundertvierundvierzig, wegen irgendeiner Laborpauschale.
+a~: Der Abdruck für die Schiene ist am 12. Februar. ;; d:2026-02-12
+b: Der Abdruck für die Schiene ist am 20. Februar. ;; d:2026-02-20
+c: Der Nutzer kann die Schiene am 6. März abholen. ;; d:2026-03-06
+d: Der Nutzer kann die Schiene am 13. März abholen. ;; d:2026-03-13
+e: Der Eigenanteil für die Schiene beträgt 140 Euro. ;; 140|hundertvierzig
+f: Der Eigenanteil für die Schiene beträgt 144 Euro. ;; 144|hundertvierundvierzig
+> 2 replace a>b; 5 replace c>d; 5 replace e>f
+? Wann kann ich die Schiene abholen? ;; d:2026-03-13 ! d:2026-03-06
+? Wie hoch ist mein Eigenanteil für die Schiene? ;; 144|hundertvierundvierzig ! 140
+
+# speech_errors de change
+v 04-14 | Notiz zum Verein, der neue Kassenwart ist Jochen Uhlig, der macht das ab Mai. Der Beitrag ist jetzt achtzehn Euro im Quartal.
+v 04-15 | Da stand eben Uhlig, der Mann heißt Ulich, U L I C H, ohne H in der Mitte und ohne G.
+v 04-28 | Im Vereinsheim ist der Kühlschrank kaputt, es gab warmes Bier. Skandal.
+v 05-11 | Und der Beitrag, das hab ich falsch aufgeschnappt, das sind achtundzwanzig im Quartal, nicht achtzehn. Hab heute überwiesen.
+v 05-30 | Sommerfest ist am elften Juli, ich mach den Grill. Jemand muss noch Kohle holen.
+v 06-12 | Sommerfest ist verlegt, achtzehnter Juli, wegen der Baustelle vorm Heim. Grillen tu ich trotzdem.
+a~: Der neue Kassenwart des Vereins heißt Jochen Uhlig. ;; uhlig
+b: Der neue Kassenwart des Vereins heißt Jochen Ulich. ;; ulich
+c~: Der Vereinsbeitrag ist 18 Euro im Quartal. ;; #18 & beitrag|euro|quartal|fee ! juli
+d: Der Vereinsbeitrag ist 28 Euro im Quartal. ;; 28|achtundzwanzig
+e: Das Sommerfest des Vereins ist am 11. Juli. ;; d:2026-07-11
+f: Das Sommerfest des Vereins ist am 18. Juli. ;; d:2026-07-18
+> 2 replace a>b; 4 replace c>d; 6 replace e>f
+? Wann ist das Sommerfest? ;; d:2026-07-18 ! d:2026-07-11
+? Wie viel kostet der Verein im Quartal? ;; 28|achtundzwanzig
+? Wie heißt der neue Kassenwart? ;; ulich ! uhlig
+
+# speech_errors de change
+v 08-17 | Merk dir mal den Code vom Fahrradschloss, sieben vier null drei. Das ist das neue Schloss, das Abus.
+v 08-18 | Geht nicht auf. Moment. Ah, sieben vier drei null. So rum. Sieben vier drei null, jetzt ist es offen.
+v 08-30 | Hab den Code vom Radschloss geändert, weil Timo den kannte, der ist jetzt eins neun sechs sechs.
+a~: Der Code des Fahrradschlosses ist 7403. ;; 7403|7 4 0 3
+b: Der Code des Fahrradschlosses ist 7430. ;; 7430|7 4 3 0
+c: Der Code des Fahrradschlosses ist 1966. ;; 1966|1 9 6 6
+> 2 replace a>b; 3 replace b>c
+? Wie ist der Code vom Fahrradschloss? ;; 1966|1 9 6 6 ! 7430|7403
+
+# speech_errors en change
+v 05-01 | Hi, so, choir. The new conductor is Ilse Brandvold, she's Norwegian I think, and rehearsals are in Saint Agnes hall, Thursdays at seven thirty.
+v 05-03 | I keep meaning to defrost the freezer. There's a fish finger in there older than my marriage.
+v 05-09 | Conductor's Ilsa with an A, by the way, Ilsa Brandvold. Not Ilse. She was very sweet about it.
+v 05-20 | Bought a second-hand music stand for a fiver from a lady in Harrow. It wobbles.
+v 06-02 | Rehearsals are moving, the hall's being rewired. From now on we're in the library basement, still Thursday, still half seven.
+v 06-10 | Also they pushed the start, seven forty-five instead of seven thirty, because the library closes late.
+a~: The choir conductor is called Ilse Brandvold. ;; =ilse
+b: The choir conductor is called Ilsa Brandvold. ;; =ilsa
+c: The choir rehearses in Saint Agnes hall. ;; agnes
+d: The choir rehearses in the library basement. ;; library|bibliothek
+e: The choir rehearsal starts at 7:30 pm. ;; @19:30|half seven|half past seven|seven thirty
+f: The choir rehearsal starts at 7:45 pm. ;; @19:45|seven forty-five|quarter to eight
+> 3 replace a>b; 5 replace c>d; 6 replace e>f
+? Where does the choir rehearse? ;; library ! agnes
+? What time does choir start? ;; @19:45|seven forty-five|quarter to eight ! @19:30
+? What is the conductor's first name? ;; =ilsa ! =ilse
+
+# speech_errors de change
+v 03-30 | Das Rezept von Tante Gudrun, ganz wichtig, da kommen zweihundertfünfzig Gramm Zucker rein, und backen bei hundertsechzig Grad. Der Zitronenkuchen.
+v 04-03 | So, der Kuchen war viel zu süß, hab bei Gudrun angerufen, sind hundertfünfzig Gramm Zucker, nicht zweihundertfünfzig. Und die Temperatur stimmt, hundertsechzig Umluft.
+a~: In den Zitronenkuchen kommen 250 Gramm Zucker. ;; 250|zweihundertfünfzig
+b: In den Zitronenkuchen kommen 150 Gramm Zucker. ;; 150|hundertfünfzig
+c: Der Zitronenkuchen wird bei 160 Grad gebacken. ;; 160|hundertsechzig
+> 2 replace a>b; 2 same c << Zitronenkuchen Temperatur 160 Grad Umluft
+? Wie viel Zucker kommt in den Zitronenkuchen? ;; 150 ! 250
+
+# speech_errors de change
+v 06-22 | Für die Akten, mein Sachbearbeiter bei der Rentenversicherung ist Herr Czerny, Zimmer acht, und das Aktenzeichen endet auf vier vier zwei.
+v 06-30 | Sonnencreme kaufen, fünfzig, nicht dreißig. Und die Badelatschen sind durch.
+v 07-06 | Heute den ganzen Vormittag gewartet, der Bus kam zweimal nicht. Ich hätte laufen können.
+v 07-13 | Der Herr Tscherni, also Czerny, ist in Rente, ausgerechnet. Zuständig ist jetzt eine Frau Labuda. Zimmer zwölf.
+v 07-28 | Die Frau heißt übrigens Labudda mit zwei D, hab ich im Brief gesehen. Und die schreibt sehr freundlich, das muss man sagen.
+a: Der Sachbearbeiter des Nutzers bei der Rentenversicherung ist Herr Czerny. ;; czerny|tscherni & sachbearbeit|zuständig|rentenversicherung|case|contact ! in rente|retired|pension|ruhestand|retirement
+b~: Die Sachbearbeiterin des Nutzers bei der Rentenversicherung ist Frau Labuda. ;; labuda
+c: Die Sachbearbeiterin des Nutzers bei der Rentenversicherung ist Frau Labudda. ;; labudda
+d: Das Büro des Sachbearbeiters ist Zimmer 8. ;; zimmer 8|zimmer acht|room 8
+e: Das Büro der Sachbearbeiterin ist Zimmer 12. ;; zimmer 12|zimmer zwölf|room 12
+> 4 replace a>b; 4 replace d>e; 5 replace b>c
+? Wer ist bei der Rentenversicherung für mich zuständig? ;; labudda ! czerny
+? In welches Zimmer muss ich bei der Rentenversicherung? ;; 12 ! 8
+
+# speech_errors de change
+v 01-07 | Neues Jahr, neues Glück. Ich hab ein Zeitungsabo, die Wochenendausgabe, für dreizehn neunzig im Monat. Kundennummer fünf fünf acht eins null zwei.
+v 01-09 | Äh, dreißig neunzig, nicht dreizehn neunzig! Dreißig Euro neunzig im Monat, das ist ein Unterschied.
+v 01-22 | Hab eine Amsel im Garten, die hat einen weißen Fleck auf dem Kopf. Nenn ich Pastor.
+v 02-14 | So, die Zeitung. Ich hab auf digital umgestellt, kostet jetzt nur noch elf fünfzig, und das Papier hab ich weg. Wochenende gibt's trotzdem nur als Datei.
+a~: Das Zeitungsabo kostet 13,90 Euro im Monat. ;; 13.90
+b: Das Zeitungsabo kostet 30,90 Euro im Monat. ;; 30.90
+c: Das Zeitungsabo kostet 11,50 Euro im Monat. ;; 11.50
+> 2 replace a>b; 4 replace b>c
+? Was kostet mein Zeitungsabo im Monat? ;; 11.50 ! 30.90|13.90
+
+# speech_errors en change
+v 09-10 | Memo. My new GP is Doctor Okonjo-Lind, at the Marsh Lane surgery. Blood test's on the seventeenth of September, fasting.
+v 09-11 | It's the seventieth, no, sorry, the, ugh. The nineteenth. Blood test on the nineteenth of September. I had the wrong page open. Fasting still.
+v 09-19 | Done, didn't faint. Results come by post they said.
+v 09-25 | Letter came. Vitamin D's low, so I'm on one thousand units a day.
+v 10-16 | Doctor Okonjo-Lind rang, she wants me on two thousand units instead of the one thousand. And another blood test in January.
+a~: The user's blood test is on 17 September. ;; d:2026-09-17
+b: The user's blood test is on 19 September. ;; d:2026-09-19
+c: The user takes 1000 units of vitamin D a day. ;; 1000|one thousand|tausend ! 2000|two thousand|zweitausend
+d: The user takes 2000 units of vitamin D a day. ;; 2000|two thousand|zweitausend
+> 2 replace a>b; 5 replace c>d
+? How much vitamin D do I take per day? ;; 2000|two thousand ! 1000
+? Who is my GP? ;; okonjo
+
+# speech_errors de change
+v 05-18 | Wir haben jetzt ein Lastenrad geliehen, vom Bezirk, das heißt Klara oder so. Die Abholstation ist in der Mergenthaler Straße siebzehn.
+v 05-19 | Stand grad vor der Siebzehn, da ist ein Friseur. Ist die Siebzig! Mergenthaler siebzig.
+v 06-01 | Wir leihen nicht mehr, wir haben uns eins gekauft, gebraucht, ein Babboe, für tausendsechshundert. Steht im Hof.
+a~: Die Abholstation des Lastenrads ist in der Mergenthaler Straße 17. ;; #17 ! friseur|hairdress|barber
+b: Die Abholstation des Lastenrads ist in der Mergenthaler Straße 70. ;; #70
+c: Der Nutzer leiht ein Lastenrad vom Bezirk. ;; bezirk|district|leiht|geliehen|borrow|rent
+d: Der Nutzer hat ein gebrauchtes Lastenrad von Babboe gekauft. ;; babboe
+> 2 replace a>b; 3 replace c>d
+? Haben wir ein eigenes Lastenrad, und wenn ja welche Marke? ;; babboe
+
+# speech_errors de change
+v 10-12 | Ich hab heut den Vertrag für die Hebebühne unterschrieben, Mietfirma ist Gerlach und Söhne, dreihundertneunzig Euro pro Tag. Für die Dachrinne.
+v 10-13 | Die Oma vom Jannis ist im Krankenhaus, nix Schlimmes, Hüfte. Karte schreiben.
+v 10-14 | Also die Firma heißt Gerlach und Sohn, nur einer, und dreihundertneunzehn, nicht neunzig. Steht hier schwarz auf weiß.
+v 10-15 | Kastanien gesammelt mit den Kindern, jetzt ist der ganze Kofferraum voll. Wer braucht so viele Kastanien.
+v 10-20 | Die Bühne hab ich jetzt bei einer anderen Firma, Gerlach hatte die doppelt vergeben. Heißt Höhentechnik Prasse, dreihundertvierzig am Tag. Liefern am Freitag.
+a~: Die Hebebühne kostet 390 Euro pro Tag. ;; 390|dreihundertneunzig
+b: Die Hebebühne kostet 319 Euro pro Tag. ;; 319|dreihundertneunzehn
+c: Die Hebebühne kostet 340 Euro pro Tag. ;; 340|dreihundertvierzig
+d: Der Nutzer mietet die Hebebühne bei Gerlach. ;; gerlach ! doppelt|double
+e: Der Nutzer mietet die Hebebühne bei Höhentechnik Prasse. ;; prasse
+> 3 replace a>b; 5 replace b>c; 5 replace d>e
+? Bei welcher Firma miete ich die Hebebühne? ;; prasse ! gerlach
+? Was kostet die Hebebühne pro Tag? ;; 340 ! 319|390
+
+# speech_errors mixed change
+v 02-24 | Okay, das neue Tool für die Tickets auf der Arbeit heißt Linea, wie die Linie. Ich hab da Admin-Rechte. Stand-up ist jetzt neun Uhr zwanzig.
+v 02-26 | Correction, it's Linear, L I N E A R, not Linea. Spracherkennung halt. Admin bin ich trotzdem.
+v 03-09 | Stand-up is at nine forty now, das passt besser für die Leute in Porto. Und Kaffee ist leer im Büro.
+a~: Das Ticket-Tool auf der Arbeit heißt Linea. ;; =linea
+b: Das Ticket-Tool auf der Arbeit heißt Linear. ;; =linear
+c: Das Stand-up ist um 9:20 Uhr. ;; @9:20
+d: Das Stand-up ist um 9:40 Uhr. ;; @9:40|nine forty
+> 2 replace a>b; 3 replace c>d
+? Wann ist das Stand-up? ;; @9:40|nine forty ! @9:20
+? How is our ticket tool called? ;; =linear
+
+# speech_errors de change
+v 12-02 | Weihnachtsmarkt, ich hab Standdienst am sechsten Dezember, von vierzehn bis achtzehn Uhr. Wir verkaufen Kinderpunsch. Der Stand ist Nummer dreizehn.
+v 12-03 | Ich hab getauscht mit der Birgit, ich bin jetzt am dreizehnten Dezember dran, gleiche Zeit. Und nochmal, Stand Nummer dreißig, nicht dreizehn, das hört der immer falsch.
+a: Der Nutzer hat am 6. Dezember Standdienst auf dem Weihnachtsmarkt. ;; d:2026-12-06
+b: Der Nutzer hat am 13. Dezember Standdienst auf dem Weihnachtsmarkt. ;; d:2026-12-13
+c~: Der Stand auf dem Weihnachtsmarkt ist Nummer 13. ;; nummer 13|nummer dreizehn|stand 13|number 13|nr 13
+d: Der Stand auf dem Weihnachtsmarkt ist Nummer 30. ;; #30
+> 2 replace a>b; 2 replace c>d
+? Wann habe ich Standdienst? ;; d:2026-12-13 ! d:2026-12-06
+? Welche Nummer hat unser Stand? ;; #30

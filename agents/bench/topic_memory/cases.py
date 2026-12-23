@@ -12,6 +12,8 @@ from .match import matcher, matches
 
 DATA = Path(__file__).parent / "data"
 SPLITS = ("dev", "held_out")
+#: Built by its own script, so it is not in SPLITS (authoring.build writes those files).
+BLIND_SPLITS = ("held_out2",)
 KINDS = ("voice", "turn", "note", "import", "user")
 LABELS = ("same", "detail", "replace", "conflict", "new")
 CATEGORIES = (
@@ -162,7 +164,7 @@ def problems(case: Case) -> list[str]:
 
 
 def load(split: str, folder: Path = DATA) -> list[Case]:
-    if split not in SPLITS:
+    if split not in (*SPLITS, *BLIND_SPLITS):
         raise ValueError(f"unknown split {split!r}")
     lines = (folder / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()
     return [Case.from_json(json.loads(line)) for line in lines if line.strip()]

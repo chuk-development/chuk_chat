@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import long_scenario, pages
-from .cases import CATEGORIES, SPLITS, load
+from .cases import BLIND_SPLITS, CATEGORIES, SPLITS, load
 from .llm import DEFAULT_MODEL, ApiClient, Budget, Cache
 from .memories import MEMORIES
 from .runner import CaseResult, ModelReader, Store, pick, report, run
@@ -24,7 +24,7 @@ RESULTS = Path(__file__).parent / "results"
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m topic_memory", description="Evaluate the topic memory.")
     p.add_argument("--memory", choices=MEMORIES, default="engine")
-    p.add_argument("--split", choices=(*SPLITS, "long", "pages"), default="dev")
+    p.add_argument("--split", choices=(*SPLITS, *BLIND_SPLITS, "long", "pages"), default="dev")
     p.add_argument("--category", action="append", choices=CATEGORIES, default=[], help="repeat for more")
     p.add_argument("--limit", type=int, default=0, help="number of cases, spread over the categories")
     p.add_argument("--model", default=DEFAULT_MODEL, help="the model inside the memory")
@@ -64,10 +64,10 @@ def _store(args: argparse.Namespace, name: str) -> Store | None:
 
 
 async def _run(args: argparse.Namespace) -> int:
-    cases = [long_scenario.generate(args.seed, args.sources)] if args.split not in SPLITS else load(args.split)
+    cases = [long_scenario.generate(args.seed, args.sources)] if args.split not in (*SPLITS, *BLIND_SPLITS) else load(args.split)
     if args.split == "pages":
         cases = [pages.generate(args.pages)]
-    if args.split in SPLITS:
+    if args.split in (*SPLITS, *BLIND_SPLITS):
         cases = pick(cases, args.category, args.limit)
     if args.dry_run:
         for category, n in Counter(c.category for c in cases).items():
@@ -103,7 +103,7 @@ async def _run(args: argparse.Namespace) -> int:
         "cost_eur": budget.spent, **client.stats, "cache": not args.no_cache, "max_cost": args.max_cost,
     }
     # Held-out failures stay hidden, so nobody tunes on them by accident.
-    result = report(results, meta, show_cases=args.show_cases or args.split != "held_out")
+    result = report(results, meta, show_cases=args.show_cases or not args.split.startswith("held_out"))
     table = markdown(result, old)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / f"{name}.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")

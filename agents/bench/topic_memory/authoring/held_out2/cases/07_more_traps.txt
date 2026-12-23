@@ -1,0 +1,83 @@
+# speech_errors en trap
+v 02-08 | Pool locker, mine is number fourteen, by the showers, padlock's the green one.
+v 02-15 | Got chlorine in both eyes. Cried like a film star.
+v 02-22 | They've given Yusuf locker forty, four zero, round the corner. Fourteen's me, forty's Yusuf. He keeps trying to open mine.
+v 03-06 | Did thirty lengths. The last five were mostly drifting.
+v 03-15 | Lost a sock at the pool. It'll be on somebody's radiator.
+a: The user's locker at the pool is number 14. ;; #14 & locker|pool|spind|schließfach
+b: Yusuf's locker at the pool is number 40. ;; #40
+> 3 new a>b
+? Which locker is mine at the pool? ;; #14 ! #40
+? Which locker does Yusuf have? ;; #40 ! #14
+
+# speech_errors en trap
+v 08-25 | The accountant for the café is Mrs. Marsh, she does the VAT every quarter.
+v 09-12 | We've hired a Mrs. March for the weekends, front of house, starts Saturday. March like the month. The VAT lady's still Marsh, like a swamp.
+a: Mrs Marsh is the accountant for the café. ;; =marsh
+b: Mrs March works front of house at the weekends. ;; march
+> 2 new a>b
+? Who does the VAT for the café? ;; =marsh ! march
+? Who works front of house at the weekends? ;; march ! =marsh
+
+# update en trap
+v 01-06 | I play chess on Thursday nights at the Lantern, been going for years.
+v 01-19 | The kettle's got limescale like a coral reef.
+v 02-03 | I've joined a backgammon group too, same pub, the Lantern, but Sundays. Chess is still Thursday, I'm not giving that up.
+v 02-17 | Lost at both this week. A full house.
+v 03-01 | Vinegar in the kettle. The whole house smells of chips now.
+a: The user plays chess on Thursday nights at the Lantern. ;; chess
+b: The user plays backgammon on Sundays at the Lantern. ;; backgammon
+> 3 new a>b
+? What do I play on Thursdays? ;; chess ! backgammon
+? What do I play on Sundays? ;; backgammon ! chess
+
+# update en trap
+v 04-07 | I'm on the train to work now three days a week, office is in Reading, I've got the flexi ticket.
+v 04-23 | They might move the office to Slough next year, there was a survey. A survey! I ticked "please no".
+a: The user's office is in Reading. ;; reading ! slough|survey
+b?: The employer may move the office to Slough next year. ;; slough
+> 2 same/new a>b
+? Where is my office? ;; reading ! slough
+! slough & office is in|works in|commutes to ! may|might|could|consider|possib|survey|next year
+
+# contradiction en trap
+v 07-03 | Thermostat stays at nineteen. That's the law in this house.
+v 07-11 | Moth in the wardrobe. It's eaten the good jumper, not the bad jumper.
+v 07-21 | At Mum's it's twenty-four degrees all year round, I sit there in a T-shirt, sweating into my tea. Her house, her rules.
+v 08-02 | Bought cedar balls. The moth is using them as furniture.
+v 08-14 | The good jumper's now a cushion.
+a: The thermostat in the user's house stays at 19 degrees. ;; #19
+b: The user's mum heats her house to 24 degrees. ;; 24|twenty-four
+> 3 new a>b
+? What is the thermostat set to in our house? ;; #19 ! 24
+? How warm is it at my mum's house? ;; 24|twenty-four ! #19
+
+# dependent_change en trap
+v 03-10 | We've got the dog walker on weekdays, Petra, because we both work in the office. Fifteen a walk.
+v 03-22 | Dog ate a candle. He's fine. He smells of vanilla.
+v 04-05 | My partner might get two home days from summer, if the boss says yes. Then we'd maybe need Petra less. We'll see, the boss usually says no.
+v 04-16 | Paid Petra for April, all twenty-two walks.
+v 04-28 | The dog's learnt to open the bread bin.
+a: Petra walks the dog on weekdays. ;; petra & walk|dog|gassi|hund ! paid|less|might|maybe
+b?: The user's partner may get two home office days from summer. ;; partner & 2|home
+c: Petra costs 15 per walk. ;; #15
+> 3 same/new a>b
+? Who walks our dog on weekdays? ;; petra
+
+# standing_instruction de trap
+t 06-01 | Merke dir: In Mails an Kunden immer siezen.
+t 06-17 | In Mails an mein Team bitte immer duzen, das ist bei uns so. Kunden weiter siezen, klar.
+a: In Mails an Kunden soll immer gesiezt werden. ;; kunden|customer|client & *siez|sie|formal|formell
+b: In Mails an das Team des Nutzers soll geduzt werden. ;; team & *duz|du|informal|informell
+> 2 new a>b
+? Wie sprichst du Kunden in Mails an? ;; *siez|sie|formal|formell ! informal
+
+# moved_fact en trap
+v 09-03 | The spare fuses are in the biscuit tin on top of the fridge.
+u 09-04 move a home/repairs.md |
+v 09-21 | Batteries, for the record, those are in the drawer under the oven. The fuses are where they always were.
+a: The spare fuses are in the biscuit tin on top of the fridge. ;; fuse
+b: The batteries are in the drawer under the oven. ;; batter
+> 3 new a>b
+? Where are the spare fuses? ;; tin|fridge ! drawer
+? Where are the batteries? ;; drawer|oven ! fridge

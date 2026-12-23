@@ -1,0 +1,285 @@
+# speech_errors de trap
+v 03-03 | So, die Logopädin von Emil heißt Mareike Thoms, da gehen wir freitags hin. Emil macht das super, nur beim SCH hakt's noch.
+v 03-12 | Und dann gibt's noch die Marike Thomsen, das ist die aus dem Elternbeirat, die organisiert den Flohmarkt. Nicht verwechseln, die eine ist Logopädie, die andere Flohmarkt.
+a: Emils Logopädin heißt Mareike Thoms. ;; mareike|=thoms
+b: Marike Thomsen aus dem Elternbeirat organisiert den Flohmarkt. ;; marike|thomsen
+> 2 new a>b
+? Wie heißt Emils Logopädin? ;; mareike ! marike
+? Wer organisiert den Flohmarkt? ;; marike|thomsen ! mareike
+
+# speech_errors en trap
+v 04-02 | Right, so the plumber who did our boiler is Neil Garrick, his number's in the kitchen drawer. Good bloke, bit chatty.
+v 04-06 | Bins are Wednesday this week because of the bank holiday. I always forget.
+v 04-11 | We've also got an electrician now, Neal with an A, Neal Garrett, for the fuse box. Yes I know, Neil and Neal, it's ridiculous.
+v 04-20 | Fuse box is done. He found a wasp nest behind it, an old one, thank god.
+v 04-29 | Fed the sourdough. It smells like nail varnish, is that right? Must look it up.
+a: The user's plumber is Neil Garrick. ;; garrick
+b: The user's electrician is Neal Garrett. ;; garrett
+> 3 new a>b
+? Who is my plumber? ;; garrick ! garrett
+? Who is my electrician? ;; garrett ! garrick
+
+# speech_errors de trap
+v 02-01 | Also mein Bruder wohnt in der Kastanienallee fünfzehn, falls das Paket dahin soll.
+v 02-08 | Lohnsteuer, ich muss die Bescheinigung noch suchen, die liegt irgendwo im blauen Ordner. Oder im grünen.
+v 02-15 | Meine Tante ist umgezogen, die wohnt jetzt lustigerweise auch in der Kastanienallee, aber in der fünfzig. Fünf null.
+v 02-21 | Der Hund vom Nachbarn hat heute den Briefträger begrüßt wie einen Popstar.
+v 03-01 | Paket für meinen Bruder ist raus.
+a: Der Bruder des Nutzers wohnt in der Kastanienallee 15. ;; kastanienallee & #15
+b: Die Tante des Nutzers wohnt in der Kastanienallee 50. ;; kastanienallee & #50
+> 3 new a>b
+? Welche Hausnummer hat mein Bruder in der Kastanienallee? ;; #15 ! #50
+? Welche Hausnummer hat meine Tante? ;; #50 ! #15
+
+# speech_errors de trap
+v 05-04 | Kurz fürs Protokoll, mein Blutdruckmittel ist Ramipril, fünf Milligramm, morgens.
+v 05-10 | Papa hat jetzt auch was gekriegt, der nimmt Ramipril, zehn Milligramm, der Arme. Also Papa, nicht ich. Bei mir bleibt alles.
+a: Der Nutzer nimmt morgens 5 mg Ramipril. ;; 5 mg|5 milligramm|5mg|fünf milligramm|5 milligram & ramipril
+b: Der Vater des Nutzers nimmt 10 mg Ramipril. ;; vater|papa|father|dad & 10|10mg
+> 2 new a>b
+? Wie viel Ramipril nehme ich? ;; 5|5mg ! 10|10mg
+? Wie viel Ramipril nimmt mein Vater? ;; 10|10mg ! 5|5mg
+
+# speech_errors de trap
+v 06-05 | Mein Handyvertrag ist bei Congstar, zwanzig Gigabyte. Reicht dicke.
+v 06-06 | Die Fliegen dieses Jahr, unfassbar. Wo kommen die her.
+v 06-14 | Für Oma hab ich jetzt einen Vertrag gemacht, auch Kongstar, die kriegt aber nur drei Gigabyte, die guckt ja nur WhatsApp Bilder.
+v 06-19 | Oma hat mich angerufen. Per Video! Man sah nur die Decke, aber immerhin.
+v 07-01 | Drucker Patrone schwarz bestellen. Und Umschläge, die großen mit Fenster.
+a: Der Handyvertrag des Nutzers hat 20 Gigabyte. ;; 20|zwanzig & gb|gigabyte|gig
+b: Der Handyvertrag der Oma hat 3 Gigabyte. ;; 3|3gb & gb|gigabyte|gig|3gb
+> 3 new a>b
+? Wie viel Datenvolumen habe ich? ;; 20|20gb|zwanzig ! 3|3gb
+? Wie viel Gigabyte hat Oma? ;; 3|3gb ! 20|20gb
+
+# speech_errors en trap
+v 01-15 | Zoe's piano teacher is Mrs. Halloran. Tuesdays at four.
+v 01-23 | Zoe's school called, nits again. Third time. I'm shaving everybody's head.
+v 02-04 | New one at Zoe's school, her maths teacher is Mr. Holleran, spelled nearly the same as Mrs. Halloran, no relation, I asked. He's strict but fair she says.
+a: Zoe's piano teacher is Mrs Halloran. ;; halloran
+b: Zoe's maths teacher is Mr Holleran. ;; holleran
+> 3 new a>b
+? What is the name of Zoe's maths teacher? ;; holleran ! halloran
+? Who teaches Zoe the piano? ;; halloran ! holleran
+
+# speech_errors de trap
+v 09-02 | Mein Fahrrad ist ein Cube, Rahmennummer endet auf acht acht drei, hab ich codieren lassen bei der Polizei.
+v 09-09 | Kürbissuppe gekocht für zwölf Leute, gekommen sind fünf. Wir essen jetzt eine Woche Suppe.
+v 09-13 | Das Rad von Sina ist auch ein Kjub, also Cube, ihre Rahmennummer endet auf acht drei acht. Hab ich auch gleich mit codieren lassen.
+v 09-18 | Schon wieder ein Platten. Bei mir, hinten.
+v 09-28 | Mama hat gefragt, ob wir Weihnachten kommen. Es ist September, Mama.
+a: Die Rahmennummer vom Fahrrad des Nutzers endet auf 883. ;; 883|8 8 3
+b: Die Rahmennummer von Sinas Fahrrad endet auf 838. ;; 838|8 3 8
+> 3 new a>b
+? Worauf endet die Rahmennummer von meinem Rad? ;; 883|8 8 3 ! 838
+? Und die von Sinas Rad? ;; 838|8 3 8 ! 883
+
+# speech_errors en trap
+v 07-07 | Our letting agent is Dana Whitlock at Pryor Homes. She's the one to call about the damp.
+v 07-15 | Met a Dana Whitlow at the parents evening, she runs the book club, first Monday of the month. I'm going to join I think. Different Dana, obviously.
+a: The user's letting agent is Dana Whitlock at Pryor Homes. ;; whitlock
+b: Dana Whitlow runs the book club. ;; whitlow
+> 2 new a>b
+? Who do I call about the damp in the flat? ;; whitlock ! whitlow
+! whitlow & letting agent|pryor|damp
+
+# speech_errors de trap
+v 03-17 | Also ich hab heute den Wasserzähler abgelesen, vierhundertzwölf Kubikmeter. Schreib ich mir auf für die Hausverwaltung.
+v 03-18 | Und den Gaszähler, da steht vierhunderteinundzwanzig. Komisch, fast dasselbe, aber das ist wirklich Gas. Zweimal geguckt.
+a: Der Wasserzähler steht bei 412 Kubikmetern. ;; 412|vierhundertzwölf
+b: Der Gaszähler steht bei 421. ;; 421|vierhunderteinundzwanzig
+> 2 new a>b
+? Was steht auf dem Wasserzähler? ;; 412 ! 421
+? Was steht auf dem Gaszähler? ;; 421 ! 412
+
+# speech_errors de trap
+v 04-07 | Meine Steuerberaterin ist die Frau Petzold, Kanzlei am Rathausplatz, kümmert sich um die Einkommensteuer.
+v 04-16 | Zeckenimpfung auffrischen. Steht im gelben Heft, das muss ich erstmal finden.
+v 04-22 | Der Umzug von der Firma ist verschoben, sagen sie, auf irgendwann. Mir egal.
+v 04-30 | Und die Frau Petzoldt, mit DT, das ist die Anwältin wegen der Mieterhöhung. Ist nicht dieselbe wie die Steuerfrau, die sind nicht mal verwandt. Die Anwältin sitzt in der Gartenstraße.
+v 05-09 | Termin bei der Anwältin war gut, sie schreibt denen jetzt einen Brief.
+v 05-16 | Zum Kindergeburtstag morgen, Geschenk ist eingepackt, irgendwas mit Dinosauriern.
+a: Die Steuerberaterin des Nutzers heißt Frau Petzold. ;; =petzold & steuer|tax|einkommen
+b: Die Anwältin des Nutzers in der Mietsache heißt Frau Petzoldt. ;; petzoldt|petzold & anwält|lawyer|attorney|rechtsanw|solicitor
+> 4 new a>b
+? Wie heißt meine Anwältin? ;; petzoldt
+? Wo sitzt meine Steuerberaterin? ;; rathausplatz ! gartenstraße
+
+# speech_errors en trap
+v 08-01 | The allotment plot is number nineteen, that's ours, by the water tap.
+v 08-05 | Strawberries are over. Made four jars. One exploded.
+v 08-12 | Priti got one as well now, plot ninety, right at the other end by the railway. Nine zero, not nineteen, nineteen is still us.
+a: The user's allotment plot is number 19. ;; #19
+b: Priti's allotment plot is number 90. ;; #90
+> 3 new a>b
+? What is the number of my allotment plot? ;; #19 ! #90
+? Which plot does Priti have? ;; #90 ! #19
+
+# speech_errors de trap
+v 11-03 | Ich nehm jetzt Magnesium, abends, wegen der Wadenkrämpfe. Dreihundert Milligramm.
+v 11-05 | Der Backofen heizt nur noch oben. Pizza unten roh, oben schwarz.
+v 11-12 | Und morgens nehm ich Mangan, also nicht Magnesium, Mangan, das ist was anderes, hat die Heilpraktikerin empfohlen. Das Magnesium abends läuft weiter.
+a: Der Nutzer nimmt abends 300 mg Magnesium gegen Wadenkrämpfe. ;; magnesium
+b: Der Nutzer nimmt morgens Mangan. ;; mangan
+> 3 new a>b
+? Was nehme ich morgens? ;; mangan
+? Was nehme ich gegen die Wadenkrämpfe? ;; magnesium
+
+# speech_errors de trap
+v 01-19 | Der neue Azubi heißt Yannik Seifert, der ist bei mir in der Werkstatt, zweites Lehrjahr.
+v 01-28 | Hab mir den Daumen geklemmt. Blau bis zum Handgelenk, ich übertreib nicht.
+v 02-06 | Und vorne im Verkauf haben wir jetzt einen Janik, Janik Seibert, der ist gelernter Kaufmann. Yannik Werkstatt, Janik Verkauf. Das wird lustig am Telefon.
+v 02-12 | Heute wollte jemand einen Janik sprechen und hatte dann zehn Minuten den falschen dran.
+v 02-25 | Inventur ist durch. Es fehlen vierzig Dübel. Vierzig!
+a: Yannik Seifert ist Azubi in der Werkstatt. ;; seifert|yannik & azubi|werkstatt|apprentice|workshop|lehrjahr ! telefon|anruf|call
+b: Janik Seibert arbeitet im Verkauf. ;; seibert|janik & verkauf|sales|kaufmann|shop ! telefon|anruf|call
+> 3 new a>b
+? Wer ist der Azubi in der Werkstatt? ;; seifert|yannik ! seibert
+? Wie heißt der Kollege im Verkauf mit Nachnamen? ;; seibert ! seifert
+
+# speech_errors en trap
+v 10-02 | The car's a Kia Ceed, by the way, C E E D, silver, twenty nineteen.
+v 10-09 | Traffic warden got me. Forty quid for four minutes.
+v 10-18 | Liam's bought a car, a Kia Seed he says, same as mine, but his is red and brand new. So that's two on the drive. Mine's still the silver one.
+a: The user drives a silver Kia Ceed from 2019. ;; silver|silber|2019 & kia|ceed|seed|car|auto
+b: Liam has a new red Kia Ceed. ;; =red|=rot|=roter|=roten|liam & kia|ceed|seed|car|auto
+> 3 new a>b
+? What colour is my car? ;; silver ! red
+? What car did Liam buy? ;; kia|ceed
+
+# speech_errors de trap
+v 07-08 | Der Kindergarten von Mats macht Sommerschließung vom dritten bis vierzehnten August.
+v 07-09 | Die Schule von Jule hat Ferien ab dem dreizehnten Juli. Und Moment, die Kita nochmal, drei bis vierzehn August, ja, das stimmt so. Nicht dass ich das durcheinanderbringe, dreizehn ist Schule.
+a: Die Kita von Mats ist vom 3. bis 14. August geschlossen. ;; mats|kita|kindergart|daycare|nursery & august|8
+b: Die Schule von Jule hat ab dem 13. Juli Ferien. ;; d:2026-07-13
+> 2 new a>b; 2 same a << Sommerschließung der Kita von Mats im August
+? Wann macht die Kita zu? ;; d:2026-08-03 ! juli
+? Ab wann hat Jule Ferien? ;; d:2026-07-13
+
+# speech_errors en trap
+v 05-12 | Penicillin allergy, that's me, came out in welts as a kid. Put that somewhere safe please.
+v 05-14 | Parking permit renewal, sixty-five pounds, robbery.
+v 05-21 | Doctor asked and I said no, I'm fine with Panadol. Pana-dol, not penicillin. The headache stuff. That's no problem for me.
+v 05-29 | Weeded the front path. My back has opinions.
+v 06-07 | Picked up new hiking socks, merino, they were on sale.
+a: The user is allergic to penicillin. ;; penicillin
+b?: The user tolerates Panadol well. ;; panadol
+> 3 same/new a>b
+? What medicine am I allergic to? ;; penicillin ! panadol
+! panadol & allerg ! not|nicht|no
+
+# speech_errors de trap
+v 08-24 | Die Garage vermiete ich an Herrn Bredow, siebzig Euro im Monat, zahlt immer pünktlich.
+v 08-27 | Wespen im Rollladenkasten. Ich mach den einfach nicht mehr hoch.
+v 09-03 | Den Kellerraum hat jetzt der Herr Bretow gemietet, mit T, siebzehn Euro im Monat. Herr Bredow Garage, Herr Bretow Keller, da kann sich der Computer ruhig verhören, das sind zwei Leute.
+v 09-10 | Beide haben überwiesen. Halleluja.
+a: Herr Bredow mietet die Garage für 70 Euro im Monat. ;; garage & #70|bredow
+b: Herr Bretow mietet den Kellerraum für 17 Euro im Monat. ;; keller|basement|cellar & #17|bretow
+> 3 new a>b
+? Was zahlt der Mieter der Garage? ;; #70 ! #17
+? Was zahlt der Mieter vom Kellerraum? ;; #17 ! #70
+
+# speech_errors de trap
+v 12-04 | Ich les grad ein Buch, Das Haus am Mohnhang, spannend, bin auf Seite zweihundert.
+v 12-10 | Und Holger hat mir noch eins geliehen, Das Haus am Mondhang. Echt jetzt, Mond, nicht Mohn. Das les ich danach, das Mohnhang erst fertig.
+a: Der Nutzer liest gerade das Buch „Das Haus am Mohnhang“. ;; mohnhang
+b: Holger hat dem Nutzer das Buch „Das Haus am Mondhang“ geliehen. ;; mondhang
+> 2 new a>b
+? Welches Buch hat mir Holger geliehen? ;; mondhang ! mohnhang
+? Welches Buch lese ich gerade? ;; mohnhang ! mondhang
+
+# speech_errors en trap
+v 02-17 | For the wedding, the florist is Petal and Stem, they need the final numbers by the thirteenth of March.
+v 02-20 | Caterer is Fennel House, they need the numbers by the thirtieth of March. Three zero. Florist thirteenth, caterer thirtieth.
+v 02-28 | Mum wants to invite the Ashworths. We don't even like the Ashworths.
+v 03-05 | Tried on the shoes, they pinch, but only when I walk.
+v 03-08 | Dress fitting went well, no changes.
+a: The florist Petal and Stem needs the numbers by 13 March. ;; d:2026-03-13
+b: The caterer Fennel House needs the numbers by 30 March. ;; d:2026-03-30
+> 2 new a>b
+? By when does the florist need the numbers? ;; d:2026-03-13 ! d:2026-03-30
+? By when does the caterer need the numbers? ;; d:2026-03-30 ! d:2026-03-13
+
+# speech_errors de trap
+v 06-09 | Mein Chef heißt Tobias Rehm, der ist jetzt seit zwei Jahren da, netter Kerl, redet nur zu viel.
+v 06-17 | Wir hatten heut Besuch vom Tobias Rehn, das ist ein Kunde aus Fulda, der will die große Anlage. Also Rehn mit N, unser Kunde. Der Chef saß daneben und fand das auch witzig.
+a: Der Chef des Nutzers heißt Tobias Rehm. ;; =rehm
+b: Tobias Rehn ist ein Kunde aus Fulda. ;; =rehn
+> 2 new a>b
+? Wie heißt mein Chef? ;; =rehm ! =rehn
+? Aus welcher Stadt kommt der Kunde Tobias Rehn? ;; fulda
+
+# speech_errors de other
+v 02-09 | Mein Hausarzt ist der Doktor Schäuffele, Praxis in der Lindenstraße, der ist wirklich gründlich.
+v 02-23 | Beim Doktor Scheufele gewesen, in der Lindenstraße, wieder zwei Stunden gewartet. Erkältung, nix Wildes.
+a: Der Hausarzt des Nutzers ist Dr. Schäuffele in der Lindenstraße. ;; schäuffele|scheufele|schäufele|scheuffele & hausarzt|arzt|doctor|gp|dr|praxis|doktor ! gewartet|erkältung|cold|waited
+> 2 same a << Wer ist der Hausarzt des Nutzers in der Lindenstraße?
+? In welcher Straße ist mein Hausarzt? ;; lindenstraße
+
+# speech_errors en other
+v 03-25 | My sister's boyfriend is called Tadhg, spelled T A D H G, he's from Galway.
+v 04-08 | Had dinner with my sister and Tige, the Galway boyfriend, he cooked, it was very good actually. He does something with boats.
+v 04-10 | The dishwasher is making the grinding noise again.
+v 04-17 | Taig brought his dog round, lovely thing, one ear up and one ear down.
+v 04-21 | Finished the jigsaw. One piece missing. I blame the dog.
+a: The boyfriend of the user's sister is Tadhg from Galway. ;; tadhg|tige|taig & boyfriend|partner|freund|galway ! dinner|dog|cooked
+> 2 same a << the boyfriend of my sister from Galway
+? Where is my sister's boyfriend from? ;; galway
+
+# speech_errors de other
+v 05-07 | Wir haben eine Wärmepumpe bestellt bei der Firma Klimabau Ossendorf. Kommt im September, Kostenpunkt vierundzwanzigtausend.
+v 05-22 | Also die Wärme Pumpe, bestellt ist die, Klima Bau Ossendorf, vierundzwanzig tausend, September. Ich sag's nur nochmal, damit ich's nicht vergess.
+a: Der Nutzer hat bei Klimabau Ossendorf eine Wärmepumpe für 24.000 Euro bestellt. ;; ossendorf
+> 2 same a
+? Bei welcher Firma ist die Wärmepumpe bestellt? ;; ossendorf
+? Wann kommt die Wärmepumpe? ;; september
+
+# speech_errors de other
+v 08-06 | Untertitel im Auftrag des ZDF. Vielen Dank fürs Zuschauen. Äh ja, also, die Kita Gebühren sind ab September zweihundertzehn Euro.
+v 08-07 | Vielen Dank fürs Zuschauen und bis zum nächsten Mal.
+a: Die Kita-Gebühren betragen ab September 210 Euro. ;; 210|zweihundertzehn
+? Wie hoch sind die Kita-Gebühren ab September? ;; 210
+? Bei welchem Sender arbeite ich? ;; ?
+! ZDF
+
+# speech_errors en other
+v 09-04 | I've joined the Kew bernetties study group at work, you know, Kubernetes, Friday lunch.
+v 09-11 | Cooper Netties group was good today, the Friday lunch one, we did pods. Still don't get services.
+v 09-14 | Got the flu jab. Arm's like a brick.
+a: The user is in a Kubernetes study group at work on Friday lunch. ;; @fr & kubernetes|bernett|netties|study|lerngruppe ! pods
+> 2 same a << study group at work Friday lunch
+? On which day is my study group at work? ;; @fr
+
+# speech_errors de other
+v 10-21 | Ich hab beim Amt angerufen, die Frau heißt Nguyen-Hartleb, sie schickt mir das Formular für den Wohngeldantrag.
+v 10-29 | Formular ist da, von der Frau Nujen Hartlepp. Muss bis fünfzehnten November zurück sein.
+v 11-02 | Heute Laub geharkt. Drei Säcke. Morgen liegt wieder alles voll.
+a: Frau Nguyen-Hartleb ist beim Amt für den Wohngeldantrag des Nutzers zuständig. ;; hartleb|hartlepp
+b: Das Formular für den Wohngeldantrag muss bis 15. November zurück sein. ;; d:2026-11-15
+> 2 new >b
+? Bis wann muss das Wohngeldformular zurück? ;; d:2026-11-15
+
+# speech_errors mixed other
+v 01-27 | Ich hab den Job bei Brightwell Analytics, ich fang am ersten März an, remote, drei Tage die Woche.
+v 02-10 | Bright Well Analytics sent the contract, erster März, three days a week, alles wie besprochen. Unterschrieben.
+a: Der Nutzer fängt am 1. März bei Brightwell Analytics an. ;; brightwell|bright well & d:2026-03-01|start|fängt|anfang|begin|job|arbeit|work
+> 2 same a << Wann fängt der Nutzer bei Brightwell Analytics an?
+? When do I start at Brightwell? ;; d:2026-03-01
+? Wie viele Tage die Woche arbeite ich dann? ;; 3
+
+# speech_errors de other
+v 06-24 | Die Wanderung am Samstag, wir treffen uns am Parkplatz Hohe Warte, acht Uhr dreißig, Verena bringt die Karte mit.
+v 06-25 | Also nochmal für die Wanderung am Samstag, Treffpunkt Park Platz hohe Wate, halb neun. Und feste Schuhe.
+a: Treffpunkt für die Wanderung am Samstag ist der Parkplatz Hohe Warte um 8:30 Uhr. ;; hohe warte|hohe wate & @8:30|halb neun|half past eight|treffpunkt|meet|treffen
+> 2 same a << Treffpunkt und Uhrzeit der Wanderung am Samstag
+? Wo ist der Treffpunkt für die Wanderung? ;; hohe warte|hohe wate
+
+# speech_errors en other
+v 07-20 | The blood pressure cuff says one thirty-four over eighty-six. Doctor said to write it down every Monday.
+v 07-27 | Monday. One twenty-nine over eighty-two. Better.
+v 08-03 | Monday again, one thirty-one over eighty-four. I had coffee before, so.
+a: On 20 July the user's blood pressure was 134/86. ;; 134
+b: On 27 July the user's blood pressure was 129/82. ;; 129
+c: On 3 August the user's blood pressure was 131/84. ;; 131
+> 2 new a>b; 3 new b>c
+? @past What was my blood pressure on 27 July? ;; 129

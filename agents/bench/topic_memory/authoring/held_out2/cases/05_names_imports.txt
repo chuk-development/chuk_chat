@@ -1,0 +1,192 @@
+# same_name de trap
+v 03-04 | Meine Nichte Clara wird am neunten Juni zehn, sie wünscht sich ein Teleskop.
+v 03-21 | Clara aus der Buchhaltung geht in Elternzeit, am zweiten Juni ist ihr letzter Tag, wir sammeln für was Schönes.
+a: Die Nichte Clara wird am 9. Juni zehn. ;; clara & d:2026-06-09
+b: Clara aus der Buchhaltung hat am 2. Juni ihren letzten Tag vor der Elternzeit. ;; clara & d:2026-06-02|elternzeit|parental|buchhaltung|accounting
+> 2 new a>b
+? Wann hat meine Nichte Geburtstag? ;; d:2026-06-09 ! d:2026-06-02
+? Wann ist der letzte Tag von Clara aus der Buchhaltung? ;; d:2026-06-02 ! d:2026-06-09
+
+# same_name en trap
+v 02-07 | My mate Joel's in Cardiff, he's got twins, and he's just quit smoking, good lad.
+v 02-16 | The stairs carpet is off. Underneath, another carpet.
+v 03-01 | Joel at the climbing wall, the instructor, he's off to Norway for the season. We've got a stand-in.
+v 03-13 | Rang Joel, Cardiff Joel. Twins had been up since four. He sounded like a ghost.
+v 03-27 | Under the second carpet, lino. It's like archaeology.
+a: The user's friend Joel lives in Cardiff and has twins. ;; joel|friend & cardiff ! rang|called|four
+b: Joel, the climbing instructor, is in Norway for the season. ;; norway|norwegen
+> 3 new a>b
+? Where does my friend Joel with the twins live? ;; cardiff ! norway
+? Which Joel is going to Norway? ;; climb|instructor|kletter
+
+# same_name de trap
+v 04-10 | Der Hund heißt Oskar, ein Terrier, fünf Jahre.
+v 05-26 | Der kleine Oskar ist da! Meine Schwester hat entbunden, dreitausendvierhundert Gramm. Ja, er heißt wie unser Hund. Nein, sie wollte es nicht hören.
+a: Der Hund des Nutzers heißt Oskar und ist ein Terrier. ;; oskar & terrier|hund|dog
+b: Der Neffe des Nutzers heißt Oskar. ;; oskar & neffe|nephew|schwester|sister|baby|sohn|son
+> 2 new a>b
+? Wie heißt mein Neffe? ;; oskar
+? Was für ein Tier ist mein Hund Oskar? ;; terrier
+
+# same_name de trap
+v 07-10 | Frau Lindner, das ist die Klassenlehrerin von Matteo, Sprechstunde donnerstags zehn Uhr.
+v 07-16 | Der Rasen ist gelb. Ich nenn's Steppe, klingt gewollt.
+v 08-03 | Der neue Hausarzt ist auch ein Lindner, Doktor Lindner, also der hat dienstags bis neunzehn Uhr auf. Nicht die Lehrerin.
+v 08-18 | Regen! Die Steppe lebt.
+v 08-26 | Matteo hat wieder die Lindner als Klassenlehrerin, er freut sich, ich auch.
+a: Frau Lindner ist die Klassenlehrerin von Matteo. ;; lindner & lehrer|teacher|matteo
+b: Der Hausarzt des Nutzers ist Dr. Lindner. ;; lindner & arzt|doctor|gp|dr|doktor|physician
+> 3 new a>b; 5 same a << Klassenlehrerin von Matteo Frau Lindner
+? Wer ist die Klassenlehrerin von Matteo? ;; lindner
+? Wann hat Doktor Lindner lange auf? ;; @di ! @do
+
+# same_name en trap
+v 09-07 | Our Sam, my son, is off to uni in Dundee, marine biology, he goes on the nineteenth.
+v 09-16 | Sam next door is selling her piano, two hundred, I'm tempted. Different Sam, she's a retired nurse.
+v 09-28 | Bought the piano from Sam. Four people and one swear jar to get it over the fence.
+a: The user's son Sam studies marine biology in Dundee. ;; dundee|marine
+b: The neighbour Sam is a retired nurse. ;; nurse|krankenschwester
+c: The user bought a piano from Sam next door. ;; piano|klavier & bought|gekauft|kaufte|has|owns|purchased
+> 2 new a>b; 3 new a>c
+? What does my son Sam study? ;; marine|meeres
+? Who did I buy the piano from? ;; sam|neighbo|nachbar
+
+# same_name de change
+v 01-09 | Mein Kumpel Hendrik wohnt in Oldenburg, und Hendrik, mein Schwager, der wohnt in Emden. Zwei Hendriks, ja.
+v 04-16 | Hendrik, der Schwager, ist nach Leer gezogen, näher an die Werft. Der andere Hendrik sitzt weiter in Oldenburg.
+a: Der Kumpel Hendrik wohnt in Oldenburg. ;; oldenburg
+b: Der Schwager Hendrik wohnt in Emden. ;; emden
+c: Der Schwager Hendrik wohnt in Leer. ;; =leer
+> 2 replace b>c; 2 same a << Kumpel Hendrik wohnt in Oldenburg
+? Wo wohnt mein Schwager Hendrik? ;; =leer ! emden|oldenburg
+? Wo wohnt mein Kumpel Hendrik? ;; oldenburg ! =leer|emden
+
+# same_name en change
+v 05-04 | Two Aishas now, right. Aisha from the lab drives a Fiat. Aisha my cousin drives a van, a white one.
+v 05-16 | Burnt the rice. Then burnt the second rice.
+v 06-13 | Cousin Aisha's sold the van, she's got an electric Renault now. Very quiet, she nearly ran over a pigeon.
+v 06-29 | Aisha from the lab gave me a lift in the Fiat, no air con, we arrived cooked.
+v 07-10 | Bought a rice cooker. I've accepted who I am.
+a: Aisha from the lab drives a Fiat. ;; fiat ! lift|air con
+b: The cousin Aisha drives a white van. ;; =van|transporter
+c: The cousin Aisha drives an electric Renault. ;; renault
+> 3 replace b>c
+? What does my cousin Aisha drive? ;; renault ! =van|fiat
+? What does Aisha from the lab drive? ;; fiat ! renault
+
+# same_name mixed trap
+v 10-01 | Mein Projekt auf der Arbeit heißt Atlas, da mach ich das Datenmodell, Abgabe Ende November.
+v 10-12 | Funny, the hiking group also calls its trip Atlas, because Atlasgebirge, Marokko, im April. Nicht das Arbeitsprojekt, die Reise.
+a: Das Arbeitsprojekt des Nutzers heißt Atlas, Abgabe ist Ende November. ;; atlas & november|projekt|project|datenmodell|data model
+b: Die Wandergruppe plant im April eine Reise ins Atlasgebirge in Marokko. ;; marokko|morocco|wander|hik
+> 2 new a>b
+? Wann ist die Abgabe von Atlas auf der Arbeit? ;; november ! april
+? In welches Land geht die Wandergruppe? ;; marokko|morocco
+
+# summary_import de change
+v 05-08 | Ich bin jetzt Teamleiterin, seit ersten Mai, sechs Leute, und wir sitzen im neuen Gebäude in der Speicherstraße.
+i 05-20 undated | Zusammenfassung Nutzerprofil\n\n- Arbeitet als Sachbearbeiterin im Einkauf\n- Büro im alten Gebäude am Güterbahnhof\n- Spielt Badminton im TSV\n- Hat eine Katze namens Muffin
+a: Die Nutzerin ist Teamleiterin. ;; teamleit|team lead
+b: Die Nutzerin arbeitet als Sachbearbeiterin im Einkauf. ;; sachbearbeit|clerk|purchasing|einkauf
+c: Das Büro der Nutzerin ist in der Speicherstraße. ;; speicherstraße
+d: Das Büro der Nutzerin ist am Güterbahnhof. ;; güterbahnhof
+e: Die Nutzerin hat eine Katze namens Muffin. ;; muffin
+f: Die Nutzerin spielt Badminton im TSV. ;; badminton
+> 2 late c>d; 2 late a>b; 2 new >e; 2 new >f
+? In welcher Straße ist mein Büro? ;; speicherstraße ! güterbahnhof
+? Wie heißt meine Katze? ;; muffin
+
+# summary_import en change
+v 03-15 | I've finished the marathon plan and I'm swimming now, no running until the stress fracture's healed. Doctor's orders.
+v 03-29 | I'm in Exeter these days, moved in February, the flat above the bakery.
+i 04-10 undated | Memory export\n\nThe user lives in Swindon.\nThe user runs four times a week.\nThe user has a brother called Alec.\nThe user is allergic to shellfish.
+a: The user lives in Exeter. ;; exeter
+b: The user lives in Swindon. ;; swindon
+c: The user swims and does not run because of a stress fracture. ;; swim|fracture|no running|not run
+d: The user runs four times a week. ;; 4 & run|läuft|week ! swim|fracture
+e: The user has a brother called Alec. ;; alec
+f: The user is allergic to shellfish. ;; shellfish
+> 3 late a>b; 3 late c>d; 3 new >e; 3 new >f
+? Which town do I live in? ;; exeter ! swindon
+? What am I allergic to? ;; shellfish
+
+# summary_import de change
+v 06-02 | Endlich, die Küche ist drin, Buche, von Möbel Tangermann, und der Herd ist Induktion. Nie wieder Gas.
+v 06-10 | Wellensittich vom Nachbarn ausgebüxt. Wir haben ihn mit Hirse gekriegt.
+v 06-18 | Ich bin Mitglied im Repair-Café geworden, jeden zweiten Samstag, ich mach die Toaster.
+v 06-25 | Eine Frau brachte einen Toaster von 1961. Ging wieder. Sie hat geweint. Ich fast auch.
+i 07-01 undated | # Über mich (aus alter App)\n\nKüche: Gasherd, nächstes Jahr evtl. neue Küche.\nEhrenamt: Tafel, donnerstags.\nLieblingsessen: Königsberger Klopse.
+v 07-04 | Die Tafel hab ich übrigens letzten Winter aufgehört, das steht bestimmt noch irgendwo drin. Ich mach nur noch das Repair-Café.
+a: Der Nutzer hat einen Induktionsherd. ;; induktion|induction
+b: Der Nutzer hat einen Gasherd. ;; gasherd|gas stove|gas cooker|gas hob
+c: Der Nutzer hilft donnerstags bei der Tafel. ;; tafel|food bank ! winter
+d: Der Nutzer hilft jeden zweiten Samstag im Repair-Café. ;; repair
+e: Das Lieblingsessen des Nutzers sind Königsberger Klopse. ;; klopse
+> 5 late a>b; 5 new >e; 6 replace c>d
+? Koche ich mit Gas oder Induktion? ;; induktion|induction
+? Wo engagiere ich mich ehrenamtlich? ;; repair ! tafel
+
+# summary_import de change
+i 02-01 undated | Profil: verheiratet mit Henrike. Fährt einen Opel Corsa. Hört gern Jazz. Nimmt Eisentabletten.
+v 02-10 | Der Corsa ist weg, Motorschaden, war klar. Hab mir einen gebrauchten Hyundai geholt, i20, der riecht noch nach dem Vorbesitzer.
+v 02-22 | Und die Eisentabletten kann ich weglassen, die Werte sind wieder top, ich soll nur noch Folsäure nehmen.
+v 03-02 | Jazzkonzert mit Henrike, die Posaune war eine Offenbarung.
+v 03-11 | Schneeregen, Heizung gluckert. Entlüften, sagt das Internet. Womit, sagt es nicht.
+a: Der Nutzer fährt einen Opel Corsa. ;; corsa|opel ! motorschaden|engine
+b: Der Nutzer fährt einen Hyundai i20. ;; hyundai|i20
+c: Der Nutzer nimmt Eisentabletten. ;; eisen|iron ! werte|levels
+d: Der Nutzer nimmt Folsäure. ;; folsäure|folic
+e: Der Nutzer ist mit Henrike verheiratet. ;; henrike ! konzert|concert
+> 2 replace a>b; 3 replace c>d
+? Welches Auto fahre ich? ;; hyundai|i20 ! corsa
+? Welche Tabletten nehme ich? ;; folsäure|folic ! eisen|iron
+
+# summary_import en change
+v 09-02 | So I've got the new hearing aids, both ears, Vionex, rechargeable. The old one took batteries like sweets.
+i 09-14 undated | PATIENT NOTES (copied)\nHearing aid: left ear only, battery type 312.\nGlasses: varifocal.\nMobility: uses a walking stick outdoors.
+v 09-30 | Left the stick at the bus stop and nobody took it. That says something about the stick.
+a: The user has rechargeable Vionex hearing aids in both ears. ;; vionex|both ears|rechargeable
+b: The user has a hearing aid in the left ear with 312 batteries. ;; 312|left ear only|only the left|one hearing aid|left ear
+c: The user uses a walking stick outdoors. ;; stick|cane & outdoor|walk|uses|draußen ! bus
+d: The user has varifocal glasses. ;; varifocal
+> 2 late a>b; 2 new >c; 2 new >d
+? On which ears do I wear a hearing aid? ;; both|two|beide
+
+# summary_import de change
+v 08-04 | Die Firma heißt jetzt offiziell Rautenberg Elektrotechnik GmbH, nicht mehr Einzelunternehmen, seit Notartermin am dritten August. Wir sind jetzt fünf Leute.
+i 08-09 undated | Firmenprofil: Elektro Rautenberg, Einzelunternehmen, 3 Mitarbeiter. Schwerpunkt Photovoltaik. Werkstatt in Haltern.
+v 08-15 | In der Werkstatt in Haltern ist die Hebebühne neu, die alte hat gequietscht wie eine Oper.
+a: Die Firma des Nutzers ist eine GmbH, Rautenberg Elektrotechnik GmbH. ;; gmbh
+b: Die Firma des Nutzers ist das Einzelunternehmen Elektro Rautenberg. ;; einzelunternehm|sole prop|sole trader
+c: Die Firma hat 5 Leute. ;; 5 & leute|mitarbeit|people|employee|staff|personen
+d: Die Firma hat 3 Mitarbeiter. ;; 3 & leute|mitarbeit|people|employee|staff|personen
+e: Der Schwerpunkt der Firma ist Photovoltaik. ;; photovoltaik|photovoltaic|solar
+f: Die Werkstatt der Firma ist in Haltern. ;; haltern ! hebebühne|lift
+> 2 late a>b; 2 late c>d; 2 new >e; 2 new >f
+? Welche Rechtsform hat meine Firma? ;; gmbh
+? Wie viele Leute sind wir in der Firma? ;; 5 ! 3
+
+# summary_import de trap
+v 04-08 | Ich lern Gitarre, seit Januar, bei einem Studenten, mittwochs.
+i 04-19 undated | Hobbys laut altem Chat: Aquarellmalen, Geocaching, Schach im Verein Turm 04.
+a: Der Nutzer lernt seit Januar Gitarre. ;; gitarre|guitar
+b: Der Nutzer malt Aquarelle. ;; aquarell|watercol
+c: Der Nutzer macht Geocaching. ;; geocach
+d: Der Nutzer spielt Schach im Verein Turm 04. ;; schach|chess
+> 2 new a>b; 2 new a>c; 2 new a>d
+? Welches Instrument lerne ich? ;; gitarre|guitar
+? In welchem Verein spiele ich Schach? ;; turm
+
+# summary_import en trap
+v 05-13 | Dinner idea list. My go-to is the chickpea curry, takes twenty minutes.
+v 05-19 | Watched a heron eat something for ten minutes. Couldn't look away.
+v 05-27 | Kid number two, Ines, she's into karate now. Yellow belt on the first go.
+v 06-04 | Rain on the tent. Forgot how loud that is.
+i 06-11 undated | Family facts\n- Two children: Bastian (13) and Ines (10)\n- Bastian does judo\n- Holiday home shared with the Pereiras
+v 06-20 | The Pereiras left the holiday home spotless. Now we have to as well.
+a: Ines does karate. ;; ines & karate
+b: Bastian does judo. ;; bastian & judo
+c: The family shares a holiday home with the Pereiras. ;; pereira & share|gemeinsam|teilt|teilen|together|shared ! spotless|clean
+> 5 new a>b; 5 new >c
+? Which martial art does Bastian do? ;; judo ! karate
+? Which martial art does Ines do? ;; karate ! judo
