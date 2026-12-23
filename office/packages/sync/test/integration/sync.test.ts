@@ -87,10 +87,13 @@ describe('sync over the real server', () => {
     await a.close();
     opened = opened.filter((o) => o !== a);
 
+    const headBefore = a.integrity().head;
     // "reload": open again, not connected
     const a2 = track(await client(srv, docId, keys, { store, connect: false }));
     expect(text(a2)).toBe('synced part. written offline.');
     expect(a2.provider.pendingCount).toBe(1);
+    // the chain position survives the reload (IndexedDB keeps it next to the state)
+    expect(a2.integrity().head).toBe(headBefore);
 
     const b = track(await client(srv, docId, keys));
     await b.whenSynced();
@@ -99,6 +102,8 @@ describe('sync over the real server', () => {
     await waitFor(() => text(b) === 'synced part. written offline.');
     await a2.whenSynced();
     expect(a2.provider.pendingCount).toBe(0);
+    expect(a2.integrity().events).toEqual([]);
+    expect(a2.integrity().head).toBe(b.integrity().head);
   });
 
   it('a late joiner gets the full state from snapshot + log', async () => {

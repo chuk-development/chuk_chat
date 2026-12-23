@@ -8,31 +8,40 @@
 //   str   = bytes of UTF-8
 //   bool  = one byte 0/1
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const C = {
-  HELLO: 0x01, // proto:uint, docId:str, readToken:bytes, sinceSeq:uint
-  UPDATE: 0x02, // req:uint, baseSeq:uint, ct:bytes, sig:bytes
+  HELLO: 0x01, // proto:uint, docId:str, readToken:bytes, sinceSeq:uint, sinceHash:bytes (empty = unknown)
+  UPDATE: 0x02, // req:uint, baseSeq:uint, baseHash:bytes, ct:bytes, sig:bytes
   AWARENESS: 0x03, // ct:bytes
-  SNAPSHOT: 0x04, // req:uint, uptoSeq:uint, ct:bytes, sig:bytes
-  VERSION_CREATE: 0x05, // req:uint, meta:bytes, state:bytes, sig:bytes
+  SNAPSHOT: 0x04, // req, uptoSeq, chainHash, versionHead, digest, ct, sig (fragmented when large)
+  VERSION_CREATE: 0x05, // req, baseSeq, baseHash, record, meta, state, sig, n * blobId:str
   VERSION_LIST: 0x06, // req:uint
   VERSION_GET: 0x07, // req:uint, id:str
+  META_SET: 0x08, // req:uint, rev:uint, ct:bytes, sig:bytes
+  ROTATE: 0x09, // key rotation: see ClientMsg 'rotate' (fragmented when large)
 } as const;
 
 export const S = {
-  WELCOME: 0x41, // headSeq:uint, snapSeq:uint, maxMessage:uint, maxDoc:uint, docBytes:uint
-  SNAPSHOT_DATA: 0x42, // uptoSeq:uint, ct:bytes, sig:bytes
-  UPDATES: 0x43, // n:uint, n * (seq:uint, baseSeq:uint, ct:bytes, sig:bytes)
-  SYNC_DONE: 0x44, // headSeq:uint
+  WELCOME: 0x41, // see ServerMsg 'welcome'
+  SNAPSHOT_DATA: 0x42, // epoch, uptoSeq, chainHash, versionHead, digest, ct, sig (fragmented when large)
+  UPDATES: 0x43, // n * (seq, kind, baseSeq, baseHash, body, sig) — history batches and live relay
+  SYNC_DONE: 0x44, // headSeq:uint, headHash:bytes
   ACK: 0x45, // req:uint, seq:uint
   AWARENESS: 0x46, // ct:bytes
   PEER_JOINED: 0x47, // (empty) ask peers to resend their awareness
-  VERSION_CREATED: 0x48, // req:uint, id:str, createdAt:uint
-  VERSION_LIST: 0x49, // req:uint, n:uint, n * (id:str, createdAt:uint, size:uint, meta:bytes)
-  VERSION_DATA: 0x4a, // req:uint, id:str, meta:bytes, state:bytes, sig:bytes
+  VERSION_CREATED: 0x48, // req, id, seq, createdAt
+  VERSION_LIST: 0x49, // req, n * VersionEntry
+  VERSION_DATA: 0x4a, // req, VersionEntry fields, state
+  EPOCH: 0x4b, // key epoch record (after a rotation)
+  CHAIN_PROOF: 0x4c, // n * (seq, kind, baseSeq, baseHash, bodyHash, sig): headers of compacted entries
+  SNAPSHOT_NOTICE: 0x4d, // epoch, uptoSeq, chainHash, versionHead, digest, ctHash, sig
+  META: 0x4e, // rev, epoch, ct, sig
   ERROR: 0x4f, // req:uint (0 = not tied to a request), code:str, message:str
 } as const;
+
+/** Fragment of a larger frame (both directions): id:uint, index:uint, count:uint, data:bytes. */
+export const FRAG = 0x7f;
 
 export type ErrorCode =
   | 'bad_message'
@@ -43,9 +52,13 @@ export type ErrorCode =
   | 'duplicate'
   | 'too_large'
   | 'doc_too_large'
+  | 'quota_exceeded'
   | 'rate_limited'
   | 'not_ready'
   | 'conflict'
+  | 'chain_mismatch'
+  | 'stale_base'
+  | 'rotated'
   | 'internal';
 
 const te = new TextEncoder();
@@ -137,22 +150,78 @@ export class Reader {
   }
 }
 
+
 // ---------------------------------------------------------------------------
 // Typed messages
 
 export type ClientMsg =
-  | { t: 'hello'; proto: number; docId: string; readToken: Uint8Array; sinceSeq: number }
-  | { t: 'update'; req: number; baseSeq: number; ct: Uint8Array; sig: Uint8Array }
+  | { t: 'hello'; proto: number; docId: string; readToken: Uint8Array; sinceSeq: number; sinceHash: Uint8Array }
+  | { t: 'update'; req: number; baseSeq: number; baseHash: Uint8Array; ct: Uint8Array; sig: Uint8Array }
   | { t: 'awareness'; ct: Uint8Array }
-  | { t: 'snapshot'; req: number; uptoSeq: number; ct: Uint8Array; sig: Uint8Array }
-  | { t: 'versionCreate'; req: number; meta: Uint8Array; state: Uint8Array; sig: Uint8Array }
+  | {
+      t: 'snapshot';
+      req: number;
+      uptoSeq: number;
+      chainHash: Uint8Array;
+      versionHead: Uint8Array;
+      digest: Uint8Array;
+      ct: Uint8Array;
+      sig: Uint8Array;
+    }
+  | {
+      t: 'versionCreate';
+      req: number;
+      baseSeq: number;
+      baseHash: Uint8Array;
+      record: Uint8Array;
+      meta: Uint8Array;
+      state: Uint8Array;
+      sig: Uint8Array;
+      blobs: string[];
+    }
   | { t: 'versionList'; req: number }
-  | { t: 'versionGet'; req: number; id: string };
+  | { t: 'versionGet'; req: number; id: string }
+  | { t: 'metaSet'; req: number; rev: number; ct: Uint8Array; sig: Uint8Array }
+  | ({ t: 'rotate'; req: number } & RotateFields);
+
+/** Key rotation request: new epoch record, the re-encrypted snapshot and (optional) new metadata. */
+export interface RotateFields {
+  newEpoch: number;
+  startSeq: number;
+  prevHead: Uint8Array;
+  newVerifyKey: Uint8Array;
+  newReadHash: Uint8Array;
+  keyHistory: Uint8Array;
+  sigOld: Uint8Array;
+  sigNew: Uint8Array;
+  versionHead: Uint8Array;
+  digest: Uint8Array;
+  snapshot: Uint8Array;
+  snapshotSig: Uint8Array;
+  /** 0 = no metadata record. */
+  metaRev: number;
+  metaCt: Uint8Array;
+  metaSig: Uint8Array;
+}
 
 export interface LogEntry {
   seq: number;
+  /** 0 = encrypted Yjs update, 1 = version record (see @office/crypto ENTRY_KIND). */
+  kind: number;
   baseSeq: number;
-  ct: Uint8Array;
+  baseHash: Uint8Array;
+  /** Update: the encrypted frame. Version: the version record. */
+  body: Uint8Array;
+  sig: Uint8Array;
+}
+
+/** Entry header without body (for chain proofs over compacted entries). */
+export interface EntryHeader {
+  seq: number;
+  kind: number;
+  baseSeq: number;
+  baseHash: Uint8Array;
+  bodyHash: Uint8Array;
   sig: Uint8Array;
 }
 
@@ -160,39 +229,131 @@ export interface VersionEntry {
   id: string;
   createdAt: number;
   size: number;
+  /** Log position of the version entry. */
+  seq: number;
+  epoch: number;
+  baseSeq: number;
+  baseHash: Uint8Array;
+  record: Uint8Array;
   meta: Uint8Array;
+  sig: Uint8Array;
+}
+
+export interface EpochInfo {
+  epoch: number;
+  startSeq: number;
+  prevHead: Uint8Array;
+  verifyKey: Uint8Array;
+  prevVerifyKey: Uint8Array;
+  readHash: Uint8Array;
+  keyHistory: Uint8Array;
+  sigOld: Uint8Array;
+  sigNew: Uint8Array;
+}
+
+export interface SnapshotHeader {
+  epoch: number;
+  uptoSeq: number;
+  chainHash: Uint8Array;
+  versionHead: Uint8Array;
+  digest: Uint8Array;
 }
 
 export type ServerMsg =
-  | { t: 'welcome'; headSeq: number; snapSeq: number; maxMessage: number; maxDoc: number; docBytes: number }
-  | { t: 'snapshotData'; uptoSeq: number; ct: Uint8Array; sig: Uint8Array }
+  | {
+      t: 'welcome';
+      proto: number;
+      headSeq: number;
+      snapSeq: number;
+      maxMessage: number;
+      maxDoc: number;
+      docBytes: number;
+      maxEntry: number;
+      maxSnapshot: number;
+      fragSize: number;
+      epoch: number;
+      epochSeq: number;
+      headHash: Uint8Array;
+      /** Server chain hash at the client's sinceSeq; empty when the server has none. */
+      sinceHash: Uint8Array;
+      versionHead: Uint8Array;
+    }
+  | ({ t: 'snapshotData'; ct: Uint8Array; sig: Uint8Array } & SnapshotHeader)
   | { t: 'updates'; entries: LogEntry[] }
-  | { t: 'syncDone'; headSeq: number }
+  | { t: 'syncDone'; headSeq: number; headHash: Uint8Array }
   | { t: 'ack'; req: number; seq: number }
   | { t: 'awareness'; ct: Uint8Array }
   | { t: 'peerJoined' }
-  | { t: 'versionCreated'; req: number; id: string; createdAt: number }
+  | { t: 'versionCreated'; req: number; id: string; seq: number; createdAt: number }
   | { t: 'versionList'; req: number; versions: VersionEntry[] }
-  | { t: 'versionData'; req: number; id: string; meta: Uint8Array; state: Uint8Array; sig: Uint8Array }
+  | ({ t: 'versionData'; req: number; state: Uint8Array } & VersionEntry)
+  | ({ t: 'epoch' } & EpochInfo)
+  | { t: 'chainProof'; headers: EntryHeader[] }
+  | ({ t: 'snapshotNotice'; ctHash: Uint8Array; sig: Uint8Array } & SnapshotHeader)
+  | { t: 'meta'; rev: number; epoch: number; ct: Uint8Array; sig: Uint8Array }
   | { t: 'error'; req: number; code: ErrorCode | string; message: string };
 
+const sizeOf = (...b: Uint8Array[]) => b.reduce((n, x) => n + x.length, 128);
+
 export function encodeClient(m: ClientMsg): Uint8Array<ArrayBuffer> {
-  const w = new Writer(m.t === 'update' || m.t === 'snapshot' ? 96 + m.ct.length : 128);
   switch (m.t) {
     case 'hello':
-      return w.u8(C.HELLO).uint(m.proto).str(m.docId).bytes(m.readToken).uint(m.sinceSeq).done();
+      return new Writer().u8(C.HELLO).uint(m.proto).str(m.docId).bytes(m.readToken).uint(m.sinceSeq).bytes(m.sinceHash).done();
     case 'update':
-      return w.u8(C.UPDATE).uint(m.req).uint(m.baseSeq).bytes(m.ct).bytes(m.sig).done();
+      return new Writer(sizeOf(m.ct)).u8(C.UPDATE).uint(m.req).uint(m.baseSeq).bytes(m.baseHash).bytes(m.ct).bytes(m.sig).done();
     case 'awareness':
-      return w.u8(C.AWARENESS).bytes(m.ct).done();
+      return new Writer(sizeOf(m.ct)).u8(C.AWARENESS).bytes(m.ct).done();
     case 'snapshot':
-      return w.u8(C.SNAPSHOT).uint(m.req).uint(m.uptoSeq).bytes(m.ct).bytes(m.sig).done();
-    case 'versionCreate':
-      return w.u8(C.VERSION_CREATE).uint(m.req).bytes(m.meta).bytes(m.state).bytes(m.sig).done();
+      return new Writer(sizeOf(m.ct))
+        .u8(C.SNAPSHOT)
+        .uint(m.req)
+        .uint(m.uptoSeq)
+        .bytes(m.chainHash)
+        .bytes(m.versionHead)
+        .bytes(m.digest)
+        .bytes(m.ct)
+        .bytes(m.sig)
+        .done();
+    case 'versionCreate': {
+      const w = new Writer(sizeOf(m.meta, m.state, m.record))
+        .u8(C.VERSION_CREATE)
+        .uint(m.req)
+        .uint(m.baseSeq)
+        .bytes(m.baseHash)
+        .bytes(m.record)
+        .bytes(m.meta)
+        .bytes(m.state)
+        .bytes(m.sig)
+        .uint(m.blobs.length);
+      for (const b of m.blobs) w.str(b);
+      return w.done();
+    }
     case 'versionList':
-      return w.u8(C.VERSION_LIST).uint(m.req).done();
+      return new Writer().u8(C.VERSION_LIST).uint(m.req).done();
     case 'versionGet':
-      return w.u8(C.VERSION_GET).uint(m.req).str(m.id).done();
+      return new Writer().u8(C.VERSION_GET).uint(m.req).str(m.id).done();
+    case 'metaSet':
+      return new Writer(sizeOf(m.ct)).u8(C.META_SET).uint(m.req).uint(m.rev).bytes(m.ct).bytes(m.sig).done();
+    case 'rotate':
+      return new Writer(sizeOf(m.snapshot, m.keyHistory, m.metaCt))
+        .u8(C.ROTATE)
+        .uint(m.req)
+        .uint(m.newEpoch)
+        .uint(m.startSeq)
+        .bytes(m.prevHead)
+        .bytes(m.newVerifyKey)
+        .bytes(m.newReadHash)
+        .bytes(m.keyHistory)
+        .bytes(m.sigOld)
+        .bytes(m.sigNew)
+        .bytes(m.versionHead)
+        .bytes(m.digest)
+        .bytes(m.snapshot)
+        .bytes(m.snapshotSig)
+        .uint(m.metaRev)
+        .bytes(m.metaCt)
+        .bytes(m.metaSig)
+        .done();
   }
 }
 
@@ -202,25 +363,70 @@ export function decodeClient(b: Uint8Array): ClientMsg {
   let m: ClientMsg;
   switch (type) {
     case C.HELLO:
-      m = { t: 'hello', proto: r.uint(), docId: r.str(), readToken: r.bytes(), sinceSeq: r.uint() };
+      m = { t: 'hello', proto: r.uint(), docId: r.str(), readToken: r.bytes(), sinceSeq: r.uint(), sinceHash: r.bytes() };
       break;
     case C.UPDATE:
-      m = { t: 'update', req: r.uint(), baseSeq: r.uint(), ct: r.bytes(), sig: r.bytes() };
+      m = { t: 'update', req: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), ct: r.bytes(), sig: r.bytes() };
       break;
     case C.AWARENESS:
       m = { t: 'awareness', ct: r.bytes() };
       break;
     case C.SNAPSHOT:
-      m = { t: 'snapshot', req: r.uint(), uptoSeq: r.uint(), ct: r.bytes(), sig: r.bytes() };
+      m = {
+        t: 'snapshot',
+        req: r.uint(),
+        uptoSeq: r.uint(),
+        chainHash: r.bytes(),
+        versionHead: r.bytes(),
+        digest: r.bytes(),
+        ct: r.bytes(),
+        sig: r.bytes(),
+      };
       break;
-    case C.VERSION_CREATE:
-      m = { t: 'versionCreate', req: r.uint(), meta: r.bytes(), state: r.bytes(), sig: r.bytes() };
+    case C.VERSION_CREATE: {
+      const req = r.uint();
+      const baseSeq = r.uint();
+      const baseHash = r.bytes();
+      const record = r.bytes();
+      const meta = r.bytes();
+      const state = r.bytes();
+      const sig = r.bytes();
+      const n = r.uint();
+      if (n > 100000) throw new Error('too many blobs');
+      const blobs: string[] = [];
+      for (let i = 0; i < n; i++) blobs.push(r.str());
+      m = { t: 'versionCreate', req, baseSeq, baseHash, record, meta, state, sig, blobs };
       break;
+    }
     case C.VERSION_LIST:
       m = { t: 'versionList', req: r.uint() };
       break;
     case C.VERSION_GET:
       m = { t: 'versionGet', req: r.uint(), id: r.str() };
+      break;
+    case C.META_SET:
+      m = { t: 'metaSet', req: r.uint(), rev: r.uint(), ct: r.bytes(), sig: r.bytes() };
+      break;
+    case C.ROTATE:
+      m = {
+        t: 'rotate',
+        req: r.uint(),
+        newEpoch: r.uint(),
+        startSeq: r.uint(),
+        prevHead: r.bytes(),
+        newVerifyKey: r.bytes(),
+        newReadHash: r.bytes(),
+        keyHistory: r.bytes(),
+        sigOld: r.bytes(),
+        sigNew: r.bytes(),
+        versionHead: r.bytes(),
+        digest: r.bytes(),
+        snapshot: r.bytes(),
+        snapshotSig: r.bytes(),
+        metaRev: r.uint(),
+        metaCt: r.bytes(),
+        metaSig: r.bytes(),
+      };
       break;
     default:
       throw new Error('unknown message type ' + type);
@@ -229,35 +435,108 @@ export function decodeClient(b: Uint8Array): ClientMsg {
   return m;
 }
 
+const writeVersion = (w: Writer, v: VersionEntry) =>
+  w
+    .str(v.id)
+    .uint(v.createdAt)
+    .uint(v.size)
+    .uint(v.seq)
+    .uint(v.epoch)
+    .uint(v.baseSeq)
+    .bytes(v.baseHash)
+    .bytes(v.record)
+    .bytes(v.meta)
+    .bytes(v.sig);
+const readVersion = (r: Reader): VersionEntry => ({
+  id: r.str(),
+  createdAt: r.uint(),
+  size: r.uint(),
+  seq: r.uint(),
+  epoch: r.uint(),
+  baseSeq: r.uint(),
+  baseHash: r.bytes(),
+  record: r.bytes(),
+  meta: r.bytes(),
+  sig: r.bytes(),
+});
+const writeSnapHeader = (w: Writer, h: SnapshotHeader) =>
+  w.uint(h.epoch).uint(h.uptoSeq).bytes(h.chainHash).bytes(h.versionHead).bytes(h.digest);
+const readSnapHeader = (r: Reader): SnapshotHeader => ({
+  epoch: r.uint(),
+  uptoSeq: r.uint(),
+  chainHash: r.bytes(),
+  versionHead: r.bytes(),
+  digest: r.bytes(),
+});
+
 export function encodeServer(m: ServerMsg): Uint8Array<ArrayBuffer> {
-  const w = new Writer(m.t === 'updates' ? 64 + m.entries.reduce((n, e) => n + e.ct.length + 90, 0) : 128);
   switch (m.t) {
     case 'welcome':
-      return w.u8(S.WELCOME).uint(m.headSeq).uint(m.snapSeq).uint(m.maxMessage).uint(m.maxDoc).uint(m.docBytes).done();
+      return new Writer()
+        .u8(S.WELCOME)
+        .uint(m.proto)
+        .uint(m.headSeq)
+        .uint(m.snapSeq)
+        .uint(m.maxMessage)
+        .uint(m.maxDoc)
+        .uint(m.docBytes)
+        .uint(m.maxEntry)
+        .uint(m.maxSnapshot)
+        .uint(m.fragSize)
+        .uint(m.epoch)
+        .uint(m.epochSeq)
+        .bytes(m.headHash)
+        .bytes(m.sinceHash)
+        .bytes(m.versionHead)
+        .done();
     case 'snapshotData':
-      return w.u8(S.SNAPSHOT_DATA).uint(m.uptoSeq).bytes(m.ct).bytes(m.sig).done();
-    case 'updates':
-      w.u8(S.UPDATES).uint(m.entries.length);
-      for (const e of m.entries) w.uint(e.seq).uint(e.baseSeq).bytes(e.ct).bytes(e.sig);
+      return writeSnapHeader(new Writer(sizeOf(m.ct)).u8(S.SNAPSHOT_DATA), m).bytes(m.ct).bytes(m.sig).done();
+    case 'updates': {
+      const w = new Writer(m.entries.reduce((n, e) => n + e.body.length + ENTRY_OVERHEAD, 64)).u8(S.UPDATES).uint(m.entries.length);
+      for (const e of m.entries) w.uint(e.seq).uint(e.kind).uint(e.baseSeq).bytes(e.baseHash).bytes(e.body).bytes(e.sig);
       return w.done();
+    }
     case 'syncDone':
-      return w.u8(S.SYNC_DONE).uint(m.headSeq).done();
+      return new Writer().u8(S.SYNC_DONE).uint(m.headSeq).bytes(m.headHash).done();
     case 'ack':
-      return w.u8(S.ACK).uint(m.req).uint(m.seq).done();
+      return new Writer().u8(S.ACK).uint(m.req).uint(m.seq).done();
     case 'awareness':
-      return w.u8(S.AWARENESS).bytes(m.ct).done();
+      return new Writer(sizeOf(m.ct)).u8(S.AWARENESS).bytes(m.ct).done();
     case 'peerJoined':
-      return w.u8(S.PEER_JOINED).done();
+      return new Writer().u8(S.PEER_JOINED).done();
     case 'versionCreated':
-      return w.u8(S.VERSION_CREATED).uint(m.req).str(m.id).uint(m.createdAt).done();
-    case 'versionList':
-      w.u8(S.VERSION_LIST).uint(m.req).uint(m.versions.length);
-      for (const v of m.versions) w.str(v.id).uint(v.createdAt).uint(v.size).bytes(v.meta);
+      return new Writer().u8(S.VERSION_CREATED).uint(m.req).str(m.id).uint(m.seq).uint(m.createdAt).done();
+    case 'versionList': {
+      const w = new Writer(m.versions.reduce((n, v) => n + v.meta.length + 300, 64)).u8(S.VERSION_LIST).uint(m.req).uint(m.versions.length);
+      for (const v of m.versions) writeVersion(w, v);
       return w.done();
+    }
     case 'versionData':
-      return w.u8(S.VERSION_DATA).uint(m.req).str(m.id).bytes(m.meta).bytes(m.state).bytes(m.sig).done();
+      return writeVersion(new Writer(sizeOf(m.state, m.meta)).u8(S.VERSION_DATA).uint(m.req), m).bytes(m.state).done();
+    case 'epoch':
+      return new Writer(sizeOf(m.keyHistory))
+        .u8(S.EPOCH)
+        .uint(m.epoch)
+        .uint(m.startSeq)
+        .bytes(m.prevHead)
+        .bytes(m.verifyKey)
+        .bytes(m.prevVerifyKey)
+        .bytes(m.readHash)
+        .bytes(m.keyHistory)
+        .bytes(m.sigOld)
+        .bytes(m.sigNew)
+        .done();
+    case 'chainProof': {
+      const w = new Writer(64 + m.headers.length * 200).u8(S.CHAIN_PROOF).uint(m.headers.length);
+      for (const h of m.headers) w.uint(h.seq).uint(h.kind).uint(h.baseSeq).bytes(h.baseHash).bytes(h.bodyHash).bytes(h.sig);
+      return w.done();
+    }
+    case 'snapshotNotice':
+      return writeSnapHeader(new Writer().u8(S.SNAPSHOT_NOTICE), m).bytes(m.ctHash).bytes(m.sig).done();
+    case 'meta':
+      return new Writer(sizeOf(m.ct)).u8(S.META).uint(m.rev).uint(m.epoch).bytes(m.ct).bytes(m.sig).done();
     case 'error':
-      return w.u8(S.ERROR).uint(m.req).str(m.code).str(m.message).done();
+      return new Writer().u8(S.ERROR).uint(m.req).str(m.code).str(m.message).done();
   }
 }
 
@@ -267,20 +546,40 @@ export function decodeServer(b: Uint8Array): ServerMsg {
   let m: ServerMsg;
   switch (type) {
     case S.WELCOME:
-      m = { t: 'welcome', headSeq: r.uint(), snapSeq: r.uint(), maxMessage: r.uint(), maxDoc: r.uint(), docBytes: r.uint() };
+      m = {
+        t: 'welcome',
+        proto: r.uint(),
+        headSeq: r.uint(),
+        snapSeq: r.uint(),
+        maxMessage: r.uint(),
+        maxDoc: r.uint(),
+        docBytes: r.uint(),
+        maxEntry: r.uint(),
+        maxSnapshot: r.uint(),
+        fragSize: r.uint(),
+        epoch: r.uint(),
+        epochSeq: r.uint(),
+        headHash: r.bytes(),
+        sinceHash: r.bytes(),
+        versionHead: r.bytes(),
+      };
       break;
-    case S.SNAPSHOT_DATA:
-      m = { t: 'snapshotData', uptoSeq: r.uint(), ct: r.bytes(), sig: r.bytes() };
+    case S.SNAPSHOT_DATA: {
+      const h = readSnapHeader(r);
+      m = { t: 'snapshotData', ...h, ct: r.bytes(), sig: r.bytes() };
       break;
+    }
     case S.UPDATES: {
       const n = r.uint();
       const entries: LogEntry[] = [];
-      for (let i = 0; i < n; i++) entries.push({ seq: r.uint(), baseSeq: r.uint(), ct: r.bytes(), sig: r.bytes() });
+      for (let i = 0; i < n; i++) {
+        entries.push({ seq: r.uint(), kind: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), body: r.bytes(), sig: r.bytes() });
+      }
       m = { t: 'updates', entries };
       break;
     }
     case S.SYNC_DONE:
-      m = { t: 'syncDone', headSeq: r.uint() };
+      m = { t: 'syncDone', headSeq: r.uint(), headHash: r.bytes() };
       break;
     case S.ACK:
       m = { t: 'ack', req: r.uint(), seq: r.uint() };
@@ -292,18 +591,52 @@ export function decodeServer(b: Uint8Array): ServerMsg {
       m = { t: 'peerJoined' };
       break;
     case S.VERSION_CREATED:
-      m = { t: 'versionCreated', req: r.uint(), id: r.str(), createdAt: r.uint() };
+      m = { t: 'versionCreated', req: r.uint(), id: r.str(), seq: r.uint(), createdAt: r.uint() };
       break;
     case S.VERSION_LIST: {
       const req = r.uint();
       const n = r.uint();
       const versions: VersionEntry[] = [];
-      for (let i = 0; i < n; i++) versions.push({ id: r.str(), createdAt: r.uint(), size: r.uint(), meta: r.bytes() });
+      for (let i = 0; i < n; i++) versions.push(readVersion(r));
       m = { t: 'versionList', req, versions };
       break;
     }
-    case S.VERSION_DATA:
-      m = { t: 'versionData', req: r.uint(), id: r.str(), meta: r.bytes(), state: r.bytes(), sig: r.bytes() };
+    case S.VERSION_DATA: {
+      const req = r.uint();
+      const v = readVersion(r);
+      m = { t: 'versionData', req, ...v, state: r.bytes() };
+      break;
+    }
+    case S.EPOCH:
+      m = {
+        t: 'epoch',
+        epoch: r.uint(),
+        startSeq: r.uint(),
+        prevHead: r.bytes(),
+        verifyKey: r.bytes(),
+        prevVerifyKey: r.bytes(),
+        readHash: r.bytes(),
+        keyHistory: r.bytes(),
+        sigOld: r.bytes(),
+        sigNew: r.bytes(),
+      };
+      break;
+    case S.CHAIN_PROOF: {
+      const n = r.uint();
+      const headers: EntryHeader[] = [];
+      for (let i = 0; i < n; i++) {
+        headers.push({ seq: r.uint(), kind: r.uint(), baseSeq: r.uint(), baseHash: r.bytes(), bodyHash: r.bytes(), sig: r.bytes() });
+      }
+      m = { t: 'chainProof', headers };
+      break;
+    }
+    case S.SNAPSHOT_NOTICE: {
+      const h = readSnapHeader(r);
+      m = { t: 'snapshotNotice', ...h, ctHash: r.bytes(), sig: r.bytes() };
+      break;
+    }
+    case S.META:
+      m = { t: 'meta', rev: r.uint(), epoch: r.uint(), ct: r.bytes(), sig: r.bytes() };
       break;
     case S.ERROR:
       m = { t: 'error', req: r.uint(), code: r.str(), message: r.str() };
@@ -315,5 +648,85 @@ export function decodeServer(b: Uint8Array): ServerMsg {
   return m;
 }
 
-/** Bytes a log entry adds to an UPDATES frame beyond its ciphertext (upper bound). */
-export const ENTRY_OVERHEAD = 8 + 8 + 5 + 1 + 64;
+/** Bytes a log entry adds to an UPDATES frame beyond its body (upper bound). */
+export const ENTRY_OVERHEAD = 8 + 2 + 8 + 34 + 5 + 1 + 64;
+
+// ---------------------------------------------------------------------------
+// Fragmentation: a frame larger than the peer's frame limit is sent as FRAG
+// frames. The receiver puts them together and decodes the original frame.
+
+export function fragment(frame: Uint8Array, id: number, size: number): Uint8Array<ArrayBuffer>[] {
+  if (frame.length <= size) return [frame instanceof Uint8Array && frame.buffer instanceof ArrayBuffer ? (frame as Uint8Array<ArrayBuffer>) : new Uint8Array(frame)];
+  const count = Math.ceil(frame.length / size);
+  const out: Uint8Array<ArrayBuffer>[] = [];
+  for (let i = 0; i < count; i++) {
+    const part = frame.subarray(i * size, Math.min(frame.length, (i + 1) * size));
+    out.push(new Writer(part.length + 32).u8(FRAG).uint(id).uint(i).uint(count).bytes(part).done());
+  }
+  return out;
+}
+
+export function isFragment(b: Uint8Array): boolean {
+  return b.length > 0 && b[0] === FRAG;
+}
+
+/** Puts fragments back together. One message at a time, fragments in order. */
+export class Reassembler {
+  private id = -1;
+  private next = 0;
+  private count = 0;
+  private parts: Uint8Array[] = [];
+  private size = 0;
+  constructor(private maxBytes: number) {}
+
+  get busy(): boolean {
+    return this.id >= 0;
+  }
+
+  /** Returns the whole frame when the last fragment arrives, otherwise null. Throws on a broken sequence. */
+  push(b: Uint8Array): Uint8Array | null {
+    const r = new Reader(b);
+    if (r.u8() !== FRAG) throw new Error('not a fragment');
+    const id = r.uint();
+    const index = r.uint();
+    const count = r.uint();
+    const data = r.bytes();
+    r.end();
+    if (index === 0) {
+      if (count < 2 || count > 1_000_000) throw new Error('bad fragment count');
+      this.id = id;
+      this.next = 0;
+      this.count = count;
+      this.parts = [];
+      this.size = 0;
+    }
+    if (id !== this.id || index !== this.next || count !== this.count) {
+      this.reset();
+      throw new Error('fragment out of order');
+    }
+    this.size += data.length;
+    if (this.size > this.maxBytes) {
+      this.reset();
+      throw new Error('fragmented message too large');
+    }
+    this.parts.push(data.slice());
+    this.next++;
+    if (this.next < this.count) return null;
+    const out = new Uint8Array(this.size);
+    let o = 0;
+    for (const p of this.parts) {
+      out.set(p, o);
+      o += p.length;
+    }
+    this.reset();
+    return out;
+  }
+
+  reset() {
+    this.id = -1;
+    this.next = 0;
+    this.count = 0;
+    this.parts = [];
+    this.size = 0;
+  }
+}

@@ -8,7 +8,7 @@ import {
   importDocKey,
   sha256,
   sign,
-  updateMessage,
+  entryMessage,
 } from '@office/crypto';
 import {
   SyncHttpError,
@@ -57,15 +57,17 @@ describe('write access', () => {
     // a hand-made update: valid encryption, but no / wrong signature -> rejected
     const head = srv.store.getDoc(docId)!.head_seq;
     const raw = await rawClient(srv.url, docId, keys.docKey);
+    const baseHash = raw.head.hash;
+    const updateMessage = (d: string, base: number, h: Uint8Array) => entryMessage(0, d, 0, base, baseHash, h);
     const key = await importDocKey(keys.docKey);
     const evil = new Y.Doc();
     evil.getText('t').insert(0, 'EVIL ');
     const ct = await encrypt(key, Y.encodeStateAsUpdate(evil), aadFor('update', docId));
-    raw.send({ t: 'update', req: 1, baseSeq: head, ct, sig: new Uint8Array(64) });
+    raw.send({ t: 'update', req: 1, baseSeq: head, baseHash, ct, sig: new Uint8Array(64) });
     const other = generateSigningKeys();
-    raw.send({ t: 'update', req: 2, baseSeq: head, ct, sig: sign(other.signKey, updateMessage(docId, head, await sha256(ct))) });
+    raw.send({ t: 'update', req: 2, baseSeq: head, baseHash, ct, sig: sign(other.signKey, updateMessage(docId, head, await sha256(ct))) });
     // right key, but signature for another doc / another position: rejected too
-    raw.send({ t: 'update', req: 3, baseSeq: head, ct, sig: sign(keys.signKey, updateMessage('x' + docId, head, await sha256(ct))) });
+    raw.send({ t: 'update', req: 3, baseSeq: head, baseHash, ct, sig: sign(keys.signKey, updateMessage('x' + docId, head, await sha256(ct))) });
     await waitFor(() => raw.messages.filter((m) => m.t === 'error').length === 3);
     expect(raw.messages.filter((m) => m.t === 'error').map((m) => (m as { code: string }).code)).toEqual([
       'bad_signature',
@@ -78,8 +80,8 @@ describe('write access', () => {
 
     // a replayed valid frame is refused as duplicate
     const sig = sign(keys.signKey, updateMessage(docId, head, await sha256(ct)));
-    raw.send({ t: 'update', req: 4, baseSeq: head, ct, sig });
-    raw.send({ t: 'update', req: 5, baseSeq: head, ct, sig });
+    raw.send({ t: 'update', req: 4, baseSeq: head, baseHash, ct, sig });
+    raw.send({ t: 'update', req: 5, baseSeq: head, baseHash, ct, sig });
     await waitFor(() => raw.messages.some((m) => m.t === 'error' && m.req === 5));
     expect(raw.messages.find((m) => m.t === 'error' && m.req === 5)).toMatchObject({ code: 'duplicate' });
     raw.close();
@@ -110,7 +112,7 @@ describe('write access', () => {
     const evil = new Y.Doc();
     evil.getText('t').insert(0, 'FORGED ');
     const ct = await encrypt(key, Y.encodeStateAsUpdate(evil), aadFor('update', docId));
-    srv.store.appendUpdate(srv.store.getDoc(docId)!, 1, ct, new Uint8Array(64), await sha256(ct));
+    srv.store.appendUpdate(srv.liveDoc(docId)!, 1, ct, new Uint8Array(64), await sha256(ct));
     const errors: string[] = [];
     const b = track(await client(srv, docId, keys));
     b.onError((e) => errors.push(e.code));
@@ -285,14 +287,14 @@ describe('limits', () => {
   });
 
   it('message size, document size and connections are capped', async () => {
-    const srv = await testServer('sizelimit', { maxMessage: 64 * 1024, maxDoc: 200 * 1024, maxConnPerIp: 6 });
+    const srv = await testServer('sizelimit', { maxMessage: 64 * 1024, maxEntry: 64 * 1024, maxDoc: 200 * 1024, maxConnPerIp: 6 });
     servers.push(srv);
     const { docId, keys } = await createDocument(srv.url);
     const errors: string[] = [];
     const a = track(await client(srv, docId, keys));
     a.onError((e) => errors.push(e.code));
     await a.whenSynced();
-    // one change over the frame limit: refused on the client before sending
+    // one change over the entry limit: refused on the client before sending
     a.doc.getText('t').insert(0, 'y'.repeat(100 * 1024));
     await waitFor(() => errors.includes('too_large'));
     // many changes: the document fills up and the server says doc_too_large
@@ -347,6 +349,6 @@ describe('limits', () => {
     for (let i = 0; i < 3; i++) await createDocument(srv.url);
     await expect(createDocument(srv.url)).rejects.toMatchObject({ status: 429 });
     const h = await (await fetch(srv.url + '/health')).json();
-    expect(h).toMatchObject({ ok: true, protocol: 1 });
+    expect(h).toMatchObject({ ok: true, protocol: 2 });
   });
 });

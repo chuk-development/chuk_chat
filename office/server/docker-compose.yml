@@ -1,0 +1,49 @@
+# Chuk Office sync server, example for Dokploy (compose app) or plain docker compose.
+# Build context is the office/ folder:  docker compose -f server/docker-compose.yml up -d --build
+# Secrets come from the environment of the Dokploy app (never commit them here).
+services:
+  office-server:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    image: office-server:latest
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    environment:
+      PORT: 8787
+      DATA_DIR: /data
+      LOG_LEVEL: info
+      # behind Traefik (Dokploy): take the client IP from X-Forwarded-For
+      TRUST_PROXY: "1"
+      CORS_ORIGIN: "https://office.chuk.chat"
+      # accounts: set one of the two (new projects: JWKS; legacy: HS256 secret)
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
+      QUOTA_DOCS: 1000
+      QUOTA_BYTES: 5368709120
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    volumes:
+      - office-data:/data
+    expose:
+      - "8787"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2g
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.office-server.rule=Host(`office-api.chuk.chat`)
+      - traefik.http.routers.office-server.entrypoints=websecure
+      - traefik.http.routers.office-server.tls.certresolver=letsencrypt
+      - traefik.http.services.office-server.loadbalancer.server.port=8787
+
+volumes:
+  office-data:

@@ -1,7 +1,14 @@
 export * from './api.js';
 export { OfficeProvider, wsUrlFor } from './provider.js';
-export type { ProviderOptions } from './provider.js';
+export type { ProviderOptions, IntegrityKind } from './provider.js';
 export { MemoryStore, IndexedDbStore, defaultStore } from './store.js';
-export type { LocalStore, LocalState } from './store.js';
+export type { LocalStore, LocalState, StoreRecord } from './store.js';
 export { revertToVersionUpdate, docFromState } from './restore.js';
+export { stateDigest } from './digest.js';
+export { BlobClient, collectBlobRefs } from './blobs.js';
+export type { BlobClientOptions, BlobKeys } from './blobs.js';
+export { AccountIndex } from './account.js';
+export type { IndexEntry, KeyGrant, InboxResult } from './account.js';
+export { encodeBlobRef, decodeBlobRef, isBlobRef, findBlobRefs, deriveAccountKeys, chainFingerprint } from '@office/crypto';
+export type { BlobRef } from '@office/crypto';
 export * as protocol from './protocol.js';

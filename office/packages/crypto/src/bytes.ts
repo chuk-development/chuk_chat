@@ -32,7 +32,8 @@ export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 export function randomBytes(n: number): Uint8Array {
   const b = new Uint8Array(n);
-  globalThis.crypto.getRandomValues(b);
+  // getRandomValues fills at most 65536 bytes per call
+  for (let i = 0; i < n; i += 65536) globalThis.crypto.getRandomValues(b.subarray(i, Math.min(n, i + 65536)));
   return b;
 }
 

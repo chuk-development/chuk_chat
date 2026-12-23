@@ -57,3 +57,195 @@ export function passwordWrapBody(w: {
 }): Uint8Array {
   return concat(lp(w.salt), lp(utf8(w.params)), lp(w.authHash), lp(w.wrapped));
 }
+
+// ---------------------------------------------------------------------------
+// Protocol 2: hash chain, epochs, metadata, blobs, rotation.
+//
+// Every message below starts with its own versioned domain tag
+// (`office/<purpose>/v<N>`). The tag is the message version: a later format
+// gets a new tag, and an old signature can never be read as a new one.
+
+export const SIG_DOMAIN_V2 = {
+  entryUpdate: 'office/entry-update/v2',
+  entryVersion: 'office/entry-version/v2',
+  snapshot: 'office/snapshot/v2',
+  versionRecord: 'office/version-record/v1',
+  meta: 'office/doc-meta/v1',
+  blobPut: 'office/blob-put/v1',
+  blobGc: 'office/blob-gc/v1',
+  rotate: 'office/rotate/v1',
+  checkpoint: 'office/checkpoint/v1',
+  docDelete: 'office/doc-delete/v1',
+} as const;
+
+export const CHAIN_DOMAIN = {
+  genesis: 'office/chain-genesis/v1',
+  link: 'office/chain-link/v1',
+  epoch: 'office/chain-epoch/v1',
+} as const;
+
+/** Kinds of log entries. Each kind has its own signed message. */
+export const ENTRY_KIND = { update: 0, version: 1 } as const;
+export type EntryKind = (typeof ENTRY_KIND)[keyof typeof ENTRY_KIND];
+
+/** 32 zero bytes: "no previous version" and "no hash known". */
+export const ZERO32 = new Uint8Array(32);
+
+/**
+ * One log entry, signed by the writer. `baseSeq` = the newest sequence number
+ * the writer had, `baseHash` = the chain hash at `baseSeq`, `bodyHash` =
+ * SHA-256 of the body (the encrypted update, or the version record).
+ */
+export function entryMessage(
+  kind: number,
+  docId: string,
+  epoch: number,
+  baseSeq: number,
+  baseHash: Uint8Array,
+  bodyHash: Uint8Array,
+): Uint8Array {
+  const tag = kind === ENTRY_KIND.version ? SIG_DOMAIN_V2.entryVersion : kind === ENTRY_KIND.update ? SIG_DOMAIN_V2.entryUpdate : '';
+  if (!tag) throw new Error('unknown entry kind');
+  return concat(lp(utf8(tag)), lp(utf8(docId)), u64be(epoch), u64be(baseSeq), lp(baseHash), lp(bodyHash));
+}
+
+/** Input of the first chain hash of epoch 0: binds the document id and its first verify key. */
+export function chainGenesisInput(docId: string, verifyKey: Uint8Array): Uint8Array {
+  return concat(lp(utf8(CHAIN_DOMAIN.genesis)), lp(utf8(docId)), lp(verifyKey));
+}
+
+/** Input of chain hash `seq`: the previous chain hash plus the whole entry header. */
+export function chainLinkInput(
+  prev: Uint8Array,
+  seq: number,
+  kind: number,
+  baseSeq: number,
+  baseHash: Uint8Array,
+  bodyHash: Uint8Array,
+  sig: Uint8Array,
+): Uint8Array {
+  return concat(lp(utf8(CHAIN_DOMAIN.link)), lp(prev), u64be(seq), u64be(kind), u64be(baseSeq), lp(baseHash), lp(bodyHash), lp(sig));
+}
+
+/** Input of the chain hash that starts a new key epoch (after a key rotation) at `startSeq`. */
+export function chainEpochInput(docId: string, epoch: number, verifyKey: Uint8Array, prevHead: Uint8Array, startSeq: number): Uint8Array {
+  return concat(lp(utf8(CHAIN_DOMAIN.epoch)), lp(utf8(docId)), u64be(epoch), lp(verifyKey), lp(prevHead), u64be(startSeq));
+}
+
+/**
+ * Snapshot (compaction) of protocol 2. It names the chain position it
+ * replaces (`uptoSeq`, `chainHash`), the newest version at that point, and
+ * `digest`, a canonical hash of the document content (see @office/sync
+ * `stateDigest`). Clients that saw the history compare the digest with their
+ * own state; clients that load the snapshot compare it with the content.
+ */
+export function snapshotMessageV2(
+  docId: string,
+  epoch: number,
+  uptoSeq: number,
+  chainHash: Uint8Array,
+  versionHead: Uint8Array,
+  digest: Uint8Array,
+  ctHash: Uint8Array,
+): Uint8Array {
+  return concat(
+    lp(utf8(SIG_DOMAIN_V2.snapshot)),
+    lp(utf8(docId)),
+    u64be(epoch),
+    u64be(uptoSeq),
+    lp(chainHash),
+    lp(versionHead),
+    lp(digest),
+    lp(ctHash),
+  );
+}
+
+/** Body of a version log entry. Versions form their own chain through `prev`. */
+export function versionRecord(id: string, prev: Uint8Array, metaHash: Uint8Array, stateHash: Uint8Array): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V2.versionRecord)), lp(utf8(id)), lp(prev), lp(metaHash), lp(stateHash));
+}
+
+export interface VersionRecordFields {
+  id: string;
+  prev: Uint8Array;
+  metaHash: Uint8Array;
+  stateHash: Uint8Array;
+}
+
+/** Parses a version record; throws on any other bytes. */
+export function decodeVersionRecord(b: Uint8Array): VersionRecordFields {
+  const fields: Uint8Array[] = [];
+  let o = 0;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  while (o < b.length) {
+    if (o + 4 > b.length) throw new Error('bad version record');
+    const n = dv.getUint32(o);
+    o += 4;
+    if (o + n > b.length) throw new Error('bad version record');
+    fields.push(b.subarray(o, o + n));
+    o += n;
+  }
+  const td = new TextDecoder('utf-8', { fatal: true });
+  if (fields.length !== 5 || td.decode(fields[0]) !== SIG_DOMAIN_V2.versionRecord) throw new Error('bad version record');
+  const [, id, prev, metaHash, stateHash] = fields;
+  if (prev.length !== 32 || metaHash.length !== 32 || stateHash.length !== 32) throw new Error('bad version record');
+  return { id: td.decode(id), prev, metaHash, stateHash };
+}
+
+/** Encrypted document metadata record (title, type, times, owner name). `rev` only grows. */
+export function metaMessage(docId: string, epoch: number, rev: number, ctHash: Uint8Array): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V2.meta)), lp(utf8(docId)), u64be(epoch), u64be(rev), lp(ctHash));
+}
+
+/** Upload of one encrypted blob. `blobId` = base64url(SHA-256(ciphertext)). */
+export function blobPutMessage(docId: string, blobId: string, size: number): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V2.blobPut)), lp(utf8(docId)), lp(utf8(blobId)), u64be(size));
+}
+
+/** Blob garbage collection: keep these ids, the server may delete the rest. */
+export function blobGcMessage(docId: string, ts: number, keepHash: Uint8Array): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V2.blobGc)), lp(utf8(docId)), u64be(ts), lp(keepHash));
+}
+
+/** Canonical bytes of a keep list (sorted, unique), hashed for blobGcMessage. */
+export function blobKeepList(ids: string[]): Uint8Array {
+  return concat(...[...new Set(ids)].sort().map((id) => lp(utf8(id))));
+}
+
+/**
+ * Key rotation: epoch `oldEpoch` ends at `startSeq` with chain head
+ * `prevHead`; epoch `newEpoch` uses the new verify key and read hash.
+ * Signed by the old sign key (authority) and by the new sign key (possession).
+ */
+export function rotateMessage(f: {
+  docId: string;
+  oldEpoch: number;
+  newEpoch: number;
+  startSeq: number;
+  prevHead: Uint8Array;
+  newVerifyKey: Uint8Array;
+  newReadHash: Uint8Array;
+  keyHistoryHash: Uint8Array;
+}): Uint8Array {
+  return concat(
+    lp(utf8(SIG_DOMAIN_V2.rotate)),
+    lp(utf8(f.docId)),
+    u64be(f.oldEpoch),
+    u64be(f.newEpoch),
+    u64be(f.startSeq),
+    lp(f.prevHead),
+    lp(f.newVerifyKey),
+    lp(f.newReadHash),
+    lp(f.keyHistoryHash),
+  );
+}
+
+/** A client's statement "at seq, my chain hash is hash" (sent to peers in awareness). */
+export function checkpointMessage(docId: string, epoch: number, seq: number, hash: Uint8Array): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V2.checkpoint)), lp(utf8(docId)), u64be(epoch), u64be(seq), lp(hash));
+}
+
+/** Deletes a document. ts = milliseconds since epoch (server allows +-5 min). */
+export function docDeleteMessage(docId: string, ts: number): Uint8Array {
+  return concat(lp(utf8(SIG_DOMAIN_V2.docDelete)), lp(utf8(docId)), u64be(ts));
+}

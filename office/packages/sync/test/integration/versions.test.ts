@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { createDocument, type OpenedDocument } from '../../src/index';
-import { client, testServer, waitFor } from '../helpers';
+import { client, dbBytes, testServer, waitFor } from '../helpers';
 import type { RunningServer } from '@office/server';
 
 let servers: RunningServer[] = [];
@@ -74,5 +74,22 @@ describe('version history', () => {
     await a.whenSynced();
     a.provider.disconnect();
     await expect(a.versions.list()).rejects.toThrow(/offline/);
+  });
+
+  it('a version can be renamed; the name is encrypted in the metadata record and everyone sees it', async () => {
+    const srv = await testServer('vrename');
+    servers.push(srv);
+    const { docId, keys } = await createDocument(srv.url);
+    const a = track(await client(srv, docId, keys));
+    const b = track(await client(srv, docId, keys));
+    await Promise.all([a.whenSynced(), b.whenSynced()]);
+    a.doc.getText('t').insert(0, 'x');
+    const v = await a.versions.create('alt');
+    await a.versions.rename(v.id, 'Entwurf-GEHEIM-Name');
+    await waitFor(() => (b.meta.get()?.versionLabels as Record<string, string> | undefined)?.[v.id] === 'Entwurf-GEHEIM-Name');
+    expect((await b.versions.list())[0]).toMatchObject({ id: v.id, label: 'Entwurf-GEHEIM-Name' });
+    expect(b.integrity().ok).toBe(true);
+    srv.store.checkpoint();
+    expect(dbBytes(srv.store.file).includes(Buffer.from('Entwurf-GEHEIM-Name'))).toBe(false);
   });
 });

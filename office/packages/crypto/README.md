@@ -12,7 +12,7 @@ them to check signatures.
 
 ```bash
 npm install
-npm test          # vitest, 22 tests
+npm test          # vitest, 34 tests
 npm run typecheck
 ```
 
@@ -38,12 +38,52 @@ npm run typecheck
 | `sealKeyRecord(masterKey, rec)` / `openKeyRecord(masterKey, docId, sealed)` | AES-GCM seal of that record with a key-store key (AAD binds the doc id). |
 | `newDocId()` | 16 random bytes, base64url (22 characters). |
 
+### API additions (protocol 2, all additive)
+
+| Function | What it does |
+|---|---|
+| `UnsupportedVersionError` (extends `DecryptError`), `SUPPORTED_FRAME_VERSIONS`, `envelopeVersion(frame)` | Envelope versioning: an unknown version byte is reported as such |
+| `entryMessage(kind, docId, epoch, baseSeq, baseHash, bodyHash)`, `ENTRY_KIND` | Signed message of a log entry (update or version) |
+| `snapshotMessageV2`, `versionRecord` / `decodeVersionRecord`, `metaMessage`, `blobPutMessage`, `blobGcMessage` + `blobKeepList`, `rotateMessage`, `checkpointMessage`, `docDeleteMessage` | The other protocol 2 signed messages (`messages.ts`, no dependencies, the server imports it) |
+| `chainGenesisInput` / `chainLinkInput` / `chainEpochInput` (messages.ts), `chainGenesis` / `chainLink` / `chainEpochStart` / `chainFingerprint` | Hash chain over the log (see `@office/sync` README) |
+| `sha256Sync`, `createSha256()` | Synchronous / incremental SHA-256 (@noble/hashes). `sha256` now hashes inputs up to 64 KiB synchronously (faster than a WebCrypto round trip) |
+| `encryptBlob(docKey, docId, bytes, mime)` → `{ ref, ct }`, `decryptBlob(ref, docId, ct)` | Blob encryption. `ref = { id, key, mime, size }`, `id` = SHA-256 of the ciphertext |
+| `encodeBlobRef` / `decodeBlobRef` / `isBlobRef` / `findBlobRefs` | Ref string `office-blob:1:<id>.<key>.<size>.<mime>` and a finder for refs inside HTML/JSON/text |
+| `deriveAccountKeys(secret)` → `{ indexKey, idKey, boxSecret, boxPublic }` | All account keys from one secret (≥ 32 bytes) |
+| `indexEntryId(keys, docId)`, `sealIndexEntry` / `openIndexEntry` | Encrypted account index entries under opaque ids |
+| `sealToPublicKey(pub, bytes, context)` / `openSealed(keys, box, context)` | Sealed box (X25519 + HKDF + AES-GCM) for the account inbox |
+| `sealKeyHistory` / `openKeyHistory`, `KeyEpoch` | Old doc keys, encrypted with the new doc key after a rotation |
+| `aadFor` kinds `doc-meta`, `key-history` | New AAD kinds |
+
 ## Crypto choices and parameters
 
 - **Document key:** AES-256-GCM, 32 random bytes per document.
 - **Frame:** `[0x01][12-byte random IV][ciphertext + 16-byte tag]`. 29 bytes
   of overhead. With random 96-bit IVs, one key is safe for about 2^32 frames
   (NIST SP 800-38D). A document never comes near that.
+- **Envelope versions:** the first byte of every frame (and of every sealed
+  box) is its version. `decrypt` opens the versions in
+  `SUPPORTED_FRAME_VERSIONS` and throws `UnsupportedVersionError` for others,
+  so a newer scheme can be added next to the old one. Signed messages carry
+  their version in the domain tag (`office/entry-update/v2`); JSON payloads
+  carry `v: 1`; share links may carry `x=1` (other values are refused).
+- **Blobs:** per-blob key `HKDF(docKey, "office/blob-key/v1|docId|mime|SHA-256(plaintext)")`,
+  IV `HKDF(blobKey, "office/blob-iv/v1")`, AAD `office/blob/v1|docId|mime`.
+  Each key encrypts exactly one plaintext, so the fixed IV is safe, and the
+  same bytes in the same document and key epoch give the same blob (stored
+  once). The server can see that two uploads in one document are equal, not
+  what they are. The blob key travels in the ref inside the encrypted Y.Doc,
+  so blobs survive a key rotation unchanged.
+- **Account keys:** `HKDF(secret, "office/account-index-key/v1")` (AES-GCM),
+  `…-index-id/v1` (HMAC for entry ids), `…-box/v1` (X25519 secret). The app
+  provides the secret (for example from the chuk_chat user key).
+- **Sealed box:** X25519 with a fresh ephemeral key, HKDF info binds both
+  public keys and a context string (the inbox uses `office/key-grant/v1|<sub>`).
+- **Separate keys for separate jobs:** AES doc key (encryption), Ed25519 sign
+  key (signatures), X25519 box key (key transport), HKDF subkeys for read
+  token, password KEK/auth, blobs and account data. No key pair is used for
+  both encryption and signing, and nothing signs a secret (the two misuses the
+  CCS 2026 paper found in Proton Docs).
 - **AAD:** `office/<kind>/v1|<docId>`. A frame cannot be moved to another
   document or used as another kind (for example an awareness frame as an
   update).
@@ -86,8 +126,9 @@ key together could add content. `decodeShareFragment` rejects a link where
 
 - `importDocKey` needs exactly 32 bytes. `deriveReadToken` needs an
   extractable key or the raw string.
-- Revoking access means a new document: new doc key and new sign key. Old
-  links keep working for the old document id until it is deleted.
+- Revoking access no longer needs a new document: `@office/sync` rotates the
+  doc key and sign key under the same document id (key epochs). Old links
+  stop working at once.
 
 ## Dependencies
 

@@ -1,9 +1,11 @@
 // @office/crypto: keys, AES-256-GCM, Argon2id key wrap, Ed25519, share links.
 // Runs in browsers and in Node 22 (both have globalThis.crypto.subtle).
 
-import { ed25519 } from '@noble/curves/ed25519.js';
+import { ed25519, x25519 } from '@noble/curves/ed25519.js';
+import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js';
 import { argon2id } from 'hash-wasm';
 import { concat, fromB64u, fromUtf8, own, randomBytes, toB64u, utf8 } from './bytes.js';
+import { chainEpochInput, chainGenesisInput, chainLinkInput } from './messages.js';
 
 export * from './bytes.js';
 export * from './messages.js';
@@ -18,6 +20,14 @@ export class DecryptError extends Error {
   constructor(msg = 'decryption failed (wrong key, wrong context or tampered data)') {
     super(msg);
     this.name = 'DecryptError';
+  }
+}
+
+/** The envelope has a version byte this code does not know (made by a newer client). */
+export class UnsupportedVersionError extends DecryptError {
+  constructor(public version: number) {
+    super(`unsupported envelope version ${version}`);
+    this.name = 'UnsupportedVersionError';
   }
 }
 
@@ -60,6 +70,19 @@ export async function docKeyRaw(input: DocKeyInput): Promise<Uint8Array> {
 export const FRAME_VERSION = 1;
 export const IV_BYTES = 12;
 export const FRAME_OVERHEAD = 1 + IV_BYTES + 16;
+/**
+ * Envelope versions this code can open. Every encrypted frame starts with its
+ * version byte: 0x01 = AES-256-GCM, 96-bit IV, 128-bit tag. A new scheme gets
+ * a new byte; old frames stay readable, unknown ones throw
+ * UnsupportedVersionError (not a plain DecryptError), so the app can say
+ * "update the app" instead of "wrong key".
+ */
+export const SUPPORTED_FRAME_VERSIONS: readonly number[] = [FRAME_VERSION];
+
+/** The version byte of an envelope (0 for an empty input). */
+export function envelopeVersion(frame: Uint8Array): number {
+  return frame.length ? frame[0] : 0;
+}
 
 const aadBytes = (aad: string | Uint8Array) => own(typeof aad === 'string' ? utf8(aad) : aad);
 
@@ -71,7 +94,15 @@ export async function encrypt(key: CryptoKey, plaintext: Uint8Array, aad: string
   return concat(new Uint8Array([FRAME_VERSION]), iv, ct);
 }
 
+async function encryptWithIv(key: CryptoKey, iv: Uint8Array, plaintext: Uint8Array, aad: string | Uint8Array): Promise<Uint8Array> {
+  const ct = new Uint8Array(
+    await subtle().encrypt({ name: 'AES-GCM', iv: own(iv), additionalData: aadBytes(aad) }, key, own(plaintext)),
+  );
+  return concat(new Uint8Array([FRAME_VERSION]), iv, ct);
+}
+
 export async function decrypt(key: CryptoKey, frame: Uint8Array, aad: string | Uint8Array): Promise<Uint8Array> {
+  if (frame.length && !SUPPORTED_FRAME_VERSIONS.includes(frame[0])) throw new UnsupportedVersionError(frame[0]);
   if (frame.length < FRAME_OVERHEAD || frame[0] !== FRAME_VERSION) throw new DecryptError('bad frame');
   const iv = frame.subarray(1, 1 + IV_BYTES);
   try {
@@ -88,7 +119,8 @@ export async function decrypt(key: CryptoKey, frame: Uint8Array, aad: string | U
 }
 
 /** Associated data used by @office/sync: binds a frame to its kind and document. */
-export function aadFor(kind: 'update' | 'snapshot' | 'awareness' | 'version-meta' | 'version-state', docId: string): string {
+export type AadKind = 'update' | 'snapshot' | 'awareness' | 'version-meta' | 'version-state' | 'doc-meta' | 'key-history';
+export function aadFor(kind: AadKind, docId: string): string {
   return `office/${kind}/v1|${docId}`;
 }
 
@@ -96,7 +128,19 @@ export function aadFor(kind: 'update' | 'snapshot' | 'awareness' | 'version-meta
 // Hashes and HKDF
 
 export async function sha256(data: Uint8Array): Promise<Uint8Array> {
+  // Small inputs: the synchronous hash is many times faster than a WebCrypto round trip.
+  if (data.length <= 64 * 1024) return nobleSha256(data);
   return new Uint8Array(await subtle().digest('SHA-256', own(data)));
+}
+
+/** Incremental SHA-256 (synchronous, @noble/hashes). For large inputs built piece by piece. */
+export function createSha256(): { update(b: Uint8Array): unknown; digest(): Uint8Array } {
+  return nobleSha256.create();
+}
+
+/** Synchronous SHA-256 (@noble/hashes). */
+export function sha256Sync(data: Uint8Array): Uint8Array {
+  return nobleSha256(data);
 }
 
 export async function hkdf(ikm: Uint8Array, info: string, length = 32): Promise<Uint8Array> {
@@ -379,6 +423,9 @@ export function encodeShareFragment(f: ShareFragment): string {
 export function decodeShareFragment(fragment: string): ShareFragment {
   const hash = fragment.includes('#') ? fragment.slice(fragment.indexOf('#') + 1) : fragment;
   const q = new URLSearchParams(hash);
+  // Link format version: absent = 1. A later format sets x=<n>; refuse what we do not know.
+  const x = q.get('x');
+  if (x !== null && x !== '1') throw new Error('unsupported share link version');
   if (q.get('p') === '1') {
     const slot = q.get('w') ?? 'default';
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(slot)) throw new Error('invalid share link');
@@ -455,4 +502,216 @@ export async function openKeyRecord(masterKey: CryptoKey, docId: string, sealed:
 /** Random document id: 16 bytes, base64url (22 chars). */
 export function newDocId(): string {
   return toB64u(randomBytes(16));
+}
+
+// ---------------------------------------------------------------------------
+// Hash chain over the update log (protocol 2). Server and clients compute the
+// same values; see messages.ts for the exact inputs.
+
+/** Chain hash before the first entry of epoch 0. */
+export function chainGenesis(docId: string, verifyKey: string | Uint8Array): Uint8Array {
+  const vk = typeof verifyKey === 'string' ? fromB64u(verifyKey) : verifyKey;
+  return nobleSha256(chainGenesisInput(docId, vk));
+}
+
+/** Chain hash after one entry. */
+export function chainLink(
+  prev: Uint8Array,
+  e: { seq: number; kind: number; baseSeq: number; baseHash: Uint8Array; bodyHash: Uint8Array; sig: Uint8Array },
+): Uint8Array {
+  return nobleSha256(chainLinkInput(prev, e.seq, e.kind, e.baseSeq, e.baseHash, e.bodyHash, e.sig));
+}
+
+/** Chain hash at `startSeq` when a new key epoch starts (key rotation). */
+export function chainEpochStart(docId: string, epoch: number, verifyKey: string | Uint8Array, prevHead: Uint8Array, startSeq: number): Uint8Array {
+  const vk = typeof verifyKey === 'string' ? fromB64u(verifyKey) : verifyKey;
+  return nobleSha256(chainEpochInput(docId, epoch, vk, prevHead, startSeq));
+}
+
+/** Short, human-comparable form of a chain hash, e.g. "K3QF-9ZTA-M2XH-PW7C". */
+export function chainFingerprint(hash: Uint8Array): string {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let bits = 0;
+  let acc = 0;
+  let s = '';
+  for (const b of hash.subarray(0, 10)) {
+    acc = (acc << 8) | b;
+    bits += 8;
+    while (bits >= 5 && s.length < 16) {
+      bits -= 5;
+      s += A[(acc >> bits) & 31];
+    }
+  }
+  return s.match(/.{4}/g)!.join('-');
+}
+
+// ---------------------------------------------------------------------------
+// Encrypted blobs (images, attachments)
+//
+// Each blob gets its own key, derived from the doc key and the hash of the
+// plaintext (convergent within one document and one key epoch: the same image
+// pasted twice is stored once). The key and IV are used for exactly one
+// plaintext, so the deterministic IV is safe. The blob id is the SHA-256 of
+// the ciphertext; the server checks it. The blob key travels inside the
+// encrypted Y.Doc (in the blob ref), so blobs survive key rotation unchanged.
+
+export interface BlobRef {
+  /** base64url(SHA-256(ciphertext)), 43 chars. */
+  id: string;
+  /** base64url of the 32-byte blob key. */
+  key: string;
+  mime: string;
+  /** Plaintext size in bytes. */
+  size: number;
+}
+
+const BLOB_REF_PREFIX = 'office-blob:1:';
+const MIME_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
+
+const blobAad = (docId: string, mime: string) => `office/blob/v1|${docId}|${mime}`;
+
+export async function encryptBlob(
+  docKey: DocKeyInput,
+  docId: string,
+  bytes: Uint8Array,
+  mime: string,
+): Promise<{ ref: BlobRef; ct: Uint8Array }> {
+  if (!MIME_RE.test(mime)) throw new Error('bad mime type');
+  const ph = toB64u(await sha256(bytes));
+  const raw = await docKeyRaw(docKey);
+  const keyRaw = await hkdf(raw, `office/blob-key/v1|${docId}|${mime}|${ph}`);
+  const iv = await hkdf(keyRaw, 'office/blob-iv/v1', IV_BYTES);
+  const k = await subtle().importKey('raw', own(keyRaw), { name: 'AES-GCM' }, false, ['encrypt']);
+  const ct = await encryptWithIv(k, iv, bytes, blobAad(docId, mime));
+  return { ref: { id: toB64u(await sha256(ct)), key: toB64u(keyRaw), mime, size: bytes.length }, ct };
+}
+
+export async function decryptBlob(ref: BlobRef, docId: string, ct: Uint8Array): Promise<Uint8Array> {
+  if (toB64u(await sha256(ct)) !== ref.id) throw new DecryptError('blob does not match its id');
+  const keyRaw = fromB64u(ref.key);
+  if (keyRaw.length !== 32) throw new DecryptError('bad blob key');
+  const k = await subtle().importKey('raw', own(keyRaw), { name: 'AES-GCM' }, false, ['decrypt']);
+  const pt = await decrypt(k, ct, blobAad(docId, ref.mime));
+  if (pt.length !== ref.size) throw new DecryptError('blob size mismatch');
+  return pt;
+}
+
+/** `office-blob:1:<id>.<key>.<size>.<mime>` — the string editors store in the Y.Doc. */
+export function encodeBlobRef(ref: BlobRef): string {
+  return `${BLOB_REF_PREFIX}${ref.id}.${ref.key}.${ref.size}.${encodeURIComponent(ref.mime).replace(/\./g, '%2E')}`;
+}
+
+export function isBlobRef(s: unknown): s is string {
+  return typeof s === 'string' && s.startsWith(BLOB_REF_PREFIX);
+}
+
+export function decodeBlobRef(s: string): BlobRef {
+  if (!isBlobRef(s)) throw new Error('not a blob ref');
+  const m = /^([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})\.(\d{1,15})\.([^.\s]{1,400})$/.exec(s.slice(BLOB_REF_PREFIX.length));
+  if (!m) throw new Error('bad blob ref');
+  const mime = decodeURIComponent(m[4]);
+  if (!MIME_RE.test(mime)) throw new Error('bad blob ref');
+  return { id: m[1], key: m[2], size: Number(m[3]), mime };
+}
+
+/** Finds every blob ref in a string (refs can sit inside HTML, JSON or plain text). */
+export function findBlobRefs(s: string): string[] {
+  return s.match(/office-blob:1:[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}\.\d{1,15}\.[A-Za-z0-9%!#$&^_+*'()~-]+/g) ?? [];
+}
+
+// ---------------------------------------------------------------------------
+// Account keys: the encrypted per-account document index and the inbox.
+//
+// One secret from the app (for example derived from the chuk_chat user key)
+// gives three keys: an AES key for index entries, an HMAC key for opaque
+// entry ids (the server never learns doc ids from the index), and an X25519
+// key pair for the inbox (other members send new doc keys after a rotation).
+
+export interface AccountKeys {
+  indexKey: CryptoKey;
+  /** HMAC key: entry id = HMAC(docId). */
+  idKey: CryptoKey;
+  /** X25519 secret (32 bytes). */
+  boxSecret: Uint8Array;
+  /** X25519 public key, base64url. Publish it with `PUT /v1/account/box-key`. */
+  boxPublic: string;
+}
+
+export async function deriveAccountKeys(secret: Uint8Array | string): Promise<AccountKeys> {
+  const s = typeof secret === 'string' ? fromB64u(secret) : secret;
+  if (s.length < 32) throw new Error('account secret must be at least 32 bytes');
+  const idx = await hkdf(s, 'office/account-index-key/v1');
+  const id = await hkdf(s, 'office/account-index-id/v1');
+  const box = await hkdf(s, 'office/account-box/v1');
+  return {
+    indexKey: await subtle().importKey('raw', own(idx), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']),
+    idKey: await subtle().importKey('raw', own(id), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
+    boxSecret: box,
+    boxPublic: toB64u(x25519.getPublicKey(box)),
+  };
+}
+
+/** Opaque id of a document in the account index (base64url, 32 chars). */
+export async function indexEntryId(keys: AccountKeys, docId: string): Promise<string> {
+  const mac = new Uint8Array(await subtle().sign('HMAC', keys.idKey, own(utf8(`office/index-id/v1|${docId}`))));
+  return toB64u(mac).slice(0, 32);
+}
+
+export async function sealIndexEntry(keys: AccountKeys, entryId: string, payload: unknown): Promise<Uint8Array> {
+  return encrypt(keys.indexKey, utf8(JSON.stringify(payload)), `office/account-index/v1|${entryId}`);
+}
+
+export async function openIndexEntry<T = unknown>(keys: AccountKeys, entryId: string, ct: Uint8Array): Promise<T> {
+  return JSON.parse(fromUtf8(await decrypt(keys.indexKey, ct, `office/account-index/v1|${entryId}`))) as T;
+}
+
+/**
+ * Sealed box to an X25519 public key: `[0x01][32-byte ephemeral public][AES-GCM frame]`.
+ * Key = HKDF(X25519(eph, recipient), info binds both public keys and `context`).
+ */
+export async function sealToPublicKey(recipient: string, plaintext: Uint8Array, context: string): Promise<Uint8Array> {
+  const pk = fromB64u(recipient);
+  if (pk.length !== 32) throw new Error('bad public key');
+  const eph = x25519.utils.randomSecretKey();
+  const ephPub = x25519.getPublicKey(eph);
+  const shared = x25519.getSharedSecret(eph, pk);
+  const k = await hkdf(shared, `office/box/v1|${context}|${toB64u(ephPub)}|${recipient}`);
+  const key = await subtle().importKey('raw', own(k), { name: 'AES-GCM' }, false, ['encrypt']);
+  return concat(new Uint8Array([1]), ephPub, await encrypt(key, plaintext, `office/box/v1|${context}`));
+}
+
+export async function openSealed(keys: Pick<AccountKeys, 'boxSecret' | 'boxPublic'>, sealed: Uint8Array, context: string): Promise<Uint8Array> {
+  if (sealed.length < 33 + FRAME_OVERHEAD) throw new DecryptError('bad sealed box');
+  if (sealed[0] !== 1) throw new UnsupportedVersionError(sealed[0]);
+  const ephPub = sealed.subarray(1, 33);
+  let shared: Uint8Array;
+  try {
+    shared = x25519.getSharedSecret(keys.boxSecret, ephPub);
+  } catch {
+    throw new DecryptError('bad sealed box');
+  }
+  const k = await hkdf(shared, `office/box/v1|${context}|${toB64u(ephPub)}|${keys.boxPublic}`);
+  const key = await subtle().importKey('raw', own(k), { name: 'AES-GCM' }, false, ['decrypt']);
+  return decrypt(key, sealed.subarray(33), `office/box/v1|${context}`);
+}
+
+// ---------------------------------------------------------------------------
+// Key history: after a rotation, the new doc key also unlocks the old keys
+// (old versions are encrypted with them). Stored on the server, encrypted
+// with the new doc key.
+
+export interface KeyEpoch {
+  epoch: number;
+  docKey: string;
+  verifyKey: string;
+}
+
+export async function sealKeyHistory(docKey: DocKeyInput, docId: string, epoch: number, history: KeyEpoch[]): Promise<Uint8Array> {
+  return encrypt(await importDocKey(docKey), utf8(JSON.stringify({ v: 1, epoch, history })), `${aadFor('key-history', docId)}|${epoch}`);
+}
+
+export async function openKeyHistory(docKey: DocKeyInput, docId: string, epoch: number, ct: Uint8Array): Promise<KeyEpoch[]> {
+  const o = JSON.parse(fromUtf8(await decrypt(await importDocKey(docKey), ct, `${aadFor('key-history', docId)}|${epoch}`)));
+  if (o.v !== 1 || o.epoch !== epoch || !Array.isArray(o.history)) throw new DecryptError('bad key history');
+  return o.history as KeyEpoch[];
 }

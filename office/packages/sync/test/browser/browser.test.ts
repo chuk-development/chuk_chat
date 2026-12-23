@@ -78,6 +78,29 @@ it('two Chrome users edit, see presence, and the IndexedDB copy works offline', 
 
   await a.waitForFunction(() => (window as any).o.doc.getText('t').toString() === 'Hallo aus Chrome A und B');
 
+  // both see the same history head; nothing was reported
+  const fpA = await a.evaluate(() => (window as any).o.integrity());
+  const fpB = await b.evaluate(() => (window as any).o.integrity());
+  expect(fpA.ok && fpB.ok).toBe(true);
+  expect(fpA.fingerprint).toBe(fpB.fingerprint);
+
+  // the browser 'offline' event drops the socket at once; 'online' brings it back
+  const net = await b.evaluate(async () => {
+    const o = (window as any).o;
+    window.dispatchEvent(new Event('offline'));
+    const right = o.status();
+    window.dispatchEvent(new Event('online'));
+    await o.whenSynced();
+    return { right, after: o.status() };
+  });
+  expect(net).toEqual({ right: 'offline', after: 'synced' });
+
+  // closing the page removes our presence at once (no 30 s timeout); coming back restores it
+  await b.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await a.waitForFunction(() => ![...(window as any).o.awareness.getStates().values()].some((x: any) => x?.user?.name === 'Ben'), null, { timeout: 3000 });
+  await b.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await a.waitForFunction(() => [...(window as any).o.awareness.getStates().values()].some((x: any) => x?.user?.name === 'Ben'), null, { timeout: 3000 });
+
   // reload page B and open without network: the IndexedDB copy has the text
   await b.evaluate(() => (window as any).o.close());
   await b.reload();
