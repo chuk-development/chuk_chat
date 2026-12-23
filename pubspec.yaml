@@ -255,6 +255,11 @@ flutter:
     # Lab logos in front of each model in the model menu. The same SVGs as the
     # website (chuk.chat static/logos/models/), drawn as one-colour silhouettes.
     - assets/model_logos/
+    # Chuk Office web bundle (docs/OFFICE.md). Build output of
+    # scripts/build_office_bundle.sh, gitignored except the two README files
+    # that keep the folders. A FEATURE_OFFICE build must run the script first.
+    - assets/office/
+    - assets/office/assets/
     - web/icons/Icon-512.png
     - windows/runner/resources/app_icon.ico
   # The three selectable chat fonts, bundled locally (previously fetched at

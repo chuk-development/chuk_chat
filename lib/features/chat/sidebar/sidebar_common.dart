@@ -25,6 +25,8 @@ import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
 import 'package:chuk_chat/features/voice/voice_call_summary.dart'
     show voiceCallPreview;
 import 'package:chuk_chat/features/settings/services/workspaces_setting.dart';
+import 'package:chuk_chat/features/office/office_config.dart';
+import 'package:chuk_chat/features/office/screens/office_screen.dart';
 
 const int kSidebarPageSize = 40;
 
@@ -131,6 +133,9 @@ const ValueKey<String> kSidebarAddComputerKey = ValueKey<String>(
   'sidebar-add-computer',
 );
 
+/// The Chuk Office entry of both sidebars.
+const ValueKey<String> kSidebarOfficeKey = ValueKey<String>('sidebar-office');
+
 /// The destinations shared by both sidebars, with a platform-owned search
 /// entry because mobile morphs that card into a field while desktop does not.
 ///
@@ -154,6 +159,10 @@ List<Widget> buildSidebarNavigationCards({
   /// The Agents build's "Add your computer" entry. Null, as in chuk_chat and
   /// on any device that already has a computer, draws no row.
   VoidCallback? onAddComputerTapped,
+
+  /// The Chuk Office entry ("Dokumente", docs/OFFICE.md). A parameter only
+  /// so tests can draw both states of the build flag.
+  bool showOffice = kFeatureOffice,
 }) {
   final l = AppLocalizations.of(context);
   return <Widget>[
@@ -175,6 +184,13 @@ List<Widget> buildSidebarNavigationCards({
         icon: Icons.image_rounded,
         label: l?.media ?? 'Media',
         onTap: onMediaTapped,
+      ),
+    if (showOffice)
+      SbNavCard(
+        key: kSidebarOfficeKey,
+        icon: Icons.description_rounded,
+        label: officeEntryLabel(context),
+        onTap: () => unawaited(openOfficeScreen(context)),
       ),
     if (onAddComputerTapped != null)
       SbNavCard(

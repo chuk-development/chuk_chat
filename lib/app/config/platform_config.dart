@@ -179,3 +179,12 @@ const bool kFeatureWhoop = bool.fromEnvironment(
   'FEATURE_WHOOP',
   defaultValue: false,
 );
+
+/// Chuk Office (Docs, Sheets, Slides) in a WebView: the "Dokumente" entry
+/// in both sidebars (docs/OFFICE.md). Off by default. A build with it on
+/// must run scripts/build_office_bundle.sh first, or the screen says that
+/// the build has no Office.
+const bool kFeatureOffice = bool.fromEnvironment(
+  'FEATURE_OFFICE',
+  defaultValue: false,
+);
