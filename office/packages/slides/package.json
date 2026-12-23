@@ -1,0 +1,44 @@
+{
+  "name": "@office/slides",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "dev": "vite --port 5183 --strictPort",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "fixtures": "bash fixtures/make_fixtures.sh",
+    "roundtrip": "vitest run test/roundtrip.test.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "fractional-indexing": "^4.0.0",
+    "jszip": "^3.10.2",
+    "lib0": "^0.2.121",
+    "lucide-react": "^1.96.0",
+    "pptxgenjs": "^4.0.1",
+    "pptxtojson": "^3.0.3",
+    "quill": "^2.0.3",
+    "quill-cursors": "^4.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "y-protocols": "^1.0.7",
+    "y-quill": "^1.0.0",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "typescript": "~5.9",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,61 @@
+/* Demo page only. Tokens from office/mockup/DESIGN.md. */
+:root {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --border: #e4e4e7;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+  --accent: #f4f4f5;
+  --ring: #a1a1aa;
+  --canvas: #f4f4f5;
+  --type: #ea580c;
+}
+html, body, #root { height: 100%; margin: 0; }
+body {
+  font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--foreground);
+  background: var(--background);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+.demo { display: flex; flex-direction: column; height: 100%; }
+.demo-bar {
+  height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.demo-tile { width: 28px; height: 28px; border-radius: 6px; background: var(--type); color: #fff; display: flex; align-items: center; justify-content: center; }
+.demo-title { font-weight: 500; }
+.demo-ext { color: var(--muted-foreground); }
+.demo-spacer { flex: 1; }
+.demo-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--background); color: var(--foreground);
+  font: inherit; font-size: 13px; cursor: pointer;
+}
+.demo-btn:hover { background: var(--accent); }
+.demo-btn.is-primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.demo-panes { display: flex; flex: 1; min-height: 0; }
+.demo-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+.demo-pane:last-child { border-right: 0; }
+.demo-user { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); }
+.demo-avatar { width: 20px; height: 20px; border-radius: 999px; color: #fff; font-size: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.demo-user b { color: var(--foreground); font-weight: 500; }
+.demo-editor { flex: 1; min-height: 0; }
+.tb { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--background); }
+.tb-btn { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--foreground); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.tb-btn:hover { background: var(--accent); }
+.tb-btn.is-on { background: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+.tb-sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+.tb > * { flex-shrink: 0; }
+.tb-select { height: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); font: inherit; font-size: 12px; padding: 0 4px; }
+.tb-color { position: relative; width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.tb-color:hover { background: var(--accent); }
+.tb-color input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.tb-text { height: 28px; min-width: 44px; border: 0; background: transparent; font: inherit; font-size: 12px; color: var(--muted-foreground); cursor: pointer; border-radius: 6px; }
+.tb-text:hover { background: var(--accent); }
+.tb-info { margin-left: 6px; font-size: 12px; color: var(--muted-foreground); }
+.demo-status { height: 28px; flex-shrink: 0; display: flex; align-items: center; gap: 16px; padding: 0 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); }
+.demo-toast { position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); background: var(--primary); color: var(--primary-foreground); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 2000; }
