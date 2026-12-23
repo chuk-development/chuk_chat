@@ -224,8 +224,10 @@ class _Composer extends StatelessWidget {
                   style: ts(13, lh: 20, color: pal.mutedForeground),
                 ),
                 style: ts(13, lh: 20, color: pal.foreground),
-                minHeight: 50,
-                maxHeight: 50,
+                // Height of the text area only; the 10px top padding
+                // comes on top. 40 + 10 fills the 50px box exactly.
+                minHeight: 40,
+                maxHeight: 40,
                 resizable: false,
                 padding: const EdgeInsets.only(left: 12, right: 12, top: 10),
                 decoration: const ShadDecoration(
