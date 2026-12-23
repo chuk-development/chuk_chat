@@ -12,7 +12,7 @@ import type { AppId } from '@/integration/types'
 import { APP_ORDER, APPS } from '@/lib/apps'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { AI_MODELS, FONTS, updateAi, updateSettings, useSettings, type Language } from '@/stores/settings'
+import { AI_MODELS, FONTS, updateAi, updateSettings, useSettings, type AiProviderKind, type Language } from '@/stores/settings'
 import { THEME_ORDER, THEMES, resolveTheme, type ThemeId } from '@/themes/themes'
 
 function Section({ id, icon: Icon, title, text, children }: { id: string; icon: typeof Palette; title: string; text?: string; children: ReactNode }) {
@@ -190,8 +190,23 @@ export function SettingsPage() {
             </Section>
 
             <Section id="ai" icon={Sparkles} title={t('settings.ai')} text={t('settings.aiText')}>
+              <Field label="Anbieter" text={s.ai.provider === 'chuk' ? 'Mit dem Chuk-Konto, abgerechnet über das Abo.' : 'Der Schlüssel bleibt in diesem Browser.'}>
+                <Select value={s.ai.provider} onValueChange={(v) => updateAi({ provider: v as AiProviderKind })}>
+                  <SelectTrigger className="h-9 w-72 text-[13px]" aria-label="Anbieter">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="chuk" className="text-[13px]">Chuk-Konto (api.chuk.chat)</SelectItem>
+                    <SelectItem value="openai" className="text-[13px]">OpenAI-kompatible API</SelectItem>
+                    <SelectItem value="anthropic" className="text-[13px]">Anthropic-kompatible API</SelectItem>
+                    {(import.meta.env.DEV || import.meta.env.MODE === 'e2e') && (
+                      <SelectItem value="test" className="text-[13px]">Testmodell (nur Entwicklung)</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </Field>
               <Field label={t('settings.aiBaseUrl')} htmlFor="ai-url">
-                <Input id="ai-url" value={s.ai.baseUrl} placeholder="https://api.chuk.chat/v1" onChange={(e) => updateAi({ baseUrl: e.target.value.trim() })} className="h-9 w-72 font-mono text-xs md:text-xs" />
+                <Input id="ai-url" value={s.ai.baseUrl} placeholder={s.ai.provider === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.chuk.chat/v1'} onChange={(e) => updateAi({ baseUrl: e.target.value.trim() })} className="h-9 w-72 font-mono text-xs md:text-xs" />
               </Field>
               <Field label={t('settings.aiModel')}>
                 <Select value={AI_MODELS.some((m) => m.id === s.ai.model) ? s.ai.model : '__custom'} onValueChange={(v) => v !== '__custom' && updateAi({ model: v })}>

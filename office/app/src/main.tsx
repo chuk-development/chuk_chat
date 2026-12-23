@@ -17,7 +17,7 @@ if (q.get('paper')) updateSettings({ darkPaper: q.get('paper') === 'dark' })
 startThemeSync()
 void loadIndex()
 
-// Test hooks (dev server only): the command log lives in integration/placeholders/api.ts.
+// Test hooks (dev server and e2e builds only).
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
   const w = window as unknown as { __chukOffice?: Record<string, unknown> }
   w.__chukOffice = { ...w.__chukOffice, shellCommands: Object.keys(SHELL_COMMANDS) }

@@ -1,5 +1,5 @@
-import { ArrowLeft, Eye, FileQuestion, RotateCcw, Type, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { ArrowLeft, Eye, FileQuestion, KeyRound, Loader2, RotateCcw, Type, WifiOff, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import type * as Y from 'yjs'
@@ -20,21 +20,41 @@ import { ShareDialog } from '@/components/shell/ShareDialog'
 import { StatusBar } from '@/components/shell/StatusBar'
 import { TitleBar, type Presence } from '@/components/shell/TitleBar'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { useLayoutMode } from '@/hooks/useLayoutMode'
-import { AiPane } from '@/integration/ai'
-import { commentsOf } from '@/integration/comments'
-import { fingerprint as keyFingerprint, parseShareFragment } from '@/integration/crypto'
+import { canWrite, fingerprint as keyFingerprint, parseShareFragment, toStoredKeys, type ParsedFragment } from '@/integration/crypto'
 import { EDITORS } from '@/integration/editors'
-import { nameVersion, openDocument } from '@/integration/sync'
-import type { EditorApi, OpenedDocument, PresenceState, SyncStatus, VersionInfo } from '@/integration/types'
+import { createAutoVersion, fetchDocMeta, nameVersion, openDocument, readMeta, setTitleRecord, unlockWithPassword, writeMeta, type RealOpened } from '@/integration/sync'
+import { applyTemplate, isEmptyDoc } from '@/integration/templates'
+import type { AppEditorApi, AppId, PresenceState, SyncStatus, VersionInfo } from '@/integration/types'
 import { APPS } from '@/lib/apps'
 import { cn } from '@/lib/utils'
-import { demoComments, demoPeers, demoVersions, DEMO_ENABLED } from '@/stores/demo'
-import { createDoc, loadIndex, markEdited, me, renameDoc, takePendingImport, touchDoc, upsertSharedDoc, useIndex, type DocEntry } from '@/stores/documents'
+import { clearPendingTemplate, createDoc, indexStore, loadIndex, markEdited, me, patchDoc, renameDoc, takePendingImport, touchDoc, upsertSharedDoc, useIndex, type DocEntry } from '@/stores/documents'
 import { AI_MODELS, updateAi, updateSettings, useSettings } from '@/stores/settings'
 
+const AiPane = lazy(() => import('@/integration/ai').then((m) => ({ default: m.AiPane })))
+
 type Pane = 'ai' | 'comments' | 'history' | 'info'
+
+/** Sync errors the person should read (German), by @office/sync error code. */
+const SYNC_ERRORS: Record<string, [string, string]> = {
+  not_found: ['Kein Zugriff', 'Der Server kennt dieses Dokument mit diesem Schlüssel nicht: Der Link ist veraltet oder das Dokument wurde gelöscht.'],
+  rotated: ['Zugang erneuert', 'Die Schlüssel dieses Dokuments wurden erneuert. Für weiteren Zugriff braucht es einen neuen Link.'],
+  deleted: ['Dokument gelöscht', 'Dieses Dokument gibt es auf dem Server nicht mehr.'],
+  bad_signature: ['Änderung abgelehnt', 'Mit diesem Link darfst du nur lesen.'],
+  integrity: ['Prüfung fehlgeschlagen', 'Eine Änderung vom Server ließ sich nicht prüfen. Das Dokument synchronisiert vorerst nicht.'],
+  bad_entry: ['Prüfung fehlgeschlagen', 'Eine Änderung vom Server hatte keine gültige Signatur und wurde verworfen.'],
+  bad_snapshot: ['Prüfung fehlgeschlagen', 'Ein Stand vom Server ließ sich nicht prüfen und wurde verworfen.'],
+  too_large: ['Zu groß', 'Eine Änderung ist größer als der Server erlaubt. Sie bleibt nur in diesem Browser.'],
+  doc_too_large: ['Dokument zu groß', 'Das Dokument hat die Größengrenze des Servers erreicht.'],
+}
+/** Errors that only mean "try again later" (the status shows it). */
+const QUIET_ERRORS = new Set(['rate_limited', 'connect_failed', 'snapshot_failed', 'conflict', 'not_ready', 'offline', 'timeout'])
+
+/** Auto version: at most every 10 minutes while someone edits. */
+const AUTO_VERSION_MS = 10 * 60_000
 
 export function EditorPage() {
   const { docId } = useParams()
@@ -42,70 +62,166 @@ export function EditorPage() {
   const loaded = useIndex((s) => s.loaded)
   const doc = useIndex((s) => s.docs.find((d) => d.id === docId))
   const navigate = useNavigate()
-  const [claiming, setClaiming] = useState(false)
+  const [claim, setClaim] = useState<ParsedFragment | null>(null)
+  const [claimError, setClaimError] = useState<string | null>(null)
 
   useEffect(() => {
     void loadIndex()
   }, [])
 
-  // Opened through a share link (#k=…) that is not in the local index yet.
+  // Opened through a share link: keys (or a password slot) in the fragment.
   useEffect(() => {
-    if (!loaded || doc || !docId || claiming) return
+    if (!loaded || !docId) return
     const frag = parseShareFragment(location.hash)
-    if (!frag.key) return
-    setClaiming(true)
-    void upsertSharedDoc({ id: docId, app: 'docs', title: 'Geteiltes Dokument', keys: { docKey: frag.key, verifyKey: frag.key } }).then(() => {
-      navigate(`/d/${docId}`, { replace: true })
-    })
-  }, [loaded, doc, docId, location.hash, claiming, navigate])
+    if (frag.kind === 'none') return
+    if (frag.kind === 'invalid') {
+      setClaimError('Der Link ist beschädigt: Der Schlüssel nach dem # fehlt oder ist unvollständig.')
+      return
+    }
+    if (frag.kind === 'password') {
+      setClaim(frag)
+      return
+    }
+    void (async () => {
+      const cur = doc
+      // A link never downgrades the keys this device already has (edit stays edit).
+      const keys = cur && canWrite(cur.keys) && !canWrite(frag.keys) && cur.keys.docKey === frag.keys.docKey ? cur.keys : frag.keys
+      // Title, type and owner from the encrypted metadata record (the link's keys open it).
+      const meta = await fetchDocMeta(docId, keys)
+      await upsertSharedDoc({
+        id: docId,
+        app: meta?.app ?? frag.app ?? cur?.app ?? 'docs',
+        keys,
+        title: meta?.title ?? cur?.title ?? 'Geteiltes Dokument',
+        ...(meta?.ownerName && !cur ? { owner: { id: 'unknown', name: meta.ownerName, color: '#52525b' } } : {}),
+      })
+      navigate(`/d/${docId}${location.search}`, { replace: true })
+    })()
+  }, [loaded, docId, location.hash]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!loaded || claiming) return <div className="h-full bg-background" aria-busy="true" />
+  if (claimError)
+    return <Problem title="Link ungültig" text={claimError} onBack={() => navigate('/')} />
+  if (claim?.kind === 'password' && docId)
+    return (
+      <PasswordGate
+        docId={docId}
+        slot={claim.slot}
+        onUnlocked={async (keys) => {
+          const meta = await fetchDocMeta(docId, keys)
+          await upsertSharedDoc({
+            id: docId,
+            app: meta?.app ?? claim.app ?? doc?.app ?? 'docs',
+            keys,
+            title: meta?.title ?? doc?.title ?? 'Geteiltes Dokument',
+            ...(meta?.ownerName && !doc ? { owner: { id: 'unknown', name: meta.ownerName, color: '#52525b' } } : {}),
+          })
+          setClaim(null)
+          navigate(`/d/${docId}${location.search}`, { replace: true })
+        }}
+      />
+    )
+  if (!loaded || parseShareFragment(location.hash).kind === 'keys') return <div className="h-full bg-background" aria-busy="true" />
   if (!doc || doc.trashedAt != null)
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 bg-background p-6 text-center" data-page="not-found">
-        <FileQuestion className="size-8 text-muted-foreground" strokeWidth={1.5} />
-        <h1 className="text-base font-semibold">{doc ? 'Dieses Dokument liegt im Papierkorb' : 'Dokument nicht gefunden'}</h1>
-        <p className="max-w-sm text-[13px] leading-5 text-muted-foreground">
-          {doc ? 'Stelle es im Papierkorb wieder her, um es zu öffnen.' : 'Der Link ist unvollständig oder das Dokument wurde gelöscht. Ein geteilter Link braucht den Schlüssel nach dem #.'}
-        </p>
-        <Button variant="outline" className="h-9 gap-2 text-[13px]" onClick={() => navigate(doc ? '/trash' : '/')}>
-          <ArrowLeft className="size-4" strokeWidth={1.75} /> {doc ? 'Zum Papierkorb' : 'Zur Startseite'}
-        </Button>
-      </div>
+      <Problem
+        title={doc ? 'Dieses Dokument liegt im Papierkorb' : 'Dokument nicht gefunden'}
+        text={doc ? 'Stelle es im Papierkorb wieder her, um es zu öffnen.' : 'Der Link ist unvollständig oder das Dokument wurde gelöscht. Ein geteilter Link braucht den Schlüssel nach dem #.'}
+        back={doc ? 'Zum Papierkorb' : 'Zur Startseite'}
+        onBack={() => navigate(doc ? '/trash' : '/')}
+      />
     )
-  return <EditorShell key={doc.id} doc={doc} />
+  return <EditorShell key={`${doc.id}:${doc.keys.docKey}`} doc={doc} />
+}
+
+function Problem({ title, text, back = 'Zur Startseite', onBack }: { title: string; text: string; back?: string; onBack: () => void }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 bg-background p-6 text-center" data-page="not-found">
+      <FileQuestion className="size-8 text-muted-foreground" strokeWidth={1.5} />
+      <h1 className="text-base font-semibold">{title}</h1>
+      <p className="max-w-sm text-[13px] leading-5 text-muted-foreground">{text}</p>
+      <Button variant="outline" className="h-9 gap-2 text-[13px]" onClick={onBack}>
+        <ArrowLeft className="size-4" strokeWidth={1.75} /> {back}
+      </Button>
+    </div>
+  )
+}
+
+function PasswordGate({ docId, slot, onUnlocked }: { docId: string; slot: string; onUnlocked: (keys: DocEntry['keys']) => void }) {
+  const [pw, setPw] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <div className="flex h-full items-center justify-center bg-canvas p-6" data-page="password">
+      <form
+        className="flex w-full max-w-sm flex-col gap-4 rounded-xl border bg-background p-6"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (!pw) return
+          setBusy(true)
+          setError(null)
+          const r = await unlockWithPassword({ docId, slot, password: pw })
+          setBusy(false)
+          if (r.ok) onUnlocked(r.keys)
+          else setError(r.error)
+        }}
+      >
+        <div className="flex size-10 items-center justify-center rounded-full bg-muted">
+          <KeyRound className="size-5" strokeWidth={1.75} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-base font-semibold">Passwort eingeben</h1>
+          <p className="text-[13px] leading-5 text-muted-foreground">Dieses Dokument ist mit einem Passwort geschützt. Das Passwort wird nur in diesem Browser geprüft und nie gesendet.</p>
+        </div>
+        <Input type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Passwort" aria-invalid={!!error} autoComplete="current-password" className="h-9 text-[13px] md:text-[13px]" />
+        {error && (
+          <p role="alert" className="-mt-2 text-xs text-destructive" data-password-error="">
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="h-9 gap-2 text-[13px]" disabled={busy || !pw}>
+          {busy && <Loader2 className="size-4 animate-spin" strokeWidth={1.75} />}
+          Öffnen
+        </Button>
+      </form>
+    </div>
+  )
 }
 
 const PROMPTS: Record<string, string> = {
   'ai.summarize': 'Fasse den Inhalt kurz zusammen.',
   'ai.rewrite': 'Formuliere die markierte Stelle klarer und kürzer.',
   'ai.translate': 'Übersetze die markierte Stelle ins Englische.',
+  'review.translate': 'Übersetze die markierte Stelle ins Englische.',
   'ai.suggestions': 'Prüfe das Dokument und schlage Verbesserungen vor.',
   'ai.answerComments': 'Beantworte die offenen Kommentare.',
   'ai.cleanup': 'Räume Formatierung und Leerzeilen auf.',
 }
 
-const seededComments = new Set<string>()
-
-function useEditorState(api: EditorApi | null, app: DocEntry['app']) {
+function useEditorState(api: AppEditorApi | null, app: DocEntry['app']) {
   const fallback = useMemo(() => INITIAL_STATE[app], [app])
   const sub = useCallback((cb: () => void) => (api ? api.subscribe(cb) : () => {}), [api])
   return useSyncExternalStore(sub, () => (api ? api.getState() : fallback))
 }
 
-function usePresence(awareness: OpenedDocument['awareness'] | null): Presence[] {
+function usePresence(awareness: RealOpened['awareness'] | null): Presence[] {
   const [people, setPeople] = useState<Presence[]>([])
   useEffect(() => {
     if (!awareness) return
     const update = () => {
-      const out: Presence[] = []
+      // One avatar per person: the same person in two tabs shows once (the newest tab).
+      const byUser = new Map<string, Presence>()
+      const myId = (awareness.getLocalState() as PresenceState | null)?.user?.id
       awareness.getStates().forEach((st, clientId) => {
         if (clientId === awareness.clientID) return
         const u = (st as PresenceState).user
-        if (u) out.push({ clientId, name: u.name, color: u.color, ai: u.ai })
+        if (!u || (u.id && u.id === myId)) return
+        const key = u.id || String(clientId)
+        const cur = byUser.get(key)
+        if (!cur || clientId > cur.clientId) byUser.set(key, { clientId, name: u.name, color: u.color, ai: u.ai })
       })
-      out.sort((a, b) => Number(!!a.ai) - Number(!!b.ai))
-      setPeople(out)
+      const out = [...byUser.values()]
+      out.sort((a, b) => Number(!!a.ai) - Number(!!b.ai) || a.clientId - b.clientId)
+      setPeople((prev) => (prev.length === out.length && prev.every((p, i) => p.clientId === out[i].clientId && p.name === out[i].name && p.color === out[i].color) ? prev : out))
     }
     update()
     awareness.on('change', update)
@@ -113,6 +229,9 @@ function usePresence(awareness: OpenedDocument['awareness'] | null): Presence[] 
   }, [awareness])
   return people
 }
+
+/** Content state before the editor mounts. */
+type Phase = 'opening' | 'waiting' | 'unavailable' | 'ready'
 
 function EditorShell({ doc }: { doc: DocEntry }) {
   const app = doc.app
@@ -125,14 +244,15 @@ function EditorShell({ doc }: { doc: DocEntry }) {
   const collapsed = useSettings((s) => s.ribbonCollapsed)
   const searchRef = useRef<HTMLInputElement>(null)
 
-  const [opened, setOpened] = useState<OpenedDocument | null>(null)
+  const [opened, setOpened] = useState<RealOpened | null>(null)
+  const [phase, setPhase] = useState<Phase>('opening')
   const [status, setStatus] = useState<SyncStatus>('connecting')
-  const [api, setApi] = useState<EditorApi | null>(null)
+  const [api, setApi] = useState<AppEditorApi | null>(null)
   const [tab, setTab] = useState(() => (q.get('tab') && info.tabs.includes(q.get('tab')!) ? q.get('tab')! : 'Start'))
   const [pane, setPane] = useState<Pane | null>(() => {
     const p = q.get('pane')
     if (p === 'none') return null
-    return p === 'history' || p === 'comments' || p === 'info' || p === 'ai' ? p : mode === 'desktop' ? 'ai' : null
+    return p === 'history' || p === 'comments' || p === 'info' || p === 'ai' ? p : null
   })
   const [backstage, setBackstage] = useState<BackstageSection | null>(() => (q.get('backstage') as BackstageSection | null) ?? null)
   const [shareOpen, setShareOpen] = useState(q.get('dialog') === 'share')
@@ -144,50 +264,130 @@ function EditorShell({ doc }: { doc: DocEntry }) {
   const [aiPrompt, setAiPrompt] = useState<{ text: string; nonce: number } | undefined>()
   const [fp, setFp] = useState('')
   const [phoneTools, setPhoneTools] = useState(false)
+  const [wordCount, setWordCount] = useState(false)
 
   const meId = me().id
-  const myRole = doc.owner.id === meId ? 'owner' : (doc.members.find((m) => m.person.id === meId)?.role ?? 'viewer')
-  const readOnly = myRole === 'viewer' || !!preview
-  const canComment = !preview && myRole !== 'viewer'
+  const writer = canWrite(doc.keys)
+  const readOnly = !writer || !!preview
+  const canComment = !preview && writer
   const state = useEditorState(api, app)
   const people = usePresence(opened?.awareness ?? null)
-  const comments = useMemo(() => (opened ? commentsOf(opened.doc) : null), [opened])
+  const lastVersionAt = useRef(0)
+  const rotating = useRef(false)
 
-  /* Open the document through the sync adapter. */
+  /* Open the document through @office/sync. */
   useEffect(() => {
     let alive = true
-    let handle: OpenedDocument | null = null
+    let handle: RealOpened | null = null
+    const offs: (() => void)[] = []
     void (async () => {
-      const o = await openDocument({
-        docId: doc.id,
-        keys: doc.keys,
-        user: { id: user.id, name: user.name, color: user.color },
-        seedVersions: demoVersions(doc),
-        demoPeers: demoPeers(doc, meId),
-      })
+      let o: RealOpened
+      try {
+        o = await openDocument({ docId: doc.id, keys: doc.keys, user: { id: user.id, name: user.name, color: user.color } })
+      } catch (e) {
+        if (alive) toast.error('Dokument lässt sich nicht öffnen', { description: e instanceof Error ? e.message : String(e) })
+        if (alive) setPhase('unavailable')
+        return
+      }
       if (!alive) return o.destroy()
       handle = o
       setOpened(o)
       setStatus(o.status())
-      o.onStatus((s) => {
-        setStatus(s)
-        bridge().emit('dirty', { docId: doc.id, dirty: s === 'online' })
-      })
-      setVersions(await o.versions.list())
-      if (DEMO_ENABLED && !seededComments.has(doc.id)) {
-        seededComments.add(doc.id)
-        const c = commentsOf(o.doc)
-        if (c.list().length === 0)
-          for (const t of demoComments(doc)) {
-            const id = c.add(t.anchor, t.text, t.author, Date.now() - t.minutesAgo * 60000)
-            for (const r of t.replies ?? []) c.reply(id, r, { id: meId, name: user.name, color: user.color })
-            if (t.resolved) c.setResolved(id, true)
-          }
+      offs.push(
+        o.onStatus((s) => {
+          setStatus(s)
+          bridge().emit('dirty', { docId: doc.id, dirty: s !== 'synced' })
+        }),
+        o.onError((e) => {
+          if (rotating.current && (e.code === 'rotated' || e.code === 'connect_failed')) return
+          const msg = SYNC_ERRORS[e.code] ?? (QUIET_ERRORS.has(e.code) ? null : ['Synchronisierung gestört', `Fehler „${e.code}“. Die Änderungen bleiben in diesem Browser.`])
+          if (msg) toast.error(msg[0], { description: msg[1], id: `sync-${e.code}` })
+        }),
+      )
+
+      // A document seen for the first time on this device: wait for the server copy,
+      // so the editor does not seed an empty document of its own.
+      // (Not for a document this person just created: the server copy is empty too.)
+      const fresh = doc.owner.id === meId && doc.lastOpenedAt == null
+      if (!fresh && isEmptyDoc(app, o.doc)) {
+        setPhase('waiting')
+        const synced = o.whenSynced().then(() => true)
+        const timeout = new Promise<boolean>((r) => setTimeout(() => r(false), 15_000))
+        const ok = await Promise.race([synced, timeout])
+        if (!alive) return
+        if (!ok && isEmptyDoc(app, o.doc) && doc.owner.id !== meId) {
+          setPhase('unavailable')
+          // Keep waiting in the background; open when it arrives.
+          await synced
+          if (!alive) return
+        }
       }
+
+      // Meta (app, title) lives encrypted in the document: share link users get the title from it.
+      const meta = readMeta(o.doc)
+      if (meta.app && meta.app !== doc.app) await patchDoc(doc.id, { app: meta.app })
+      if (meta.title && meta.title !== doc.title && doc.owner.id !== meId) await patchDoc(doc.id, { title: meta.title })
+      if (canWrite(doc.keys) && (!meta.app || meta.title === undefined)) writeMeta(o.doc, { app: doc.app, title: meta.title ?? doc.title })
+
+      // Template content: written once by the creator, before the editor mounts.
+      if (doc.pendingTemplate && canWrite(doc.keys)) {
+        if (isEmptyDoc(app, o.doc)) await applyTemplate(app, o.doc, doc.pendingTemplate)
+        await clearPendingTemplate(doc.id)
+        // The first version, once the server has the content (versions need a connection).
+        void o
+          .whenSynced()
+          .then(() => createAutoVersion(o, 'Dokument erstellt'))
+          .then(() => o.versions.list())
+          .then((v) => alive && setVersions(v))
+          .catch(() => {})
+      }
+      if (!alive) return
+      setPhase('ready')
+      o.versions.list().then((v) => {
+        if (!alive) return
+        setVersions(v)
+        lastVersionAt.current = v[0]?.createdAt ?? 0
+      }, () => {})
+
+      const offRecord = o.raw.meta?.onChange((m) => {
+        const cur = indexDoc(doc.id)
+        if (m.title && cur && m.title !== cur.title) void patchDoc(doc.id, { title: m.title })
+      })
+      if (offRecord) offs.push(offRecord)
+      const metaMap = o.doc.getMap('officeMeta')
+      const onMeta = () => {
+        const m = readMeta(o.doc)
+        const cur = indexDoc(doc.id)
+        if (m.title && cur && m.title !== cur.title) void patchDoc(doc.id, { title: m.title })
+      }
+      metaMap.observe(onMeta)
+      offs.push(() => metaMap.unobserve(onMeta))
+
+      // Automatic versions while this person edits.
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const onTx = (tr: Y.Transaction) => {
+        if (!tr.local || tr.changed.size === 0 || !canWrite(doc.keys)) return
+        const o2 = tr.origin as { kind?: string } | null
+        if (o2?.kind === 'meta') return
+        void markEdited(doc.id)
+        if (Date.now() - lastVersionAt.current < AUTO_VERSION_MS) return
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          if (o.status() === 'offline') return
+          lastVersionAt.current = Date.now()
+          createAutoVersion(o).then(() => o.versions.list().then((v) => alive && setVersions(v)), () => {})
+        }, 20_000)
+      }
+      o.doc.on('afterTransaction', onTx)
+      offs.push(() => {
+        clearTimeout(timer)
+        o.doc.off('afterTransaction', onTx)
+      })
     })()
     void touchDoc(doc.id)
     return () => {
       alive = false
+      offs.forEach((f) => f())
       handle?.destroy()
     }
   }, [doc.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -213,39 +413,87 @@ function EditorShell({ doc }: { doc: DocEntry }) {
       try {
         await api.importFile(f.data, f.format)
         toast.success(`${f.name} importiert`)
+        if (opened) void createAutoVersion(opened, `Importiert aus ${f.name}`).then(() => opened.versions.list().then(setVersions))
       } catch (e) {
         toast.error('Import fehlgeschlagen', { description: e instanceof Error ? e.message : String(e) })
       }
     })()
-  }, [api, doc.id, doc.pendingImport])
+  }, [api, doc.id, doc.pendingImport, opened])
 
-  /* Phone: fit the docs page to the screen width. */
+  /* Phone: Docs reflows without pages (pageless), like Word's mobile view. */
   useEffect(() => {
-    if (api && mode === 'phone' && app === 'docs') api.run('view.zoom', { value: Math.max(30, Math.floor(((window.innerWidth - 16) / 826) * 100)) })
+    if (api && mode === 'phone' && app === 'docs') api.run('view.mode', { value: 'web' })
   }, [api, mode, app])
+
+  /* Test hooks (dev and e2e builds). */
+  useEffect(() => {
+    if (!api || !(import.meta.env.DEV || import.meta.env.MODE === 'e2e')) return
+    const w = window as unknown as { __chukOffice?: Record<string, unknown> }
+    ;(w.__chukOffice ??= {}).api = api
+    w.__chukOffice.doc = opened?.doc
+    w.__chukOffice.awareness = opened?.awareness
+    w.__chukOffice.opened = opened
+  }, [api, opened])
 
   const refreshVersions = useCallback(async () => {
     if (opened) setVersions(await opened.versions.list())
   }, [opened])
 
+  /* Versions come from the server: load them when the history opens and after (re)connecting. */
+  useEffect(() => {
+    if (!opened || status !== 'synced') return
+    if (pane === 'history' || versions.length === 0) void refreshVersions().catch(() => {})
+  }, [opened, status, pane]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const openPane = (p: Pane) => setPane(p)
   const togglePane = (p: Pane) => setPane((cur) => (cur === p ? null : p))
 
+  /** Reason a command cannot run (tooltip), or null. */
+  const reason = useCallback(
+    (cmd: string): string | null => {
+      const def = findCommand(app, cmd)
+      if (!def) return 'Unbekannt'
+      if (def.scope === 'editor' && api) {
+        const r = api.unavailable(cmd)
+        if (r) return r
+      }
+      if ((cmd === 'view.zoomIn' || cmd === 'view.zoomOut' || cmd === 'view.zoom100') && api?.unavailable('view.zoom')) return api.unavailable('view.zoom')
+      return null
+    },
+    [app, api],
+  )
+
   const enabled = useCallback(
     (cmd: string) => {
+      if (reason(cmd)) return false
       if (!readOnly) return true
       const def = findCommand(app, cmd)
       if (!def) return false
-      if (def.scope === 'shell') return !cmd.startsWith('ai.') || cmd === 'ai.summarize'
-      if (cmd.startsWith('view.') || cmd.startsWith('review.prev') || cmd.startsWith('review.next')) return true
-      if (cmd === 'edit.find' || cmd === 'edit.findNext' || cmd === 'clipboard.copy' || cmd === 'slide.select' || cmd === 'sheet.select') return true
+      if (def.scope === 'shell') return !cmd.startsWith('ai.') && cmd !== 'file.saveCopy' ? true : cmd === 'ai.summarize'
+      if (cmd.startsWith('view.') || cmd.startsWith('review.prev') || cmd.startsWith('review.next') || cmd === 'review.wordCount') return true
+      if (cmd === 'edit.find' || cmd === 'edit.findNext' || cmd === 'clipboard.copy' || cmd === 'slide.select' || cmd === 'sheet.select' || cmd === 'show.fromStart' || cmd === 'show.fromCurrent') return true
       if (cmd === 'insert.comment') return canComment
       return false
     },
-    [readOnly, app, canComment],
+    [readOnly, app, canComment, reason],
   )
 
   const zoom = Number(state.zoom ?? 100)
+
+  const cycleComment = useCallback(
+    (dir: 1 | -1) => {
+      const list = api?.comments.list().filter((t) => !t.resolved) ?? []
+      if (list.length === 0) return void toast('Keine offenen Kommentare')
+      const el = document.querySelector('[data-pane="comments"] [data-thread][aria-current="true"]')
+      const cur = list.findIndex((t) => t.id === el?.getAttribute('data-thread'))
+      const next = list[(cur + dir + list.length) % list.length]
+      openPane('comments')
+      api?.comments.focus?.(next.id)
+      setActiveThread(next.id)
+    },
+    [api],
+  )
+  const [activeThread, setActiveThread] = useState<string | null>(null)
 
   const exec = useCallback(
     (cmd: string, args?: unknown) => {
@@ -254,11 +502,18 @@ function EditorShell({ doc }: { doc: DocEntry }) {
         toast.error(`Unbekannter Befehl: ${cmd}`)
         return
       }
+      const why = reason(cmd)
+      if (why) {
+        toast(def.label, { description: why })
+        return
+      }
       if (!enabled(cmd)) return
       if (def.scope === 'shell') {
         switch (cmd) {
           case 'file.save':
-            toast('Alles gespeichert', { description: 'Chuk Office speichert automatisch und verschlüsselt.' })
+            toast(status === 'synced' ? 'Alles gespeichert' : status === 'offline' ? 'Offline gespeichert' : 'Wird gespeichert …', {
+              description: status === 'offline' ? 'Die Änderungen liegen verschlüsselt in diesem Browser und gehen raus, sobald wieder eine Verbindung besteht.' : 'Chuk Office speichert automatisch und verschlüsselt.',
+            })
             return
           case 'file.new':
             return setBackstage('new')
@@ -295,7 +550,7 @@ function EditorShell({ doc }: { doc: DocEntry }) {
             return api?.run('view.zoom', { value: 100 })
           case 'view.focusSearch':
             searchRef.current?.focus()
-            if (!searchRef.current) toast('Suche', { description: 'Auf dem Telefon über das Menü des Editors.' })
+            if (!searchRef.current) api?.run('edit.find')
             return
           case 'ai.edit':
             return openPane('ai')
@@ -307,28 +562,31 @@ function EditorShell({ doc }: { doc: DocEntry }) {
             return
         }
       }
-      if (cmd === 'edit.find' && !args) {
-        searchRef.current?.focus()
+      // Editor commands the shell answers itself.
+      if (cmd === 'review.wordCount') return setWordCount(true)
+      if (cmd === 'review.translate') {
+        openPane('ai')
+        return setAiPrompt({ text: PROMPTS[cmd], nonce: Date.now() })
+      }
+      if (cmd === 'review.prevComment' || cmd === 'review.nextComment') return cycleComment(cmd === 'review.nextComment' ? 1 : -1)
+      if (cmd === 'view.followUser') {
+        const id = (args as { value?: number | null } | undefined)?.value ?? null
+        api?.follow(id)
         return
       }
       if (!api) return
       try {
         api.run(cmd, args)
       } catch (e) {
-        toast.error('Befehl fehlgeschlagen', { description: e instanceof Error ? e.message : String(e) })
+        toast.error(def.label, { description: e instanceof Error ? e.message : String(e) })
         return
       }
       if (cmd === 'insert.comment') {
         openPane('comments')
         setComposing(true)
       }
-      if (cmd === 'edit.find') {
-        const query = (args as { query?: string }).query
-        toast(`Suche nach „${query}“`, { description: 'Treffer markiert der Editor, sobald er angebunden ist.' })
-      }
-      if (!cmd.startsWith('view.') && !cmd.startsWith('edit.find') && cmd !== 'clipboard.copy' && !readOnly) void markEdited(doc.id)
     },
-    [app, api, enabled, zoom, doc.id, doc.title, doc.links, navigate, readOnly],
+    [app, api, enabled, reason, zoom, doc.id, doc.title, doc.links, navigate, status, cycleComment],
   )
 
   /* Keyboard shortcuts (the editor handles its own keys first and calls preventDefault). */
@@ -338,8 +596,11 @@ function EditorShell({ doc }: { doc: DocEntry }) {
       const def = commandForEvent(app, e)
       if (!def) return
       const target = e.target as HTMLElement | null
-      const inInput = !!target?.closest('input,textarea,select,[contenteditable=true]') && !target?.closest('[data-editor-root]')
+      const inEditor = !!target?.closest('[data-editor-root]')
+      const inInput = !!target?.closest('input,textarea,select,[contenteditable=true]') && !inEditor
       if (inInput && !IN_INPUT.has(def.id)) return
+      // Inside the editor, keys the editor did not take stay with the browser (typing, clipboard).
+      if (inEditor && def.scope === 'editor' && !IN_INPUT.has(def.id)) return
       e.preventDefault()
       exec(def.id)
     }
@@ -347,42 +608,67 @@ function EditorShell({ doc }: { doc: DocEntry }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [app, exec, backstage])
 
-  const ctx: RibbonCtx = { app, state, exec, enabled }
+  const ctx: RibbonCtx = { app, state, exec, enabled, reason }
   const status2 = api ? api.getStatus() : {}
   const Editor = EDITORS[app]
-  const onReady = useCallback((a: EditorApi) => setApi(a), [])
-  const demoAi = DEMO_ENABLED && ['docs-offer', 'sheets-budget', 'slides-roadmap'].includes(doc.template) && doc.id.startsWith('demo-')
+  const onReady = useCallback((a: AppEditorApi) => setApi(a), [])
+  const onPreviewReady = useCallback(() => {}, [])
   const accent = `var(--accent-${app})`
 
   const follow = (p: Presence | null) => {
     setFollowing(p)
-    if (api) api.run('view.followUser', { value: p?.clientId ?? null })
+    api?.follow(p?.clientId ?? null)
     if (p) toast(`Du folgst ${p.name}`, { description: 'Die Ansicht springt mit, wenn sich die Person bewegt.' })
   }
+  // Stop following when the person leaves.
+  useEffect(() => {
+    if (following && !people.some((p) => p.clientId === following.clientId)) {
+      setFollowing(null)
+      api?.follow(null)
+    }
+  }, [people, following, api])
+
+  const composeAnchor = app === 'sheets' ? String(state.selection ?? 'A1') : app === 'slides' ? `Folie ${state.slide ?? 1}` : String(state.selectionText ?? '')
 
   const paneNode =
     pane === 'ai' ? (
-      <AiPane
-        app={app}
-        docId={doc.id}
-        api={api}
-        model={ai.model}
-        models={AI_MODELS}
-        onModelChange={(m) => updateAi({ model: m })}
-        baseUrl={ai.baseUrl}
-        apiKey={ai.apiKey}
-        prompt={aiPrompt}
-        onClose={() => setPane(null)}
-        demo={demoAi}
-      />
-    ) : pane === 'comments' && comments ? (
+      <Suspense fallback={<div className="h-full bg-background" aria-busy="true" />}>
+        {opened && (
+          <AiPane
+            app={app}
+            docId={doc.id}
+            doc={opened.doc}
+            api={readOnly ? null : api}
+            settings={ai}
+            models={AI_MODELS}
+            onModelChange={(m) => updateAi({ model: m })}
+            prompt={aiPrompt}
+            onClose={() => setPane(null)}
+          />
+        )}
+        {readOnly && <div className="p-6 text-[13px] text-muted-foreground">Die KI kann nur Dokumente bearbeiten, die du bearbeiten darfst.</div>}
+      </Suspense>
+    ) : pane === 'comments' && api ? (
       <CommentsPane
-        api={comments}
+        api={api.comments}
         me={{ id: meId, name: user.name, color: user.color }}
         composing={composing}
-        composeAnchor={app === 'sheets' ? String(state.selection ?? 'A1') : app === 'slides' ? `Folie ${state.slide ?? 1}` : String(state.selectionText ?? 'Markierter Text')}
-        onCompose={() => setComposing(true)}
+        composeAnchor={composeAnchor}
+        activeId={activeThread}
+        onSelect={(id) => {
+          setActiveThread(id)
+          api.comments.focus?.(id)
+        }}
+        onCompose={() => {
+          try {
+            api.run('insert.comment')
+            setComposing(true)
+          } catch (e) {
+            toast.error('Neuer Kommentar', { description: e instanceof Error ? e.message : String(e) })
+          }
+        }}
         onComposeDone={() => setComposing(false)}
+        onError={(e) => toast.error('Kommentar', { description: e })}
         onClose={() => {
           setPane(null)
           setComposing(false)
@@ -396,16 +682,24 @@ function EditorShell({ doc }: { doc: DocEntry }) {
         previewId={preview?.id ?? null}
         meId={meId}
         meColor={user.color}
-        readOnly={myRole === 'viewer'}
+        readOnly={!writer}
         onSelect={setSelectedVersion}
         onPreview={async (id) => {
           if (!id || !opened) return setPreview(null)
           setSelectedVersion(id)
-          setPreview({ id, doc: await opened.versions.load(id) })
+          try {
+            setPreview({ id, doc: await opened.versions.load(id) })
+          } catch (e) {
+            toast.error('Vorschau nicht möglich', { description: e instanceof Error && e.message === 'offline' ? 'Dafür braucht es eine Verbindung zum Server.' : String(e) })
+          }
         }}
         onRestore={async (id) => {
           if (!opened) return
-          await opened.versions.restore(id)
+          try {
+            await opened.versions.restore(id)
+          } catch (e) {
+            return toast.error('Wiederherstellen fehlgeschlagen', { description: String(e instanceof Error ? e.message : e) })
+          }
           setPreview(null)
           await refreshVersions()
           setSelectedVersion(null)
@@ -419,7 +713,12 @@ function EditorShell({ doc }: { doc: DocEntry }) {
         }}
         onCreate={async (label) => {
           if (!opened) return
-          await opened.versions.create(label)
+          try {
+            await opened.versions.create(label)
+          } catch (e) {
+            return toast.error('Version nicht gespeichert', { description: e instanceof Error && e.message === 'offline' ? 'Versionen brauchen eine Verbindung zum Server.' : String(e) })
+          }
+          lastVersionAt.current = Date.now()
           await refreshVersions()
           toast.success(label ? `Version „${label}“ gespeichert` : 'Version gespeichert')
         }}
@@ -435,29 +734,37 @@ function EditorShell({ doc }: { doc: DocEntry }) {
   const previewVersion = versions.find((v) => v.id === preview?.id)
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background" style={{ '--type': accent } as CSSProperties} data-page="editor" data-app={app} data-layout={mode}>
+    <div className="flex h-full min-h-0 flex-col bg-background" style={{ '--type': accent } as CSSProperties} data-page="editor" data-app={app} data-layout={mode} data-readonly={readOnly ? '' : undefined}>
       <div data-print-hide="">
         <TitleBar
           app={app}
           title={doc.title}
           status={status}
           fingerprint={fp}
-          readOnly={myRole === 'viewer'}
+          readOnly={!writer}
           people={people}
           following={following}
           pane={pane}
-          canUndo={!readOnly && state.canUndo !== false}
+          canUndo={!readOnly && !!state.canUndo}
           canRedo={!readOnly && !!state.canRedo}
           onRename={async (v) => {
             await renameDoc(doc.id, v)
+            if (opened && writer) {
+              writeMeta(opened.doc, { title: v.trim() })
+              void setTitleRecord(opened, v.trim())
+            }
             toast.success('Umbenannt')
           }}
           onFollow={follow}
           onSearch={(query) => exec('edit.find', { query })}
           onExec={exec}
-          onNewDoc={async (a) => {
-            const d = await createDoc({ app: a })
-            navigate(`/d/${d.id}`)
+          onNewDoc={async (a: AppId) => {
+            try {
+              const d = await createDoc({ app: a })
+              navigate(`/d/${d.id}`)
+            } catch (e) {
+              toast.error('Neues Dokument', { description: e instanceof Error ? e.message : String(e) })
+            }
           }}
           searchRef={searchRef}
           variant={mode}
@@ -490,6 +797,12 @@ function EditorShell({ doc }: { doc: DocEntry }) {
         </div>
       )}
 
+      {!writer && !preview && (
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b bg-muted px-4 text-[13px]" role="status" data-readonly-banner="" data-print-hide="">
+          <Eye className="size-4" strokeWidth={1.75} />
+          <span className="min-w-0 flex-1 truncate">Nur lesen: Du hast diesen Link zum Ansehen bekommen.</span>
+        </div>
+      )}
       {preview && (
         <div className="flex h-10 shrink-0 items-center gap-3 border-b bg-muted px-4 text-[13px]" role="status" data-preview-banner="" data-print-hide="">
           <Eye className="size-4" strokeWidth={1.75} />
@@ -497,7 +810,7 @@ function EditorShell({ doc }: { doc: DocEntry }) {
             Vorschau: Version vom {previewVersion ? new Date(previewVersion.createdAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : ''}
             {previewVersion?.label ? ` („${previewVersion.label}“)` : ''}, nur lesen
           </span>
-          {myRole !== 'viewer' && (
+          {writer && (
             <Button
               size="sm"
               className="h-7 gap-1.5 px-2.5 text-xs"
@@ -519,21 +832,22 @@ function EditorShell({ doc }: { doc: DocEntry }) {
       <main className="flex min-h-0 flex-1">
         <EditorContextMenu app={app} exec={exec} enabled={enabled}>
           <div className="flex min-w-0 flex-1" data-editor-root="" aria-label={`${info.label}: ${doc.title}`} role="region">
-            {opened ? (
-              <Editor
-                key={preview?.id ?? 'live'}
-                doc={preview?.doc ?? opened.doc}
-                awareness={opened.awareness}
-                user={{ id: user.id, name: user.name, color: user.color }}
-                readOnly={readOnly}
-                mode={readOnly ? 'view' : 'edit'}
-                onReady={preview ? undefined : onReady}
-                template={doc.template}
-                title={doc.title}
-                importInfo={doc.pendingImport ? `${doc.title}.${doc.pendingImport}` : doc.template === 'import' ? doc.title : undefined}
-              />
+            {opened && phase === 'ready' ? (
+              <Suspense fallback={<div className="flex-1 bg-canvas" aria-busy="true" />}>
+                {preview ? (
+                  <Editor key={preview.id} doc={preview.doc} awareness={opened.awareness} user={{ id: user.id, name: user.name, color: user.color }} readOnly mode="view" onReady={onPreviewReady} />
+                ) : (
+                  <Editor key="live" doc={opened.doc} awareness={opened.awareness} user={{ id: user.id, name: user.name, color: user.color }} readOnly={readOnly} mode={readOnly ? 'view' : 'edit'} onReady={onReady} />
+                )}
+              </Suspense>
+            ) : phase === 'unavailable' ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-canvas p-6 text-center" data-phase="unavailable">
+                <WifiOff className="size-6 text-muted-foreground" strokeWidth={1.5} />
+                <p className="text-[13px] font-medium">Das Dokument ist noch nicht auf diesem Gerät</p>
+                <p className="max-w-sm text-xs leading-5 text-muted-foreground">Es öffnet sich, sobald eine Verbindung zum Server besteht.</p>
+              </div>
             ) : (
-              <div className="flex-1 bg-canvas" aria-busy="true" />
+              <div className="flex-1 bg-canvas" aria-busy="true" data-phase={phase} />
             )}
           </div>
         </EditorContextMenu>
@@ -553,7 +867,9 @@ function EditorShell({ doc }: { doc: DocEntry }) {
               e.preventDefault()
               ;(e.currentTarget as HTMLElement | null)?.focus()
             }}
-            className={cn('gap-0 p-0 [&>button.absolute]:hidden', mode === 'phone' ? 'h-[85dvh] rounded-t-xl' : 'w-[380px] sm:max-w-[380px]')} data-pane-sheet="">
+            className={cn('gap-0 p-0 [&>button.absolute]:hidden', mode === 'phone' ? 'h-[85dvh] rounded-t-xl' : 'w-[380px] sm:max-w-[380px]')}
+            data-pane-sheet=""
+          >
             <SheetTitle className="sr-only">Seitenbereich</SheetTitle>
             <SheetDescription className="sr-only">KI, Kommentare, Verlauf oder Info</SheetDescription>
             <div className="h-full min-h-0 overflow-hidden rounded-t-xl">{paneNode}</div>
@@ -580,7 +896,7 @@ function EditorShell({ doc }: { doc: DocEntry }) {
           )}
         </nav>
       ) : (
-        <StatusBar app={app} status={status2} sync={status} viewMode={String(state.viewMode ?? '')} zoom={zoom} onExec={exec} compact={mode === 'tablet'} />
+        <StatusBar app={app} status={status2} sync={status} viewMode={String(state.viewMode ?? '')} zoom={zoom} zoomEnabled={!api?.unavailable('view.zoom')} onExec={exec} compact={mode === 'tablet'} />
       )}
 
       {mode === 'phone' && (
@@ -604,6 +920,30 @@ function EditorShell({ doc }: { doc: DocEntry }) {
         </Sheet>
       )}
 
+      <Dialog open={wordCount} onOpenChange={setWordCount}>
+        <DialogContent className="gap-4 rounded-xl p-6 shadow-sm sm:max-w-[360px]" data-dialog="word-count">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold">Wörter zählen</DialogTitle>
+            <DialogDescription className="sr-only">Statistik des Dokuments</DialogDescription>
+          </DialogHeader>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 text-[13px]">
+            {[
+              ['Seiten', status2.pages],
+              ['Wörter', status2.words],
+              ['Zeichen (ohne Leerzeichen)', status2.characters],
+              ['Zeichen (mit Leerzeichen)', status2.charactersWithSpaces],
+            ]
+              .filter(([, v]) => v !== undefined)
+              .map(([k, v]) => (
+                <div key={String(k)} className="contents">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="text-right tabular-nums">{Number(v).toLocaleString('de-DE')}</dd>
+                </div>
+              ))}
+          </dl>
+        </DialogContent>
+      </Dialog>
+
       {backstage && (
         <Backstage
           app={app}
@@ -624,7 +964,26 @@ function EditorShell({ doc }: { doc: DocEntry }) {
           }}
         />
       )}
-      <ShareDialog docId={doc.id} open={shareOpen} onOpenChange={setShareOpen} />
+      <ShareDialog
+        docId={doc.id}
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        onRevokeAll={
+          opened && writer && typeof (opened.raw as { rotate?: unknown }).rotate === 'function'
+            ? async () => {
+                rotating.current = true
+                const r = await (opened.raw as unknown as { rotate(): Promise<{ keys: DocEntry['keys'] }> }).rotate()
+                // New keys: the editor opens again with them (EditorShell is keyed by the doc key).
+                await patchDoc(doc.id, { keys: toStoredKeys(r.keys), links: [] })
+              }
+            : undefined
+        }
+      />
     </div>
   )
+}
+
+/** Current index entry (outside React). */
+function indexDoc(id: string): DocEntry | undefined {
+  return indexStore.get().docs.find((d) => d.id === id)
 }

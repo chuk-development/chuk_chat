@@ -1,7 +1,7 @@
 import { Info, Lock } from 'lucide-react'
 
 import { ENCRYPTION_DETAILS } from '@/integration/crypto'
-import { PLACEHOLDER, SERVER_URL } from '@/integration/sync'
+import { getServerUrl } from '@/integration/sync'
 import { APPS } from '@/lib/apps'
 import { formatRelative } from '@/lib/i18n'
 import { useIndex, type DocEntry } from '@/stores/documents'
@@ -44,7 +44,7 @@ export function encryptionRows(doc: DocEntry, fingerprint: string): [string, Rea
     ['Schlüssel', ENCRYPTION_DETAILS.keyLocation],
     ['Fingerabdruck', <span className="font-mono text-xs">{fingerprint}</span>],
     ['Dokument-ID', <span className="font-mono text-xs">{doc.id}</span>],
-    ['Server', <span className="font-mono text-xs">{PLACEHOLDER ? 'Vorschau (lokal, ohne Server)' : SERVER_URL}</span>],
+    ['Server', <span className="font-mono text-xs">{getServerUrl()}</span>],
   ]
 }
 

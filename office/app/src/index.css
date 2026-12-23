@@ -3,6 +3,12 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
+/* The packages draw with the same tokens and Tailwind classes. */
+@source "../../packages/docs/src";
+@source "../../packages/sheets/src";
+@source "../../packages/slides/src";
+@source "../../packages/ai/src";
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -153,3 +159,28 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Tailwind's preflight removes list markers; the document content needs them (Docs editor). */
+.od-page-editor .ProseMirror ul:not([data-type='taskList']) { list-style: disc; }
+.od-page-editor .ProseMirror ul:not([data-type='taskList']) ul:not([data-type='taskList']) { list-style: circle; }
+.od-page-editor .ProseMirror ul:not([data-type='taskList']) ul:not([data-type='taskList']) ul:not([data-type='taskList']) { list-style: square; }
+.od-page-editor .ProseMirror ol { list-style: decimal; }
+.od-page-editor .ProseMirror ol ol { list-style: lower-alpha; }
+
+/* Phone: Slides shows the slide large; the thumbnails become a strip at the bottom, notes stay hidden. */
+[data-layout='phone'] [data-editor='slides'] .os-body { flex-direction: column-reverse; }
+[data-layout='phone'] [data-editor='slides'] .os-rail { width: auto; height: 124px; flex-shrink: 0; border-right: 0; border-top: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; }
+[data-layout='phone'] [data-editor='slides'] .os-rail > ol { flex-direction: row; padding: 8px; gap: 10px; }
+[data-layout='phone'] [data-editor='slides'] .os-rail > ol > li { width: 186px; flex-shrink: 0; }
+[data-layout='phone'] [data-editor='slides'] .os-notes-wrap { display: none; }
+
+/* Phone: Docs reflows to the screen width (pageless, no ruler, no comment column), like Word's mobile view. */
+[data-layout='phone'] [data-editor='docs'] .od-ruler,
+[data-layout='phone'] [data-editor='docs'] .od-cards,
+[data-layout='phone'] [data-editor='docs'] .od-page { display: none; }
+[data-layout='phone'] [data-editor='docs'] .od-sizer { width: 100% !important; height: auto !important; margin: 0; }
+[data-layout='phone'] [data-editor='docs'] .od-zoom { position: relative; transform: none !important; width: 100%; }
+[data-layout='phone'] [data-editor='docs'] .od-sheet,
+[data-layout='phone'] [data-editor='docs'] .od-page-editor { width: 100% !important; height: auto !important; }
+[data-layout='phone'] [data-editor='docs'] .od-page-editor .ProseMirror { padding: 20px 16px 48px; border: 0; border-radius: 0; box-shadow: none; min-height: 100%; }
+[data-layout='phone'] [data-editor='docs'] .od-page-editor .ProseMirror table { display: block; overflow-x: auto; }

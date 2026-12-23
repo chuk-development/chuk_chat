@@ -14,7 +14,11 @@ import { CELL_ERROR } from '../engine/engine';
 /** Origin of AI changes; the undo manager tracks this class. */
 export class AiOrigin {
   readonly kind = 'ai' as const;
-  constructor(readonly toolCall: string) {}
+  /** Contract extension (@office/ai): the AI run id, when the agent loop passed it. */
+  readonly run?: string;
+  constructor(readonly toolCall: string, run?: string) {
+    if (run) this.run = run;
+  }
 }
 
 export const NUMBER_FORMATS: Record<string, string> = {
@@ -371,11 +375,11 @@ export function createSheetsToolset(host: ToolsetHost): OfficeToolset {
       }
       return overview();
     },
-    async execute(name, args) {
+    async execute(name, args, ctx?: { runId: string; toolCallId: string }) {
       const fn = tools[name];
       if (!fn) return { ok: false, result: `Unknown tool ${name}. Tools: ${Object.keys(tools).join(', ')}` };
       const a = (args ?? {}) as Record<string, unknown>;
-      const origin = new AiOrigin(String(a._toolCall ?? `call-${++callSeq}`));
+      const origin = new AiOrigin(String(ctx?.toolCallId ?? a._toolCall ?? `call-${++callSeq}`), ctx?.runId);
       try {
         await engine.idle();
         let out: Out = '';

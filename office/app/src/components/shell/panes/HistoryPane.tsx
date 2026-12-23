@@ -121,7 +121,7 @@ export function HistoryPane(p: HistoryPaneProps) {
                     data-version={e.id}
                   >
                     <button type="button" className="absolute inset-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Version ${time} von ${name}`} aria-pressed={isSel} onClick={() => p.onSelect(e.id)} />
-                    {e.author.ai ? <AiAvatar size={24} iconSize={12} /> : <PersonAvatar name={name} color={mine ? p.meColor : (COLORS[e.author.id] ?? '#52525b')} size={24} />}
+                    {e.author.ai ? <AiAvatar size={24} iconSize={12} /> : <PersonAvatar name={e.author.name} color={mine ? p.meColor : (COLORS[e.author.id] ?? '#52525b')} size={24} />}
                     <div className="pointer-events-none flex min-w-0 flex-1 flex-col gap-0.5">
                       <div className="flex items-center gap-2">
                         <span className="text-[13px] leading-5 font-medium">{name}</span>
@@ -188,7 +188,7 @@ export function HistoryPane(p: HistoryPaneProps) {
                         >
                           <Bookmark className="size-4" strokeWidth={1.75} /> Version benennen
                         </DropdownMenuItem>
-                        <DropdownMenuItem className="gap-2.5 text-[13px]" disabled={p.readOnly || e.id === latest} onSelect={() => p.onRestore(e.id)}>
+                        <DropdownMenuItem className="gap-2.5 text-[13px]" disabled={p.readOnly} onSelect={() => p.onRestore(e.id)}>
                           <RotateCcw className="size-4" strokeWidth={1.75} /> Wiederherstellen
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -212,7 +212,7 @@ export function HistoryPane(p: HistoryPaneProps) {
             Vorschau
           </Button>
         )}
-        <Button size="sm" className="h-8 min-w-0 flex-1 px-3 text-[13px]" disabled={p.readOnly || !selected || selected.id === latest} onClick={() => selected && p.onRestore(selected.id)} data-restore="">
+        <Button size="sm" className="h-8 min-w-0 flex-1 px-3 text-[13px]" disabled={p.readOnly || !selected} onClick={() => selected && p.onRestore(selected.id)} data-restore="">
           Wiederherstellen
         </Button>
         <Tip label="Vergleichen kommt bald">

@@ -1,13 +1,21 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
-import { openEditor, openHome } from './helpers'
+import { createDoc, openHome, test } from './helpers'
 
 // Design rule: lucide icons centered in their box; every button has a name.
-for (const path of ['/', '/d/demo-angebot', '/d/demo-budget', '/d/demo-roadmap?pane=history', '/settings']) {
+const PAGES: [string, (page: import('@playwright/test').Page) => Promise<unknown>][] = [
+  ['/', (page) => openHome(page)],
+  ['docs', (page) => createDoc(page, 'docs', 'docs-offer')],
+  ['sheets', (page) => createDoc(page, 'sheets', 'sheets-budget')],
+  ['slides + history', async (page) => {
+    await createDoc(page, 'slides', 'slides-roadmap')
+    await page.locator('[data-pane-toggle="history"]').click()
+  }],
+  ['/settings', (page) => page.goto('/settings')],
+]
+for (const [path, open] of PAGES) {
   test(`icons centered and buttons named on ${path}`, async ({ page }) => {
-    if (path === '/') await openHome(page)
-    else if (path.startsWith('/d/')) await openEditor(page, path)
-    else await page.goto(path)
+    await open(page)
     const res = await page.evaluate(() => {
       const off: string[] = []
       let count = 0
@@ -34,7 +42,7 @@ for (const path of ['/', '/d/demo-angebot', '/d/demo-budget', '/d/demo-roadmap?p
 }
 
 test('ribbon is a labelled toolbar with one tab stop, tabs are a tablist', async ({ page }) => {
-  await openEditor(page, '/d/demo-angebot')
+  await createDoc(page, 'docs', 'docs-offer')
   await expect(page.getByRole('toolbar', { name: 'Menüband Start' })).toBeVisible()
   await expect(page.getByRole('tablist', { name: 'Menüband-Registerkarten' })).toBeVisible()
   const stops = await page.locator('[data-ribbon="full"] [data-ribbon-item][tabindex="0"]').count()

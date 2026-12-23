@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 
+import { AskHost } from '@/components/shell/Ask'
 import { Toaster } from '@/components/ui/sonner'
+import { setAccessToken } from '@/integration/auth'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { EditorPage } from '@/pages/EditorPage'
 import { HomePage } from '@/pages/HomePage'
@@ -34,6 +36,9 @@ function BridgeConnector() {
       },
       navigate(d) {
         navigate(d.path)
+      },
+      setAccessToken(d) {
+        setAccessToken(d.token)
       },
     })
     b.emit('ready', { version: 1, app: 'chuk-office', route: window.location.pathname })
@@ -72,6 +77,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <Toaster />
+        <AskHost />
       </TooltipProvider>
     </BrowserRouter>
   )

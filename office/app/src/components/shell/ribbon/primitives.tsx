@@ -18,6 +18,8 @@ export interface ControlProps {
   icon: LucideIcon
   active?: boolean
   disabled?: boolean
+  /** Not available (e.g. "Folgt"): looks disabled, keeps the tooltip. */
+  soft?: boolean
   tooltip?: string
   onClick: () => void
 }
@@ -58,10 +60,10 @@ export function Stack3({ children, className }: { children: ReactNode; className
   return <div className={cn('flex flex-col items-start justify-center gap-0.5', className)}>{children}</div>
 }
 
-const itemCls = 'outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40'
+const itemCls = 'outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent'
 
 /** Large button: icon 20px above, 12px label below (max 2 lines). */
-export function LargeButton({ cmd, icon: Icon, label, tooltip, active, disabled, onClick }: ControlProps) {
+export function LargeButton({ cmd, icon: Icon, label, tooltip, active, disabled, onClick , soft}: ControlProps) {
   return (
     <Tip label={tooltip ?? label.replace('\n', ' ')}>
       <button
@@ -71,8 +73,10 @@ export function LargeButton({ cmd, icon: Icon, label, tooltip, active, disabled,
         data-large-button=""
         aria-pressed={active === undefined ? undefined : active}
         aria-label={label.replace('-\n', '').replace('\n', ' ')}
-        disabled={disabled}
-        onClick={onClick}
+        disabled={disabled && !soft}
+        aria-disabled={soft || undefined}
+        data-unavailable={soft ? '' : undefined}
+        onClick={soft ? undefined : onClick}
         tabIndex={-1}
         className={cn(
           'flex h-[60px] min-w-14 shrink-0 flex-col items-center justify-start gap-1 rounded-md px-1.5 pt-2 text-xs leading-[14px] text-foreground transition-colors hover:bg-accent',
@@ -90,7 +94,7 @@ export function LargeButton({ cmd, icon: Icon, label, tooltip, active, disabled,
 }
 
 /** Small icon button, 28x28 (or 28x20 when compact, for 3-row stacks). */
-export function SmallIcon({ cmd, icon: Icon, label, tooltip, active, disabled, onClick, compact }: ControlProps & { compact?: boolean }) {
+export function SmallIcon({ cmd, icon: Icon, label, tooltip, active, disabled, onClick, compact , soft}: ControlProps & { compact?: boolean }) {
   return (
     <Tip label={tooltip ?? label}>
       <button
@@ -100,8 +104,10 @@ export function SmallIcon({ cmd, icon: Icon, label, tooltip, active, disabled, o
         data-icon-button=""
         data-ribbon-item=""
         data-cmd={cmd}
-        disabled={disabled}
-        onClick={onClick}
+        disabled={disabled && !soft}
+        aria-disabled={soft || undefined}
+        data-unavailable={soft ? '' : undefined}
+        onClick={soft ? undefined : onClick}
         tabIndex={-1}
         className={cn('inline-flex shrink-0 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-accent', itemCls, compact ? 'h-5 w-7' : 'size-7', active && 'bg-accent')}
       >
@@ -112,7 +118,7 @@ export function SmallIcon({ cmd, icon: Icon, label, tooltip, active, disabled, o
 }
 
 /** Small labeled button: 28px high (20px when compact), icon 16px + 12px label. */
-export function SmallLabeled({ cmd, icon: Icon, label, tooltip, active, disabled, onClick, compact, chevron }: ControlProps & { compact?: boolean; chevron?: boolean }) {
+export function SmallLabeled({ cmd, icon: Icon, label, tooltip, active, disabled, onClick, compact, chevron , soft}: ControlProps & { compact?: boolean; chevron?: boolean }) {
   return (
     <Tip label={tooltip}>
       <button
@@ -120,8 +126,10 @@ export function SmallLabeled({ cmd, icon: Icon, label, tooltip, active, disabled
         data-ribbon-item=""
         data-cmd={cmd}
         aria-pressed={active === undefined ? undefined : active}
-        disabled={disabled}
-        onClick={onClick}
+        disabled={disabled && !soft}
+        aria-disabled={soft || undefined}
+        data-unavailable={soft ? '' : undefined}
+        onClick={soft ? undefined : onClick}
         tabIndex={-1}
         className={cn('inline-flex items-center gap-1.5 rounded-sm px-1.5 text-xs whitespace-nowrap text-foreground transition-colors hover:bg-accent', itemCls, compact ? 'h-5' : 'h-7', active && 'bg-accent')}
       >
@@ -144,7 +152,7 @@ function ChevronTiny() {
 }
 
 /** Icon with a 3px color bar under it (font color, highlight). */
-export function ColorIcon({ cmd, icon: Icon, label, tooltip, color, disabled, onClick }: ControlProps & { color: string }) {
+export function ColorIcon({ cmd, icon: Icon, label, tooltip, color, disabled, onClick , soft}: ControlProps & { color: string }) {
   return (
     <Tip label={tooltip ?? label}>
       <button
@@ -152,8 +160,10 @@ export function ColorIcon({ cmd, icon: Icon, label, tooltip, color, disabled, on
         aria-label={label}
         data-ribbon-item=""
         data-cmd={cmd}
-        disabled={disabled}
-        onClick={onClick}
+        disabled={disabled && !soft}
+        aria-disabled={soft || undefined}
+        data-unavailable={soft ? '' : undefined}
+        onClick={soft ? undefined : onClick}
         tabIndex={-1}
         className={cn('inline-flex size-7 flex-col items-center justify-center gap-px rounded-sm text-foreground transition-colors hover:bg-accent', itemCls)}
       >

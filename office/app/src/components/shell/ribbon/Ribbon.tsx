@@ -16,6 +16,8 @@ export interface RibbonCtx {
   exec: (cmd: string, args?: unknown) => void
   /** Commands that may run now (read-only documents disable the rest). */
   enabled: (cmd: string) => boolean
+  /** Why a command is not available at all (tooltip, e.g. "Folgt"); null = available. */
+  reason?: (cmd: string) => string | null
 }
 
 export function isItemActive(def: CommandDef | undefined, args: unknown, state: Record<string, unknown>): boolean | undefined {
@@ -36,6 +38,7 @@ function tooltipFor(def: CommandDef, label: string) {
 export function renderItem(item: RItem, ctx: RibbonCtx, key: string | number, simplified = false): ReactNode {
   const def = findCommand(ctx.app, item.cmd)
   if (!def) throw new Error(`ribbon: unknown command ${item.cmd} (${ctx.app})`)
+  const why = ctx.reason?.(item.cmd) ?? null
   const disabled = !ctx.enabled(item.cmd)
 
   if (item.k === 'select') {
@@ -129,8 +132,9 @@ export function renderItem(item: RItem, ctx: RibbonCtx, key: string | number, si
   const label = ('label' in item && item.label) || def.label
   const active = isItemActive(def, 'args' in item ? item.args : undefined, ctx.state)
   const onClick = () => ctx.exec(item.cmd, 'args' in item ? item.args : undefined)
-  const tooltip = tooltipFor(def, label)
-  const common = { cmd: item.cmd, icon, label, active, disabled, onClick, tooltip }
+  const plain = label.replace('-\n', '').replace('\n', ' ')
+  const tooltip = why ? `${plain}: ${why}` : tooltipFor(def, label)
+  const common = { cmd: item.cmd, icon, label, active, disabled, onClick, tooltip, soft: !!why }
 
   if (simplified) {
     if (item.k === 'color') return <ColorIcon key={key} {...common} label={def.label} color={item.color} />

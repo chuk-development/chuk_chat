@@ -3,28 +3,39 @@
 The product shell of Chuk Office (Plane CHAT-407): home page with the file
 list, the editor frame (title bar, ribbon, panes, status bar), share dialog,
 version history, themes, settings and the bridge to the Flutter app. The
-editors, sync, crypto and AI come from the packages under `office/packages/`.
-Until those exist, `src/integration/` holds one placeholder adapter per
-package (see "Integration"). Look: `office/mockup/DESIGN.md`; this app reuses
-the tokens, shadcn components and office components of `office/mockup/web`.
+editors, sync, crypto and AI are the real packages under `office/packages/`,
+wired in through `src/integration/` (see "Integration"). Look:
+`office/mockup/DESIGN.md`; this app reuses the tokens, shadcn components and
+office components of `office/mockup/web`.
 
 ## Commands
 
 ```bash
-npm install
-npm run dev          # http://localhost:5180 (Vite)
+npm install          # also `npm install` in ../server and each ../packages/* (own node_modules)
+npm run dev:all      # server (office/server) on 8787 + app on http://localhost:5180;
+                     # a busy 8787 moves the server to the next free port (printed)
+npm run dev          # app only (needs a server: VITE_OFFICE_SERVER=ws://localhost:8787)
 npm run build        # tsc -b + vite build -> dist/
-npm test             # Vitest (unit: stores, command maps, themes, bridge, adapters)
-npm run test:e2e     # Playwright, headless system Chrome (channel "chrome"); builds
-                     # dist-e2e in mode "e2e" and serves it on :5190
+npm run size         # bundle sizes of dist/ (table below)
+npm test             # Vitest (unit: stores, command maps, themes, bridge, adapters, templates)
+npm run test:e2e     # Playwright, headless system Chrome (channel "chrome"): starts a real
+                     # office server on a random port (e2e/global-setup.ts), builds dist-e2e
+                     # in mode "e2e" and serves it on :5190
 npm run shots        # only the screenshot spec -> _scratch/office/app/*.png
 npm run lint         # oxlint
 UPDATE=1 npx vitest run src/commands/markdown.test.ts   # regenerate COMMANDS.md
 node scripts/look.mjs <outDir> name=/path[@WxH] ...     # quick shots of a running dev server
 ```
 
-Test hooks (`window.__chukOffice.commandLog`, `shellCommands`) exist only in
-the dev server and in `--mode e2e` builds, never in `npm run build`.
+Test hooks (`window.__chukOffice`: `api`, `doc`, `awareness`, `opened`,
+`shellCommands`, `Y`; `window.__chukOfficeServer`, `window.__chukOfficeTestModel`)
+exist only in the dev server and in `--mode e2e` builds, never in `npm run build`.
+
+Server URL at run time: `window.__chukOfficeServer` (tests, host app), then
+`localStorage["chuk-office.server"]`, then `VITE_OFFICE_SERVER`, then
+`ws://localhost:8787`. `OFFICE_SYNC_ROOT=<dir with crypto/ sync/>` (Vite,
+Vitest, e2e, dev:all) runs against another copy of crypto + sync + its
+sibling `server/`, e.g. a known-good snapshot while those packages change.
 
 ## Structure
 
@@ -35,8 +46,9 @@ src/
   components/
     ui/                      shadcn (new-york, neutral) + sonner toaster
     shell/                   TitleBar, RibbonTabs, ribbon/ (renderer, primitives),
-                             StatusBar, Backstage (Datei), ShareDialog, ThemeMenu,
-                             EditorContextMenu, panes/ (History, Comments, Info, header)
+                             StatusBar, Backstage (Datei), ShareDialog, ThemeMenu, Ask
+                             (input dialogs for commands), EditorContextMenu,
+                             panes/ (History, Comments, Info, header)
     home/                    Sidebar, TemplateGallery, DocViews (list, grid, menus), dialogs
     preview/                 template/page/sheet/slide renderings (thumbnails, placeholders)
   commands/
@@ -44,17 +56,20 @@ src/
     ribbon.ts                ribbon layout per app and tab, phone toolbar
     shortcuts.ts             shortcut parsing and matching (from the maps)
     markdown.ts              renders COMMANDS.md
-  integration/               the ONLY place that will import @office/* packages
-    types.ts                 contract types (copy of ARCHITECTURE.md)
-    crypto.ts  sync.ts  docs.tsx  sheets.tsx  slides.tsx  ai.tsx
-    editors.ts               app id -> editor adapter
-    comments.ts              comment threads in the Y.Doc (map "comments")
-    placeholders/            mockup canvases, placeholder EditorApi, AI pane
-  stores/                    settings (localStorage), documents (IndexedDB index), demo data
+  integration/               the ONLY place that imports @office/* packages (see "Integration")
+    types.ts                 contract types + AppEditorApi (the shell's view of an editor)
+    adapter.ts               wrapApi: shell command ids -> package commands, state, "Folgt"
+    crypto.ts  sync.ts  docs.tsx  sheets.tsx  slides.tsx  ai.tsx  templates.ts  auth.ts
+    editors.ts               app id -> lazy editor adapter
+    comments.ts              CommentsApi; shell threads for Sheets/Slides (map "officeComments")
+    follow.ts                follow mode helper
+  stores/                    settings (localStorage), documents (IndexedDB index)
   themes/themes.ts           all theme token sets, applyTheme, contrast
   bridge/                    Flutter host bridge (protocol.ts, bridge.ts)
   lib/                       apps (types, import routing), templates, i18n, store helper
-e2e/                         Playwright specs
+e2e/                         Playwright specs (real server: global-setup.ts; collab, ribbon,
+                             export, home, settings, a11y, shots)
+QA.md                        bugs found and fixed, what is left
 COMMANDS.md                  generated table of every command id (for the editor agents)
 ```
 
@@ -65,7 +80,7 @@ COMMANDS.md                  generated table of every command id (for the editor
 | `/` | Start: new from blank or template, recent files |
 | `/shared`, `/starred`, `/trash`, `/folder/:id` | file views |
 | `/new/:app?template=<id>&folder=<id>` | creates a document and opens it |
-| `/d/:docId` | editor frame; `#k=<key>` opens a share link not yet in the index |
+| `/d/:docId` | editor frame; a share link fragment (`#k=…`, `#p=1…`) adds the document to the index (password page for `#p=1`), then the fragment is removed from the address bar |
 | `/settings` | theme, language, profile, default font, AI, shortcuts |
 
 Editor deep links (screenshots, host app): `?pane=ai|comments|history|info|none`,
@@ -92,34 +107,36 @@ args and shortcuts is in `COMMANDS.md` (generated, a test keeps it current).
 - The shell also reads `canUndo`, `canRedo`, `zoom`, `viewMode`, and the
   comment anchors `selectionText` (docs), `selection` (sheets), `slide` (slides).
 
-## Adapter contract (`src/integration/`)
+## Integration (`src/integration/`)
 
-Every adapter follows `office/ARCHITECTURE.md`. Only these files may import
-`@office/*`. Today each is a placeholder.
+The only folder that imports `@office/*` (path aliases in `vite.config.ts`,
+`vitest.config.ts`, `tsconfig.app.json`; `resolve.dedupe` keeps one copy of
+`yjs`, `y-protocols`, `lib0`, `react`, `react-dom`, `lucide-react`, `radix-ui`).
 
-| File | Package | Placeholder today | Integration |
-|---|---|---|---|
-| `crypto.ts` | `@office/crypto` | random keys, share link encode/parse (`#k=`, `#pw`), fingerprint via SHA-256 | call the package for keys, Argon2id wrap, link codec, recipient wrap |
-| `sync.ts` | `@office/sync` | in-memory `Y.Doc` per id, simulated status, in-memory versions, demo peers in awareness | forward `createDocument`/`openDocument`; drop `demoPeers`/`seedVersions`; set `PLACEHOLDER = false` |
-| `docs.tsx`, `sheets.tsx`, `slides.tsx` | editors | mockup canvas + placeholder `EditorApi` built from the command map | `export const DocsEditor = (p) => <Real {...p} />` (extra props `template`, `title`, `importInfo` may be ignored) |
-| `ai.tsx` | `@office/ai` | mockup AI pane, demo chat for the sample files | render the package pane with the same `AiPaneProps` (model, base URL, key, `EditorApi.ai`) |
-| `comments.ts` | (docs etc.) | threads in `doc.getMap('comments')` | keep, or map to the editor's comment API |
+| File | Does |
+|---|---|
+| `sync.ts` | `createDocument` / `openDocument` against the server, status, versions (list, preview, restore, create, name), password links (set, unlock, remove), copy into a new document. Version names and the document's `app` + `title` live in the encrypted Y.Doc (`officeVersions`, `officeMeta`) |
+| `crypto.ts` | Share link fragments (`#k=…&s=…` edit, `#k=…&v=…` view, `#p=1&w=…` password, each with `&a=<app>`), fingerprint of the verify key |
+| `adapter.ts` | `wrapApi(pkgApi, spec)`: shell command id → package command (or a reason such as "Folgt"), mapped and cached `getState`, status, formats |
+| `docs.tsx`, `sheets.tsx`, `slides.tsx` | The real editors (lazy chunks) and their command tables; comments (Docs: its own threads; Sheets/Slides: `officeComments` anchored to a cell / slide); follow mode |
+| `ai.tsx` | The `@office/ai` pane with `useAgentChat`, provider from the settings (Chuk account with token getter, OpenAI- or Anthropic-compatible, scripted test model in dev/e2e), change review hooks: undo of one AI run (`createAiUndoTracker`), accept/reject of Docs suggestions |
+| `templates.ts` | Writes template content into the empty Y.Doc before the editor mounts (Docs: HTML import; Sheets: workbook data with sum formulas; Slides: layouts with text) |
+| `editors.ts` | `React.lazy` registry: each editor and its WASM load on first use |
+| `auth.ts` | Access token of the Chuk account (bridge command `setAccessToken`), memory only |
 
-Steps when a package lands: uncomment its alias in `vite.config.ts`
-(`@office/x` -> `../packages/x/src`), replace the adapter body, delete the
-copied types from `types.ts`, run `npm test && npm run test:e2e`.
-`resolve.dedupe` already covers `yjs`, `y-protocols`, `y-prosemirror`,
-`react`, `react-dom`.
+Opening a document: local copy first (IndexedDB), then the server. A
+document seen for the first time on a device waits for the server copy
+before the editor mounts (so no editor seeds a second empty document). A
+template is written once by the creator. Ribbon buttons whose command the
+package does not have yet are disabled with a tooltip "…: Folgt" (counts:
+Docs 72 real / 32 Folgt, Sheets 45 / 43, Slides 60 / 20; `e2e/ribbon.spec.ts`).
 
-Contract proposals that came up in the shell (not in ARCHITECTURE.md yet):
-`versions.rename(id, label)` (naming an existing version; the placeholder has
-`nameVersion`), and a comments API if the editors keep comments elsewhere.
-
-Local index: `stores/documents.ts` keeps title, type, owner, members, links,
-folder, star, trash and the local key set per document in IndexedDB
-(`chuk-office`: `documents`, `folders`, `imports`). Imported files wait in
-`imports` until the editor calls `importFile`. The encrypted index sync comes
-with `@office/sync`. Demo files are seeded once while `PLACEHOLDER` is true.
+Local index: `stores/documents.ts` keeps title, type, owner, links, folder,
+star, trash and the key set per document in IndexedDB (`chuk-office`:
+`documents`, `folders`, `imports`), this browser only. The old placeholder
+demo files are removed on load. Imported files wait in `imports` until the
+editor calls `importFile`. Requests to the sync side:
+`office/INTEGRATION_REQUESTS.md`.
 
 ## Bridge protocol (Flutter WebView)
 
@@ -151,6 +168,7 @@ Host -> web commands: `{ v: 1, type: 'command', id?, name, data }`; with an
 | `setTheme` | `{ theme: <theme id> \| 'system', darkPaper? }` |
 | `setUser` | `{ id, name, color? }` |
 | `navigate` | `{ path }` (must start with `/`) |
+| `setAccessToken` | `{ token: string \| null }` (Chuk account, for the AI; memory only) |
 
 Keys travel only through `openDocument`, never in a URL. For WebView use,
 serve the build over a local HTTP origin (share links use the `#k=` fragment,
@@ -182,15 +200,43 @@ token, the exact light/dark values and WCAG contrast for each theme.
 - Phone (< 700 px): compact title bar with a menu, the document fitted to the
   width, a bottom edit toolbar and an "Alle Werkzeuge" sheet; panes as bottom sheets.
 
+## Bundle sizes
+
+Measured with `npm run build && npm run size` (2026-12-23). Only "Start"
+loads with the page; each editor, the AI pane and every WASM file load when
+first needed.
+
+| Teil | Dateien | Größe | gzip |
+|---|---|---|---|
+| Start (Startseite, Shell, Sync, Krypto) | 7 | 1.0 MB | 322 KB |
+| Dokument-Editor (TipTap, docx, Markdown) | 7 | 680 KB | 215 KB |
+| Tabellen-Editor (Grid, ExcelJS, Diagramme) | 8 | 496 KB | 155 KB |
+| Präsentations-Editor (Quill, pptx) | 6 | 1.3 MB | 414 KB |
+| KI-Bereich (@office/ai) | 1 | 90 KB | 29 KB |
+| IronCalc WASM (erste Tabelle) | 1 | 2.0 MB | 708 KB |
+| Rechen-Worker (erste Tabelle) | 1 | 214 KB | 55 KB |
+| Typst WASM (erster PDF-Export eines Dokuments) | 1 | 27.0 MB | 10.3 MB |
+| pandoc WASM (erster odt-Import/-Export) | 1 | 59.6 MB | 16.3 MB |
+
+"Editor" rows are what opening the first document of that type adds (its
+chunk plus the shared code the start page does not have yet). Exports and
+imports load their libraries on first use as well (ExcelJS, SheetJS, docx,
+mammoth, pptxgenjs), not counted above.
+
 ## Limits
 
-- Everything behind the adapters is a placeholder: no real editing, no
-  server, no real encryption, AI answers with a "not connected" note.
-- Export works for md, txt, html and csv only (placeholder); docx/xlsx/pptx/
-  odt/ods/odp/pdf/png show "folgt" until the editor packages export them.
+- Commands marked "Folgt" (page setup, design tab, many formula tools, some
+  slide animations) are not in the packages yet. Sheets has no zoom.
+- "Personen einladen" (sharing with an account) waits for the account index;
+  links (edit, view, password) work. "Alle Links widerrufen" rotates the keys.
+- Commenter links are not possible yet (writing a comment needs the sign key).
+- Link expiry is not offered (the server has no expiry).
 - "Vergleichen" (compare versions) is disabled.
+- Comments of Sheets and Slides are anchored to a cell reference / slide
+  number, not to a moving range.
 - Command labels are German only; the UI strings have an English map
   (`src/lib/i18n.ts`).
+- QA list: `QA.md`.
 
 ## Dependencies (licenses)
 
@@ -201,4 +247,7 @@ typescript, oxlint, @vitejs/plugin-react (all MIT unless noted).
 
 New in the app: react-router (MIT), yjs (MIT), y-protocols (MIT),
 sonner (MIT); dev: vitest (MIT), jsdom (MIT), fake-indexeddb (Apache-2.0),
-@playwright/test (Apache-2.0).
+@playwright/test (Apache-2.0). Through the packages (their READMEs list the
+licenses): TipTap, mammoth, docx, typst.ts, pandoc-wasm (GPL, separate WASM
+loaded on first odt use), IronCalc, ExcelJS, SheetJS CE, chart.js, Quill,
+pptxgenjs, pptxtojson, hash-wasm, @noble/curves.

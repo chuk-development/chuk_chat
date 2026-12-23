@@ -100,12 +100,21 @@ export function HomePage({ view }: { view: HomeView }) {
   }, [])
 
   const create = async (app: AppId, template?: string) => {
-    const d = await createDoc({ app, template, folderId: view === 'folder' ? (folderId ?? null) : null })
-    navigate(`/d/${d.id}`)
+    try {
+      const d = await createDoc({ app, template, folderId: view === 'folder' ? (folderId ?? null) : null })
+      navigate(`/d/${d.id}`)
+    } catch (e) {
+      toast.error('Neues Dokument', { description: e instanceof Error ? e.message : String(e) })
+    }
   }
 
   const runImport = async (files: File[]) => {
-    const created = await importFiles(files, view === 'folder' ? (folderId ?? null) : null)
+    let created: Awaited<ReturnType<typeof importFiles>>
+    try {
+      created = await importFiles(files, view === 'folder' ? (folderId ?? null) : null)
+    } catch (e) {
+      return void toast.error('Import', { description: e instanceof Error ? e.message : String(e) })
+    }
     if (created.length === 1) navigate(`/d/${created[0].id}`)
     else if (created.length > 1) toast.success(`${created.length} Dateien importiert`)
   }
@@ -120,8 +129,12 @@ export function HomePage({ view }: { view: HomeView }) {
       toast(`Verschoben nach ${f ? (folders.find((x) => x.id === f)?.name ?? '') : 'Start'}`)
     },
     duplicate: async (d) => {
-      const c = await duplicateDoc(d.id)
-      toast.success(`„${c.title}“ erstellt`)
+      try {
+        const c = await duplicateDoc(d.id)
+        toast.success(`„${c.title}“ erstellt`)
+      } catch (e) {
+        toast.error('Kopie', { description: e instanceof Error ? e.message : String(e) })
+      }
     },
     share: (d) => setSharing(d.id),
     trash: async (d) => {

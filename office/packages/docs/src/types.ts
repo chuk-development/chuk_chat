@@ -40,19 +40,31 @@ export interface ToolResult {
   ok: boolean
   result: string
   image?: string
+  /** Contract extension (@office/ai): what the call changed. `suggestionId` = the suggestion ids it made, space separated. */
+  change?: { target?: string; summary?: string; suggestionId?: string }
+}
+
+/** Contract extension (@office/ai): the AI run and call this execute belongs to. */
+export interface ToolCallContext {
+  runId: string
+  toolCallId: string
 }
 
 export interface OfficeToolset {
   app: 'docs' | 'sheets' | 'slides'
   tools: ToolDef[]
   readView(options?: { range?: string; slide?: number }): string
-  execute(name: string, args: unknown): Promise<ToolResult>
+  execute(name: string, args: unknown, ctx?: ToolCallContext): Promise<ToolResult>
 }
 
 /** Origin of every Yjs transaction the AI toolset makes. A class so the undo manager can track it. */
 export class AiOrigin {
   readonly kind = 'ai' as const
-  constructor(public toolCall: string) {}
+  /** Contract extension: the AI run id (one request = one run), when the agent loop passed it. */
+  run?: string
+  constructor(public toolCall: string, run?: string) {
+    if (run) this.run = run
+  }
 }
 
 /** Origin of imports (replace the whole document). */

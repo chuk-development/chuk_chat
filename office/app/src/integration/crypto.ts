@@ -1,9 +1,12 @@
 /*
- * Adapter for @office/crypto. PLACEHOLDER: random keys, no real wrapping.
- * Integration: replace the bodies with calls into '@office/crypto'
- * (keys, share link encode/decode, Argon2id wrap). Only this file may import it.
+ * Adapter for @office/crypto: share link fragments, key fingerprints.
+ * Password links wrap the keys on the server through @office/sync
+ * (Argon2id in this browser, the server only keeps the wrap).
+ * Only files in src/integration/ import '@office/*'.
  */
-import type { DocKeys } from './types'
+import { decodeShareFragment, encodeShareFragment, fromB64u, newDocId, sha256 } from '@office/crypto'
+
+import type { AppId, DocKeys } from './types'
 
 export type LinkRole = 'viewer' | 'commenter' | 'editor'
 
@@ -12,40 +15,50 @@ export interface ShareLinkInfo {
   role: LinkRole
   url: string
   passwordProtected: boolean
+  /** Server slot of a password link (for revoke). */
+  slot?: string
   /** Epoch ms or null. */
   expiresAt: number | null
   createdAt: number
 }
 
+/** Keys as stored in the local index (base64url strings). */
 export interface StoredKeys {
   docKey: string
   signKey?: string
   verifyKey: string
 }
 
-function b64url(bytes: Uint8Array): string {
+export function randomId(bytes = 9): string {
+  const b = crypto.getRandomValues(new Uint8Array(bytes))
   let s = ''
-  for (const b of bytes) s += String.fromCharCode(b)
+  for (const x of b) s += String.fromCharCode(x)
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-export function randomId(bytes = 9): string {
-  return b64url(crypto.getRandomValues(new Uint8Array(bytes)))
-}
-
-/** New key set for a document (placeholder: random strings). */
-export async function generateDocKeys(): Promise<StoredKeys> {
-  return { docKey: randomId(32), signKey: randomId(32), verifyKey: randomId(32) }
-}
-
 export function toStoredKeys(k: DocKeys): StoredKeys {
-  return { docKey: typeof k.docKey === 'string' ? k.docKey : '[CryptoKey]', signKey: k.signKey, verifyKey: k.verifyKey }
+  if (typeof k.docKey !== 'string') throw new Error('Der Dokumentschlüssel muss als Text vorliegen')
+  return { docKey: k.docKey, ...(k.signKey ? { signKey: k.signKey } : {}), verifyKey: k.verifyKey }
 }
 
-/** Short, human readable key fingerprint for the info view ("A1B2 C3D4 …"). */
+/** True when these keys allow writing (an edit link or the owner). */
+export function canWrite(keys: StoredKeys): boolean {
+  return !!keys.signKey
+}
+
+/**
+ * Short, human readable fingerprint of the document's verify key
+ * ("A1B2 C3D4 …"). Everyone with access sees the same value, so two people
+ * can compare it to be sure they have the same document.
+ */
 export async function fingerprint(keys: StoredKeys): Promise<string> {
-  const data = new TextEncoder().encode(keys.verifyKey + ':' + keys.docKey)
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
+  let raw: Uint8Array
+  try {
+    raw = fromB64u(keys.verifyKey)
+  } catch {
+    raw = new TextEncoder().encode(keys.verifyKey)
+  }
+  const hash = await sha256(raw)
   const hex = Array.from(hash.slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase()
   return hex.match(/.{4}/g)!.join(' ')
 }
@@ -54,62 +67,52 @@ export const ENCRYPTION_DETAILS = {
   cipher: 'AES-256-GCM',
   keyWrap: 'Argon2id (Passwort-Links)',
   signature: 'Ed25519',
-  keyLocation: 'Nur in diesem Browser und im Link-Fragment (#k=…), nie auf dem Server',
+  keyLocation: 'Nur in diesem Browser und im Link-Fragment (#…), nie auf dem Server',
 }
 
-/** Create a share link. Password links carry no key in the URL. */
-export async function createShareLink(opts: {
-  docId: string
-  keys: StoredKeys
-  role: LinkRole
-  password?: string
-  expiresAt?: number | null
-  origin?: string
-}): Promise<ShareLinkInfo> {
-  const origin = opts.origin ?? (typeof location !== 'undefined' ? location.origin : 'https://docs.chuk.chat')
-  const linkKey = opts.role === 'editor' ? opts.keys.docKey : randomId(32)
-  const fragment = opts.password ? 'pw' : `k=${linkKey}`
-  return {
-    id: randomId(6),
-    role: opts.role,
-    url: `${origin}/d/${opts.docId}#${fragment}`,
-    passwordProtected: !!opts.password,
-    expiresAt: opts.expiresAt ?? null,
-    createdAt: Date.now(),
+/** Link fragment with the keys (edit: sign key, view: verify key only) and the app hint. */
+export function keyFragment(keys: StoredKeys, role: 'viewer' | 'editor', app: AppId): string {
+  const f = role === 'editor' && keys.signKey ? { kind: 'key' as const, docKey: keys.docKey, signKey: keys.signKey, verifyKey: keys.verifyKey } : { kind: 'key' as const, docKey: keys.docKey, verifyKey: keys.verifyKey }
+  return `${encodeShareFragment(f)}&a=${app}`
+}
+
+export function passwordFragment(slot: string, app: AppId): string {
+  return `${encodeShareFragment({ kind: 'password', slot })}&a=${app}`
+}
+
+export function linkOrigin(): string {
+  return typeof location !== 'undefined' ? location.origin : 'https://office.chuk.chat'
+}
+
+export type ParsedFragment =
+  | { kind: 'none' }
+  | { kind: 'invalid'; error: string }
+  | { kind: 'keys'; keys: StoredKeys; app?: AppId }
+  | { kind: 'password'; slot: string; app?: AppId }
+
+/** Read a share link fragment: `#k=…&s=…`, `#k=…&v=…` or `#p=1&w=…`, each with an optional `&a=<app>`. */
+export function parseShareFragment(hash: string): ParsedFragment {
+  const h = hash.replace(/^#/, '')
+  if (!h) return { kind: 'none' }
+  const q = new URLSearchParams(h)
+  const a = q.get('a')
+  const app = a === 'docs' || a === 'sheets' || a === 'slides' ? a : undefined
+  if (!q.has('k') && !q.has('p')) return { kind: 'none' }
+  try {
+    const f = decodeShareFragment(h)
+    if (f.kind === 'password') return { kind: 'password', slot: f.slot, app }
+    return { kind: 'keys', keys: { docKey: f.docKey, ...(f.signKey ? { signKey: f.signKey } : {}), verifyKey: f.verifyKey }, app }
+  } catch (e) {
+    return { kind: 'invalid', error: e instanceof Error ? e.message : String(e) }
   }
 }
 
-/** Revoke a link (real: rotate the link key on the server). */
-export async function revokeShareLink(_docId: string, _linkId: string): Promise<void> {
-  void _docId
-  void _linkId
-}
-
-/** Read `#k=…` or `#pw` from a share URL fragment. */
-export function parseShareFragment(hash: string): { key?: string; password: boolean } {
-  const h = hash.replace(/^#/, '')
-  if (h === 'pw') return { password: true }
-  const m = /(?:^|&)k=([A-Za-z0-9_-]+)/.exec(h)
-  return { key: m?.[1], password: false }
-}
-
-/** Display form of a link: the key is masked. */
+/** Display form of a link: the keys are masked. */
 export function maskLink(url: string): string {
-  return url.replace(/^https?:\/\//, '').replace(/#k=.*/, '#k=••••••')
+  return url.replace(/^https?:\/\//, '').replace(/#(k|p)=.*/, (_m, k: string) => (k === 'p' ? '#Passwort-Link' : '#k=••••••'))
 }
 
-/**
- * Give a person access: real flow wraps the document key for the
- * recipient's public key and stores the invite on the server.
- * Placeholder: checks the address and returns.
- */
-export async function wrapKeyForRecipient(opts: { docId: string; keys: StoredKeys; email: string; role: LinkRole }): Promise<{ ok: true }> {
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(opts.email)) throw new Error('Ungültige E-Mail-Adresse')
-  return { ok: true }
-}
-
-/** Remove a person: real flow rotates the document key. */
-export async function revokeRecipient(_docId: string, _personId: string): Promise<void> {
-  void _docId
-  void _personId
+/** New slot name for a password link. */
+export function newSlot(): string {
+  return newDocId().slice(0, 12).replace(/[^A-Za-z0-9_-]/g, 'x')
 }

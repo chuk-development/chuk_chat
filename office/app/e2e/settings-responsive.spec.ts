@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
-import { openEditor, openHome } from './helpers'
+import { createDoc, openHome, shareLink, test } from './helpers'
 
 test('settings: theme, dark paper, language, AI settings, shortcuts persist', async ({ page }) => {
   await page.goto('/settings')
@@ -10,6 +10,8 @@ test('settings: theme, dark paper, language, AI settings, shortcuts persist', as
   await page.getByRole('switch', { name: 'Dunkles Papier' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-paper', 'dark')
 
+  await page.getByRole('combobox', { name: 'Anbieter' }).click()
+  await page.getByRole('option', { name: 'Chuk-Konto (api.chuk.chat)' }).click()
   await page.getByRole('textbox', { name: 'Basis-URL des Anbieters' }).fill('https://llm.example.org/v1')
   await page.getByRole('combobox', { name: 'Modell' }).click()
   await page.getByRole('option', { name: 'DeepSeek V4.1 Flash', exact: true }).click()
@@ -35,8 +37,9 @@ test('settings: theme, dark paper, language, AI settings, shortcuts persist', as
   await expect(page.getByRole('combobox', { name: 'Standardschriftart' })).toContainText('Georgia')
 
   // The AI pane uses the chosen model.
-  await page.goto('/d/demo-angebot')
-  await expect(page.locator('[data-pane="ai"]').getByRole('combobox', { name: 'Modell' })).toContainText('DeepSeek V4.1 Flash')
+  await createDoc(page, 'docs', 'docs-offer')
+  await page.locator('[data-pane-toggle="ai"]').click()
+  await expect(page.locator('[data-testid="ai-pane"]')).toContainText('DeepSeek V4.1 Flash')
 
   // Language.
   await page.goto('/settings')
@@ -51,7 +54,8 @@ test('settings: theme, dark paper, language, AI settings, shortcuts persist', as
 
 test('theme chooser in the title bar and system default', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await openEditor(page, '/d/demo-budget')
+  await page.goto('/?theme=system')
+  await createDoc(page, 'sheets', 'sheets-budget')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.locator('[data-theme-menu]').click()
   await page.locator('[data-theme-option="nachtblau"]').click()
@@ -69,16 +73,17 @@ test('theme chooser in the title bar and system default', async ({ page }) => {
 test.describe('responsive', () => {
   test('desktop 1440x900: full ribbon, inline pane', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await openEditor(page, '/d/demo-angebot')
+    await createDoc(page, 'docs', 'docs-offer')
     await expect(page.locator('[data-page="editor"]')).toHaveAttribute('data-layout', 'desktop')
     await expect(page.locator('[data-ribbon="full"]')).toBeVisible()
-    await expect(page.locator('aside [data-pane="ai"]')).toBeVisible()
+    await page.locator('[data-pane-toggle="ai"]').click()
+    await expect(page.locator('aside [data-testid="ai-pane"]')).toBeVisible()
     await expect(page.locator('[data-titlebar="desktop"]')).toBeVisible()
   })
 
   test('tablet 1024x768: simplified toolbar, panes as sheets', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 })
-    await openEditor(page, '/d/demo-angebot')
+    await createDoc(page, 'docs', 'docs-offer')
     await expect(page.locator('[data-page="editor"]')).toHaveAttribute('data-layout', 'tablet')
     await expect(page.locator('[data-ribbon="simplified"]')).toBeVisible()
     await expect(page.locator('[data-ribbon="full"]')).toHaveCount(0)
@@ -97,7 +102,7 @@ test.describe('responsive', () => {
 
   test('phone 390x844: view plus simple edit toolbar', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await openEditor(page, '/d/demo-angebot')
+    await createDoc(page, 'docs', 'docs-offer')
     await expect(page.locator('[data-page="editor"]')).toHaveAttribute('data-layout', 'phone')
     await expect(page.locator('[data-phone-toolbar]')).toBeVisible()
     await expect(page.locator('[role=tablist][aria-label="Menüband-Registerkarten"]')).toHaveCount(0)
@@ -132,22 +137,30 @@ test('Flutter bridge: ready/title events and host commands', async ({ page }) =>
       },
     }
   })
-  await openEditor(page, '/d/demo-roadmap')
+  const docId = await createDoc(page, 'slides', 'slides-roadmap')
   const sent = () => page.evaluate(() => (window as unknown as { __sent: { name: string; msg: { name: string; data: Record<string, unknown> } }[] }).__sent)
   await expect.poll(async () => (await sent()).map((s) => s.msg.name)).toEqual(expect.arrayContaining(['ready', 'title', 'route']))
-  expect((await sent()).find((s) => s.msg.name === 'title')!.msg.data).toMatchObject({ docId: 'demo-roadmap', title: 'Roadmap 2027', app: 'slides' })
+  expect((await sent()).find((s) => s.msg.name === 'title')!.msg.data).toMatchObject({ docId, title: 'Roadmap', app: 'slides' })
   expect((await sent())[0].name).toBe('chukOffice')
 
   const res = await page.evaluate(() => (window as unknown as { chukOffice: { receive: (m: unknown) => Promise<unknown> } }).chukOffice.receive({ v: 1, type: 'command', id: 'a1', name: 'setTheme', data: { theme: 'sepia' } }))
   expect(res).toMatchObject({ ok: true, id: 'a1' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'sepia')
 
-  await page.evaluate(() =>
-    (window as unknown as { chukOffice: { receive: (m: unknown) => Promise<unknown> } }).chukOffice.receive(
-      JSON.stringify({ v: 1, type: 'command', id: 'a2', name: 'openDocument', data: { docId: 'host-doc-1', app: 'sheets', title: 'Vom Handy', keys: { docKey: 'k', verifyKey: 'v' } } }),
-    ),
+  // The host opens a document with its keys (here: the keys of a fresh sheet, taken from a view link).
+  await createDoc(page, 'sheets')
+  const link = await shareLink(page, { role: 'viewer' })
+  const q = new URLSearchParams(link.split('#')[1])
+  const hostId = new URL(link).pathname.split('/').pop()!
+  await page.goto('/')
+  await page.evaluate(
+    ([id, k, v]) =>
+      (window as unknown as { chukOffice: { receive: (m: unknown) => Promise<unknown> } }).chukOffice.receive(
+        JSON.stringify({ v: 1, type: 'command', id: 'a2', name: 'openDocument', data: { docId: id, app: 'sheets', title: 'Vom Handy', keys: { docKey: k, verifyKey: v } } }),
+      ),
+    [hostId, q.get('k'), q.get('v')] as const,
   )
-  await expect(page).toHaveURL(/\/d\/host-doc-1$/)
+  await expect(page).toHaveURL(new RegExp(`/d/${hostId}$`))
   await expect(page.locator('[data-page="editor"][data-app="sheets"]')).toBeVisible()
   await expect(page.locator('button[data-doc-title]')).toContainText('Vom Handy')
 

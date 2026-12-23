@@ -31,7 +31,8 @@ export interface OfficeToolset {
   app: 'docs' | 'sheets' | 'slides';
   tools: ToolDef[];
   readView(options?: { range?: string; slide?: number }): string;
-  execute(name: string, args: unknown): Promise<ToolResult>;
+  /** `ctx`: contract extension (@office/ai), the AI run and call id. */
+  execute(name: string, args: unknown, ctx?: { runId: string; toolCallId: string }): Promise<ToolResult>;
 }
 
 // ---- Sheets data ---------------------------------------------------------

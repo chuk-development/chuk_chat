@@ -43,7 +43,7 @@ export const APPS: Record<AppId, AppInfo> = {
     ext: '.xlsx',
     tabs: ['Datei', 'Start', 'Einfügen', 'Seitenlayout', 'Formeln', 'Daten', 'Überprüfen', 'Ansicht', 'KI'],
     importFormats: ['xlsx', 'ods', 'csv'],
-    exportFormats: ['xlsx', 'pdf', 'ods', 'csv'],
+    exportFormats: ['xlsx', 'ods', 'csv'],
   },
   slides: {
     id: 'slides',
@@ -54,8 +54,8 @@ export const APPS: Record<AppId, AppInfo> = {
     icon: Presentation,
     ext: '.pptx',
     tabs: ['Datei', 'Start', 'Einfügen', 'Entwurf', 'Übergänge', 'Animationen', 'Bildschirmpräsentation', 'Überprüfen', 'Ansicht', 'KI'],
-    importFormats: ['pptx', 'odp'],
-    exportFormats: ['pptx', 'pdf', 'odp', 'png'],
+    importFormats: ['pptx'],
+    exportFormats: ['pptx', 'pdf', 'png'],
   },
 }
 
@@ -78,10 +78,9 @@ export const IMPORT_EXTENSIONS: Record<string, AppId> = {
   ods: 'sheets',
   csv: 'sheets',
   pptx: 'slides',
-  odp: 'slides',
 }
 
-export const IMPORT_ACCEPT = ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'csv', 'md'].map((e) => '.' + e).join(',')
+export const IMPORT_ACCEPT = ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'csv', 'md', 'txt', 'html'].map((e) => '.' + e).join(',')
 
 export function splitFileName(name: string): { base: string; ext: string } {
   const i = name.lastIndexOf('.')
@@ -109,5 +108,5 @@ export const FORMAT_LABELS: Record<string, string> = {
   csv: 'CSV, durch Trennzeichen getrennt (.csv)',
   pptx: 'PowerPoint-Präsentation (.pptx)',
   odp: 'OpenDocument-Präsentation (.odp)',
-  png: 'Folien als Bilder (.png)',
+  png: 'Aktuelle Folie als Bild (.png)',
 }

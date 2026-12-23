@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { CONTEXT_MENUS } from '@/components/shell/EditorContextMenu'
-import { createPlaceholderApi } from '@/integration/placeholders/api'
 import { APP_ORDER, APPS } from '@/lib/apps'
 
 import { EDITOR_COMMANDS, findCommand, INITIAL_STATE, SHELL_COMMANDS, VIEW_MODES } from './maps'
@@ -94,45 +93,5 @@ describe('shortcuts', () => {
   it('accepts shifted symbols', () => {
     expect(matches(ev('>', { ctrlKey: true, shiftKey: true }), parseShortcut('Mod+Shift+>'), false)).toBe(true)
     expect(matches(ev('+', { ctrlKey: true }), parseShortcut('Mod+='), false)).toBe(true)
-  })
-})
-
-describe('placeholder EditorApi', () => {
-  it.each(APP_ORDER)('%s: runs every command of its map and rejects unknown ones', (app) => {
-    const api = createPlaceholderApi(app, `${app}-blank`, () => 'Test')
-    for (const [id, c] of Object.entries(EDITOR_COMMANDS[app])) api.run(id, c.kind === 'value' ? { value: 'x' } : undefined)
-    expect(() => api.run('nope.nothing')).toThrow(/Unbekannter Befehl/)
-    expect(() => api.run('file.save')).toThrow()
-  })
-
-  it('reflects toggles and values in getState and notifies subscribers', () => {
-    const api = createPlaceholderApi('docs', 'docs-blank', () => 'Test')
-    let n = 0
-    const off = api.subscribe(() => n++)
-    expect(api.getState().bold).toBe(false)
-    api.run('format.bold')
-    expect(api.getState().bold).toBe(true)
-    api.run('paragraph.align', { value: 'center' })
-    expect(api.getState().align).toBe('center')
-    api.run('format.fontGrow')
-    expect(api.getState().fontSize).toBe(12)
-    off()
-    api.run('format.bold')
-    expect(n).toBe(3)
-  })
-
-  it('exports text formats and refuses binary ones it cannot produce', async () => {
-    const api = createPlaceholderApi('docs', 'docs-offer', () => 'Angebot')
-    const md = await (await api.exportFile('md')).text()
-    expect(md).toContain('# Angebot: Website-Relaunch')
-    await expect(api.exportFile('docx')).rejects.toThrow(/noch nicht verfügbar/)
-    const csv = await (await createPlaceholderApi('sheets', 'sheets-budget', () => 'B').exportFile('csv')).text()
-    expect(csv.split('\n')[0]).toBe('Monat;Umsatz;Kosten;Gewinn;Marge')
-  })
-
-  it('reports status numbers per app', () => {
-    expect(createPlaceholderApi('docs', 'docs-offer', () => '').getStatus()).toMatchObject({ page: 1, pages: 3, words: 412 })
-    expect(createPlaceholderApi('slides', 'slides-roadmap', () => '').getStatus()).toMatchObject({ slide: 2, slides: 6 })
-    expect(createPlaceholderApi('sheets', 'sheets-budget', () => '').getStatus()).toMatchObject({ sum: '412.300 €', count: 12 })
   })
 })

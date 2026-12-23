@@ -148,9 +148,12 @@ export function createSlidesToolset(model: SlidesModel, opts: SlidesToolsetOptio
     return [head, ...pick.map(readSlide)].join('\n')
   }
 
+  /** Context of the call that runs now (agent loop: run id and call id). */
+  let callCtx: { runId: string; toolCallId: string } | undefined
+
   /** Run a change as one AI transaction. */
   const change = (fn: () => string, slideOf?: () => string | undefined): ToolResult => {
-    const origin = new AiOrigin(`slides-${++calls}`)
+    const origin = callCtx ? new AiOrigin(callCtx.toolCallId, callCtx.runId) : new AiOrigin(`slides-${++calls}`)
     opts.onBeforeChange?.()
     const out = model.transact(fn, origin)
     opts.onChange?.(slideOf?.())
@@ -336,11 +339,14 @@ export function createSlidesToolset(model: SlidesModel, opts: SlidesToolsetOptio
     app: 'slides',
     tools: SLIDE_TOOLS,
     readView,
-    async execute(name: string, args: unknown): Promise<ToolResult> {
+    async execute(name: string, args: unknown, ctx?: { runId: string; toolCallId: string }): Promise<ToolResult> {
+      callCtx = ctx
       try {
         return await exec(name, (args ?? {}) as Record<string, unknown>)
       } catch (e) {
         return { ok: false, result: `Fehler: ${(e as Error).message}` }
+      } finally {
+        callCtx = undefined
       }
     },
   }

@@ -20,18 +20,22 @@ export function statusTexts(app: AppId, s: Record<string, string | number>): str
 }
 
 export function selectionText(app: AppId, s: Record<string, string | number>): string | null {
-  if (app !== 'sheets' || s.sum === undefined) return null
+  if (app !== 'sheets') return null
+  if (typeof s.text === 'string') return s.text || null
+  if (s.sum === undefined) return null
   return `Mittelwert: ${s.average} · Anzahl: ${s.count} · Summe: ${s.sum}`
 }
 
-export function StatusBar({ app, status, sync, viewMode, zoom, onExec, compact }: { app: AppId; status: Record<string, string | number>; sync: SyncStatus; viewMode: string; zoom: number; onExec: (cmd: string, args?: unknown) => void; compact?: boolean }) {
+export function StatusBar({ app, status, sync, viewMode, zoom, zoomEnabled = true, onExec, compact }: { app: AppId; status: Record<string, string | number>; sync: SyncStatus; viewMode: string; zoom: number; zoomEnabled?: boolean; onExec: (cmd: string, args?: unknown) => void; compact?: boolean }) {
   const texts = statusTexts(app, status)
+  const sel = selectionText(app, status)
   return (
     <footer className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground" data-print-hide="" data-statusbar="" aria-label="Statusleiste">
       <div className="flex min-w-0 items-center gap-4 overflow-hidden whitespace-nowrap">
         {texts.map((t) => (
           <span key={t}>{t}</span>
         ))}
+        {sel && <span data-selection-summary="">{sel}</span>}
         {!compact && (
           <span className="flex items-center gap-1.5">
             <Lock className="size-3" strokeWidth={2} aria-hidden />
@@ -41,7 +45,7 @@ export function StatusBar({ app, status, sync, viewMode, zoom, onExec, compact }
         {!compact && (
           <span className="flex items-center gap-1.5">
             {sync === 'offline' ? <CloudOff className="size-3" strokeWidth={2} aria-hidden /> : <CloudCheck className="size-3" strokeWidth={2} aria-hidden />}
-            {sync === 'offline' ? 'Offline, Änderungen werden später gesendet' : 'Offline verfügbar'}
+            {sync === 'offline' ? 'Offline, Änderungen werden später gesendet' : sync === 'synced' ? 'Gespeichert, offline verfügbar' : 'Wird gespeichert …'}
           </span>
         )}
       </div>
@@ -51,6 +55,8 @@ export function StatusBar({ app, status, sync, viewMode, zoom, onExec, compact }
             <IconButton key={m.value} icon={m.icon} label={m.label} size={24} iconSize={14} active={viewMode === m.value} role="radio" aria-checked={viewMode === m.value} tooltipSide="top" onClick={() => onExec('view.mode', { value: m.value })} />
           ))}
         </div>
+        {zoomEnabled && (
+          <>
         <div className="mx-3 h-4 w-px bg-border" />
         <IconButton icon={Minus} label="Verkleinern" size={24} iconSize={14} tooltipSide="top" onClick={() => onExec('view.zoomOut')} />
         {!compact && (
@@ -68,6 +74,8 @@ export function StatusBar({ app, status, sync, viewMode, zoom, onExec, compact }
         <button type="button" onClick={() => onExec('view.zoom100')} className="w-11 rounded-sm text-right tabular-nums outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Zoom ${zoom} %, auf 100 % setzen`}>
           {zoom} %
         </button>
+          </>
+        )}
       </div>
     </footer>
   )

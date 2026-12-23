@@ -337,8 +337,9 @@ export function TitleBar(p: TitleBarProps) {
               </PopoverContent>
             </Popover>
           )}
-          <IconButton icon={MessageSquare} label={t('title.comments')} size={32} active={p.pane === 'comments'} onClick={() => p.onExec('pane.comments')} />
-          <IconButton icon={History} label={t('title.history')} size={32} active={p.pane === 'history'} onClick={() => p.onExec('pane.history')} />
+          <IconButton icon={Sparkles} label="KI-Assistent" tooltip="KI-Assistent (Strg+J)" size={32} active={p.pane === 'ai'} onClick={() => p.onExec('pane.ai')} data-pane-toggle="ai" />
+          <IconButton icon={MessageSquare} label={t('title.comments')} size={32} active={p.pane === 'comments'} onClick={() => p.onExec('pane.comments')} data-pane-toggle="comments" />
+          <IconButton icon={History} label={t('title.history')} size={32} active={p.pane === 'history'} onClick={() => p.onExec('pane.history')} data-pane-toggle="history" />
           <ThemeMenu />
         </div>
         <Button size="sm" className="h-8 gap-1.5 px-3 text-[13px]" onClick={() => p.onExec('file.share')} data-share-button="">

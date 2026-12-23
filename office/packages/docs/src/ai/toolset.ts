@@ -3,7 +3,7 @@ import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { Fragment, Slice, type Node as PMNode, type Schema } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey, yUndoPluginKey, type BindingMetadata } from '@tiptap/y-tiptap'
-import { AiOrigin, type OfficeToolset, type OfficeUser, type ToolDef, type ToolResult } from '../types'
+import { AiOrigin, type OfficeToolset, type OfficeUser, type ToolCallContext, type ToolDef, type ToolResult } from '../types'
 import { detachedBinding, getFragment, writeDoc } from '../collab/ydoc'
 import { addCommentThread, listComments, toRelative } from '../collab/comments'
 import { ensureBlockIds, forEachIdBlock } from '../extensions/blockIds'
@@ -227,6 +227,10 @@ export function createDocsToolset(ctx: DocsToolsetContext): OfficeToolset {
     return { doc: d.doc, meta: d.meta, view: null }
   }
 
+  /** Context of the call that runs now (agent loop: run id and call id). */
+  let runCtx: ToolCallContext | undefined
+  const originFor = (name: string) => (runCtx ? new AiOrigin(runCtx.toolCallId, runCtx.runId) : new AiOrigin(`${name}#${++callN}`))
+
   /** Run one AI change as one Yjs transaction with origin {kind:'ai'}. */
   function change(name: string, fn: (tr: Transaction, doc: PMNode) => string | ToolResult): ToolResult {
     const { doc, meta, view } = current()
@@ -246,9 +250,14 @@ export function createDocsToolset(ctx: DocsToolsetContext): OfficeToolset {
     if (idTr) next = next.apply(idTr)
     const um = view ? (yUndoPluginKey.getState(view.state)?.undoManager as Y.UndoManager | undefined) : undefined
     um?.stopCapturing()
-    writeDoc(ydoc, next.doc, new AiOrigin(`${name}#${++callN}`), meta)
+    writeDoc(ydoc, next.doc, originFor(name), meta)
     um?.stopCapturing()
-    return ok(suggest ? `${msg} (als Vorschlag)` : msg)
+    if (!suggest) return ok(msg)
+    // The ids of the suggestions this call made, so a review can accept or reject them.
+    const before = new Set(collectSuggestions(doc).map((s) => s.id))
+    const made = collectSuggestions(next.doc).map((s) => s.id).filter((id) => !before.has(id))
+    const res = ok(`${msg} (als Vorschlag)`)
+    return made.length ? { ...res, change: { suggestionId: [...new Set(made)].join(' ') } } : res
   }
 
   function readView(options: { range?: string } = {}): string {
@@ -494,7 +503,7 @@ export function createDocsToolset(ctx: DocsToolsetContext): OfficeToolset {
       const id = addCommentThread(
         ydoc,
         { from: toRelative(m.from, frag, meta.mapping), to: toRelative(m.to, frag, meta.mapping), quote: doc.textBetween(m.from, m.to), user: AI_USER, text: String(a.comment ?? '') },
-        new AiOrigin(`doc_comment#${++callN}`),
+        originFor('doc_comment'),
       )
       return ok(`Kommentar ${id} gesetzt.`)
     },
@@ -521,10 +530,15 @@ export function createDocsToolset(ctx: DocsToolsetContext): OfficeToolset {
     app: 'docs',
     tools: DOC_TOOLS,
     readView: (options) => readView(options ?? {}),
-    async execute(name, args) {
+    async execute(name, args, callCtx) {
       const fn = tools[name]
       if (!fn) return fail(`Unbekanntes Werkzeug: ${name}`)
-      return fn((args ?? {}) as Record<string, unknown>)
+      runCtx = callCtx
+      try {
+        return await fn((args ?? {}) as Record<string, unknown>)
+      } finally {
+        runCtx = undefined
+      }
     },
   }
 }

@@ -13,18 +13,18 @@ describe('import routing', () => {
     ['tabelle.ods', 'sheets', 'ods', 'tabelle'],
     ['export.CSV', 'sheets', 'csv', 'export'],
     ['Deck.pptx', 'slides', 'pptx', 'Deck'],
-    ['folien.odp', 'slides', 'odp', 'folien'],
   ])('%s opens in %s', (name, app, format, title) => {
     expect(routeImport(name)).toEqual({ app, format, title })
   })
 
   it('rejects other formats', () => {
+    expect(routeImport('folien.odp')).toBeNull()
     expect(routeImport('bild.png')).toBeNull()
     expect(routeImport('noext')).toBeNull()
   })
 
-  it('accepts exactly the eight import formats in the file picker', () => {
-    expect(IMPORT_ACCEPT.split(',').sort()).toEqual(['.csv', '.docx', '.md', '.odp', '.ods', '.odt', '.pptx', '.xlsx'])
+  it('accepts exactly the import formats the editors read', () => {
+    expect(IMPORT_ACCEPT.split(',').sort()).toEqual(['.csv', '.docx', '.html', '.md', '.ods', '.odt', '.pptx', '.txt', '.xlsx'])
   })
 })
 

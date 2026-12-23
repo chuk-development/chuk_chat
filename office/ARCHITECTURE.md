@@ -102,14 +102,58 @@ Every `execute` that changes the document runs in one Yjs transaction with
 the origin `{ kind: 'ai', toolCall: '<id>' }`. Undo can then remove one AI
 step, and the history shows it as an AI change.
 
+### Contract extensions (in use since the app integration, 2026-12-23)
+
+All additive; a toolset or editor that ignores them still works.
+
+- `OfficeToolset.execute(name, args, ctx?)`: `ctx = { runId, toolCallId }`
+  from the `@office/ai` agent loop. Docs, Sheets and Slides use
+  `ctx.toolCallId` as `AiOrigin.toolCall` and set `AiOrigin.run = ctx.runId`
+  (one AI request = one run; the change review undoes a run as a whole).
+  Without `ctx` they number their calls as before.
+- `AiOrigin` (each editor's class) has an optional `run` field.
+- `ToolResult.change?: { target?, summary?, suggestionId? }`. Docs sets
+  `suggestionId` (space separated suggestion ids) when it wrote the change as
+  a suggestion, so the review can accept or reject each AI change.
+- `ToolDef.readOnly?` (read/check/render tools); without it the AI package
+  uses the naming rule.
+
+Package changes made by the integration (all tests of each package green):
+
+- `docs`: `src/types.ts` (`ToolCallContext`, `ToolResult.change`,
+  `execute(…, ctx?)`, `AiOrigin.run`), `src/ai/toolset.ts` (origin from `ctx`,
+  `change.suggestionId`).
+- `sheets`: `src/ai/toolset.ts` (`AiOrigin.run`, `execute(…, ctx?)`),
+  `src/model/types.ts` (signature).
+- `slides`: `src/model/deck.ts` (`AiOrigin.run`), `src/ai/toolset.ts`
+  (`ctx`), `src/types.ts` (signature), `src/editor/controller.ts`
+  (`getState()` no longer focuses the text box: it read Quill's format with
+  `getFormat()`, which calls `getSelection(true)`).
+
+Shell-side (office/app, not in the packages):
+
+- The app speaks its own command ids (`office/app/src/commands/maps.ts`,
+  `COMMANDS.md`); `office/app/src/integration/{docs,sheets,slides}.tsx` map
+  each id to the package command or to a reason ("Folgt") that the ribbon
+  shows as a disabled button with tooltip.
+- The shared Y.Doc also holds `map "officeMeta"` (`app`, `title`),
+  `map "officeVersions"` (names of versions) and, for Sheets and Slides,
+  `map "officeComments"` (comment threads with a cell or slide anchor; Docs
+  uses its own `map "comments"`). See `office/INTEGRATION_REQUESTS.md`.
+- Share link fragments may carry `&a=<docs|sheets|slides>` after the keys.
+
 ### Sync (`@office/sync`)
 
 ```ts
 export interface DocKeys { docKey: CryptoKey | string; signKey?: string; verifyKey: string; }
-export function createDocument(serverUrl: string): Promise<{ docId: string; keys: DocKeys }>;
+export function createDocument(serverUrl: string, opts?: {
+  accessToken?: string | (() => string | Promise<string>);   // Supabase token, when the server has accounts
+  meta?: Partial<DocMeta>;                                     // first encrypted metadata record
+}): Promise<{ docId: string; keys: DocKeys }>;
 export function openDocument(opts: {
   serverUrl: string; docId: string; keys: DocKeys; user: OfficeUser;
   offline?: boolean;          // IndexedDB persistence, default true
+  integrity?: 'halt' | 'warn';// on a history violation (default halt)
 }): Promise<{
   doc: Y.Doc; awareness: Awareness;
   status: () => 'connecting' | 'online' | 'offline' | 'synced';
@@ -117,12 +161,54 @@ export function openDocument(opts: {
   versions: { list(): Promise<VersionInfo[]>; create(label?: string): Promise<void>;
               restore(id: string): Promise<void>; load(id: string): Promise<Y.Doc> };
   destroy(): void;
+  // additions (protocol 2)
+  // versions.rename(id, label): new name, stored in the encrypted metadata record
+  meta: { get(): DocMeta | null; set(patch: Partial<DocMeta>): Promise<DocMeta>; onChange(cb): () => void };
+  putBlob(bytes: Uint8Array | ArrayBuffer | Blob, mime: string): Promise<string /* ref */>;
+  getBlob(ref: string): Promise<Uint8Array>;
+  blobUrl(ref: string): Promise<string /* blob: URL, cached */>;
+  blobs: BlobClient;          // put/get/url/has/gc(doc)/dispose
+  integrity(): { ok; halted; epoch; seq; head; fingerprint; events };
+  onIntegrity(cb): () => void;
+  rotate(opts?: { index?: AccountIndex; members?: { sub: string; role: 'edit' | 'view' }[] }):
+    Promise<{ keys: DocKeys; epoch: number; delivered: string[]; failed: string[] }>;
 }>;
+export interface DocMeta { title: string; type: string; createdAt: number; updatedAt: number; ownerName: string; [k: string]: unknown }
+export class AccountIndex {   // same document list on every device of an account
+  constructor(o: { serverUrl: string; accessToken: TokenSource; secret: Uint8Array | string });
+  sync(): Promise<IndexEntry[]>; list(): IndexEntry[]; get(docId): Promise<IndexEntry | null>;
+  put(e: IndexEntry): Promise<void>; remove(docId): Promise<boolean>; publishBoxKey(): Promise<string>;
+}
+// also: getDocMeta, setDocMeta, deleteDocument, rotateDocument, collectBlobRefs, stateDigest
 ```
 
 Share links: `#k=` link key in the URL fragment, or a password link (server
 keeps the doc key wrapped with Argon2id(password)). View links have no sign
 key; the server drops unsigned updates.
+
+Protocol 2 (2026-12-23): every log entry is signed together with the chain
+hash of the history its writer had; clients recompute the hash chain and stop
+on a dropped, reordered, replayed, forked or rewritten history; snapshots sign
+a canonical content digest that members check. Large messages travel as
+fragments (no 8 MiB limit). Versions are part of the chain. Details, threat
+model and the coverage of the CCS 2026 attacks on Proton Docs:
+`office/packages/sync/README.md`.
+
+Rules for the editors and the app:
+- **Images and attachments go into the blob store**, never as data URLs into
+  the Y.Doc: `ref = await opened.putBlob(file, file.type)`, store `ref` (for
+  example as `<img src>`), show with `await opened.blobUrl(ref)`, export with
+  `getBlob(ref)`. Call `opened.blobs.gc(opened.doc)` now and then (an editor).
+- **Titles and other document info** go into `opened.meta`, not into a
+  plaintext field anywhere; the document list comes from `AccountIndex`
+  (encrypted, synced across devices; secret derived from the chuk_chat user key).
+- **Revoking access** = `opened.rotate({ index, members })`, then open the
+  document again with the returned keys; open documents of others get the
+  error `rotated` and need the new keys (index or a new link).
+- Awareness states carry an extra field `__chain` (signed chain checkpoint);
+  editors ignore it.
+- Show `opened.integrity()`: a halted document ("Verlauf wurde veraendert")
+  and, on request, the `fingerprint` to compare on two devices.
 
 ## Rules for every agent
 

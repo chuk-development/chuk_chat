@@ -1,9 +1,10 @@
 /*
- * Contract types from office/ARCHITECTURE.md ("Contracts between packages").
- * They are copied here so the shell builds before the packages exist.
- * When a package lands, its adapter re-exports the package's own types and
- * these copies are deleted (see README, "Integration").
+ * Types the shell works with. The editor contract (EditorApi, EditorProps,
+ * OfficeToolset) is the one of office/ARCHITECTURE.md; the adapters in this
+ * folder turn each package's API into `AppEditorApi`, which speaks the
+ * shell's command ids (src/commands/maps.ts).
  */
+import type { CommentsApi } from './comments'
 import type * as Y from 'yjs'
 import type { Awareness } from 'y-protocols/awareness'
 
@@ -25,13 +26,19 @@ export interface ToolResult {
   ok: boolean
   result: string
   image?: string
+  change?: { target?: string; summary?: string; suggestionId?: string }
+}
+
+export interface ToolCallContext {
+  runId: string
+  toolCallId: string
 }
 
 export interface OfficeToolset {
   app: AppId
   tools: ToolDef[]
   readView(options?: { range?: string; slide?: number }): string
-  execute(name: string, args: unknown): Promise<ToolResult>
+  execute(name: string, args: unknown, ctx?: ToolCallContext): Promise<ToolResult>
 }
 
 export interface EditorApi {
@@ -45,6 +52,23 @@ export interface EditorApi {
   getStatus(): Record<string, string | number>
 }
 
+/** What the shell gets from an adapter: the contract plus shell helpers. */
+export interface AppEditorApi extends EditorApi {
+  /** Why a command cannot run (shown as tooltip, button disabled): e.g. "Folgt". Null = available. */
+  unavailable(command: string): string | null
+  /** Comment threads of this document (the editor's own model where it has one). */
+  comments: CommentsApi
+  /** Follow another person's view (awareness client id), null = stop. */
+  follow(clientId: number | null): void
+  /** Formats importFile / exportFile accept. */
+  importFormats: string[]
+  exportFormats: string[]
+  /** Accept / reject AI suggestions (docs); undefined = the editor has no suggestions. */
+  suggestions?: { accept(ids: string[]): void; reject(ids: string[]): void }
+  /** The raw package API (tests). */
+  raw: EditorApi
+}
+
 export interface EditorProps {
   doc: Y.Doc
   awareness: Awareness
@@ -52,6 +76,11 @@ export interface EditorProps {
   readOnly?: boolean
   mode?: 'edit' | 'suggest' | 'view'
   onReady?: (api: EditorApi) => void
+}
+
+/** Props of an adapter component (the shell's view of an editor). */
+export interface AppEditorProps extends Omit<EditorProps, 'onReady'> {
+  onReady?: (api: AppEditorApi) => void
 }
 
 export interface DocKeys {

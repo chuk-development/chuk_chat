@@ -34,6 +34,8 @@ export interface BridgeCommands {
   setUser: { id: string; name: string; color?: string }
   /** Navigate inside the app ('/', '/settings', '/d/<id>'). */
   navigate: { path: string }
+  /** Access token of the signed-in Chuk account (AI provider "chuk"). Memory only, null = signed out. */
+  setAccessToken: { token: string | null }
 }
 
 export type EventName = keyof BridgeEvents
@@ -62,7 +64,7 @@ export interface ResultMessage {
   error?: string
 }
 
-const COMMANDS: CommandName[] = ['openDocument', 'setTheme', 'setUser', 'navigate']
+const COMMANDS: CommandName[] = ['openDocument', 'setTheme', 'setUser', 'navigate', 'setAccessToken']
 
 /** Validate an incoming message (string or object). Returns null for anything else. */
 export function parseCommand(raw: unknown): CommandMessage | null {
@@ -96,6 +98,9 @@ export function parseCommand(raw: unknown): CommandMessage | null {
       break
     case 'navigate':
       if (typeof d.path !== 'string' || !d.path.startsWith('/')) return null
+      break
+    case 'setAccessToken':
+      if (d.token !== null && typeof d.token !== 'string') return null
       break
   }
   return o as unknown as CommandMessage

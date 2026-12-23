@@ -9,13 +9,13 @@ import { TemplateThumb } from '@/components/preview/Previews'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { NotAvailableError } from '@/integration/placeholders/api'
-import type { EditorApi, VersionInfo } from '@/integration/types'
+import { NotAvailableError } from '@/integration/adapter'
+import type { AppEditorApi as EditorApi, VersionInfo } from '@/integration/types'
 import { APPS, FORMAT_LABELS, type AppId } from '@/lib/apps'
 import { formatRelative } from '@/lib/i18n'
 import { findTemplate } from '@/lib/templates'
 import { cn } from '@/lib/utils'
-import { createDoc, me, queryDocs, useIndex, type DocEntry } from '@/stores/documents'
+import { createDoc, duplicateDoc, me, queryDocs, useIndex, type DocEntry } from '@/stores/documents'
 
 import { AppTile, PersonAvatar } from './common'
 import { docInfoRows, encryptionRows, InfoRows } from './panes/InfoPane'
@@ -52,7 +52,7 @@ export async function exportDoc(api: EditorApi | null, doc: DocEntry, format: st
     downloadBlob(blob, `${doc.title}.${format}`)
     toast.success(`Exportiert als ${format.toUpperCase()}`)
   } catch (e) {
-    if (e instanceof NotAvailableError) toast(`Export als ${format.toUpperCase()} folgt`, { description: 'Dieses Format kommt mit dem Editor-Paket. Markdown, Text, HTML und CSV gehen schon.' })
+    if (e instanceof NotAvailableError) toast(`Export als ${format.toUpperCase()} folgt`, { description: 'Dieses Format kann der Editor noch nicht schreiben.' })
     else toast.error('Export fehlgeschlagen', { description: e instanceof Error ? e.message : String(e) })
   }
 }
@@ -92,9 +92,13 @@ export function Backstage({ app, doc, api, status, fingerprint, versions, initia
   }, [onClose])
 
   const create = async (a: AppId, template?: string) => {
-    const d = await createDoc({ app: a, template })
-    onClose()
-    navigate(`/d/${d.id}`)
+    try {
+      const d = await createDoc({ app: a, template })
+      onClose()
+      navigate(`/d/${d.id}`)
+    } catch (e) {
+      toast.error('Neues Dokument', { description: e instanceof Error ? e.message : String(e) })
+    }
   }
 
   return (
@@ -227,7 +231,11 @@ export function Backstage({ app, doc, api, status, fingerprint, versions, initia
                   <Button
                     className="h-9 text-[13px]"
                     onClick={async () => {
-                      const c = await createDoc({ app, template: doc.template, title: copyName, folderId: copyFolder === 'none' ? null : copyFolder })
+                      const c = await duplicateDoc(doc.id, { title: copyName, folderId: copyFolder === 'none' ? null : copyFolder }).catch((e: unknown) => {
+                        toast.error('Kopie', { description: e instanceof Error ? e.message : String(e) })
+                        return null
+                      })
+                      if (!c) return
                       toast.success(`„${c.title}“ gespeichert`, { action: { label: 'Öffnen', onClick: () => navigate(`/d/${c.id}`) } })
                     }}
                   >
@@ -284,13 +292,13 @@ export function Backstage({ app, doc, api, status, fingerprint, versions, initia
                 <div className="flex items-center gap-2 text-[13px] font-semibold">Personen mit Zugriff</div>
                 <ul className="flex flex-col gap-2.5">
                   <li className="flex items-center gap-3 text-[13px]">
-                    <PersonAvatar name={doc.owner.id === me().id ? 'Du' : doc.owner.name} color={doc.owner.color} size={28} />
+                    <PersonAvatar name={doc.owner.name} color={doc.owner.color} size={28} />
                     <span className="flex-1">{doc.owner.id === me().id ? 'Du' : doc.owner.name}</span>
                     <span className="text-muted-foreground">Besitzer</span>
                   </li>
                   {doc.members.map((m) => (
                     <li key={m.person.id} className="flex items-center gap-3 text-[13px]">
-                      <PersonAvatar name={m.person.id === me().id ? 'Du' : m.person.name} color={m.person.color} size={28} />
+                      <PersonAvatar name={m.person.name} color={m.person.color} size={28} />
                       <span className="flex-1">{m.person.id === me().id ? 'Du' : m.person.name}</span>
                       <span className="text-muted-foreground">{m.role === 'owner' ? 'Besitzer' : ROLE_LABELS[m.role]}</span>
                     </li>

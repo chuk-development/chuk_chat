@@ -907,7 +907,12 @@ export class SlidesController {
     let fmt: Record<string, unknown> = {}
     if (editing && this.quill) {
       try {
-        fmt = this.quill.getFormat() as Record<string, unknown>
+        // getFormat() without a range calls getSelection(true), which focuses the
+        // editor: reading the toolbar state must never take the focus away (e.g.
+        // from a comment box). Use the current or the last saved range instead.
+        const q = this.quill as unknown as { getSelection(focus?: boolean): { index: number; length: number } | null; selection?: { savedRange?: { index: number; length: number } } }
+        const r = q.getSelection(false) ?? q.selection?.savedRange ?? { index: 0, length: 0 }
+        fmt = this.quill.getFormat(r.index, r.length) as Record<string, unknown>
       } catch {
         fmt = {}
       }

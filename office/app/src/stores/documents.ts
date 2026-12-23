@@ -3,14 +3,14 @@
  * Holds title, type, owner, sharing state and the local key set per document.
  * The encrypted index sync (all devices of one account) comes later with @office/sync.
  */
-import { del, get, getAll, put, putMany } from '@/db/idb'
+import { del, get, getAll, put } from '@/db/idb'
 import { createDocument } from '@/integration/sync'
 import type { LinkRole, ShareLinkInfo, StoredKeys } from '@/integration/crypto'
 import type { AppId } from '@/integration/types'
 import { APPS } from '@/lib/apps'
+import { findTemplate } from '@/lib/templates'
 import { createStore, useStore } from '@/lib/store'
 
-import { demoSeed } from './demo'
 import { settingsStore } from './settings'
 
 export interface Person {
@@ -45,6 +45,8 @@ export interface DocEntry {
   keys: StoredKeys
   /** Format of a pending import (the bytes are in the "imports" store). */
   pendingImport?: string | null
+  /** Template the creator still has to write into the new document. */
+  pendingTemplate?: string | null
 }
 
 export interface Folder {
@@ -119,7 +121,7 @@ function replaceDoc(next: DocEntry) {
   return put('documents', next)
 }
 
-async function patchDoc(id: string, patch: Partial<DocEntry> | ((d: DocEntry) => Partial<DocEntry>)) {
+export async function patchDoc(id: string, patch: Partial<DocEntry> | ((d: DocEntry) => Partial<DocEntry>)) {
   const cur = indexStore.get().docs.find((d) => d.id === id)
   if (!cur) throw new Error(`Dokument ${id} nicht gefunden`)
   const p = typeof patch === 'function' ? patch(cur) : patch
@@ -128,20 +130,20 @@ async function patchDoc(id: string, patch: Partial<DocEntry> | ((d: DocEntry) =>
 
 let loading: Promise<void> | null = null
 
-/** Load the index once. Seeds demo files on first start while the adapters are placeholders. */
+/** Ids of the sample files the placeholder shell used to seed (removed on load). */
+const OLD_DEMO_FOLDERS = new Set(['f-vertrieb', 'f-projekte', 'f-privat'])
+
+/** Load the index once. Removes the old placeholder demo files. */
 export function loadIndex(): Promise<void> {
   if (loading) return loading
   loading = (async () => {
     let [docs, folders] = await Promise.all([getAll<DocEntry>('documents'), getAll<Folder>('folders')])
-    if (docs.length === 0 && folders.length === 0 && localStorage.getItem('chuk-office.seeded') !== '1') {
-      const seed = demoSeed(me())
-      if (seed) {
-        await putMany('documents', seed.docs)
-        await putMany('folders', seed.folders)
-        docs = seed.docs
-        folders = seed.folders
-      }
-      localStorage.setItem('chuk-office.seeded', '1')
+    const demo = docs.filter((d) => d.id.startsWith('demo-'))
+    if (demo.length) {
+      for (const d of demo) await del('documents', d.id)
+      docs = docs.filter((d) => !d.id.startsWith('demo-'))
+      for (const f of folders.filter((x) => OLD_DEMO_FOLDERS.has(x.id) && !docs.some((d) => d.folderId === x.id))) await del('folders', f.id)
+      folders = folders.filter((x) => !OLD_DEMO_FOLDERS.has(x.id) || docs.some((d) => d.folderId === x.id))
     }
     folders.sort((a, b) => a.name.localeCompare(b.name, 'de'))
     indexStore.set({ loaded: true, docs, folders })
@@ -156,12 +158,13 @@ export function resetIndexForTests() {
 }
 
 export async function createDoc(opts: { app: AppId; template?: string; title?: string; folderId?: string | null; pendingImport?: string | null }): Promise<DocEntry> {
-  const { docId, keys } = await createDocument()
+  const title = opts.title?.trim() || (opts.template && !opts.template.endsWith('-blank') ? findTemplate(opts.template)?.name : undefined) || APPS[opts.app].untitled
+  const { docId, keys } = await createDocument({ app: opts.app, title, ownerName: me().name })
   const now = Date.now()
   const entry: DocEntry = {
     id: docId,
     app: opts.app,
-    title: opts.title?.trim() || APPS[opts.app].untitled,
+    title,
     owner: me(),
     createdAt: now,
     updatedAt: now,
@@ -174,10 +177,13 @@ export async function createDoc(opts: { app: AppId; template?: string; title?: s
     template: opts.template ?? `${opts.app}-blank`,
     keys,
     pendingImport: opts.pendingImport ?? null,
+    pendingTemplate: opts.template && !opts.template.endsWith('-blank') && opts.template !== 'import' ? opts.template : null,
   }
   await replaceDoc(entry)
   return entry
 }
+
+export const clearPendingTemplate = (id: string) => patchDoc(id, { pendingTemplate: null })
 
 /** Create a document from an imported file; the editor reads the bytes on open. */
 export async function importFile(file: { name: string; data: ArrayBuffer }, route: { app: AppId; format: string; title: string }, folderId?: string | null) {
@@ -219,10 +225,14 @@ export async function emptyTrash() {
   for (const id of ids) await deleteForever(id)
 }
 
-export async function duplicateDoc(id: string): Promise<DocEntry> {
+/** A copy with its own keys: the content (Y state) moves through the sync adapter. */
+export async function duplicateDoc(id: string, opts: { title?: string; folderId?: string | null } = {}): Promise<DocEntry> {
   const src = indexStore.get().docs.find((d) => d.id === id)
   if (!src) throw new Error(`Dokument ${id} nicht gefunden`)
-  return createDoc({ app: src.app, template: src.template, title: `${src.title} (Kopie)`, folderId: src.folderId })
+  const entry = await createDoc({ app: src.app, template: 'import', title: opts.title ?? `${src.title} (Kopie)`, folderId: opts.folderId ?? src.folderId })
+  const { copyContent } = await import('@/integration/sync')
+  await copyContent({ from: src, to: entry, user: me() })
+  return entry
 }
 
 /** Add or update a document opened through a share link or the Flutter bridge. */

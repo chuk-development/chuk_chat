@@ -13,11 +13,19 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "erasableSyntaxOnly": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "erasableSyntaxOnly": false,
     "noFallthroughCasesInSwitch": true,
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"],
+      "@office/crypto": ["../packages/crypto/src/index.ts"],
+      "@office/sync": ["../packages/sync/src/index.ts"],
+      "@office/docs": ["../packages/docs/src/index.ts"],
+      "@office/sheets": ["../packages/sheets/src/index.ts"],
+      "@office/slides": ["../packages/slides/src/index.ts"],
+      "@office/ai": ["../packages/ai/src/index.ts"]
+    }
   },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test"]

@@ -62,10 +62,44 @@ function Composer({ placeholder, onSubmit, onCancel, autoFocus, submitLabel = 'K
 }
 
 function Author({ a, me }: { a: CommentAuthor; me: string }) {
-  return a.ai ? <AiAvatar size={24} iconSize={12} /> : <PersonAvatar name={a.id === me ? 'Du' : a.name} color={a.color} size={24} />
+  void me
+  return a.ai ? <AiAvatar size={24} iconSize={12} /> : <PersonAvatar name={a.name} color={a.color} size={24} />
 }
 
-export function CommentsPane({ api, me, composing, composeAnchor, onCompose, onComposeDone, onClose, readOnly }: { api: CommentsApi; me: CommentAuthor; composing: boolean; composeAnchor: string; onCompose: () => void; onComposeDone: () => void; onClose: () => void; readOnly?: boolean }) {
+export function CommentsPane({
+  api,
+  me,
+  composing,
+  composeAnchor,
+  onCompose,
+  onComposeDone,
+  onClose,
+  readOnly,
+  activeId,
+  onSelect,
+  onError,
+}: {
+  api: CommentsApi
+  me: CommentAuthor
+  composing: boolean
+  composeAnchor: string
+  onCompose: () => void
+  onComposeDone: () => void
+  onClose: () => void
+  readOnly?: boolean
+  activeId?: string | null
+  onSelect?: (id: string) => void
+  onError?: (message: string) => void
+}) {
+  const guard = (fn: () => void) => {
+    try {
+      fn()
+      return true
+    } catch (e) {
+      onError?.(e instanceof Error ? e.message : String(e))
+      return false
+    }
+  }
   const all = useSyncExternalStore(api.subscribe, api.list)
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [replying, setReplying] = useState<string | null>(null)
@@ -108,7 +142,7 @@ export function CommentsPane({ api, me, composing, composeAnchor, onCompose, onC
                 autoFocus
                 placeholder="Kommentar schreiben …"
                 onSubmit={(text) => {
-                  api.add(composeAnchor, text, me)
+                  if (!guard(() => api.add(composeAnchor, text, me))) return
                   onComposeDone()
                   setFilter('open')
                 }}
@@ -124,7 +158,17 @@ export function CommentsPane({ api, me, composing, composeAnchor, onCompose, onC
             </div>
           )}
           {list.map((t) => (
-            <article key={t.id} className={cn('flex flex-col gap-2 rounded-lg border p-3', t.resolved && 'bg-muted/40')} data-thread={t.id} aria-label={`Kommentar von ${t.author.name}`}>
+            <article
+              key={t.id}
+              className={cn('flex flex-col gap-2 rounded-lg border p-3', t.resolved && 'bg-muted/40', activeId === t.id && 'border-ring')}
+              data-thread={t.id}
+              aria-current={activeId === t.id ? 'true' : undefined}
+              aria-label={`Kommentar von ${t.author.name}`}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button,textarea,input,[role=menu]')) return
+                onSelect?.(t.id)
+              }}
+            >
               <div className="flex items-center gap-2">
                 <Author a={t.author} me={me.id} />
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -136,7 +180,7 @@ export function CommentsPane({ api, me, composing, composeAnchor, onCompose, onC
                     icon={t.resolved ? RotateCcw : Check}
                     label={t.resolved ? 'Wieder öffnen' : 'Als erledigt markieren'}
                     size={28}
-                    onClick={() => api.setResolved(t.id, !t.resolved)}
+                    onClick={() => guard(() => api.setResolved(t.id, !t.resolved))}
                   />
                 )}
                 {!readOnly && (
@@ -145,7 +189,7 @@ export function CommentsPane({ api, me, composing, composeAnchor, onCompose, onC
                       <IconButton icon={Ellipsis} label="Weitere Aktionen" size={28} />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-44">
-                      <DropdownMenuItem variant="destructive" className="gap-2.5 text-[13px]" onSelect={() => api.remove(t.id)}>
+                      <DropdownMenuItem variant="destructive" className="gap-2.5 text-[13px]" onSelect={() => guard(() => api.remove(t.id))}>
                         <Trash2 className="size-4" strokeWidth={1.75} /> Löschen
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -174,8 +218,7 @@ export function CommentsPane({ api, me, composing, composeAnchor, onCompose, onC
                     placeholder="Antworten …"
                     submitLabel="Antworten"
                     onSubmit={(text) => {
-                      api.reply(t.id, text, me)
-                      setReplying(null)
+                      if (guard(() => api.reply(t.id, text, me))) setReplying(null)
                     }}
                     onCancel={() => setReplying(null)}
                   />

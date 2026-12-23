@@ -3,12 +3,12 @@ import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach } from 'vitest'
 
 import { resetDbConnection } from '@/db/idb'
-import { resetIndexForTests } from '@/stores/documents'
 
 // Fresh IndexedDB and localStorage for every test.
-beforeEach(() => {
+// The store is imported lazily, so a test file can vi.mock its dependencies (the sync adapter).
+beforeEach(async () => {
   resetDbConnection()
   globalThis.indexedDB = new IDBFactory()
   localStorage.clear()
-  resetIndexForTests()
+  ;(await import('@/stores/documents')).resetIndexForTests()
 })

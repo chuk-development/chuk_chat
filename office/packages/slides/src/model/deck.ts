@@ -39,7 +39,14 @@ export const DECK_VERSION = 1
 /** Origin of every change the AI toolset makes. Undo managers track the class. */
 export class AiOrigin {
   readonly kind = 'ai' as const
-  constructor(readonly toolCall: string) {}
+  /** Contract extension (@office/ai): the AI run id, when the agent loop passed it. */
+  readonly run?: string
+  constructor(
+    readonly toolCall: string,
+    run?: string,
+  ) {
+    if (run) this.run = run
+  }
 }
 
 export function newId(prefix = 'e'): string {

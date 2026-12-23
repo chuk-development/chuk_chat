@@ -116,7 +116,7 @@ function Owner({ d, meId }: { d: DocEntry; meId: string }) {
   const mine = d.owner.id === meId
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <PersonAvatar name={mine ? 'Du' : d.owner.name} color={d.owner.color} size={20} />
+      <PersonAvatar name={d.owner.name} color={d.owner.color} size={20} />
       <span className="truncate">{mine ? t('home.me') : d.owner.name}</span>
     </span>
   )
@@ -137,7 +137,7 @@ function Sharing({ d }: { d: DocEntry }) {
       <span className="flex items-center">
         {d.members.slice(0, 3).map((m, i) => (
           <span key={m.person.id} className={cn('inline-flex', i > 0 && '-ml-1')}>
-            <PersonAvatar name={m.person.id === 'me' ? 'Du' : m.person.name} color={m.person.color} size={18} ring />
+            <PersonAvatar name={m.person.name} color={m.person.color} size={18} ring />
           </span>
         ))}
       </span>
