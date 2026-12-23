@@ -126,6 +126,7 @@ import 'package:chuk_chat/features/agents/files/agents_attachments.dart'
 import 'package:chuk_chat/features/agents/thread/agents_attachment_chips.dart'
     show AgentsAttachmentChips;
 import 'package:chuk_chat/features/media/widgets/display_size_image.dart';
+import 'package:chuk_chat/features/office/widgets/office_open_action.dart';
 
 part 'bubble/models.dart';
 part 'bubble/layout.dart';

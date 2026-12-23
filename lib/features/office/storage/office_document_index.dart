@@ -195,6 +195,30 @@ class OfficeDocumentIndex {
     await _save();
   }
 
+  /// Keeps a document the page reported (`documentKeys`): new keys or a
+  /// new title are written, the time it was last opened stays. No write
+  /// when nothing changed.
+  Future<void> rememberKeys(OfficeDocumentRef ref) async {
+    await load();
+    final OfficeDocumentRef? old = _docs[ref.docId];
+    final String? given = ref.title;
+    final String? title = (given == null || given.isEmpty) ? old?.title : given;
+    if (old != null &&
+        old.app == ref.app &&
+        old.keys == ref.keys &&
+        old.title == title) {
+      return;
+    }
+    _docs[ref.docId] = OfficeDocumentRef(
+      docId: ref.docId,
+      app: ref.app,
+      keys: ref.keys,
+      title: title,
+      openedAt: old?.openedAt ?? ref.openedAt,
+    );
+    await _save();
+  }
+
   /// Updates only the title (the page reported a rename).
   Future<void> rename(String docId, String title) async {
     await load();

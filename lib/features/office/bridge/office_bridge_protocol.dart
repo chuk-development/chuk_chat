@@ -13,8 +13,20 @@
 // them.
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 const int kOfficeBridgeVersion = 1;
+
+/// Largest file the page takes through `importFile` (office/app
+/// `MAX_IMPORT_BYTES`). The chat keeps originals up to the same size.
+const int kOfficeMaxImportBytes = 25 * 1024 * 1024;
+
+/// Raw bytes per `importFile` part. Base64 makes about 700 KB of script
+/// per call, small enough for every WebView's evaluateJavascript.
+const int kOfficeImportPartBytes = 512 * 1024;
+
+/// Largest exported file the host puts together from `saveFile` parts.
+const int kOfficeMaxSaveBytes = 200 * 1024 * 1024;
 
 /// The three editors of Chuk Office.
 enum OfficeApp {
@@ -127,6 +139,8 @@ sealed class OfficeEvent {
       'shareRequested' => OfficeShareRequested._parse(data),
       'route' => OfficeRouteChanged._parse(data),
       'theme' => OfficeThemeChanged._parse(data),
+      'documentKeys' => OfficeDocumentKeys._parse(data),
+      'saveFile' => OfficeSaveFilePart._parse(data),
       _ => null,
     };
   }
@@ -255,6 +269,91 @@ class OfficeThemeChanged extends OfficeEvent {
   }
 }
 
+/// The key set of a document the page knows (made, imported or opened
+/// there). The host keeps it in its sealed index. Never logged.
+class OfficeDocumentKeys extends OfficeEvent {
+  const OfficeDocumentKeys({
+    required this.docId,
+    required this.app,
+    required this.title,
+    required this.keys,
+  });
+
+  final String docId;
+  final OfficeApp app;
+  final String title;
+  final OfficeDocKeys keys;
+
+  static OfficeDocumentKeys? _parse(Map<Object?, Object?> d) {
+    final Object? docId = d['docId'];
+    final OfficeApp? app = OfficeApp.tryParse(d['app']);
+    final Object? title = d['title'];
+    final OfficeDocKeys? keys = OfficeDocKeys.fromJson(d['keys']);
+    if (docId is! String || docId.isEmpty || app == null || keys == null) {
+      return null;
+    }
+    return OfficeDocumentKeys(
+      docId: docId,
+      app: app,
+      title: title is String ? title : '',
+      keys: keys,
+    );
+  }
+
+  @override
+  String toString() => 'OfficeDocumentKeys(${app.name}, <redacted>)';
+}
+
+/// One part of an exported file the page hands to the host (`saveFile`).
+/// [data] is base64. Parts of one file share [transferId].
+class OfficeSaveFilePart extends OfficeEvent {
+  const OfficeSaveFilePart({
+    required this.transferId,
+    required this.name,
+    required this.mime,
+    required this.size,
+    required this.index,
+    required this.count,
+    required this.data,
+  });
+
+  final String transferId;
+  final String name;
+  final String mime;
+  final int size;
+  final int index;
+  final int count;
+  final String data;
+
+  static OfficeSaveFilePart? _parse(Map<Object?, Object?> d) {
+    final Object? transferId = d['transferId'];
+    final Object? name = d['name'];
+    final Object? mime = d['mime'];
+    final Object? size = d['size'];
+    final Object? index = d['index'];
+    final Object? count = d['count'];
+    final Object? data = d['data'];
+    if (transferId is! String || transferId.isEmpty) return null;
+    if (name is! String || name.isEmpty || data is! String) return null;
+    if (size is! int || index is! int || count is! int) return null;
+    if (count < 1 || index < 0 || index >= count || size < 0) return null;
+    return OfficeSaveFilePart(
+      transferId: transferId,
+      name: name,
+      mime: mime is String && mime.isNotEmpty
+          ? mime
+          : 'application/octet-stream',
+      size: size,
+      index: index,
+      count: count,
+      data: data,
+    );
+  }
+
+  @override
+  String toString() => 'OfficeSaveFilePart(${index + 1}/$count, $size bytes)';
+}
+
 /// The answer to a command that carried an id.
 class OfficeResult extends OfficeEvent {
   const OfficeResult({required this.id, required this.ok, this.error});
@@ -322,6 +421,50 @@ class OfficeCommand {
         'token': token,
       }, id: id);
 
+  /// Settings at run time: the sync server, the base URL of the WASM
+  /// modules left out of the app bundle, feature switches. The page merges
+  /// them into the ones it has.
+  factory OfficeCommand.setConfig({
+    String? syncUrl,
+    String? assetBaseUrl,
+    Map<String, bool>? features,
+    String? id,
+  }) => OfficeCommand._('setConfig', <String, Object?>{
+    'syncUrl': ?syncUrl,
+    'assetBaseUrl': ?assetBaseUrl,
+    'features': ?features,
+  }, id: id);
+
+  /// What the host draws around the page: its own title bar and its own
+  /// Back. The page may then leave out its duplicates.
+  factory OfficeCommand.setChrome({
+    required bool hostTitleBar,
+    required bool hostBack,
+    String? id,
+  }) => OfficeCommand._('setChrome', <String, Object?>{
+    'hostTitleBar': hostTitleBar,
+    'hostBack': hostBack,
+  }, id: id);
+
+  /// One part of a file to open as a new document. Build all parts with
+  /// [OfficeImportFile.toCommands].
+  factory OfficeCommand.importFilePart({
+    required String transferId,
+    required String name,
+    required String mime,
+    required int index,
+    required int count,
+    required String data,
+    String? id,
+  }) => OfficeCommand._('importFile', <String, Object?>{
+    'transferId': transferId,
+    'name': name,
+    'mime': mime,
+    'index': index,
+    'count': count,
+    'data': data,
+  }, id: id);
+
   /// [path] must start with '/'.
   factory OfficeCommand.navigate(String path, {String? id}) {
     if (!path.startsWith('/')) {
@@ -356,6 +499,102 @@ class OfficeCommand {
 
   @override
   String toString() => 'OfficeCommand($name)';
+}
+
+/// A file the host hands to the page to open as a new document (chat
+/// attachment, a file from the system). No toString shows its content.
+class OfficeImportFile {
+  OfficeImportFile({required this.name, required this.bytes, String? mime})
+    : mime = mime ?? officeMimeForName(name) {
+    if (name.isEmpty) throw ArgumentError.value(name, 'name', 'is empty');
+    if (bytes.length > kOfficeMaxImportBytes) {
+      throw ArgumentError.value(bytes.length, 'bytes', 'more than 25 MB');
+    }
+  }
+
+  final String name;
+  final String mime;
+  final Uint8List bytes;
+
+  /// The editor that opens the file, or null when Office cannot.
+  OfficeApp? get app => OfficeApp.forFileName(name);
+
+  /// The `importFile` parts; the last one carries [resultId] so the page
+  /// answers once the document is made.
+  List<OfficeCommand> toCommands({
+    required String transferId,
+    required String resultId,
+    int partBytes = kOfficeImportPartBytes,
+  }) {
+    final int count = bytes.isEmpty
+        ? 1
+        : (bytes.length + partBytes - 1) ~/ partBytes;
+    return <OfficeCommand>[
+      for (int i = 0; i < count; i++)
+        OfficeCommand.importFilePart(
+          transferId: transferId,
+          name: name,
+          mime: mime,
+          index: i,
+          count: count,
+          data: base64Encode(
+            Uint8List.sublistView(
+              bytes,
+              i * partBytes,
+              (i + 1) * partBytes > bytes.length
+                  ? bytes.length
+                  : (i + 1) * partBytes,
+            ),
+          ),
+          id: i == count - 1 ? resultId : null,
+        ),
+    ];
+  }
+
+  @override
+  String toString() => 'OfficeImportFile(${bytes.length} bytes)';
+}
+
+/// File kinds the page imports as a new document (office/app
+/// `IMPORT_EXTENSIONS`, without txt/html). odp is not there yet.
+const Set<String> kOfficeImportExtensions = <String>{
+  'docx',
+  'odt',
+  'md',
+  'markdown',
+  'xlsx',
+  'ods',
+  'csv',
+  'pptx',
+};
+
+/// True when the page can open [fileName] through `importFile`.
+bool officeCanImport(String fileName) {
+  final int dot = fileName.lastIndexOf('.');
+  if (dot <= 0 || dot == fileName.length - 1) return false;
+  return kOfficeImportExtensions.contains(
+    fileName.substring(dot + 1).toLowerCase(),
+  );
+}
+
+/// The content type for an Office file name (import and save).
+String officeMimeForName(String name) {
+  final int dot = name.lastIndexOf('.');
+  final String ext = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+  return switch (ext) {
+    'docx' =>
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'xlsx' =>
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'odt' => 'application/vnd.oasis.opendocument.text',
+    'ods' => 'application/vnd.oasis.opendocument.spreadsheet',
+    'odp' => 'application/vnd.oasis.opendocument.presentation',
+    'csv' => 'text/csv',
+    'md' => 'text/markdown',
+    'pdf' => 'application/pdf',
+    _ => 'application/octet-stream',
+  };
 }
 
 /// JavaScript that reports whether the page bridge is up, as a JSON string:

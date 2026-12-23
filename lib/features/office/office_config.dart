@@ -12,6 +12,15 @@ const String kOfficeSyncUrl = String.fromEnvironment(
   defaultValue: 'wss://office.chuk.chat',
 );
 
+/// Where the page loads the WASM modules that the app bundle leaves out
+/// (pandoc for odt, the Typst compiler for PDF; docs/OFFICE.md, "Bundle
+/// size"). Sent to the page with `setConfig`. Must end with `/`. An
+/// `http://` value (local tests) is added to the page's CSP.
+const String kOfficeAssetBaseUrl = String.fromEnvironment(
+  'OFFICE_ASSET_BASE_URL',
+  defaultValue: 'https://office.chuk.chat/assets/',
+);
+
 /// The loopback port the bundle server tries first. A fixed port keeps the
 /// page origin (`http://127.0.0.1:<port>`) the same from one start to the
 /// next, so the web app's IndexedDB (offline copies, its own index) stays.

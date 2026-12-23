@@ -63,7 +63,12 @@ void main() {
 
     c.handleMessage(readyEvent());
     await Future<void>.delayed(Duration.zero);
-    expect(page.names, <String>['setUser', 'setTheme', 'openDocument']);
+    expect(page.names, <String>[
+      'setUser',
+      'setTheme',
+      'setChrome',
+      'openDocument',
+    ]);
     final Map<String, Object?> open = page.commands.last;
     expect((open['data'] as Map)['keys'], <String, Object?>{
       'docKey': 'dk',
@@ -144,7 +149,7 @@ void main() {
     await c.pageLoaded();
     expect(c.isReady, isTrue);
     await Future<void>.delayed(Duration.zero);
-    expect(page.names, <String>['setUser']);
+    expect(page.names, <String>['setUser', 'setChrome']);
   });
 
   test('access token goes out on ready and on each change', () async {
@@ -182,7 +187,7 @@ void main() {
     expect(second.scripts, isEmpty);
     c.handleMessage(readyEvent());
     await Future<void>.delayed(Duration.zero);
-    expect(second.names, <String>['setTheme']);
+    expect(second.names, <String>['setTheme', 'setChrome']);
   });
 
   test('user colour and theme mapping', () {

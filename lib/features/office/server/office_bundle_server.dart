@@ -112,8 +112,26 @@ String? officeMimeType(String path) {
 /// (WASM allowed), no plugins, no remote frames. Connections: the bundle,
 /// the sync server, and HTTPS/WSS (the AI pane talks to a model URL that
 /// the user picks).
-String officeCsp({String syncUrl = kOfficeSyncUrl}) {
-  final List<String> connect = <String>["'self'", 'https:', 'wss:'];
+String officeCsp({
+  String syncUrl = kOfficeSyncUrl,
+  String assetBaseUrl = kOfficeAssetBaseUrl,
+}) {
+  // blob:/data: let the page read back its own exports (fetch of an object
+  // URL); they reach nothing outside the page.
+  final List<String> connect = <String>[
+    "'self'",
+    'blob:',
+    'data:',
+    'https:',
+    'wss:',
+  ];
+  // A plain-HTTP module server (local tests of the on-demand WASM).
+  final Uri? assets = Uri.tryParse(assetBaseUrl);
+  if (assets != null && assets.isScheme('http') && assets.host.isNotEmpty) {
+    connect.add(
+      'http://${assets.host}${assets.hasPort ? ':${assets.port}' : ''}',
+    );
+  }
   // A plain-text sync server (local work): its WebSocket and its HTTP API
   // (`/v1/...`) on the same host. wss/https are covered above.
   final Uri? sync = Uri.tryParse(syncUrl);
@@ -128,7 +146,11 @@ String officeCsp({String syncUrl = kOfficeSyncUrl}) {
   }
   return <String>[
     "default-src 'self'",
-    "script-src 'self' 'wasm-unsafe-eval'",
+    // 'unsafe-eval': the Typst compiler (PDF export) builds a function from
+    // a string through its wasm-bindgen glue (`new Function(...)`); without
+    // it every PDF export fails (seen 2026-12-23). Scripts still come only
+    // from the bundle.
+    "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",

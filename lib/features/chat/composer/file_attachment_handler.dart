@@ -8,7 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:chuk_chat/app/config/platform_config.dart' show kFeatureOffice;
 import 'package:chuk_chat/core/files/file_constants.dart';
+import 'package:chuk_chat/features/office/storage/office_original_cache.dart';
 import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
 import 'package:chuk_chat/features/chat/services/chat_api_service.dart';
 import 'package:chuk_chat/features/chat/composer/agents_composer_files.dart';
@@ -614,6 +616,16 @@ class FileAttachmentHandler {
     final index = _attachedFiles.indexWhere((f) => f.id == fileId);
     if (index != -1) {
       if (markdownContent != null) {
+        // Office: keep the original for "In Office öffnen" (docs/OFFICE.md).
+        if (kFeatureOffice) {
+          unawaited(
+            OfficeOriginalCache.keepFromPath(
+              fileName: _attachedFiles[index].fileName,
+              markdown: markdownContent,
+              path: _attachedFiles[index].localPath ?? '',
+            ),
+          );
+        }
         final hasPages = pageImages != null && pageImages.isNotEmpty;
         _attachedFiles[index] = _attachedFiles[index].copyWith(
           markdownContent: markdownContent,

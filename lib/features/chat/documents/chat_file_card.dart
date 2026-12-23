@@ -21,6 +21,7 @@ class ChatFileCard extends StatelessWidget {
     this.onSave,
     this.borderRadius,
     this.leading,
+    this.trailing,
   });
 
   final String filename;
@@ -30,6 +31,9 @@ class ChatFileCard extends StatelessWidget {
   final VoidCallback? onSave;
   final BorderRadius? borderRadius;
   final Widget? leading;
+
+  /// An extra action before the download button (e.g. "In Office öffnen").
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -67,8 +71,12 @@ class ChatFileCard extends StatelessWidget {
               ],
             ),
           ),
+          if (trailing case final Widget action) ...[
+            const SizedBox(width: 8),
+            action,
+          ],
           if (onSave != null) ...[
-            const SizedBox(width: 12),
+            SizedBox(width: trailing == null ? 12 : 0),
             IconButton(
               onPressed: onSave,
               icon: HugeIcon(

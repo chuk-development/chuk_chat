@@ -9,8 +9,21 @@
 #
 # Usage:
 #   scripts/build_office_bundle.sh [--out DIR] [--install|--no-install]
+#                                  [--with-heavy-wasm] [--modules-out DIR]
 #
 #   --out DIR      copy the bundle to DIR instead of assets/office/
+#   --with-heavy-wasm
+#                  keep pandoc (odt, ~60 MB) and the Typst compiler (PDF,
+#                  ~28 MB) in the bundle. Default: they are left out and the
+#                  page loads them once on demand from the asset base URL
+#                  (docs/OFFICE.md, "Bundle size").
+#   --app DIR      build this copy of office/app (with its ../packages)
+#                  instead of the one in the tree, e.g. a snapshot while
+#                  office/app is in the middle of a change.
+#   --modules-out DIR
+#                  where the left-out WASM files go (default
+#                  build/office-modules/). Upload this folder's files to the
+#                  asset base (https://office.chuk.chat/assets/).
 #   --install      always run `npm ci` in office/app
 #   --no-install   never run `npm ci` (use the node_modules that are there)
 #                  Default: `npm ci` only when node_modules is missing or
@@ -20,6 +33,7 @@
 #   OFFICE_SYNC_URL  sync server for the bundle (default
 #                    wss://office.chuk.chat). Use the same value as the
 #                    --dart-define of the app.
+#   OFFICE_INCLUDE_HEAVY_WASM=1  same as --with-heavy-wasm.
 #
 # Notes:
 #  * The base is "/", not "./": the app uses a browser router whose
@@ -35,13 +49,18 @@ APP="$ROOT/office/app"
 OUT="$ROOT/assets/office"
 INSTALL="auto"
 SYNC_URL="${OFFICE_SYNC_URL:-wss://office.chuk.chat}"
+HEAVY="${OFFICE_INCLUDE_HEAVY_WASM:-0}"
+MODULES_OUT="$ROOT/build/office-modules"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --out) OUT="$(realpath -m "$2")"; shift 2 ;;
     --install) INSTALL="yes"; shift ;;
     --no-install) INSTALL="no"; shift ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    --with-heavy-wasm) HEAVY="1"; shift ;;
+    --app) APP="$(realpath -m "$2")"; shift 2 ;;
+    --modules-out) MODULES_OUT="$(realpath -m "$2")"; shift 2 ;;
+    -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -69,6 +88,38 @@ VITE_OFFICE_SERVER="$SYNC_URL" npx --no-install vite build \
   --base / --outDir "$STAGE" --emptyOutDir --logLevel warn
 
 [[ -f "$STAGE/index.html" ]] || { echo "build produced no index.html" >&2; exit 1; }
+# Vite's own build manifest is not needed at run time (and sits in a folder
+# the asset list does not cover).
+rm -rf "$STAGE/.vite"
+
+# Heavy WASM on demand: move pandoc and Typst out of the bundle and list
+# them in office-modules.json (file, size, sha256). The page bridge
+# (office/app/src/bridge/modules.ts) answers fetches of these paths from
+# Cache Storage or the asset base URL and checks the SHA-256.
+if [[ "$HEAVY" != "1" ]]; then
+  mkdir -p "$MODULES_OUT"
+  find "$MODULES_OUT" -mindepth 1 -maxdepth 1 -name '*.wasm' -delete
+  shopt -s nullglob
+  HEAVY_FILES=("$STAGE"/assets/pandoc-*.wasm "$STAGE"/assets/typst_ts_web_compiler_bg-*.wasm)
+  shopt -u nullglob
+  node - "$STAGE" "${HEAVY_FILES[@]}" > "$STAGE/office-modules.json" <<'NODE'
+const fs = require('node:fs')
+const path = require('node:path')
+const crypto = require('node:crypto')
+const [stage, ...files] = process.argv.slice(2)
+const out = files.map((f) => {
+  const bytes = fs.readFileSync(f)
+  return { file: path.relative(stage, f).split(path.sep).join('/'), size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') }
+})
+process.stdout.write(JSON.stringify({ version: 1, files: out }, null, 2) + '\n')
+NODE
+  for f in "${HEAVY_FILES[@]}"; do
+    mv -f "$f" "$MODULES_OUT/"
+  done
+  echo "[office] left out ${#HEAVY_FILES[@]} heavy WASM file(s) -> $MODULES_OUT (load on demand)"
+else
+  echo "[office] heavy WASM kept in the bundle (--with-heavy-wasm)"
+fi
 
 # Flutter asset folders are not recursive: pubspec.yaml lists assets/office/
 # and assets/office/assets/. Refuse a build that puts files deeper.

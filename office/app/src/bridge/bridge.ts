@@ -9,6 +9,8 @@
  * Commands come in through window.chukOffice.receive(msgOrJson) or a
  * window "message" event (postMessage from the host or the parent frame).
  */
+import { installHost } from './host'
+import { installModuleLoader } from './modules'
 import { BRIDGE_VERSION, parseCommand, type BridgeCommands, type BridgeEvents, type CommandMessage, type CommandName, type EventName, type ResultMessage } from './protocol'
 
 export type Transport = 'inappwebview' | 'channel' | 'parent' | 'none'
@@ -107,8 +109,16 @@ export function createBridge(w: Window = window): Bridge {
 
 let shared: Bridge | null = null
 
-/** The app-wide bridge (created on first use). */
+/**
+ * The app-wide bridge (created on first use). It also installs the host
+ * integration (./host.ts: setConfig, setChrome, importFile, documentKeys,
+ * saveFile) and the on-demand WASM loader (./modules.ts).
+ */
 export function bridge(): Bridge {
-  shared ??= createBridge()
+  if (!shared) {
+    shared = createBridge()
+    installModuleLoader()
+    installHost(shared)
+  }
   return shared
 }

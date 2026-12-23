@@ -593,6 +593,12 @@ class _SentDocumentCard extends StatelessWidget {
       sizeBytes: _sizes[attachment] ??= utf8
           .encode(unwrapPlainTextFileMarkdown(markdown) ?? markdown)
           .length,
+      trailing: officeOpenAction(
+        fileName: name,
+        markdown: markdown,
+        plainBytes: () =>
+            utf8.encode(unwrapPlainTextFileMarkdown(markdown) ?? markdown),
+      ),
       onSave: () {
         final plain = unwrapPlainTextFileMarkdown(markdown);
         final saveName = plain != null || name.toLowerCase().endsWith('.md')

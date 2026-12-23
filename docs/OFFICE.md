@@ -1,6 +1,8 @@
 # Chuk Office in the app
 
-Status: 2026-12-23, first version (Plane epic CHAT-407). Chuk Office (Docs,
+Status: 2026-12-23, round 2 (Plane epic CHAT-407): bridge messages for keys,
+config, chrome, import and export; heavy WASM on demand; "In Office öffnen"
+in the chat. Chuk Office (Docs,
 Sheets, Slides) is one TypeScript app in `office/app`
 (`office/ARCHITECTURE.md`). The Flutter app shows the same web bundle in a
 WebView. This file is the contract of the Flutter side. The web side of the
@@ -32,8 +34,11 @@ still works; the screen then says "Diese App wurde ohne Office gebaut."
 
 The script runs `npm ci` in `office/app` only when `node_modules` is missing
 or older than `package-lock.json` (`--install` / `--no-install` force it),
-then `vite build --base /` into a temp folder, and swaps the result into
-`assets/office/`. A failed build leaves the old bundle in place. It refuses a
+then `vite build --base /` into a temp folder, leaves the two heavy WASM
+files out (section 7), and swaps the result into `assets/office/`.
+`--app DIR` builds another copy of `office/app` (with its `../packages`),
+e.g. a `git archive` snapshot while `office/app` is in the middle of a change
+by another agent. A failed build leaves the old bundle in place. It refuses a
 bundle with files deeper than `assets/<file>`: Flutter asset folders are not
 recursive, so a new subfolder must be added to `pubspec.yaml` first.
 
@@ -43,10 +48,13 @@ the page stays blank (checked 2026-12-23). The app serves the bundle at the
 origin root, so `/` is right.
 
 Sync server: `OFFICE_SYNC_URL` (default `wss://office.chuk.chat`, not
-deployed yet). The script passes it to the bundle as `VITE_OFFICE_SERVER`; the
-app reads the same name as a `--dart-define` (`lib/features/office/office_config.dart`)
-for the page's CSP. Use the same value for both. The editor works offline
-without the server.
+deployed yet), a `--dart-define` (`lib/features/office/office_config.dart`).
+The app sends it to the page at run time (`setConfig`), so one bundle serves
+every build; the script still bakes it in as `VITE_OFFICE_SERVER` for the
+web site. The app also needs it for the page's CSP (a plain `ws://` server is
+added there). `OFFICE_ASSET_BASE_URL` (default
+`https://office.chuk.chat/assets/`) is where the page loads the heavy WASM
+modules (section 7); an `http://` value (local tests) is added to the CSP.
 
 ## 2. How the bundle loads
 
@@ -74,10 +82,13 @@ paths without an extension; a missing `x.js` stays a 404), WASM needs
 Rules of the server: binds `127.0.0.1` only; the `Host` header must be
 `127.0.0.1:<port>` (no DNS rebinding); `GET`/`HEAD` only; only files of the
 bundle list, by exact path; unknown file kinds are not served. `index.html`
-gets a CSP: scripts only from the bundle plus `'wasm-unsafe-eval'`, styles
-`'unsafe-inline'` (the theme tokens are inline), connections to the bundle,
-`https:`/`wss:` (sync server, the AI pane's model URL) and a plain `ws:`
-sync URL when one is set for local work. The server holds no secret.
+gets a CSP: scripts only from the bundle plus `'wasm-unsafe-eval'` and
+`'unsafe-eval'` (the Typst compiler's wasm-bindgen glue calls
+`new Function(...)`; without it every PDF export failed, seen 2026-12-23),
+styles `'unsafe-inline'` (the theme tokens are inline), connections to the
+bundle, `blob:`/`data:`, `https:`/`wss:` (sync server, module server, the AI
+pane's model URL) and plain `ws:`/`http:` URLs of a local sync or module
+server when set. The server holds no secret.
 
 **Origin.** The server first tries port `47180` (`kOfficePreferredPort`), so
 the origin, and with it the page's IndexedDB (offline copies, the web app's own
@@ -93,27 +104,56 @@ cancelled and offered as a link (`offerExternalLink`, the artifact rule).
 ## 3. The screen and the bridge
 
 `OfficeScreen` (`lib/features/office/screens/office_screen.dart`), opened
-with `openOfficeScreen(context, document: ...)` on the root navigator. The
-logic is in `OfficeHostController`
+with `openOfficeScreen(context, document: ..., importFile: ...)` on the root
+navigator. The logic is in `OfficeHostController`
 (`lib/features/office/services/office_host_controller.dart`); the messages are
-in `lib/features/office/bridge/office_bridge_protocol.dart`.
+in `lib/features/office/bridge/office_bridge_protocol.dart`. The table of all
+messages is in `office/app/README.md` ("Bridge protocol"); the web side is
+`office/app/src/bridge/` (`host.ts` for the round 2 messages).
 
-- On `ready` the app sends, in this order: `setUser` (Supabase user id, the
-  profile display name or "Ich", a colour from the id), `setTheme` (`light`,
-  `dark`, or `kontrast` for high contrast; it follows the app theme), then
-  `openDocument` when a document waits. If `ready` went out before the app
-  listened, a probe after the page load (`kOfficeProbeScript`) finds the bridge.
-- `setAccessToken` (added by office/app on 2026-12-23): the Supabase access
-  token for the page's AI provider "chuk", sent on ready and after every
-  refresh from `auth.onAuthStateChange`, null when signed out. The page keeps
-  it in memory only. The debug entry sends none.
-- `title`: the header title. `dirty`: a cloud mark in the header ("Nicht
-  synchronisiert"). `route`: the page's path; it decides Back.
-- Back (header chip, Android back): on any page except `/` it runs
-  `history.back()` in the page; on `/` it closes the screen.
+- On `ready` the app sends, in this order: `setConfig` (`syncUrl`,
+  `assetBaseUrl`), `setUser` (Supabase user id, the profile display name or
+  "Ich", a colour from the id), `setTheme` (`light`, `dark`, or `kontrast` for
+  high contrast; it follows the app theme), `setAccessToken`, `setChrome`,
+  then `openDocument` when a document waits, then waiting imports. If `ready`
+  went out before the app listened, a probe after the page load
+  (`kOfficeProbeScript`) finds the bridge.
+- `setAccessToken`: the Supabase access token for the page's AI provider
+  "chuk", sent on ready and after every refresh, null when signed out. The
+  page keeps it in memory only. The debug entry sends none.
+- `setConfig`: the page sets its sync URL at run time and hands the merged
+  config to `window.__officeConfig.apply(config)` when the sync side
+  registered one: the hook for reconnecting to another server (README,
+  "Bridge protocol").
+- **One title bar.** In an editor (`route` `/d/...`) the page's own title bar
+  shows title, rename, save state and Teilen, so the app hides its header and
+  sends `setChrome { hostTitleBar: false, hostBack: false }`. On every other
+  page the app shows its header ("Dokumente", Back) and sends `true`. The
+  scaffold keeps one widget tree for both states, so the WebView is never
+  rebuilt (that would reload the page). The old cloud mark for `dirty` went
+  with the header; the page shows its save state itself.
+- **Desktop window title:** "<document title> - Chuk Office", "Chuk Office" on
+  the other pages; on close the title of the chat in view comes back
+  (`WindowTitleService.compose`).
+- `route`: the page's path; it decides Back. Back (header chip, Android back)
+  runs `history.back()` in the page on any page except `/`; on `/` it closes
+  the screen.
 - `shareRequested`: Android, iOS and macOS open the system share sheet with
   the link; Linux and Windows copy it and say "Link kopiert". Without a link
   the app says to create one in the share dialog first.
+- `saveFile` (exports): the parts are put together (max 200 MB; size, name
+  and count must match) and saved with `FileSaveService` (the system save
+  dialog, or the download folder the user set; Android SAF). Notice
+  "Gespeichert".
+- `importFile`: the app sends the file in 512 KB parts, one after the other;
+  the last part carries an id and the page answers when the document is made.
+  A refusal shows "Die Datei konnte nicht in Office geöffnet werden."
+- `documentKeys`: goes into the sealed index
+  (`OfficeDocumentIndex.rememberKeys`, keeps the time it was last opened).
+- **Notices on Linux.** WebKitGTK is drawn above Flutter, so a snackbar would
+  be hidden. On Linux notices show in a bar above the view
+  (`OfficeNoticeBar`; the view is 44 px shorter for 4 s); elsewhere they are
+  the app's snackbar.
 
 ## 4. Keys
 
@@ -128,6 +168,11 @@ title and keys. At rest it is one blob sealed with the user's chat key
 `office_index_v1_<user id>`. Never SharedPreferences: without an unlocked chat
 key, signed out, or on the web, the list stays in memory only. A blob that
 does not open (another key) is ignored, not deleted.
+
+Documents made or imported in the page reach the index through
+`documentKeys` (every document of the page's index once per start, then each
+change), so their keys are backed up in the sealed index and survive a new
+origin. A document deleted in the page stays in the app index.
 
 ## 5. Run it
 
@@ -151,35 +196,90 @@ import -display :91 -window root _scratch/office/flutter/shot.png
 The separate `HOME` keeps the WebKit data and the app data away from the
 owner's. Never run the full app against the owner's data for a test.
 
-## 6. Not done yet
+More defines of the debug entry: `OFFICE_DEBUG_IMPORT=<file>` opens that
+file through `importFile` at start; `OFFICE_DEBUG_SAVE_DIR=<dir>` writes
+exports there instead of the save dialog. For the module loader, serve
+`build/office-modules/` with `Access-Control-Allow-Origin: *` (plain
+`python3 -m http.server` sends no CORS) and pass
+`--dart-define=OFFICE_ASSET_BASE_URL=http://127.0.0.1:<port>/`. The sync
+server must speak the bundle's protocol: a snapshot bundle (`--app`) needs
+the snapshot's `office/server`, else the page says "bad_proto".
 
-- **Open a chat attachment in Office.** A sent docx/xlsx/pptx keeps only its
-  Markdown in the chat (`_SentDocumentCard` in
-  `lib/features/chat/messages/bubble/images.dart`), so the original bytes are
-  gone, and the bridge has no import command. Needs: keep the original file
-  (encrypted, like images), a bridge command `importFile { name, mime, bytes }`
-  in `office/app`, and an "In Office öffnen" action on `ChatFileCard`
-  (`OfficeApp.forFileName` already maps the kinds).
-- **Keys of documents made in the page.** The web app creates documents and
-  keeps their keys in its IndexedDB; the bridge has no event that hands them
-  to the app. A `documentKeys` event (or a sealed index sync from
-  `@office/sync`) would let `OfficeDocumentIndex` back them up and survive a
-  new origin.
-- **Sync URL at run time.** The page reads the sync server at build time; a
-  `setConfig { syncUrl }` command would let one bundle serve all builds.
-- **Web side, seen in the first headless run (2026-12-23):** a new document
-  needs the sync server (`POST /v1/docs`); without one "Leeres Dokument" does
-  nothing, so the editor is not yet offline-first for new files. A document
-  first seen on a device waits for the server ("Das Dokument ist noch nicht
-  auf diesem Gerät"). The status stayed "Verbinde …" with a local
-  `office/server` although its WebSocket opened (also in Chrome). A sheet
-  cell typed a few seconds before the app was closed was gone after the
-  restart (the IndexedDB write seems to be delayed).
-- Desktop window title: the header shows the title; the OS window title is
-  not set.
+## 6. Open a chat attachment in Office
+
+With `FEATURE_OFFICE` a sent file card (`_SentDocumentCard` in
+`lib/features/chat/messages/bubble/images.dart`) gets an "In Office öffnen"
+button (`officeOpenAction`, `lib/features/office/widgets/office_open_action.dart`)
+for docx, odt, md, xlsx, ods, csv and pptx (odp: the page cannot import it
+yet). The tap opens Office and sends the file with `importFile`; the page
+makes a new document and opens it. Flag off: no button, no copy kept.
+
+The original bytes: the chat keeps only the Markdown of a sent document. The
+smallest safe change: when a document finished its conversion
+(`FileAttachmentHandler.handleUploadStatusUpdate`), the file is copied from
+its local path into `<support>/office_originals/<sha256(name, markdown)>.bin`
+(`OfficeOriginalCache`: up to 25 MB a file, 500 MB in all, oldest out
+first). The card finds it again from the same name and Markdown, so the chat
+payload does not change. Plaintext, like the image cache (CLAUDE.md, "Local
+Cache Architecture"). A Markdown file is its own original. Only the device
+that sent the file has the copy: a synced chat on another device, the web
+build or a file from the AI show no button. Keeping originals in the
+encrypted chat sync (like images) is the next step.
+
+## 7. Bundle size
+
+`scripts/build_office_bundle.sh` leaves pandoc (`pandoc-*.wasm`, 60 MB, odt)
+and the Typst compiler (`typst_ts_web_compiler_bg-*.wasm`, 27 MB, PDF) out of
+`assets/office/` (97 MB -> 9.8 MB) and moves them to `build/office-modules/`
+(`--modules-out DIR`). `--with-heavy-wasm` (or
+`OFFICE_INCLUDE_HEAVY_WASM=1`) keeps them in.
+
+How: the packages load these files with a plain `fetch(<Vite URL>)`
+(`packages/docs/src/convert/odt.ts`, `pdf.ts`; not changed). The script
+writes `office-modules.json` (file, size, SHA-256) next to `index.html`. The
+page bridge (`office/app/src/bridge/modules.ts`) wraps `window.fetch` and
+answers a fetch of a listed WASM path from Cache Storage
+(`chuk-office-modules-v1`), or once from the asset base URL (`setConfig
+assetBaseUrl`, default `https://office.chuk.chat/assets/`) after a SHA-256
+check. No service worker: it needs its own root file, registration and
+update rules in every WebView; the fetch wrapper does the same in a few
+lines. Without a manifest (the web site, `--with-heavy-wasm`) nothing
+changes.
+
+The page shows "Für diesen Export wird einmalig ein Modul geladen (x MB)"
+with a percentage, then "Modul geladen". Offline: "Modul konnte nicht
+geladen werden. Keine Internetverbindung." and the export fails with "Das
+Modul für diesen Export braucht einmalig eine Internetverbindung."
+
+**Deploy:** upload the files of `build/office-modules/` to
+`https://office.chuk.chat/assets/` (hashed names, `Content-Type:
+application/wasm`, `Access-Control-Allow-Origin: *`, long cache). Not
+deployed yet: until then the first PDF or odt export in the app fails. Each
+bundle build lists its own hashes; keep old files for older app versions.
+
+APK size, release arm64 (`scripts/build_apk.sh --no-install`, 2026-12-23):
+
+| Bundle | `assets/office/` | APK |
+|---|---|---|
+| `--with-heavy-wasm` | 97 MB | 76.2 MB |
+| default (modules on demand) | 9.8 MB | 48.5 MB (-27.7 MB) |
+
+## 8. Not done yet
+
+- **Retry after a failed module load** needs a page reload (app restart):
+  `packages/docs` keeps the rejected promise (`compilerPromise` in
+  `convert/pdf.ts`, `instance` in `convert/odt.ts`). The fix (reset on
+  failure) belongs to the docs package.
+- **Module server** `office.chuk.chat/assets/` is not deployed (section 7).
+- **Originals of chat files** exist only on the device that sent them
+  (section 6).
+- **odp** cannot be imported by the page yet.
+- Web side, seen 2026-12-23: a new document needs the sync server
+  (`POST /v1/docs`); offline creation comes with the sync agent. The title
+  in the page's title bar is cut short at 1280 px ("Ang...docx").
+- Linux notices make the view 44 px shorter for 4 s: the page moves down
+  while the bar shows.
 - Test runs: a `flutter build apk` in the same checkout once left a
   Vulkan-only `build/unit_test_assets/shaders/ink_sparkle.frag`; every widget
   test with an ink splash then failed ("runtime stage data for current
   backend (SkSL)"). Delete `build/unit_test_assets` and run the tests again.
-- Linux: the native view is drawn above Flutter, so a snackbar at the bottom
-  is hidden under it while the page is shown.

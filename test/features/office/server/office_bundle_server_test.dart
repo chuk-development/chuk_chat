@@ -88,7 +88,10 @@ void main() {
       expect(r.statusCode, HttpStatus.ok, reason: path);
       expect(await body(r), contains('id="root"'));
       final String csp = r.headers.value('content-security-policy') ?? '';
-      expect(csp, contains("script-src 'self' 'wasm-unsafe-eval'"));
+      expect(
+        csp,
+        contains("script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'"),
+      );
       expect(csp, contains("object-src 'none'"));
       expect(r.headers.value('cache-control'), 'no-cache');
     }
@@ -186,5 +189,17 @@ void main() {
     expect(officeCsp(syncUrl: 'wss://office.chuk.chat'), contains('wss:'));
     expect(officeMimeType('a/b.WASM'), 'application/wasm');
     expect(officeMimeType('noext'), isNull);
+  });
+
+  test('the CSP names a plain-HTTP module server (local tests only)', () {
+    expect(
+      officeCsp(assetBaseUrl: 'http://127.0.0.1:47190/assets/'),
+      contains('http://127.0.0.1:47190'),
+    );
+    final String csp = officeCsp(
+      assetBaseUrl: 'https://office.chuk.chat/assets/',
+    );
+    expect(csp, isNot(contains('http://office')));
+    expect(csp, contains('https:'));
   });
 }

@@ -1,15 +1,22 @@
 // lib/features/office/services/office_host_controller.dart
 //
 // The host half of the Office bridge: what the screen knows about the page
-// (ready, title, dirty, route) and the commands it sends (setUser,
-// setTheme, openDocument). The WebView is behind [OfficeWebTransport], so
-// tests drive this class with a fake page.
+// (ready, title, dirty, route) and the commands it sends (setConfig,
+// setUser, setTheme, setChrome, openDocument, importFile). The WebView is
+// behind [OfficeWebTransport], so tests drive this class with a fake page.
 //
 // Order on start: the page sends `ready`; the controller answers with
-// setUser, setTheme, then openDocument when a document waits. Commands
-// asked for before `ready` wait and go out in that order.
+// setConfig, setUser, setTheme, setAccessToken, setChrome, then
+// openDocument when a document waits, then waiting imports. Commands asked
+// for before `ready` wait and go out in that order.
+//
+// From the page: `documentKeys` goes into the sealed index, `saveFile`
+// parts are put together and handed to [OfficeHostController.onSaveFile].
+// Nothing here logs a key, a title or file content.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -77,10 +84,60 @@ String officeThemeFor(Brightness brightness, {bool highContrast = false}) {
   return brightness == Brightness.dark ? 'dark' : 'light';
 }
 
+/// Settings the page gets at run time (`setConfig`).
+@immutable
+class OfficeHostConfig {
+  const OfficeHostConfig({this.syncUrl, this.assetBaseUrl, this.features});
+
+  final String? syncUrl;
+
+  /// Where the page loads the WASM modules left out of the app bundle.
+  final String? assetBaseUrl;
+  final Map<String, bool>? features;
+
+  OfficeCommand toCommand() => OfficeCommand.setConfig(
+    syncUrl: syncUrl,
+    assetBaseUrl: assetBaseUrl,
+    features: features,
+  );
+}
+
+/// An exported file the page handed over (`saveFile`).
+class OfficeSavedFile {
+  const OfficeSavedFile({
+    required this.name,
+    required this.mime,
+    required this.bytes,
+  });
+
+  final String name;
+  final String mime;
+  final Uint8List bytes;
+
+  @override
+  String toString() => 'OfficeSavedFile(${bytes.length} bytes)';
+}
+
+class _SaveTransfer {
+  _SaveTransfer(this.name, this.mime, this.size, this.count)
+    : parts = List<Uint8List?>.filled(count, null);
+
+  final String name;
+  final String mime;
+  final int size;
+  final int count;
+  final List<Uint8List?> parts;
+  int received = 0;
+  int bytes = 0;
+}
+
 class OfficeHostController extends ChangeNotifier {
   OfficeHostController({
     this.index,
     this.onShareRequested,
+    this.onSaveFile,
+    this.onImportResult,
+    this._config,
     OfficeDocumentRef? initialDocument,
   }) : _pendingOpen = initialDocument;
 
@@ -89,6 +146,12 @@ class OfficeHostController extends ChangeNotifier {
 
   /// The user pressed "Teilen" in the page.
   final void Function(OfficeShareRequested request)? onShareRequested;
+
+  /// The page exported a file for the host to save or share.
+  final void Function(OfficeSavedFile file)? onSaveFile;
+
+  /// The page answered an import: the document is open ([ok]) or not.
+  final void Function(bool ok, String? error)? onImportResult;
 
   OfficeWebTransport? _transport;
   bool _ready = false;
@@ -103,7 +166,13 @@ class OfficeHostController extends ChangeNotifier {
   String? _theme;
   String? _token;
   bool _tokenKnown = false;
+  OfficeHostConfig? _config;
   OfficeDocumentRef? _pendingOpen;
+  final List<OfficeImportFile> _pendingImports = <OfficeImportFile>[];
+  final Set<String> _importIds = <String>{};
+  int _importSeq = 0;
+  bool? _chromeSent;
+  final Map<String, _SaveTransfer> _saves = <String, _SaveTransfer>{};
 
   bool get isReady => _ready;
 
@@ -120,6 +189,15 @@ class OfficeHostController extends ChangeNotifier {
 
   /// True while Back should move inside the page and not close the screen.
   bool get canGoBackInPage => _ready && _route != '/' && _route.isNotEmpty;
+
+  /// True while the page shows an editor. The page's own title bar then
+  /// carries title, rename, save state and Teilen, so the host hides its
+  /// header (no second title).
+  bool get inEditor => _ready && (_docId != null || _route.startsWith('/d/'));
+
+  /// The host draws its header (title and Back) on every page but an
+  /// editor.
+  bool get showHostHeader => !inEditor;
 
   /// Connects the page. A new page (reload) starts again from `ready`.
   void attach(OfficeWebTransport transport) {
@@ -157,6 +235,10 @@ class OfficeHostController extends ChangeNotifier {
     switch (event) {
       case OfficeReady():
         _onReady(event);
+      case OfficeDocumentKeys():
+        _onDocumentKeys(event);
+      case OfficeSaveFilePart():
+        _onSavePart(event);
       case OfficeTitleChanged(:final String docId, :final String title):
         if (_docId == null || _docId == docId) {
           _docId = docId;
@@ -178,26 +260,103 @@ class OfficeHostController extends ChangeNotifier {
           _title = null;
           _dirty = false;
         }
+        _sendChrome();
         notifyListeners();
       case OfficeThemeChanged(:final String theme):
         _pageTheme = theme;
-      case OfficeResult(:final bool ok):
-        if (!ok && kDebugMode) debugPrint('[office] command refused');
+      case OfficeResult(:final String id, :final bool ok, :final String? error):
+        if (_importIds.remove(id)) {
+          onImportResult?.call(ok, error);
+        } else if (!ok && kDebugMode) {
+          debugPrint('[office] command refused');
+        }
     }
+  }
+
+  void _onDocumentKeys(OfficeDocumentKeys event) {
+    unawaited(
+      index?.rememberKeys(
+        OfficeDocumentRef(
+          docId: event.docId,
+          app: event.app,
+          keys: event.keys,
+          title: event.title.isEmpty ? null : event.title,
+        ),
+      ),
+    );
+  }
+
+  void _onSavePart(OfficeSaveFilePart part) {
+    if (part.size > kOfficeMaxSaveBytes) return;
+    _SaveTransfer? t = _saves[part.transferId];
+    if (t == null) {
+      // A new file: older unfinished ones stay at most a few.
+      if (_saves.length >= 4) _saves.remove(_saves.keys.first);
+      t = _SaveTransfer(part.name, part.mime, part.size, part.count);
+      _saves[part.transferId] = t;
+    }
+    if (t.name != part.name || t.count != part.count || t.size != part.size) {
+      _saves.remove(part.transferId);
+      return;
+    }
+    if (t.parts[part.index] != null) return;
+    final Uint8List bytes;
+    try {
+      bytes = base64Decode(part.data);
+    } on FormatException {
+      _saves.remove(part.transferId);
+      return;
+    }
+    t.parts[part.index] = bytes;
+    t.received++;
+    t.bytes += bytes.length;
+    if (t.bytes > t.size) {
+      _saves.remove(part.transferId);
+      return;
+    }
+    if (t.received < t.count) return;
+    _saves.remove(part.transferId);
+    if (t.bytes != t.size) return;
+    final BytesBuilder all = BytesBuilder(copy: false);
+    for (final Uint8List? p in t.parts) {
+      if (p != null) all.add(p);
+    }
+    onSaveFile?.call(
+      OfficeSavedFile(name: t.name, mime: t.mime, bytes: all.takeBytes()),
+    );
+  }
+
+  void _sendChrome() {
+    if (!_ready) return;
+    final bool host = showHostHeader;
+    if (_chromeSent == host) return;
+    _chromeSent = host;
+    _send(OfficeCommand.setChrome(hostTitleBar: host, hostBack: host));
   }
 
   void _onReady(OfficeReady ready) {
     if (_disposed) return;
     _ready = true;
     _route = ready.route;
+    _chromeSent = null;
+    final OfficeHostConfig? config = _config;
+    if (config != null) _send(config.toCommand());
     final OfficeUser? user = _user;
     if (user != null) _send(_userCommand(user));
     final String? theme = _theme;
     if (theme != null) _send(OfficeCommand.setTheme(theme: theme));
     if (_tokenKnown) _send(OfficeCommand.setAccessToken(_token));
+    _sendChrome();
     final OfficeDocumentRef? doc = _pendingOpen;
     _pendingOpen = null;
     if (doc != null) _send(doc.toOpenCommand());
+    final List<OfficeImportFile> imports = List<OfficeImportFile>.of(
+      _pendingImports,
+    );
+    _pendingImports.clear();
+    for (final OfficeImportFile file in imports) {
+      unawaited(_sendImport(file));
+    }
     notifyListeners();
   }
 
@@ -227,6 +386,56 @@ class OfficeHostController extends ChangeNotifier {
     _token = token;
     _tokenKnown = true;
     if (_ready) _send(OfficeCommand.setAccessToken(token));
+  }
+
+  /// Settings for the page (sync URL, module URL, switches). Sent on ready
+  /// and at once when the page is up.
+  void setConfig(OfficeHostConfig config) {
+    _config = config;
+    if (_ready) _send(config.toCommand());
+  }
+
+  /// Opens [file] in the page as a new document (now, or once the page is
+  /// ready). The answer comes to [onImportResult].
+  Future<void> importFile(OfficeImportFile file) async {
+    if (_ready && _transport != null) {
+      await _sendImport(file);
+    } else {
+      _pendingImports.add(file);
+    }
+  }
+
+  // The parts go out one after the other: each evaluate waits for the
+  // last, so the page sees them in order and the WebView is not flooded.
+  // An import is sent in full or not at all: a part that does not arrive
+  // makes the whole import fail.
+  Future<void> _sendImport(OfficeImportFile file) async {
+    final OfficeWebTransport? transport = _transport;
+    if (transport == null) {
+      _pendingImports.add(file);
+      return;
+    }
+    final int seq = ++_importSeq;
+    final String resultId = 'import-$seq';
+    final List<OfficeCommand> parts = file.toCommands(
+      transferId: 'host-${DateTime.now().microsecondsSinceEpoch}-$seq',
+      resultId: resultId,
+    );
+    _importIds.add(resultId);
+    try {
+      for (final OfficeCommand part in parts) {
+        if (_disposed || !identical(transport, _transport)) {
+          throw StateError('page gone');
+        }
+        await transport.evaluate(part.toReceiveScript());
+      }
+    } catch (e) {
+      _importIds.remove(resultId);
+      if (kDebugMode) {
+        debugPrint('[office] import not delivered: ${e.runtimeType}');
+      }
+      if (!_disposed) onImportResult?.call(false, null);
+    }
   }
 
   /// Opens [doc] in the page (now, or once the page is ready) and keeps
@@ -268,6 +477,8 @@ class OfficeHostController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _transport = null;
+    _saves.clear();
+    _pendingImports.clear();
     super.dispose();
   }
 }

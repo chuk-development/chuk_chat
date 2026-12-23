@@ -81,10 +81,12 @@ class _FakeViewState extends State<_FakeView> {
 void main() {
   late _FakePage page;
   late List<OfficeShareRequested> shares;
+  late List<String> windowTitles;
 
   setUp(() {
     page = _FakePage();
     shares = <OfficeShareRequested>[];
+    windowTitles = <String>[];
   });
 
   Widget app({
@@ -113,6 +115,7 @@ void main() {
                       (BuildContext context, OfficeShareRequested r) async {
                         shares.add(r);
                       },
+                  windowTitleSetter: (String t) async => windowTitles.add(t),
                 ),
               ),
             ),
@@ -150,7 +153,17 @@ void main() {
     expect(page.scripts, isEmpty);
     page.ready();
     await tester.pump();
-    expect(page.commandNames, <String>['setUser', 'setTheme', 'openDocument']);
+    expect(page.commandNames, <String>[
+      'setConfig',
+      'setUser',
+      'setTheme',
+      'setChrome',
+      'openDocument',
+    ]);
+    expect(
+      (page.commandsNamed('setConfig').single['data'] as Map)['assetBaseUrl'],
+      'https://office.chuk.chat/assets/',
+    );
     expect(
       (page.commandsNamed('setTheme').single['data'] as Map)['theme'],
       'dark',
@@ -161,12 +174,18 @@ void main() {
     );
   });
 
-  testWidgets('header title follows the page, cloud mark while dirty', (
+  testWidgets('editor: one title bar (the page), window title follows', (
     WidgetTester tester,
   ) async {
     await open(tester, app());
     expect(find.text('Documents'), findsOneWidget);
+    expect(windowTitles.last, 'Chuk Office');
     page.ready();
+    await tester.pump();
+    expect(
+      (page.commandsNamed('setChrome').last['data'] as Map)['hostTitleBar'],
+      isTrue,
+    );
     page.send('route', <String, Object?>{'path': '/d/d1', 'docId': 'd1'});
     page.send('title', <String, Object?>{
       'docId': 'd1',
@@ -174,11 +193,22 @@ void main() {
       'app': 'docs',
     });
     await tester.pump();
-    expect(find.text('Quartalsbericht'), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('office-dirty')), findsNothing);
-    page.send('dirty', <String, Object?>{'docId': 'd1', 'dirty': true});
+    // The host header is gone; the page shows the title (no double title).
+    expect(find.byKey(const ValueKey<String>('office-title')), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('fake-office-page')),
+      findsOneWidget,
+    );
+    expect(
+      (page.commandsNamed('setChrome').last['data'] as Map)['hostTitleBar'],
+      isFalse,
+    );
+    expect(windowTitles.last, 'Quartalsbericht - Chuk Office');
+    // Back on the start page the header comes back.
+    page.send('route', <String, Object?>{'path': '/', 'docId': null});
     await tester.pump();
-    expect(find.byKey(const ValueKey<String>('office-dirty')), findsOneWidget);
+    expect(find.text('Documents'), findsOneWidget);
+    expect(windowTitles.last, 'Chuk Office');
   });
 
   testWidgets('back goes back inside the page first, then closes', (
