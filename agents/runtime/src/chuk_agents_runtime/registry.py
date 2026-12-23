@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import difflib
+import inspect
+import json
 import re
 import threading
 from dataclasses import dataclass, field
@@ -394,7 +397,7 @@ class ToolRegistry:
         args = dict(args or {})
         spec = self._tools.get(name)
         if spec is None:
-            return self._error(name, unknown_tool_message(name))
+            return self._error(name, unknown_tool_message(name) + self._near_names(name))
         if not self.available(name):
             return self._error(name, f"tool unavailable: {name}")
 
@@ -402,6 +405,9 @@ class ToolRegistry:
             coerced = _coerce_args(args, spec.schema)
         except Exception as exc:  # coercion should not, but guard anyway
             return self._error(name, f"argument error: {exc}")
+        problem = argument_problem(spec, coerced)
+        if problem:
+            return self._filtered(self._error(name, problem))
 
         try:
             if spec.is_async:
@@ -435,6 +441,13 @@ class ToolRegistry:
         except Exception as exc:  # noqa: BLE001 — never leak the raw result
             return self._error("result_filter", f"{type(exc).__name__}: {exc}")
 
+    def _near_names(self, name: str) -> str:
+        """The available tools whose name is close to ``name``, as a hint."""
+        near = difflib.get_close_matches(
+            name, [n for n in self._tools if self.available(n)], n=3, cutoff=0.6
+        )
+        return f". Did you mean: {', '.join(near)}?" if near else ""
+
     # -- error envelope ---------------------------------------------------
 
     @staticmethod
@@ -456,6 +469,68 @@ def _run_async(awaitable: Awaitable[Any]) -> Any:
     return asyncio.new_event_loop().run_until_complete(awaitable)
 
 
+# -- argument check (CHAT-424) --------------------------------------------
+
+
+def _describe_fields(schema: dict) -> str:
+    """``path (string, required), limit (integer)``: what the tool takes."""
+    required = set(schema.get("required") or [])
+    out = []
+    for key, prop in (schema.get("properties") or {}).items():
+        kind = prop.get("type") if isinstance(prop, dict) else None
+        notes = [kind] if isinstance(kind, str) else []
+        if key in required:
+            notes.append("required")
+        out.append(f"{key} ({', '.join(notes)})" if notes else str(key))
+    return ", ".join(out) or "none"
+
+
+def argument_problem(spec: ToolSpec, args: dict) -> str | None:
+    """What is wrong with ``args``, in words the model can act on, or None.
+
+    A cheap model repairs a call at once when the error names the field, the
+    valid values and the next step; a bare Python ``TypeError`` makes it guess
+    (docs/research/deepseek-2026-12/18_live_tool_call_tests.md, 3.6).
+
+    Missing and unknown fields are judged by the handler's signature, not by
+    the schema: a call the handler can take is never refused here. An MCP
+    server checks its own arguments.
+    """
+    if spec.name.startswith(MCP_TOOL_PREFIX):
+        return None
+    schema = spec.schema or {}
+    props = schema.get("properties") or {}
+    try:
+        params = inspect.signature(spec.handler).parameters.values()
+    except (TypeError, ValueError):
+        params = None
+    if params is not None:
+        named = {p.name: p for p in params if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
+        takes_any = any(p.kind is p.VAR_KEYWORD for p in params)
+        missing = [n for n, p in named.items() if p.default is p.empty and n not in args]
+        unknown = [] if takes_any else [k for k in args if k not in named]
+        parts = []
+        if missing:
+            parts.append(f"missing required field: {', '.join(missing)}")
+        if unknown:
+            parts.append(f"unknown field: {', '.join(map(str, unknown))}")
+        if parts:
+            return (
+                f"{'; '.join(parts)}. Fields of {spec.name}: {_describe_fields(schema)}. "
+                "Nothing was done. Send the call again with the right fields."
+            )
+    for key, value in args.items():
+        prop = props.get(key)
+        allowed = prop.get("enum") if isinstance(prop, dict) else None
+        if not isinstance(allowed, list) or not isinstance(value, str) or not value or value in allowed:
+            continue
+        return (
+            f"{key} can not be {value[:80]!r}. Valid values: {', '.join(map(str, allowed))}. "
+            "Nothing was done. Send the call again with one of them."
+        )
+    return None
+
+
 # -- schema-driven arg coercion ------------------------------------------
 
 _TRUE = {"true", "1", "yes", "on"}
@@ -472,14 +547,30 @@ def _coerce_args(args: dict, schema: dict) -> dict:
         if not isinstance(prop, dict):
             out[key] = value
             continue
-        out[key] = _coerce_one(value, prop.get("type"))
+        out[key] = _coerce_enum(_coerce_one(value, prop.get("type")), prop.get("enum"))
     return out
+
+
+def _coerce_enum(value: Any, allowed: Any) -> Any:
+    """``"Daily "`` is ``"daily"`` when exactly one valid value differs only
+    in case and outer spaces."""
+    if not isinstance(value, str) or not isinstance(allowed, list) or value in allowed:
+        return value
+    same = [a for a in allowed if isinstance(a, str) and a.lower() == value.strip().lower()]
+    return same[0] if len(same) == 1 else value
 
 
 def _coerce_one(value: Any, target: str | None) -> Any:
     if target is None or not isinstance(value, str):
         return value
     text = value.strip()
+    if target in ("array", "object"):
+        # Some hosts hand a nested value on as JSON text.
+        try:
+            parsed = json.loads(text)
+        except ValueError:
+            return value
+        return parsed if isinstance(parsed, list if target == "array" else dict) else value
     try:
         if target == "integer":
             return int(text)

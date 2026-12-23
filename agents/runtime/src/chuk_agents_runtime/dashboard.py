@@ -630,6 +630,46 @@ TOOL_DESCRIPTION = (
 )
 
 
+def _object(**properties: dict) -> dict:
+    return {"type": "object", "properties": properties}
+
+
+_STR, _NUM, _BOOL = {"type": "string"}, {"type": "number"}, {"type": "boolean"}
+_NUM_OR_STR = {"type": ["number", "string"]}
+_POINTS = {"type": "array", "items": _object(label=_STR, value=_NUM)}
+#: Every field of every widget type. The fields must be declared: a host that
+#: decodes the arguments under the schema's grammar can only write ``{}`` for
+#: an object without properties. 44 of 45 calls came back that way (CHAT-424).
+#: :data:`CATALOGUE` says which field belongs to which type.
+WIDGET_PROPERTIES: dict[str, dict] = {
+    "type": {"type": "string", "enum": list(WIDGET_TYPES)},
+    "title": _STR,
+    "id": _STR,
+    "size": {"type": "string", "enum": list(SIZES)},
+    "goal": _NUM,
+    "unit": _STR,
+    "period": {"type": "string", "enum": list(TRACKER_PERIODS)},
+    "steps": {"type": "array", "items": _NUM},
+    "icon": {"type": "string", "enum": list(TRACKER_ICONS)},
+    "entries": {"type": "array", "items": _object(at=_STR, value=_NUM)},
+    "value": _NUM_OR_STR,
+    "delta": _STR,
+    "tone": {"type": "string", "enum": list(METRIC_TONES)},
+    "trend": {"type": "array", "items": _NUM},
+    "caption": _STR,
+    "items": {"type": "array", "items": _object(
+        id=_STR, text=_STR, done=_BOOL, time=_STR, title=_STR, place=_STR, label=_STR, prompt=_STR)},
+    "text": _STR,
+    "spec": _object(kind=_STR, title=_STR, unit=_STR, points=_POINTS, series={
+        "type": "array", "items": _object(name=_STR, points=_POINTS)}),
+    "date": _STR,
+    "place": _STR,
+    "current": _object(temp=_NUM, condition=_STR, code={"type": "integer"}),
+    "daily": {"type": "array", "items": _object(
+        date=_STR, code={"type": "integer"}, max=_NUM, min=_NUM)},
+}
+
+
 def register_dashboard_tool(registry: ToolRegistry, store: DashboardStore,
                             by: str | Callable[[], str] = "Agent") -> None:
     """The ``dashboard`` tool (§4). ``by`` is the agent's name, stamped on
@@ -658,8 +698,10 @@ def register_dashboard_tool(registry: ToolRegistry, store: DashboardStore,
         "properties": {
             "action": {"type": "string", "enum": list(ACTIONS)},
             "id": {"type": "string", "description": "the widget id"},
-            "widget": {"type": "object", "description": "for add: the widget without by/updated_at"},
-            "patch": {"type": "object", "description": "for update: the fields to change (top level)"},
+            "widget": {"type": "object", "description": "for add: the widget without by/updated_at",
+                       "properties": WIDGET_PROPERTIES, "required": ["type", "title"]},
+            "patch": {"type": "object", "description": "for update: the fields to change (top level)",
+                      "properties": {k: v for k, v in WIDGET_PROPERTIES.items() if k != "type"}},
             "index": {"type": "integer", "description": "the place, 0 is the first"},
             "value": {"type": "number", "description": "for log"},
             "at": {"type": "string", "description": "for log: ISO 8601 time, default now"},

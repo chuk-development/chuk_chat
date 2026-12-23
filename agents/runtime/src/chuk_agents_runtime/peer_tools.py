@@ -43,6 +43,12 @@ FETCH_FILE_SCHEMA = {
         "ref": {
             "type": "object",
             "description": "The ref: {host_id, sha256, name, size}.",
+            "properties": {
+                "host_id": {"type": "string"},
+                "sha256": {"type": "string"},
+                "name": {"type": "string"},
+                "size": {"type": "integer"},
+            },
         }
     },
     "required": ["ref"],

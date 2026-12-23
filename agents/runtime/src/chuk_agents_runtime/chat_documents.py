@@ -83,6 +83,31 @@ def _chart_points(raw, where: str) -> None:
             _chart_text(point['note'], f'{at} note')
 
 
+_TEXT, _NUMBER = {'type': 'string'}, {'type': 'number'}
+_POINTS_SCHEMA = {'type': 'array', 'items': {
+    'type': 'object',
+    'properties': {'label': _TEXT, 'value': _NUMBER, 'color': _TEXT, 'note': _TEXT},
+    'required': ['label', 'value']}}
+#: The fields of :func:`validate_chart` as a JSON schema (every key of
+#: ``_CHART_KEYS``; a test keeps the two equal).
+CHART_PROPERTIES = {
+    'kind': {'type': 'string', 'enum': list(_CHART_KINDS)},
+    'title': _TEXT, 'subtitle': _TEXT, 'unit': _TEXT,
+    'sort': {'type': 'string', 'enum': list(_CHART_SORTS)},
+    'decimals': {'type': 'integer'},
+    'decimal_separator': {'type': 'string', 'enum': ['.', ',']},
+    'show_values': {'type': 'boolean'},
+    'axis': {'type': 'object', 'properties': {'min': _NUMBER, 'max': _NUMBER}},
+    'reference_line': {'type': 'object', 'properties': {
+        'value': _NUMBER, 'label': _TEXT, 'color': _TEXT}},
+    'source': _TEXT, 'retrieved_at': _TEXT,
+    'points': _POINTS_SCHEMA,
+    'series': {'type': 'array', 'items': {'type': 'object', 'properties': {
+        'name': _TEXT, 'direction': {'type': 'string', 'enum': list(_CHART_DIRECTIONS)},
+        'color': _TEXT, 'points': _POINTS_SCHEMA}}},
+}
+
+
 def validate_chart(chart) -> dict:
     """The chart spec, checked against the app's contract. Raises ValueError."""
     _chart_keys(chart, _CHART_KEYS, 'chart')
@@ -332,8 +357,13 @@ def register_document_tool(registry: ToolRegistry, store: DocumentStore, sink: F
                      'description': 'Omit on updates to retain the existing document type. Set explicitly when creating a table or chart.'},
             'text': {'type': 'string'},
             'columns': {'type': 'array', 'items': {'type': 'string'}},
-            'rows': {'type': 'array', 'items': {'type': 'object'}},
-            'chart': {'type': 'object',
+            # A row's keys are the table's own columns, so they can not be
+            # declared; ``additionalProperties`` keeps a host that decodes under
+            # the schema's grammar from allowing only ``{}`` (CHAT-424).
+            'rows': {'type': 'array', 'items': {
+                'type': 'object',
+                'additionalProperties': {'type': ['string', 'number', 'boolean', 'null']}}},
+            'chart': {'type': 'object', 'properties': CHART_PROPERTIES,
                       'description': 'The chart spec for kind=bar_chart: kind, title, subtitle, unit, decimals, '
                                      'decimal_separator, axis, reference_line, sort, show_values, source, '
                                      'retrieved_at, and either points[{label,value,color,note}] or '

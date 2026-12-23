@@ -436,7 +436,23 @@ SKILL_MANAGE_SCHEMA = {
         "operations": {
             "type": "array",
             "description": "Several operations at once, each with the fields above.",
-            "items": {"type": "object"},
+            # Declared, not only described: some hosts write ``{}`` for an
+            # object without fields (CHAT-424).
+            "items": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": list(ACTIONS)},
+                    **{
+                        key: {"type": "string"}
+                        for key in (
+                            "name", "description", "content",
+                            "old_string", "new_string", "file_path",
+                        )
+                    },
+                    "replace_all": {"type": "boolean"},
+                },
+                "required": ["action", "name"],
+            },
         },
     },
 }

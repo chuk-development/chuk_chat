@@ -321,6 +321,7 @@ RUN_FFMPEG_SCHEMA = {
     "properties": {
         "inputs": {
             "type": "array",
+            "items": {"type": "string"},
             "description": (
                 "Input files in the workspace, in order. Usually one."
             ),
@@ -333,6 +334,7 @@ RUN_FFMPEG_SCHEMA = {
         },
         "options": {
             "type": "array",
+            "items": {"type": "string"},
             "description": (
                 "ffmpeg options as separate tokens, for example "
                 "[\"-c:v\", \"h264_nvenc\", \"-crf\", \"23\", \"-vf\", "

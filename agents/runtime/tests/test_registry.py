@@ -154,3 +154,82 @@ def test_openai_tools_empty_schema_gets_object():
     reg.register("noargs", {}, lambda **k: {"ok": True})
     tools = reg.openai_tools()
     assert tools[0]["function"]["parameters"] == {"type": "object", "properties": {}}
+
+
+# -- argument check (CHAT-424): the error names the field and the next step ---
+
+
+def _room_registry():
+    calls = []
+
+    def handler(room, seats=1, mode="once"):
+        calls.append((room, seats, mode))
+        return {"ok": True}
+
+    reg = ToolRegistry()
+    reg.register(
+        "book_room",
+        {
+            "type": "object",
+            "properties": {
+                "room": {"type": "string"},
+                "seats": {"type": "integer"},
+                "mode": {"type": "string", "enum": ["once", "daily"]},
+            },
+            "required": ["room"],
+        },
+        handler,
+    )
+    return reg, calls
+
+
+def test_a_missing_field_is_named_with_all_fields():
+    reg, calls = _room_registry()
+    error = reg.dispatch("book_room", {"seats": 2})["error"]
+    assert "missing required field: room" in error
+    assert "room (string, required), seats (integer), mode (string)" in error
+    assert "TypeError" not in error and calls == []
+
+
+def test_an_unknown_field_is_named():
+    reg, calls = _room_registry()
+    error = reg.dispatch("book_room", {"room": "A", "chairs": 2})["error"]
+    assert "unknown field: chairs" in error and calls == []
+
+
+def test_a_wrong_enum_value_lists_the_valid_ones():
+    reg, calls = _room_registry()
+    error = reg.dispatch("book_room", {"room": "A", "mode": "hourly"})["error"]
+    assert "'hourly'" in error and "once, daily" in error and calls == []
+
+
+def test_an_enum_value_in_other_case_is_repaired():
+    reg, calls = _room_registry()
+    assert reg.dispatch("book_room", {"room": "A", "mode": " Daily"}) == {"ok": True}
+    assert calls == [("A", 1, "daily")]
+
+
+def test_a_field_the_handler_does_not_need_is_not_asked_for():
+    reg = ToolRegistry()
+    schema = {"type": "object", "properties": {"why": {"type": "string"}}, "required": ["why"]}
+    reg.register("t", schema, lambda why="": {"ok": True})
+    assert reg.dispatch("t", {}) == {"ok": True}
+
+
+def test_an_mcp_server_checks_its_own_arguments():
+    reg = ToolRegistry()
+    schema = {"type": "object", "properties": {"m": {"type": "string", "enum": ["a"]}}}
+    reg.register("mcp__x__t", schema, lambda **k: k)
+    assert reg.dispatch("mcp__x__t", {"m": "b"}) == {"m": "b"}
+
+
+def test_a_list_sent_as_json_text_becomes_a_list():
+    reg = ToolRegistry()
+    schema = {"type": "object", "properties": {"ids": {"type": "array"}, "o": {"type": "object"}}}
+    reg.register("t", schema, lambda ids, o: {"ids": ids, "o": o})
+    assert reg.dispatch("t", {"ids": '["a", "b"]', "o": "plain"}) == {"ids": ["a", "b"], "o": "plain"}
+
+
+def test_a_near_tool_name_is_offered():
+    reg, _ = _room_registry()
+    assert "Did you mean: book_room?" in reg.dispatch("book_rom", {})["error"]
