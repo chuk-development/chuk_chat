@@ -1,0 +1,22 @@
+: keep-alive
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1766480000,"model":"z-ai/glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":"Preisteil kürzen"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1766480000,"model":"z-ai/glm-5.3-flash","choices":[{"index":0,"delta":{"content":"Ich ändere "},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1766480000,"model":"z-ai/glm-5.3-flash","choices":[{"index":0,"delta":{"content":"zwei Blöcke."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1766480000,"model":"z-ai/glm-5.3-flash","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_a1","type":"function","function":{"name":"doc_replace_block","arguments":""}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1766480000,"model":"z-ai/glm-5.3-flash","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"id\":\"b12\",\"mark"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1766480000,"model":"z-ai/glm-5.3-flash","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"down\":\"Preise netto.\"}"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1766480000,"model":"z-ai/glm-5.3-flash","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_a2","type":"function","function":{"name":"doc_insert_after","arguments":"{\"id\":\"b14\",\"markdown\":\"50 % bei Auftrag.\"}"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1766480000,"model":"z-ai/glm-5.3-flash","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1766480000,"model":"z-ai/glm-5.3-flash","choices":[],"usage":{"prompt_tokens":812,"completion_tokens":64,"total_tokens":876}}
+
+data: [DONE]
+

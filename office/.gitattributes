@@ -1,0 +1,2 @@
+# SSE fixtures must end with a blank line (event terminator).
+packages/ai/test/fixtures/*.sse -whitespace

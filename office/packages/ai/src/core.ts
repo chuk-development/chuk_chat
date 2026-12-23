@@ -1,0 +1,10 @@
+// @office/ai without React: providers, agent loop, change review.
+export * from './types'
+export * from './providers'
+export * from './agent/prompt'
+export * from './agent/loop'
+export * from './review/classify'
+export * from './review/changes'
+export * from './review/yjs-undo'
+export { createFakeDocToolset } from './testing/fakeDocToolset'
+export type { FakeDocToolset, FakeBlock, BlockKind } from './testing/fakeDocToolset'

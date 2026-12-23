@@ -1,0 +1,4 @@
+data: {"id":"chatcmpl-3","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"Ich"},"finish_reason":null}]}
+
+data: {"error":{"message":"The model stream was interrupted.","type":"api_error","code":"upstream_interrupted"}}
+
