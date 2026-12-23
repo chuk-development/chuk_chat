@@ -295,3 +295,46 @@ wrong order, moved fact, user edit against automatic write.
 
 Metrics: candidate recall@k, decision accuracy, duplicate rate, stale rate,
 lost-fact rate, answer accuracy, tokens and seconds per source.
+
+## Versions (CHAT-423)
+
+When the AI changes a note and that was wrong, the user can bring the old state
+back at any time: also when the AI has lost its context, the host was restarted
+or the index was rebuilt. The versions do not depend on the index.
+
+- Module `chuk_agents_runtime.memory_versions`. It covers the whole `memory/`
+  folder without `sources/`: topics, `INDEX.md` (generated again), `USER.md`,
+  `MEMORY.md`, `soul.md`, `agents.md`, the names register.
+- Every write makes a version, whoever wrote it. One ingest run of one source
+  is one version; a file or ZIP import is one version as a whole.
+- A restore is a new version, so it can be undone. It keeps later changes that
+  have nothing to do with it. When they collide, it changes nothing and says so.
+- `forget` is a real deletion: it also removes the text from all versions. A
+  restore never brings a forgotten fact back.
+
+Hook for writers: `versions.write(who, reason, source="")` is a context
+manager around the file changes. A change found outside of it (an editor, a
+file tool) becomes a version of its own before the next write.
+
+Capability `memory_versions`. All requests carry `agent_id` and `request_id`;
+a failure answers `ok:false, error`.
+
+| Request | Answer |
+|---|---|
+| `memory_versions {path?, before?, limit?}` | `memory_versions_result {versions, next?}` |
+| `memory_version {id, path?}` | `memory_version_result {id, at, who, reason, changes}` |
+| `memory_restore {scope: fact/topic/all, version, to: before/at, fact_id?, path?, dry_run?, force?}` | `memory_restore_result {ok, version?, changes, collisions, error?}` |
+
+A version: `{id, at, who, reason, source_title, paths, added, changed, ended,
+removed, restored_from?}`; `who` is `user|agent|import|upkeep|review|takeover|restore`.
+A change: `{path, title, kind: added|changed|ended|removed, fact_id?, before?, after?}`.
+A collision: `{path, title, fact_id?, then, now}`; `force: true` takes `then`.
+`before` in `memory_versions` is the `next` of the last page.
+
+## Names for dictation
+
+`memory_names {limit?}` answers `memory_names_result {names: [text]}`, the most
+used names first, in the right spelling. The app gives them to the
+transcription as `prompt` for dictation in the chat of this Sidekick only
+(Whisper: at most 224 tokens). No list or an old host: as before. The names are
+never logged. Capability `memory_names`.
