@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": {
+      "@office/crypto": ["../crypto/src/index.ts"],
+      "@office/crypto/messages": ["../crypto/src/messages.ts"],
+      "@office/crypto/bytes": ["../crypto/src/bytes.ts"],
+      "@office/protocol": ["./src/protocol.ts"],
+      "@office/server": ["../../server/src/server.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}
