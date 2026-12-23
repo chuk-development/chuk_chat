@@ -81,6 +81,12 @@ recordings; the phone compares each speech segment with it. The Plauder history
 can be the enrolment. Limits: whisper, a cold, two people at once, very short
 words. The check must mark, not delete, until it is proven.
 
+First test on the PC, 2026-12-23 (CAM++ VoxCeleb through sherpa-onnx, print from
+12 Plauder clips): with 2 s of speech, 57 own clips and 26 foreign voices were
+separated with no error (lowest own score 0.49, highest foreign 0.37). This is
+the easy case: own clips close to the microphone, foreign voices from videos.
+Distance, noise, the Pixel and people in the same room are not tested.
+
 ## Steps
 
 1. Recorder, mute, start buttons, session list with playback, transcript.
