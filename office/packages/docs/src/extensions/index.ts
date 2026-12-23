@@ -1,0 +1,79 @@
+import { getSchema, type AnyExtension } from '@tiptap/core'
+import type { Schema } from '@tiptap/pm/model'
+import StarterKit from '@tiptap/starter-kit'
+import { TaskList, TaskItem } from '@tiptap/extension-list'
+import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
+import { TextStyle, Color, FontFamily, FontSize } from '@tiptap/extension-text-style'
+import Highlight from '@tiptap/extension-highlight'
+import Subscript from '@tiptap/extension-subscript'
+import Superscript from '@tiptap/extension-superscript'
+import TextAlign from '@tiptap/extension-text-align'
+import Typography from '@tiptap/extension-typography'
+import { BlockAttrs } from './blockAttrs'
+import { BlockIds } from './blockIds'
+import { DocImage, Footnote, PageBreak, TableOfContents } from './nodes'
+import { Deletion, Insertion, Suggestions, type SuggestionAuthor, type SuggestionMode } from './suggestions'
+import { FindReplace } from './findReplace'
+
+export const GERMAN_QUOTES = { openDoubleQuote: '„', closeDoubleQuote: '“', openSingleQuote: '‚', closeSingleQuote: '‘' }
+
+export interface DocsExtensionOptions {
+  getMode?: () => SuggestionMode
+  getAuthor?: () => SuggestionAuthor
+  /** 'de' = „…“ and ‚…‘ (default), 'en' = “…”. */
+  quotes?: 'de' | 'en'
+}
+
+/** The schema-defining extensions plus editing helpers. No view-only plugins (collaboration, pagination). */
+export function createDocsExtensions(o: DocsExtensionOptions = {}): AnyExtension[] {
+  return [
+    StarterKit.configure({
+      undoRedo: false,
+      trailingNode: false,
+      heading: { levels: [1, 2, 3, 4] },
+      link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
+      dropcursor: { color: '#2563eb', width: 2 },
+    }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    Table.configure({ resizable: false, allowTableNodeSelection: true }),
+    TableRow,
+    TableHeader,
+    TableCell,
+    TextStyle,
+    Color,
+    FontFamily,
+    FontSize,
+    Highlight.configure({ multicolor: true }),
+    Subscript,
+    Superscript,
+    TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    Typography.configure(o.quotes === 'en' ? {} : GERMAN_QUOTES),
+    BlockAttrs,
+    BlockIds,
+    DocImage,
+    PageBreak,
+    Footnote,
+    TableOfContents,
+    Insertion,
+    Deletion,
+    Suggestions.configure({
+      ...(o.getMode ? { getMode: o.getMode } : {}),
+      ...(o.getAuthor ? { getAuthor: o.getAuthor } : {}),
+    }),
+    FindReplace,
+  ]
+}
+
+let cached: Schema | null = null
+export function getDocsSchema(): Schema {
+  if (!cached) cached = getSchema(createDocsExtensions())
+  return cached
+}
+
+export * from './blockAttrs'
+export * from './blockIds'
+export * from './nodes'
+export * from './suggestions'
+export * from './findReplace'
+export * from './pagination'
