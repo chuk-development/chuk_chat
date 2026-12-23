@@ -1,0 +1,187 @@
+<!doctype html><meta charset="utf-8">
+<!-- The film. await draw(f) puts frame f (also a fraction) on the page.
+     ?fmt=wide|tall. App pictures: plates.dart, sidekicks.dart. -->
+<script src="../../../_scratch/ask/cipher.js"></script>
+<style>
+@font-face{font-family:I;src:url(../../../assets/fonts/Inter-wght.ttf);font-weight:100 900}
+@font-face{font-family:M;src:url(../../../assets/fonts/JetBrainsMono-wght.ttf);font-weight:100 900}
+*{box-sizing:border-box;margin:0;padding:0}html,body{overflow:hidden;background:#000}
+#p{position:absolute;left:0;top:0;overflow:hidden;font-family:I;font-weight:600;letter-spacing:-.045em}
+#p *{position:absolute}.t{white-space:pre;line-height:1}
+.m{font-family:M;font-weight:500;letter-spacing:0;font-variant-ligatures:none}
+</style><div id="p"></div><script>
+const T=new URLSearchParams(location.search).get('fmt')==='tall';
+const W=T?1080:1920,H=T?1920:1080,CX=W/2,CY=H/2;
+const AX=T?84:240,AY=T?960:560;               // first letter, baseline
+const INK='#141415',PAPER='#f7f7f4',ON='#e4e6e7',OFF='#141415';
+const APP='../../../_scratch/ask/app/',FMT=APP+(T?'tall/':'wide/'),MED='../reel-features/media/',BR='../../../_scratch/time/work/brand/';
+const P=document.getElementById('p');P.style.width=W+'px';P.style.height=H+'px';
+
+// --- small tools -----------------------------------------------------------
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const mix=(a,b,t)=>a+(b-a)*t;
+const out=(f,a,n,p=4)=>1-Math.pow(1-clamp((f-a)/n),p);          // ease out from frame a, n frames
+const inn=(f,a,n,p=3)=>Math.pow(clamp((f-a)/n),p);
+let wait=[];const cache=new Map();
+function add(tag,css,parent=P){const e=document.createElement(tag);e.style.cssText=css;parent.append(e);return e}
+function img(src,css,parent=P){
+  // One decoded element per picture, kept only while it is near.
+  let e=cache.get(src);
+  if(!e){e=new Image();e.src=src;cache.set(src,e);if(cache.size>14)cache.delete(cache.keys().next().value)}
+  e.style.cssText=css;parent.append(e);wait.push(e.decode());return e}
+function txt(s,x,y,z,css='',parent=P){const e=add('div',`left:${x}px;top:${y-z*.86}px;font-size:${z}px;${css}`,parent);e.className='t';e.textContent=s;return e}
+const mid=(s,y,z,css='',cx=CX,parent=P)=>txt(s,cx-1000,y,z,'width:2000px;text-align:center;'+css,parent);
+const ground=c=>{P.style.background=c};
+/** A box that scales around the point (x, y). */
+const zoom=(k,x=AX,y=AY)=>add('div',`left:0;top:0;width:${W}px;height:${H}px;transform-origin:${x}px ${y}px;transform:scale(${k})`);
+const settle=(f,a,amount=.045,n=8)=>1+amount*(1-out(f,a,n,3));
+
+// --- the composer ----------------------------------------------------------
+// Tall: the ground is the look's own background, so the window has no edge.
+const LOOK={q1_a:'#282828',q1_b:'#f2e8dc',q2_a:'#ffffff',q2_b:'#2e3440',q3_a:'#1a1b26',q3_b:'#ffffff'};
+const WORDS=T?[151,264,436,597,752]:[186,326,537,735,926];   // where each word of the hook ends
+function typed(id,n,k=1){
+  // Tall: the picture ends under the field, before the line at the window's foot.
+  if(T&&LOOK[id])ground(LOOK[id]);
+  const z=zoom(k);return [img(`${FMT}type_${id}_${n}.png`,`left:0;top:0;width:${W}px;height:${H}px;${T?'clip-path:inset(0 0 '+(H-1374)+'px 0)':''}`,z),z]}
+const step=(len,s,n)=>n>=len?len:Math.floor(n/s)*s;   // plates.dart draws every s-th letter
+
+// --- the stored text -------------------------------------------------------
+const MF=T?44:47,MP=T?68:72,ADV=MF*.6,BIG=(T?66:84)/MF,ROWS=T?17:10,COLS=T?98:124,LEAD=T?26:32;
+const FLOW=CIPHER.join('').repeat(6);
+function wall(f,{only=null,clip=1e9,k=1,color=ON,blank=()=>false}={}){
+  const z=zoom(k);
+  for(let r=-ROWS;r<=ROWS;r++){
+    if(only!==null&&r!==only)continue;if(blank(r))continue;
+    const i=r+ROWS,dir=r%2?1:-1,go=r===0?0:dir*(340*(1-out(f,83,14,3))+Math.max(0,f-92)*.9+300*out(f,r%3?116:102,10,3));
+    const lead=only===null||f>=81?LEAD:0;
+    const e=txt(FLOW.slice(i*COLS+(LEAD-lead),i*COLS+COLS),AX-lead*ADV+go,AY+r*MP,MF,`color:${color};`,z);
+    e.className='t m';
+    if(clip<1e9){e.style.width=clip*ADV+'px';e.style.overflow='hidden'}
+  }
+}
+
+// --- the cut ---------------------------------------------------------------
+const Q=[ // typing look, first frame, held look, first frame, letters, last frame
+  ['q1_a',129,'q1_b',143,23],['q2_a',157,'q2_b',176,28],['q3_a',189,'q3_b',203,21]];
+const MODELS=[[222,'deepseek','DeepSeek'],[227,'moonshot','Kimi'],[231,'qwen','Qwen'],[236,'zai','GLM'],[240,'mistral','Mistral'],[245,'minimax','MiniMax']];
+const KICKS=[['binoculars','Finds it.',295],['laptop','Builds it.',309],['letter','Sends it.',323]];
+const SOLO=337;
+let VIEWS={};
+
+function hook(f){
+  ground(INK);
+  const len=22,n=f<14?0:Math.min(len,Math.ceil((f-13)/21*len));
+  const blink=n===len&&f>=50&&f<64;
+  const push=1+.075*Math.pow(clamp((f-36)/47),1.6);
+  if(f<81){
+    const [,z]=typed('boss',blink?'off':n,push);
+    if(f>=76){
+      const wide=WORDS[Math.floor(f)-76]??WORDS[4];
+      add('div',`left:${AX-14}px;top:${AY-(T?76:96)}px;width:${wide+18}px;height:${T?104:130}px;background:${INK}`,z);
+      wall(f,{only:0,clip:Math.floor((wide-8)/(ADV*BIG)),k:BIG*push});
+    }
+  }else wall(f,{only:0,k:BIG*push});
+}
+function stored(f){
+  ground(INK);
+  const k=mix(BIG*1.075,1,out(f,83,10,3)),said=f>=92;
+  const gone=Math.floor(clamp(f-124,0,5)*(ROWS/5));      // rows leave from the edges
+  wall(f,{k,color:said?'#3b3e41':ON,blank:r=>Math.abs(r)>ROWS-gone||(said&&(T?r>=-4&&r<=0:r===0||r===-1))});
+  if(said){const s=settle(f,92,.05,6),z=zoom(s,AX,AY-40);
+    if(T){txt('This is what',AX-6,AY-184,152,`color:${ON}`,z);txt('we store.',AX-6,AY-28,152,`color:${ON}`,z)}
+    else txt('This is what we store.',AX-6,AY-2,136,`color:${ON}`,z)}
+}
+function ask(f){
+  const q=Q.findLast(q=>f>=q[1]),held=f>=q[3];
+  ground(INK);
+  if(held)return typed(q[2],q[4],settle(f,q[3],.06));
+  const n=Math.min(q[4],Math.ceil((f-q[1]+1)/(q[3]-q[1]-2)*q[4]));
+  typed(q[0],step(q[4],3,n),settle(f,q[1],.03));
+}
+function models(f){
+  if(f<249){
+    const i=MODELS.findLastIndex(m=>f>=m[0]),[,file,name]=MODELS[i],dark=i%2;
+    ground(dark?INK:PAPER);
+    const s=T?210:250;
+    if(T){img(MED+file+'.svg',`width:${s}px;height:${s}px;left:${AX}px;top:${AY-440}px`);txt(name,AX-8,AY,200,`color:${dark?ON:OFF}`)}
+    else{img(MED+file+'.svg',`width:${s}px;height:${s}px;left:${AX}px;top:${CY-s/2}px`);txt(name,AX+s+90,CY+92,256,`color:${dark?ON:OFF}`)}
+    return}
+  ground(INK);
+  const open=out(f,249,9,3),shut=inn(f,290.5,4.5,2),rx=(T?412:640)*open*(1-shut),ry=(T?640:392)*open*(1-shut);
+  const turn=-1.9*(1-out(f,249,34,3))+(f-249)*.004,s=T?118:122,size=s*mix(.4,1,open)*(1-shut*.7);
+  MODELS.forEach(([,n],i)=>{const a=-Math.PI/2+i*2*Math.PI/6+turn,x=CX+Math.cos(a)*rx,y=mix(CY-(T?135:115),CY,open*(1-shut))+Math.sin(a)*ry;
+    img(MED+n+'.svg',`width:${size}px;height:${size}px;left:${x-size/2}px;top:${y-size/2}px`)});
+  const g=zoom(settle(f,249,.12,7),CX,CY-60),mh=T?270:250;
+  img(MED+'logo.png',`height:${mh}px;left:${CX-mh*1506/1891/2}px;top:${CY-(T?270:240)}px;filter:brightness(0) invert(.9)`,g);
+  if(f>=254&&f<291){if(T){mid('Only open',CY+140,108,`color:${ON}`);mid('models.',CY+248,108,`color:${ON}`)}else mid('Only open models.',CY+146,100,`color:${ON}`)}
+}
+function sidekicks(f){
+  ground(PAPER);
+  const pose=a=>Math.min(69,Math.max(0,Math.floor(f-a)));
+  if(f<SOLO){
+    const [d,t,a]=KICKS.findLast(k=>f>=k[2]),e=out(f,a,8,3);
+    const s=(T?1130:1090)*mix(.9,1,e),x=(T?CX:1425)+(1-e)*(T?0:120),y=(T?760:560)+(T?(1-e)*90:0);
+    img(`${APP}sk_${d}_${pose(a)}.png`,`width:${s}px;height:${s}px;left:${x-s/2}px;top:${y-s/2}px`);
+    if(T)mid(t,1560,196,`color:${OFF}`);else txt(t,AX-90,CY+62,176,`color:${OFF}`);
+    return}
+  KICKS.forEach(([d,t],i)=>{
+    const e=out(f,SOLO+i*1.5,8,3);
+    if(T){const s=620*mix(.86,1,e),y=330+i*560;
+      img(`${APP}sk_${d}_${pose(SOLO-20)}.png`,`width:${s}px;height:${s}px;left:${300-s/2}px;top:${y-s/2}px`);txt(t,590,y+50,96,`color:${OFF}`)}
+    else{const s=640*mix(.86,1,e),x=CX+(i-1)*600;
+      img(`${APP}sk_${d}_${pose(SOLO-20)}.png`,`width:${s}px;height:${s}px;left:${x-s/2}px;top:${470-s/2}px`);mid(t,866,84,`color:${OFF}`,x)}
+  });
+  if(T)mid('Sidekicks',1835,64,'font-weight:500;letter-spacing:-.03em;color:#6b6e72');
+  else mid('Sidekicks',1004,64,'font-weight:500;letter-spacing:-.03em;color:#6b6e72');
+}
+function pointer(x,y,k){const e=add('div',`left:${x}px;top:${y}px;width:${26*k}px;height:${26*k}px`);
+  e.innerHTML=`<svg style="left:${-2*k}px;top:${-2*k}px;overflow:visible" width="${26*k}" height="${26*k}" viewBox="-2 -2 26 26"><path d="M0 0V17L4.1 13.2 6.9 19.6 9.7 18.4 6.9 12.1H12.4Z" fill="#000" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`}
+const PRESS=416,LET=420;
+function invoice(f){
+  if(f<397){ground(INK);const n=Math.min(27,Math.ceil((f-368)/20*27));return typed('inv',step(27,2,n),settle(f,369,.05))}
+  ground(INK);
+  const c=VIEWS.card,b=VIEWS.send,pic=T?[1440,2560]:[4800,2700];
+  // Rest: the card on the middle of the picture. In: from its subject line.
+  const e=out(f,397,12,3),k0=T?.75:Math.min(1600/c.w,860/c.h),k=k0*mix(1.32,1,e);
+  const ox=T?CX:CX-(c.x+c.w/2)*k0,oy=T?0:CY-(c.y+c.h/2)*k0;
+  const z=add('div',`left:0;top:0;width:${W}px;height:${H}px;transform-origin:${T?80:CX-c.w*k0/2+40}px ${T?c.y*k0+90:CY-c.h*k0/2+90}px;transform:scale(${k/k0})`);
+  img(`${FMT}email_${f>=PRESS&&f<LET?'press':'0'}.png`,`left:${T?0:ox}px;top:${oy}px;width:${pic[0]*k0}px;height:${pic[1]*k0}px`,z);
+  if(!T){const t=1-Math.pow(1-clamp((f-402)/12),3),bx=ox+(b.x+b.w*.56)*k0,by=oy+(b.y+b.h*.55)*k0;
+    pointer(mix(bx+300,bx,t),mix(by+330,by,t),f>=PRESS&&f<LET?3:3.2)}
+}
+function sync(f){
+  const words=VIEWS.chat_words,n=f>=460?'end':Math.min(words,Math.max(0,Math.floor((f-425)/32*words)));
+  const both=f>=443,e=both?out(f,443,10,4):0;
+  // One device near, then the camera steps back and the other has it too.
+  ground(both?PAPER:INK);
+  const near=(a,b)=>a.map((v,i)=>mix(v,b[i],e)),k=both?1:settle(f,425,.05);
+  if(T){
+    img(`${FMT}chat_desktop_${n}.png`,`left:40px;top:${mix(-700,150,e)}px;width:1000px;height:562.5px;border-radius:14px;${both?'':'display:none'}`);
+    const [x,y,w]=near([0,0,1080],[243,772,594]);
+    img(`${FMT}chat_phone_${n}.png`,`left:${x}px;top:${y}px;width:${w}px;height:${w*640/360}px;border-radius:${50*e}px;transform:scale(${k})`);
+    return}
+  const [x,y,w]=near([-268,0,2500],[90,150,1387]);
+  img(`${FMT}chat_desktop_${n}.png`,`left:${x}px;top:${y}px;width:${w}px;height:${w*675/1200}px;border-radius:${14*e}px;transform-origin:${AX-x}px 380px;transform:scale(${k})`);
+  if(both)img(`${FMT}chat_phone_${n}.png`,`left:1330px;top:${mix(1100,96,e)}px;width:500px;height:${500*640/360}px;border-radius:42px;box-shadow:0 0 0 12px ${PAPER}`);
+}
+function deal(f){
+  ground(PAPER);
+  const z=T?142:190,g=T?180:226,y=T?760:CY-g+66;
+  [['€20 a month.',471],['No ads.',485],['No tracking.',498]].forEach(([t,a],i)=>{if(f>=a)txt(t,AX-8,y+i*g,z,`color:${OFF}`)});
+}
+function end(f){
+  ground(PAPER);
+  const mh=T?330:300,y=T?610:236,a=-180*(1-out(f,517,11,3)),z=add('div',`left:${CX}px;top:${y+mh/2}px;transform:rotate(${a}deg) scale(${mix(.82,1,out(f,517,11,3))})`);
+  const mw=mh*959/1204;img(BR+'mark.png',`height:${mh}px;width:${mw}px;left:${-mw/2}px;top:${-mh/2}px`,z);
+  const nw=T?700:640,nh=nw*324/2318;
+  if(f>=527)img(BR+'name.png',`width:${nw}px;left:${CX-nw/2}px;top:${y+mh+(T?120:96)}px`);
+  if(f>=531)mid('Private. Secure. Always.',y+mh+nh+(T?256:216),T?56:54,`font-weight:450;letter-spacing:-.01em;color:${OFF}`);
+}
+const SCENES=[[0,hook],[83,stored],[129,ask],[222,models],[295,sidekicks],[369,invoice],[425,sync],[471,deal],[517,end]];
+async function draw(f){wait=[];P.replaceChildren();SCENES.findLast(s=>f>=s[0])[1](f);await Promise.all(wait)}
+window.ready=Promise.all([
+  ...['600 90px I','450 48px I','500 47px I','500 47px M'].map(f=>document.fonts.load(f)),
+  Promise.resolve(window.__views).then(v=>{VIEWS=v||{}}),
+]);
+</script>
