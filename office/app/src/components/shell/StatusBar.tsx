@@ -1,0 +1,74 @@
+import { CloudCheck, CloudOff, Lock, Minus, Plus } from 'lucide-react'
+
+import { VIEW_MODES } from '@/commands/maps'
+import { Slider } from '@/components/ui/slider'
+import type { AppId, SyncStatus } from '@/integration/types'
+
+import { IconButton } from './common'
+
+/** Left status texts from EditorApi.getStatus(), per app. */
+export function statusTexts(app: AppId, s: Record<string, string | number>): string[] {
+  const out: string[] = []
+  if (app === 'docs') {
+    if (s.page !== undefined) out.push(`Seite ${s.page} von ${s.pages ?? s.page}`)
+    if (s.words !== undefined) out.push(`${Number(s.words).toLocaleString('de-DE')} ${s.words === 1 ? 'Wort' : 'Wörter'}`)
+  } else if (app === 'sheets') {
+    if (s.mode !== undefined) out.push(String(s.mode))
+  } else if (s.slide !== undefined) out.push(`Folie ${s.slide} von ${s.slides ?? s.slide}`)
+  if (s.language) out.push(String(s.language))
+  return out
+}
+
+export function selectionText(app: AppId, s: Record<string, string | number>): string | null {
+  if (app !== 'sheets' || s.sum === undefined) return null
+  return `Mittelwert: ${s.average} · Anzahl: ${s.count} · Summe: ${s.sum}`
+}
+
+export function StatusBar({ app, status, sync, viewMode, zoom, onExec, compact }: { app: AppId; status: Record<string, string | number>; sync: SyncStatus; viewMode: string; zoom: number; onExec: (cmd: string, args?: unknown) => void; compact?: boolean }) {
+  const texts = statusTexts(app, status)
+  return (
+    <footer className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground" data-print-hide="" data-statusbar="" aria-label="Statusleiste">
+      <div className="flex min-w-0 items-center gap-4 overflow-hidden whitespace-nowrap">
+        {texts.map((t) => (
+          <span key={t}>{t}</span>
+        ))}
+        {!compact && (
+          <span className="flex items-center gap-1.5">
+            <Lock className="size-3" strokeWidth={2} aria-hidden />
+            Ende-zu-Ende verschlüsselt
+          </span>
+        )}
+        {!compact && (
+          <span className="flex items-center gap-1.5">
+            {sync === 'offline' ? <CloudOff className="size-3" strokeWidth={2} aria-hidden /> : <CloudCheck className="size-3" strokeWidth={2} aria-hidden />}
+            {sync === 'offline' ? 'Offline, Änderungen werden später gesendet' : 'Offline verfügbar'}
+          </span>
+        )}
+      </div>
+      <div className="ml-auto flex shrink-0 items-center pl-3">
+        <div className="flex items-center gap-0.5" role="radiogroup" aria-label="Ansicht">
+          {VIEW_MODES[app].map((m) => (
+            <IconButton key={m.value} icon={m.icon} label={m.label} size={24} iconSize={14} active={viewMode === m.value} role="radio" aria-checked={viewMode === m.value} tooltipSide="top" onClick={() => onExec('view.mode', { value: m.value })} />
+          ))}
+        </div>
+        <div className="mx-3 h-4 w-px bg-border" />
+        <IconButton icon={Minus} label="Verkleinern" size={24} iconSize={14} tooltipSide="top" onClick={() => onExec('view.zoomOut')} />
+        {!compact && (
+          <Slider
+            aria-label="Zoom"
+            className="mx-1.5 w-[120px] [&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-track]]:h-1"
+            min={10}
+            max={200}
+            step={10}
+            value={[zoom]}
+            onValueChange={([v]) => onExec('view.zoom', { value: v })}
+          />
+        )}
+        <IconButton icon={Plus} label="Vergrößern" size={24} iconSize={14} tooltipSide="top" onClick={() => onExec('view.zoomIn')} />
+        <button type="button" onClick={() => onExec('view.zoom100')} className="w-11 rounded-sm text-right tabular-nums outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Zoom ${zoom} %, auf 100 % setzen`}>
+          {zoom} %
+        </button>
+      </div>
+    </footer>
+  )
+}
