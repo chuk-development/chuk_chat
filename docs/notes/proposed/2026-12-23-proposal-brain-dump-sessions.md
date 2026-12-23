@@ -22,10 +22,12 @@ microphone when the app is in the background. So the session needs its own
 recorder:
 
 1. Write to disk every 2 seconds while recording. A crash costs 2 seconds at most.
-2. Close a segment at a speech pause, at the latest after 5 minutes.
+2. Close a segment at the first speech pause after 60 seconds. With no pause, cut
+   at 3 minutes with 2 seconds of overlap. Never cut on a fixed clock.
 3. Seal each segment with the chat key. With no key, the session does not start.
-4. Send a segment only from disk. Delete it 7 days after its text is stored on the
-   host, never earlier.
+4. Send a segment only from disk. Keep the lossless audio (FLAC) for 30 days on the
+   device that recorded it, about 3.5 GB for 60 hours. Delete it earlier only by
+   hand.
 5. On app start, find open segments and repair them.
 6. No audio frames for 10 seconds while a session runs: vibrate and notify.
 7. Check free disk space before the start and during the session.
@@ -52,6 +54,32 @@ segments as files. The server route exists: `POST /v1/audio/transcriptions`.
 | Nemotron 3.5 streaming on the phone | 0 | 0, not tested on the Pixel |
 
 Groq bills at least 10 s per request, so join short segments.
+
+A WebSocket is not used. It gives live text only. It costs open time, it ends
+after 3 hours (Fish), and a dropped link still needs the file. The better model
+does not need it either: Fish has a file model.
+
+Open: which model is better for this voice. Test 30 real clips with both before
+the main model is fixed.
+
+## Bad transcripts
+
+The user cannot remember what was said, so the app must find a bad transcript by
+itself. Two steps:
+
+1. Checks by code, on each segment: much speech but few words, repeated phrases,
+   known invented sentences ("Untertitel ...", "Vielen Dank fuers Zuschauen"),
+   low confidence from the model.
+2. The sorter marks passages that make no sense. It must not guess and must not
+   repair a name silently.
+
+A marked segment goes to the second model with its audio. The sorter then sees
+both texts. Still unclear: the day list shows the line as "unclear" with a play
+button for that place. A task from an unclear passage is never dropped.
+
+Hint from the Plauder history (1,641 dictations, Whisper): 14 texts contain
+"Untertitel" or "Amara", 19 clips over 4 s have very little text. Not checked by
+ear.
 
 ## Sorting
 
