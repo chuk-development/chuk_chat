@@ -61,6 +61,7 @@ import os
 import re
 import threading
 import time
+import urllib.parse
 from datetime import UTC, datetime, timedelta
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AsyncExitStack, contextmanager
@@ -940,6 +941,52 @@ class OAuthGrantStore:
             return None
         return _token_hash(json.dumps([str(token_endpoint), str(client_id or "")]))
 
+    def successor(self, config: "MCPServerConfig") -> tuple[dict, str] | None:
+        """A newer live sign-in to the server of ``config``, when the grant of
+        ``config`` is dead or unknown: ``(oauth block, access token)``, else
+        ``None``.
+
+        Each sign-in registers a new client, so a connector list saved before
+        the user signed in again names a grant that the provider has revoked.
+        A grant of the same token endpoint and the same server URL that is
+        live is the same account's newer sign-in: it serves that list too.
+        The newest one wins. The grant of ``config`` itself never counts."""
+        own = self.key(config.oauth)
+        if own is None:
+            return None
+        endpoint = str((config.oauth or {}).get("token_endpoint") or "")
+        url = _same_server_url(config.url)
+        if not endpoint or not url:
+            return None
+        with self._lock:
+            data = self._load()
+            mine = data.get(own)
+            if mine and not (mine.get("dead") and mine.get("dead") == mine.get("current")):
+                return None
+            best: dict | None = None
+            for key, record in data.items():
+                if key == own or not isinstance(record, dict):
+                    continue
+                if record.get("dead") and record.get("dead") == record.get("current"):
+                    continue
+                if not record.get("refresh_token"):
+                    continue
+                if str(record.get("token_endpoint") or "") != endpoint:
+                    continue
+                if _same_server_url(record.get("url")) != url:
+                    continue
+                stamp = max(int(record.get("refreshed_at") or 0), int(record.get("updated_at") or 0))
+                if best is None or stamp > best[0]:
+                    best = (stamp, record)
+            if best is None:
+                return None
+            record = best[1]
+        oauth = {f: record[f] for f in _GRANT_IDENTITY_FIELDS if record.get(f)}
+        oauth["refresh_token"] = record.get("refresh_token")
+        if record.get("expires_at"):
+            oauth["expires_at"] = record["expires_at"]
+        return oauth, str(record.get("access_token") or "")
+
     def forget(self, keys: Sequence[str]) -> list[str]:
         """Forget the grants ``keys``, on disk too: the user signed out of
         them, so the host must not keep (or renew) them. Returns the keys that
@@ -1525,6 +1572,21 @@ def _keeper_due(record: dict, now: float) -> bool:
     if expiry is None:
         return False
     return expiry.timestamp() - now <= KEEPALIVE_EARLY and now - last >= KEEPALIVE_MIN_GAP
+
+
+def _same_server_url(url: Any) -> str:
+    """``url`` in the form two sign-ins to one server share: lower-case
+    scheme and host, no query, no fragment, no trailing slash."""
+    text = str(url or "").strip()
+    if not text:
+        return ""
+    try:
+        parts = urllib.parse.urlsplit(text)
+    except ValueError:
+        return ""
+    if not parts.scheme or not parts.netloc:
+        return ""
+    return f"{parts.scheme.lower()}://{parts.netloc.lower()}{parts.path.rstrip('/')}"
 
 
 def _check_grant_key(key: bytes | None) -> None:
@@ -2386,6 +2448,32 @@ class MCPConnection:
     def refresh_token(self, *, force: bool = False, seen_token: str | None = None) -> str | None:
         """Mint a new access token from the forwarded ``oauth`` block.
 
+        When the grant of the block is dead and the store holds a newer live
+        sign-in to the same server (:meth:`OAuthGrantStore.successor`), the
+        connection moves to that grant and tries once more: a stale connector
+        list (an automation saved before the user signed in again) then uses
+        the new sign-in with no action of the user. See :meth:`_refresh_own`.
+        """
+        token = self._refresh_own(force=force, seen_token=seen_token)
+        if token or self._grants.follows():
+            return token
+        try:
+            moved = self._grants.successor(self.config)
+        except Exception:  # noqa: BLE001 — then the refusal stands
+            moved = None
+        if moved is None:
+            return None
+        oauth, access_token = moved
+        with self._refresh_lock:
+            self.config.oauth = oauth
+            self.config.auth_token = access_token
+            self._refreshed_at = None
+        logger.info("mcp grant moved to newer sign-in: server=%s", self.config.name)
+        return self._refresh_own(force=not access_token, seen_token=None)
+
+    def _refresh_own(self, *, force: bool = False, seen_token: str | None = None) -> str | None:
+        """:meth:`refresh_token` for the grant the config names now.
+
         Returns the token, or ``None`` when there is no refresh material or the
         server refused. The new token and the possibly rotated refresh token are
         written back onto the config, so the rest of the task uses them and the
@@ -2473,7 +2561,14 @@ class MCPConnection:
         # Outside the locks: the listeners write frames and notifications, and
         # the executor takes this same lock when it adopts credentials.
         if dead_notice is not None:
-            self._grants.notify_dead(dead_notice)
+            try:
+                # A newer live sign-in to the same server takes over
+                # (:meth:`refresh_token`): the user has nothing to do.
+                replaced = self._grants.successor(self.config) is not None
+            except Exception:  # noqa: BLE001
+                replaced = False
+            if not replaced:
+                self._grants.notify_dead(dead_notice)
         if not token:
             return None
         if rotated and self._on_rotated is not None:

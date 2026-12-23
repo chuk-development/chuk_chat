@@ -114,3 +114,92 @@ def test_a_dead_grant_says_so_and_an_unreachable_keeper_kills_nothing(family, tm
 def test_a_keeper_refuses_to_serve_when_it_follows_itself(family, tmp_path):
     _keeper, follower = _hosts(tmp_path)
     assert token_for_peer(_forwarded("rt-1", "at-1"), grants=follower)[2] == "not_keeper"
+
+
+class _TwoSignIns:
+    """A provider with one revoked sign-in (client ``old``) and one live
+    sign-in (client ``new``) of the same account: each sign-in registers a
+    new client."""
+
+    def __init__(self) -> None:
+        self.ratchet = 1
+        self.calls: list[str] = []
+
+    def __call__(self, url, *, data=None, **_kwargs):
+        client = (data or {}).get("client_id")
+        self.calls.append(client)
+
+        class _Response:
+            def __init__(self, status, payload):
+                self.status_code = status
+                self._payload = payload
+
+            def json(self):
+                return self._payload
+
+        if client != "new" or data.get("refresh_token") != f"new-rt-{self.ratchet}":
+            return _Response(400, {"error": "invalid_grant"})
+        self.ratchet += 1
+        return _Response(
+            200,
+            {
+                "access_token": f"new-at-{self.ratchet}",
+                "refresh_token": f"new-rt-{self.ratchet}",
+                "expires_in": 3600,
+            },
+        )
+
+
+def _sign_in(client: str, refresh_token: str, *, url: str = "https://api.fastmail.example/mcp/"):
+    config = _forwarded(refresh_token, "", expired=True)
+    config.url = url
+    config.oauth = dict(config.oauth, client_id=client)
+    return config
+
+
+@pytest.fixture
+def two(monkeypatch):
+    server = _TwoSignIns()
+    monkeypatch.setattr("httpx.post", server)
+    return server
+
+
+def test_a_stale_list_uses_the_newer_sign_in_with_no_notice(two, tmp_path):
+    keeper, follower = _hosts(tmp_path)
+    notices: list[dict] = []
+    keeper.dead_listeners.append(notices.append)
+    # The user signed in again: the keeper holds the new sign-in.
+    assert MCPConnection(_sign_in("new", "new-rt-1"), grants=keeper).refresh_token(force=True) == "new-at-2"
+
+    # An automation on the follower still names the old, revoked sign-in.
+    stale = MCPConnection(_sign_in("old", "old-rt", url="https://API.fastmail.example/mcp"), grants=follower)
+    token = stale.refresh_token(force=True)
+    assert token in {"new-at-2", "new-at-3"}
+    # The old grant was tried once and is now known dead; no "sign in again".
+    assert two.calls.count("old") == 1
+    assert notices == []
+    # A 401 later: the keeper renews the new grant, the old one is not asked again.
+    assert stale.refresh_token(force=True, seen_token=token) is not None
+    assert two.calls.count("old") == 1
+
+
+def test_the_keepers_own_stale_session_moves_to_the_newer_sign_in(two, tmp_path):
+    keeper = OAuthGrantStore(tmp_path / "mcp-grants.json", key=_KEY)
+    MCPConnection(_sign_in("new", "new-rt-1"), grants=keeper).refresh_token(force=True)
+    conn = MCPConnection(_sign_in("old", "old-rt"), grants=keeper)
+    # The new grant's live access token: no second refresh.
+    assert conn.refresh_token(force=True) == "new-at-2"
+    assert conn.config.oauth["client_id"] == "new"
+    assert two.calls == ["new", "old"]
+
+
+def test_no_successor_on_another_server_or_when_the_grant_lives(two, tmp_path):
+    keeper = OAuthGrantStore(tmp_path / "mcp-grants.json", key=_KEY)
+    notices: list[dict] = []
+    keeper.dead_listeners.append(notices.append)
+    MCPConnection(_sign_in("new", "new-rt-1"), grants=keeper).refresh_token(force=True)
+    other = MCPConnection(_sign_in("old", "old-rt", url="https://other.example/mcp"), grants=keeper)
+    assert other.refresh_token(force=True) is None
+    assert len(notices) == 1
+    # A live grant never hands over to another one.
+    assert keeper.successor(_sign_in("new", "new-rt-2")) is None
