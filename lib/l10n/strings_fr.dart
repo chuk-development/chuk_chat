@@ -12,8 +12,7 @@ const Map<String, String> stringsFr = {
   'customizationSubtitle':
       'Configurer le comportement et les préférences de l\'application',
   'toolCalling': 'Appel d\'outils',
-  'toolCallingSubtitle':
-      'Contrôler l\'utilisation, la découverte et l\'affichage des appels d\'outils',
+  'toolCallingSubtitle': 'Contrôler l\'utilisation, la découverte et l\'affichage des appels d\'outils',
   'developerOptions': 'Options développeur',
   'developerOptionsSubtitle': 'Journaux de diagnostic et outils de débogage',
   'modelSelection': 'Sélection du modèle',
@@ -35,7 +34,7 @@ const Map<String, String> stringsFr = {
   'savedToPath': 'Enregistré dans {path}',
   'exportCancelled': 'Export annulé',
   'shareOpened': 'Partage ouvert',
-  'exportFailed': 'Échec de l\'export : {error}',
+  'exportFailed': 'L\'export n\'a pas abouti. {error}',
   'saveChatExport': 'Enregistrer l\'export des conversations',
 
   // ── Customization page ─────────────────────────────────────
@@ -43,14 +42,11 @@ const Map<String, String> stringsFr = {
   'languageSubtitle': 'Choisir votre langue préférée',
   'voiceTranscription': 'Transcription vocale',
   'autoSendVoice': 'Envoi automatique des messages vocaux',
-  'autoSendVoiceSubtitle':
-      'Envoyer automatiquement les messages vocaux transcrits sans confirmation',
-  'autoSendVoiceInfo':
-      'Lorsque cette option est activée, les transcriptions vocales sont envoyées immédiatement. Lorsqu\'elle est désactivée (par défaut), les transcriptions apparaissent dans le champ de texte pour relecture avant envoi.',
+  'autoSendVoiceSubtitle': 'Envoyer automatiquement les messages vocaux transcrits sans confirmation',
+  'autoSendVoiceInfo': 'Lorsque cette option est activée, les transcriptions vocales sont envoyées immédiatement. Lorsqu\'elle est désactivée (par défaut), les transcriptions apparaissent dans le champ de texte pour relecture avant envoi.',
   'messageDisplay': 'Affichage des messages',
   'showReasoningTokens': 'Afficher les tokens de raisonnement',
-  'showReasoningTokensSubtitle':
-      'Afficher les tokens du processus de raisonnement dans les réponses de l\'IA',
+  'showReasoningTokensSubtitle': 'Afficher les tokens du processus de raisonnement dans les réponses de l\'IA',
   'showModelInfo': 'Afficher les infos du modèle',
   'showModelInfoSubtitle':
       'Afficher le nom et les informations du modèle dans les messages',
@@ -62,13 +58,10 @@ const Map<String, String> stringsFr = {
   'recentImagesInContextSubtitle':
       'Envoyer les images des messages récents au modèle d\'IA',
   'allImagesInContext': 'Toutes les images dans le contexte',
-  'allImagesInContextSubtitle':
-      'Envoyer toutes les images de la conversation à l\'IA (consomme plus de tokens)',
+  'allImagesInContextSubtitle': 'Envoyer toutes les images de la conversation à l\'IA (consomme plus de tokens)',
   'reasoningInContext': 'Raisonnement dans le contexte',
-  'reasoningInContextSubtitle':
-      'Inclure le processus de réflexion de l\'IA dans l\'historique de conversation',
-  'aiContextInfo':
-      'Images récentes envoie les images des 6 derniers messages. Toutes les images envoie chaque image de la conversation. Raisonnement inclut le processus de réflexion de l\'IA comme contexte pour les messages suivants.',
+  'reasoningInContextSubtitle': 'Inclure le processus de réflexion de l\'IA dans l\'historique de conversation',
+  'aiContextInfo': 'Images récentes envoie les images des 6 derniers messages. Toutes les images envoie chaque image de la conversation. Raisonnement inclut le processus de réflexion de l\'IA comme contexte pour les messages suivants.',
   'chatTitles': 'Titres des conversations',
   'autoGenerateTitles': 'Générer automatiquement les titres des conversations',
   'autoGenerateTitlesSubtitle':
@@ -77,16 +70,13 @@ const Map<String, String> stringsFr = {
   'settingSaveFailed': "Impossible d'enregistrer le réglage",
   'notificationAnswerPreview':
       'Afficher un aperçu de la réponse dans les notifications',
-  'notificationAnswerPreviewSubtitle':
-      'Affiche le début de la réponse dans la notification. Désactivé : la notification indique seulement qui a terminé.',
+  'notificationAnswerPreviewSubtitle': 'Affiche le début de la réponse dans la notification. Désactivé : la notification indique seulement qui a terminé.',
   'notificationPushUnavailable': 'Pas de push sur ce téléphone',
-  'notificationPushUnavailableSubtitle':
-      "Ce téléphone n'a pas les services Google Play. Pour recevoir des notifications quand l'app est fermée, installez un distributeur UnifiedPush comme ntfy, puis rouvrez l'app.",
+  'notificationPushUnavailableSubtitle': "Ce téléphone n'a pas les services Google Play. Pour recevoir des notifications quand l'app est fermée, installez un distributeur UnifiedPush comme ntfy, puis rouvrez l'app.",
   'titleGenerationPrompt': 'Prompt de génération de titre',
   'usingCustomPrompt': 'Utilise un prompt personnalisé',
   'usingDefaultPrompt': 'Utilise le prompt par défaut',
-  'titleGenInfo':
-      'Lorsque cette option est activée, un titre court sera automatiquement généré pour les nouvelles conversations en fonction de votre premier message. Utilise un modèle d\'IA rapide et léger (qwen3-8b).',
+  'titleGenInfo': 'Lorsque cette option est activée, un titre court sera automatiquement généré pour les nouvelles conversations en fonction de votre premier message. Utilise un modèle d\'IA rapide et léger (qwen3-8b).',
   'systemPromptSaved': 'Prompt système enregistré',
   'systemPromptResetToDefault':
       'Prompt système réinitialisé aux valeurs par défaut',
@@ -108,18 +98,14 @@ const Map<String, String> stringsFr = {
   // ── Tool calling page ──────────────────────────────────────
   'engine': 'Moteur',
   'enableToolCalling': 'Activer l\'appel d\'outils',
-  'enableToolCallingSubtitle':
-      'Permettre à l\'assistant de découvrir et d\'exécuter les outils intégrés',
+  'enableToolCallingSubtitle': 'Permettre à l\'assistant de découvrir et d\'exécuter les outils intégrés',
   'behavior': 'Comportement',
   'requireDiscoveryFirst': 'Exiger la découverte d\'abord',
-  'requireDiscoverySubtitle':
-      'Forcer find_tools avant que d\'autres outils ne soient autorisés dans un tour',
+  'requireDiscoverySubtitle': 'Forcer find_tools avant que d\'autres outils ne soient autorisés dans un tour',
   'display': 'Affichage',
   'showToolActivity': 'Afficher l\'activité des outils dans le chat',
-  'showToolActivitySubtitle':
-      'Afficher les pastilles d\'outils en cours/terminés dans les messages de l\'assistant',
-  'toolCallingTip':
-      'Astuce : Désactivez les outils uniquement si vous voulez que l\'assistant réponde avec ses propres connaissances, sans rechercher ni exécuter d\'actions.',
+  'showToolActivitySubtitle': 'Afficher les pastilles d\'outils en cours/terminés dans les messages de l\'assistant',
+  'toolCallingTip': 'Astuce : Désactivez les outils uniquement si vous voulez que l\'assistant réponde avec ses propres connaissances, sans rechercher ni exécuter d\'actions.',
   'toolAlwaysOn': 'Toujours actif',
   'toolArtifacts': 'Pages',
   'toolArtifactsSubtitle': 'Code, documents et dessins modifiables',
@@ -135,19 +121,16 @@ const Map<String, String> stringsFr = {
   'catGitHub': 'GitHub',
   'catSlack': 'Slack',
   'catGoogleCalGmail': 'Google (Agenda / Gmail)',
-  'catSearchWebDesc':
-      'Rechercher sur le web, récupérer des pages, générer des images et consulter des données',
+  'catSearchWebDesc': 'Rechercher sur le web, récupérer des pages, générer des images et consulter des données',
   'catUtilitiesDesc':
       'Calculatrice, horloge, notes, codes QR et autres utilitaires',
   'catMapsLocationDesc':
       'Trouver des lieux, géocoder des adresses et calculer des itinéraires',
-  'catDeviceDesc':
-      'Accéder aux fonctionnalités de l\'appareil comme le GPS, le calendrier et les rappels',
+  'catDeviceDesc': 'Accéder aux fonctionnalités de l\'appareil comme le GPS, le calendrier et les rappels',
   'catBashTerminalDesc':
       'Exécuter des commandes shell en bac à sable sur le bureau',
   'catGitHubDesc': 'Accéder aux dépôts, issues, PRs et commits depuis GitHub',
-  'catSlackDesc':
-      'Envoyer des messages, rechercher des canaux et récupérer des données Slack',
+  'catSlackDesc': 'Envoyer des messages, rechercher des canaux et récupérer des données Slack',
   'catGoogleCalGmailDesc':
       'Gérer votre emploi du temps et vos e-mails via Google Agenda et Gmail',
   'connect': 'Connecter',
@@ -178,8 +161,7 @@ const Map<String, String> stringsFr = {
   'toolNotes': 'Notes',
   'toolQrGen': 'Générateur de QR',
   'resetToolSettingsTitle': 'Réinitialiser les paramètres des outils ?',
-  'resetToolSettingsBody':
-      'Cela réactivera tous les outils et réinitialisera tous les prompts d\'outils personnalisés.',
+  'resetToolSettingsBody': 'Cela réactivera tous les outils et réinitialisera tous les prompts d\'outils personnalisés.',
   'resetAllToolPrefs': 'Réinitialiser toutes les préférences d\'outils',
 
   // ── Account settings page ──────────────────────────────────
@@ -201,62 +183,49 @@ const Map<String, String> stringsFr = {
   'lockedChatsPlural':
       '{count} conversations chiffrées avec un ancien mot de passe.',
   'recoverChats': 'Récupérer les conversations',
-  'deleteAccountWarning':
-      'La suppression de votre compte annulera tous les abonnements, supprimera vos données et ne pourra pas être annulée.',
+  'deleteAccountWarning': 'La suppression de votre compte annulera tous les abonnements, supprimera vos données et ne pourra pas être annulée.',
   'deleteAccount': 'Supprimer le compte',
   'unableToLoadProfile': 'Impossible de charger votre profil pour le moment.',
   'retry': 'Réessayer',
   'saved': 'Enregistré',
-  'emailUpdated':
-      'E-mail mis à jour. Confirmez le changement en utilisant le lien envoyé par Supabase à {email}.',
+  'emailUpdated': 'E-mail mis à jour. Confirmez le changement en utilisant le lien envoyé par Supabase à {email}.',
   'failedToLoadProfile': 'Échec du chargement du profil : {error}',
   'failedToSaveProfile': 'Échec de l\'enregistrement du profil : {error}',
   'emailCannotBeEmpty': 'L\'adresse e-mail ne peut pas être vide.',
   'passwordsDoNotMatch': 'Les nouveaux mots de passe ne correspondent pas.',
-  'failedToChangePassword': 'Échec du changement de mot de passe : {error}',
+  'failedToChangePassword': 'Ton mot de passe n\'a pas été changé. {error}',
   'deleteAccountQuestion': 'Supprimer le compte ?',
-  'deleteAccountConfirmBody':
-      'Êtes-vous sûr de vouloir supprimer votre compte ?\n\nCela supprimera définitivement :\n  \u2022 Toutes vos conversations et messages\n  \u2022 Toutes les mémoires enregistrées\n  \u2022 Votre profil et vos paramètres\n  \u2022 Tous les abonnements actifs\n\nCette action est irréversible. Vos données ne pourront pas être récupérées.',
+  'deleteAccountConfirmBody': 'Êtes-vous sûr de vouloir supprimer votre compte ?\n\nCela supprimera définitivement :\n  \u2022 Toutes vos conversations et messages\n  \u2022 Toutes les mémoires enregistrées\n  \u2022 Votre profil et vos paramètres\n  \u2022 Tous les abonnements actifs\n\nCette action est irréversible. Vos données ne pourront pas être récupérées.',
   'yesDelete': 'Oui, je veux supprimer',
   'thisIsPermanent': 'C\'est définitif',
-  'finalDeleteWarning':
-      'C\'est votre dernière chance de revenir en arrière.\n\nUne fois supprimé, il n\'y a absolument aucun moyen de récupérer votre compte, vos conversations, vos mémoires ou toute donnée associée.\n\nTout sera perdu pour toujours.\n\nVoulez-vous quand même continuer ?',
+  'finalDeleteWarning': 'C\'est votre dernière chance de revenir en arrière.\n\nUne fois supprimé, il n\'y a absolument aucun moyen de récupérer votre compte, vos conversations, vos mémoires ou toute donnée associée.\n\nTout sera perdu pour toujours.\n\nVoulez-vous quand même continuer ?',
   'noKeepMyAccount': 'Non, garder mon compte',
   'deleteEverything': 'Tout supprimer',
   'confirmYourPassword': 'Confirmez votre mot de passe',
-  'confirmPasswordBody':
-      'Pour confirmer la suppression du compte, veuillez entrer votre mot de passe.',
+  'confirmPasswordBody': 'Pour confirmer la suppression du compte, veuillez entrer votre mot de passe.',
   'password': 'Mot de passe',
   'passwordRequired': 'Le mot de passe est requis',
-  'verificationFailed': 'Échec de la vérification : {error}',
+  'verificationFailed': 'Le code n\'a pas été accepté. {error}',
   'verifyAndDelete': 'Vérifier et supprimer',
-  'failedToDeleteAccount': 'Échec de la suppression du compte : {error}',
+  'failedToDeleteAccount': 'Ton compte n\'a pas été supprimé. {error}',
 
   // ── System prompt / Identity page ──────────────────────────
   'identitySystem': 'Système d\'identité',
   'identityActive': 'Âme, utilisateur et mémoire sont actifs',
   'identityDisabled': 'Désactivé \u2014 l\'IA n\'a pas d\'identité persistante',
   'soul': 'Âme',
-  'soulHint':
-      'Définir la personnalité, le ton et les limites de l\'IA. Cela façonne sa façon de communiquer dans toutes les conversations.',
-  'soulExample':
-      'Exemple :\n\u2022 Être direct et concis\n\u2022 S\'adapter à la langue et à l\'énergie de l\'utilisateur\n\u2022 Avoir des opinions, ne pas tout relativiser\n\u2022 Confidentialité d\'abord : demander avant toute action externe',
+  'soulHint': 'Définir la personnalité, le ton et les limites de l\'IA. Cela façonne sa façon de communiquer dans toutes les conversations.',
+  'soulExample': 'Exemple :\n\u2022 Être direct et concis\n\u2022 S\'adapter à la langue et à l\'énergie de l\'utilisateur\n\u2022 Avoir des opinions, ne pas tout relativiser\n\u2022 Confidentialité d\'abord : demander avant toute action externe',
   'user': 'Utilisateur',
-  'userHint':
-      'Des informations sur vous. L\'IA les lit à chaque message et peut les mettre à jour lorsqu\'elle apprend de nouvelles choses sur vous.',
-  'userExample':
-      'Exemple :\n\u2022 Nom : Alex\n\u2022 Fuseau horaire : Europe/Berlin\n\u2022 Langue : mélange allemand/anglais\n\u2022 Préfère les réponses concises et techniques',
+  'userHint': 'Des informations sur vous. L\'IA les lit à chaque message et peut les mettre à jour lorsqu\'elle apprend de nouvelles choses sur vous.',
+  'userExample': 'Exemple :\n\u2022 Nom : Alex\n\u2022 Fuseau horaire : Europe/Berlin\n\u2022 Langue : mélange allemand/anglais\n\u2022 Préfère les réponses concises et techniques',
   'memory': 'Mémoire',
-  'memoryHint':
-      'Connaissances à long terme que l\'IA retient d\'une conversation à l\'autre. L\'IA peut aussi les mettre à jour lorsqu\'elle apprend des faits ou des décisions importants.',
-  'memoryExample':
-      'Exemple :\n\u2022 Préfère Dart/Flutter pour le mobile\n\u2022 Licence : BSL pour tous les projets\n\u2022 Projet en cours : chuk_chat\n\u2022 Passionné du mode sombre',
+  'memoryHint': 'Connaissances à long terme que l\'IA retient d\'une conversation à l\'autre. L\'IA peut aussi les mettre à jour lorsqu\'elle apprend des faits ou des décisions importants.',
+  'memoryExample': 'Exemple :\n\u2022 Préfère Dart/Flutter pour le mobile\n\u2022 Licence : BSL pour tous les projets\n\u2022 Projet en cours : chuk_chat\n\u2022 Passionné du mode sombre',
   'importFromAnotherAi': 'Importer depuis une autre IA',
   'systemPrompt': 'Prompt système',
-  'systemPromptHint':
-      'Instructions personnalisées envoyées avec chaque conversation. Chiffrées avec votre clé de chiffrement des conversations.',
-  'systemPromptExample':
-      'Exemple : Vous êtes un assistant utile. Fournissez des réponses concises et précises.',
+  'systemPromptHint': 'Instructions personnalisées envoyées avec chaque conversation. Chiffrées avec votre clé de chiffrement des conversations.',
+  'systemPromptExample': 'Exemple : Vous êtes un assistant utile. Fournissez des réponses concises et précises.',
   'characters': 'caractères',
   'saving': 'Enregistrement...',
   'saveChanges': 'Enregistrer les modifications',
@@ -283,8 +252,7 @@ const Map<String, String> stringsFr = {
 
   // ── Pricing page ───────────────────────────────────────────
   'subscription': 'Abonnement',
-  'openUsageDetailsInfo':
-      'Ouvrir les détails d\'utilisation pour voir chaque requête, les totaux mensuels et les coûts par modèle.',
+  'openUsageDetailsInfo': 'Ouvrir les détails d\'utilisation pour voir chaque requête, les totaux mensuels et les coûts par modèle.',
   'openUsageDetails': 'Ouvrir les détails d\'utilisation',
   'currentPlan': 'Forfait actuel',
   'plus': 'Plus',
@@ -293,18 +261,15 @@ const Map<String, String> stringsFr = {
   'unusedCreditsExpire':
       'Les crédits non utilisés expirent à la fin de chaque mois.',
   'manageBilling': 'Gérer la facturation',
-  'manageBillingSubtitle':
-      'Utilisez le portail de facturation pour annuler votre abonnement ou mettre à jour vos moyens de paiement.',
+  'manageBillingSubtitle': 'Utilisez le portail de facturation pour annuler votre abonnement ou mettre à jour vos moyens de paiement.',
   'active': 'ACTIF',
   'getCreditsMonthly': 'Obtenez 16\u00a0\u20ac de crédits IA par mois',
   'accessAllModels': 'Accès à tous les modèles d\'IA',
   'imageGeneration': 'Génération d\'images',
   'voiceMode': 'Mode vocal',
   'textChatReasoning': 'Chat textuel avec raisonnement',
-  'creditsExplanation':
-      'Vos 16\u00a0\u20ac de crédits IA sont utilisés par token selon le modèle choisi. Les crédits non utilisés expirent à la fin de chaque mois.',
-  'immediateAccessAck':
-      'Je demande expressément que Chuk Chat commence le service avant la fin du délai de rétractation. Je sais qu\'en cas de rétractation, je paierai un montant proportionnel au service fourni jusqu\'à ce moment. Informations sur le ',
+  'creditsExplanation': 'Vos 16\u00a0\u20ac de crédits IA sont utilisés par token selon le modèle choisi. Les crédits non utilisés expirent à la fin de chaque mois.',
+  'immediateAccessAck': 'Je demande expressément que Chuk Chat commence le service avant la fin du délai de rétractation. Je sais qu\'en cas de rétractation, je paierai un montant proportionnel au service fourni jusqu\'à ce moment. Informations sur le ',
   'rightOfWithdrawal': 'droit de rétractation',
   'onceServiceBegins': '. J\'accepte les ',
   'subscribeNow': 'S\'abonner avec obligation de paiement',
@@ -319,15 +284,13 @@ const Map<String, String> stringsFr = {
   'linkOpenFailed': 'Le lien ne s\'est pas ouvert. Ouvrez-le vous-même : {url}',
   'alreadySubscribed': 'Vous avez déjà un abonnement actif.',
   'opening': 'Ouverture...',
-  'agreeToTermsFirst':
-      'Veuillez accepter les conditions et reconnaître la perte du droit de rétractation.',
+  'agreeToTermsFirst': 'Veuillez accepter les conditions et reconnaître la perte du droit de rétractation.',
 
   // ── Login page ─────────────────────────────────────────────
   'welcomeToChukChat': 'Bienvenue sur Chuk Chat',
   'signInWithEmail': 'Connectez-vous avec votre e-mail',
   'createAccountWithEmail': 'Créez un compte avec un e-mail et un mot de passe',
-  'supabaseNotConfigured':
-      'Les identifiants Supabase ne sont pas configurés. Mettez-les à jour avant de lancer une version de production.',
+  'supabaseNotConfigured': 'Les identifiants Supabase ne sont pas configurés. Mettez-les à jour avant de lancer une version de production.',
   'howOthersSeeYou': 'Comment les autres vous verront',
   'email': 'E-mail',
   'emailPlaceholder': 'vous@exemple.com',
@@ -342,31 +305,26 @@ const Map<String, String> stringsFr = {
   'agreeToTerms': 'J\'accepte les ',
   'andText': ' et ',
   'confirmAge16': 'Je confirme avoir au moins 16 ans',
-  'mustAgreeToTerms':
-      'Vous devez accepter les conditions d\'utilisation et la politique de confidentialité pour créer un compte.',
+  'mustAgreeToTerms': 'Vous devez accepter les conditions d\'utilisation et la politique de confidentialité pour créer un compte.',
   'mustBe16': 'Vous devez avoir au moins 16 ans pour utiliser ce service.',
-  'unexpectedError': 'Erreur inattendue : {error}',
+  'unexpectedError': '{error}',
 
   // ── Recover chats page ─────────────────────────────────────
   'recoverEncryptedChats': 'Récupérer les conversations chiffrées',
   'noLockedChats': 'Aucune conversation verrouillée',
   'allChatsAccessible': 'Toutes vos conversations sont accessibles.',
-  'recoverChatsInfo':
-      'Certaines conversations sont chiffrées avec un ancien mot de passe. Entrez votre ancien mot de passe pour les récupérer, ou supprimez-les définitivement.',
+  'recoverChatsInfo': 'Certaines conversations sont chiffrées avec un ancien mot de passe. Entrez votre ancien mot de passe pour les récupérer, ou supprimez-les définitivement.',
   'encryptedWithVersion': 'Chiffré avec la version de mot de passe {version}',
   'oldPassword': 'Ancien mot de passe',
   'enterOldPassword': 'Entrez le mot de passe que vous utilisiez auparavant',
   'lockedChatCountSingular': '{count} conversation verrouillée',
   'lockedChatCountPlural': '{count} conversations verrouillées',
   'deleteLockedChatsTitle': 'Supprimer les conversations verrouillées ?',
-  'deleteLockedChatsBodySingular':
-      'Cela supprimera définitivement {count} conversation chiffrée avec votre ancien mot de passe.\n\nCette conversation ne pourra pas être récupérée après suppression. Vous perdrez tous les messages, images et pièces jointes.',
-  'deleteLockedChatsBodyPlural':
-      'Cela supprimera définitivement {count} conversations chiffrées avec votre ancien mot de passe.\n\nCes conversations ne pourront pas être récupérées après suppression. Vous perdrez tous les messages, images et pièces jointes.',
+  'deleteLockedChatsBodySingular': 'Cela supprimera définitivement {count} conversation chiffrée avec votre ancien mot de passe.\n\nCette conversation ne pourra pas être récupérée après suppression. Vous perdrez tous les messages, images et pièces jointes.',
+  'deleteLockedChatsBodyPlural': 'Cela supprimera définitivement {count} conversations chiffrées avec votre ancien mot de passe.\n\nCes conversations ne pourront pas être récupérées après suppression. Vous perdrez tous les messages, images et pièces jointes.',
   'deletePermanently': 'Supprimer définitivement',
   'areYouSure': 'Êtes-vous sûr ?',
-  'confirmDeleteChats':
-      'Vous êtes sur le point de supprimer {count} conversations. Tapez SUPPRIMER pour confirmer.',
+  'confirmDeleteChats': 'Vous êtes sur le point de supprimer {count} conversations. Tapez SUPPRIMER pour confirmer.',
   'typeDelete': 'Tapez SUPPRIMER',
   'confirmDelete': 'Confirmer la suppression',
   'pleaseEnterOldPassword': 'Veuillez entrer votre ancien mot de passe.',
@@ -383,23 +341,19 @@ const Map<String, String> stringsFr = {
 
   // ── Set new password page ──────────────────────────────────
   'setNewPassword': 'Définir un nouveau mot de passe',
-  'setNewPasswordInfo':
-      'Choisissez un mot de passe fort pour votre compte. Vos anciennes conversations resteront accessibles si vous vous souvenez de votre ancien mot de passe.',
+  'setNewPasswordInfo': 'Choisissez un mot de passe fort pour votre compte. Vos anciennes conversations resteront accessibles si vous vous souvenez de votre ancien mot de passe.',
   'setNewPasswordButton': 'Définir le nouveau mot de passe',
   'noAuthenticatedUser':
       'Aucun utilisateur authentifié après la mise à jour du mot de passe.',
-  'failedToPreserveEncryption':
-      'Échec de la préservation des anciennes données de chiffrement. Veuillez vérifier votre connexion et réessayer.',
+  'failedToPreserveEncryption': 'Échec de la préservation des anciennes données de chiffrement. Veuillez vérifier votre connexion et réessayer.',
   'failedToSetNewPassword':
       'Échec de la définition du nouveau mot de passe. Veuillez réessayer.',
 
   // ── Diagnostics page ───────────────────────────────────────
   'devOptionsToggle': 'Options développeur',
-  'devOptionsToggleSubtitle':
-      'Déverrouiller les diagnostics et les outils de débogage. Désactivez pour masquer tous les paramètres réservés aux développeurs.',
+  'devOptionsToggleSubtitle': 'Déverrouiller les diagnostics et les outils de débogage. Désactivez pour masquer tous les paramètres réservés aux développeurs.',
   'enableDiagnosticsLogging': 'Activer la journalisation des diagnostics',
-  'enableDiagnosticsSubtitle':
-      'Fonctionne en version release. Journalise les métadonnées de l\'application et du runtime pour diagnostiquer les ralentissements et les problèmes de barre système.',
+  'enableDiagnosticsSubtitle': 'Fonctionne en version release. Journalise les métadonnées de l\'application et du runtime pour diagnostiquer les ralentissements et les problèmes de barre système.',
   'diagnosticsEnabled': 'Journalisation des diagnostics activée',
   'diagnosticsDisabled': 'Journalisation des diagnostics désactivée',
   'notInitializedYet': 'Pas encore initialisé',
@@ -416,13 +370,12 @@ const Map<String, String> stringsFr = {
       'Échec de la création du rapport de débogage ciblé : {error}',
   'noDiagnosticsLog': 'Aucun journal de diagnostics disponible',
   'diagnosticsLogNotFound': 'Fichier journal de diagnostics introuvable',
-  'failedToShareLog': 'Échec du partage du journal de diagnostics : {error}',
+  'failedToShareLog': 'Le journal de diagnostic n\'a pas été partagé. {error}',
   'diagnosticsLogCleared': 'Journal de diagnostics effacé',
   'failedToClearLog':
       'Échec de l\'effacement du journal de diagnostics : {error}',
   'devOptionsDisabledMsg': 'Options développeur désactivées.',
-  'noLogsYet':
-      'Aucun journal pour le moment. Activez la journalisation des diagnostics et utilisez l\'application pour collecter des données.',
+  'noLogsYet': 'Aucun journal pour le moment. Activez la journalisation des diagnostics et utilisez l\'application pour collecter des données.',
 
   // ── Connector detail page ──────────────────────────────────
   'back': 'Retour',
@@ -440,12 +393,10 @@ const Map<String, String> stringsFr = {
   'unableToLoadUsage':
       'Impossible de charger les détails d\'utilisation pour le moment.',
   'usageAndBilling': 'Utilisation et facturation',
-  'usageReadOnly':
-      'Cet écran est en lecture seule et provient de vos journaux d\'utilisation.',
+  'usageReadOnly': 'Cet écran est en lecture seule et provient de vos journaux d\'utilisation.',
   'period': 'Période',
   'totals': 'Totaux',
-  'mediaRequestsNote':
-      'Les requêtes d\'images et audio sont traitées comme des requêtes média et exclues des totaux de tokens texte.',
+  'mediaRequestsNote': 'Les requêtes d\'images et audio sont traitées comme des requêtes média et exclues des totaux de tokens texte.',
   'noRequestsFound': 'Aucune requête trouvée pour cette période.',
 
   // ── Model selector page ────────────────────────────────────
@@ -463,14 +414,13 @@ const Map<String, String> stringsFr = {
   'original': 'Original',
   'markdown': 'Markdown',
   'deleteFile': 'Supprimer le fichier',
-  'deleteFailed': 'Échec de la suppression : {error}',
+  'deleteFailed': 'Ce n\'a pas été supprimé. {error}',
 
   // ── Chat UI ────────────────────────────────────────────────
   'askMeAnything': 'Posez-moi n\'importe quelle question !',
   'aiDisclaimer': 'Vous discutez avec une IA/LLM — elle peut se tromper. Vérifiez l\'essentiel.',
   // The Agents thread's line: the original app's wording.
-  'agentsAiDisclaimer':
-      'Vous discutez avec une IA — elle peut se tromper. Vérifiez l\'essentiel.',
+  'agentsAiDisclaimer': 'Vous discutez avec une IA — elle peut se tromper. Vérifiez l\'essentiel.',
   'queuedLabel': 'En file d\'attente',
   'queuedMessagesCount': '{count} messages en file d\'attente',
   'editYourMessage': 'Modifier votre message...',
@@ -510,7 +460,7 @@ const Map<String, String> stringsFr = {
   'availableModelsMany': 'Disponibles · {count} modèles',
   'modelsFoundOne': '{count} modèle trouvé',
   'modelsFoundMany': '{count} modèles trouvés',
-  'modelError': 'Erreur : {error}',
+  'modelError': '{error}',
 
   // ── Message bubble extras ──────────────────────────────────
 
@@ -539,7 +489,8 @@ const Map<String, String> stringsFr = {
   'chatMarkedDone': 'Discussion terminée',
   'shortcutUndoCompletion': 'Réactiver la dernière discussion terminée',
   'undoChatCompletion': 'Annuler',
-  'chatCompletionFailed': 'Impossible d’enregistrer le statut de la discussion.',
+  'chatCompletionFailed':
+      'Impossible d’enregistrer le statut de la discussion.',
   'searchChatsHint': 'Rechercher des chats',
   'hideSidebar': 'Masquer la barre latérale',
   'checkForUpdates': 'Rechercher des mises à jour',
@@ -549,19 +500,16 @@ const Map<String, String> stringsFr = {
   'imageUsedInChats': 'Image utilisée dans des conversations',
   'imageUsedInChatsBody':
       'Cette image est utilisée dans les conversations suivantes :',
-  'deleteImageShowDeleted':
-      'Si vous supprimez cette image, elle apparaîtra comme « Image supprimée » dans ces conversations.',
+  'deleteImageShowDeleted': 'Si vous supprimez cette image, elle apparaîtra comme « Image supprimée » dans ces conversations.',
   'deleteImageConfirm': 'Êtes-vous sûr de vouloir supprimer cette image ?',
   'deleteAnyway': 'Supprimer quand même',
   'deleteImageTitle': 'Supprimer l\'image',
-  'deleteImageBody':
-      'Êtes-vous sûr de vouloir supprimer cette image ? Cette action est irréversible.',
+  'deleteImageBody': 'Êtes-vous sûr de vouloir supprimer cette image ? Cette action est irréversible.',
   'imageDeleted': 'Image supprimée',
-  'failedToDeleteImage': 'Échec de la suppression de l\'image : {error}',
+  'failedToDeleteImage': 'L\'image n\'a pas été supprimée. {error}',
   'someImagesUsedInChats':
       'Certaines images sont utilisées dans des conversations',
-  'deletedImagesWarning':
-      'Les images supprimées apparaîtront comme « Image supprimée » dans ces conversations.',
+  'deletedImagesWarning': 'Les images supprimées apparaîtront comme « Image supprimée » dans ces conversations.',
   'deleteAllCount': 'Supprimer les {count} images sélectionnées ?',
   'deleteAll': 'Tout supprimer',
   'deleteSelectedImages': 'Supprimer les images sélectionnées',
@@ -588,7 +536,8 @@ const Map<String, String> stringsFr = {
   'bashSandboxChooseDialog': 'Choisir le dossier du bac à sable bash',
   // ── Chat maintenance (payload v3 rewrite) ──────────────────
   'maintenanceTitle': 'Mise à jour de vos chats',
-  'maintenanceBody': "Merci de ne pas fermer l'app. Vos données sont en cours de réécriture.",
+  'maintenanceBody':
+      "Merci de ne pas fermer l'app. Vos données sont en cours de réécriture.",
   'maintenanceMigrating': 'Réécriture des chats',
   'maintenanceVerifying': 'Vérification des chats',
   'maintenanceCount': '{n} sur {total}',
@@ -665,4 +614,24 @@ const Map<String, String> stringsFr = {
   'voiceDockEndCall': 'Raccrocher',
   'voiceDockClose': 'Fermer',
   // ── end CHAT-299 ──
+  // ── user-facing errors (CHAT-434) ──
+  'errOffline': 'Pas de connexion internet.',
+  'errTimeout': 'Le serveur a mis trop de temps à répondre.',
+  'errSignedOut': 'Tu as été déconnecté. Reconnecte-toi pour continuer.',
+  'errNoCredit': 'Ton crédit est épuisé.',
+  'errForbidden': 'Ton compte ne peut pas faire cela.',
+  'errNotFound': 'Cela n\'existe plus. Il a peut-être été supprimé.',
+  'errTooLarge': 'C\'est trop grand pour être envoyé.',
+  'errRateLimited': 'Trop d\'essais en peu de temps. Attends une minute.',
+  'errServerDown': 'Notre serveur a un problème. Réessaie dans une minute.',
+  'errWrongCredentials': 'L\'e-mail ou le mot de passe est incorrect.',
+  'errEmailNotConfirmed': 'Confirme d\'abord ton e-mail. Notre message est dans ta boîte de réception.',
+  'errEmailTaken': 'Un compte existe déjà avec cet e-mail. Connecte-toi.',
+  'errWeakPassword':
+      'Ce mot de passe est trop facile à deviner. Prends-en un plus long.',
+  'errUnreadable': 'Les données n\'ont pas pu être lues.',
+  'errUnknown': 'Cela n\'a pas marché. Réessaie dans un instant.',
+  'errActionTryAgain': 'Réessayer',
+  'errActionSignIn': 'Se connecter',
+  'errActionAddCredit': 'Ajouter du crédit',
 };

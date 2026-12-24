@@ -67,7 +67,7 @@ const Map<String, String> stringsDe = {
   'savedToPath': 'Gespeichert unter {path}',
   'exportCancelled': 'Export abgebrochen',
   'shareOpened': 'Teilen geöffnet',
-  'exportFailed': 'Export fehlgeschlagen: {error}',
+  'exportFailed': 'Der Export ist nicht fertig geworden. {error}',
   'saveChatExport': 'Chat-Export speichern',
 
   // ── Customization page ─────────────────────────────────────
@@ -324,7 +324,7 @@ const Map<String, String> stringsDe = {
   'connectorsSubtitle': 'Werkzeuge anderer Dienste für die KI freigeben',
   'mcpStatusSignInExpired': 'Anmeldung abgelaufen',
   'mcpStatusNoAnswer': 'Server antwortet nicht – wir versuchen es weiter',
-  'mcpStatusHostError': 'Etwas ist schiefgelaufen',
+  'mcpStatusHostError': 'Der Host konnte ihn nicht starten',
   'mcpSignInExpiredDetail': 'Anmeldung abgelaufen. Tippe auf „Neu anmelden“: Ein Browser-Tab öffnet sich, dort anmelden, dann hierher zurück.',
   'mcpStatusSignedIn': 'Angemeldet',
   'mcpStatusChecking': 'Angemeldet, wird geprüft…',
@@ -338,7 +338,7 @@ const Map<String, String> stringsDe = {
   'agentsReconnectContinue': '{name} ist wieder verbunden. Mach bitte weiter.',
   'agentsReconnectBusy': 'Melde dich im gerade geöffneten Browser-Tab an…',
   'mcpSignInExpiredNamed': '{name}: Anmeldung abgelaufen. Neu anmelden: Ein Browser-Tab öffnet sich, dort anmelden, dann hierher zurück.',
-  'mcpNoAnswerDetail': 'Server antwortet nicht: {reason}',
+  'mcpNoAnswerDetail': 'Der Server antwortet nicht. {reason}',
   'mcpHostErrorDetail':
       'Der Host konnte diesen Connector nicht nutzen: {reason}',
   // ── Chukdoo connector ──
@@ -449,11 +449,11 @@ const Map<String, String> stringsDe = {
   'retry': 'Erneut versuchen',
   'saved': 'Gespeichert',
   'emailUpdated': 'E-Mail aktualisiert. Bestätigen Sie die Änderung über den Link, den Supabase an {email} gesendet hat.',
-  'failedToLoadProfile': 'Profil konnte nicht geladen werden: {error}',
-  'failedToSaveProfile': 'Profil konnte nicht gespeichert werden: {error}',
+  'failedToLoadProfile': 'Dein Profil wurde nicht geladen. {error}',
+  'failedToSaveProfile': 'Dein Profil wurde nicht gespeichert. {error}',
   'emailCannotBeEmpty': 'E-Mail darf nicht leer sein.',
   'passwordsDoNotMatch': 'Neue Passwörter stimmen nicht überein.',
-  'failedToChangePassword': 'Passwort konnte nicht geändert werden: {error}',
+  'failedToChangePassword': 'Dein Passwort wurde nicht geändert. {error}',
   'deleteAccountQuestion': 'Konto löschen?',
   'deleteAccountConfirmBody': 'Sind Sie sicher, dass Sie Ihr Konto löschen möchten?\n\nDies wird unwiderruflich löschen:\n  \u2022 Alle Ihre Chats und Nachrichten\n  \u2022 Alle gespeicherten Erinnerungen\n  \u2022 Ihr Profil und Ihre Einstellungen\n  \u2022 Alle aktiven Abonnements\n\nDiese Aktion ist unwiderruflich. Ihre Daten können nicht wiederhergestellt werden.',
   'yesDelete': 'Ja, ich möchte löschen',
@@ -466,9 +466,9 @@ const Map<String, String> stringsDe = {
       'Zur Bestätigung der Kontolöschung geben Sie bitte Ihr Passwort ein.',
   'password': 'Passwort',
   'passwordRequired': 'Passwort ist erforderlich',
-  'verificationFailed': 'Überprüfung fehlgeschlagen: {error}',
+  'verificationFailed': 'Der Code wurde nicht angenommen. {error}',
   'verifyAndDelete': 'Überprüfen & Löschen',
-  'failedToDeleteAccount': 'Konto konnte nicht gelöscht werden: {error}',
+  'failedToDeleteAccount': 'Dein Konto wurde nicht gelöscht. {error}',
 
   // ── System prompt / Identity page ──────────────────────────
   'identitySystem': 'Identitätssystem',
@@ -571,7 +571,7 @@ const Map<String, String> stringsDe = {
   'mustAgreeToTerms': 'Sie müssen den Nutzungsbedingungen und der Datenschutzrichtlinie zustimmen, um ein Konto zu erstellen.',
   'mustBe16':
       'Sie müssen mindestens 16 Jahre alt sein, um diesen Dienst zu nutzen.',
-  'unexpectedError': 'Unerwarteter Fehler: {error}',
+  'unexpectedError': '{error}',
 
   // ── Email OTP verification (signup + recovery) ─────────────
   'verifyEmailTitle': 'Code eingeben',
@@ -653,9 +653,9 @@ const Map<String, String> stringsDe = {
       'Fokussierter Debug-Report konnte nicht erstellt werden: {error}',
   'noDiagnosticsLog': 'Kein Diagnose-Log verfügbar',
   'diagnosticsLogNotFound': 'Diagnose-Logdatei nicht gefunden',
-  'failedToShareLog': 'Diagnose-Log konnte nicht geteilt werden: {error}',
+  'failedToShareLog': 'Das Diagnose-Log wurde nicht geteilt. {error}',
   'diagnosticsLogCleared': 'Diagnose-Log gelöscht',
-  'failedToClearLog': 'Diagnose-Log konnte nicht gelöscht werden: {error}',
+  'failedToClearLog': 'Das Diagnose-Log wurde nicht gelöscht. {error}',
   'devOptionsDisabledMsg': 'Entwickleroptionen deaktiviert.',
   'noLogsYet': 'Noch keine Logs. Aktivieren Sie die Diagnose-Protokollierung und verwenden Sie die App, um Daten zu sammeln.',
 
@@ -698,7 +698,7 @@ const Map<String, String> stringsDe = {
   'original': 'Original',
   'markdown': 'Markdown',
   'deleteFile': 'Datei löschen',
-  'deleteFailed': 'Löschen fehlgeschlagen: {error}',
+  'deleteFailed': 'Es wurde nicht gelöscht. {error}',
 
   // ── Chat UI ────────────────────────────────────────────────
   'askMeAnything': 'Frag mich alles',
@@ -779,7 +779,7 @@ const Map<String, String> stringsDe = {
   'availableModelsMany': 'Verfügbar · {count} Modelle',
   'modelsFoundOne': '{count} Modell gefunden',
   'modelsFoundMany': '{count} Modelle gefunden',
-  'modelError': 'Fehler: {error}',
+  'modelError': '{error}',
 
   // ── Message bubble extras ──────────────────────────────────
   'generatingImage': 'Wird generiert…',
@@ -831,7 +831,7 @@ const Map<String, String> stringsDe = {
   'deleteImageTitle': 'Bild löschen',
   'deleteImageBody': 'Möchten Sie dieses Bild wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.',
   'imageDeleted': 'Bild gelöscht',
-  'failedToDeleteImage': 'Bild konnte nicht gelöscht werden: {error}',
+  'failedToDeleteImage': 'Das Bild wurde nicht gelöscht. {error}',
   'someImagesUsedInChats': 'Einige Bilder werden in Chats verwendet',
   'deletedImagesWarning':
       'Gelöschte Bilder werden in diesen Chats als „Bild gelöscht" angezeigt.',
@@ -896,12 +896,12 @@ const Map<String, String> stringsDe = {
   'projectDiscardChangesBody': 'Deine Änderungen wurden nicht gespeichert.',
   'projectKeepEditing': 'Weiter bearbeiten',
   'projectDiscardAction': 'Verwerfen',
-  'projectSaveFailed': 'Speichern fehlgeschlagen: {error}',
-  'projectLoadFailed': 'Laden fehlgeschlagen: {error}',
-  'projectDeleteFailed': 'Löschen fehlgeschlagen: {error}',
+  'projectSaveFailed': 'Das Projekt wurde nicht gespeichert. {error}',
+  'projectLoadFailed': 'Das Projekt wurde nicht geladen. {error}',
+  'projectDeleteFailed': 'Das Projekt wurde nicht gelöscht. {error}',
   'projectUploaded': 'Hochgeladen: {name}',
-  'projectCameraFailed': 'Kamera fehlgeschlagen: {error}',
-  'projectImagePickFailed': 'Bildauswahl fehlgeschlagen: {error}',
+  'projectCameraFailed': 'Die Kamera ging nicht auf. {error}',
+  'projectImagePickFailed': 'Das Bild wurde nicht hinzugefügt. {error}',
   'projectContextBudgetTitle': 'Kontextbudget-Warnung',
   'projectContextBudgetBody': 'Diese Datei (~{tokens} Tokens) überschreitet möglicherweise das Kontextbudget. Trotzdem hochladen?',
   'projectUploadAnyway': 'Trotzdem hochladen',
@@ -1089,7 +1089,7 @@ const Map<String, String> stringsDe = {
   'agentMailErrSignedOut': 'Melde dich erneut an, um das Postfach zu nutzen.',
   'agentMailErrNetwork': 'Keine Verbindung zum Server.',
   'agentMailErrNotFound': 'Diese Mail gibt es nicht mehr.',
-  'agentMailErrGeneric': 'Etwas ist schiefgelaufen ({code}).',
+  'agentMailErrGeneric': 'Der Mail-Dienst hat nicht wie erwartet geantwortet. Versuch es gleich noch mal.',
   'agentMailUnreadable': 'Diese Mail ließ sich nicht entschlüsseln.',
   'agentMailContactUnreadable': 'Dieser Kontakt ließ sich nicht entschlüsseln.',
   'agentMailErrUnseal': 'Das ließ sich nicht entschlüsseln.',
@@ -1379,7 +1379,7 @@ const Map<String, String> stringsDe = {
   'tplBack': 'Zurück',
   'tplCancel': 'Abbrechen',
   'tplCreate': 'Erstellen',
-  'tplStarterFailed': '{name} ist erstellt, die Automation aber nicht: {error}',
+  'tplStarterFailed': '{name} ist erstellt, die Automation aber nicht. {error}',
   'tpl.tool.web': 'Websuche',
   'tpl.tool.pageWatch': 'Seiten beobachten',
   'tpl.tool.agentMail': 'Agenten-Mail',
@@ -1525,7 +1525,7 @@ const Map<String, String> stringsDe = {
   'ubNoticeStoppedApp': 'Du hast das in deinem Browser gestoppt. Tippe auf Wieder erlauben oder schick eine neue Aufgabe.',
   'ubAllowAgainFailed':
       'Dein Computer ist nicht erreichbar. Versuch es noch einmal.',
-  'ubAllowAgainRefused': 'Konnte es nicht wieder erlauben: {reason}',
+  'ubAllowAgainRefused': 'Es wurde nicht wieder erlaubt. {reason}',
   // ── end browser resume ──
   // ── OpenUI (generated UI in chat answers) ──
   'openUiFieldRequired': 'Dieses Feld ist erforderlich',
@@ -1932,7 +1932,7 @@ const Map<String, String> stringsDe = {
   'ckFork': 'Ab hier abzweigen',
   'ckForked': 'In einen neuen Chat abgezweigt.',
   'ckForkTitle': 'Abzweig: {text}',
-  'ckFailed': 'Das hat nicht geklappt: {error}',
+  'ckFailed': 'Das hat nicht geklappt. {error}',
   'ckThisAgent': 'der Agent',
   // ── end checkpoints ──
   // ── loginvault ──

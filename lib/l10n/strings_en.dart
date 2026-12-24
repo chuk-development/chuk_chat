@@ -65,7 +65,7 @@ const Map<String, String> stringsEn = {
   'savedToPath': 'Saved to {path}',
   'exportCancelled': 'Export cancelled',
   'shareOpened': 'Share opened',
-  'exportFailed': 'Export failed: {error}',
+  'exportFailed': 'The export did not finish. {error}',
   'saveChatExport': 'Save chat export',
 
   // ── Customization page ─────────────────────────────────────
@@ -319,7 +319,7 @@ const Map<String, String> stringsEn = {
   'connectorsSubtitle': 'Let the assistant use tools from other services',
   'mcpStatusSignInExpired': 'Sign-in expired',
   'mcpStatusNoAnswer': 'Server not answering – we keep trying',
-  'mcpStatusHostError': 'Something went wrong',
+  'mcpStatusHostError': 'The host could not start it',
   'mcpSignInExpiredDetail': 'Sign-in expired. Tap "Sign in again": a browser tab opens, sign in there, then come back here.',
   'mcpStatusSignedIn': 'Signed in',
   'mcpStatusChecking': 'Signed in, checking…',
@@ -333,8 +333,8 @@ const Map<String, String> stringsEn = {
   'agentsReconnectContinue': '{name} is connected again. Please continue.',
   'agentsReconnectBusy': 'Sign in in the browser tab that just opened…',
   'mcpSignInExpiredNamed': '{name}: sign-in expired. Sign in again: a browser tab opens, sign in there, then come back here.',
-  'mcpNoAnswerDetail': 'The server is not answering: {reason}',
-  'mcpHostErrorDetail': 'The host could not use this connector: {reason}',
+  'mcpNoAnswerDetail': 'The server is not answering. {reason}',
+  'mcpHostErrorDetail': 'The host could not use this connector. {reason}',
   // ── Chukdoo connector ──
   'chukdooConnectorSubtitle': 'Your tasks, calendar, notes and habits',
   'chukdooConnectorDescription': 'Let the assistant read and change your Chukdoo tasks, events, notes and habits. Stored data stays end-to-end encrypted. What a tool reads goes to the AI model as part of the chat.',
@@ -436,11 +436,11 @@ const Map<String, String> stringsEn = {
   'retry': 'Retry',
   'saved': 'Saved',
   'emailUpdated': 'Email updated. Confirm the change using the link Supabase sent to {email}.',
-  'failedToLoadProfile': 'Failed to load profile: {error}',
-  'failedToSaveProfile': 'Failed to save profile: {error}',
+  'failedToLoadProfile': 'Your profile did not load. {error}',
+  'failedToSaveProfile': 'Your profile was not saved. {error}',
   'emailCannotBeEmpty': 'Email cannot be empty.',
   'passwordsDoNotMatch': 'New passwords do not match.',
-  'failedToChangePassword': 'Failed to change password: {error}',
+  'failedToChangePassword': 'Your password was not changed. {error}',
   'deleteAccountQuestion': 'Delete Account?',
   'deleteAccountConfirmBody': 'Are you sure you want to delete your account?\n\nThis will permanently erase:\n  \u2022 All your chats and messages\n  \u2022 All stored memories\n  \u2022 Your profile and settings\n  \u2022 Any active subscriptions\n\nThis action is irreversible. Your data cannot be recovered.',
   'yesDelete': 'Yes, I want to delete',
@@ -453,9 +453,9 @@ const Map<String, String> stringsEn = {
       'To confirm account deletion, please enter your password.',
   'password': 'Password',
   'passwordRequired': 'Password is required',
-  'verificationFailed': 'Verification failed: {error}',
+  'verificationFailed': 'The code was not accepted. {error}',
   'verifyAndDelete': 'Verify & Delete',
-  'failedToDeleteAccount': 'Failed to delete account: {error}',
+  'failedToDeleteAccount': 'Your account was not deleted. {error}',
 
   // ── System prompt / Identity page ──────────────────────────
   'identitySystem': 'Identity System',
@@ -556,7 +556,7 @@ const Map<String, String> stringsEn = {
   'confirmAge16': 'I confirm that I am at least 16 years old',
   'mustAgreeToTerms': 'You must agree to the Terms of Service and Privacy Policy to create an account.',
   'mustBe16': 'You must be at least 16 years old to use this service.',
-  'unexpectedError': 'Unexpected error: {error}',
+  'unexpectedError': '{error}',
 
   // ── Email OTP verification (signup + recovery) ─────────────
   'verifyEmailTitle': 'Enter the code',
@@ -630,12 +630,12 @@ const Map<String, String> stringsEn = {
   'copiedRecentLogs': 'Copied recent logs to clipboard',
   'noFocusedDebugData': 'No focused debug data available yet',
   'copiedFocusedDebug': 'Copied focused model-menu debug report',
-  'failedFocusedDebug': 'Failed to create focused debug report: {error}',
+  'failedFocusedDebug': 'The debug report was not made. {error}',
   'noDiagnosticsLog': 'No diagnostics log available',
   'diagnosticsLogNotFound': 'Diagnostics log file not found',
-  'failedToShareLog': 'Failed to share diagnostics log: {error}',
+  'failedToShareLog': 'The diagnostics log was not shared. {error}',
   'diagnosticsLogCleared': 'Diagnostics log cleared',
-  'failedToClearLog': 'Failed to clear diagnostics log: {error}',
+  'failedToClearLog': 'The diagnostics log was not cleared. {error}',
   'devOptionsDisabledMsg': 'Developer options disabled.',
   'noLogsYet': 'No logs yet. Enable diagnostics logging and use the app to collect data.',
 
@@ -678,7 +678,7 @@ const Map<String, String> stringsEn = {
   'original': 'Original',
   'markdown': 'Markdown',
   'deleteFile': 'Delete File',
-  'deleteFailed': 'Delete failed: {error}',
+  'deleteFailed': 'It was not deleted. {error}',
 
   // ── Chat UI ────────────────────────────────────────────────
   'askMeAnything': 'Ask me anything',
@@ -759,7 +759,7 @@ const Map<String, String> stringsEn = {
   'availableModelsMany': 'Available · {count} models',
   'modelsFoundOne': '{count} model found',
   'modelsFoundMany': '{count} models found',
-  'modelError': 'Error: {error}',
+  'modelError': '{error}',
 
   // ── Message bubble extras ──────────────────────────────────
   'generatingImage': 'Generating…',
@@ -811,7 +811,7 @@ const Map<String, String> stringsEn = {
   'deleteImageTitle': 'Delete Image',
   'deleteImageBody': 'Are you sure you want to delete this image? This action cannot be undone.',
   'imageDeleted': 'Image deleted',
-  'failedToDeleteImage': 'Failed to delete image: {error}',
+  'failedToDeleteImage': 'The image was not deleted. {error}',
   'someImagesUsedInChats': 'Some Images Are Used in Chats',
   'deletedImagesWarning':
       'Deleted images will show as "Image deleted" in those chats.',
@@ -878,12 +878,12 @@ const Map<String, String> stringsEn = {
   'projectDiscardChangesBody': 'Your changes have not been saved.',
   'projectKeepEditing': 'Keep editing',
   'projectDiscardAction': 'Discard',
-  'projectSaveFailed': 'Save failed: {error}',
-  'projectLoadFailed': 'Failed to load: {error}',
-  'projectDeleteFailed': 'Delete failed: {error}',
+  'projectSaveFailed': 'The project was not saved. {error}',
+  'projectLoadFailed': 'The project did not load. {error}',
+  'projectDeleteFailed': 'The project was not deleted. {error}',
   'projectUploaded': 'Uploaded: {name}',
-  'projectCameraFailed': 'Camera failed: {error}',
-  'projectImagePickFailed': 'Image pick failed: {error}',
+  'projectCameraFailed': 'The camera did not open. {error}',
+  'projectImagePickFailed': 'The image was not added. {error}',
   'projectContextBudgetTitle': 'Context budget warning',
   'projectContextBudgetBody': 'This file (~{tokens} tokens) may exceed the context budget. Upload anyway?',
   'projectUploadAnyway': 'Upload anyway',
@@ -1356,7 +1356,7 @@ const Map<String, String> stringsEn = {
   'tplBack': 'Back',
   'tplCancel': 'Cancel',
   'tplCreate': 'Create',
-  'tplStarterFailed': '{name} was created, but the automation was not: {error}',
+  'tplStarterFailed': '{name} was created, but the automation was not. {error}',
   'tpl.tool.web': 'Web search',
   'tpl.tool.pageWatch': 'Page watch',
   'tpl.tool.agentMail': 'Agent mail',
@@ -1495,7 +1495,7 @@ const Map<String, String> stringsEn = {
   'ubNoticeStoppedApp':
       'You stopped this in your browser. Tap Allow again, or send a new task.',
   'ubAllowAgainFailed': 'Could not reach your computer. Try again.',
-  'ubAllowAgainRefused': 'Could not allow it again: {reason}',
+  'ubAllowAgainRefused': 'It was not allowed again. {reason}',
   // ── end browser resume ──
   // ── OpenUI (generated UI in chat answers) ──
   'openUiFieldRequired': 'This field is required',
@@ -1899,7 +1899,7 @@ const Map<String, String> stringsEn = {
   'ckFork': 'Fork from here',
   'ckForked': 'Forked into a new chat.',
   'ckForkTitle': 'Fork: {text}',
-  'ckFailed': 'It did not work: {error}',
+  'ckFailed': 'It did not work. {error}',
   'ckThisAgent': 'the agent',
   // ── end checkpoints ──
   // ── loginvault ──

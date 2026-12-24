@@ -44,7 +44,7 @@ const Map<String, String> stringsEs = {
   'savedToPath': 'Guardado en {path}',
   'exportCancelled': 'Exportación cancelada',
   'shareOpened': 'Compartir abierto',
-  'exportFailed': 'Error al exportar: {error}',
+  'exportFailed': 'La exportación no terminó. {error}',
   'saveChatExport': 'Guardar exportación de chat',
 
   // ── Customization page ─────────────────────────────────────
@@ -54,12 +54,10 @@ const Map<String, String> stringsEs = {
   'autoSendVoice': 'Enviar mensajes de voz automáticamente',
   'autoSendVoiceSubtitle':
       'Enviar automáticamente los mensajes de voz transcritos sin confirmación',
-  'autoSendVoiceInfo':
-      'Cuando está activado, las transcripciones de voz se envían inmediatamente. Cuando está desactivado (por defecto), las transcripciones aparecen en el campo de texto para revisarlas antes de enviar.',
+  'autoSendVoiceInfo': 'Cuando está activado, las transcripciones de voz se envían inmediatamente. Cuando está desactivado (por defecto), las transcripciones aparecen en el campo de texto para revisarlas antes de enviar.',
   'messageDisplay': 'Visualización de mensajes',
   'showReasoningTokens': 'Mostrar tokens de razonamiento',
-  'showReasoningTokensSubtitle':
-      'Mostrar los tokens del proceso de razonamiento en las respuestas de la IA',
+  'showReasoningTokensSubtitle': 'Mostrar los tokens del proceso de razonamiento en las respuestas de la IA',
   'showModelInfo': 'Mostrar información del modelo',
   'showModelInfoSubtitle':
       'Mostrar el nombre y la información del modelo en los mensajes del chat',
@@ -74,10 +72,8 @@ const Map<String, String> stringsEs = {
   'allImagesInContextSubtitle':
       'Enviar todas las imágenes de la conversación a la IA (usa más tokens)',
   'reasoningInContext': 'Razonamiento en el contexto',
-  'reasoningInContextSubtitle':
-      'Incluir el proceso de pensamiento de la IA en el historial de la conversación',
-  'aiContextInfo':
-      'Imágenes recientes envía las imágenes de los últimos 6 mensajes. Todas las imágenes envía cada imagen de la conversación. Razonamiento incluye el proceso de pensamiento de la IA como contexto para los mensajes siguientes.',
+  'reasoningInContextSubtitle': 'Incluir el proceso de pensamiento de la IA en el historial de la conversación',
+  'aiContextInfo': 'Imágenes recientes envía las imágenes de los últimos 6 mensajes. Todas las imágenes envía cada imagen de la conversación. Razonamiento incluye el proceso de pensamiento de la IA como contexto para los mensajes siguientes.',
   'chatTitles': 'Títulos de chat',
   'autoGenerateTitles': 'Generar títulos de chat automáticamente',
   'autoGenerateTitlesSubtitle':
@@ -86,16 +82,13 @@ const Map<String, String> stringsEs = {
   'settingSaveFailed': 'No se pudo guardar el ajuste',
   'notificationAnswerPreview':
       'Mostrar vista previa de la respuesta en las notificaciones',
-  'notificationAnswerPreviewSubtitle':
-      'Muestra el comienzo de la respuesta en la notificación. Desactivado: la notificación solo dice quién ha terminado.',
+  'notificationAnswerPreviewSubtitle': 'Muestra el comienzo de la respuesta en la notificación. Desactivado: la notificación solo dice quién ha terminado.',
   'notificationPushUnavailable': 'Sin notificaciones push en este teléfono',
-  'notificationPushUnavailableSubtitle':
-      'Este teléfono no tiene los servicios de Google Play. Para recibir notificaciones con la app cerrada, instala un distribuidor de UnifiedPush como ntfy y vuelve a abrir la app.',
+  'notificationPushUnavailableSubtitle': 'Este teléfono no tiene los servicios de Google Play. Para recibir notificaciones con la app cerrada, instala un distribuidor de UnifiedPush como ntfy y vuelve a abrir la app.',
   'titleGenerationPrompt': 'Prompt de generación de títulos',
   'usingCustomPrompt': 'Usando prompt personalizado',
   'usingDefaultPrompt': 'Usando prompt predeterminado',
-  'titleGenInfo':
-      'Cuando está activado, se generará automáticamente un título corto para los chats nuevos basado en tu primer mensaje. Usa un modelo de IA rápido y ligero (qwen3-8b).',
+  'titleGenInfo': 'Cuando está activado, se generará automáticamente un título corto para los chats nuevos basado en tu primer mensaje. Usa un modelo de IA rápido y ligero (qwen3-8b).',
   'systemPromptSaved': 'Prompt del sistema guardado',
   'systemPromptResetToDefault':
       'Prompt del sistema restablecido a los valores predeterminados',
@@ -120,14 +113,11 @@ const Map<String, String> stringsEs = {
       'Permitir al asistente descubrir y ejecutar herramientas integradas',
   'behavior': 'Comportamiento',
   'requireDiscoveryFirst': 'Requerir descubrimiento primero',
-  'requireDiscoverySubtitle':
-      'Forzar find_tools antes de que se permitan otras herramientas en un turno',
+  'requireDiscoverySubtitle': 'Forzar find_tools antes de que se permitan otras herramientas en un turno',
   'display': 'Visualización',
   'showToolActivity': 'Mostrar actividad de herramientas en el chat',
-  'showToolActivitySubtitle':
-      'Mostrar chips de herramientas en ejecución/completadas en los mensajes del asistente',
-  'toolCallingTip':
-      'Consejo: Desactiva las herramientas solo si quieres que el asistente responda con su propio conocimiento, sin buscar ni ejecutar acciones.',
+  'showToolActivitySubtitle': 'Mostrar chips de herramientas en ejecución/completadas en los mensajes del asistente',
+  'toolCallingTip': 'Consejo: Desactiva las herramientas solo si quieres que el asistente responda con su propio conocimiento, sin buscar ni ejecutar acciones.',
   'toolAlwaysOn': 'Siempre activo',
   'toolArtifacts': 'Páginas',
   'toolArtifactsSubtitle': 'Código, documentos y dibujos editables',
@@ -149,8 +139,7 @@ const Map<String, String> stringsEs = {
       'Calculadora, reloj, notas, códigos QR y otras utilidades',
   'catMapsLocationDesc':
       'Buscar lugares, geocodificar direcciones y calcular rutas',
-  'catDeviceDesc':
-      'Acceder a funciones del dispositivo como GPS, calendario y recordatorios',
+  'catDeviceDesc': 'Acceder a funciones del dispositivo como GPS, calendario y recordatorios',
   'catBashTerminalDesc':
       'Ejecutar comandos de shell en un entorno aislado en el escritorio',
   'catGitHubDesc': 'Acceder a repositorios, issues, PRs y commits de GitHub',
@@ -185,8 +174,7 @@ const Map<String, String> stringsEs = {
   'toolNotes': 'Notas',
   'toolQrGen': 'Generador de QR',
   'resetToolSettingsTitle': '¿Restablecer ajustes de herramientas?',
-  'resetToolSettingsBody':
-      'Esto reactivará todas las herramientas y restablecerá todos los prompts personalizados de herramientas.',
+  'resetToolSettingsBody': 'Esto reactivará todas las herramientas y restablecerá todos los prompts personalizados de herramientas.',
   'resetAllToolPrefs': 'Restablecer todas las preferencias de herramientas',
 
   // ── Account settings page ──────────────────────────────────
@@ -206,62 +194,49 @@ const Map<String, String> stringsEs = {
   'lockedChatsSingular': '{count} chat cifrado con una contraseña anterior.',
   'lockedChatsPlural': '{count} chats cifrados con una contraseña anterior.',
   'recoverChats': 'Recuperar chats',
-  'deleteAccountWarning':
-      'Eliminar tu cuenta cancelará todas las suscripciones, eliminará tus datos y no se puede deshacer.',
+  'deleteAccountWarning': 'Eliminar tu cuenta cancelará todas las suscripciones, eliminará tus datos y no se puede deshacer.',
   'deleteAccount': 'Eliminar cuenta',
   'unableToLoadProfile': 'No se puede cargar tu perfil en este momento.',
   'retry': 'Reintentar',
   'saved': 'Guardado',
-  'emailUpdated':
-      'Correo actualizado. Confirma el cambio usando el enlace que Supabase envió a {email}.',
+  'emailUpdated': 'Correo actualizado. Confirma el cambio usando el enlace que Supabase envió a {email}.',
   'failedToLoadProfile': 'Error al cargar el perfil: {error}',
   'failedToSaveProfile': 'Error al guardar el perfil: {error}',
   'emailCannotBeEmpty': 'El correo electrónico no puede estar vacío.',
   'passwordsDoNotMatch': 'Las contraseñas nuevas no coinciden.',
-  'failedToChangePassword': 'Error al cambiar la contraseña: {error}',
+  'failedToChangePassword': 'Tu contraseña no se cambió. {error}',
   'deleteAccountQuestion': '¿Eliminar cuenta?',
-  'deleteAccountConfirmBody':
-      '¿Estás seguro de que quieres eliminar tu cuenta?\n\nEsto eliminará permanentemente:\n  \u2022 Todos tus chats y mensajes\n  \u2022 Todos los recuerdos almacenados\n  \u2022 Tu perfil y ajustes\n  \u2022 Cualquier suscripción activa\n\nEsta acción es irreversible. Tus datos no se podrán recuperar.',
+  'deleteAccountConfirmBody': '¿Estás seguro de que quieres eliminar tu cuenta?\n\nEsto eliminará permanentemente:\n  \u2022 Todos tus chats y mensajes\n  \u2022 Todos los recuerdos almacenados\n  \u2022 Tu perfil y ajustes\n  \u2022 Cualquier suscripción activa\n\nEsta acción es irreversible. Tus datos no se podrán recuperar.',
   'yesDelete': 'Sí, quiero eliminar',
   'thisIsPermanent': 'Esto es permanente',
-  'finalDeleteWarning':
-      'Esta es tu última oportunidad para dar marcha atrás.\n\nUna vez eliminada, no hay absolutamente ninguna forma de recuperar tu cuenta, chats, recuerdos ni ningún dato asociado.\n\nTodo desaparecerá para siempre.\n\n¿Aún deseas continuar?',
+  'finalDeleteWarning': 'Esta es tu última oportunidad para dar marcha atrás.\n\nUna vez eliminada, no hay absolutamente ninguna forma de recuperar tu cuenta, chats, recuerdos ni ningún dato asociado.\n\nTodo desaparecerá para siempre.\n\n¿Aún deseas continuar?',
   'noKeepMyAccount': 'No, conservar mi cuenta',
   'deleteEverything': 'Eliminar todo',
   'confirmYourPassword': 'Confirma tu contraseña',
-  'confirmPasswordBody':
-      'Para confirmar la eliminación de la cuenta, por favor introduce tu contraseña.',
+  'confirmPasswordBody': 'Para confirmar la eliminación de la cuenta, por favor introduce tu contraseña.',
   'password': 'Contraseña',
   'passwordRequired': 'La contraseña es obligatoria',
-  'verificationFailed': 'Verificación fallida: {error}',
+  'verificationFailed': 'El código no fue aceptado. {error}',
   'verifyAndDelete': 'Verificar y eliminar',
-  'failedToDeleteAccount': 'Error al eliminar la cuenta: {error}',
+  'failedToDeleteAccount': 'Tu cuenta no se eliminó. {error}',
 
   // ── System prompt / Identity page ──────────────────────────
   'identitySystem': 'Sistema de identidad',
   'identityActive': 'Alma, Usuario y Memoria están activos',
   'identityDisabled': 'Desactivado \u2014 La IA no tiene identidad persistente',
   'soul': 'Alma',
-  'soulHint':
-      'Define la personalidad, el tono y los límites de la IA. Esto determina cómo se comunica en todas las conversaciones.',
-  'soulExample':
-      'Ejemplo:\n\u2022 Sé directo y conciso\n\u2022 Adapta el idioma y la energía del usuario\n\u2022 Ten opiniones, no lo relativices todo\n\u2022 Privacidad primero: pregunta antes de acciones externas',
+  'soulHint': 'Define la personalidad, el tono y los límites de la IA. Esto determina cómo se comunica en todas las conversaciones.',
+  'soulExample': 'Ejemplo:\n\u2022 Sé directo y conciso\n\u2022 Adapta el idioma y la energía del usuario\n\u2022 Ten opiniones, no lo relativices todo\n\u2022 Privacidad primero: pregunta antes de acciones externas',
   'user': 'Usuario',
-  'userHint':
-      'Datos sobre ti. La IA lee esto en cada mensaje y también puede actualizarlo cuando aprende cosas nuevas sobre ti.',
-  'userExample':
-      'Ejemplo:\n\u2022 Nombre: Alex\n\u2022 Zona horaria: Europe/Berlin\n\u2022 Idioma: mezcla alemán/inglés\n\u2022 Prefiere respuestas concisas y técnicas',
+  'userHint': 'Datos sobre ti. La IA lee esto en cada mensaje y también puede actualizarlo cuando aprende cosas nuevas sobre ti.',
+  'userExample': 'Ejemplo:\n\u2022 Nombre: Alex\n\u2022 Zona horaria: Europe/Berlin\n\u2022 Idioma: mezcla alemán/inglés\n\u2022 Prefiere respuestas concisas y técnicas',
   'memory': 'Memoria',
-  'memoryHint':
-      'Conocimiento a largo plazo que la IA recuerda entre conversaciones. La IA también puede actualizarlo cuando aprende hechos o decisiones importantes.',
-  'memoryExample':
-      'Ejemplo:\n\u2022 Prefiere Dart/Flutter para móvil\n\u2022 Licencia: BSL para todos los proyectos\n\u2022 Proyecto actual: chuk_chat\n\u2022 Entusiasta del modo oscuro',
+  'memoryHint': 'Conocimiento a largo plazo que la IA recuerda entre conversaciones. La IA también puede actualizarlo cuando aprende hechos o decisiones importantes.',
+  'memoryExample': 'Ejemplo:\n\u2022 Prefiere Dart/Flutter para móvil\n\u2022 Licencia: BSL para todos los proyectos\n\u2022 Proyecto actual: chuk_chat\n\u2022 Entusiasta del modo oscuro',
   'importFromAnotherAi': 'Importar desde otra IA',
   'systemPrompt': 'Prompt del sistema',
-  'systemPromptHint':
-      'Instrucciones personalizadas enviadas con cada conversación. Cifradas con tu clave de cifrado de chat.',
-  'systemPromptExample':
-      'Ejemplo: Eres un asistente útil. Proporciona respuestas concisas y precisas.',
+  'systemPromptHint': 'Instrucciones personalizadas enviadas con cada conversación. Cifradas con tu clave de cifrado de chat.',
+  'systemPromptExample': 'Ejemplo: Eres un asistente útil. Proporciona respuestas concisas y precisas.',
   'characters': 'caracteres',
   'saving': 'Guardando...',
   'saveChanges': 'Guardar cambios',
@@ -277,7 +252,8 @@ const Map<String, String> stringsEs = {
   'updateAvailable':
       'Actualización disponible: v{version} \u2014 toca para descargar',
   'versionUnavailable': 'Información de versión no disponible.',
-  'copyrightYear': '\u00a9 {year} Chuk Development\nTodos los derechos reservados.',
+  'copyrightYear':
+      '\u00a9 {year} Chuk Development\nTodos los derechos reservados.',
   'licenses': 'Licencias',
   'unableToLoadLicenses': 'No se pueden cargar las licencias.',
   'tapToViewLicense': 'Toca para ver el texto completo de la licencia',
@@ -289,8 +265,7 @@ const Map<String, String> stringsEs = {
 
   // ── Pricing page ───────────────────────────────────────────
   'subscription': 'Suscripción',
-  'openUsageDetailsInfo':
-      'Abre Detalles de uso para ver cada solicitud, totales mensuales y costos por modelo.',
+  'openUsageDetailsInfo': 'Abre Detalles de uso para ver cada solicitud, totales mensuales y costos por modelo.',
   'openUsageDetails': 'Abrir detalles de uso',
   'currentPlan': 'Plan actual',
   'plus': 'Plus',
@@ -299,18 +274,15 @@ const Map<String, String> stringsEs = {
   'unusedCreditsExpire':
       'Los créditos no utilizados expiran al final de cada mes.',
   'manageBilling': 'Gestionar facturación',
-  'manageBillingSubtitle':
-      'Usa el portal de facturación para cancelar tu suscripción o actualizar los métodos de pago.',
+  'manageBillingSubtitle': 'Usa el portal de facturación para cancelar tu suscripción o actualizar los métodos de pago.',
   'active': 'ACTIVO',
   'getCreditsMonthly': 'Obtén \u20ac16 en créditos de IA mensuales',
   'accessAllModels': 'Acceso a todos los modelos de IA',
   'imageGeneration': 'Generación de imágenes',
   'voiceMode': 'Modo de voz',
   'textChatReasoning': 'Chat de texto con razonamiento',
-  'creditsExplanation':
-      'Tus \u20ac16 en créditos de IA se utilizan por token según el modelo que elijas. Los créditos no utilizados expiran al final de cada mes.',
-  'immediateAccessAck':
-      'Solicito expresamente que Chuk Chat comience a prestar el servicio antes de que finalice el plazo de desistimiento. Sé que, si desisto, pagaré un importe proporcional al servicio prestado hasta ese momento. Información sobre el ',
+  'creditsExplanation': 'Tus \u20ac16 en créditos de IA se utilizan por token según el modelo que elijas. Los créditos no utilizados expiran al final de cada mes.',
+  'immediateAccessAck': 'Solicito expresamente que Chuk Chat comience a prestar el servicio antes de que finalice el plazo de desistimiento. Sé que, si desisto, pagaré un importe proporcional al servicio prestado hasta ese momento. Información sobre el ',
   'rightOfWithdrawal': 'derecho de desistimiento',
   'onceServiceBegins': '. Acepto los ',
   'subscribeNow': 'Suscribirse con obligación de pago',
@@ -325,16 +297,14 @@ const Map<String, String> stringsEs = {
   'linkOpenFailed': 'No se pudo abrir el enlace. Ábrelo tú mismo: {url}',
   'alreadySubscribed': 'Ya tienes una suscripción activa.',
   'opening': 'Abriendo...',
-  'agreeToTermsFirst':
-      'Por favor, acepta los términos y reconoce la pérdida de los derechos de desistimiento.',
+  'agreeToTermsFirst': 'Por favor, acepta los términos y reconoce la pérdida de los derechos de desistimiento.',
 
   // ── Login page ─────────────────────────────────────────────
   'welcomeToChukChat': 'Bienvenido a Chuk Chat',
   'signInWithEmail': 'Inicia sesión con tu correo electrónico',
   'createAccountWithEmail':
       'Crea una cuenta con correo electrónico y contraseña',
-  'supabaseNotConfigured':
-      'Las credenciales de Supabase no están configuradas. Actualízalas antes de ejecutar una compilación de producción.',
+  'supabaseNotConfigured': 'Las credenciales de Supabase no están configuradas. Actualízalas antes de ejecutar una compilación de producción.',
   'howOthersSeeYou': 'Cómo te verán los demás',
   'email': 'Correo electrónico',
   'emailPlaceholder': 'tu@ejemplo.com',
@@ -349,31 +319,26 @@ const Map<String, String> stringsEs = {
   'agreeToTerms': 'Acepto los ',
   'andText': ' y ',
   'confirmAge16': 'Confirmo que tengo al menos 16 años',
-  'mustAgreeToTerms':
-      'Debes aceptar los Términos de servicio y la Política de privacidad para crear una cuenta.',
+  'mustAgreeToTerms': 'Debes aceptar los Términos de servicio y la Política de privacidad para crear una cuenta.',
   'mustBe16': 'Debes tener al menos 16 años para usar este servicio.',
-  'unexpectedError': 'Error inesperado: {error}',
+  'unexpectedError': '{error}',
 
   // ── Recover chats page ─────────────────────────────────────
   'recoverEncryptedChats': 'Recuperar chats cifrados',
   'noLockedChats': 'No hay chats bloqueados',
   'allChatsAccessible': 'Todos tus chats son accesibles.',
-  'recoverChatsInfo':
-      'Algunos chats están cifrados con una contraseña anterior. Introduce tu contraseña antigua para recuperarlos o elimínalos permanentemente.',
+  'recoverChatsInfo': 'Algunos chats están cifrados con una contraseña anterior. Introduce tu contraseña antigua para recuperarlos o elimínalos permanentemente.',
   'encryptedWithVersion': 'Cifrado con versión de contraseña {version}',
   'oldPassword': 'Contraseña anterior',
   'enterOldPassword': 'Introduce la contraseña que usabas antes',
   'lockedChatCountSingular': '{count} chat bloqueado',
   'lockedChatCountPlural': '{count} chats bloqueados',
   'deleteLockedChatsTitle': '¿Eliminar chats bloqueados?',
-  'deleteLockedChatsBodySingular':
-      'Esto eliminará permanentemente {count} chat cifrado con tu contraseña anterior.\n\nEste chat no se podrá recuperar después de la eliminación. Perderás todos los mensajes, imágenes y archivos adjuntos.',
-  'deleteLockedChatsBodyPlural':
-      'Esto eliminará permanentemente {count} chats cifrados con tu contraseña anterior.\n\nEstos chats no se podrán recuperar después de la eliminación. Perderás todos los mensajes, imágenes y archivos adjuntos.',
+  'deleteLockedChatsBodySingular': 'Esto eliminará permanentemente {count} chat cifrado con tu contraseña anterior.\n\nEste chat no se podrá recuperar después de la eliminación. Perderás todos los mensajes, imágenes y archivos adjuntos.',
+  'deleteLockedChatsBodyPlural': 'Esto eliminará permanentemente {count} chats cifrados con tu contraseña anterior.\n\nEstos chats no se podrán recuperar después de la eliminación. Perderás todos los mensajes, imágenes y archivos adjuntos.',
   'deletePermanently': 'Eliminar permanentemente',
   'areYouSure': '¿Estás seguro?',
-  'confirmDeleteChats':
-      'Estás a punto de eliminar {count} chats. Escribe ELIMINAR para confirmar.',
+  'confirmDeleteChats': 'Estás a punto de eliminar {count} chats. Escribe ELIMINAR para confirmar.',
   'typeDelete': 'Escribe ELIMINAR',
   'confirmDelete': 'Confirmar eliminación',
   'pleaseEnterOldPassword': 'Por favor, introduce tu contraseña anterior.',
@@ -390,23 +355,19 @@ const Map<String, String> stringsEs = {
 
   // ── Set new password page ──────────────────────────────────
   'setNewPassword': 'Establecer una nueva contraseña',
-  'setNewPasswordInfo':
-      'Elige una contraseña segura para tu cuenta. Tus chats antiguos seguirán siendo accesibles si recuerdas tu contraseña anterior.',
+  'setNewPasswordInfo': 'Elige una contraseña segura para tu cuenta. Tus chats antiguos seguirán siendo accesibles si recuerdas tu contraseña anterior.',
   'setNewPasswordButton': 'Establecer nueva contraseña',
   'noAuthenticatedUser':
       'No hay usuario autenticado después de actualizar la contraseña.',
-  'failedToPreserveEncryption':
-      'Error al preservar los datos de cifrado antiguos. Por favor, verifica tu conexión e inténtalo de nuevo.',
+  'failedToPreserveEncryption': 'Error al preservar los datos de cifrado antiguos. Por favor, verifica tu conexión e inténtalo de nuevo.',
   'failedToSetNewPassword':
       'Error al establecer la nueva contraseña. Por favor, inténtalo de nuevo.',
 
   // ── Diagnostics page ───────────────────────────────────────
   'devOptionsToggle': 'Opciones de desarrollador',
-  'devOptionsToggleSubtitle':
-      'Desbloquear diagnósticos y herramientas de depuración. Desactiva para ocultar todos los ajustes solo para desarrolladores.',
+  'devOptionsToggleSubtitle': 'Desbloquear diagnósticos y herramientas de depuración. Desactiva para ocultar todos los ajustes solo para desarrolladores.',
   'enableDiagnosticsLogging': 'Activar registro de diagnósticos',
-  'enableDiagnosticsSubtitle':
-      'Funciona en compilaciones de producción. Registra metadatos de la app/entorno para solucionar problemas de rendimiento y bandeja del sistema.',
+  'enableDiagnosticsSubtitle': 'Funciona en compilaciones de producción. Registra metadatos de la app/entorno para solucionar problemas de rendimiento y bandeja del sistema.',
   'diagnosticsEnabled': 'Registro de diagnósticos activado',
   'diagnosticsDisabled': 'Registro de diagnósticos desactivado',
   'notInitializedYet': 'Aún no inicializado',
@@ -423,20 +384,18 @@ const Map<String, String> stringsEs = {
       'Error al crear el informe de depuración enfocada: {error}',
   'noDiagnosticsLog': 'No hay registro de diagnósticos disponible',
   'diagnosticsLogNotFound': 'Archivo de registro de diagnósticos no encontrado',
-  'failedToShareLog': 'Error al compartir el registro de diagnósticos: {error}',
+  'failedToShareLog': 'El registro de diagnóstico no se compartió. {error}',
   'diagnosticsLogCleared': 'Registro de diagnósticos borrado',
-  'failedToClearLog': 'Error al borrar el registro de diagnósticos: {error}',
+  'failedToClearLog': 'El registro de diagnóstico no se borró. {error}',
   'devOptionsDisabledMsg': 'Opciones de desarrollador desactivadas.',
-  'noLogsYet':
-      'Aún no hay registros. Activa el registro de diagnósticos y usa la app para recopilar datos.',
+  'noLogsYet': 'Aún no hay registros. Activa el registro de diagnósticos y usa la app para recopilar datos.',
 
   // ── Connector detail page ──────────────────────────────────
   'back': 'Atrás',
   'enabled': 'Activado',
   'disabled': 'Desactivado',
   'modelPrompt': 'Prompt del modelo',
-  'modelPromptHint':
-      'Esta descripción se muestra al modelo después del descubrimiento de herramientas.',
+  'modelPromptHint': 'Esta descripción se muestra al modelo después del descubrimiento de herramientas.',
   'customPromptActive': 'Prompt personalizado activo',
   'savePrompt': 'Guardar prompt',
   'parameters': 'Parámetros',
@@ -450,8 +409,7 @@ const Map<String, String> stringsEs = {
       'Esta pantalla es de solo lectura y se obtiene de tus registros de uso.',
   'period': 'Período',
   'totals': 'Totales',
-  'mediaRequestsNote':
-      'Las solicitudes de imágenes y audio se tratan como solicitudes multimedia y se excluyen de los totales de tokens de texto.',
+  'mediaRequestsNote': 'Las solicitudes de imágenes y audio se tratan como solicitudes multimedia y se excluyen de los totales de tokens de texto.',
   'noRequestsFound': 'No se encontraron solicitudes para este período.',
 
   // ── Model selector page ────────────────────────────────────
@@ -469,7 +427,7 @@ const Map<String, String> stringsEs = {
   'original': 'Original',
   'markdown': 'Markdown',
   'deleteFile': 'Eliminar archivo',
-  'deleteFailed': 'Error al eliminar: {error}',
+  'deleteFailed': 'No se eliminó. {error}',
 
   // ── Chat UI ────────────────────────────────────────────────
   'askMeAnything': '¡Pregúntame lo que quieras!',
@@ -516,7 +474,7 @@ const Map<String, String> stringsEs = {
   'availableModelsMany': 'Disponibles · {count} modelos',
   'modelsFoundOne': '{count} modelo encontrado',
   'modelsFoundMany': '{count} modelos encontrados',
-  'modelError': 'Error: {error}',
+  'modelError': '{error}',
 
   // ── Message bubble extras ──────────────────────────────────
 
@@ -554,23 +512,19 @@ const Map<String, String> stringsEs = {
   'mediaManager': 'Gestor de medios',
   'imageUsedInChats': 'Imagen usada en chats',
   'imageUsedInChatsBody': 'Esta imagen se usa en los siguientes chats:',
-  'deleteImageShowDeleted':
-      'Si eliminas esta imagen, aparecerá como "Imagen eliminada" en esos chats.',
+  'deleteImageShowDeleted': 'Si eliminas esta imagen, aparecerá como "Imagen eliminada" en esos chats.',
   'deleteImageConfirm': '¿Estás seguro de que quieres eliminar esta imagen?',
   'deleteAnyway': 'Eliminar de todos modos',
   'deleteImageTitle': 'Eliminar imagen',
-  'deleteImageBody':
-      '¿Estás seguro de que quieres eliminar esta imagen? Esta acción no se puede deshacer.',
+  'deleteImageBody': '¿Estás seguro de que quieres eliminar esta imagen? Esta acción no se puede deshacer.',
   'imageDeleted': 'Imagen eliminada',
-  'failedToDeleteImage': 'Error al eliminar la imagen: {error}',
+  'failedToDeleteImage': 'La imagen no se eliminó. {error}',
   'someImagesUsedInChats': 'Algunas imágenes se usan en chats',
-  'deletedImagesWarning':
-      'Las imágenes eliminadas aparecerán como "Imagen eliminada" en esos chats.',
+  'deletedImagesWarning': 'Las imágenes eliminadas aparecerán como "Imagen eliminada" en esos chats.',
   'deleteAllCount': '¿Eliminar las {count} imágenes seleccionadas?',
   'deleteAll': 'Eliminar todo',
   'deleteSelectedImages': 'Eliminar imágenes seleccionadas',
-  'deleteSelectedCount':
-      '¿Eliminar {count} imágenes seleccionadas? Esta acción no se puede deshacer.',
+  'deleteSelectedCount': '¿Eliminar {count} imágenes seleccionadas? Esta acción no se puede deshacer.',
   'deletedImagesResult': 'Se eliminaron {deleted} imágenes, {failed} fallaron',
   'deletedImagesSuccess': 'Se eliminaron {deleted} imágenes',
   'downloadSelected': 'Descargar seleccionadas',
@@ -591,7 +545,8 @@ const Map<String, String> stringsEs = {
   'bashSandboxChooseDialog': 'Elegir la carpeta del sandbox de bash',
   // ── Chat maintenance (payload v3 rewrite) ──────────────────
   'maintenanceTitle': 'Actualizando tus chats',
-  'maintenanceBody': 'Por favor, no cierres la app. Tus datos se están reescribiendo.',
+  'maintenanceBody':
+      'Por favor, no cierres la app. Tus datos se están reescribiendo.',
   'maintenanceMigrating': 'Reescribiendo chats',
   'maintenanceVerifying': 'Comprobando chats',
   'maintenanceCount': '{n} de {total}',
@@ -647,4 +602,24 @@ const Map<String, String> stringsEs = {
   'trayHideWindow': 'Ocultar ventana',
   'trayQuit': 'Salir de Chuk Chat',
   // ── end tray menu ──
+  // ── user-facing errors (CHAT-434) ──
+  'errOffline': 'No hay conexión a internet.',
+  'errTimeout': 'El servidor tardó demasiado en responder.',
+  'errSignedOut': 'Se cerró tu sesión. Inicia sesión de nuevo para continuar.',
+  'errNoCredit': 'Tu crédito se ha agotado.',
+  'errForbidden': 'Tu cuenta no puede hacer esto.',
+  'errNotFound': 'Esto ya no existe. Puede que se haya eliminado.',
+  'errTooLarge': 'Es demasiado grande para enviarlo.',
+  'errRateLimited': 'Demasiados intentos en poco tiempo. Espera un minuto.',
+  'errServerDown': 'Nuestro servidor tiene un problema ahora. Inténtalo de nuevo en un minuto.',
+  'errWrongCredentials': 'El correo o la contraseña no es correcto.',
+  'errEmailNotConfirmed': 'Confirma primero tu correo. Busca nuestro mensaje en tu bandeja de entrada.',
+  'errEmailTaken': 'Ya existe una cuenta con este correo. Inicia sesión.',
+  'errWeakPassword':
+      'Esta contraseña es demasiado fácil de adivinar. Usa una más larga.',
+  'errUnreadable': 'No se pudieron leer los datos.',
+  'errUnknown': 'No funcionó. Inténtalo de nuevo en un momento.',
+  'errActionTryAgain': 'Reintentar',
+  'errActionSignIn': 'Iniciar sesión',
+  'errActionAddCredit': 'Añadir crédito',
 };
