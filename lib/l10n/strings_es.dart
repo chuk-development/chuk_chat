@@ -200,8 +200,8 @@ const Map<String, String> stringsEs = {
   'retry': 'Reintentar',
   'saved': 'Guardado',
   'emailUpdated': 'Correo actualizado. Confirma el cambio usando el enlace que Supabase envió a {email}.',
-  'failedToLoadProfile': 'Error al cargar el perfil: {error}',
-  'failedToSaveProfile': 'Error al guardar el perfil: {error}',
+  'failedToLoadProfile': 'Tu perfil no se cargó. {error}',
+  'failedToSaveProfile': 'Tu perfil no se guardó. {error}',
   'emailCannotBeEmpty': 'El correo electrónico no puede estar vacío.',
   'passwordsDoNotMatch': 'Las contraseñas nuevas no coinciden.',
   'failedToChangePassword': 'Tu contraseña no se cambió. {error}',
@@ -380,8 +380,7 @@ const Map<String, String> stringsEs = {
   'noFocusedDebugData': 'Aún no hay datos de depuración enfocada disponibles',
   'copiedFocusedDebug':
       'Informe de depuración enfocada del menú de modelos copiado',
-  'failedFocusedDebug':
-      'Error al crear el informe de depuración enfocada: {error}',
+  'failedFocusedDebug': 'El informe de depuración no se creó. {error}',
   'noDiagnosticsLog': 'No hay registro de diagnósticos disponible',
   'diagnosticsLogNotFound': 'Archivo de registro de diagnósticos no encontrado',
   'failedToShareLog': 'El registro de diagnóstico no se compartió. {error}',

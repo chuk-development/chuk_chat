@@ -189,8 +189,8 @@ const Map<String, String> stringsFr = {
   'retry': 'Réessayer',
   'saved': 'Enregistré',
   'emailUpdated': 'E-mail mis à jour. Confirmez le changement en utilisant le lien envoyé par Supabase à {email}.',
-  'failedToLoadProfile': 'Échec du chargement du profil : {error}',
-  'failedToSaveProfile': 'Échec de l\'enregistrement du profil : {error}',
+  'failedToLoadProfile': 'Ton profil ne s\'est pas chargé. {error}',
+  'failedToSaveProfile': 'Ton profil n\'a pas été enregistré. {error}',
   'emailCannotBeEmpty': 'L\'adresse e-mail ne peut pas être vide.',
   'passwordsDoNotMatch': 'Les nouveaux mots de passe ne correspondent pas.',
   'failedToChangePassword': 'Ton mot de passe n\'a pas été changé. {error}',
@@ -366,14 +366,12 @@ const Map<String, String> stringsFr = {
   'noFocusedDebugData':
       'Aucune donnée de débogage ciblé disponible pour le moment',
   'copiedFocusedDebug': 'Rapport de débogage ciblé du menu des modèles copié',
-  'failedFocusedDebug':
-      'Échec de la création du rapport de débogage ciblé : {error}',
+  'failedFocusedDebug': 'Le rapport de débogage n\'a pas été créé. {error}',
   'noDiagnosticsLog': 'Aucun journal de diagnostics disponible',
   'diagnosticsLogNotFound': 'Fichier journal de diagnostics introuvable',
   'failedToShareLog': 'Le journal de diagnostic n\'a pas été partagé. {error}',
   'diagnosticsLogCleared': 'Journal de diagnostics effacé',
-  'failedToClearLog':
-      'Échec de l\'effacement du journal de diagnostics : {error}',
+  'failedToClearLog': 'Le journal de diagnostic n\'a pas été effacé. {error}',
   'devOptionsDisabledMsg': 'Options développeur désactivées.',
   'noLogsYet': 'Aucun journal pour le moment. Activez la journalisation des diagnostics et utilisez l\'application pour collecter des données.',
 

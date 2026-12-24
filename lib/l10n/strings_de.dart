@@ -340,7 +340,7 @@ const Map<String, String> stringsDe = {
   'mcpSignInExpiredNamed': '{name}: Anmeldung abgelaufen. Neu anmelden: Ein Browser-Tab öffnet sich, dort anmelden, dann hierher zurück.',
   'mcpNoAnswerDetail': 'Der Server antwortet nicht. {reason}',
   'mcpHostErrorDetail':
-      'Der Host konnte diesen Connector nicht nutzen: {reason}',
+      'Der Host konnte diesen Connector nicht nutzen. {reason}',
   // ── Chukdoo connector ──
   'chukdooConnectorSubtitle':
       'Deine Aufgaben, Termine, Notizen und Gewohnheiten',
@@ -649,8 +649,7 @@ const Map<String, String> stringsDe = {
   'copiedRecentLogs': 'Letzte Logs in Zwischenablage kopiert',
   'noFocusedDebugData': 'Noch keine fokussierten Debug-Daten verfügbar',
   'copiedFocusedDebug': 'Fokussierten Modell-Menü-Debug-Report kopiert',
-  'failedFocusedDebug':
-      'Fokussierter Debug-Report konnte nicht erstellt werden: {error}',
+  'failedFocusedDebug': 'Der Debug-Report wurde nicht erstellt. {error}',
   'noDiagnosticsLog': 'Kein Diagnose-Log verfügbar',
   'diagnosticsLogNotFound': 'Diagnose-Logdatei nicht gefunden',
   'failedToShareLog': 'Das Diagnose-Log wurde nicht geteilt. {error}',

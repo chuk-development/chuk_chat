@@ -87,13 +87,14 @@ class _WorkspaceMobileDetailPageState extends State<WorkspaceMobileDetailPage> {
         _loading = false;
       });
     } catch (e, st) {
-      logUserError(e, st, 'WorkspaceMobileDetail.load');
       if (!mounted) return;
       setState(() => _loading = false);
-      final l = AppLocalizations.of(context)!;
-      AppNotifications.error(
+      showErrorNotice(
         context,
-        l.projectLoadFailed(describeError(context, e)),
+        e,
+        stack: st,
+        what: AppLocalizations.of(context)?.projectLoadFailed('').trim(),
+        onRetry: _load,
       );
     }
   }

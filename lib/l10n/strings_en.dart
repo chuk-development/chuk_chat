@@ -1065,7 +1065,8 @@ const Map<String, String> stringsEn = {
   'agentMailErrSignedOut': 'Sign in again to use the mailbox.',
   'agentMailErrNetwork': 'No connection to the server.',
   'agentMailErrNotFound': 'This mail no longer exists.',
-  'agentMailErrGeneric': 'Something went wrong ({code}).',
+  'agentMailErrGeneric':
+      'The mail service did not answer as expected. Try again in a moment.',
   'agentMailUnreadable': 'This mail could not be decrypted.',
   'agentMailContactUnreadable': 'This contact could not be decrypted.',
   'agentMailErrUnseal': 'This could not be decrypted.',
