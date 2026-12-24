@@ -182,7 +182,7 @@ void main() {
     expect(_switch(tester, 'sudo').value, isFalse);
   });
 
-  testWidgets('a refused change shows the reason and the kept value', (
+  testWidgets('a refused change says so plainly and keeps the value', (
     tester,
   ) async {
     final (_, AgentsPermissionsService service) = await _open(tester);
@@ -198,11 +198,16 @@ void main() {
       find.byKey(const ValueKey<String>('agent-permissions-error')),
       findsOneWidget,
     );
-    expect(find.textContaining('could not save'), findsOneWidget);
+    // Plain words; the host's text (an exception type) stays in the log.
+    expect(
+      find.textContaining('did not save the change and kept the last'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('OSError'), findsNothing);
     expect(_switch(tester, 'sudo').value, isTrue);
   });
 
-  testWidgets('an unknown agent shows the host reason, nothing editable', (
+  testWidgets('an unknown agent says so in plain words, nothing editable', (
     tester,
   ) async {
     final (_, AgentsPermissionsService service) = await _open(tester);
@@ -210,7 +215,11 @@ void main() {
       permissionsReply('a', null, error: "unknown agent 'a'"),
     );
     await tester.pump();
-    expect(find.textContaining('unknown agent'), findsOneWidget);
+    expect(
+      find.textContaining('did not send the permissions of this agent'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('unknown agent'), findsNothing);
     expect(_switch(tester, 'sudo').onChanged, isNull);
   });
 

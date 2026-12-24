@@ -83,6 +83,7 @@ import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart'
     show WebSocketChannelException;
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_pairing_uri.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
@@ -234,10 +235,13 @@ class AgentsCloudRelayAddress {
 
 /// Raised when the relay refuses the handshake or the pairing claim. The
 /// message is written for a person, because it is what the pairing screen shows.
-class AgentsCloudRelayException implements Exception {
+class AgentsCloudRelayException implements UserFacingException {
   const AgentsCloudRelayException(this.message, {this.code});
 
   final String message;
+
+  @override
+  String get userMessage => message;
 
   /// The server's machine-readable code, when it sent one. Never shown.
   final String? code;

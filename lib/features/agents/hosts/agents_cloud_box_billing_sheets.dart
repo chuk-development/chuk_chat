@@ -33,6 +33,7 @@ import 'package:chuk_chat/shared/expressive/feedback.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/features/agents/hosts/agents_cloud_box_addon.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 
 /// Opens the checkout with the add-on in [size] pre-selected.
 typedef CloudBoxCheckoutOpener = Future<void> Function(
@@ -193,17 +194,19 @@ class _CloudBoxBookSheetState extends State<CloudBoxBookSheet>
         setState(() => _busy = false);
         return;
       }
+      logUserError(error, null, 'cloud box: book');
       setState(() {
         _busy = false;
         _error = error.alreadyBooked
             ? l.cloudBoxAlreadyBooked
-            : l.cloudBoxActionFailed;
+            : describeError(context, error);
       });
-    } catch (_) {
+    } catch (error, stack) {
       if (!mounted) return;
+      logUserError(error, stack, 'cloud box: book');
       setState(() {
         _busy = false;
-        _error = l.cloudBoxActionFailed;
+        _error = describeError(context, error);
       });
     }
   }
@@ -361,19 +364,21 @@ class _CloudBoxResizeSheetState extends State<CloudBoxResizeSheet>
         setState(() => _busy = false);
         return;
       }
+      logUserError(error, null, 'cloud box: resize');
       setState(() {
         _busy = false;
         _error = error.doesNotFit
             ? l.cloudBoxDoesNotFit
             : error.noPlan
             ? l.cloudBoxNoSubscription
-            : l.cloudBoxActionFailed;
+            : describeError(context, error);
       });
-    } catch (_) {
+    } catch (error, stack) {
       if (!mounted) return;
+      logUserError(error, stack, 'cloud box: resize');
       setState(() {
         _busy = false;
-        _error = l.cloudBoxActionFailed;
+        _error = describeError(context, error);
       });
     }
   }
@@ -439,18 +444,27 @@ Future<bool> confirmCloudBoxCancel(
     await (api ?? HttpAgentsCloudBoxApi.instance).cancel();
   } on AgentsCloudBoxException catch (error) {
     if (!context.mounted) return false;
-    AppNotifications.show(
-      context,
-      error.noPlan ? l.cloudBoxNoSubscription : l.cloudBoxActionFailed,
-      kind: AppNotificationKind.error,
-    );
+    if (error.noPlan) {
+      AppNotifications.show(
+        context,
+        l.cloudBoxNoSubscription,
+        kind: AppNotificationKind.error,
+      );
+    } else {
+      showErrorNotice(
+        context,
+        error,
+        what: 'The cloud computer was not cancelled.',
+      );
+    }
     return false;
-  } catch (_) {
+  } catch (error, stack) {
     if (!context.mounted) return false;
-    AppNotifications.show(
+    showErrorNotice(
       context,
-      l.cloudBoxActionFailed,
-      kind: AppNotificationKind.error,
+      error,
+      stack: stack,
+      what: 'The cloud computer was not cancelled.',
     );
     return false;
   }
@@ -546,15 +560,14 @@ mixin _CloudBoxPaymentState<T extends StatefulWidget> on State<T> {
     if (url == null) return;
     try {
       await (_openPaymentPage ?? openCloudBoxPaymentPage)(url);
-    } catch (error) {
-      if (kDebugMode) {
-        debugPrint('cloud box: payment page failed (${error.runtimeType})');
-      }
+    } catch (error, stack) {
       if (!mounted) return;
-      AppNotifications.show(
+      showErrorNotice(
         context,
-        _l(context).cloudBoxActionFailed,
-        kind: AppNotificationKind.error,
+        error,
+        stack: stack,
+        what: 'The payment page did not open.',
+        onRetry: () => unawaited(_openInvoice()),
       );
     }
   }
@@ -562,15 +575,14 @@ mixin _CloudBoxPaymentState<T extends StatefulWidget> on State<T> {
   Future<void> _openPaymentDetails() async {
     try {
       await (_openPortal ?? openBillingPortal)();
-    } catch (error) {
-      if (kDebugMode) {
-        debugPrint('cloud box: billing portal failed (${error.runtimeType})');
-      }
+    } catch (error, stack) {
       if (!mounted) return;
-      AppNotifications.show(
+      showErrorNotice(
         context,
-        _l(context).cloudBoxActionFailed,
-        kind: AppNotificationKind.error,
+        error,
+        stack: stack,
+        what: 'The page for your payment details did not open.',
+        onRetry: () => unawaited(_openPaymentDetails()),
       );
     }
   }

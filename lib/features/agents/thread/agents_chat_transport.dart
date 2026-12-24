@@ -1035,7 +1035,11 @@ class AgentsChatTransport {
           }
           chain = chain.then((_) => handle(event));
         },
-        onError: (Object error, StackTrace _) {
+        onError: (Object error, StackTrace stack) {
+          // The socket's own text ("Bad state: ...") is for the log only.
+          if (kDebugMode) {
+            debugPrint('[agents-adapter] stream dropped: $error\n$stack');
+          }
           chain = chain.then((_) async {
             if (terminated) return;
             terminated = true;
@@ -1046,7 +1050,12 @@ class AgentsChatTransport {
             // offered as something to "continue" — the reconnect's replay is
             // what brings its content back. `streamFailure` stays for a run
             // the host itself reported as dead (`AgentsRelayRunError`).
-            emit(ErrorEvent('$error', code: StreamErrorCodes.connectionLost));
+            emit(
+              const ErrorEvent(
+                kAgentsConnectionDroppedNotice,
+                code: StreamErrorCodes.connectionLost,
+              ),
+            );
             emit(DoneEvent());
             closeOut();
           });

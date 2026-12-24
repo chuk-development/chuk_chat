@@ -453,6 +453,11 @@ class AgentsPermissionsService extends ChangeNotifier {
     }
     _optimistic.remove(agentId);
     if (hasError) {
+      // Kept for [errorOf]; the screen says it in its own words, the host's
+      // text (it can name an exception type) goes to the log.
+      if (kDebugMode) {
+        debugPrint('[agent-permissions] host refused $agentId: $error');
+      }
       _errors[agentId] = error;
     } else {
       _errors.remove(agentId);

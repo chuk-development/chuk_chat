@@ -28,7 +28,7 @@ import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/features/agents/widgets/agent_model_tile.dart';
 import 'package:chuk_chat/features/agents/hosts/agents_cloud_box_settings_section.dart';
-import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
@@ -653,12 +653,14 @@ class _AgentSettingsViewState extends State<AgentSettingsView> {
   Future<void> _openBilling() async {
     try {
       await openBillingPortal();
-    } catch (error) {
+    } catch (error, stack) {
       if (!mounted) return;
-      AppNotifications.show(
+      showErrorNotice(
         context,
-        error.toString().replaceAll('Exception: ', ''),
-        kind: AppNotificationKind.error,
+        error,
+        stack: stack,
+        what: 'The billing page did not open.',
+        onRetry: () => unawaited(_openBilling()),
       );
     }
   }

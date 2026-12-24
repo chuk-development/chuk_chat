@@ -23,6 +23,7 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/agents/services/agents_permissions_service.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/shared/expressive/feedback.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
@@ -565,7 +566,8 @@ class AgentsUserBrowserAllowAgainButton extends StatelessWidget {
 }
 
 /// Sends "Allow again" through [service] and says so when it could not go
-/// out, or when the host said no (its reason). The host's
+/// out, or when the host said no. The host's reason ("user browser resume
+/// failed: KeyError") goes to the debug log only. The host's
 /// `user_browser_status` answer repaints the views.
 Future<void> allowUserBrowserAgain(
   BuildContext context,
@@ -582,7 +584,13 @@ Future<void> allowUserBrowserAgain(
   }
   final String? refused = result.refused;
   if (refused != null && context.mounted) {
-    pillToast(context, l.ubAllowAgainRefused(refused));
+    logUserError(StateError(refused), null, 'user browser resume refused');
+    pillToast(
+      context,
+      l.ubAllowAgainRefused(
+        describeUserError(l, const UserError(UserErrorKind.unknown)),
+      ),
+    );
   }
 }
 // ── end browser resume ──

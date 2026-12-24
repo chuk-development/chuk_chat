@@ -111,6 +111,12 @@ const String kAgentsNotSentNotice =
     'Not sent yet. The app sends it again on its own when your Sidekicks '
     'answer.';
 
+/// The line of a run whose connection dropped while it ran. The run goes on
+/// on the computer; the reconnect's replay brings its answer back.
+const String kAgentsConnectionDroppedNotice =
+    'The connection to your Sidekicks dropped. The answer comes back when '
+    'they are reachable again.';
+
 /// The reason of a run that never started because the message waits in the
 /// outbox: the link was down when it was sent. It is not a failure. The
 /// stream already said, in calm words, that the app sends it on its own, so

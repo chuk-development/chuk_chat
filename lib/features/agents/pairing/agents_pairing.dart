@@ -48,6 +48,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:crypto/crypto.dart' as crypto;
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_approved_devices.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
 
@@ -89,11 +90,34 @@ enum AgentsPairingRejection {
 /// Thrown whenever a pairing step is refused, carrying a machine-readable
 /// [rejection]. Any failure past key establishment first moves the session to
 /// [AgentsPairingState.aborted] and discards key material.
-class AgentsPairingException implements Exception {
+class AgentsPairingException implements UserFacingException {
   AgentsPairingException(this.rejection, [this.detail]);
 
   final AgentsPairingRejection rejection;
   final String? detail;
+
+  /// What the pairing screen says. The [rejection] name and the [detail]
+  /// are for the log only.
+  @override
+  String get userMessage => switch (rejection) {
+    AgentsPairingRejection.expired =>
+      'This pairing code has expired. Make a new code on your computer and '
+          'pair again.',
+    AgentsPairingRejection.consumed =>
+      'This pairing code was used already. Make a new code on your computer '
+          'and pair again.',
+    AgentsPairingRejection.sasMismatch =>
+      'The codes on the two screens did not match, so the devices were not '
+          'paired. Pair again.',
+    AgentsPairingRejection.channelMismatch ||
+    AgentsPairingRejection.commitmentMismatch ||
+    AgentsPairingRejection.macMismatch ||
+    AgentsPairingRejection.badDeviceProof =>
+      'Your computer could not be checked, so the devices were not paired. '
+          'Pair again.',
+    AgentsPairingRejection.wrongState || AgentsPairingRejection.malformed =>
+      'The pairing stopped half-way. Pair again.',
+  };
 
   @override
   String toString() => detail == null

@@ -383,7 +383,12 @@ void main() {
       'boom',
     );
     await pump(tester, server: server);
-    expect(find.text('Something went wrong (boom).'), findsOneWidget);
+    // A 500 says the server has a problem; the body ("boom") stays hidden.
+    expect(
+      find.textContaining('Our server has a problem right now.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('boom'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
   });
 

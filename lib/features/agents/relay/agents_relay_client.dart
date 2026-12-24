@@ -580,7 +580,9 @@ class AgentsRelayClient
           : await _reconnectDialUrl(hostUrl, trust);
       socket = await _connector(url);
     } catch (e) {
-      _fail('Could not reach host: $e');
+      // The socket's own text is for the log; the state says it plainly.
+      if (kDebugMode) debugPrint('[agents-relay] dial failed: $e');
+      _fail('Could not reach your computer.');
       rethrow;
     }
     if (_disposed) {
@@ -2238,12 +2240,15 @@ class AgentsRelayClient
     _publishAttachment(next.phase);
   }
 
+  /// The state's detail after a failed pairing: plain words only. The
+  /// rejection's name goes to the debug log.
   static String _pairingErrorText(Object error) {
-    if (error is TimeoutException) return 'Pairing timed out';
-    if (error is AgentsPairingException) {
-      return 'Pairing failed (${error.rejection.name})';
+    if (kDebugMode) debugPrint('[agents-relay] pairing error: $error');
+    if (error is TimeoutException) {
+      return 'Your computer did not answer in time. Pair again.';
     }
-    return 'Pairing failed';
+    if (error is AgentsPairingException) return error.userMessage;
+    return 'The pairing did not finish. Pair again.';
   }
 
   /// A sealed frame as it rides the relay: base64 of the frame's JSON text.

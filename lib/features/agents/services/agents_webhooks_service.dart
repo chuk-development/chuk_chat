@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/agents/mail/agent_mail_service.dart'
     show AgentMailTokenSource, supabaseAgentMailToken;
 import 'package:chuk_chat/features/agents/relay/agents_cloud_relay.dart';
@@ -32,9 +33,10 @@ import 'package:chuk_chat/features/automations/services/automations_source.dart'
 /// A failed webhook request. [statusCode] is 0 when the server was not
 /// reached; [code] is the server's `detail` (`too_many_webhooks`,
 /// `not_found`, `invalid_device_id`, ...) or a local code.
-class AgentsWebhookException implements Exception {
+class AgentsWebhookException implements HttpStatusException {
   const AgentsWebhookException(this.statusCode, this.code);
 
+  @override
   final int statusCode;
   final String code;
 
@@ -434,7 +436,11 @@ Future<WebhookCreateResult> createWebhookAutomation({
   } catch (error) {
     // The frame may have left before the send failed.
     answered = false;
-    result = AutomationSaveResult.failed('Could not reach the host: $error');
+    // The socket's own words are for the log, not for the form.
+    logUserError(error, null, 'agent webhooks: automation_create');
+    result = AutomationSaveResult.failed(
+      'Could not reach the host. The automation was not saved.',
+    );
   }
   final AgentsAutomation? saved = result.automation;
   if (saved == null) {

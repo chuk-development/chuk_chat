@@ -53,6 +53,7 @@ import 'package:chuk_chat/features/agents/approvals/agents_plan_review_card.dart
 import 'package:chuk_chat/features/agents/approvals/agents_question_card.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart'; // F1
 import 'package:chuk_chat/features/agents/services/agents_shell_status.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/core/notifications/agents_notifications.dart';
 import 'package:chuk_chat/features/chat/offline/offline_retry_manager.dart';
 import 'package:chuk_chat/features/connectors/secrets/secrets_service.dart';
@@ -1597,13 +1598,18 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// One plain sentence for whatever went wrong. The user is not shown a code,
   /// a URL or an exception type — there is nothing they could do with any of it.
   static String _pairingFailureText(Object error) {
-    if (error is AgentsCloudRelayException) return error.message;
+    logUserError(error, null, 'agents pairing');
+    // The relay, the pairing and the frame check all say what happened in
+    // their own plain sentence (UserFacingException).
+    if (error is UserFacingException) return error.userMessage;
     return 'That did not work. Make sure Agents is running on your computer, '
         'then scan the code again.';
   }
 
   /// The same for a reconnect of a computer that is already paired.
   static String _connectionFailureText(Object error) {
+    logUserError(error, null, 'agents reconnect');
+    // Anything else heals on the next automatic try: say that, not why.
     if (error is AgentsCloudRelayException) return error.message;
     return _kComputerAway;
   }

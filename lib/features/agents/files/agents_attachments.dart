@@ -17,6 +17,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/agents/files/agents_attachment_store.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_reply_frames.dart';
@@ -158,12 +159,17 @@ enum AgentsAttachmentFailure {
   refused,
 }
 
-class AgentsAttachmentException implements Exception {
+class AgentsAttachmentException implements UserFacingException {
   const AgentsAttachmentException(this.failure, {this.name, this.detail});
 
   final AgentsAttachmentFailure failure;
   final String? name;
+
+  /// For the log only, never on screen.
   final String? detail;
+
+  @override
+  String get userMessage => agentsAttachmentRefusalText(failure, name: name);
 
   /// The selection itself is the problem: sending again will not help, the
   /// user has to change it. Anything else is the link or the host, and the

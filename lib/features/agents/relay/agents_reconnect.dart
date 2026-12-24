@@ -41,6 +41,7 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_device_keys.dart';
 
 /// Which side of the reconnect a session drives. Same naming as §15 pairing.
@@ -72,11 +73,23 @@ enum AgentsReconnectRejection {
 
 /// Thrown whenever a reconnect step is refused, carrying a machine-readable
 /// [rejection]. A failure moves the session to [AgentsReconnectState.aborted].
-class AgentsReconnectException implements Exception {
+class AgentsReconnectException implements UserFacingException {
   AgentsReconnectException(this.rejection, [this.detail]);
 
   final AgentsReconnectRejection rejection;
   final String? detail;
+
+  /// What the thread says. The [rejection] name is for the log only.
+  @override
+  String get userMessage => switch (rejection) {
+    AgentsReconnectRejection.wrongPeer ||
+    AgentsReconnectRejection.badSignature =>
+      'Your computer could not prove it is the one you paired. Pair again.',
+    AgentsReconnectRejection.wrongState ||
+    AgentsReconnectRejection.malformed ||
+    AgentsReconnectRejection.channelMismatch =>
+      'The connection to your computer stopped half-way. Try again.',
+  };
 
   @override
   String toString() => detail == null

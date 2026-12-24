@@ -13,6 +13,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -23,6 +24,7 @@ import 'package:chuk_chat/features/agents/thread/agents_derived_threads.dart';
 import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 import 'package:chuk_chat/shared/expressive/feedback.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
@@ -66,7 +68,11 @@ String agentsCheckpointError(
   }
   if (error == AgentsCheckpoints.errTimeout) return l.ckTimeout;
   if (error.startsWith('busy')) return l.ckBusy(name);
-  return l.ckFailed(error);
+  // The host's own words ("rewind failed: OSError") are for the log only.
+  if (kDebugMode) debugPrint('[checkpoints] host refused: $error');
+  return l.ckFailed(
+    describeUserError(l, const UserError(UserErrorKind.unknown)),
+  );
 }
 
 /// The content of the sheet. Public so a test can pump it bare.

@@ -17,6 +17,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/agents/mail/agent_mail_crypto.dart';
 import 'package:chuk_chat/core/network/api_config_service.dart';
 import 'package:chuk_chat/core/encryption/encryption_service.dart';
@@ -512,10 +513,11 @@ class MailSendResult {
 /// A non-2xx answer, no answer, or a mail key problem. [code] is the
 /// FastAPI `detail` code (`no_subscription`, `mailbox_frozen`, ...) or one
 /// of the client codes below.
-class AgentMailException implements Exception {
+class AgentMailException implements HttpStatusException {
   const AgentMailException(this.statusCode, this.code);
 
   /// 0 when the request did not reach the server, or the problem is local.
+  @override
   final int statusCode;
   final String code;
 

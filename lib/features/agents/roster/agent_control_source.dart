@@ -15,6 +15,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
+
 import 'package:chuk_chat/features/agents/roster/agent_model.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
@@ -430,12 +432,19 @@ class RelayAgentControlSource implements AgentControlSource {
     unawaited(_skills.refresh().then((_) => _onSkills()));
     try {
       await controller.requestAgentStatus(sessionKey);
-    } catch (error) {
+    } catch (error, stack) {
+      // The socket's own text is for the log; the blocks say it plainly.
+      logUserError(error, stack, 'agent status');
+      final String reason = switch (classifyError(error)) {
+        UserError(kind: UserErrorKind.described, :final String detail) =>
+          detail,
+        _ => 'The request did not reach your computer.',
+      };
       notifier.value = notifier.value.copyWith(
-        model: ControlUnavailable<AgentModelChoice>('$error'),
-        tokens: ControlUnavailable<AgentTokenUsage>('$error'),
-        runtime: ControlUnavailable<AgentSessionRuntime>('$error'),
-        sandbox: ControlUnavailable<AgentSandbox>('$error'),
+        model: ControlUnavailable<AgentModelChoice>(reason),
+        tokens: ControlUnavailable<AgentTokenUsage>(reason),
+        runtime: ControlUnavailable<AgentSessionRuntime>(reason),
+        sandbox: ControlUnavailable<AgentSandbox>(reason),
       );
     }
   }

@@ -365,9 +365,13 @@ class _AgentPermissionsSectionState extends State<AgentPermissionsSection> {
         if (error != null) ...<Widget>[
           ExpressiveInfoCard(
             key: const ValueKey<String>('agent-permissions-error'),
+            // The host's own text can name an exception type: it goes to
+            // the debug log (AgentsPermissionsService), not on screen.
             text: known
-                ? 'The host kept the last setting: $error'
-                : 'The host said: $error',
+                ? 'Your computer did not save the change and kept the last '
+                      'setting. Try again.'
+                : 'Your computer did not send the permissions of this '
+                      'agent, so they cannot be changed here.',
             icon: Icons.error_outline,
             tone: scheme.errorContainer,
           ),

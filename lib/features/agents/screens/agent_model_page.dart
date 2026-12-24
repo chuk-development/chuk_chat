@@ -29,6 +29,7 @@ import 'package:chuk_chat/features/model_selection/services/model_prefetch_servi
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/shared/expressive/connected_group.dart';
 import 'package:chuk_chat/shared/expressive/feedback.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/features/agents/widgets/agent_model_tile.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
@@ -259,9 +260,21 @@ class _AgentModelPageState extends State<AgentModelPage> {
         '${providerLabel(saved.providerSlug, modelId: saved.modelId, models: _models)}',
         icon: Icons.check_circle_rounded,
       );
-    } catch (_) {
+    } catch (error, stack) {
       if (mounted) {
-        pillToast(context, 'Could not save. Please try again.');
+        showErrorNotice(
+          context,
+          error,
+          stack: stack,
+          what: 'The model was not changed.',
+          onRetry: () => unawaited(
+            _write(
+              modelId: modelId,
+              providerSlug: providerSlug,
+              reasoningEffort: reasoningEffort,
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);

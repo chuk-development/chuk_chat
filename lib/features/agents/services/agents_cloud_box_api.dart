@@ -40,6 +40,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/agents/mail/agent_mail_service.dart'
     show AgentMailTokenSource, supabaseAgentMailToken;
 import 'package:chuk_chat/features/agents/services/agents_plans.dart'
@@ -161,7 +162,7 @@ class AgentsCloudBoxStatus {
 }
 
 /// Why a cloud computer call failed. The text never holds the token.
-class AgentsCloudBoxException implements Exception {
+class AgentsCloudBoxException implements HttpStatusException {
   const AgentsCloudBoxException(
     this.statusCode,
     this.code, {
@@ -169,6 +170,7 @@ class AgentsCloudBoxException implements Exception {
   });
 
   /// The HTTP status, or 0 when no answer came.
+  @override
   final int statusCode;
 
   /// A short machine code (`network`, `not_signed_in`, `http_500`, ...).

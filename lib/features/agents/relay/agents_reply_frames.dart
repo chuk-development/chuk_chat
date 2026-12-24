@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 
@@ -41,18 +42,25 @@ const Set<String> kAgentsReplyFrameTypes = <String>{
 };
 
 /// Thrown by [AgentsReplyFrames.request] when no reply came in time.
-class AgentsReplyTimeout implements Exception {
+class AgentsReplyTimeout implements UserFacingException {
   const AgentsReplyTimeout(this.type);
 
   final String type;
+
+  @override
+  String get userMessage => 'Your computer did not answer in time.';
 
   @override
   String toString() => 'AgentsReplyTimeout($type)';
 }
 
 /// Thrown when there is no host link to send a request on.
-class AgentsNotConnected implements Exception {
+class AgentsNotConnected implements UserFacingException {
   const AgentsNotConnected();
+
+  @override
+  String get userMessage =>
+      'Not connected to your computer. Try again when it is back.';
 
   @override
   String toString() => 'Not connected to the host';

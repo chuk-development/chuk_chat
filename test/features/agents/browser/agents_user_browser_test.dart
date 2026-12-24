@@ -643,7 +643,9 @@ void main() {
       expect(_subtitleOf('Paired with Chrome'), findsOneWidget);
     });
 
-    testWidgets('a refusal from the host shows its reason', (tester) async {
+    testWidgets('a refusal from the host says so, its text stays in the log', (
+      tester,
+    ) async {
       final (_, AgentsPermissionsService service) = await resumable(tester);
       await tester.tap(find.byKey(button));
       await tester.pump();
@@ -653,10 +655,8 @@ void main() {
       });
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(
-        find.text('Could not allow it again: user browser not enabled'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('It was not allowed again.'), findsOneWidget);
+      expect(find.textContaining('not enabled'), findsNothing);
       // Still stopped: the button stays for another try.
       expect(find.byKey(button), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));

@@ -72,7 +72,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('spam@junk.example'), findsOneWidget);
-    expect(find.text('Something went wrong (boom).'), findsOneWidget);
+    // A 500 says the server has a problem; the body ("boom") stays hidden.
+    expect(
+      find.textContaining('Our server has a problem right now.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('boom'), findsNothing);
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 

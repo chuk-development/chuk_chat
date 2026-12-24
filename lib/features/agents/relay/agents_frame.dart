@@ -19,6 +19,8 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
+
 /// Wire format version. Bump only for a breaking change to the frame layout.
 const String kAgentsFrameVersion = '1';
 
@@ -78,10 +80,26 @@ enum AgentsFrameRejection {
 
 /// Thrown whenever a frame is refused. Carries a machine-readable [rejection]
 /// so callers can count and audit rejects without parsing strings.
-class AgentsFrameRejectedException implements Exception {
+class AgentsFrameRejectedException implements UserFacingException {
   const AgentsFrameRejectedException(this.rejection, [this.detail]);
 
   final AgentsFrameRejection rejection;
+
+  /// What a person reads. The [rejection] name and [detail] are for the log.
+  @override
+  String get userMessage => switch (rejection) {
+    AgentsFrameRejection.unsupportedVersion =>
+      'This app and the Sidekick program on your computer are not the same '
+          'version. Update both, then try again.',
+    AgentsFrameRejection.deviceNotApproved =>
+      'Your computer does not know this device any more. Pair again.',
+    AgentsFrameRejection.keyVersionMismatch =>
+      'Your password changed on another device. Sign in again on this one.',
+    AgentsFrameRejection.timestampOutOfWindow =>
+      'The clock of this device or of your computer is wrong. Set it to the '
+          'right time, then try again.',
+    _ => 'A message from your computer could not be read.',
+  };
 
   /// Short, non-sensitive context. Never contains plaintext, keys or nonces.
   final String? detail;

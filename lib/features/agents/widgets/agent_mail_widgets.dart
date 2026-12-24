@@ -9,11 +9,15 @@ import 'package:chuk_chat/features/agents/mail/agent_mail_crypto.dart';
 import 'package:chuk_chat/features/agents/mail/agent_mail_service.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 
-/// The text a user sees for a failed mail call. Never the raw body.
+/// The text a user sees for a failed mail call. Never the raw body, a code
+/// or a status number.
 String agentMailErrorText(AppLocalizations l, Object error) {
   if (error is AgentMailSealException) return l.agentMailErrUnseal;
-  if (error is! AgentMailException) return l.agentMailErrNetwork;
+  if (error is! AgentMailException) {
+    return describeUserError(l, classifyError(error));
+  }
   if (error.noSubscription) return l.agentMailErrNoSubscription;
   return switch (error.code) {
     'mailbox_frozen' => l.agentMailErrFrozen,
@@ -34,9 +38,19 @@ String agentMailErrorText(AppLocalizations l, Object error) {
     _ => switch (error.statusCode) {
       401 => l.agentMailErrSignedOut,
       404 => l.agentMailErrNotFound,
-      _ => l.agentMailErrGeneric(error.code),
+      _ => _generic(l, error),
     },
   };
+}
+
+/// A status the switch above does not name: the shared sentence when the
+/// status says more (server down, too many tries), else the mail one.
+String _generic(AppLocalizations l, AgentMailException error) {
+  final UserError classified = classifyError(error);
+  if (classified.kind == UserErrorKind.unknown) {
+    return l.agentMailErrGeneric('');
+  }
+  return describeUserError(l, classified);
 }
 
 /// Today: the time. This year: day and month. Older: the short date.

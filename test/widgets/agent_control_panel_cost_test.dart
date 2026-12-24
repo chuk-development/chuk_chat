@@ -247,16 +247,23 @@ void main() {
     await tester.pump();
     expect(tester.widget<TextField>(field).controller!.text, '7.50');
 
-    // A refusal from the host is shown as it said it.
+    // A refusal from the host is said in plain words; its own text names a
+    // wire field and stays in the log.
     await tester.enterText(field, '8');
     await tester.tap(find.byKey(const ValueKey('budget-weekly-save')));
     await tester.pump();
     hostSays(7.5, error: 'budget_weekly must be a number from 0 to 10000');
     await tester.pump();
     expect(
-      find.text('budget_weekly must be a number from 0 to 10000'),
+      find.text(
+        'Your computer did not save the budget. Check the amount and '
+        'try again.',
+      ),
       findsOneWidget,
     );
+    expect(find.textContaining('budget_weekly'), findsNothing);
+    // What the user typed stays in the field.
+    expect(tester.widget<TextField>(field).controller!.text, '8');
   });
 
   testWidgets('the cost fits 360 dp at 1.3 text scale', (tester) async {

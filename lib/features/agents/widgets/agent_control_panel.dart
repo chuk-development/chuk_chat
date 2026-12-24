@@ -621,10 +621,20 @@ class _WeeklyBudgetFieldState extends State<WeeklyBudgetField> {
   void _onService() {
     if (!mounted) return;
     setState(() {
-      _takeHostValue(force: _waiting);
+      final String? error = _waiting
+          ? widget.service.errorOf(widget.agentId)
+          : null;
+      // A refusal keeps what the user typed; only a value the host took
+      // replaces the field.
+      _takeHostValue(force: _waiting && error == null);
       if (_waiting) {
-        final String? error = widget.service.errorOf(widget.agentId);
-        _error = error;
+        // The host's text ("budget_weekly must be ...") names a field and
+        // goes to the log (AgentsPermissionsService); the field says it
+        // plainly.
+        _error = error == null
+            ? null
+            : 'Your computer did not save the budget. Check the amount and '
+                  'try again.';
         _waiting = false;
       }
     });
