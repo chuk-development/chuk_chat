@@ -66,6 +66,12 @@ Do not use relative imports. Use `package:chuk_chat/...` for all project files.
 - Use `catch (_)` only for a background failure that is not important.
 - Do not only log an error in a `catch` block and then return. Update the UI
   state, so that the user sees the failure and can recover.
+- Show a failure with `showErrorNotice` or `describeError`
+  (`lib/shared/feedback/error_feedback.dart`). Say what did not happen and
+  why. Never put `$e`, `e.toString()` or a status code in visible text. The
+  button names the next step ("Try again"), not "OK". Never clear what the
+  user typed when an action fails. An exception with a plain sentence
+  implements `UserFacingException` (CHAT-434).
 
 ## State
 
