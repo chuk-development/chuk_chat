@@ -23,8 +23,6 @@ import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/feedback/error_feedback.dart';
-import 'package:chuk_chat/features/brain_dump/brain_dump.dart';
-import 'package:chuk_chat/features/brain_dump/screens/brain_dump_page.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -349,14 +347,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       );
                     },
                   ),
-                  // FEATURE_BRAIN_DUMP (owner-only).
-                  if (BrainDump.isSupported)
-                    _SettingsRow(
-                      icon: Icons.mic_none_rounded,
-                      title: 'Brain Dump',
-                      subtitle: 'Reden, der Sidekick räumt auf',
-                      onTap: () => BrainDumpPage.show(Navigator.of(context)),
-                    ),
                   // FEATURE_VOICE_CALL (owner-only test): what a call with the
                   // agent needs from Android, on its own page.
                   if (voiceIncomingEnabled)
