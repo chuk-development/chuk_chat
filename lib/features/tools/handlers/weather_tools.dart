@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
@@ -317,6 +318,24 @@ String _formatBraveWeather(
     buf.writeln('Current: ${parts.join(' · ')}');
   }
 
+  final coords = _coordinates(location);
+  final daily = weather['daily'];
+  final firstDay = daily is List && daily.isNotEmpty && daily.first is Map
+      ? Map<String, dynamic>.from(daily.first as Map)
+      : null;
+  final sunToday =
+      _sunPart(
+        current is Map ? Map<String, dynamic>.from(current) : null,
+        tzOffset,
+      ) ??
+      _sunPart(firstDay, tzOffset) ??
+      _computedSunPart(
+        _todayLocal(weather, firstDay, tzOffset),
+        coords,
+        tzOffset,
+      );
+  if (sunToday != null) buf.writeln('Sun today: $sunToday');
+
   final alerts = weather['alerts'];
   if (alerts is List && alerts.isNotEmpty) {
     buf.writeln('Alerts:');
@@ -332,7 +351,6 @@ String _formatBraveWeather(
     }
   }
 
-  final daily = weather['daily'];
   if (daily is List && daily.isNotEmpty) {
     final count = (action == 'forecast' ? (days ?? 7) : 3).clamp(
       1,
@@ -357,6 +375,9 @@ String _formatBraveWeather(
         ?_windPart(d['wind']),
       ];
       final date = _localDateTime(d['ts'], tzOffset);
+      final sun =
+          _sunPart(d, tzOffset) ?? _computedSunPart(date, coords, tzOffset);
+      if (sun != null) parts.add(sun);
       buf.writeln(
         '- ${date == null ? '' : '${_isoDate(date)}: '}${parts.join(' · ')}',
       );
@@ -450,6 +471,151 @@ String _two(int n) => n.toString().padLeft(2, '0');
 String _isoDate(DateTime t) => '${t.year}-${_two(t.month)}-${_two(t.day)}';
 
 String _hhmm(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
+
+/// A unix-seconds timestamp from Brave (number or numeric string), else null.
+DateTime? _sunTime(Object? ts, int tzOffsetSeconds) {
+  final seconds = _asNum(ts);
+  if (seconds == null || seconds <= 0) return null;
+  return _localDateTime(seconds, tzOffsetSeconds);
+}
+
+String? _formatSun(DateTime? rise, DateTime? set) {
+  final parts = <String>[
+    if (rise != null) 'sunrise ${_hhmm(rise)}',
+    if (set != null) 'sunset ${_hhmm(set)}',
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
+
+/// `sunrise HH:MM · sunset HH:MM` from Brave's own `sunrise` / `sunset`.
+String? _sunPart(Map<String, dynamic>? src, int tzOffsetSeconds) {
+  if (src == null) return null;
+  return _formatSun(
+    _sunTime(src['sunrise'], tzOffsetSeconds),
+    _sunTime(src['sunset'], tzOffsetSeconds),
+  );
+}
+
+/// The same line, computed from the place's coordinates for [localDate]
+/// when Brave sent no sun times. Null without coordinates or a date, and
+/// on polar day or night.
+String? _computedSunPart(
+  DateTime? localDate,
+  ({double lat, double lon})? coords,
+  int tzOffsetSeconds,
+) {
+  if (localDate == null || coords == null) return null;
+  final sun = sunTimesUtc(localDate, coords.lat, coords.lon);
+  if (sun == null) return null;
+  final offset = Duration(seconds: tzOffsetSeconds);
+  return _formatSun(sun.sunrise.add(offset), sun.sunset.add(offset));
+}
+
+/// Today's date at the place, from `current_time_iso`, else the current
+/// or first daily timestamp.
+DateTime? _todayLocal(
+  Map<String, dynamic> weather,
+  Map<String, dynamic>? firstDay,
+  int tzOffsetSeconds,
+) {
+  final iso = weather['current_time_iso'];
+  if (iso is String && iso.length >= 10) {
+    final date = DateTime.tryParse('${iso.substring(0, 10)}T00:00:00Z');
+    if (date != null) return date;
+  }
+  final current = weather['current_weather'];
+  return _localDateTime(
+        current is Map ? current['ts'] : null,
+        tzOffsetSeconds,
+      ) ??
+      _localDateTime(firstDay?['ts'], tzOffsetSeconds);
+}
+
+/// Latitude and longitude of a Brave `location` map: `coords: {lat, lon}`,
+/// `coords: [lat, lon]` or top-level `lat`/`lon`/`latitude`/`longitude`.
+({double lat, double lon})? _coordinates(Map<String, dynamic> location) {
+  ({double lat, double lon})? fromMap(Map src) {
+    final lat = _asNum(src['lat'] ?? src['latitude']);
+    final lon = _asNum(src['lon'] ?? src['lng'] ?? src['longitude']);
+    if (lat == null || lon == null) return null;
+    if (lat.abs() > 90 || lon.abs() > 180) return null;
+    return (lat: lat.toDouble(), lon: lon.toDouble());
+  }
+
+  for (final key in const ['coords', 'coordinates']) {
+    final value = location[key];
+    if (value is Map) {
+      final c = fromMap(value);
+      if (c != null) return c;
+    } else if (value is List && value.length >= 2) {
+      final c = fromMap({'lat': value[0], 'lon': value[1]});
+      if (c != null) return c;
+    }
+  }
+  return fromMap(location);
+}
+
+/// Sunrise and sunset in UTC for the calendar day [date] (only its year,
+/// month and day count) at [latitude]/[longitude], by the NOAA solar
+/// calculator equations (accurate to about a minute). Null on polar day or
+/// polar night.
+@visibleForTesting
+({DateTime sunrise, DateTime sunset})? sunTimesUtc(
+  DateTime date,
+  double latitude,
+  double longitude,
+) {
+  const rad = math.pi / 180;
+  final midnight = DateTime.utc(date.year, date.month, date.day);
+  // Julian day of 0h UTC on that date, moved to the place's solar noon.
+  final julianDay =
+      midnight.millisecondsSinceEpoch / 86400000 +
+      2440587.5 +
+      (720 - 4 * longitude) / 1440;
+  final t = (julianDay - 2451545) / 36525;
+
+  final meanLong = (280.46646 + t * (36000.76983 + t * 0.0003032)) % 360;
+  final meanAnom = 357.52911 + t * (35999.05029 - 0.0001537 * t);
+  final ecc = 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
+  final center =
+      math.sin(meanAnom * rad) * (1.914602 - t * (0.004817 + 0.000014 * t)) +
+      math.sin(2 * meanAnom * rad) * (0.019993 - 0.000101 * t) +
+      math.sin(3 * meanAnom * rad) * 0.000289;
+  final omega = 125.04 - 1934.136 * t;
+  final appLong = meanLong + center - 0.00569 - 0.00478 * math.sin(omega * rad);
+  final meanObliq =
+      23 +
+      (26 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60) / 60;
+  final obliq = meanObliq + 0.00256 * math.cos(omega * rad);
+  final decl = math.asin(math.sin(obliq * rad) * math.sin(appLong * rad));
+
+  final y = math.pow(math.tan(obliq * rad / 2), 2).toDouble();
+  final l0 = meanLong * rad;
+  final m = meanAnom * rad;
+  final eqTime =
+      4 /
+      rad *
+      (y * math.sin(2 * l0) -
+          2 * ecc * math.sin(m) +
+          4 * ecc * y * math.sin(m) * math.cos(2 * l0) -
+          0.5 * y * y * math.sin(4 * l0) -
+          1.25 * ecc * ecc * math.sin(2 * m));
+
+  final lat = latitude * rad;
+  final cosHourAngle =
+      math.cos(90.833 * rad) / (math.cos(lat) * math.cos(decl)) -
+      math.tan(lat) * math.tan(decl);
+  if (cosHourAngle.isNaN || cosHourAngle < -1 || cosHourAngle > 1) {
+    return null;
+  }
+  final hourAngle = math.acos(cosHourAngle) / rad;
+  final noon = 720 - 4 * longitude - eqTime;
+  Duration minutes(double m) => Duration(seconds: (m * 60).round());
+  return (
+    sunrise: midnight.add(minutes(noon - 4 * hourAngle)),
+    sunset: midnight.add(minutes(noon + 4 * hourAngle)),
+  );
+}
 
 /// Eight-point compass direction for a wind bearing in degrees.
 @visibleForTesting

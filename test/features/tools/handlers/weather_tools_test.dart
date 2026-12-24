@@ -133,9 +133,20 @@ void main() {
     // 2026-09-23; values made up). The generic reader never matched it, so
     // every call dumped ~16 kB of raw JSON, the same for current, forecast
     // and hourly, and the model called `weather` again and again.
-    Map<String, dynamic> braveRichPayload() {
+    // 2026-09-23 12:00 UTC; Kiel is UTC+2 in September.
+    const noon = 1790164800;
+    // 05:12 and 17:20 UTC = 07:12 and 19:20 in Kiel.
+    const sunriseShift = -24480;
+    const sunsetShift = 19200;
+
+    Map<String, dynamic> braveRichPayload({
+      bool sun = false,
+      Object? coords = const {'lat': 54.32, 'lon': 10.13},
+    }) {
       Map<String, dynamic> day(int ts, int id, String description) => {
         'ts': ts,
+        if (sun) 'sunrise': ts + sunriseShift,
+        if (sun) 'sunset': ts + sunsetShift,
         'date_i18n': 'Mittwoch, Sept. 23',
         'temperature': {'day': 17.53, 'min': 9.28, 'max': 17.91},
         'feels_like': {'day': 17.4},
@@ -153,8 +164,6 @@ void main() {
         'pop': 0.35,
         'rain': 3.74,
       };
-      // 2026-09-23 12:00 UTC; Kiel is UTC+2 in September.
-      const noon = 1790164800;
       return {
         'vertical': 'weather',
         'data': {
@@ -169,11 +178,14 @@ void main() {
                   'name': 'Kiel',
                   'country': 'DE',
                   'tzoffset': 7200,
-                  'coords': {'lat': 54.32, 'lon': 10.13},
+                  'coords': ?coords,
                 },
                 'current_time_iso': '2026-09-23T20:53:42',
                 'current_weather': {
                   'ts': noon,
+                  // A numeric string must work as well as a number.
+                  if (sun) 'sunrise': '${noon + sunriseShift}',
+                  if (sun) 'sunset': noon + sunsetShift,
                   'temp': 15.11,
                   'feels_like': 14.82,
                   'humidity': 82,
@@ -207,12 +219,16 @@ void main() {
       };
     }
 
-    Future<String> runWeather(Map<String, dynamic> args) => executeWeather(
+    Future<String> runWeather(
+      Map<String, dynamic> args, {
+      Map<String, dynamic>? payload,
+    }) => executeWeather(
       serverHttpUrl: 'https://api.example.com',
       serverHeaders: const {},
       args: args,
       client: MockClient(
-        (request) async => http.Response(jsonEncode(braveRichPayload()), 200),
+        (request) async =>
+            http.Response(jsonEncode(payload ?? braveRichPayload()), 200),
       ),
     );
 
@@ -268,6 +284,106 @@ void main() {
       expect(dailyLines(forecast), 7);
       expect(hourlyLines(current), 8);
       expect(hourlyLines(hourly), 16);
+    });
+
+    test('prints Brave sunrise and sunset in local time', () async {
+      final result = await runWeather(const {
+        'location': 'Kiel',
+      }, payload: braveRichPayload(sun: true));
+
+      expect(result, contains('Sun today: sunrise 07:12 · sunset 19:20'));
+      expect(
+        result,
+        contains(
+          RegExp(
+            r'^- 2026-09-24: .*· sunrise 07:12 · sunset 19:20$',
+            multiLine: true,
+          ),
+        ),
+      );
+      // "Local time" stays: the card reads the current hour from it.
+      expect(result, contains('Local time: 2026-09-23 20:53'));
+    });
+
+    test('computes sun times from coordinates when Brave has none', () async {
+      final result = await runWeather(const {'location': 'Kiel'});
+
+      // Kiel (54.32 N, 10.13 E), 2026-09-23: 07:07 and 19:16 CEST. Each
+      // following day sunrise is later and sunset earlier.
+      expect(result, contains('Sun today: sunrise 07:07 · sunset 19:16'));
+      expect(
+        result,
+        contains(
+          RegExp(
+            r'^- 2026-09-25: .*· sunrise 07:10 · sunset 19:11$',
+            multiLine: true,
+          ),
+        ),
+      );
+    });
+
+    test('accepts coordinates as a [lat, lon] list', () async {
+      final result = await runWeather(const {
+        'location': 'Kiel',
+      }, payload: braveRichPayload(coords: [54.32, 10.13]));
+      expect(result, contains('Sun today: sunrise 07:07 · sunset 19:16'));
+    });
+
+    test('prints no sun times without Brave data or coordinates', () async {
+      final payload = braveRichPayload(coords: null);
+      final weather =
+          ((payload['data'] as Map)['results'] as List).first['weather']
+              as Map<String, dynamic>;
+      // Values that are not unix seconds are ignored.
+      (weather['current_weather'] as Map)['sunrise'] = '07:12';
+      (weather['current_weather'] as Map)['sunset'] = {'ts': 1};
+
+      final result = await runWeather(const {
+        'location': 'Kiel',
+      }, payload: payload);
+      expect(result, isNot(contains('Sun today')));
+      expect(result, isNot(contains('sunrise')));
+      expect(result, isNot(contains('sunset')));
+    });
+
+    group('sunTimesUtc (NOAA)', () {
+      void expectNear(DateTime actual, DateTime expected) {
+        expect(
+          actual.difference(expected).inSeconds.abs(),
+          lessThanOrEqualTo(120),
+          reason: '$actual vs $expected',
+        );
+      }
+
+      test('Berlin, winter solstice', () {
+        // 08:15 and 15:54 CET.
+        final sun = sunTimesUtc(DateTime.utc(2026, 12, 21), 52.52, 13.405)!;
+        expectNear(sun.sunrise, DateTime.utc(2026, 12, 21, 7, 15));
+        expectNear(sun.sunset, DateTime.utc(2026, 12, 21, 14, 54));
+      });
+
+      test('London, summer solstice', () {
+        // 04:43 and 21:21 BST.
+        final sun = sunTimesUtc(DateTime.utc(2026, 6, 21), 51.5074, -0.1278)!;
+        expectNear(sun.sunrise, DateTime.utc(2026, 6, 21, 3, 43));
+        expectNear(sun.sunset, DateTime.utc(2026, 6, 21, 20, 21));
+      });
+
+      test('Sydney: local sunrise falls on the previous UTC day', () {
+        // 05:41 and 20:05 AEDT (UTC+11).
+        final sun = sunTimesUtc(
+          DateTime.utc(2026, 12, 21),
+          -33.8688,
+          151.2093,
+        )!;
+        expectNear(sun.sunrise, DateTime.utc(2026, 12, 20, 18, 41));
+        expectNear(sun.sunset, DateTime.utc(2026, 12, 21, 9, 5));
+      });
+
+      test('polar night and polar day give null', () {
+        expect(sunTimesUtc(DateTime.utc(2026, 12, 21), 69.65, 18.96), isNull);
+        expect(sunTimesUtc(DateTime.utc(2026, 6, 21), 69.65, 18.96), isNull);
+      });
     });
 
     test('maps OpenWeatherMap ids to WMO codes', () {

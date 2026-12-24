@@ -1,16 +1,25 @@
-// Home weather: a compact tile of its own (the chat's WeatherBlockWidget is a
-// full-width gradient block; a dashboard tile needs a flat tonal card). It
-// reads the same WMO codes.
+// Home weather: the chat's pixel landscape (pixel_weather/) as a Home tile.
+// The phase comes from the clock ([WeatherTile.now]), the weather from the
+// WMO code; the full-width tile adds the forecast days.
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/daily_list.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/pixel_font.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/pixel_weather_card.dart'
+    show shortPlace;
+import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/scene_renderer.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/scene_view.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/weather_data.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/weather_mood.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/weather_strings.dart';
 import 'package:chuk_chat/features/dashboard/services/dashboard_model.dart';
-import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/features/dashboard/widgets/dashboard_card.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 
-/// The glyph for a WMO weather code.
+/// The glyph for a WMO weather code (the header pill uses it).
 HugeIconData weatherGlyph(int code) {
   if (code == 0) return HugeIcons.sun01;
   if (code == 1 || code == 2) return HugeIcons.sunCloud01;
@@ -26,7 +35,10 @@ HugeIconData weatherGlyph(int code) {
   return HugeIcons.sunCloud01;
 }
 
-String _deg(double? v) => v == null ? '–' : '${v.round()}°';
+/// The rows of the scene a tile shows (the sky top and the chart ground
+/// are cut).
+const int _tileTop = 2;
+const int _tileBottom = 126;
 
 class WeatherTile extends StatelessWidget {
   const WeatherTile({super.key, required this.weather, required this.now});
@@ -37,305 +49,161 @@ class WeatherTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final MaterialYouTokens m3 = theme.m3;
+    final AppLocalizations l = dashboardStrings(context);
     final bool full = weather.size == DashboardSize.full;
     final String locale =
         Localizations.maybeLocaleOf(context)?.toLanguageTag() ?? 'en';
-    final WeatherDay? today = weather.daily.isEmpty
-        ? null
-        : weather.daily.first;
-    final List<WeatherDay> days = full ? weather.daily : const <WeatherDay>[];
-
-    // The week's range, so every day's bar sits on the same scale.
-    final List<double> lows = <double>[
-      for (final WeatherDay d in weather.daily)
-        if (d.min != null) d.min!,
-      if (weather.temp != null) weather.temp!,
-    ];
-    final List<double> highs = <double>[
-      for (final WeatherDay d in weather.daily)
-        if (d.max != null) d.max!,
-      if (weather.temp != null) weather.temp!,
-    ];
-    final double? weekLo = lows.isEmpty
-        ? null
-        : lows.reduce((a, b) => a < b ? a : b);
-    final double? weekHi = highs.isEmpty
-        ? null
-        : highs.reduce((a, b) => a > b ? a : b);
-
-    final Widget current = Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: <Widget>[
-        Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              _deg(weather.temp),
-              key: ValueKey<String>('weather-temp-${weather.id}'),
-              style: theme.textTheme.displayMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                height: 1,
-                letterSpacing: -2,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        HugeIcon(
-          weatherGlyph(weather.code),
-          size: full ? 52 : 40,
-          color: theme.colorScheme.onSurface,
-        ),
-      ],
+    final DayHours hours = now.hour + now.minute / 60;
+    final DayPhase phase = phaseFor(hours, kDefaultSunrise, kDefaultSunset);
+    final WeatherKind kind = kindForCode(weather.code);
+    final Mood m = moodFor(phase, kind);
+    final SceneSpec spec = SceneSpec(
+      phase: phase,
+      kind: kind,
+      arc: skyArc(hours, kDefaultSunrise, kDefaultSunset),
+      compact: !full,
     );
+    final String place = weather.place.isNotEmpty
+        ? shortPlace(weather.place)
+        : weather.title;
+    final String condition = weather.condition.isNotEmpty
+        ? weather.condition
+        : conditionName(l, weather.code, phase);
+    final String when = dashboardRelativeTime(l, weather.updatedAt, now);
+    final String footer = <String>[
+      if (weather.by.isNotEmpty) weather.by,
+      if (when.isNotEmpty) when,
+    ].join(' · ');
+    final bool fill = DashboardTileFill.of(context);
+    final TextStyle base = theme.textTheme.bodyMedium ?? const TextStyle();
 
-    final Widget condition = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        if (weather.condition.isNotEmpty)
-          Text(
-            weather.condition,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-        if (weather.place.isNotEmpty && weather.place != weather.title)
-          Text(
-            weather.place,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: m3.onSurfaceVariant,
-            ),
-          ),
-      ],
-    );
-
-    final Widget? range =
-        today == null || today.min == null || today.max == null
-        ? null
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+    // Laid out at one design width and scaled to fit (no LayoutBuilder:
+    // Home rows measure their tiles' intrinsic height).
+    final double w = full ? 400 : 200;
+    final double u = w / kSceneW;
+    final double fp = (full ? 1.15 : 1.5) * u;
+    const int rows = _tileBottom - _tileTop;
+    final Widget scene = AspectRatio(
+      aspectRatio: kSceneW / rows,
+      child: FittedBox(
+        fit: BoxFit.fill,
+        child: SizedBox(
+          width: w,
+          height: rows * u,
+          child: Stack(
             children: <Widget>[
-              Text(
-                _deg(today.min),
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: m3.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
+              PixelScene(
+                spec: spec,
+                mood: m,
+                top: _tileTop,
+                bottom: _tileBottom,
+              ),
+              Positioned(
+                left: 11 * u,
+                top: (8.5 - _tileTop) * u,
+                right: full ? 64 * u : 11 * u,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      place,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: base.copyWith(
+                        fontSize: full ? 6.9 * u : 10 * u,
+                        fontWeight: FontWeight.w500,
+                        color: m.text,
+                        height: 1.15,
+                      ),
+                    ),
+                    Text(
+                      condition,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: base.copyWith(
+                        fontSize: full ? 4.9 * u : 7.5 * u,
+                        fontWeight: FontWeight.w500,
+                        color: Color.lerp(m.text, m.sky[3], 0.12),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: RangeBar(
-                  lo: weekLo ?? today.min!,
-                  hi: weekHi ?? today.max!,
-                  from: today.min!,
-                  to: today.max!,
-                  marker: weather.temp,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                _deg(today.max),
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w700,
+              Positioned(
+                right: 9.5 * u,
+                top: full ? (8 - _tileTop) * u : null,
+                bottom: full ? null : 44 * u,
+                child: PixelTemperature(
+                  value: temperatureLabel(weather.temp),
+                  pixel: fp,
+                  color: m.text,
+                  shadow: m.shadow,
+                  textKey: ValueKey<String>('weather-temp-${weather.id}'),
                 ),
               ),
             ],
-          );
-
-    return DashboardCard(
-      widget: weather,
-      now: now,
-      leading: HugeIcon(
-        HugeIcons.location01,
-        size: 16,
-        color: m3.onSurfaceVariant,
+          ),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          current,
-          const SizedBox(height: 8),
-          condition,
-          if (range != null) ...<Widget>[const SizedBox(height: 14), range],
-          if (days.length > 1) ...<Widget>[
-            const SizedBox(height: 18),
-            Row(
-              children: <Widget>[
-                for (final WeatherDay d in days)
-                  Expanded(
-                    child: _Day(
-                      day: d,
-                      label: d.date == null
-                          ? ''
-                          : DateFormat.E(locale).format(d.date!.toLocal()),
-                    ),
+    );
+
+    final List<WeatherDay> days = full ? weather.daily : const <WeatherDay>[];
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(kDashboardCardRadius),
+      child: ColoredBox(
+        color: m.ground,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+          children: <Widget>[
+            scene,
+            if (days.length > 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                child: PixelDailyList(
+                  dense: true,
+                  mood: m,
+                  days: <PixelDayRow>[
+                    for (int i = 0; i < days.length; i++)
+                      PixelDayRow(
+                        label: days[i].date == null
+                            ? ''
+                            : _day(days[i].date!, locale),
+                        code: days[i].code,
+                        min: days[i].min,
+                        max: days[i].max,
+                      ),
+                  ],
+                ),
+              ),
+            if (fill) const Spacer(),
+            if (footer.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+                child: Text(
+                  footer,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: Color.lerp(m.text, m.ground, 0.4),
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.1,
                   ),
-              ],
-            ),
+                ),
+              )
+            else
+              const SizedBox(height: 8),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-/// A thin track for the week's range with today's span filled, and a dot
-/// where the temperature is now.
-class RangeBar extends StatelessWidget {
-  const RangeBar({
-    super.key,
-    required this.lo,
-    required this.hi,
-    required this.from,
-    required this.to,
-    this.marker,
-  });
-
-  final double lo;
-  final double hi;
-  final double from;
-  final double to;
-  final double? marker;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return SizedBox(
-      height: 10,
-      child: CustomPaint(
-        painter: _RangePainter(
-          lo: lo,
-          hi: hi,
-          from: from,
-          to: to,
-          marker: marker,
-          track: theme.m3.surfaceContainerHighest,
-          fill: theme.colorScheme.primary,
-          dot: theme.colorScheme.onSurface,
-          ring: dashboardCardFill(theme),
         ),
       ),
     );
   }
 }
 
-class _RangePainter extends CustomPainter {
-  const _RangePainter({
-    required this.lo,
-    required this.hi,
-    required this.from,
-    required this.to,
-    required this.marker,
-    required this.track,
-    required this.fill,
-    required this.dot,
-    required this.ring,
-  });
-
-  final double lo, hi, from, to;
-  final double? marker;
-  final Color track, fill, dot, ring;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double span = hi - lo == 0 ? 1 : hi - lo;
-    double x(double v) => ((v - lo) / span).clamp(0.0, 1.0) * size.width;
-    final double cy = size.height / 2;
-    const double t = 5;
-    final RRect base = RRect.fromLTRBR(
-      0,
-      cy - t / 2,
-      size.width,
-      cy + t / 2,
-      const Radius.circular(t / 2),
-    );
-    canvas.drawRRect(base, Paint()..color = track);
-    final double a = x(from);
-    final double b = (x(to) - a).abs() < t ? a + t : x(to);
-    canvas.drawRRect(
-      RRect.fromLTRBR(
-        a,
-        cy - t / 2,
-        b,
-        cy + t / 2,
-        const Radius.circular(t / 2),
-      ),
-      Paint()..color = fill,
-    );
-    final double? m = marker;
-    if (m != null) {
-      canvas.drawCircle(Offset(x(m), cy), 5, Paint()..color = ring);
-      canvas.drawCircle(Offset(x(m), cy), 3.2, Paint()..color = dot);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RangePainter old) =>
-      old.from != from ||
-      old.to != to ||
-      old.marker != marker ||
-      old.lo != lo ||
-      old.hi != hi ||
-      old.fill != fill;
-}
-
-class _Day extends StatelessWidget {
-  const _Day({required this.day, required this.label});
-
-  final WeatherDay day;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final MaterialYouTokens m3 = theme.m3;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.clip,
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: m3.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-        HugeIcon(
-          weatherGlyph(day.code),
-          size: 22,
-          color: theme.colorScheme.onSurface,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          _deg(day.max),
-          maxLines: 1,
-          style: theme.textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: theme.colorScheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          _deg(day.min),
-          maxLines: 1,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: m3.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
+String _day(DateTime d, String locale) {
+  try {
+    return DateFormat.E(locale).format(d.toLocal());
+  } on Object {
+    return DateFormat.E('en').format(d.toLocal());
   }
 }
