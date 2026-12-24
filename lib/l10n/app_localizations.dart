@@ -475,6 +475,26 @@ class AppLocalizations {
   String get unableToLoadProfile => _get('unableToLoadProfile');
   String get retry => _get('retry');
 
+  // ── user-facing errors (CHAT-434) ──
+  String get errOffline => _get('errOffline');
+  String get errTimeout => _get('errTimeout');
+  String get errSignedOut => _get('errSignedOut');
+  String get errNoCredit => _get('errNoCredit');
+  String get errForbidden => _get('errForbidden');
+  String get errNotFound => _get('errNotFound');
+  String get errTooLarge => _get('errTooLarge');
+  String get errRateLimited => _get('errRateLimited');
+  String get errServerDown => _get('errServerDown');
+  String get errWrongCredentials => _get('errWrongCredentials');
+  String get errEmailNotConfirmed => _get('errEmailNotConfirmed');
+  String get errEmailTaken => _get('errEmailTaken');
+  String get errWeakPassword => _get('errWeakPassword');
+  String get errUnreadable => _get('errUnreadable');
+  String get errUnknown => _get('errUnknown');
+  String get errActionTryAgain => _get('errActionTryAgain');
+  String get errActionSignIn => _get('errActionSignIn');
+  String get errActionAddCredit => _get('errActionAddCredit');
+
   // ── Chat maintenance (payload v3 rewrite) ──────────────────
   String get maintenanceTitle => _get('maintenanceTitle');
   String get maintenanceBody => _get('maintenanceBody');

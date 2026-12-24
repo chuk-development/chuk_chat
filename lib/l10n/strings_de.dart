@@ -2333,4 +2333,27 @@ const Map<String, String> stringsDe = {
   'memSave': 'Speichern',
   'memEditHint': 'Deine eigenen Worte zählen immer mehr als das Gelernte.',
   // ── end CHAT-423 screen ──
+  // ── user-facing errors (CHAT-434) ──
+  'errOffline': 'Keine Internetverbindung.',
+  'errTimeout': 'Der Server hat zu lange nicht geantwortet.',
+  'errSignedOut':
+      'Du wurdest abgemeldet. Melde dich wieder an, um weiterzumachen.',
+  'errNoCredit': 'Dein Guthaben ist aufgebraucht.',
+  'errForbidden': 'Dein Konto darf das nicht.',
+  'errNotFound': 'Das gibt es nicht mehr. Vielleicht wurde es gelöscht.',
+  'errTooLarge': 'Das ist zu groß zum Senden.',
+  'errRateLimited': 'Zu viele Versuche in kurzer Zeit. Warte eine Minute.',
+  'errServerDown': 'Unser Server hat gerade ein Problem. Versuch es in einer Minute noch mal.',
+  'errWrongCredentials': 'E-Mail oder Passwort stimmt nicht.',
+  'errEmailNotConfirmed':
+      'Bestätige zuerst deine E-Mail. Unsere Mail liegt in deinem Postfach.',
+  'errEmailTaken':
+      'Zu dieser E-Mail gibt es schon ein Konto. Melde dich stattdessen an.',
+  'errWeakPassword':
+      'Dieses Passwort ist zu leicht zu erraten. Nimm ein längeres.',
+  'errUnreadable': 'Die Daten konnten nicht gelesen werden.',
+  'errUnknown': 'Das hat nicht geklappt. Versuch es gleich noch mal.',
+  'errActionTryAgain': 'Erneut versuchen',
+  'errActionSignIn': 'Anmelden',
+  'errActionAddCredit': 'Guthaben aufladen',
 };

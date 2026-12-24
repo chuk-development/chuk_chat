@@ -4,6 +4,7 @@
 // streaming_manager_stub.dart and features/chat/streaming/stream_error_sanitizer.dart test for it.
 // Keep the public API signature-compatible with upstream so the imported chat UI compiles unchanged. Do not "improve" this file.
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
 
 /// Service for handling streaming chat responses with Server-Sent Events (SSE).
@@ -27,8 +28,9 @@ class StreamingChatService {
 }
 
 /// Exception thrown when streaming chat fails.
-class StreamingChatException implements Exception {
+class StreamingChatException implements HttpStatusException {
   final String message;
+  @override
   final int? statusCode;
 
   const StreamingChatException(this.message, {this.statusCode});

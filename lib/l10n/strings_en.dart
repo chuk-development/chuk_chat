@@ -2300,4 +2300,25 @@ const Map<String, String> stringsEn = {
   'memSave': 'Save',
   'memEditHint': 'Your own words always win over what was learned.',
   // ── end CHAT-423 screen ──
+  // ── user-facing errors (CHAT-434) ──
+  'errOffline': 'There is no internet connection.',
+  'errTimeout': 'The server took too long to answer.',
+  'errSignedOut': 'You were signed out. Sign in again to go on.',
+  'errNoCredit': 'Your credit is used up.',
+  'errForbidden': 'Your account cannot do this.',
+  'errNotFound': 'This no longer exists. It may have been deleted.',
+  'errTooLarge': 'This is too large to send.',
+  'errRateLimited': 'Too many tries in a short time. Wait a minute.',
+  'errServerDown': 'Our server has a problem right now. Try again in a minute.',
+  'errWrongCredentials': 'The email or the password is wrong.',
+  'errEmailNotConfirmed':
+      'Confirm your email first. Look for our mail in your inbox.',
+  'errEmailTaken':
+      'An account with this email exists already. Sign in instead.',
+  'errWeakPassword': 'This password is too easy to guess. Use a longer one.',
+  'errUnreadable': 'The data could not be read.',
+  'errUnknown': 'This did not work. Try again in a moment.',
+  'errActionTryAgain': 'Try again',
+  'errActionSignIn': 'Sign in',
+  'errActionAddCredit': 'Add credit',
 };
