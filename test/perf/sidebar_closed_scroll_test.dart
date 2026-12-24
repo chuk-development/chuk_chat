@@ -351,6 +351,78 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
+  // At the owner's half-screen width the message rail shows only while both
+  // sidebars are folded, and it asks for one more frame after each scroll
+  // step. That frame ran the "stay at the bottom" jump, which still called
+  // a list a few pixels up "at the bottom": small wheel steps never moved it.
+  for (final double step in <double>[2, 5, 6.625, 10, 53]) {
+    testWidgets('Sidekick leaves the bottom in ${step}px wheel steps, '
+        'sidebars open or folded', (tester) async {
+      silenceUnrelatedPlugins(tester);
+      tester.view.physicalSize = const Size(1271, 1035);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final ScrollableState transcript = await mountRealScreenThread(
+        tester,
+        FakeDisk(),
+      );
+      Future<void> shortcut(LogicalKeyboardKey key) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        for (int i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      final Finder right = find.byKey(
+        const ValueKey<String>('desk-right-pane'),
+      );
+      final Finder rail = find.byKey(
+        const ValueKey<String>('desk-roster-rail'),
+      );
+      for (final (bool left, bool details) in <(bool, bool)>[
+        (true, false),
+        (false, true),
+        (false, false),
+      ]) {
+        if (rail.evaluate().isEmpty != left) {
+          await shortcut(LogicalKeyboardKey.keyB);
+        }
+        if (right.evaluate().isNotEmpty != details) {
+          await shortcut(LogicalKeyboardKey.period);
+        }
+        final ScrollPosition position = transcript.position;
+        position.jumpTo(position.maxScrollExtent);
+        for (int i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final TestPointer mouse = TestPointer(11, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(
+          mouse.hover(tester.getCenter(find.byType(AgentsThreadView))),
+        );
+        final double start = position.pixels;
+        for (int i = 0; i < 12; i++) {
+          await tester.sendEventToBinding(mouse.scroll(Offset(0, -step)));
+          for (int f = 0; f < 6; f++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        }
+        for (int f = 0; f < 45; f++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(
+          start - position.pixels,
+          closeTo(12 * step, 1),
+          reason: 'left sidebar open: $left, details open: $details',
+        );
+      }
+      await releaseIdleTimers(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 10));
+    });
+  }
+
   testWidgets('a squeezed SidebarFrame keeps a right-docked pane in place '
       'while the sidebar folds', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);

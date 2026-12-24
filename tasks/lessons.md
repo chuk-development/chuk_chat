@@ -280,3 +280,24 @@ market-like marks with renamed labels. Show real Sidekick poses.
 When a reference track is requested, identify the recording and measure
 its downbeats before composing the shots. Use the actual audio during the
 edit. Make the subject's action land on the beat and review in motion.
+
+## 2026-12-24 · CHAT-438 · Test a scroll from its resting place, in small steps
+
+The folded-sidebar scroll report came back a fifth time. Every earlier test
+wheeled 53 px notches, often from the middle of the thread. The chat holds
+on to the bottom while it is less than 8 px away. A small step stayed inside
+that band, and the next frame jumped back, so the chat never moved. The
+message rail is drawn only while both sidebars are folded (half-screen
+window). It asks for that next frame, so an open sidebar hid the bug.
+
+- Start scroll tests at the bottom, use steps of 2 to 53 px, and leave idle
+  frames between the steps. Compare sidebars open and folded.
+- "At the bottom" is an intent, not only a distance: one step up lets go.
+- An invisible run on the real GPU: `sway` with `WLR_BACKENDS=headless` and
+  its own `XDG_RUNTIME_DIR`, a profile build of an `integration_test` with
+  the thread seeded, and a `zwlr_virtual_pointer_v1` client for the wheel.
+- `for x in $VAR` and `$DEFINES` do not split in zsh. Build with `bash -c`,
+  or all defines end up inside `SUPABASE_URL`.
+- With Settings > Diagnostics logging on, each turn of the wheel writes one
+  "Wheel" line (steps, pixels asked, pixels moved). No line means that the
+  event never reached the chat.

@@ -8,6 +8,8 @@ class DiagnosticsLogService {
 
   static Future<void> initialize() async {}
 
+  static bool get enabledNow => false;
+
   static Future<bool> isEnabled() async => false;
 
   static Future<void> setEnabled(bool enabled) async {}

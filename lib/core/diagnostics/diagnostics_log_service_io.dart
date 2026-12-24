@@ -73,6 +73,10 @@ class DiagnosticsLogService {
     });
   }
 
+  /// Whether logging is on, without waiting for the preference. False until
+  /// [initialize] has read it.
+  static bool get enabledNow => _enabled;
+
   static Future<bool> isEnabled() async {
     await initialize();
     return _enabled;
