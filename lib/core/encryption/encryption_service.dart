@@ -13,6 +13,7 @@ import 'package:chuk_chat/features/chat/storage/chat_payload_codec.dart';
 import 'package:chuk_chat/core/database/payload_compression.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/core/encryption/aes_gcm_fast.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 /// Envelope version of a plain ciphertext: the cleartext is UTF-8 text or
 /// raw bytes. Titles, prompts, images and every other value use it.
@@ -442,6 +443,19 @@ Future<List<int>> _deriveKeyInBackground(_KeyDerivationParams params) async {
   return newSecretKey.extractBytes();
 }
 
+/// A key problem the user can act on. Its message is a plain sentence that
+/// may be shown as it is (CHAT-434). Still a [StateError], so every existing
+/// `on StateError` keeps catching it.
+class EncryptionKeyError extends StateError implements UserFacingException {
+  EncryptionKeyError(super.message, {this.signedOut = false});
+
+  /// No one is signed in; the key cannot be used until someone is.
+  final bool signedOut;
+
+  @override
+  String get userMessage => message;
+}
+
 class EncryptionService {
   const EncryptionService._();
 
@@ -526,8 +540,8 @@ class EncryptionService {
       final storedSaltBase64 = storageResults[0];
       final storedKeyBase64 = storageResults[1];
       if (storedKeyBase64 != null && storedSaltBase64 == null) {
-        throw StateError(
-          'Stored encryption key is missing its salt; please sign in again.',
+        throw EncryptionKeyError(
+          'The encryption key on this device is incomplete. Sign out and sign in again.',
         );
       }
 
@@ -560,17 +574,17 @@ class EncryptionService {
 
       final saltBytes = _decodeBase64OrThrow(
         canonicalSaltBase64,
-        'Stored encryption salt is corrupted; please sign in again.',
+        'The encryption key on this device is damaged. Sign out and sign in again.',
       );
 
       final derivedKeyBytes = await _deriveKey(password, saltBytes);
       if (storedKeyBase64 != null) {
         final storedKeyBytes = _decodeBase64OrThrow(
           storedKeyBase64,
-          'Stored encryption key is corrupted; please sign in again.',
+          'The encryption key on this device is damaged. Sign out and sign in again.',
         );
         if (!_constantTimeEquals(derivedKeyBytes, storedKeyBytes)) {
-          throw StateError('Incorrect password provided.');
+          throw EncryptionKeyError('The password is wrong.');
         }
       } else {
         await _writeLocalSecret(keyKey, base64Encode(derivedKeyBytes));
@@ -682,7 +696,7 @@ class EncryptionService {
       _cachedKey = SecretKey(
         _decodeBase64OrThrow(
           encoded,
-          'Stored encryption key is corrupted; please sign in again.',
+          'The encryption key on this device is damaged. Sign out and sign in again.',
         ),
       );
       _cachedUserId = user.id;
@@ -773,23 +787,23 @@ class EncryptionService {
       final storedKeyBase64 = readResults[1];
 
       if (storedSaltBase64 == null || storedKeyBase64 == null) {
-        throw StateError(
-          'Encryption data is incomplete. Please sign out and sign in again before changing your password.',
+        throw EncryptionKeyError(
+          'The encryption key on this device is incomplete. Sign out and sign in again, then change your password.',
         );
       }
 
       final saltBytes = _decodeBase64OrThrow(
         storedSaltBase64,
-        'Stored encryption salt is corrupted; please sign in again.',
+        'The encryption key on this device is damaged. Sign out and sign in again.',
       );
       final storedKeyBytes = _decodeBase64OrThrow(
         storedKeyBase64,
-        'Stored encryption key is corrupted; please sign in again.',
+        'The encryption key on this device is damaged. Sign out and sign in again.',
       );
 
       final currentDerivedKey = await _deriveKey(currentPassword, saltBytes);
       if (!_constantTimeEquals(currentDerivedKey, storedKeyBytes)) {
-        throw StateError('Current password is incorrect.');
+        throw EncryptionKeyError('Your current password is wrong.');
       }
 
       final oldKey = SecretKey(currentDerivedKey);
@@ -1151,7 +1165,10 @@ class EncryptionService {
     if (user == null) {
       _cachedKey = null;
       _cachedUserId = null;
-      throw StateError('Cannot use encryption without an authenticated user.');
+      throw EncryptionKeyError(
+        'You were signed out. Sign in again to go on.',
+        signedOut: true,
+      );
     }
 
     if (_cachedKey != null) {
@@ -1160,12 +1177,16 @@ class EncryptionService {
       }
       _cachedKey = null;
       _cachedUserId = null;
-      throw StateError('Encryption key does not match active user.');
+      throw EncryptionKeyError(
+        'The encryption key belongs to another account. Sign in again.',
+      );
     }
 
     final loaded = await tryLoadKey();
     if (!loaded || _cachedUserId != user.id) {
-      throw StateError('Encryption key is not available for the current user.');
+      throw EncryptionKeyError(
+        'Your chats are locked on this device. Sign in again to unlock them.',
+      );
     }
     return _cachedKey!;
   }
@@ -1213,8 +1234,9 @@ class EncryptionService {
   static Future<User> _requireAuthenticatedUser() async {
     final currentUser = SupabaseService.auth.currentUser;
     if (currentUser == null) {
-      throw StateError(
-        'Cannot initialise encryption without an authenticated user.',
+      throw EncryptionKeyError(
+        'You were signed out. Sign in again to go on.',
+        signedOut: true,
       );
     }
     User user = currentUser;
@@ -1245,12 +1267,12 @@ class EncryptionService {
       if (storedKeyBase64 != null) {
         final storedKeyBytes = _decodeBase64OrThrow(
           storedKeyBase64,
-          'Stored encryption key is corrupted; please sign out and sign in again.',
+          'The encryption key on this device is damaged. Sign out and sign in again.',
         );
 
         final remoteSaltBytes = _decodeBase64OrThrow(
           remoteSaltBase64,
-          'Remote encryption salt is corrupted. Sign out on other devices and retry.',
+          'The encryption key in your account is damaged. Sign out on your other devices and try again.',
         );
         final derivedWithRemote = await _deriveKey(password, remoteSaltBytes);
         if (_constantTimeEquals(derivedWithRemote, storedKeyBytes)) {
@@ -1261,7 +1283,7 @@ class EncryptionService {
 
         final storedSaltBytes = _decodeBase64OrThrow(
           storedSaltBase64,
-          'Stored encryption salt is corrupted; please sign out and sign in again.',
+          'The encryption key on this device is damaged. Sign out and sign in again.',
         );
         final derivedWithStored = await _deriveKey(password, storedSaltBytes);
         if (_constantTimeEquals(derivedWithStored, storedKeyBytes)) {
@@ -1269,8 +1291,8 @@ class EncryptionService {
           return storedSaltBase64;
         }
 
-        throw StateError(
-          'Encryption data mismatch detected. Sign out everywhere, then sign back in with your password to regenerate encryption keys.',
+        throw EncryptionKeyError(
+          'The encryption keys on this device and in your account do not match. Sign out on all devices, then sign in again.',
         );
       }
 
@@ -1299,7 +1321,7 @@ class EncryptionService {
     try {
       return base64Decode(data);
     } on FormatException {
-      throw StateError(errorMessage);
+      throw EncryptionKeyError(errorMessage);
     }
   }
 
@@ -1347,7 +1369,12 @@ class EncryptionService {
       );
       return response.user;
     } on AuthException catch (error) {
-      throw StateError('Failed to sync encryption metadata: ${error.message}');
+      if (kDebugMode) {
+        debugPrint('[Encryption] metadata sync failed: ${error.message}');
+      }
+      throw EncryptionKeyError(
+        'Your encryption settings were not saved to your account. Check the connection and try again.',
+      );
     }
   }
 }

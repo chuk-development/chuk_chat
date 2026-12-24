@@ -7,11 +7,14 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:chuk_chat/core/network/api_config_service.dart';
+import 'package:chuk_chat/core/network/http_status_error.dart';
 import 'package:chuk_chat/core/network/network_status_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/authentication/services/user_sync_signal_service.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 final SupabaseClient _supabase = Supabase.instance.client;
@@ -57,6 +60,14 @@ class CreditBalances {
 mixin _CreditListenerMixin<T extends StatefulWidget> on State<T> {
   CreditBalances creditBalances = const CreditBalances.empty();
   bool creditLoading = true;
+
+  /// Why the credit could not be loaded, while nothing (not even a cached
+  /// figure) is on screen. Then the widget says so instead of showing €0.00
+  /// as if it were the real balance (CHAT-434).
+  Object? creditLoadError;
+
+  /// Whether a real figure (cache or server) was shown at least once.
+  bool _hasCreditData = false;
 
   StreamSubscription<void>? _creditSignalSub;
   bool _hasLoadedOnce = false;
@@ -119,6 +130,8 @@ mixin _CreditListenerMixin<T extends StatefulWidget> on State<T> {
           );
           creditLoading = false;
           _hasLoadedOnce = true;
+          _hasCreditData = true;
+          creditLoadError = null;
         });
         if (kDebugMode) {
           debugPrint(
@@ -240,9 +253,7 @@ mixin _CreditListenerMixin<T extends StatefulWidget> on State<T> {
       final int apiMs = sw.elapsedMilliseconds;
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'API returned ${response.statusCode}: ${response.body}',
-        );
+        throw HttpStatusError(response.statusCode, where: 'user status');
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -290,6 +301,8 @@ mixin _CreditListenerMixin<T extends StatefulWidget> on State<T> {
         );
         creditLoading = false;
         _hasLoadedOnce = true;
+        _hasCreditData = true;
+        creditLoadError = null;
       });
 
       // Save to cache in background
@@ -311,6 +324,8 @@ mixin _CreditListenerMixin<T extends StatefulWidget> on State<T> {
       setState(() {
         creditLoading = false;
         _hasLoadedOnce = true;
+        // A cached figure stays on screen; without one, say what happened.
+        if (!_hasCreditData) creditLoadError = error;
       });
       if (kDebugMode) {
         debugPrint(
@@ -359,6 +374,30 @@ class _CreditDisplayState extends State<CreditDisplay>
       return SizedBox(
         height: 96,
         child: Center(child: CircularProgressIndicator(color: accent)),
+      );
+    }
+
+    final Object? loadError = creditLoadError;
+    if (loadError != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            errorMessageFor(
+              context,
+              loadError,
+              what: 'Your credit did not load.',
+            ),
+            style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => refreshCredits(),
+            child: Text(
+              AppLocalizations.of(context)?.errActionTryAgain ?? 'Try again',
+            ),
+          ),
+        ],
       );
     }
 
@@ -529,7 +568,7 @@ class _CreditBadgeState extends State<CreditBadge>
         widget.padding ??
         const EdgeInsets.symmetric(horizontal: 8, vertical: 4);
 
-    if (creditLoading) {
+    if (creditLoading || creditLoadError != null) {
       final TextStyle placeholderStyle =
           widget.placeholderStyle ??
           resolvedTextStyle.copyWith(
@@ -538,9 +577,11 @@ class _CreditBadgeState extends State<CreditBadge>
                 Theme.of(context).hintColor,
           );
 
-      return Padding(
-        padding: resolvedPadding,
-        child: Text('€--', style: placeholderStyle),
+      return _placeholder(
+        context,
+        resolvedPadding,
+        placeholderStyle,
+        creditLoading ? null : creditLoadError,
       );
     }
 
@@ -587,6 +628,12 @@ class _BalanceBadgeState extends State<BalanceBadge> {
   int _freeMessagesTotal = 10;
   // Default to assuming paid user - server will correct if free user
   bool _hasSubscription = true;
+
+  /// Whether a real balance (cache or server) was shown at least once.
+  bool _hasData = false;
+
+  /// Why the balance did not load while nothing is on screen (CHAT-434).
+  Object? _loadError;
   StreamSubscription<void>? _billingSignalSub;
   VoidCallback? _networkListener;
 
@@ -687,6 +734,8 @@ class _BalanceBadgeState extends State<BalanceBadge> {
           _freeMessagesRemaining = cachedFreeRemaining ?? 0;
           _freeMessagesTotal = cachedFreeTotal ?? 10;
           _loading = false;
+          _hasData = true;
+          _loadError = null;
         });
         if (kDebugMode) {
           debugPrint(
@@ -758,9 +807,7 @@ class _BalanceBadgeState extends State<BalanceBadge> {
           .timeout(const Duration(seconds: 10));
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'API returned ${response.statusCode}: ${response.body}',
-        );
+        throw HttpStatusError(response.statusCode, where: 'user status');
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -777,6 +824,8 @@ class _BalanceBadgeState extends State<BalanceBadge> {
         _freeMessagesTotal = freeTotal;
         _freeMessagesRemaining = freeRemaining;
         _loading = false;
+        _hasData = true;
+        _loadError = null;
       });
 
       // Save to cache for offline access (in background)
@@ -792,8 +841,14 @@ class _BalanceBadgeState extends State<BalanceBadge> {
           '⚠️ [BalanceBadge] API load failed (${sw.elapsedMilliseconds}ms, using cache): $e',
         );
       }
-      if (mounted) setState(() => _loading = false);
-      // Don't clear data on error - keep showing cached values
+      // Don't clear data on error - keep showing cached values. Without
+      // any, the placeholder stays and its tooltip says why (CHAT-434).
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          if (!_hasData) _loadError = e;
+        });
+      }
     }
   }
 
@@ -809,7 +864,7 @@ class _BalanceBadgeState extends State<BalanceBadge> {
         widget.padding ??
         const EdgeInsets.symmetric(horizontal: 8, vertical: 4);
 
-    if (_loading) {
+    if (_loading || _loadError != null) {
       final TextStyle placeholderStyle =
           widget.placeholderStyle ??
           resolvedTextStyle.copyWith(
@@ -818,9 +873,11 @@ class _BalanceBadgeState extends State<BalanceBadge> {
                 Theme.of(context).hintColor,
           );
 
-      return Padding(
-        padding: resolvedPadding,
-        child: Text('€--', style: placeholderStyle),
+      return _placeholder(
+        context,
+        resolvedPadding,
+        placeholderStyle,
+        _loading ? null : _loadError,
       );
     }
 
@@ -847,6 +904,25 @@ class _BalanceBadgeState extends State<BalanceBadge> {
       ),
     );
   }
+}
+
+/// The "€--" placeholder. With [error] its tooltip says why there is no
+/// figure, in plain words: never €0.00 as if it were the real balance.
+Widget _placeholder(
+  BuildContext context,
+  EdgeInsetsGeometry padding,
+  TextStyle style,
+  Object? error,
+) {
+  final Widget text = Padding(
+    padding: padding,
+    child: Text('€--', style: style),
+  );
+  if (error == null) return text;
+  return Tooltip(
+    message: errorMessageFor(context, error, what: 'Your credit did not load.'),
+    child: text,
+  );
 }
 
 /// Two small captions on one line — the pattern used under both bars.

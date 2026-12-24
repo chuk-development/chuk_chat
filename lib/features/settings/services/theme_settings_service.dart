@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/shared/theme/color_extensions.dart';
 
 /// The synced look. A theme pack is the three colours *plus* the contrast and
@@ -132,7 +133,9 @@ class ThemeSettingsService {
   Future<ThemeSettings> loadOrCreate() async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw const ThemeSettingsServiceException('User is not signed in.');
+      throw const ThemeSettingsServiceException(
+        'You are signed out. Sign in again to see your settings.',
+      );
     }
 
     final existing = await _table.select().eq('user_id', user.id).maybeSingle();
@@ -151,10 +154,14 @@ class ThemeSettingsService {
   }
 }
 
-class ThemeSettingsServiceException implements Exception {
+/// [message] is a plain sentence for people (CHAT-434).
+class ThemeSettingsServiceException implements UserFacingException {
   const ThemeSettingsServiceException(this.message);
 
   final String message;
+
+  @override
+  String get userMessage => message;
 
   @override
   String toString() => message;

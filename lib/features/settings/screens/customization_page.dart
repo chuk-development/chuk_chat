@@ -14,6 +14,7 @@ import 'package:chuk_chat/features/chat/composer/busy_mode_setting.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/settings/services/device_crawl_setting.dart';
 import 'package:chuk_chat/app/shell/device_crawl_switch.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
@@ -159,10 +160,12 @@ class _CustomizationPageState extends State<CustomizationPage> {
       if (kDebugMode) {
         debugPrint('Answer preview setting write failed: ${error.runtimeType}');
       }
-      AppNotifications.show(
+      final AppLocalizations? l = AppLocalizations.of(context);
+      AppNotifications.error(
         context,
-        AppLocalizations.of(context)?.settingSaveFailed ??
-            'Could not save the setting',
+        l?.settingSaveFailed ?? 'Could not save the setting',
+        actionLabel: l?.errActionTryAgain,
+        onAction: () => _setNotificationPreview(value),
       );
     }
   }
@@ -268,8 +271,22 @@ class _CustomizationPageState extends State<CustomizationPage> {
   }
 
   Future<void> _saveSystemPrompt() async {
-    await TitleGenerationService.setSystemPrompt(_promptController.text);
-    final hasCustom = await TitleGenerationService.hasCustomSystemPrompt();
+    final bool hasCustom;
+    try {
+      await TitleGenerationService.setSystemPrompt(_promptController.text);
+      hasCustom = await TitleGenerationService.hasCustomSystemPrompt();
+    } catch (error, stack) {
+      // The typed prompt stays in the field (CHAT-434).
+      if (!mounted) return;
+      showErrorNotice(
+        context,
+        error,
+        stack: stack,
+        what: 'The title prompt was not saved. Your text is still here.',
+        onRetry: _saveSystemPrompt,
+      );
+      return;
+    }
     if (mounted) {
       setState(() {
         _hasCustomPrompt = hasCustom;

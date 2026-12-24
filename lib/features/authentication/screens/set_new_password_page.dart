@@ -12,6 +12,7 @@ import 'package:chuk_chat/core/platform/client_platform.dart';
 import 'package:chuk_chat/features/authentication/widgets/auth_form.dart';
 import 'package:chuk_chat/core/data/input_validator.dart';
 import 'package:chuk_chat/features/authentication/widgets/password_strength_meter.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// Page shown after a user clicks a password reset link.
@@ -111,13 +112,20 @@ class _SetNewPasswordPageState extends State<SetNewPasswordPage> {
 
       // 6. Transition to signed-in view
       widget.onComplete?.call();
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Error setting new password: ${e.runtimeType}');
-      }
+    } catch (e, st) {
+      logUserError(e, st, 'set new password');
       if (!mounted) return;
+      // Says why (weak password, offline, signed out); the typed passwords
+      // stay in their fields (CHAT-434).
+      final bool known = classifyError(e).kind != UserErrorKind.unknown;
       setState(() {
-        _errorMessage = l.failedToSetNewPassword;
+        _errorMessage = known
+            ? errorMessageFor(
+                context,
+                e,
+                what: 'The new password was not saved.',
+              )
+            : l.failedToSetNewPassword;
       });
     } finally {
       if (mounted) {

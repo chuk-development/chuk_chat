@@ -10,6 +10,7 @@ import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/settings/services/user_preferences_service.dart';
 import 'package:chuk_chat/core/platform/client_platform.dart';
 import 'package:chuk_chat/core/data/input_validator.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 class PasswordChangeService {
   const PasswordChangeService();
@@ -49,7 +50,7 @@ class PasswordChangeService {
     try {
       await EncryptionService.initializeForPassword(trimmedCurrent);
     } on StateError catch (error) {
-      throw PasswordChangeException(error.message);
+      throw PasswordChangeException(_notChanged, cause: error);
     }
 
     await ChatStorageService.loadChats();
@@ -76,7 +77,9 @@ class PasswordChangeService {
           agentsSnapshot = await AgentsChatStore.snapshotCloudThreads();
         } catch (error) {
           throw PasswordChangeException(
-            'Could not read your agent threads to re-encrypt them: $error',
+            'Your password was not changed: your agent threads could not be '
+            'read to lock them with the new password.',
+            cause: error,
           );
         }
       }
@@ -111,11 +114,13 @@ class PasswordChangeService {
           fromPassword: trimmedCurrent,
           toPassword: trimmedNew,
         );
-      } on StateError catch (error) {
-        throw PasswordChangeException(error.message);
+      } on EncryptionKeyError catch (error) {
+        throw PasswordChangeException(_notChanged, cause: error);
       } catch (error) {
         throw PasswordChangeException(
-          'Failed to prepare encrypted chats for the new password: $error',
+          'Your password was not changed: your chats could not be locked with '
+          'the new password.',
+          cause: error,
         );
       }
 
@@ -135,10 +140,10 @@ class PasswordChangeService {
           currentPassword: trimmedNew,
           previousPassword: trimmedCurrent,
         );
-        final reason = restored
-            ? 'Supabase rejected the password change: ${error.message}'
-            : 'Supabase rejected the password change and the encrypted data could not be restored: ${error.message}';
-        throw PasswordChangeException(reason);
+        throw PasswordChangeException(
+          restored ? _notChanged : _notChangedNotRestored,
+          cause: error,
+        );
       } catch (error) {
         final restored = await _tryRestoreEncryption(
           chatsSnapshot: chatsSnapshot,
@@ -148,10 +153,10 @@ class PasswordChangeService {
           currentPassword: trimmedNew,
           previousPassword: trimmedCurrent,
         );
-        final reason = restored
-            ? 'Failed to update password: $error'
-            : 'Failed to update password and the encrypted data could not be restored: $error';
-        throw PasswordChangeException(reason);
+        throw PasswordChangeException(
+          restored ? _notChanged : _notChangedNotRestored,
+          cause: error,
+        );
       }
     } finally {
       if (pauseAgents) await AgentsChatStore.resumeCloudWrites();
@@ -159,13 +164,11 @@ class PasswordChangeService {
 
     try {
       await PasswordRevisionService.bumpRevision(user);
-    } on AuthException catch (error) {
-      throw PasswordChangeException(
-        'Password was updated but notifying other sessions failed: ${error.message}',
-      );
     } catch (error) {
       throw PasswordChangeException(
-        'Password was updated but notifying other sessions failed: $error',
+        'Your password was changed, but your other devices were not told. '
+        'Sign out there and sign in again with the new password.',
+        cause: error,
       );
     }
 
@@ -240,10 +243,24 @@ class PasswordChangeService {
   }
 }
 
-class PasswordChangeException implements Exception {
-  const PasswordChangeException(this.message);
+const String _notChanged = 'Your password was not changed.';
+const String _notChangedNotRestored =
+    'Your password was not changed, and some chats may still be locked with '
+    'the new password. Sign out and sign in again.';
+
+/// A failed password change.
+///
+/// [message] is a plain sentence for people. [cause] is the error behind it,
+/// never shown as text: the screen may add its plain reason with
+/// `errorMessageFor(context, cause, what: message)` (CHAT-434).
+class PasswordChangeException implements UserFacingException {
+  const PasswordChangeException(this.message, {this.cause});
 
   final String message;
+  final Object? cause;
+
+  @override
+  String get userMessage => message;
 
   @override
   String toString() => message;

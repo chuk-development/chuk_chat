@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/core/platform/io_helper.dart';
 
 /// File upload validation result.
@@ -194,9 +195,11 @@ class FileUploadValidator {
         fileSizeBytes: fileSize,
         mimeType: mimeType,
       );
-    } catch (e) {
+    } catch (e, st) {
+      // Never the raw error on screen (CHAT-434).
+      logUserError(e, st, 'file validation');
       return FileValidationResult.error(
-        'File validation error: ${e.toString()}',
+        'This file could not be checked. It may have been moved or deleted.',
       );
     }
   }
@@ -340,9 +343,10 @@ class FileUploadValidator {
         fileSizeBytes: bytes.length,
         mimeType: 'application/zip',
       );
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'archive validation');
       return FileValidationResult.error(
-        'Failed to validate archive: ${e.toString()}',
+        'This archive could not be read. It may be damaged.',
       );
     }
   }

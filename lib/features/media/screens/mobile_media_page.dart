@@ -31,6 +31,9 @@ import 'package:chuk_chat/features/chat/documents/chat_document_view.dart';
 import 'package:chuk_chat/features/media/widgets/encrypted_image_widget.dart';
 import 'package:chuk_chat/features/media/widgets/image_viewer.dart';
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/artifacts/spreadsheet/widgets/spreadsheet_viewer.dart';
 
 /// The three segments, in the order the switch shows them.
@@ -438,9 +441,15 @@ Future<void> _openFile(BuildContext context, MediaEntry entry) async {
   final Uint8List bytes;
   try {
     bytes = await PdfAttachmentService.download(entry.reference);
-  } catch (error) {
+  } catch (error, stack) {
     if (context.mounted) {
-      NiceSnackBar.showError(context, 'Could not open ${entry.name}.');
+      showErrorNotice(
+        context,
+        error,
+        stack: stack,
+        what: '${entry.name} did not open.',
+        onRetry: () => _openFile(context, entry),
+      );
     }
     return;
   }
@@ -535,7 +544,12 @@ Future<void> _save(BuildContext context, String name, Uint8List bytes) async {
     case SaveOutcome.cancelled:
       break;
     case SaveOutcome.failed:
-      NiceSnackBar.showError(context, 'Could not save $name');
+      AppNotifications.error(
+        context,
+        '$name was not saved. The file could not be written.',
+        actionLabel: AppLocalizations.of(context)?.errActionTryAgain,
+        onAction: () => _save(context, name, bytes),
+      );
   }
 }
 

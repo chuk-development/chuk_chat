@@ -190,7 +190,7 @@ class ImageStorageService {
       // Return the storage path (not the public URL, since files are encrypted)
       return path;
     } catch (e) {
-      throw Exception('Failed to upload encrypted image: $e');
+      throw ImageStorageException('upload encrypted image', e);
     }
   }
 
@@ -298,7 +298,7 @@ class ImageStorageService {
     } catch (e) {
       // Remove from cache if download fails (image might be deleted)
       _imageCache.remove(storagePath);
-      throw Exception('Failed to download or decrypt image: $e');
+      throw ImageStorageException('download or decrypt image', e);
     }
   }
 
@@ -406,7 +406,7 @@ class ImageStorageService {
         debugPrint('🗑️ [ImageStorage] Deleted and notified: $storagePath');
       }
     } catch (e) {
-      throw Exception('Failed to delete encrypted image: $e');
+      throw ImageStorageException('delete encrypted image', e);
     }
   }
 
@@ -441,7 +441,7 @@ class ImageStorageService {
           for (final String path in batch) ...[path, ?displayCopyPathOf(path)],
         ]);
       } catch (e) {
-        throw Exception('Failed to delete encrypted images: $e');
+        throw ImageStorageException('delete encrypted images', e);
       }
       for (final String path in batch) {
         _imageCache.remove(path);
@@ -513,7 +513,7 @@ class ImageStorageService {
       if (kDebugMode) {
         debugPrint('Failed to list user images: $e');
       }
-      throw Exception('Failed to list images: $e');
+      throw ImageStorageException('list images', e);
     }
   }
 
@@ -538,7 +538,7 @@ class ImageStorageService {
       if (kDebugMode) {
         debugPrint('Failed to find chats using image: $e');
       }
-      throw Exception('Failed to find chats using image: $e');
+      throw ImageStorageException('find chats using image', e);
     }
   }
 
@@ -941,7 +941,7 @@ class ImageStorageService {
       await _uploadRaw(storagePath, encryptedBytes);
     } catch (e) {
       if (!_isAlreadyExists(e)) {
-        throw Exception('Failed to upload encrypted image: $e');
+        throw ImageStorageException('upload encrypted image', e);
       }
     }
     final marker = await _offlineMarkerFor(offlinePath);
@@ -1067,6 +1067,29 @@ class ImageStorageService {
 }
 
 /// The file behind an offline image path is gone.
+/// A storage step that failed. Keeps the original error as [cause], so the
+/// screen can say what happened (offline, signed out, not found) through
+/// `classifyError(error.cause)`; the text is for logs only (CHAT-434).
+///
+/// `toString` keeps the old "Failed to (action): (cause)" wording, which the
+/// outbox's retry check reads.
+class ImageStorageException implements Exception {
+  const ImageStorageException(this.action, this.cause);
+
+  /// What was tried, e.g. "list images". Logs only.
+  final String action;
+
+  /// The error behind it.
+  final Object cause;
+
+  /// [error] itself, or its cause when it is an [ImageStorageException].
+  static Object unwrap(Object error) =>
+      error is ImageStorageException ? error.cause : error;
+
+  @override
+  String toString() => 'Failed to $action: $cause';
+}
+
 class OfflineImageMissingException implements Exception {
   const OfflineImageMissingException();
 

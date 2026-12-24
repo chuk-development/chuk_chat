@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
@@ -287,27 +288,30 @@ class _ToolCallingSettingsPageState extends State<ToolCallingSettingsPage> {
       if (success) {
         setState(() {});
         if (mounted) {
-          AppNotifications.show(
+          AppNotifications.success(
             context,
             '${_categoryLabel(category)} connected',
-            kind: AppNotificationKind.error,
           );
         }
       } else {
         if (mounted) {
-          AppNotifications.show(
+          AppNotifications.error(
             context,
-            'Failed to connect ${_categoryLabel(category)}',
-            kind: AppNotificationKind.error,
+            '${_categoryLabel(category)} is not connected. The sign-in was '
+            'not finished.',
+            actionLabel: AppLocalizations.of(context)?.errActionTryAgain,
+            onAction: () => _connectService(category),
           );
         }
       }
-    } catch (_) {
+    } catch (error, stack) {
       if (!mounted) return;
-      AppNotifications.show(
+      showErrorNotice(
         context,
-        'Unable to connect ${_categoryLabel(category)}. Please try again.',
-        kind: AppNotificationKind.error,
+        error,
+        stack: stack,
+        what: '${_categoryLabel(category)} is not connected.',
+        onRetry: () => _connectService(category),
       );
     }
   }
@@ -341,12 +345,13 @@ class _ToolCallingSettingsPageState extends State<ToolCallingSettingsPage> {
       await platform_tools.disconnectPlatformService(name);
       if (!mounted) return;
       setState(() {});
-    } catch (_) {
+    } catch (error, stack) {
       if (!mounted) return;
-      AppNotifications.show(
+      showErrorNotice(
         context,
-        'Unable to disconnect ${_categoryLabel(category)}. Please try again.',
-        kind: AppNotificationKind.error,
+        error,
+        stack: stack,
+        what: '${_categoryLabel(category)} is still connected.',
       );
     }
   }

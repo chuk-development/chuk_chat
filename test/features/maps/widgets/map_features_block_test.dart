@@ -70,7 +70,7 @@ void main() {
   ) async {
     await tester.pumpWidget(_host('{"features":[{"label":"x"}, 5]}'));
     await tester.pump();
-    expect(find.textContaining('Map parse error'), findsNothing);
+    expect(find.textContaining('could not be drawn'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

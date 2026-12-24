@@ -38,7 +38,9 @@ import 'package:chuk_chat/features/model_selection/services/provider_resolution_
 import 'package:chuk_chat/features/model_selection/services/retired_model_fallback.dart';
 import 'package:chuk_chat/features/model_selection/widgets/model_selection_dropdown.dart'
     show kAutoCheapestProviderSlug, ModelProviderSummary;
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
+import 'package:chuk_chat/core/network/http_status_error.dart';
 import 'package:chuk_chat/app/shell/api_availability_polling.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:chuk_chat/features/agents/screens/agent_model_page.dart';
@@ -483,7 +485,7 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
       if (kDebugMode) {
         debugPrint('Stack trace: $stackTrace');
       }
-      await _handleApiUnavailable('Request timed out: $error');
+      await _handleApiUnavailable('Request timed out: $error', cause: error);
     } on SocketException catch (error, stackTrace) {
       if (kDebugMode) {
         debugPrint('Model selector initialization network error: $error');
@@ -491,7 +493,7 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
       if (kDebugMode) {
         debugPrint('Stack trace: $stackTrace');
       }
-      await _handleApiUnavailable('Network error: $error');
+      await _handleApiUnavailable('Network error: $error', cause: error);
     } on HttpException catch (error, stackTrace) {
       if (kDebugMode) {
         debugPrint('Model selector initialization HTTP error: $error');
@@ -499,7 +501,7 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
       if (kDebugMode) {
         debugPrint('Stack trace: $stackTrace');
       }
-      await _handleApiUnavailable('HTTP error: $error');
+      await _handleApiUnavailable('HTTP error: $error', cause: error);
     } on FormatException catch (error, stackTrace) {
       if (kDebugMode) {
         debugPrint('Model selector initialization format error: $error');
@@ -507,7 +509,7 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
       if (kDebugMode) {
         debugPrint('Stack trace: $stackTrace');
       }
-      await _handleApiUnavailable('Data format error: $error');
+      await _handleApiUnavailable('Data format error: $error', cause: error);
     } catch (error, stackTrace) {
       // Rethrow unknown errors so programming errors are not swallowed.
       if (kDebugMode) {
@@ -607,15 +609,16 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
 
       await _handleApiUnavailable(
         'Status ${response.statusCode} - ${response.body}',
+        cause: HttpStatusError(response.statusCode, where: 'models'),
       );
     } on TimeoutException catch (error) {
-      await _handleApiUnavailable('Request timed out: $error');
+      await _handleApiUnavailable('Request timed out: $error', cause: error);
     } on SocketException catch (error) {
-      await _handleApiUnavailable('Network error: $error');
+      await _handleApiUnavailable('Network error: $error', cause: error);
     } on HttpException catch (error) {
-      await _handleApiUnavailable('HTTP error: $error');
+      await _handleApiUnavailable('HTTP error: $error', cause: error);
     } on FormatException catch (error) {
-      await _handleApiUnavailable('Data format error: $error');
+      await _handleApiUnavailable('Data format error: $error', cause: error);
     } on _AuthRequiredException {
       if (!mounted) return;
       setState(() {
@@ -652,16 +655,20 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
         await UserPreferencesService.loadAllProviderPreferences();
   }
 
-  Future<void> _handleApiUnavailable(String debugDetails) async {
+  Future<void> _handleApiUnavailable(
+    String debugDetails, {
+    Object? cause,
+  }) async {
     if (kDebugMode) {
       debugPrint('Model selector API unavailable: $debugDetails');
     }
     final bool hasConnectivity =
         await NetworkStatusService.hasInternetConnection();
+    if (!mounted) return;
     final String message = _buildApiUnavailableMessage(
       hasConnectivity: hasConnectivity,
+      cause: cause,
     );
-    if (!mounted) return;
     setState(() {
       // With the stored list on screen it stays usable; the snackbar says
       // the refresh failed and the polling retries (CHAT-246).
@@ -672,9 +679,15 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
     startApiAvailabilityPolling();
   }
 
-  String _buildApiUnavailableMessage({required bool hasConnectivity}) {
+  /// What happened, in plain words: no status code, no server text
+  /// (CHAT-434).
+  String _buildApiUnavailableMessage({
+    required bool hasConnectivity,
+    Object? cause,
+  }) {
+    final AppLocalizations? l = AppLocalizations.of(context);
     if (!hasConnectivity) {
-      return 'You appear to be offline. Please check your internet connection.';
+      return describeUserError(l, const UserError(UserErrorKind.offline));
     }
 
     final Uri? apiUri = Uri.tryParse(_baseUrl);
@@ -689,7 +702,15 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
       return 'Cannot reach local API server at $_baseUrl.';
     }
 
-    return 'We are currently doing maintenance and will be right back.';
+    UserError why = cause == null
+        ? const UserError(UserErrorKind.serverDown)
+        : classifyError(cause);
+    // The internet works, but our server does not answer.
+    if (why.kind == UserErrorKind.offline ||
+        why.kind == UserErrorKind.unknown) {
+      why = const UserError(UserErrorKind.serverDown);
+    }
+    return 'The model list did not load. ${describeUserError(l, why)}';
   }
 
   void _showSnackBar(String message) {

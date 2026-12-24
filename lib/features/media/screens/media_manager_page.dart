@@ -11,6 +11,9 @@ import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/shared/layout/floating_chrome_surface.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
+import 'package:chuk_chat/core/encryption/encryption_service.dart'
+    show EncryptionKeyError;
 import 'package:chuk_chat/features/artifacts/models/artifact.dart';
 import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
 import 'package:chuk_chat/core/files/file_save_service.dart';
@@ -145,10 +148,12 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
           _isLoading = false;
         });
       }
-    } catch (e) {
+    } catch (e, st) {
+      // The reason in plain words, never the raw error (CHAT-434).
+      logUserError(e, st, 'media load');
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = describeError(context, ImageStorageException.unwrap(e));
           _isLoading = false;
         });
       }
@@ -334,6 +339,26 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
 
   /// A short reason for a failed download, in the reader's terms.
   static String _thumbErrorLabel(Object error) {
+    // By type first (CHAT-434); the text checks below stay for errors that
+    // carry no type the classifier knows.
+    final Object cause = ImageStorageException.unwrap(error);
+    if (cause is EncryptionKeyError) {
+      return cause.signedOut ? 'Signed out' : 'Locked - key missing';
+    }
+    switch (classifyError(cause).kind) {
+      case UserErrorKind.notFound:
+        return 'Not found';
+      case UserErrorKind.signedOut:
+        return 'Signed out';
+      case UserErrorKind.timeout:
+        return 'Timed out';
+      case UserErrorKind.offline:
+        return 'No connection';
+      case UserErrorKind.serverDown:
+        return 'Server problem';
+      default:
+        break;
+    }
     final String text = error.toString().toLowerCase();
     if (text.contains('encryption key')) return 'Locked - key missing';
     if (text.contains('not found') || text.contains('404')) return 'Not found';
@@ -348,7 +373,7 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
       return 'No connection';
     }
     if (text.contains('decrypt')) return 'Cannot decrypt';
-    return 'Failed to load';
+    return 'Did not load';
   }
 
   Future<void> _deleteImage(StoredImage image) async {
@@ -434,9 +459,17 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
       if (mounted) {
         AppNotifications.show(context, l.imageDeleted);
       }
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'image delete');
       if (mounted) {
-        AppNotifications.show(context, l.failedToDeleteImage(e.toString()));
+        AppNotifications.error(
+          context,
+          l.failedToDeleteImage(
+            describeError(context, ImageStorageException.unwrap(e)),
+          ),
+          actionLabel: l.errActionTryAgain,
+          onAction: () => _deleteImage(image),
+        );
       }
     }
   }
@@ -765,6 +798,15 @@ class _MediaManagerPageState extends State<MediaManagerPage> {
             AppIcon(Icons.error_outline, size: 64, color: Colors.red.shade300),
             const SizedBox(height: 16),
             Text(l.errorLoadingImages, style: TextStyle(color: iconFg)),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                _error ?? '',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: iconFg.withValues(alpha: 0.7)),
+              ),
+            ),
             const SizedBox(height: 8),
             TextButton.icon(
               onPressed: _loadImages,
@@ -1314,7 +1356,7 @@ class _ImageTileState extends State<_ImageTile> {
     final Uint8List? bytes = state.bytes;
     if (bytes == null) {
       return _ThumbError(
-        label: state.error ?? 'Failed to load',
+        label: state.error ?? 'Did not load',
         compact: widget.compact,
         onRetry: widget.onRetry,
       );

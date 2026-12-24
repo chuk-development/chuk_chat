@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
+
 import 'package:chuk_chat/features/agents/mail/agent_mail_service.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
 import 'package:chuk_chat/features/connectors/chukdoo/chukdoo_connector.dart';
@@ -31,9 +33,9 @@ class AuthService {
         password: password,
       );
     } on AuthException catch (error) {
-      throw AuthServiceException(message: error.message);
+      throw AuthServiceException(cause: error);
     } catch (error) {
-      throw AuthServiceException(message: 'Unexpected error: $error');
+      throw AuthServiceException(cause: error);
     }
   }
 
@@ -68,14 +70,15 @@ class AuthService {
       final normalized = message.toLowerCase();
       if (normalized.contains('already registered') ||
           normalized.contains('already been registered')) {
-        throw const AuthServiceException(
+        throw AuthServiceException(
           message: 'An account with this email already exists. Try signing in instead.',
           code: AuthServiceException.codeEmailAlreadyRegistered,
+          cause: error,
         );
       }
-      throw AuthServiceException(message: message);
+      throw AuthServiceException(cause: error);
     } catch (error) {
-      throw AuthServiceException(message: 'Unexpected error: $error');
+      throw AuthServiceException(cause: error);
     }
   }
 
@@ -111,7 +114,7 @@ class AuthService {
     } on AuthException catch (error) {
       throw _mapOtpException(error);
     } catch (error) {
-      throw AuthServiceException(message: 'Unexpected error: $error');
+      throw AuthServiceException(cause: error);
     }
   }
 
@@ -124,7 +127,7 @@ class AuthService {
     } on AuthException catch (error) {
       throw _mapOtpException(error);
     } catch (error) {
-      throw AuthServiceException(message: 'Unexpected error: $error');
+      throw AuthServiceException(cause: error);
     }
   }
 
@@ -138,8 +141,8 @@ class AuthService {
         normalized.contains('expired') ||
         normalized.contains('invalid')) {
       return AuthServiceException(
-        message: error.message,
         code: AuthServiceException.codeOtpInvalidOrExpired,
+        cause: error,
       );
     }
     if (code == 'over_email_send_rate_limit' ||
@@ -147,11 +150,11 @@ class AuthService {
         normalized.contains('rate limit') ||
         normalized.contains('too many')) {
       return AuthServiceException(
-        message: error.message,
         code: AuthServiceException.codeOtpRateLimited,
+        cause: error,
       );
     }
-    return AuthServiceException(message: error.message);
+    return AuthServiceException(cause: error);
   }
 
   Future<void> signOut() async {
@@ -207,23 +210,41 @@ class AuthService {
       }
       await EncryptionService.clearKey();
     } on AuthException catch (error) {
-      throw AuthServiceException(message: error.message);
+      throw AuthServiceException(cause: error);
     } catch (error) {
-      throw AuthServiceException(message: 'Unexpected error: $error');
+      throw AuthServiceException(cause: error);
     }
   }
 }
 
-class AuthServiceException implements Exception {
-  const AuthServiceException({required this.message, this.code});
+/// A failed sign-in, sign-up, code check or sign-out.
+///
+/// [message] is a sentence written for people, or empty. When it is empty,
+/// the screen describes [cause] instead ([reason]); the raw text of [cause]
+/// is never shown (CHAT-434).
+class AuthServiceException implements UserFacingException {
+  const AuthServiceException({this.message = '', this.code, this.cause});
 
   final String message;
   final String? code;
+
+  /// The original error (often a Supabase [AuthException]). For the
+  /// sentence and the debug log only.
+  final Object? cause;
+
+  @override
+  String get userMessage => message;
+
+  /// What to hand to `describeError`: this exception when it has its own
+  /// sentence, else the error that caused it.
+  Object get reason => message.trim().isNotEmpty ? this : (cause ?? this);
 
   static const String codeEmailAlreadyRegistered = 'email_already_registered';
   static const String codeOtpInvalidOrExpired = 'otp_invalid_or_expired';
   static const String codeOtpRateLimited = 'otp_rate_limited';
 
   @override
-  String toString() => message;
+  String toString() => message.isNotEmpty
+      ? message
+      : 'AuthServiceException(code: $code, cause: $cause)';
 }

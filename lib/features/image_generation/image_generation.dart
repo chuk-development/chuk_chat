@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'package:chuk_chat/core/network/http_status_error.dart';
 import 'package:chuk_chat/core/network/multiplex_tool_proxy.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 
 /// Shared helper: send a multipart POST to an image generation endpoint
 /// and return the IMAGE: result string. When a multiplex chat session
@@ -54,7 +56,9 @@ Future<String> _generateImageRequest({
               errBody['detail'] ?? errBody['error'] ?? 'Unknown error';
           return 'Image generation error: $detail';
         } catch (_) {
-          return 'Image generation error: HTTP ${response.statusCode}';
+          // The status picks a plain sentence; it is never shown (CHAT-434).
+          return 'Image generation error: '
+              '${_plainReason(HttpStatusError(response.statusCode))}';
         }
       }
 
@@ -85,10 +89,16 @@ Future<String> _generateImageRequest({
       },
     };
     return 'IMAGE:${jsonEncode(result)}';
-  } catch (error) {
-    return 'Image generation failed: $error';
+  } catch (error, stack) {
+    logUserError(error, stack, 'image generation');
+    return 'Image generation failed: ${_plainReason(error)}';
   }
 }
+
+/// [error] as one plain English sentence: what the reader of the tool card
+/// sees, never the exception text (CHAT-434).
+String _plainReason(Object error) =>
+    describeUserError(null, classifyError(error));
 
 /// Human-readable display names per generator key. Adding a model = one entry
 /// here (and the matching server registry entry). The single `generate_image`

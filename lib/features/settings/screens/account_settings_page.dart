@@ -3,12 +3,12 @@
 // lib/features/settings/screens/account_settings_page.dart
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,6 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/authentication/screens/recover_chats_page.dart';
 import 'package:chuk_chat/core/network/api_config_service.dart';
+import 'package:chuk_chat/core/network/http_status_error.dart';
 import 'package:chuk_chat/features/authentication/services/auth_service.dart';
 import 'package:chuk_chat/core/encryption/key_version_service.dart';
 import 'package:chuk_chat/features/authentication/services/password_change_service.dart';
@@ -90,14 +91,16 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
         _errorMessage = error.message;
         _isLoading = false;
       });
-    } catch (error) {
+    } catch (error, stack) {
       // The raw exception is for the developer, never for the screen.
-      if (kDebugMode) {
-        debugPrint('Account settings: profile load failed: $error');
-      }
+      logUserError(error, stack, 'profile load');
       if (!mounted) return;
       setState(() {
-        _errorMessage = AppLocalizations.of(context)!.unableToLoadProfile;
+        _errorMessage = _withReason(
+          context,
+          AppLocalizations.of(context)!.unableToLoadProfile,
+          error,
+        );
         _isLoading = false;
       });
     }
@@ -146,26 +149,19 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
         kind: AppNotificationKind.error,
         duration: Duration(seconds: 2),
       );
-    } on AuthException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _isSaving = false;
-        _errorMessage = error.message;
-      });
     } on ProfileServiceException catch (error) {
       if (!mounted) return;
       setState(() {
         _isSaving = false;
         _errorMessage = error.message;
       });
-    } catch (error) {
-      if (kDebugMode) {
-        debugPrint('Account settings: profile save failed: $error');
-      }
+    } catch (error, stack) {
+      // The typed name and email stay in their fields (CHAT-434).
+      logUserError(error, stack, 'profile save');
       if (!mounted) return;
       setState(() {
         _isSaving = false;
-        _errorMessage = l.profileSaveFailedPlain;
+        _errorMessage = _withReason(context, l.profileSaveFailedPlain, error);
       });
     }
   }
@@ -259,18 +255,21 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
         kind: AppNotificationKind.error,
         duration: Duration(seconds: 2),
       );
-    } on PasswordChangeException catch (error) {
+    } on PasswordChangeException catch (error, stack) {
+      // The typed passwords stay in their fields (CHAT-434).
+      logUserError(error.cause ?? error, stack, 'password change');
       if (!mounted) return;
       setState(() {
         _isChangingPassword = false;
-        _passwordChangeError = error.message;
+        _passwordChangeError = _withReason(context, error.message, error.cause);
       });
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'password change');
       if (!mounted) return;
       setState(() {
         _isChangingPassword = false;
         _passwordChangeError = AppLocalizations.of(context)!
-            .failedToChangePassword(error.toString());
+            .failedToChangePassword(describeError(context, error));
       });
     }
   }
@@ -368,15 +367,16 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
               password: password,
             );
             if (ctx.mounted) Navigator.of(ctx).pop(password);
-          } on AuthException catch (e) {
+          } catch (e, st) {
+            // The typed password stays in the field (CHAT-434).
+            logUserError(e, st, 'delete account password check');
+            if (!ctx.mounted) return;
             setDialogState(() {
               isVerifying = false;
-              errorText = e.message;
-            });
-          } catch (e) {
-            setDialogState(() {
-              isVerifying = false;
-              errorText = l.verificationFailed(e.toString());
+              errorText =
+                  classifyError(e).kind == UserErrorKind.wrongCredentials
+                  ? 'This password is wrong.'
+                  : describeError(ctx, e);
             });
           }
         }
@@ -450,18 +450,19 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       );
 
       if (response.statusCode != 200) {
-        final body = jsonDecode(response.body) as Map<String, dynamic>;
-        throw Exception(body['detail'] ?? 'Failed to delete account');
+        throw HttpStatusError(response.statusCode, where: 'delete account');
       }
 
       await const AuthService().signOut();
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'delete account');
       if (!mounted) return;
       setState(() => _isDeletingAccount = false);
       AppNotifications.showOn(
         messenger,
-        l.failedToDeleteAccount(error.toString()),
-        duration: Duration(seconds: 3),
+        l.failedToDeleteAccount(describeError(context, error)),
+        kind: AppNotificationKind.error,
+        duration: Duration(seconds: 5),
       );
     }
   }
@@ -746,4 +747,13 @@ class _FieldLabel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// [what] failed; adds the plain reason from [cause] when one is known.
+/// Never the raw error text (CHAT-434).
+String _withReason(BuildContext context, String what, Object? cause) {
+  if (cause == null || classifyError(cause).kind == UserErrorKind.unknown) {
+    return what;
+  }
+  return errorMessageFor(context, cause, what: what);
 }

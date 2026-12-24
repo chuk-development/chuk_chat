@@ -77,8 +77,9 @@ class _PerModelSystemPromptEditorState
     setState(() => _saving = true);
     // Capture localized failure message and the messenger BEFORE the await
     // so we don't reach for `context` after an async gap.
-    final failureMessage = AppLocalizations.of(context)!
-        .perModelPromptSaveFailed;
+    final AppLocalizations l = AppLocalizations.of(context)!;
+    final failureMessage = l.perModelPromptSaveFailed;
+    final String tryAgain = l.errActionTryAgain;
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final text = _ctrl.text;
@@ -89,7 +90,15 @@ class _PerModelSystemPromptEditorState
     if (ok) {
       navigator.pop(true);
     } else {
-      AppNotifications.showOn(messenger, failureMessage);
+      // The sheet stays open with the typed prompt (CHAT-434).
+      AppNotifications.showOn(
+        messenger,
+        failureMessage,
+        kind: AppNotificationKind.error,
+        duration: const Duration(seconds: 7),
+        actionLabel: tryAgain,
+        onAction: _save,
+      );
     }
   }
 
@@ -106,7 +115,14 @@ class _PerModelSystemPromptEditorState
     if (ok) {
       navigator.pop(true);
     } else {
-      AppNotifications.showOn(messenger, failureMessage);
+      AppNotifications.showOn(
+        messenger,
+        failureMessage,
+        kind: AppNotificationKind.error,
+        duration: const Duration(seconds: 7),
+        actionLabel: l.errActionTryAgain,
+        onAction: _delete,
+      );
     }
   }
 

@@ -168,11 +168,12 @@ void main() {
       // Should pass size + magic byte checks, then fail at image decode
       expect(
         () => ImageCompressionService.compressImage(fakeJpeg),
+        // A plain sentence for the reader, no exception text (CHAT-434).
         throwsA(
-          isA<Exception>().having(
-            (e) => e.toString(),
-            'message',
-            contains('decode'),
+          isA<ImageCompressionException>().having(
+            (e) => e.userMessage,
+            'userMessage',
+            contains('could not be read'),
           ),
         ),
       );

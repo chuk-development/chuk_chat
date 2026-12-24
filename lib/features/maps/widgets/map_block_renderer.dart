@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:chuk_chat/features/maps/screens/fullscreen_map_page.dart';
 import 'package:chuk_chat/core/data/input_validator.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/maps/widgets/route_map_widget.dart';
 import 'package:chuk_chat/core/data/json_helpers.dart';
 import 'package:chuk_chat/features/maps/map_features.dart';
@@ -67,7 +68,8 @@ class MapBlockWidget extends StatelessWidget {
         items: items,
         showPlaces: places,
       );
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'map block');
       return Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.all(8),
@@ -77,7 +79,9 @@ class MapBlockWidget extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
-          'Map parse error: $e',
+          // Never the parser's text on screen (CHAT-434).
+          'This map could not be drawn. The map data in the answer is '
+          'broken.',
           style: TextStyle(
             fontSize: 11,
             color: Theme.of(context).colorScheme.error,

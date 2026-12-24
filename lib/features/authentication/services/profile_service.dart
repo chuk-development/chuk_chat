@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 class ProfileRecord {
   const ProfileRecord({
@@ -46,7 +47,9 @@ class ProfileService {
   Future<ProfileRecord> loadOrCreateProfile() async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw const ProfileServiceException('User is not signed in.');
+      throw const ProfileServiceException(
+        'You are signed out. Sign in again to see your profile.',
+      );
     }
 
     final email = user.email ?? '';
@@ -74,10 +77,14 @@ class ProfileService {
   }
 }
 
-class ProfileServiceException implements Exception {
+/// A profile problem. [message] is a plain sentence for people (CHAT-434).
+class ProfileServiceException implements UserFacingException {
   const ProfileServiceException(this.message);
 
   final String message;
+
+  @override
+  String get userMessage => message;
 
   @override
   String toString() => message;

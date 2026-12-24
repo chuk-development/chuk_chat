@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/media/services/image_byte_budget.dart';
 
 /// Top-level function for background image compression
@@ -14,7 +15,9 @@ Future<Uint8List> _compressImageInBackground(_CompressionParams params) async {
   // Decode the image
   img.Image? image = img.decodeImage(imageBytes);
   if (image == null) {
-    throw Exception('Failed to decode image. The file may be corrupted.');
+    throw const ImageCompressionException(
+      'This image could not be read. The file may be damaged.',
+    );
   }
 
   // Check decoded dimensions to prevent decompression bombs
@@ -52,7 +55,10 @@ Future<Uint8List> _compressImageInBackground(_CompressionParams params) async {
     try {
       compressedBytes = img.encodeJpg(resizedImage, quality: quality);
     } catch (e) {
-      throw Exception('Failed to encode image to JPEG: $e');
+      if (kDebugMode) debugPrint('[ImageCompression] JPEG encode failed: $e');
+      throw const ImageCompressionException(
+        'This image could not be made ready to send. Try another image.',
+      );
     }
 
     // If under target size, we're done
@@ -275,4 +281,18 @@ class ImageCompressionService {
     final sizeInMB = bytes.length / 1024 / 1024;
     return sizeInMB.toStringAsFixed(2);
   }
+}
+
+/// An image that could not be read or re-encoded. [message] is a plain
+/// sentence for people (CHAT-434).
+class ImageCompressionException implements UserFacingException {
+  const ImageCompressionException(this.message);
+
+  final String message;
+
+  @override
+  String get userMessage => message;
+
+  @override
+  String toString() => message;
 }

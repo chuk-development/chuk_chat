@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 class CustomizationPreferences {
   const CustomizationPreferences({
@@ -218,7 +219,7 @@ class CustomizationPreferencesService {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
       throw const CustomizationPreferencesServiceException(
-        'User is not signed in.',
+        'You are signed out. Sign in again to see your settings.',
       );
     }
 
@@ -238,10 +239,14 @@ class CustomizationPreferencesService {
   }
 }
 
-class CustomizationPreferencesServiceException implements Exception {
+/// [message] is a plain sentence for people (CHAT-434).
+class CustomizationPreferencesServiceException implements UserFacingException {
   const CustomizationPreferencesServiceException(this.message);
 
   final String message;
+
+  @override
+  String get userMessage => message;
 
   @override
   String toString() => message;

@@ -9,6 +9,7 @@ import 'package:chuk_chat/features/authentication/services/auth_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/authentication/widgets/auth_form.dart';
 import 'package:chuk_chat/core/data/input_validator.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 
 /// Page for requesting a password reset code, then verifying it and setting
 /// a new password.
@@ -48,10 +49,16 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     final email = _emailCtrl.text.trim();
     try {
       await SupabaseService.auth.resetPasswordForEmail(email);
-    } catch (_) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'reset code');
       if (!mounted) return;
+      // The typed email stays in the field (CHAT-434).
       setState(() {
-        _errorMessage = 'Failed to send reset code. Please try again.';
+        _errorMessage = errorMessageFor(
+          context,
+          error,
+          what: 'The reset code was not sent.',
+        );
         _isSubmitting = false;
       });
       return;

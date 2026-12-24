@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:flutter/services.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
@@ -94,8 +95,11 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
     });
   }
 
+  /// Says what went wrong with the code, never the raw server text
+  /// (CHAT-434). The typed code stays in the field.
   String _messageForError(Object error, String fallback) {
     final l = AppLocalizations.of(context)!;
+    logUserError(error, null, 'otp');
     if (error is AuthServiceException) {
       switch (error.code) {
         case AuthServiceException.codeOtpInvalidOrExpired:
@@ -103,10 +107,12 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
         case AuthServiceException.codeOtpRateLimited:
           return l.tooManyAttempts;
         default:
-          return error.message;
+          return describeError(context, error.reason);
       }
     }
-    return fallback;
+    final UserError classified = classifyError(error);
+    if (classified.kind == UserErrorKind.unknown) return fallback;
+    return describeError(context, error);
   }
 
   Future<void> _handleVerify() async {

@@ -7,6 +7,7 @@ import 'package:chuk_chat/app/config/platform_config.dart';
 import 'package:chuk_chat/features/payments/screens/usage_details_page.dart';
 import 'package:chuk_chat/features/agents/services/agents_plans.dart';
 import 'package:chuk_chat/core/network/api_config_service.dart';
+import 'package:chuk_chat/core/network/http_status_error.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/payments/services/usage_logs_service.dart';
 import 'package:chuk_chat/features/authentication/services/user_status_service.dart';
@@ -22,6 +23,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/payments/widgets/cancel_contract_link.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -36,19 +38,38 @@ final SupabaseClient _supabase = Supabase.instance.client;
 // API base URL — resolved from ApiConfigService (debug → local, release → production)
 final String _apiBaseUrl = ApiConfigService.apiBaseUrl;
 
+/// A billing step that failed. [message] is a plain sentence for people
+/// and may be shown as it is (CHAT-434). `toString` is the same sentence, so
+/// callers that still print the error show nothing technical.
+class BillingException implements UserFacingException {
+  const BillingException(this.message, {this.alreadySubscribed = false});
+
+  final String message;
+
+  /// The server says this account has a subscription already.
+  final bool alreadySubscribed;
+
+  @override
+  String get userMessage => message;
+
+  @override
+  String toString() => message;
+}
+
+const BillingException _browserDidNotOpen = BillingException(
+  'The page did not open in your browser. Try again, or check that a '
+  'browser is set up on this device.',
+);
+
 Future<void> _launchExternalUrl(String url) async {
   final Uri? uri = Uri.tryParse(url);
-  if (uri == null) {
-    throw Exception('Invalid URL provided.');
-  }
+  if (uri == null) throw _browserDidNotOpen;
 
   final bool didLaunch = await launchUrl(
     uri,
     mode: LaunchMode.externalApplication,
   );
-  if (!didLaunch) {
-    throw Exception('Unable to open the requested link.');
-  }
+  if (!didLaunch) throw _browserDidNotOpen;
 }
 
 /// Opens a Stripe payment page (e.g. a cloud computer invoice that needs a
@@ -59,7 +80,8 @@ Future<String> _getAccessToken() async {
   final session =
       await SupabaseService.refreshSession() ?? _supabase.auth.currentSession;
   if (session == null) {
-    throw Exception('Not authenticated');
+    // Classified as "signed out"; the status is never shown.
+    throw const HttpStatusError(401, where: 'billing session');
   }
   return session.accessToken;
 }
@@ -87,17 +109,22 @@ Future<void> startCheckout({String? planId, String? cloudBoxSize}) async {
   );
 
   if (response.statusCode == 409) {
-    throw Exception('You already have an active subscription.');
+    throw const BillingException(
+      'You already have an active subscription.',
+      alreadySubscribed: true,
+    );
   }
   if (response.statusCode != 200) {
-    throw Exception('Failed to create checkout session: ${response.body}');
+    throw HttpStatusError(response.statusCode, where: 'checkout session');
   }
 
   final data = jsonDecode(response.body);
   final checkoutUrl = data['checkout_url'] as String?;
 
   if (checkoutUrl == null) {
-    throw Exception('No checkout URL returned');
+    throw const BillingException(
+      'The payment page did not open. Try again in a moment.',
+    );
   }
 
   await _launchExternalUrl(checkoutUrl);
@@ -115,18 +142,22 @@ Future<void> openBillingPortal() async {
   );
 
   if (response.statusCode == 404) {
-    throw Exception('No subscription found. Please subscribe first.');
+    throw const BillingException(
+      'There is no subscription on this account yet. Choose a plan first.',
+    );
   }
 
   if (response.statusCode != 200) {
-    throw Exception('Failed to create portal session: ${response.body}');
+    throw HttpStatusError(response.statusCode, where: 'portal session');
   }
 
   final data = jsonDecode(response.body);
   final portalUrl = data['portal_url'] as String?;
 
   if (portalUrl == null) {
-    throw Exception('No portal URL returned');
+    throw const BillingException(
+      'The billing page did not open. Try again in a moment.',
+    );
   }
 
   await _launchExternalUrl(portalUrl);
@@ -144,7 +175,7 @@ Future<void> syncSubscription() async {
   );
 
   if (response.statusCode != 200) {
-    throw Exception('Failed to sync subscription: ${response.body}');
+    throw HttpStatusError(response.statusCode, where: 'sync subscription');
   }
 }
 
@@ -153,7 +184,9 @@ Future<void> syncSubscription() async {
 Future<Map<String, dynamic>> getUserStatus() async {
   final Map<String, dynamic>? status = await UserStatusService.refresh();
   if (status == null) {
-    throw Exception('Failed to get user status');
+    throw const BillingException(
+      'Your plan could not be checked. Try again in a moment.',
+    );
   }
   return status;
 }
@@ -293,14 +326,23 @@ class _PricingPageState extends State<PricingPage> with WidgetsBindingObserver {
       Future.delayed(const Duration(seconds: 3), () {
         if (mounted) _loadUserStatus();
       });
-    } catch (error) {
+    } catch (error, stack) {
       if (!mounted) return;
-      final msg = error.toString();
-      if (msg.contains('already have an active subscription')) {
+      // The terms tick and the chosen plan stay as they were (CHAT-434).
+      if (error is BillingException && error.alreadySubscribed) {
         // Server confirmed subscription exists — refresh UI
         _loadUserStatus();
+        _showError(error.message);
+        return;
       }
-      _showError(msg.replaceAll('Exception: ', ''));
+      showErrorNotice(
+        context,
+        error,
+        stack: stack,
+        what: 'The checkout did not open.',
+        onRetry: () =>
+            _handleSubscribe(planId: planId, cloudBoxSize: cloudBoxSize),
+      );
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -317,9 +359,15 @@ class _PricingPageState extends State<PricingPage> with WidgetsBindingObserver {
       Future.delayed(const Duration(seconds: 3), () {
         if (mounted) _loadUserStatus();
       });
-    } catch (error) {
+    } catch (error, stack) {
       if (!mounted) return;
-      _showError(error.toString());
+      showErrorNotice(
+        context,
+        error,
+        stack: stack,
+        what: 'The billing page did not open.',
+        onRetry: _handleManageBilling,
+      );
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }

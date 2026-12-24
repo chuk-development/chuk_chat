@@ -10,6 +10,7 @@ import 'package:chuk_chat/features/payments/services/usage_logs_service.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 const List<String> _kMonthNames = <String>[
@@ -92,17 +93,20 @@ class _UsageDetailsPageState extends State<UsageDetailsPage> {
         _isLoading = false;
         _lastUpdatedAt = DateTime.now();
       });
-    } on UsageLogsServiceException catch (error) {
+    } catch (error, stack) {
+      final Object reason = error is UsageLogsServiceException
+          ? error.reason
+          : error;
+      logUserError(reason, stack, 'usage details');
       if (!mounted) return;
+      final String what =
+          AppLocalizations.of(context)?.unableToLoadUsage ??
+          'Unable to load usage details right now.';
       setState(() {
         _isLoading = false;
-        _errorMessage = error.message;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Failed to load usage details: $error';
+        _errorMessage = classifyError(reason).kind == UserErrorKind.unknown
+            ? what
+            : errorMessageFor(context, reason, what: what);
       });
     }
   }

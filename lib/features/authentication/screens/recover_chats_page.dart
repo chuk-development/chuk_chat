@@ -9,6 +9,7 @@ import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/authentication/services/password_reset_service.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// Page for recovering or deleting chats encrypted with old passwords.
@@ -95,10 +96,12 @@ class _RecoverChatsPageState extends State<RecoverChatsPage> {
         _messages[version] = e.message;
         _progressMessage = null;
       });
-    } catch (e) {
+    } catch (e, st) {
+      // The typed old password stays in its field (CHAT-434).
+      logUserError(e, st, 'chat recovery');
       if (!mounted) return;
       setState(() {
-        _messages[version] = l.recoveryFailed;
+        _messages[version] = _reasonOr(e, l.recoveryFailed);
         _progressMessage = null;
       });
     } finally {
@@ -140,10 +143,11 @@ class _RecoverChatsPageState extends State<RecoverChatsPage> {
         _progressMessage = null;
       });
       _loadLockedInfo();
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'locked chat delete');
       if (!mounted) return;
       setState(() {
-        _messages[version] = l.deletionFailed;
+        _messages[version] = _reasonOr(e, l.deletionFailed);
         _progressMessage = null;
       });
     } finally {
@@ -152,6 +156,12 @@ class _RecoverChatsPageState extends State<RecoverChatsPage> {
       }
     }
   }
+
+  /// The plain reason for [error], or [fallback] when nothing more is known.
+  String _reasonOr(Object error, String fallback) =>
+      classifyError(error).kind == UserErrorKind.unknown
+      ? fallback
+      : describeError(context, error);
 
   Future<bool?> _showDeleteConfirmation(int count) {
     final l = AppLocalizations.of(context)!;

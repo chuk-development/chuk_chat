@@ -368,7 +368,17 @@ class MultiplexSession {
           },
           onError: (Object error, StackTrace stackTrace) {
             if (outbound.isClosed) return;
-            outbound.add(ChatStreamEvent.error(error.toString()));
+            if (kDebugMode) {
+              debugPrint('[Multiplex] chat stream error: $error');
+            }
+            // A coded failure: the chat layer shows its own plain sentence,
+            // never the raw error text (CHAT-434).
+            outbound.add(
+              const ChatStreamEvent.error(
+                'chat stream failed',
+                code: StreamErrorCodes.streamFailure,
+              ),
+            );
             outbound.add(const ChatStreamEvent.done());
             if (identical(_activeChatStreams[chatId], tracker)) {
               _activeChatStreams.remove(chatId);

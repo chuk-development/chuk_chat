@@ -21,7 +21,9 @@ import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/app/shell/api_availability_polling.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
+import 'package:chuk_chat/core/network/http_status_error.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 const double _menuHorizontalPadding = 32.0; // 16 left + 16 right
@@ -377,8 +379,9 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
         );
       }
     } catch (error) {
-      _errorMessage = 'Error initializing model selection: $error';
-      _selectedModelName = 'Error Loading';
+      // Never the raw error on screen (CHAT-434): it goes to the log below.
+      _errorMessage = 'The model list did not load.';
+      _selectedModelName = 'Models did not load';
       unawaited(
         DiagnosticsLogService.error(
           'model_menu',
@@ -747,6 +750,7 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
         await _handleApiUnavailable(
           debugDetails: 'Status ${response.statusCode} - ${response.body}'
               .trim(),
+          cause: HttpStatusError(response.statusCode, where: 'models'),
         );
       }
     } on _AuthRequiredException {
@@ -769,7 +773,7 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
         ),
       );
     } catch (error) {
-      await _handleApiUnavailable(debugDetails: '$error');
+      await _handleApiUnavailable(debugDetails: '$error', cause: error);
       unawaited(
         DiagnosticsLogService.warning(
           'model_menu',
@@ -780,14 +784,19 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
     }
   }
 
-  Future<void> _handleApiUnavailable({required String debugDetails}) async {
+  Future<void> _handleApiUnavailable({
+    required String debugDetails,
+    Object? cause,
+  }) async {
     if (kDebugMode) {
       debugPrint('Model fetch unavailable: $debugDetails');
     }
     final bool hasConnectivity =
         await NetworkStatusService.hasInternetConnection();
+    if (!mounted) return;
     final String message = _buildApiUnavailableMessage(
       hasConnectivity: hasConnectivity,
+      cause: cause,
     );
     if (!mounted) return;
     setState(() {
@@ -799,9 +808,15 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
     startApiAvailabilityPolling();
   }
 
-  String _buildApiUnavailableMessage({required bool hasConnectivity}) {
+  /// What happened, in plain words: no status code, no server text
+  /// (CHAT-434).
+  String _buildApiUnavailableMessage({
+    required bool hasConnectivity,
+    Object? cause,
+  }) {
+    final AppLocalizations? l = AppLocalizations.of(context);
     if (!hasConnectivity) {
-      return 'You appear to be offline. Please check your internet connection.';
+      return describeUserError(l, const UserError(UserErrorKind.offline));
     }
 
     final Uri? apiUri = Uri.tryParse(_apiBaseUrl);
@@ -816,7 +831,15 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
       return 'Cannot reach local API server at $_apiBaseUrl.';
     }
 
-    return 'We are currently doing maintenance and will be right back.';
+    UserError why = cause == null
+        ? const UserError(UserErrorKind.serverDown)
+        : classifyError(cause);
+    // The internet works, but our server does not answer.
+    if (why.kind == UserErrorKind.offline ||
+        why.kind == UserErrorKind.unknown) {
+      why = const UserError(UserErrorKind.serverDown);
+    }
+    return 'The model list did not load. ${describeUserError(l, why)}';
   }
 
   /// Update name + widths synchronously (no setState — for use in initState).
@@ -1158,11 +1181,10 @@ class _ModelSelectionDropdownState extends State<ModelSelectionDropdown>
 
                 if (!context.mounted) return;
 
-                final messenger = ScaffoldMessenger.of(context);
-                AppNotifications.showOn(
-                  messenger,
-                  'Failed to save model selection. Please try again.',
-                  duration: Duration(seconds: 3),
+                showErrorNotice(
+                  context,
+                  error,
+                  what: 'Your model choice was not saved.',
                 );
 
                 setState(() {

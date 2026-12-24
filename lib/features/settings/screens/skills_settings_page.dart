@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_search_bar.dart';
 
@@ -86,12 +87,18 @@ class _SkillsSettingsPageState extends State<SkillsSettingsPage> {
         _userSkills = SkillRegistry.bySource(SkillSource.user);
         _loading = false;
       });
-    } catch (error) {
+    } catch (error, stack) {
       // Never swallow: a user whose skills failed to load must see why, or
-      // they will think their skills vanished.
+      // they will think their skills vanished. The why is a plain sentence,
+      // never the raw error (CHAT-434).
+      logUserError(error, stack, 'skills load');
       if (!mounted) return;
       setState(() {
-        _error = '$error';
+        _error = errorMessageFor(
+          context,
+          error,
+          what: 'Your skills did not load.',
+        );
         _loading = false;
       });
     }
@@ -131,7 +138,16 @@ class _SkillsSettingsPageState extends State<SkillsSettingsPage> {
       await _reload(forceRefresh: true);
     } on UserSkillException catch (error) {
       if (!mounted) return;
-      AppNotifications.show(context, error.message);
+      AppNotifications.error(context, error.message);
+    } catch (error, stack) {
+      if (!mounted) return;
+      showErrorNotice(
+        context,
+        error,
+        stack: stack,
+        what: 'The skill was not deleted.',
+        onRetry: () => _confirmDelete(skill),
+      );
     }
   }
 
@@ -344,10 +360,12 @@ message.
         _error = error.message;
         _saving = false;
       });
-    } catch (error) {
+    } catch (error, stack) {
+      // The typed skill stays in the editor (CHAT-434).
+      logUserError(error, stack, 'skill save');
       if (!mounted) return;
       setState(() {
-        _error = '${l.skillSaveFailed}: $error';
+        _error = errorMessageFor(context, error, what: '${l.skillSaveFailed}.');
         _saving = false;
       });
     }

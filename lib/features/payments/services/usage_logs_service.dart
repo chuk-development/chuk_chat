@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/chat/services/token_activity_stats.dart';
 import 'package:chuk_chat/features/payments/services/usage_logs_cache.dart';
 
@@ -256,7 +257,9 @@ class UsageLogsService {
     final String? userId = _currentUserId();
     if (userId == null) {
       return Future<UsageDetails>.error(
-        const UsageLogsServiceException('User is not signed in.'),
+        const UsageLogsServiceException(
+          'You are signed out. Sign in again to see your usage.',
+        ),
       );
     }
     final Future<UsageDetails>? running = _inFlight[userId];
@@ -344,12 +347,12 @@ class UsageLogsService {
       _lastDetails[userId] = details;
       _scheduleWrite(snapshot);
       return details;
-    } on PostgrestException catch (error) {
-      throw UsageLogsServiceException(error.message);
     } on UsageLogsServiceException {
       rethrow;
     } catch (error) {
-      throw UsageLogsServiceException('Failed to load usage details: $error');
+      // No sentence of its own: the screen says why from [cause]
+      // (CHAT-434). The raw text is for the debug log only.
+      throw UsageLogsServiceException('', cause: error);
     }
   }
 
@@ -726,13 +729,23 @@ UsageDetails _buildDetails(
   );
 }
 
-class UsageLogsServiceException implements Exception {
-  const UsageLogsServiceException(this.message);
+/// A failed usage load. [message] is a plain sentence for people, or empty;
+/// then [cause] says what happened (CHAT-434).
+class UsageLogsServiceException implements UserFacingException {
+  const UsageLogsServiceException(this.message, {this.cause});
 
   final String message;
+  final Object? cause;
 
   @override
-  String toString() => message;
+  String get userMessage => message;
+
+  /// What to hand to `describeError`.
+  Object get reason => message.trim().isNotEmpty ? this : (cause ?? this);
+
+  @override
+  String toString() =>
+      message.isNotEmpty ? message : 'UsageLogsServiceException(cause: $cause)';
 }
 
 class _MutableModelSummary {

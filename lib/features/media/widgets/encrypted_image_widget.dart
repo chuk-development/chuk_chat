@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/features/media/services/image_display_loader.dart';
 import 'package:chuk_chat/features/media/services/image_storage_service.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// Widget that downloads, decrypts, and displays an encrypted image from storage.
@@ -138,12 +139,15 @@ class _EncryptedImageWidgetState extends State<EncryptedImageWidget> {
           _isLoading = false;
         });
       }
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'encrypted image');
       // A preview on screen stays rather than turning into an error.
       if (mounted && identical(_requested, size) && _imageBytes == null) {
+        final Object cause = ImageStorageException.unwrap(e);
         final errorStr = e.toString().toLowerCase();
         // Check if the error indicates the image was deleted/not found
         final isNotFound =
+            classifyError(cause).kind == UserErrorKind.notFound ||
             errorStr.contains('not found') ||
             errorStr.contains('404') ||
             errorStr.contains('does not exist') ||
@@ -151,7 +155,8 @@ class _EncryptedImageWidgetState extends State<EncryptedImageWidget> {
 
         setState(() {
           _isDeleted = isNotFound;
-          _error = isNotFound ? null : 'Failed to load image: $e';
+          // Never the raw error on screen (CHAT-434).
+          _error = isNotFound ? null : describeError(context, cause);
           _isLoading = false;
         });
       }
@@ -221,7 +226,8 @@ class _EncryptedImageWidgetState extends State<EncryptedImageWidget> {
       );
     }
 
-    if (_error != null) {
+    final String? error = _error;
+    if (error != null) {
       return SizedBox(
         width: widget.width,
         height: widget.height,
@@ -235,11 +241,14 @@ class _EncryptedImageWidgetState extends State<EncryptedImageWidget> {
                 size: 32,
               ),
               const SizedBox(height: 8),
-              Text(
-                'Failed to load',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                  fontSize: 12,
+              Tooltip(
+                message: error,
+                child: Text(
+                  'Image did not load',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ],

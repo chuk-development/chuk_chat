@@ -7,11 +7,16 @@ import 'package:chuk_chat/features/chat/storage/chat_storage_sync.dart'
 import 'package:chuk_chat/core/encryption/encryption_service.dart';
 import 'package:chuk_chat/core/encryption/key_version_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
-/// Exception thrown by password reset recovery operations.
-class RecoveryException implements Exception {
+/// Exception thrown by password reset recovery operations. [message] is a
+/// plain sentence for people (CHAT-434).
+class RecoveryException implements UserFacingException {
   final String message;
   const RecoveryException(this.message);
+
+  @override
+  String get userMessage => message;
 
   @override
   String toString() => message;
@@ -66,14 +71,16 @@ class PasswordResetService {
   }) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw const RecoveryException('Not authenticated.');
+      throw const RecoveryException(
+        'You are signed out. Sign in again to recover your chats.',
+      );
     }
 
     // 1. Find the salt for this key version
     final salt = KeyVersionService.getSaltForVersion(user, targetVersion);
     if (salt == null) {
-      throw RecoveryException(
-        'No encryption data found for key version $targetVersion.',
+      throw const RecoveryException(
+        'The old key for these chats is not in your account any more.',
       );
     }
 
@@ -131,7 +138,9 @@ class PasswordResetService {
     // 5. Try to decrypt first payload to verify password
     final firstPayload = rows.first['encrypted_payload'] as String?;
     if (firstPayload == null || firstPayload.isEmpty) {
-      throw const RecoveryException('Chat data is missing or corrupted.');
+      throw const RecoveryException(
+        'The saved chat data is damaged and cannot be read.',
+      );
     }
     final testDecrypt = await EncryptionService.tryDecryptWithKey(
       firstPayload,
@@ -149,7 +158,9 @@ class PasswordResetService {
         .whereType<String>()
         .toList();
     if (payloads.length != rows.length) {
-      throw const RecoveryException('Some chat data is missing or corrupted.');
+      throw const RecoveryException(
+        'Some saved chat data is damaged and cannot be read.',
+      );
     }
     final decrypted = await EncryptionService.tryDecryptBatchWithKey(
       payloads,

@@ -15,6 +15,7 @@ import 'package:chuk_chat/features/authentication/widgets/password_strength_mete
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/core/platform/url_launcher_helper.dart';
 import 'package:chuk_chat/features/payments/widgets/cancel_contract_link.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
@@ -120,22 +121,23 @@ class _LoginPageState extends State<LoginPage> {
       final bool isEmailAlreadyRegistered =
           !_isSignInMode &&
           error.code == AuthServiceException.codeEmailAlreadyRegistered;
+      logUserError(error, null, 'login');
+      final String text = describeError(context, error.reason);
       if (isEmailAlreadyRegistered) {
         final messenger = ScaffoldMessenger.of(context);
-        NiceSnackBar.showOn(messenger, error.message);
+        NiceSnackBar.showOn(messenger, text);
       }
+      // The typed email and password stay in their fields (CHAT-434).
       setState(() {
         if (isEmailAlreadyRegistered) {
           _isSignInMode = true;
         }
-        _errorMessage = error.message;
+        _errorMessage = text;
       });
-    } on StateError catch (error) {
-      if (mounted) setState(() => _errorMessage = error.message);
-    } catch (error) {
-      if (mounted) {
-        setState(() => _errorMessage = l.unexpectedError(error.toString()));
-      }
+    } catch (error, stack) {
+      logUserError(error, stack, 'login');
+      if (!mounted) return;
+      setState(() => _errorMessage = describeError(context, error));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

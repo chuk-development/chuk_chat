@@ -1101,7 +1101,7 @@ class MultiplexConnection {
       if (controller != null) {
         controller.add(
           ChatStreamEvent.error(
-            e is MultiplexException ? e.detail : e.toString(),
+            handshakeErrorMessage(e),
             // Handshake failure before the request went out — nothing was
             // consumed upstream, so re-issuing the pass is exactly right.
             // A socket that could not be opened (no DNS, no route, timeout)
@@ -1193,6 +1193,22 @@ class MultiplexConnection {
   /// [StreamErrorCodes.connectionLost], so the chat layer treats a phone
   /// without DNS the same as a socket that died mid-answer. `auth_error` and
   /// `no_token` keep their code: waiting for the network does not fix them.
+  /// The message for a failed [ensureReady] that may reach the screen.
+  ///
+  /// An auth refusal keeps its own code, and the chat layer shows the
+  /// message of such a code as it is; so it says what happened in plain
+  /// words, never the server's detail or a token remark (CHAT-434). Every
+  /// other failure becomes [StreamErrorCodes.connectionLost], whose text the
+  /// chat layer replaces with its own sentence.
+  @visibleForTesting
+  static String handshakeErrorMessage(Object error) {
+    final String code = handshakeErrorCode(error);
+    if (code == 'auth_error' || code == 'no_token') {
+      return 'You were signed out. Sign in again to go on.';
+    }
+    return error is MultiplexException ? error.detail : error.toString();
+  }
+
   @visibleForTesting
   static String handshakeErrorCode(Object error) {
     final String? code = error is MultiplexException ? error.code : null;

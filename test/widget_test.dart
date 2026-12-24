@@ -18,6 +18,7 @@ import 'package:chuk_chat/features/agents/pairing/agents_pairing_store.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import 'support/shell_config.dart';
 import 'support/test_app.dart';
@@ -32,7 +33,14 @@ class _FailingAuthService extends AuthService {
     required String email,
     required String password,
   }) async {
-    throw const AuthServiceException(message: 'Invalid login credentials');
+    // What Supabase really sends: the wrapped AuthException, no own text.
+    throw const AuthServiceException(
+      cause: AuthException(
+        'Invalid login credentials',
+        statusCode: '400',
+        code: 'invalid_credentials',
+      ),
+    );
   }
 }
 
@@ -279,7 +287,12 @@ void main() {
       await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Invalid login credentials'), findsOneWidget);
+      // Says which thing is wrong, in plain words, never the server text
+      // (CHAT-434), and keeps what was typed.
+      expect(find.text('The email or the password is wrong.'), findsOneWidget);
+      expect(find.text('Invalid login credentials'), findsNothing);
+      expect(find.text('a@b.com'), findsOneWidget);
+      expect(find.text('secret'), findsOneWidget);
     });
   });
 

@@ -14,6 +14,10 @@ import 'package:chuk_chat/core/files/file_save_service.dart';
 import 'package:chuk_chat/features/media/services/image_storage_service.dart';
 import 'package:chuk_chat/features/chat/composer/image_clipboard_service.dart';
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
+import 'package:chuk_chat/core/network/http_status_error.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 
 /// Full-screen image viewer with zoom and pan capabilities
 class ImageViewer extends StatefulWidget {
@@ -121,10 +125,10 @@ class _ImageViewerState extends State<ImageViewer> {
           .get(Uri.parse(imageSource))
           .timeout(const Duration(seconds: 30));
       if (resp.statusCode != 200) {
-        throw Exception('HTTP ${resp.statusCode} fetching image');
+        throw HttpStatusError(resp.statusCode, where: 'image fetch');
       }
       if (resp.bodyBytes.length > maxImageBytes) {
-        throw Exception('Image exceeds maximum size of $maxImageBytes bytes');
+        throw const _ImageViewerException('This image is larger than 20 MB.');
       }
       bytes = resp.bodyBytes;
     } else {
@@ -328,15 +332,28 @@ class _ImageViewerState extends State<ImageViewer> {
         }
 
         if (snapshot.hasError || !snapshot.hasData) {
+          final Object? error = snapshot.error;
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const AppIcon(Icons.broken_image, size: 64, color: Colors.grey),
                 const SizedBox(height: 16),
-                Text(
-                  'Failed to load image',
-                  style: TextStyle(color: Colors.grey[400]),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    // What happened in plain words, never the raw error
+                    // (CHAT-434).
+                    error == null
+                        ? _imageDidNotLoad
+                        : errorMessageFor(
+                            context,
+                            ImageStorageException.unwrap(error),
+                            what: _imageDidNotLoad,
+                          ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.grey[400]),
+                  ),
                 ),
               ],
             ),
@@ -370,7 +387,9 @@ class _ImageViewerState extends State<ImageViewer> {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            'Failed to load image',
+                            'This image could not be shown. The file may be '
+                            'damaged.',
+                            textAlign: TextAlign.center,
                             style: TextStyle(color: Colors.grey[400]),
                           ),
                         ],
@@ -401,9 +420,15 @@ class _ImageViewerState extends State<ImageViewer> {
       );
       if (!mounted) return;
       _showSaveSnackBar(result);
-    } catch (e) {
+    } catch (e, st) {
       if (!mounted) return;
-      NiceSnackBar.showError(context, 'Unable to save image');
+      showErrorNotice(
+        context,
+        ImageStorageException.unwrap(e),
+        stack: st,
+        what: 'The image was not saved.',
+        onRetry: _downloadCurrentImage,
+      );
     }
   }
 
@@ -418,11 +443,20 @@ class _ImageViewerState extends State<ImageViewer> {
       if (copied) {
         NiceSnackBar.show(context, 'Image copied');
       } else {
-        NiceSnackBar.showError(context, 'Unable to copy image');
+        NiceSnackBar.showError(
+          context,
+          'The image was not copied. The clipboard did not take it.',
+        );
       }
-    } catch (_) {
+    } catch (e, st) {
       if (!mounted) return;
-      NiceSnackBar.showError(context, 'Unable to copy image');
+      showErrorNotice(
+        context,
+        ImageStorageException.unwrap(e),
+        stack: st,
+        what: 'The image was not copied.',
+        onRetry: _copyCurrentImage,
+      );
     }
   }
 
@@ -436,11 +470,29 @@ class _ImageViewerState extends State<ImageViewer> {
       case SaveOutcome.cancelled:
         break;
       case SaveOutcome.failed:
-        NiceSnackBar.showError(context, 'Unable to save image');
+        AppNotifications.error(
+          context,
+          'The image was not saved. The file could not be written.',
+          actionLabel: AppLocalizations.of(context)?.errActionTryAgain,
+          onAction: _downloadCurrentImage,
+        );
     }
   }
 
   void _resetZoom() {
     _transformationController.value = Matrix4.identity();
   }
+}
+
+const String _imageDidNotLoad = 'The image did not load.';
+
+/// A viewer problem with its own plain sentence (CHAT-434).
+class _ImageViewerException implements UserFacingException {
+  const _ImageViewerException(this.userMessage);
+
+  @override
+  final String userMessage;
+
+  @override
+  String toString() => userMessage;
 }

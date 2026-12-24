@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
+import 'package:chuk_chat/core/encryption/encryption_service.dart'
+    show EncryptionKeyError;
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 import 'package:flutter/services.dart';
 
@@ -183,11 +186,10 @@ class _SystemPromptPageState extends State<SystemPromptPage> {
       // update the UI silently — only if the user hasn't started editing.
       unawaited(_backgroundSyncIdentity());
     } on StateError catch (error) {
+      logUserError(error, null, 'AI identity load');
       if (!mounted) return;
       setState(() {
-        _errorMessage =
-            'Encryption error: ${error.message}. '
-            'You may need to sign out and sign in again.';
+        _errorMessage = _keyProblem(error, 'Your AI identity is locked.');
         _isLoading = false;
       });
       unawaited(
@@ -201,10 +203,15 @@ class _SystemPromptPageState extends State<SystemPromptPage> {
           },
         ),
       );
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'AI identity load');
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Failed to load: $error';
+        _errorMessage = errorMessageFor(
+          context,
+          error,
+          what: 'Your AI identity did not load.',
+        );
         _isLoading = false;
       });
       unawaited(
@@ -310,20 +317,35 @@ class _SystemPromptPageState extends State<SystemPromptPage> {
 
       _showSnackBar('Saved');
     } on StateError catch (error) {
+      // The typed text stays in the fields (CHAT-434).
+      logUserError(error, null, 'AI identity save');
       if (!mounted) return;
       setState(() {
         _isSaving = false;
-        _errorMessage =
-            'Encryption error: ${error.message}. '
-            'You may need to sign out and sign in again.';
+        _errorMessage = _keyProblem(
+          error,
+          'Your changes were not saved. Your text is still here.',
+        );
       });
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'AI identity save');
       if (!mounted) return;
       setState(() {
         _isSaving = false;
-        _errorMessage = 'Failed to save: $error';
+        _errorMessage = errorMessageFor(
+          context,
+          error,
+          what: 'Your changes were not saved. Your text is still here.',
+        );
       });
     }
+  }
+
+  /// [what] plus the key problem behind [error], in plain words.
+  String _keyProblem(StateError error, String what) {
+    if (error is EncryptionKeyError) return '$what ${error.userMessage}';
+    return '$what The encryption key on this device could not be used. '
+        'Sign out and sign in again.';
   }
 
   // ─── Change detection ─────────────────────────────────────────────────

@@ -30,6 +30,7 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/shared/components/state_surface.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_surface.dart';
 import 'package:flutter/services.dart';
@@ -831,15 +832,25 @@ class _DesktopSettingsModalState extends State<DesktopSettingsModal> {
   Future<void> _logout() async {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
+    final AppLocalizations? l10n = AppLocalizations.of(context);
     try {
       await const AuthService().signOut();
       if (navigator.mounted && navigator.canPop()) navigator.pop();
-    } on AuthServiceException catch (error) {
-      messenger.showSnackBar(_snack(error.message));
-    } catch (error) {
+    } catch (error, stack) {
       // Never surface the raw exception to the user; log it in debug only.
-      if (kDebugMode) debugPrint('Logout failed: $error');
-      messenger.showSnackBar(_snack('Could not sign out. Please try again.'));
+      logUserError(error, stack, 'logout');
+      final Object reason = error is AuthServiceException
+          ? error.reason
+          : error;
+      final String why = describeUserError(l10n, classifyError(reason));
+      messenger.showSnackBar(
+        _snack(
+          'You are still signed in. $why',
+          kind: AppNotificationKind.error,
+          actionLabel: l10n?.errActionTryAgain,
+          onAction: _logout,
+        ),
+      );
     }
   }
 
@@ -910,15 +921,36 @@ class _DesktopSettingsModalState extends State<DesktopSettingsModal> {
         await Clipboard.setData(ClipboardData(text: jsonPayload));
         messenger.showSnackBar(_snack(l.copiedToClipboard));
       }
-    } on StateError catch (error) {
-      messenger.showSnackBar(_snack(error.message));
-    } catch (error) {
-      messenger.showSnackBar(_snack(l.exportFailed(error.toString())));
+    } catch (error, stack) {
+      logUserError(error, stack, 'chat export');
+      messenger.showSnackBar(
+        _snack(
+          l.exportFailed(describeUserError(l, classifyError(error))),
+          kind: AppNotificationKind.error,
+        ),
+      );
     }
   }
 
   /// The pill this page shows its messages in — the app's one notification
   /// widget, nothing of its own. Kept as a helper only because the callers
   /// here hold a messenger captured before an await.
-  SnackBar _snack(String text) => appNotificationSnackBar(message: text);
+  SnackBar _snack(
+    String text, {
+    AppNotificationKind kind = AppNotificationKind.info,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) => appNotificationSnackBar(
+    message: text,
+    kind: kind,
+    duration: Duration(
+      seconds: actionLabel != null
+          ? 7
+          : kind == AppNotificationKind.error
+          ? 4
+          : 2,
+    ),
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
 }

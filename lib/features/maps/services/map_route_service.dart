@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import 'package:chuk_chat/core/network/http_status_error.dart';
 import 'package:chuk_chat/core/network/browser_user_agent.dart';
 
 typedef RouteGeometry = ({
@@ -40,7 +41,7 @@ abstract final class MapRouteService {
         )
         .timeout(const Duration(seconds: 10));
     if (response.statusCode != 200) {
-      throw StateError('Route lookup failed (${response.statusCode})');
+      throw HttpStatusError(response.statusCode, where: 'route lookup');
     }
     final data = jsonDecode(utf8.decode(response.bodyBytes));
     if (data case {'routes': [final Map route, ...]}) {

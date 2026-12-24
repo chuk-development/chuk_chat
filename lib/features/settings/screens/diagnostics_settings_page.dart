@@ -15,6 +15,7 @@ import 'package:chuk_chat/features/settings/services/verbose_service.dart';
 import 'package:chuk_chat/core/platform/io_helper.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
@@ -127,11 +128,15 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
       if (!mounted) return;
       NiceSnackBar.show(context, l.copiedFocusedDebug);
       setState(() => _busy = false);
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'diagnostics');
       if (!mounted) return;
       setState(() => _busy = false);
       final l = AppLocalizations.of(context)!;
-      NiceSnackBar.showError(context, l.failedFocusedDebug(error.toString()));
+      NiceSnackBar.showError(
+        context,
+        l.failedFocusedDebug(describeError(context, error)),
+      );
     }
   }
 
@@ -161,10 +166,14 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
       await SharePlus.instance.share(
         ShareParams(files: [XFile(path)], subject: 'Chuk Chat diagnostics log'),
       );
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'diagnostics share');
       if (!mounted) return;
       final l = AppLocalizations.of(context)!;
-      NiceSnackBar.showError(context, l.failedToShareLog(error.toString()));
+      NiceSnackBar.showError(
+        context,
+        l.failedToShareLog(describeError(context, error)),
+      );
     }
   }
 
@@ -183,11 +192,15 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
       });
       final l = AppLocalizations.of(context)!;
       NiceSnackBar.show(context, l.diagnosticsLogCleared);
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'diagnostics');
       if (!mounted) return;
       setState(() => _busy = false);
       final l = AppLocalizations.of(context)!;
-      NiceSnackBar.showError(context, l.failedToClearLog(error.toString()));
+      NiceSnackBar.showError(
+        context,
+        l.failedToClearLog(describeError(context, error)),
+      );
     }
   }
 
