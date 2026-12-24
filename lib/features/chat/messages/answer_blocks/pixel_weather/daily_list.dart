@@ -58,7 +58,7 @@ class PixelDailyList extends StatelessWidget {
           color: mood.text,
           fontWeight: FontWeight.w500,
         );
-    final Color dim = Color.lerp(mood.text, mood.ground, 0.4)!;
+    final Color dim = mixColors(mood.text, mood.ground, 0.4);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -86,7 +86,7 @@ class PixelDailyList extends StatelessWidget {
                   width: dense ? 34 : 44,
                   child: Text(
                     (days[i].precipProb ?? 0) >= 20
-                        ? '${days[i].precipProb!.round()}%'
+                        ? '${days[i].precipProb?.round()}%'
                         : '',
                     textAlign: TextAlign.right,
                     maxLines: 1,
@@ -116,7 +116,7 @@ class PixelDailyList extends StatelessWidget {
                         from: days[i].min,
                         to: days[i].max,
                         pixel: pixel,
-                        track: Color.lerp(mood.ground, mood.text, 0.1)!,
+                        track: mixColors(mood.ground, mood.text, 0.1),
                         fill: mood.barPast,
                         end: mood.barFuture,
                       ),
@@ -191,7 +191,7 @@ class _RangePainter extends CustomPainter {
       }
     }
     canvas.drawPath(f, p..color = fill);
-    canvas.drawPath(e, p..color = Color.lerp(fill, end, 0.5)!);
+    canvas.drawPath(e, p..color = mixColors(fill, end, 0.5));
   }
 
   @override

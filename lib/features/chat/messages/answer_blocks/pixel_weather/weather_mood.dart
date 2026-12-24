@@ -149,10 +149,10 @@ class Mood {
   final Color crater;
 
   /// The secondary text colour (condition line, axis labels).
-  Color get textDim => Color.lerp(text, ground, 0.28)!;
+  Color get textDim => mixColors(text, ground, 0.28);
 
   /// The axis labels under the bars.
-  Color get axis => Color.lerp(barPast, ground, 0.15)!;
+  Color get axis => mixColors(barPast, ground, 0.15);
 
   String get key => '${phase.name}-${kind.name}';
 }
@@ -310,6 +310,15 @@ List<Color> _shift(
 
 final Map<String, Mood> _moods = <String, Mood>{};
 
+/// [a] moved towards [b] by [t].
+Color mixColors(Color a, Color b, double t) => Color.lerp(a, b, t) ?? a;
+
+_Base _baseOf(DayPhase phase) {
+  final _Base? base = _bases[phase];
+  if (base == null) throw StateError('No palette for ${phase.name}');
+  return base;
+}
+
 /// The palette for a phase and a weather category. Cached.
 Mood moodFor(DayPhase phase, WeatherKind kind) {
   final String key = '${phase.name}-${kind.name}';
@@ -317,7 +326,7 @@ Mood moodFor(DayPhase phase, WeatherKind kind) {
 }
 
 Mood _buildMood(DayPhase phase, WeatherKind kind) {
-  final _Base b = _bases[phase]!;
+  final _Base b = _baseOf(phase);
   List<Color> sky = _ramp(b.sky);
   List<Color> land = _ramp(b.land);
   Color past = _c(b.past);
@@ -353,7 +362,7 @@ Mood _buildMood(DayPhase phase, WeatherKind kind) {
   }
   final Color wall = dark || phase == DayPhase.sunset
       ? land[2]
-      : Color.lerp(text, sky[5], 0.35)!;
+      : mixColors(text, sky[5], 0.35);
   return Mood(
     phase: phase,
     kind: kind,
@@ -366,7 +375,7 @@ Mood _buildMood(DayPhase phase, WeatherKind kind) {
     barPast: past,
     barFuture: future,
     text: text,
-    shadow: dark ? land[0] : Color.lerp(sky[1], ground, 0.4)!,
+    shadow: dark ? land[0] : mixColors(sky[1], ground, 0.4),
     crater: const Color(0xFF6A94BA),
   );
 }

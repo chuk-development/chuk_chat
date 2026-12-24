@@ -108,21 +108,17 @@ class _Details extends StatelessWidget {
         <(PixelBitmap, String, String)>[
           if (d.feelsLike != null)
             (detailThermo, l.pxwFeelsLike, temperatureLabel(d.feelsLike)),
-          if (d.humidity != null)
-            (detailHumidity, l.pxwHumidity, '${d.humidity!.round()}%'),
-          if (d.windSpeed != null)
+          if (d.humidity case final num v)
+            (detailHumidity, l.pxwHumidity, '${v.round()}%'),
+          if (d.windSpeed case final num v)
             (
               detailWind,
               l.pxwWind,
-              '${d.windSpeed!.round()} ${d.unitWind}'
+              '${v.round()} ${d.unitWind}'
                   '${d.windDir == null ? '' : ' ${d.windDir}'}',
             ),
-          if (d.precipitation != null)
-            (
-              detailPrecip,
-              l.pxwPrecipitation,
-              '${_num(d.precipitation!)} ${d.unitPrecip}',
-            ),
+          if (d.precipitation case final double v)
+            (detailPrecip, l.pxwPrecipitation, '${_num(v)} ${d.unitPrecip}'),
           if (d.hasSunTimes) ...<(PixelBitmap, String, String)>[
             (detailSunrise, l.pxwSunrise, clockLabel(d.sunrise, h12: h12)),
             (detailSunset, l.pxwSunset, clockLabel(d.sunset, h12: h12)),
@@ -133,7 +129,7 @@ class _Details extends StatelessWidget {
         (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
           color: mood.text,
         );
-    final Color tile = Color.lerp(mood.ground, mood.text, 0.07)!;
+    final Color tile = mixColors(mood.ground, mood.text, 0.07);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints c) {
         final int cols = c.maxWidth >= 520 ? 3 : 2;

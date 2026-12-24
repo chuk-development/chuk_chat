@@ -56,9 +56,10 @@ SlotLook lookForSlot(
     kind: kind,
     arc: skyArc(hours, d.sunrise, d.sunset),
   );
+  final String? given = d.condition;
   String condition;
-  if (idx == 0 && d.condition != null) {
-    condition = d.condition!;
+  if (idx == 0 && given != null) {
+    condition = given;
   } else if (slot.hour == sunsetHour(d.sunset) && phase == DayPhase.sunset) {
     condition = l.pxwSunsetAt(clockLabel(d.sunset, h12: h12));
   } else if (slot.hour == sunriseHour(d.sunrise) && !isDark(phase)) {

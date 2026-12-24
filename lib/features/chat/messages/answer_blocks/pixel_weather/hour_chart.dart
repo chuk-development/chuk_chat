@@ -170,8 +170,7 @@ class _BarsPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final double u = unit;
     final List<double> temps = <double>[
-      for (final HourSlot s in slots)
-        if (s.temp != null) s.temp!,
+      for (final HourSlot s in slots) ?s.temp,
     ];
     if (temps.isEmpty) return;
     final double lo = temps.reduce(math.min);

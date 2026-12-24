@@ -821,8 +821,8 @@ List<ui.Color> slotColors(Mood m) {
   lut[kGlint] = m.sun;
   lut[kWall] = m.wall;
   lut[kGround] = m.ground;
-  lut[kStar] = ui.Color.lerp(m.text, m.sky[5], 0.3)!;
-  lut[kSnow] = ui.Color.lerp(m.text, m.sky[5], 0.4)!;
+  lut[kStar] = mixColors(m.text, m.sky[5], 0.3);
+  lut[kSnow] = mixColors(m.text, m.sky[5], 0.4);
   return lut;
 }
 

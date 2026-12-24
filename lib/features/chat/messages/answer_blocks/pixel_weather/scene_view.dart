@@ -354,7 +354,7 @@ class EffectsPainter extends CustomPainter {
       final double x = 4 + hash2(i, 1, 31) * 152;
       final double y = 2 + hash2(i, 2, 31) * 60;
       final double on = hash2(i, f ~/ 4, 32);
-      final Color c = Color.lerp(mood.text, mood.sky[5], 0.3)!;
+      final Color c = mixColors(mood.text, mood.sky[5], 0.3);
       if (on > 0.55) {
         _px(x, y, c);
         if (on > 0.85) {
@@ -381,7 +381,7 @@ class EffectsPainter extends CustomPainter {
       final double x = home + flock[i].$1 + drift;
       final double y = 40 + flock[i].$2 + math.sin((f + i * 5) * 0.2);
       final bool up = ((f ~/ 3) + i).isEven;
-      final Color c = Color.lerp(mood.land[0], mood.ground, 0.5)!;
+      final Color c = mixColors(mood.land[0], mood.ground, 0.5);
       final List<(int, int)> shape = up
           ? const <(int, int)>[(-2, -1), (-1, 0), (0, 0), (1, 0), (2, -1)]
           : const <(int, int)>[(-2, 0), (-1, -1), (0, 0), (1, -1), (2, 0)];

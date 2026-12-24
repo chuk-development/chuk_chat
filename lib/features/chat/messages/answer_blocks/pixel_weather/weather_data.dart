@@ -17,7 +17,7 @@ Map<String, dynamic> asJsonMap(Object? v) {
   if (v is Map) {
     return <String, dynamic>{
       for (final MapEntry<Object?, Object?> e in v.entries)
-        if (e.key is String) e.key! as String: e.value,
+        if (e.key case final String key) key: e.value,
     };
   }
   return const <String, dynamic>{};
@@ -69,6 +69,8 @@ class WeatherStamp {
 final RegExp _clock = RegExp(r'(\d{1,2}):(\d{2})');
 final RegExp _day = RegExp(r'(\d{4})-(\d{2})-(\d{2})');
 
+int _group(Match m, int i) => int.parse(m.group(i) ?? '0');
+
 /// Reads "HH:MM", "YYYY-MM-DD HH:MM" or ISO 8601 ("2026-12-23T14:00",
 /// with or without seconds and offset). The clock time is taken as written:
 /// the block gives local times of the place, so no zone is applied.
@@ -77,15 +79,15 @@ WeatherStamp? parseStamp(Object? raw) {
   if (s == null) return null;
   final Match? c = _clock.firstMatch(s);
   if (c == null) return null;
-  final int h = int.parse(c.group(1)!);
-  final int m = int.parse(c.group(2)!);
+  final int h = _group(c, 1);
+  final int m = _group(c, 2);
   if (h > 24 || m > 59) return null;
   DateTime? date;
   final Match? d = _day.firstMatch(s);
   if (d != null) {
-    final int y = int.parse(d.group(1)!);
-    final int mo = int.parse(d.group(2)!);
-    final int da = int.parse(d.group(3)!);
+    final int y = _group(d, 1);
+    final int mo = _group(d, 2);
+    final int da = _group(d, 3);
     if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) {
       date = DateTime.utc(y, mo, da);
     }
@@ -221,7 +223,8 @@ class PixelWeatherData {
 
   /// The hour of slot 0 as a fraction (the minutes of `current.time`).
   DayHours hoursOf(int slot) {
-    if (slot == 0 && time != null) return time!;
+    final DayHours? now = time;
+    if (slot == 0 && now != null) return now;
     return slots[slot.clamp(0, slots.length - 1)].hour.toDouble();
   }
 
@@ -361,7 +364,7 @@ List<HourSlot> buildSlots({
   // Temperature anchors (offset, temp), sorted.
   final List<(double, double)> anchors = <(double, double)>[
     for (int i = 0; i < points.length; i++)
-      if (points[i].temp != null) (offsets[i], points[i].temp!),
+      if (points[i].temp case final double t) (offsets[i], t),
   ];
   if (currentTemp != null) {
     anchors.removeWhere(((double, double) a) => a.$1.abs() < 0.5);
@@ -393,11 +396,13 @@ List<HourSlot> buildSlots({
       }
     }
     final WeatherDayData? day = _dayFor(daily, start, at);
+    final double? low = day?.min;
+    final double? high = day?.max;
     double? temp;
     if (hourlyTemps) {
       temp = _interpolate(anchors, at);
-    } else if (day != null && day.min != null && day.max != null) {
-      temp = diurnal(day.min!, day.max!, hour.toDouble());
+    } else if (low != null && high != null) {
+      temp = diurnal(low, high, hour.toDouble());
     } else if (i == 0) {
       temp = currentTemp;
     }
