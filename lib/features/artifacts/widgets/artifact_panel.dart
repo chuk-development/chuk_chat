@@ -1807,10 +1807,10 @@ class _TypstPdfRendererState extends State<_TypstPdfRenderer> {
             ),
             const SizedBox(height: 8),
             Text(_error!, textAlign: TextAlign.center),
-            if (kDebugMode && _debugDetail != null) ...[
+            if (_debugDetail case final String detail when kDebugMode) ...[
               const SizedBox(height: 8),
               SelectableText(
-                _debugDetail!,
+                detail,
                 style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
               ),
             ],
