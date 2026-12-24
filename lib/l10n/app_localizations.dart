@@ -2463,6 +2463,37 @@ class AppLocalizations {
   String get memSave => _get('memSave');
   String get memEditHint => _get('memEditHint');
   // ── end CHAT-423 screen ──
+  // ── pixel weather card ──
+  String get pxwSunny => _get('pxwSunny');
+  String get pxwClearNight => _get('pxwClearNight');
+  String get pxwPartlyCloudy => _get('pxwPartlyCloudy');
+  String get pxwCloudingOver => _get('pxwCloudingOver');
+  String get pxwBrightSpells => _get('pxwBrightSpells');
+  String get pxwMorningMist => _get('pxwMorningMist');
+  String get pxwOvercast => _get('pxwOvercast');
+  String get pxwFog => _get('pxwFog');
+  String get pxwDrizzle => _get('pxwDrizzle');
+  String get pxwRain => _get('pxwRain');
+  String get pxwHeavyRain => _get('pxwHeavyRain');
+  String get pxwSnow => _get('pxwSnow');
+  String get pxwThunderstorm => _get('pxwThunderstorm');
+  String pxwSunriseAt(String time) =>
+      _get('pxwSunriseAt').replaceAll('{time}', time);
+  String pxwSunsetAt(String time) =>
+      _get('pxwSunsetAt').replaceAll('{time}', time);
+  String get pxwSunrise => _get('pxwSunrise');
+  String get pxwSunset => _get('pxwSunset');
+  String get pxwFeelsLike => _get('pxwFeelsLike');
+  String get pxwHumidity => _get('pxwHumidity');
+  String get pxwWind => _get('pxwWind');
+  String get pxwPrecipitation => _get('pxwPrecipitation');
+  String get pxwNow => _get('pxwNow');
+  String get pxwNoon => _get('pxwNoon');
+  String get pxwToday => _get('pxwToday');
+  String get pxwForecast => _get('pxwForecast');
+  String get pxwNext24h => _get('pxwNext24h');
+  String get pxwOpenDetails => _get('pxwOpenDetails');
+  // ── end pixel weather card ──
 }
 
 class _AppLocalizationsDelegate
