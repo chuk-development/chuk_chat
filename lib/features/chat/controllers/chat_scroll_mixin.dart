@@ -30,7 +30,52 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
   /// bottom instead of one composer height short of it.
   late final ScrollController scrollController = _TranscriptScrollController(
     () => transcriptInitialOffset,
+    onWheel: _noteWheel,
   );
+
+  Timer? _wheelLogTimer;
+  int _wheelSteps = 0;
+  double _wheelSmallest = double.infinity;
+  double _wheelAsked = 0;
+  double _wheelFrom = 0;
+
+  /// With diagnostics logging on, one line per turn of the wheel: what was
+  /// asked for and how far the list went. A chat that "does not scroll" shows
+  /// either steps with no movement or no line at all (the event never came).
+  void _noteWheel(double delta) {
+    if (!DiagnosticsLogService.enabledNow) return;
+    if (!mounted || !scrollController.hasClients) return;
+    if (_wheelSteps == 0) _wheelFrom = scrollController.position.pixels;
+    _wheelSteps++;
+    _wheelAsked += delta;
+    _wheelSmallest = math.min(_wheelSmallest, delta.abs());
+    _wheelLogTimer?.cancel();
+    _wheelLogTimer = Timer(const Duration(milliseconds: 800), () {
+      final int steps = _wheelSteps;
+      final double asked = _wheelAsked;
+      final double smallest = _wheelSmallest;
+      _wheelSteps = 0;
+      _wheelAsked = 0;
+      _wheelSmallest = double.infinity;
+      if (!mounted || !scrollController.hasClients) return;
+      final ScrollPosition position = scrollController.position;
+      unawaited(
+        DiagnosticsLogService.info(
+          'chat_ui',
+          'Wheel',
+          data: {
+            'steps': steps,
+            'asked': asked.round(),
+            'smallest_step': smallest.toStringAsFixed(2),
+            'moved': (position.pixels - _wheelFrom).round(),
+            'to_bottom': (position.maxScrollExtent - position.pixels).round(),
+            'sticky': isStickyBottom,
+            'width': context.size?.width.round(),
+          },
+        ),
+      );
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // Bottom-anchored transcript (Agents only).
@@ -370,6 +415,7 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
 
   @override
   void dispose() {
+    _wheelLogTimer?.cancel();
     scrollToBottomVisible.dispose();
     super.dispose();
   }
@@ -378,6 +424,13 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
   /// growing composer keep the latest message in view; when false the user has
   /// scrolled up and is left alone.
   bool isStickyBottom = true;
+
+  /// The reader moved up from the bottom and has not come back to it. Within
+  /// the last few pixels the distance alone cannot tell "resting at the
+  /// bottom" from "just started to scroll up": a wheel step of 5 px was
+  /// called "at the bottom", and the next frame jumped back down. The list
+  /// then never moved at all (CHAT-438).
+  bool _leftBottom = false;
 
   /// The message currently pinned to the top of the viewport, if any.
   ///
@@ -504,8 +557,15 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
     final pulledTowardsHistory =
         position.userScrollDirection == ScrollDirection.forward;
 
+    if (distanceToBottom < 0.5 ||
+        position.userScrollDirection == ScrollDirection.reverse) {
+      _leftBottom = false;
+    } else if (pulledTowardsHistory) {
+      _leftBottom = true;
+    }
+
     bool nextStickyBottom = isStickyBottom;
-    if (distanceToBottom < 8) {
+    if (distanceToBottom < 8 && !_leftBottom) {
       // At the bottom, whatever brought us here (including a fling that ran
       // all the way down): pin again, so new content keeps arriving in view.
       nextStickyBottom = true;
@@ -729,6 +789,8 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
   void settleScrollToBottom({double lastExtent = -1, int attempt = 0}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !scrollController.hasClients) return;
+      // The reader started to scroll up between two of these frames.
+      if (attempt > 0 && _leftBottom) return;
       final position = scrollController.position;
       final target = position.maxScrollExtent;
 
@@ -753,9 +815,10 @@ const ValueKey<String> _kTranscriptCenterKey = ValueKey<String>(
 /// created, not fixed at construction, and whose positions glide on a mouse
 /// wheel ([SmoothWheelScrollPosition]).
 class _TranscriptScrollController extends ScrollController {
-  _TranscriptScrollController(this._initialOffset);
+  _TranscriptScrollController(this._initialOffset, {this.onWheel});
 
   final double Function() _initialOffset;
+  final ValueChanged<double>? onWheel;
 
   @override
   double get initialScrollOffset => _initialOffset();
@@ -772,6 +835,7 @@ class _TranscriptScrollController extends ScrollController {
     keepScrollOffset: keepScrollOffset,
     oldPosition: oldPosition,
     debugLabel: debugLabel,
+    onWheel: onWheel,
   );
 }
 
@@ -808,10 +872,15 @@ class SmoothWheelScrollPosition extends ScrollPositionWithSingleContext {
     super.keepScrollOffset,
     super.oldPosition,
     super.debugLabel,
+    this.onWheel,
   });
+
+  /// Told about every wheel step before it moves the list.
+  final ValueChanged<double>? onWheel;
 
   @override
   void pointerScroll(double delta) {
+    onWheel?.call(delta);
     if (delta.abs() < kSmoothWheelMinDelta) {
       super.pointerScroll(delta);
       return;
