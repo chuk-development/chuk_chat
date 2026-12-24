@@ -220,7 +220,12 @@ void main() {
     'a replayed while_away done consumes the row and clears the toast',
     (tester) async {
       final controller = await pumpPaired(tester);
-      AgentsNotifications.instance.lifecycleOverride = AppLifecycleState.paused;
+      // The user sees the thread: the answer is on screen (CHAT-382 clears
+      // only then; the background case is the next test).
+      AgentsNotifications.instance.lifecycleOverride =
+          AppLifecycleState.resumed;
+      AgentsNotifications.instance.threadOnScreen = (String key) =>
+          key == 'thread-1';
 
       controller.emit(
         const AgentsRelayDone(
@@ -247,6 +252,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(consumedSessions, <String?>['thread-1']);
       expect(backend.cancelled, hasLength(cancelledBefore));
+    },
+  );
+
+  testWidgets(
+    'CHAT-382: a while_away replay in the background keeps the toast until '
+    'the thread is on screen',
+    (tester) async {
+      final controller = await pumpPaired(tester);
+      bool onScreen = false;
+      AgentsNotifications.instance.threadOnScreen = (String key) =>
+          onScreen && key == 'thread-1';
+      AgentsNotifications.instance.lifecycleOverride = AppLifecycleState.paused;
+
+      // A push woke the relay; the run replays while the app is away.
+      controller.emit(
+        const AgentsRelayDone(
+          reason: 'finished',
+          replay: true,
+          whileAway: true,
+          runId: 'run-old',
+        ),
+      );
+      controller.emit(const AgentsRelayDone(reason: 'replay', replay: true));
+      await tester.pumpAndSettle();
+
+      expect(backend.shown, isEmpty, reason: 'a replay is never toasted');
+      expect(consumedSessions, isEmpty);
+      expect(backend.cancelled, isEmpty);
+      expect(AgentsNotifications.instance.isClearPending('thread-1'), isTrue);
+
+      // Back in front with this thread shown: now the row and toast go.
+      AgentsNotifications.instance.lifecycleOverride =
+          AppLifecycleState.resumed;
+      onScreen = true;
+      await tester.runAsync(AgentsNotifications.instance.flushPending);
+      await tester.pumpAndSettle();
+      expect(consumedSessions, <String?>['thread-1']);
+      expect(backend.cancelled.map((c) => c.$2), contains('thread-1'));
+      expect(AgentsNotifications.instance.isClearPending('thread-1'), isFalse);
     },
   );
 
