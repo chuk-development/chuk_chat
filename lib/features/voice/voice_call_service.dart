@@ -15,6 +15,7 @@ import 'package:chuk_chat/core/network/api_config_base.dart' show getApiBaseUrl;
 import 'package:chuk_chat/features/authentication/services/current_user.dart';
 import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/voice/voice_protocol.dart';
 
 abstract final class VoiceCallService {
@@ -61,12 +62,14 @@ abstract final class VoiceCallService {
   static Uri tokenUri(String url, {bool allowHttp = kDebugMode}) {
     final Uri? uri = Uri.tryParse(url);
     if (uri == null || !uri.hasAuthority || uri.host.isEmpty) {
-      throw const VoiceCallException('VOICE_TOKEN_URL is not a valid URL');
+      // VOICE_TOKEN_URL is not a valid URL.
+      throw const VoiceCallException(_notSetUp);
     }
     if (uri.scheme == 'https' || (allowHttp && uri.scheme == 'http')) {
       return uri;
     }
-    throw const VoiceCallException('VOICE_TOKEN_URL must use https');
+    // VOICE_TOKEN_URL must use https.
+    throw const VoiceCallException(_notSetUp);
   }
 
   /// The headers of a token request to [uri]. The Supabase access token goes
@@ -113,20 +116,27 @@ abstract final class VoiceCallService {
           .post(uri, headers: headers, body: jsonEncode(body))
           .timeout(_tokenTimeout);
     } on TimeoutException {
-      throw const VoiceCallException('Token server timed out');
+      throw const VoiceCallException(
+        'The call server took too long to answer.',
+      );
     } catch (_) {
       // An http ClientException names the URL; never pass it on.
-      throw const VoiceCallException('Could not reach the token server');
+      throw const VoiceCallException(
+        'The call server could not be reached. Check the internet '
+        'connection.',
+      );
     } finally {
       if (client == null) c.close();
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw VoiceCallException('Token server answered ${response.statusCode}');
+      throw VoiceCallException.forStatus(response.statusCode);
     }
     try {
       return VoiceProtocol.parseTokenResponse(response.body);
     } on FormatException {
-      throw const VoiceCallException('Token server sent no token');
+      throw const VoiceCallException(
+        'The call server did not answer correctly. Try again.',
+      );
     }
   }
 
@@ -141,10 +151,35 @@ abstract final class VoiceCallService {
 
 /// A call failure with a message that is safe to show and to log: it never
 /// carries the token, the token URL or transcript text.
-class VoiceCallException implements Exception {
-  const VoiceCallException(this.message);
+/// The app was built without a usable token server address.
+const String _notSetUp =
+    'Voice calls are not set up in this version of the app.';
+
+/// Why a call could not start, as one plain sentence ([message], shown as
+/// it is, CHAT-434). A status, when there was one, is kept for the log.
+class VoiceCallException implements UserFacingException, HttpStatusException {
+  const VoiceCallException(this.message, {this.statusCode});
+
+  /// The token server refused: the status picks the sentence.
+  factory VoiceCallException.forStatus(int status) =>
+      VoiceCallException(switch (status) {
+        401 => 'You were signed out. Sign in again to start a call.',
+        402 => 'Your credit is used up.',
+        403 => 'Your account cannot start calls.',
+        429 => 'Too many tries in a short time. Wait a minute.',
+        >= 500 =>
+          'The call server has a problem right now. Try again in a '
+              'minute.',
+        _ => 'The call server did not accept the call.',
+      }, statusCode: status);
 
   final String message;
+
+  @override
+  String get userMessage => message;
+
+  @override
+  final int? statusCode;
 
   @override
   String toString() => message;

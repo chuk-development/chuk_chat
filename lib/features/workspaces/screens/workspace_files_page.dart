@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:chuk_chat/core/files/file_constants.dart';
@@ -140,12 +141,15 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage>
         final l = AppLocalizations.of(context)!;
         AppNotifications.show(context, l.projectUploaded(fileName));
       }
-    } catch (e) {
+    } catch (e, st) {
       if (mounted) {
-        AppNotifications.show(
+        showErrorNotice(
           context,
-          e is StateError ? e.message : e.toString(),
-          kind: AppNotificationKind.error,
+          e,
+          stack: st,
+          what: 'The file was not uploaded.',
+          onRetry: () =>
+              _uploadBytes(fileName, bytes, extension, filePath: filePath),
         );
       }
     } finally {
@@ -192,10 +196,14 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage>
       final bytes = await xfile.readAsBytes();
       final name = _timestampedName('photo', 'jpg');
       await _uploadBytes(name, bytes, 'jpg', filePath: xfile.path);
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'WorkspaceFilesPage.camera');
       if (mounted) {
         final l = AppLocalizations.of(context)!;
-        AppNotifications.show(context, l.projectCameraFailed(e.toString()));
+        AppNotifications.error(
+          context,
+          l.projectCameraFailed(describeError(context, e)),
+        );
       }
     }
   }
@@ -210,10 +218,14 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage>
       final bytes = await xfile.readAsBytes();
       final ext = xfile.name.contains('.') ? xfile.name.split('.').last : 'jpg';
       await _uploadBytes(xfile.name, bytes, ext, filePath: xfile.path);
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'WorkspaceFilesPage.image');
       if (mounted) {
         final l = AppLocalizations.of(context)!;
-        AppNotifications.show(context, l.projectImagePickFailed(e.toString()));
+        AppNotifications.error(
+          context,
+          l.projectImagePickFailed(describeError(context, e)),
+        );
       }
     }
   }

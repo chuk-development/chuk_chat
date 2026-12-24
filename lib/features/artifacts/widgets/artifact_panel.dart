@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -421,9 +422,10 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
       final bytes = await _bytesForFormat(ext);
       if (bytes == null) {
         if (mounted) {
-          AppNotifications.show(
+          AppNotifications.error(
             context,
-            'Export failed: could not generate $ext',
+            'This page could not be turned into a .$ext file. '
+            'Try another format.',
           );
         }
         return;
@@ -444,14 +446,22 @@ class _ArtifactPanelState extends State<ArtifactPanel> {
         case SaveOutcome.cancelled:
           break;
         case SaveOutcome.failed:
-          AppNotifications.show(context, 'Failed to save page');
+          AppNotifications.error(
+            context,
+            'The page was not saved. Choose another folder and try again.',
+            actionLabel: 'Try again',
+            onAction: () => _downloadAs(ext),
+          );
       }
     } catch (error, stackTrace) {
-      if (kDebugMode) {
-        debugPrint('Artifact export failed: $error\n$stackTrace');
-      }
       if (mounted) {
-        AppNotifications.show(context, 'Failed to export page: $error');
+        showErrorNotice(
+          context,
+          error,
+          stack: stackTrace,
+          what: 'The page was not saved.',
+          onRetry: () => _downloadAs(ext),
+        );
       }
     } finally {
       if (mounted) {
@@ -1391,16 +1401,24 @@ class _ExcalidrawMarkdrawEditorState extends State<_ExcalidrawMarkdrawEditor> {
         });
       }
     } catch (error, stack) {
-      if (kDebugMode) {
-        debugPrint('Excalidraw artifact save failed: $error\n$stack');
-      }
+      // The drawing stays on the canvas; the next send tries again.
       _lastPersisted = '';
       if (mounted) {
         setState(() {
           _busy = false;
-          _saveError = 'Save failed: $error';
+          _saveError =
+              'Your edits are not saved yet. They are sent again with the '
+              'next message.';
         });
-        AppNotifications.show(context, 'Could not save edits: $error');
+        showErrorNotice(
+          context,
+          error,
+          stack: stack,
+          what: 'Your edits were not saved.',
+          onRetry: _persistAsNewVersion,
+        );
+      } else {
+        logUserError(error, stack, 'Excalidraw save');
       }
     }
   }
@@ -1576,6 +1594,9 @@ class _TypstPdfRenderer extends StatefulWidget {
 
 class _TypstPdfRendererState extends State<_TypstPdfRenderer> {
   String? _error;
+
+  /// The raw compiler message; shown in debug builds only.
+  String? _debugDetail;
   bool _loading = true;
   Uint8List? _pdfBytes;
   // PdfViewerController extends ValueListenable and has no dispose() — it is
@@ -1684,7 +1705,7 @@ class _TypstPdfRendererState extends State<_TypstPdfRenderer> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Not connected to server.';
+        _error = 'The app has no connection to the server.';
       });
       return;
     }
@@ -1717,14 +1738,14 @@ class _TypstPdfRendererState extends State<_TypstPdfRenderer> {
         }
         _backfillAttachment(result.bytes, widget.artifactId!);
       }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('📄 [Typst] ❌ Compile failed: $e');
-      }
+    } catch (e, st) {
+      logUserError(e, st, 'Typst compile');
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e.toString();
+        _error = describeError(context, e);
+        // The compiler's own words, for developers only (CHAT-434).
+        _debugDetail = kDebugMode ? '$e' : null;
       });
     }
   }
@@ -1781,19 +1802,23 @@ class _TypstPdfRendererState extends State<_TypstPdfRenderer> {
             ),
             const SizedBox(height: 12),
             const Text(
-              'Typst compile failed',
+              'The document could not be shown',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            SelectableText(
-              _error!,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            ),
+            Text(_error!, textAlign: TextAlign.center),
+            if (kDebugMode && _debugDetail != null) ...[
+              const SizedBox(height: 8),
+              SelectableText(
+                _debugDetail!,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+            ],
             const SizedBox(height: 12),
             FilledButton.tonalIcon(
               onPressed: _compile,
               icon: const AppIcon(Icons.refresh),
-              label: const Text('Retry'),
+              label: const Text('Try again'),
             ),
           ],
         ),

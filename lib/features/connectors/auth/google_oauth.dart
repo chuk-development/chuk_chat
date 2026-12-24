@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:chuk_chat/features/connectors/auth/oauth_loopback_server.dart';
+import 'package:chuk_chat/features/connectors/auth/connector_auth_error.dart';
 
 /// Google OAuth Service - Backend-assisted flow for Gmail & Calendar APIs
 class GoogleOAuth {
@@ -72,13 +73,13 @@ class GoogleOAuth {
       );
 
       if (response.statusCode != 200) {
-        throw Exception('Failed to get auth URL: ${response.statusCode}');
+        throw ConnectorHttpException(response.statusCode, 'google/auth-url');
       }
 
       final data = jsonDecode(response.body);
       final authUrl = data['auth_url'] as String?;
       if (authUrl == null) {
-        throw Exception('Backend did not return auth_url');
+        throw const FormatException('Backend did not return auth_url');
       }
 
       final uri = Uri.parse(authUrl);
@@ -86,7 +87,7 @@ class GoogleOAuth {
           await canLaunchUrl(uri) &&
           await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!launched) {
-        throw Exception('Could not launch Google authorization URL');
+        throw const ConnectorAuthException.noBrowser();
       }
     } catch (_) {
       // A failure here leaves the port bound with nobody to answer it.
@@ -101,7 +102,7 @@ class GoogleOAuth {
     try {
       final code = await _callback.code.timeout(
         const Duration(minutes: 5),
-        onTimeout: () => throw TimeoutException('Authorization timed out'),
+        onTimeout: () => throw const ConnectorAuthException.timedOut(),
       );
 
       await _callback.stop();

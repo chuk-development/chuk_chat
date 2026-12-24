@@ -536,7 +536,8 @@ class _McpConnectorsPageState extends State<McpConnectorsPage> {
       McpConnectStatus.connected =>
         '${result.connection?.name ?? 'The server'} is connected.',
       McpConnectStatus.cancelled => 'Sign-in was cancelled.',
-      McpConnectStatus.failed => result.message ?? 'Could not connect.',
+      McpConnectStatus.failed =>
+        result.message ?? 'The connector was not connected.',
     };
     AppNotifications.show(context, message);
   }
@@ -774,7 +775,11 @@ class _McpConnectorDetailPageState extends State<McpConnectorDetailPage> {
                     ),
                   ],
                 ),
-                if (agentsChatCore && connection.lastError != null)
+                // The host's raw reason is for developers only (CHAT-434):
+                // debug builds show it behind "Details", release never.
+                if (kDebugMode &&
+                    agentsChatCore &&
+                    connection.lastError != null)
                   Theme(
                     // No divider lines around the disclosure.
                     data: theme.copyWith(dividerColor: Colors.transparent),
@@ -980,7 +985,13 @@ class _McpConnectorDetailPageState extends State<McpConnectorDetailPage> {
         _reachable = result.status == McpConnectStatus.connected ? true : null;
       });
       if (result.status != McpConnectStatus.connected) {
-        AppNotifications.show(context, result.message ?? 'Could not connect.');
+        AppNotifications.error(
+          context,
+          result.message ?? 'The connector was not connected.',
+          duration: const Duration(seconds: 7),
+          actionLabel: _stringsOf(context).errActionTryAgain,
+          onAction: () => _connect(url, name, forceSignIn: forceSignIn),
+        );
       }
       return;
     }
@@ -1011,12 +1022,15 @@ class _McpConnectorDetailPageState extends State<McpConnectorDetailPage> {
       _canceler = null;
       _reachable = result.status == McpConnectStatus.connected ? true : null;
     });
-    if (result.status != McpConnectStatus.connected) {
-      AppNotifications.show(
+    if (result.status == McpConnectStatus.cancelled) {
+      AppNotifications.show(context, 'Sign-in was cancelled.');
+    } else if (result.status != McpConnectStatus.connected) {
+      AppNotifications.error(
         context,
-        result.status == McpConnectStatus.cancelled
-            ? 'Sign-in was cancelled.'
-            : result.message ?? 'Could not connect.',
+        result.message ?? 'The connector was not connected.',
+        duration: const Duration(seconds: 7),
+        actionLabel: _stringsOf(context).errActionTryAgain,
+        onAction: () => _connect(url, name, forceSignIn: forceSignIn),
       );
     }
   }

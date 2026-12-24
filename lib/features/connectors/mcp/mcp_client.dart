@@ -32,6 +32,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:chuk_chat/core/diagnostics/debug_http_client.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_oauth.dart' show McpOAuth;
 import 'package:chuk_chat/features/connectors/mcp/mcp_redact.dart';
 
@@ -85,10 +86,18 @@ class McpUnauthorized implements Exception {
 }
 
 /// Any other failure: transport, HTTP status, or a JSON-RPC error.
-class McpException implements Exception {
-  const McpException(this.message);
+///
+/// [message] is written for the model and the debug log; it can carry the
+/// server's own text. A screen shows the sentence that [statusCode] picks
+/// ([HttpStatusException], CHAT-434), never [message].
+class McpException implements HttpStatusException {
+  const McpException(this.message, {this.statusCode});
 
   final String message;
+
+  /// The HTTP status of the reply, when the failure was one.
+  @override
+  final int? statusCode;
 
   @override
   String toString() => message;
@@ -927,6 +936,7 @@ class McpClient {
           'The server answered ${response.statusCode}'
           '${body.isEmpty ? '' : ': ${body.substring(0, body.length.clamp(0, 300))}'}',
         ),
+        statusCode: response.statusCode,
       );
     }
 

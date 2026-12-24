@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
+
 import 'package:chuk_chat/features/automations/services/agents_automation.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
@@ -284,9 +286,13 @@ class AutomationsSource extends ChangeNotifier {
     _pendingSaves.add(pending);
     try {
       await send(controller, pending.requestId);
-    } catch (error) {
+    } catch (error, stack) {
       _pendingSaves.remove(pending);
-      return AutomationSaveResult.failed('Could not reach the host: $error');
+      // The raw reason is for the debug log only (CHAT-434).
+      logUserError(error, stack, 'AutomationsSource.save');
+      return const AutomationSaveResult.failed(
+        'Could not reach the host. Try again in a moment.',
+      );
     }
     return pending.completer.future.timeout(
       saveTimeout,

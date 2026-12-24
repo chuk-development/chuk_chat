@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -30,6 +32,9 @@ class GitHubConnectionPage extends StatefulWidget {
 class _GitHubConnectionPageState extends State<GitHubConnectionPage> {
   bool _loading = true;
   String? _error;
+
+  /// The next step for [_error], when trying again can help.
+  VoidCallback? _retry;
   GitHubConnectionStatus _status = GitHubConnectionStatus.disconnected;
 
   // Active device-flow state.
@@ -59,6 +64,7 @@ class _GitHubConnectionPageState extends State<GitHubConnectionPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _retry = null;
     });
     try {
       final token = await _accessToken();
@@ -71,24 +77,27 @@ class _GitHubConnectionPageState extends State<GitHubConnectionPage> {
         _status = s;
         _loading = false;
       });
-    } on GitHubConnectionException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Could not load status: $e';
-        _loading = false;
-      });
+    } catch (e, st) {
+      _fail(e, st, 'The GitHub status could not be loaded.', _refreshStatus);
+      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Shows what failed in plain words, with the next step. The raw error
+  /// goes to the debug log only (CHAT-434).
+  void _fail(Object e, StackTrace st, String what, VoidCallback retry) {
+    logUserError(e, st, 'GitHubConnection');
+    if (!mounted) return;
+    setState(() {
+      _error = errorMessageFor(context, e, what: what);
+      _retry = classifyError(e).canRetry ? retry : null;
+    });
   }
 
   Future<void> _startConnect() async {
     setState(() {
       _error = null;
+      _retry = null;
       _pollState = null;
       _flow = null;
     });
@@ -116,12 +125,8 @@ class _GitHubConnectionPageState extends State<GitHubConnectionPage> {
       // Poll in the background.
       _pollFuture = _runPoll(token, init);
       unawaited(_pollFuture);
-    } on GitHubConnectionException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.message);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = 'Could not start connection: $e');
+    } catch (e, st) {
+      _fail(e, st, 'GitHub could not be connected.', _startConnect);
     }
   }
 
@@ -144,12 +149,17 @@ class _GitHubConnectionPageState extends State<GitHubConnectionPage> {
         if (!mounted) return;
         setState(() => _flow = null);
       }
-    } on GitHubConnectionException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.message);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = 'Poll failed: $e');
+    } catch (e, st) {
+      _fail(e, st, 'The app could not check whether GitHub was connected.', () {
+        if (!mounted) return;
+        setState(() {
+          _error = null;
+          _retry = null;
+          _pollState = GitHubConnectPollState.pending;
+        });
+        _pollFuture = _runPoll(token, init);
+        unawaited(_pollFuture);
+      });
     }
   }
 
@@ -178,6 +188,7 @@ class _GitHubConnectionPageState extends State<GitHubConnectionPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _retry = null;
     });
     try {
       final token = await _accessToken();
@@ -191,9 +202,8 @@ class _GitHubConnectionPageState extends State<GitHubConnectionPage> {
         _flow = null;
         _pollState = null;
       });
-    } on GitHubConnectionException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.message);
+    } catch (e, st) {
+      _fail(e, st, 'GitHub was not disconnected.', _disconnect);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -229,6 +239,19 @@ class _GitHubConnectionPageState extends State<GitHubConnectionPage> {
             if (_error != null) ...[
               const SizedBox(height: 16),
               _errorBanner(_error!),
+              if (_retry != null) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: _retry,
+                    child: Text(
+                      AppLocalizations.of(context)?.errActionTryAgain ??
+                          'Try again',
+                    ),
+                  ),
+                ),
+              ],
             ],
           ],
         ),

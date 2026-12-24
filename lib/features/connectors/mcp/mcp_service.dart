@@ -69,6 +69,8 @@ import 'package:chuk_chat/features/connectors/mcp/mcp_probe_control.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_redact.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_store.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart'
+    show describeUserError, classifyError, logUserError;
 
 /// The MCP revision the challenge probe claims to speak. It only has to be a
 /// version the server recognizes well enough to answer `401` instead of
@@ -649,15 +651,24 @@ class McpService {
         McpConnectStatus.failed,
         message: redactMcpSecrets(e.message),
       );
-    } catch (e) {
+    } catch (e, st) {
+      // The raw reason can carry the URL with an API key in it: debug log
+      // only, and redacted there too.
+      logUserError(StateError(redactMcpSecrets('$e')), st, 'McpService.save');
       return McpConnectResult(
         McpConnectStatus.failed,
-        message: redactMcpSecrets('Could not save the connector: $e'),
+        message: _notSavedMessage(e),
       );
     } finally {
       _setMember(connecting, id, false);
     }
   }
+
+  /// What the user reads when a connector could not be stored or reached
+  /// during a connect: what did not happen, and why in plain words.
+  static String _notSavedMessage(Object error) =>
+      'The connector was not added. '
+      '${describeUserError(null, classifyError(error))}';
 
   /// True when [id] already holds a record this device can still use.
   static Future<bool> _hasUsableRecord(String id) async =>
@@ -733,10 +744,13 @@ class McpService {
         McpConnectStatus.connected,
         connection: connection,
       );
-    } catch (e) {
+    } catch (e, st) {
+      // The raw reason can carry the URL with an API key in it: debug log
+      // only, and redacted there too.
+      logUserError(StateError(redactMcpSecrets('$e')), st, 'McpService.save');
       return McpConnectResult(
         McpConnectStatus.failed,
-        message: redactMcpSecrets('Could not save the connector: $e'),
+        message: _notSavedMessage(e),
       );
     }
   }

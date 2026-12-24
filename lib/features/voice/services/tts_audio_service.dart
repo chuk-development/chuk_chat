@@ -10,8 +10,24 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:chuk_chat/core/network/api_config_service.dart';
 import 'package:chuk_chat/core/encryption/encryption_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 /// Inworld read-aloud audio, cached encrypted in the user's private bucket.
+/// Read aloud failed. [userMessage] is a plain sentence, or empty when the
+/// [statusCode] of the speech service decides the sentence ([classifyError]).
+class SpeechException implements UserFacingException, HttpStatusException {
+  const SpeechException(this.userMessage, {this.statusCode});
+
+  @override
+  final String userMessage;
+
+  @override
+  final int? statusCode;
+
+  @override
+  String toString() => 'SpeechException($statusCode): $userMessage';
+}
+
 class TtsAudioService {
   TtsAudioService._();
 
@@ -172,7 +188,7 @@ class TtsAudioService {
     if (session == null ||
         session.user.id != scope.userId ||
         session.accessToken.isEmpty) {
-      throw StateError(
+      throw const SpeechException(
         'Your session expired. Sign in again to use read aloud.',
       );
     }
@@ -193,10 +209,11 @@ class TtsAudioService {
         .timeout(const Duration(seconds: 90));
     scope.check();
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('Speech generation failed (${response.statusCode}).');
+      // The status picks the sentence; it is never shown (CHAT-434).
+      throw SpeechException('', statusCode: response.statusCode);
     }
     if (response.bodyBytes.isEmpty) {
-      throw StateError('Speech service returned no audio.');
+      throw const SpeechException('The speech service sent no audio.');
     }
     return response.bodyBytes;
   }

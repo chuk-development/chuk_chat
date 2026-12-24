@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 
 import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
@@ -79,16 +80,21 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
     try {
       final workspace = WorkspaceStorageService.getWorkspace(workspaceId);
       if (workspace == null) {
-        throw StateError('Workspace not found');
+        throw WorkspaceException('This workspace no longer exists.');
       }
       final chats = await WorkspaceStorageService.getProjectChats(workspaceId);
       if (mounted) {
         setState(() => onLoaded(workspace, chats));
       }
-    } catch (e) {
+    } catch (e, st) {
       if (mounted) {
         setState(onFailed);
-        AppNotifications.show(context, 'Failed to load workspace: $e');
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The workspace could not be opened.',
+        );
         Navigator.pop(context);
       }
     }
@@ -151,7 +157,15 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
     if (outcome.fileName != null) {
       NiceSnackBar.show(context, 'Uploaded: ${outcome.fileName}');
     } else if (outcome.error != null) {
-      NiceSnackBar.showError(context, outcome.error!);
+      showErrorNotice(
+        context,
+        outcome.error!,
+        stack: outcome.stack,
+        what: 'The file was not uploaded.',
+        onRetry: () => uploadFileToWorkspace(
+          confirmOversizedUpload: confirmOversizedUpload,
+        ),
+      );
     }
   }
 
@@ -165,7 +179,9 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
     String? body,
     String? cancelLabel,
     String? deleteLabel,
-    String Function(String error)? failedMessage,
+
+    /// Builds the failure text from the plain reason ([describeError]).
+    String Function(String reason)? failedMessage,
   }) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -190,11 +206,21 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
 
     try {
       await WorkspaceStorageService.deleteFile(workspaceId, file.id);
-    } catch (e) {
-      if (mounted) {
-        final message =
-            failedMessage?.call(e.toString()) ?? 'Delete failed: $e';
-        AppNotifications.show(context, message);
+    } catch (e, st) {
+      if (!mounted) return;
+      if (failedMessage != null) {
+        logUserError(e, st, 'deleteWorkspaceFile');
+        AppNotifications.error(
+          context,
+          failedMessage(describeError(context, e)),
+        );
+      } else {
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The file was not deleted.',
+        );
       }
     }
   }
@@ -227,9 +253,19 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
         AppNotifications.show(context, successMessage);
       }
       return true;
-    } catch (e) {
+    } catch (e, st) {
+      // The text stays in the field: the caller only clears it on true.
       if (mounted) {
-        AppNotifications.show(context, 'Failed to save: $e');
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The instructions were not saved.',
+          onRetry: () => saveWorkspaceInstructions(
+            instructions,
+            successMessage: successMessage,
+          ),
+        );
       }
       return false;
     }
@@ -262,9 +298,14 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
       await WorkspaceStorageService.addChatToProject(workspaceId, selected.id);
       if (!mounted) return;
       AppNotifications.show(context, 'Chat added to workspace');
-    } catch (e) {
+    } catch (e, st) {
       if (!mounted) return;
-      AppNotifications.show(context, 'Failed to add chat: $e');
+      showErrorNotice(
+        context,
+        e,
+        stack: st,
+        what: 'The chat was not added to the workspace.',
+      );
     }
   }
 
@@ -274,9 +315,15 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
       await WorkspaceStorageService.removeChatFromProject(workspaceId, chatId);
       if (!mounted) return;
       AppNotifications.show(context, 'Chat removed from workspace');
-    } catch (e) {
+    } catch (e, st) {
       if (!mounted) return;
-      AppNotifications.show(context, 'Failed to remove chat: $e');
+      showErrorNotice(
+        context,
+        e,
+        stack: st,
+        what: 'The chat was not removed from the workspace.',
+        onRetry: () => removeChatFromWorkspace(chatId),
+      );
     }
   }
 }

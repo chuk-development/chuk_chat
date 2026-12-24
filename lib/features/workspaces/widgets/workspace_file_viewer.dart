@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:markdown_widget/markdown_widget.dart';
 import 'package:pdfx/pdfx.dart';
 import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
@@ -127,10 +128,11 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
       }
 
       if (mounted) setState(() => _isLoading = false);
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'WorkspaceFileViewer.load');
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = describeError(context, e);
           _isLoading = false;
         });
       }
@@ -158,9 +160,16 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
       if (mounted) {
         AppNotifications.show(context, 'File saved');
       }
-    } catch (e) {
+    } catch (e, st) {
+      // The edit stays in the field, so nothing typed is lost.
       if (mounted) {
-        AppNotifications.show(context, 'Failed to save: $e');
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The file was not saved.',
+          onRetry: _saveContent,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -187,9 +196,16 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
       if (mounted) {
         AppNotifications.show(context, 'Markdown saved');
       }
-    } catch (e) {
+    } catch (e, st) {
+      // The edit stays in the field, so nothing typed is lost.
       if (mounted) {
-        AppNotifications.show(context, 'Failed to save: $e');
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The summary was not saved.',
+          onRetry: _saveMarkdown,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -323,7 +339,7 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
             AppIcon(Icons.error_outline, color: Colors.red, size: 48),
             const SizedBox(height: 16),
             Text(
-              'Failed to load file',
+              'The file could not be opened',
               style: TextStyle(color: iconFg, fontSize: 16),
             ),
             const SizedBox(height: 8),
@@ -338,7 +354,7 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _loadFileContent,
-              child: const Text('Retry'),
+              child: const Text('Try again'),
             ),
           ],
         ),
@@ -427,12 +443,15 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
                         const Center(child: CircularProgressIndicator()),
                     pageLoaderBuilder: (_) =>
                         const Center(child: CircularProgressIndicator()),
-                    errorBuilder: (_, error) => Center(
-                      child: Text(
-                        'Error loading PDF: $error',
-                        style: TextStyle(color: Colors.red),
-                      ),
-                    ),
+                    errorBuilder: (_, error) {
+                      logUserError(error, null, 'WorkspaceFileViewer.pdf');
+                      return const Center(
+                        child: Text(
+                          'This PDF could not be shown. It may be damaged.',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

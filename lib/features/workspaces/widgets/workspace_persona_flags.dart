@@ -11,6 +11,7 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
 import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
 
 /// Saves one flag change. Replaceable in tests.
@@ -74,14 +75,18 @@ class _WorkspacePersonaFlagsState extends State<WorkspacePersonaFlags> {
         includeRuntimeContext: runtime,
       );
       if (mounted) setState(() => _saving = false);
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'WorkspacePersonaFlags');
       if (!mounted) return;
       setState(() {
         _saving = false;
         _complete = oldComplete;
         _runtime = oldRuntime;
       });
-      AppNotifications.show(context, l.projectSaveFailed(e.toString()));
+      AppNotifications.error(
+        context,
+        l.projectSaveFailed(describeError(context, e)),
+      );
     }
   }
 

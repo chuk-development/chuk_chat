@@ -9,6 +9,7 @@ import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/widgets/anchored_menu.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
@@ -70,9 +71,15 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
     try {
       await WorkspaceStorageService.loadProjects();
       _filterProjects();
-    } catch (e) {
+    } catch (e, st) {
       if (mounted) {
-        AppNotifications.show(context, 'Failed to load projects: $e');
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The workspaces could not be loaded.',
+          onRetry: _loadProjects,
+        );
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -115,20 +122,30 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
       builder: (context) => const _CreateProjectDialog(),
     );
 
-    if (result != null && mounted) {
-      try {
-        final workspace = await WorkspaceStorageService.createProject(
-          result['name']!,
-          description: result['description'],
-          customSystemPrompt: result['systemPrompt'],
+    if (result != null && mounted) await _saveNewProject(result);
+  }
+
+  /// Creates the workspace the dialog described. On failure the values are
+  /// kept for "Try again", so nothing the user typed is lost.
+  Future<void> _saveNewProject(Map<String, String?> result) async {
+    try {
+      final workspace = await WorkspaceStorageService.createProject(
+        result['name']!,
+        description: result['description'],
+        customSystemPrompt: result['systemPrompt'],
+      );
+      if (mounted) {
+        AppNotifications.show(context, 'Created "${workspace.name}"');
+      }
+    } catch (e, st) {
+      if (mounted) {
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The workspace was not created.',
+          onRetry: () => _saveNewProject(result),
         );
-        if (mounted) {
-          AppNotifications.show(context, 'Created "${workspace.name}"');
-        }
-      } catch (e) {
-        if (mounted) {
-          AppNotifications.show(context, 'Failed to create workspace: $e');
-        }
       }
     }
   }
@@ -163,9 +180,14 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
         if (mounted) {
           AppNotifications.show(context, 'Workspace deleted');
         }
-      } catch (e) {
+      } catch (e, st) {
         if (mounted) {
-          AppNotifications.show(context, 'Failed to delete workspace: $e');
+          showErrorNotice(
+            context,
+            e,
+            stack: st,
+            what: 'The workspace was not deleted.',
+          );
         }
       }
     }
@@ -173,6 +195,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
 
   Future<void> _archiveProject(Workspace workspace) async {
     final messenger = ScaffoldMessenger.of(context);
+    final AppLocalizations? l10n = AppLocalizations.of(context);
     try {
       await WorkspaceStorageService.archiveProject(workspace.id, true);
       if (mounted) {
@@ -183,22 +206,28 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
           onAction: () async {
             try {
               await WorkspaceStorageService.archiveProject(workspace.id, false);
-            } catch (e) {
+            } catch (e, st) {
+              logUserError(e, st, 'WorkspacesPage.restore');
               AppNotifications.showOn(
                 messenger,
-                'Failed to restore workspace: $e',
+                'The workspace was not restored. '
+                '${describeUserError(l10n, classifyError(e))}',
                 kind: AppNotificationKind.error,
+                duration: const Duration(seconds: 5),
               );
             }
           },
         );
       }
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'WorkspacesPage.archive');
       if (mounted) {
         AppNotifications.showOn(
           messenger,
-          'Failed to archive: $e',
+          'The workspace was not archived. '
+          '${describeUserError(l10n, classifyError(e))}',
           kind: AppNotificationKind.error,
+          duration: const Duration(seconds: 5),
         );
       }
     }

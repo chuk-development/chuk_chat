@@ -13,6 +13,7 @@ import 'package:chuk_chat/features/connectors/mcp/mcp_icon_cache.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_service.dart';
 import 'package:chuk_chat/features/connectors/mcp/mcp_store.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/l10n/strings_en.dart';
 
 import '../../../support/mcp_memory_list.dart';
 
@@ -160,7 +161,7 @@ void main() {
         find.text('Server not answering – we keep trying'),
         findsOneWidget,
       );
-      expect(find.text('Something went wrong'), findsOneWidget);
+      expect(find.text(stringsEn['mcpStatusHostError']!), findsOneWidget);
       // Confirmed and not yet confirmed both read "Signed in"; the second
       // says it is still being checked. Never an error.
       expect(find.text('Signed in'), findsNWidgets(2));
@@ -271,7 +272,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.widgetWithText(FilledButton, 'Disconnect'), findsNothing);
-        expect(find.text('Something went wrong'), findsOneWidget);
+        expect(find.text(stringsEn['mcpStatusHostError']!), findsOneWidget);
         await tester.tap(find.widgetWithText(ExpansionTile, 'Details'));
         await tester.pumpAndSettle();
         expect(find.textContaining('HTTP 401 from the server'), findsOneWidget);

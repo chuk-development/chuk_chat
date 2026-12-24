@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
@@ -85,11 +86,15 @@ class _WorkspaceMobileDetailPageState extends State<WorkspaceMobileDetailPage> {
         _chats = chats;
         _loading = false;
       });
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'WorkspaceMobileDetail.load');
       if (!mounted) return;
       setState(() => _loading = false);
       final l = AppLocalizations.of(context)!;
-      AppNotifications.show(context, l.projectLoadFailed(e.toString()));
+      AppNotifications.error(
+        context,
+        l.projectLoadFailed(describeError(context, e)),
+      );
     }
   }
 
@@ -134,9 +139,13 @@ class _WorkspaceMobileDetailPageState extends State<WorkspaceMobileDetailPage> {
     try {
       await WorkspaceStorageService.deleteProject(widget.workspaceId);
       if (mounted) Navigator.of(context).pop();
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'WorkspaceMobileDetail.delete');
       if (mounted) {
-        AppNotifications.show(context, l.projectDeleteFailed(e.toString()));
+        AppNotifications.error(
+          context,
+          l.projectDeleteFailed(describeError(context, e)),
+        );
       }
     }
   }
@@ -193,21 +202,35 @@ class _WorkspaceMobileDetailPageState extends State<WorkspaceMobileDetailPage> {
       },
     );
 
-    if (saved == true && mounted) {
-      try {
-        await WorkspaceStorageService.updateProject(
-          widget.workspaceId,
-          name: nameCtrl.text.trim(),
-          description: descCtrl.text.trim(),
-        );
-      } catch (e) {
-        if (mounted) {
-          AppNotifications.show(context, l.projectSaveFailed(e.toString()));
-        }
-      }
-    }
+    final name = nameCtrl.text.trim();
+    final description = descCtrl.text.trim();
     nameCtrl.dispose();
     descCtrl.dispose();
+    if (saved == true && mounted) await _saveNameDescription(name, description);
+  }
+
+  /// Saves name and description. On failure "Try again" sends the same
+  /// values, so nothing the user typed is lost.
+  Future<void> _saveNameDescription(String name, String description) async {
+    try {
+      await WorkspaceStorageService.updateProject(
+        widget.workspaceId,
+        name: name,
+        description: description,
+      );
+    } catch (e, st) {
+      logUserError(e, st, 'WorkspaceMobileDetail.save');
+      if (!mounted) return;
+      final l = AppLocalizations.of(context)!;
+      final bool retry = classifyError(e).canRetry;
+      AppNotifications.error(
+        context,
+        l.projectSaveFailed(describeError(context, e)),
+        duration: Duration(seconds: retry ? 7 : 5),
+        actionLabel: retry ? l.errActionTryAgain : null,
+        onAction: retry ? () => _saveNameDescription(name, description) : null,
+      );
+    }
   }
 
   // ─── Build ─────────────────────────────────────────────────────────────

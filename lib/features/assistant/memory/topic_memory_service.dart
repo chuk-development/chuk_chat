@@ -15,6 +15,7 @@ import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/features/agents/relay/agents_reply_frames.dart';
 import 'package:chuk_chat/features/assistant/memory/memory_history_models.dart';
 import 'package:chuk_chat/features/assistant/memory/topic_memory_models.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 const String kTopicMemoryCapability = 'topic_memory';
 
@@ -156,11 +157,15 @@ enum MemoryProblem { offline, unsupported, timeout, refused }
 
 /// A request that did not work. [message] is for the user and carries no
 /// content of the memory.
-class TopicMemoryException implements Exception {
+class TopicMemoryException implements UserFacingException {
   const TopicMemoryException(this.problem, this.message);
 
   final MemoryProblem problem;
   final String message;
+
+  /// Empty for a refusal without words: [classifyError] then falls back.
+  @override
+  String get userMessage => message;
 
   @override
   String toString() => message;

@@ -100,7 +100,7 @@ class _McpConnectCardState extends State<McpConnectCard> {
       _busy = false;
       _error = result.status == McpConnectStatus.cancelled
           ? 'Sign-in was cancelled.'
-          : (result.message ?? 'Could not connect.');
+          : (result.message ?? 'The connector was not connected.');
     });
   }
 

@@ -83,7 +83,7 @@ void main() {
       Uri.parse('${server.redirectUri}?code=xyz&state=wrong'),
     );
 
-    expect(response.body, contains('Security Error'));
+    expect(response.body, contains(OAuthLoopbackServer.mismatchTitle));
     await pending;
   });
 
@@ -97,7 +97,8 @@ void main() {
       Uri.parse('${server.redirectUri}?error=access_denied&state=abc'),
     );
 
-    expect(response.body, contains('Authorization Failed'));
+    expect(response.body, contains(OAuthLoopbackServer.accessDeniedTitle));
+    expect(response.body, isNot(contains('access_denied')));
     await pending;
   });
 

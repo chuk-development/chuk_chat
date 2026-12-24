@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:chuk_chat/features/connectors/auth/connector_auth_error.dart';
+
 /// Slack OAuth Service
 ///
 /// Handles OAuth 2.0 flow for Slack using a local HTTP callback server,
@@ -66,9 +68,8 @@ class SlackOAuth {
   /// Start OAuth flow - opens browser and starts local callback server.
   Future<void> startAuth() async {
     if (_clientId == null || _clientSecret == null) {
-      throw StateError(
-        'Slack credentials not set. Call setCredentials() first.',
-      );
+      // No credentials: the app was built without a Slack app.
+      throw const ConnectorAuthException.notConfigured('Slack');
     }
 
     _state = _generateRandomString(32);
@@ -87,7 +88,7 @@ class SlackOAuth {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else {
-      throw Exception('Could not launch Slack auth URL');
+      throw const ConnectorAuthException.noBrowser();
     }
   }
 
@@ -109,14 +110,16 @@ class SlackOAuth {
             ..write(
               _buildCallbackHtml(
                 success: false,
-                message: 'Authorization denied: $error',
+                message:
+                    'Access was not granted. Close this window and connect '
+                    'again in the app.',
               ),
             );
           await request.response.close();
 
           if (!_authCodeCompleter!.isCompleted) {
             _authCodeCompleter!.completeError(
-              Exception('Authorization denied: $error'),
+              ConnectorAuthException.denied(error),
             );
           }
 
@@ -132,13 +135,17 @@ class SlackOAuth {
             ..write(
               _buildCallbackHtml(
                 success: false,
-                message: 'Invalid state parameter. Possible CSRF attack.',
+                message:
+                    'This sign-in link is not valid. Close this window and '
+                    'connect again in the app.',
               ),
             );
           await request.response.close();
 
           if (!_authCodeCompleter!.isCompleted) {
-            _authCodeCompleter!.completeError(Exception('CSRF state mismatch'));
+            _authCodeCompleter!.completeError(
+              const ConnectorAuthException.mismatch(),
+            );
           }
 
           await _callbackServer?.close();
@@ -172,7 +179,9 @@ class SlackOAuth {
             ..write(
               _buildCallbackHtml(
                 success: false,
-                message: 'No authorization code received.',
+                message:
+                    'Slack did not finish the sign-in. Close this window and '
+                    'connect again in the app.',
               ),
             );
           await request.response.close();
@@ -183,8 +192,8 @@ class SlackOAuth {
 
   String _buildCallbackHtml({required bool success, required String message}) {
     final color = success ? '#36C5F0' : '#E01E5A';
-    final title = success ? 'Slack Connected' : 'Connection Failed';
-    final heading = success ? 'Success!' : 'Error';
+    final title = success ? 'Slack Connected' : 'Slack was not connected';
+    final heading = success ? 'Slack is connected' : 'Slack was not connected';
 
     return '<!DOCTYPE html><html><head><title>$title</title>'
         '<style>'
@@ -207,7 +216,7 @@ class SlackOAuth {
     try {
       final code = await _authCodeCompleter!.future.timeout(
         const Duration(minutes: 5),
-        onTimeout: () => throw Exception('Authorization timeout'),
+        onTimeout: () => throw const ConnectorAuthException.timedOut(),
       );
 
       final response = await http.post(

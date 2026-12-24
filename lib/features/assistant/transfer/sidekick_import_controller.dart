@@ -134,9 +134,8 @@ class SidekickImportController extends ChangeNotifier {
             : ImportStage.found;
       }
     } catch (e) {
-      error = e is FormatException
-          ? 'This file could not be read: ${e.message}'
-          : 'This file could not be read.';
+      // The parser's own words stay in the debug log (CHAT-434).
+      error = 'This file could not be read. Choose a different file.';
       stage = ImportStage.choose;
       if (kDebugMode) {
         debugPrint('[sidekick-import] read failed: ${e.runtimeType}');

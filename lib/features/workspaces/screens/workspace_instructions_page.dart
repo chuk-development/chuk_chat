@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
@@ -68,11 +69,20 @@ class _WorkspaceInstructionsPageState extends State<WorkspaceInstructionsPage> {
         _saving = false;
       });
       Navigator.of(context).pop();
-    } catch (e) {
+    } catch (e, st) {
+      // The text stays in the field; the page stays open.
+      logUserError(e, st, 'WorkspaceInstructions.save');
       if (!mounted) return;
       setState(() => _saving = false);
       final l = AppLocalizations.of(context)!;
-      AppNotifications.show(context, l.projectSaveFailed(e.toString()));
+      final bool retry = classifyError(e).canRetry;
+      AppNotifications.error(
+        context,
+        l.projectSaveFailed(describeError(context, e)),
+        duration: Duration(seconds: retry ? 7 : 5),
+        actionLabel: retry ? l.errActionTryAgain : null,
+        onAction: retry ? _save : null,
+      );
     }
   }
 

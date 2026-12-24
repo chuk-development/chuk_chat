@@ -638,7 +638,21 @@ class ChukdooConnector {
   static String _pairingMessage(Object e) {
     if (e is PairingException) return e.message;
     if (e is ChukdooApiException) {
-      return 'Chukdoo refused the pairing request (${e.statusCode}).';
+      // The status picks the sentence; it is never shown (CHAT-434).
+      final int status = e.statusCode;
+      if (status == 401 || status == 403) {
+        return 'Chukdoo did not accept this device. Start the pairing again.';
+      }
+      if (status == 404 || status == 410) {
+        return 'The pairing request has expired. Start the pairing again.';
+      }
+      if (status == 429) {
+        return 'Too many tries in a short time. Wait a minute, then try again.';
+      }
+      if (status >= 500) {
+        return 'Chukdoo has a problem right now. Try again in a minute.';
+      }
+      return 'Chukdoo refused the pairing request. Start the pairing again.';
     }
     if (e is TimeoutException) return 'Chukdoo did not answer in time.';
     return 'Could not reach Chukdoo. Check the connection and try again.';

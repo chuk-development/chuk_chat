@@ -24,6 +24,7 @@ import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/features/assistant/transfer/sidekick_export_format.dart';
 import 'package:chuk_chat/features/assistant/transfer/transfer_models.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 const String kMemoryTransferCapability = 'memory_transfer';
 
@@ -61,9 +62,12 @@ class MemoryImportOutcome {
 
 /// The host refused or failed. [message] is for the user (it carries no
 /// content, only the reason).
-class MemoryTransferException implements Exception {
+/// [message] is one plain sentence for people (CHAT-434).
+class MemoryTransferException implements UserFacingException {
   MemoryTransferException(this.message);
   final String message;
+  @override
+  String get userMessage => message;
   @override
   String toString() => message;
 }

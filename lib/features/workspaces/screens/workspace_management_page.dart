@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
 import 'package:chuk_chat/features/workspaces/widgets/workspace_tab_scaffold.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
@@ -561,18 +562,33 @@ class _WorkspaceManagementPageState extends State<WorkspaceManagementPage>
     );
 
     if (result == true && mounted) {
-      try {
-        await WorkspaceStorageService.updateProject(
-          widget.workspaceId,
-          name: nameController.text.trim(),
-          description: descController.text.trim(),
-        );
-        if (!mounted) return;
-        AppNotifications.show(context, 'Workspace updated');
-      } catch (e) {
-        if (!mounted) return;
-        AppNotifications.show(context, 'Failed to update: $e');
-      }
+      await _saveDetails(
+        nameController.text.trim(),
+        descController.text.trim(),
+      );
+    }
+  }
+
+  /// Saves name and description. On failure "Try again" sends the same
+  /// values, so nothing the user typed is lost.
+  Future<void> _saveDetails(String name, String description) async {
+    try {
+      await WorkspaceStorageService.updateProject(
+        widget.workspaceId,
+        name: name,
+        description: description,
+      );
+      if (!mounted) return;
+      AppNotifications.show(context, 'Workspace updated');
+    } catch (e, st) {
+      if (!mounted) return;
+      showErrorNotice(
+        context,
+        e,
+        stack: st,
+        what: 'The workspace was not changed.',
+        onRetry: () => _saveDetails(name, description),
+      );
     }
   }
 

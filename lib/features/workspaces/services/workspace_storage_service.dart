@@ -18,6 +18,7 @@ import 'package:chuk_chat/features/media/services/image_storage_service.dart';
 import 'package:chuk_chat/features/chat/storage/local_chat_cache_service.dart';
 import 'package:chuk_chat/core/files/file_conversion_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 /// One `projects` / `project_files` row after its `encrypted_meta` envelope
 /// was opened. See [WorkspaceStorageService.resolveSealedRow].
@@ -40,6 +41,18 @@ typedef SealedRowRead = ({
 /// The values and the `updated_at` stamp come from the same read, so the
 /// write (guarded by that stamp) never replaces a newer edit.
 @visibleForTesting
+/// A workspace action that cannot go on, with one plain sentence that says
+/// why. The screens show [userMessage] as it is (CHAT-434).
+///
+/// It stays a [StateError] so the callers and tests that catch that keep
+/// working.
+class WorkspaceException extends StateError implements UserFacingException {
+  WorkspaceException(super.message);
+
+  @override
+  String get userMessage => message;
+}
+
 class ResealJob {
   const ResealJob({
     required this.id,
@@ -436,7 +449,7 @@ class WorkspaceStorageService {
       }
     } else {
       if (!EncryptedMeta.isRealPlaintext(currentName)) {
-        throw StateError(_undecryptableWorkspaceMessage);
+        throw WorkspaceException(_undecryptableWorkspaceMessage);
       }
       mergedName = currentName;
     }
@@ -498,7 +511,9 @@ class WorkspaceStorageService {
     } else if (await EncryptionService.tryLoadKey()) {
       return;
     }
-    throw StateError('Encryption key is missing. Please sign in again.');
+    throw WorkspaceException(
+      'The key that unlocks your data is missing on this device. Sign in again.',
+    );
   }
 
   /// A load found sealed rows before the key was there.
@@ -546,7 +561,9 @@ class WorkspaceStorageService {
       requiredField: 'name',
       table: _projectsTable,
     );
-    if (read.undecryptable) throw StateError(_undecryptableWorkspaceMessage);
+    if (read.undecryptable) {
+      throw WorkspaceException(_undecryptableWorkspaceMessage);
+    }
     return mergeProjectFields(
       currentName: read.row['name'] as String,
       currentDescription: read.row['description'] as String?,
@@ -578,7 +595,7 @@ class WorkspaceStorageService {
     );
     final fileName = read.row['file_name'] as String;
     if (read.undecryptable || !EncryptedMeta.isRealPlaintext(fileName)) {
-      throw StateError(_undecryptableFileMessage);
+      throw WorkspaceException(_undecryptableFileMessage);
     }
     return fileName;
   }
@@ -594,7 +611,9 @@ class WorkspaceStorageService {
         .eq('id', workspaceId)
         .eq('user_id', userId)
         .maybeSingle();
-    if (raw == null) throw StateError('Workspace not found');
+    if (raw == null) {
+      throw WorkspaceException('This workspace no longer exists.');
+    }
     await _ensureKeyForSealedRows([raw]);
     return raw;
   }
@@ -608,7 +627,7 @@ class WorkspaceStorageService {
         .select('id, file_name, encrypted_meta')
         .eq('id', fileId)
         .maybeSingle();
-    if (raw == null) throw StateError('File not found');
+    if (raw == null) throw WorkspaceException('This file no longer exists.');
     await _ensureKeyForSealedRows([raw]);
     return raw;
   }
@@ -1189,7 +1208,7 @@ class WorkspaceStorageService {
   }) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to create projects.');
+      throw WorkspaceException('Sign in to create a workspace.');
     }
 
     try {
@@ -1254,7 +1273,7 @@ class WorkspaceStorageService {
   }) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to update projects.');
+      throw WorkspaceException('Sign in to change this workspace.');
     }
 
     try {
@@ -1327,7 +1346,7 @@ class WorkspaceStorageService {
   static Future<void> deleteProject(String workspaceId) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to delete projects.');
+      throw WorkspaceException('Sign in to delete this workspace.');
     }
 
     try {
@@ -1358,7 +1377,7 @@ class WorkspaceStorageService {
   static Future<void> archiveProject(String workspaceId, bool archived) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to archive projects.');
+      throw WorkspaceException('Sign in to archive this workspace.');
     }
 
     try {
@@ -1415,7 +1434,9 @@ class WorkspaceStorageService {
   ) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to manage workspace chats.');
+      throw WorkspaceException(
+        'Sign in to change the chats of this workspace.',
+      );
     }
 
     try {
@@ -1461,7 +1482,9 @@ class WorkspaceStorageService {
   ) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to manage workspace chats.');
+      throw WorkspaceException(
+        'Sign in to change the chats of this workspace.',
+      );
     }
 
     try {
@@ -1514,7 +1537,7 @@ class WorkspaceStorageService {
     Uint8List imageBytes,
   ) async {
     final user = SupabaseService.auth.currentUser;
-    if (user == null) throw StateError('User must be signed in.');
+    if (user == null) throw WorkspaceException('Sign in to do this.');
 
     // Delete existing avatar if present
     final existing = _projectsById[workspaceId];
@@ -1572,12 +1595,12 @@ class WorkspaceStorageService {
   }) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to upload files.');
+      throw WorkspaceException('Sign in to upload files.');
     }
 
     final session = SupabaseService.auth.currentSession;
     if (session == null) {
-      throw StateError('No active session. Please sign in again.');
+      throw WorkspaceException('You were signed out. Sign in again to go on.');
     }
 
     // The file_name column had a non-empty CHECK; the placeholder now always
@@ -1589,7 +1612,9 @@ class WorkspaceStorageService {
     if (!EncryptionService.hasKey) {
       final loaded = await EncryptionService.tryLoadKey();
       if (!loaded) {
-        throw StateError('Encryption key is missing. Please sign in again.');
+        throw WorkspaceException(
+          'The key that unlocks your data is missing on this device. Sign in again.',
+        );
       }
     }
 
@@ -1601,7 +1626,9 @@ class WorkspaceStorageService {
       if (generateMarkdown && FileConstants.isPlainText(extension)) {
         final content = utf8.decode(fileBytes, allowMalformed: true);
         if (content.length > FileConversionService.maxCharsPerFile) {
-          throw StateError(FileConversionService.sizeError(content.length));
+          throw WorkspaceException(
+            FileConversionService.sizeError(content.length),
+          );
         }
         markdownSummary = '**File: $fileName**\n\n```$extension\n$content\n```';
       }
@@ -1639,7 +1666,7 @@ class WorkspaceStorageService {
           userId: user.id,
         );
         if (result.tooLarge) {
-          throw StateError(result.error ?? 'File is too large.');
+          throw WorkspaceException(result.error ?? 'This file is too large.');
         }
         // Conversion is optional. A workspace holds only text, whereas the
         // chat composer can also attach the images from a scanned PDF.
@@ -1710,7 +1737,7 @@ class WorkspaceStorageService {
   static Future<void> deleteFile(String workspaceId, String fileId) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to delete files.');
+      throw WorkspaceException('Sign in to delete files.');
     }
 
     try {
@@ -1774,20 +1801,22 @@ class WorkspaceStorageService {
   ) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to download files.');
+      throw WorkspaceException('Sign in to open files.');
     }
 
     if (!EncryptionService.hasKey) {
       final loaded = await EncryptionService.tryLoadKey();
       if (!loaded) {
-        throw StateError('Encryption key is missing. Please sign in again.');
+        throw WorkspaceException(
+          'The key that unlocks your data is missing on this device. Sign in again.',
+        );
       }
     }
 
     final file = _projectsById[workspaceId]?.files
         .where((f) => f.id == fileId)
         .firstOrNull;
-    if (file == null) throw StateError('File not found');
+    if (file == null) throw WorkspaceException('This file no longer exists.');
 
     final encryptedBytes = await SupabaseService.client.storage
         .from(bucketName)
@@ -1803,13 +1832,15 @@ class WorkspaceStorageService {
   ) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to update files.');
+      throw WorkspaceException('Sign in to change files.');
     }
 
     if (!EncryptionService.hasKey) {
       final loaded = await EncryptionService.tryLoadKey();
       if (!loaded) {
-        throw StateError('Encryption key is missing. Please sign in again.');
+        throw WorkspaceException(
+          'The key that unlocks your data is missing on this device. Sign in again.',
+        );
       }
     }
 
@@ -1819,7 +1850,7 @@ class WorkspaceStorageService {
       final file = workspace?.files.firstWhere((f) => f.id == fileId);
 
       if (file == null) {
-        throw StateError('File not found');
+        throw WorkspaceException('This file no longer exists.');
       }
 
       // Encrypt new content
@@ -1874,7 +1905,7 @@ class WorkspaceStorageService {
   ) async {
     final user = SupabaseService.auth.currentUser;
     if (user == null) {
-      throw StateError('User must be signed in to update files.');
+      throw WorkspaceException('Sign in to change files.');
     }
 
     try {

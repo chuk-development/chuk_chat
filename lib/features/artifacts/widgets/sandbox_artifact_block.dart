@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 
 import 'package:chuk_chat/shared/theme/constants.dart' show kRadiusMd;
 import 'package:chuk_chat/features/chat/models/content_block.dart'
@@ -18,7 +19,6 @@ import 'package:chuk_chat/features/chat/documents/chat_document_view.dart';
 import 'package:chuk_chat/features/chat/documents/chat_file_card.dart';
 import 'package:chuk_chat/features/chat/documents/chat_file_viewer.dart';
 import 'package:chuk_chat/features/media/widgets/image_viewer.dart';
-import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
 
 class SandboxArtifactBlock extends StatefulWidget {
   const SandboxArtifactBlock({
@@ -86,13 +86,11 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
         _bytes = bytes;
         _loading = false;
       });
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('SandboxArtifactBlock load failed: $e');
-      }
+    } catch (e, st) {
+      logUserError(e, st, 'SandboxArtifactBlock.load');
       if (!mounted || widget.payload.storagePath != path) return;
       setState(() {
-        _error = e.toString();
+        _error = describeError(context, e);
         _loading = false;
       });
     }
@@ -106,9 +104,15 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
     try {
       bytes =
           _bytes ?? await PdfAttachmentService.download(payload.storagePath);
-    } catch (e) {
+    } catch (e, st) {
       if (mounted && widget.payload.storagePath == payload.storagePath) {
-        NiceSnackBar.showError(context, 'Could not load file: $e');
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The file could not be loaded.',
+          onRetry: () => _handleFile(save: save),
+        );
       }
       return;
     }
@@ -236,7 +240,7 @@ class _SandboxArtifactBlockState extends State<SandboxArtifactBlock> {
     }
     if (_error != null) {
       return _ArtifactErrorRow(
-        message: 'Could not load file: $_error',
+        message: 'The file could not be loaded. $_error',
         onSave: _save,
       );
     }

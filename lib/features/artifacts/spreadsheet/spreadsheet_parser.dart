@@ -31,6 +31,9 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 import 'package:xml/xml_events.dart';
 
+import 'package:chuk_chat/core/errors/user_error.dart';
+import 'package:chuk_chat/l10n/strings_en.dart';
+
 import 'spreadsheet_runner_io.dart'
     if (dart.library.js_interop) 'spreadsheet_runner_web.dart'
     as runner;
@@ -48,11 +51,24 @@ enum SpreadsheetFeature {
 
 enum SpreadsheetErrorKind { tooLarge, unsupportedFormat, timeout, invalid }
 
-class SpreadsheetParseException implements Exception {
+/// Why a spreadsheet could not be read. [detail] is the parser's own text,
+/// for the debug log only; [userMessage] is the plain sentence (CHAT-434).
+class SpreadsheetParseException implements UserFacingException {
   const SpreadsheetParseException(this.kind, [this.detail = '']);
 
   final SpreadsheetErrorKind kind;
   final String detail;
+
+  /// English; the viewer shows the same sentence in the user's language.
+  @override
+  String get userMessage =>
+      stringsEn[switch (kind) {
+        SpreadsheetErrorKind.tooLarge => 'spreadsheetErrorTooLarge',
+        SpreadsheetErrorKind.unsupportedFormat => 'spreadsheetErrorXls',
+        SpreadsheetErrorKind.timeout => 'spreadsheetErrorTimeout',
+        SpreadsheetErrorKind.invalid => 'spreadsheetErrorInvalid',
+      }] ??
+      'This file cannot be read as a spreadsheet.';
 
   @override
   String toString() =>

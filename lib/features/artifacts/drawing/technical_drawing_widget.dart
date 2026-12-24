@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/artifacts/drawing/technical_drawing_data.dart';
 
 // ---------------------------------------------------------------------------
@@ -23,12 +24,15 @@ class TechnicalDrawingWidget extends StatelessWidget {
     final TechDrawData? parsed;
     try {
       parsed = TechDrawData.fromJson(jsonString);
-    } catch (e) {
-      return _ErrorCard(message: 'Drawing parse error: $e');
+    } catch (e, st) {
+      logUserError(e, st, 'TechnicalDrawing.parse');
+      return const _ErrorCard(
+        message: 'This drawing could not be read. Ask the AI to draw it again.',
+      );
     }
     final data = parsed;
     if (data == null) {
-      return const _ErrorCard(message: 'Empty drawing data');
+      return const _ErrorCard(message: 'This drawing is empty.');
     }
 
     return LayoutBuilder(

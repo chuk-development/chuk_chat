@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:math';
 
+import 'package:chuk_chat/features/connectors/auth/connector_auth_error.dart';
+
 /// Colours of the small page the browser shows after the redirect.
 class OAuthResultPageTheme {
   const OAuthResultPageTheme({
@@ -42,6 +44,12 @@ class OAuthLoopbackServer {
   /// Headline of the success page, e.g. `GitHub Connected!`.
   final String successTitle;
   final OAuthResultPageTheme theme;
+
+  /// Headline of the page when access was refused on the provider's page.
+  static const String accessDeniedTitle = 'Access was not granted';
+
+  /// Headline of the page when the answer did not belong to this sign-in.
+  static const String mismatchTitle = 'This sign-in link is not valid';
 
   io.HttpServer? _server;
   Completer<String>? _completer;
@@ -100,14 +108,14 @@ class OAuthLoopbackServer {
     final error = request.uri.queryParameters['error'];
 
     if (error != null) {
-      _fail(Exception('OAuth error: $error'));
-      await _respond(request, 200, _page('Authorization Failed', false));
+      _fail(ConnectorAuthException.denied(error));
+      await _respond(request, 200, _page(accessDeniedTitle, false));
       return;
     }
 
     if (state != _expectedState) {
-      _fail(Exception('CSRF state mismatch'));
-      await _respond(request, 200, _page('Security Error', false));
+      _fail(const ConnectorAuthException.mismatch());
+      await _respond(request, 200, _page(mismatchTitle, false));
       return;
     }
 
@@ -152,6 +160,7 @@ class OAuthLoopbackServer {
         'border-radius:12px;border:1px solid ${theme.border};}'
         'h1{color:$color;}</style></head><body>'
         '<div class="c"><h1>$title</h1>'
-        '<p>You can close this window.</p></div></body></html>';
+        '<p>${success ? 'You can close this window.' : 'Close this window and connect again in the app.'}</p>'
+        '</div></body></html>';
   }
 }

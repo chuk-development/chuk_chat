@@ -12,6 +12,7 @@ import 'package:chuk_chat/features/assistant/assistant_tools.dart';
 import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/features/chat/services/chat_api_service.dart';
 import 'package:chuk_chat/core/network/api_config_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 import 'package:chuk_chat/features/chat/streaming/websocket_chat_service.dart';
 import 'package:chuk_chat/core/platform/permission_handler_stub.dart'
     if (dart.library.io) 'package:permission_handler/permission_handler.dart';
@@ -524,16 +525,37 @@ Aktuelle Zeit: ${now.toIso8601String()}.
     return <String, dynamic>{};
   }
 
+  /// What the assistant (German only) says when a turn failed. The status
+  /// or the error type picks the sentence; neither is shown (CHAT-434). The
+  /// wording follows the app's own error sentences (`err*` in strings_de).
   static String _humanError(Object error) {
+    logUserError(error, null, 'AssistantSession');
     if (error is TranscriptionException) {
       return switch (error.statusCode) {
         401 => 'Die Sitzung konnte nicht bestätigt werden. Öffne Chuk Chat.',
-        402 => 'Für die Spracherkennung fehlt Guthaben.',
-        429 => 'Zu viele Anfragen. Bitte kurz warten.',
-        _ => 'Spracherkennung nicht erreichbar. Bitte erneut versuchen.',
+        402 => 'Dein Guthaben für die Spracherkennung ist aufgebraucht.',
+        429 => 'Zu viele Versuche in kurzer Zeit. Warte eine Minute.',
+        final int code when code >= 500 =>
+          'Die Spracherkennung hat gerade ein Problem. Versuch es in einer '
+              'Minute noch mal.',
+        _ =>
+          'Die Spracherkennung ist gerade nicht erreichbar. Versuch es noch '
+              'mal.',
       };
     }
-    return 'Verbindung fehlgeschlagen. Bitte erneut versuchen.';
+    return switch (classifyError(error).kind) {
+      UserErrorKind.offline => 'Keine Internetverbindung.',
+      UserErrorKind.timeout => 'Der Server hat zu lange nicht geantwortet.',
+      UserErrorKind.signedOut =>
+        'Die Sitzung konnte nicht bestätigt werden. Öffne Chuk Chat.',
+      UserErrorKind.noCredit => 'Dein Guthaben ist aufgebraucht.',
+      UserErrorKind.rateLimited =>
+        'Zu viele Versuche in kurzer Zeit. Warte eine Minute.',
+      UserErrorKind.serverDown =>
+        'Unser Server hat gerade ein Problem. Versuch es in einer Minute '
+            'noch mal.',
+      _ => 'Das hat nicht geklappt. Versuch es gleich noch mal.',
+    };
   }
 
   void _set(AssistantPhase phase) {

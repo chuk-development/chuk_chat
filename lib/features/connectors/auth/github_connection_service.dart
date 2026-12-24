@@ -17,6 +17,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:chuk_chat/core/network/api_config_service.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 class GitHubConnectionStatus {
   const GitHubConnectionStatus({
@@ -116,8 +117,13 @@ class GitHubConnectPollResult {
   }
 }
 
-class GitHubConnectionException implements Exception {
+/// A reply from the API server that was not a success.
+///
+/// [message] is the server's own detail, for the debug log only. The status
+/// picks the sentence the user sees ([HttpStatusException]).
+class GitHubConnectionException implements HttpStatusException {
   GitHubConnectionException(this.statusCode, this.message);
+  @override
   final int statusCode;
   final String message;
   @override

@@ -539,7 +539,9 @@ class VoiceCallController extends ChangeNotifier {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     final PermissionStatus status = await Permission.microphone.request();
     if (!status.isGranted) {
-      throw const VoiceCallException('A call needs the microphone');
+      throw const VoiceCallException(
+        'A call needs the microphone. Allow it in the settings.',
+      );
     }
   }
 

@@ -18,6 +18,8 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:chuk_chat/core/errors/user_error.dart';
+
 /// What a server's authorization looks like once discovered.
 class McpAuthServer {
   const McpAuthServer({
@@ -132,14 +134,24 @@ class McpTokens {
   }
 }
 
-class McpAuthException implements Exception {
+/// A sign-in failure. [message] is one plain sentence for people: it is
+/// shown as it is (CHAT-434), so it never carries a status or a code.
+class McpAuthException implements UserFacingException {
   const McpAuthException(this.message);
 
   final String message;
 
   @override
+  String get userMessage => message;
+
+  @override
   String toString() => message;
 }
+
+/// Writes the status of a refused reply to the debug log; the screen only
+/// gets the sentence of the [McpAuthException].
+void _logStatus(String step, int status) =>
+    logUserError(StateError('MCP OAuth $step answered HTTP $status'));
 
 /// One authorization attempt, kept together so the verifier, the state and
 /// the expected issuer cannot drift apart.
@@ -601,14 +613,17 @@ class McpOAuth {
     }
 
     if (response.statusCode >= 400) {
-      throw McpAuthException(
-        'The server refused to register this app (${response.statusCode}).',
+      _logStatus('registration', response.statusCode);
+      throw const McpAuthException(
+        'The server refused to register this app, so it cannot be connected.',
       );
     }
 
     final json = jsonDecode(response.body);
     if (json is! Map || json['client_id'] == null) {
-      throw const McpAuthException('The server registered no client id.');
+      throw const McpAuthException(
+        'The server did not finish registering this app. Try again later.',
+      );
     }
 
     // Some servers accept the registration but hand back a fixed set of
@@ -755,12 +770,14 @@ class McpOAuth {
     final error = params['error'];
     if (error != null) {
       throw McpAuthException(
-        params['error_description'] ?? 'Sign-in was refused ($error).',
+        params['error_description'] ?? 'The sign-in was refused.',
       );
     }
     final code = params['code'];
     if (code == null || code.isEmpty) {
-      throw const McpAuthException('The sign-in answer carried no code.');
+      throw const McpAuthException(
+        'The server did not finish the sign-in. Sign in again.',
+      );
     }
 
     return _token(request.server, request.credentials, {
@@ -820,14 +837,17 @@ class McpOAuth {
     );
 
     if (response.statusCode >= 400) {
-      throw McpAuthException(
-        'The server refused the sign-in (${response.statusCode}).',
+      _logStatus('token', response.statusCode);
+      throw const McpAuthException(
+        'The server did not accept the sign-in. Sign in again.',
       );
     }
 
     final json = jsonDecode(response.body);
     if (json is! Map || json['access_token'] == null) {
-      throw const McpAuthException('The server issued no token.');
+      throw const McpAuthException(
+        'The server did not finish the sign-in. Sign in again.',
+      );
     }
     return McpTokens.fromTokenResponse(Map<String, dynamic>.from(json));
   }

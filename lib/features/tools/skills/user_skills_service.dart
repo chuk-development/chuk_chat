@@ -32,13 +32,32 @@ import 'package:chuk_chat/features/tools/skills/skill_frontmatter_parser.dart';
 import 'package:chuk_chat/features/tools/skills/skill_registry.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/features/authentication/services/current_user.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart'
+    show classifyError, describeUserError, logUserError, UserFacingException;
 
 /// Thrown for storage-level failures. Spec violations surface as
-/// [SkillParseException] from the shared parser instead.
-class UserSkillException implements Exception {
+/// [SkillParseException] from the shared parser instead. [message] is one
+/// plain sentence for people (CHAT-434); the raw cause goes to the debug log
+/// only.
+class UserSkillException implements UserFacingException {
   const UserSkillException(this.message);
 
+  /// [what] did not happen; [cause] picks the plain reason.
+  factory UserSkillException.because(
+    String what,
+    Object cause, [
+    StackTrace? stack,
+  ]) {
+    logUserError(cause, stack, 'UserSkillsService');
+    return UserSkillException(
+      '$what ${describeUserError(null, classifyError(cause))}',
+    );
+  }
+
   final String message;
+
+  @override
+  String get userMessage => message;
 
   @override
   String toString() => 'UserSkillException: $message';
@@ -328,8 +347,12 @@ class UserSkillsService {
           baselineHash: baselineHash,
         ),
       );
-    } catch (error) {
-      throw UserSkillException('Could not encrypt the skill: $error');
+    } catch (error, stack) {
+      throw UserSkillException.because(
+        'The skill could not be locked for storage.',
+        error,
+        stack,
+      );
     }
 
     try {
@@ -371,9 +394,13 @@ class UserSkillsService {
       // the server refresh is a slower background concern.
       _memCache = await _loadLocal(userId);
       return stored;
-    } catch (error) {
+    } catch (error, stack) {
       if (error is UserSkillException) rethrow;
-      throw UserSkillException('Could not save the skill: $error');
+      throw UserSkillException.because(
+        'The skill was not saved.',
+        error,
+        stack,
+      );
     }
   }
 
@@ -397,8 +424,12 @@ class UserSkillsService {
           .eq('user_id', userId);
       await LocalChatCacheService.deleteSkill(userId, id);
       _memCache = await _loadLocal(userId);
-    } catch (error) {
-      throw UserSkillException('Could not delete the skill: $error');
+    } catch (error, stack) {
+      throw UserSkillException.because(
+        'The skill was not deleted.',
+        error,
+        stack,
+      );
     }
   }
 

@@ -4,7 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
 import 'package:chuk_chat/features/media/services/image_storage_service.dart';
 import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
@@ -72,10 +72,16 @@ class _WorkspacePanelState extends State<WorkspacePanel>
       final bytes = await picked.readAsBytes();
       await WorkspaceStorageService.uploadAvatar(widget.workspaceId, bytes);
       if (mounted) setState(() => _isUploadingAvatar = false);
-    } catch (e) {
+    } catch (e, st) {
       if (mounted) {
         setState(() => _isUploadingAvatar = false);
-        AppNotifications.show(context, 'Failed to upload image: $e');
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The picture was not uploaded.',
+          onRetry: _pickAvatarImage,
+        );
       }
     }
   }

@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
@@ -154,9 +155,16 @@ class _WorkspaceDetailPageState extends State<_WorkspaceDetailDesktop>
         setState(() => _hasSettingsChanges = false);
         AppNotifications.show(context, 'Settings saved');
       }
-    } catch (e) {
+    } catch (e, st) {
+      // The fields keep what was typed.
       if (mounted) {
-        AppNotifications.show(context, 'Failed to save: $e');
+        showErrorNotice(
+          context,
+          e,
+          stack: st,
+          what: 'The settings were not saved.',
+          onRetry: _saveSettings,
+        );
       }
     }
   }
@@ -704,11 +712,13 @@ class _WorkspaceDetailPageState extends State<_WorkspaceDetailDesktop>
                               widget.workspaceId,
                             );
                             if (mounted) Navigator.pop(context);
-                          } catch (e) {
+                          } catch (e, st) {
                             if (!mounted) return;
-                            AppNotifications.show(
+                            showErrorNotice(
                               context,
-                              'Failed to delete workspace: $e',
+                              e,
+                              stack: st,
+                              what: 'The workspace was not deleted.',
                             );
                           }
                         }

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:chuk_chat/features/connectors/auth/oauth_loopback_server.dart';
+import 'package:chuk_chat/features/connectors/auth/connector_auth_error.dart';
 
 /// GitHub OAuth Service - Supports both OAuth App and Personal Access Token
 class GitHubOAuth {
@@ -55,7 +56,7 @@ class GitHubOAuth {
     );
 
     if (response.statusCode != 200) {
-      throw Exception('Invalid token: ${response.statusCode}');
+      throw ConnectorHttpException(response.statusCode, 'github/user');
     }
 
     _accessToken = token;
@@ -71,10 +72,8 @@ class GitHubOAuth {
 
   Future<void> startAuth() async {
     if (_clientId == null || _clientId!.isEmpty) {
-      throw Exception(
-        'GitHub OAuth requires client_id. '
-        'Set it via setClientId() first.',
-      );
+      // No client id: the app was built without a GitHub OAuth app.
+      throw const ConnectorAuthException.notConfigured('GitHub');
     }
 
     final state = OAuthLoopbackServer.generateState();
@@ -92,7 +91,7 @@ class GitHubOAuth {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else {
-      throw Exception('Could not launch GitHub authorization URL');
+      throw const ConnectorAuthException.noBrowser();
     }
   }
 
@@ -100,7 +99,7 @@ class GitHubOAuth {
     try {
       final code = await _callback.code.timeout(
         const Duration(minutes: 5),
-        onTimeout: () => throw TimeoutException('Authorization timed out'),
+        onTimeout: () => throw const ConnectorAuthException.timedOut(),
       );
 
       await _callback.stop();
@@ -131,9 +130,10 @@ class GitHubOAuth {
         }
         return false;
       } else {
-        throw Exception(
-          'OAuth requires client_secret on backend. '
-          'Use Personal Access Token instead.',
+        // OAuth needs the client secret, which only a backend holds.
+        throw const ConnectorAuthException(
+          'GitHub cannot be connected this way. Use a personal access token '
+          'instead.',
         );
       }
     } catch (e) {

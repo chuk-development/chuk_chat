@@ -12,6 +12,7 @@ import 'package:flutter_rfb/flutter_rfb.dart';
 
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/agents/browser/vnc_local_server.dart';
 import 'package:chuk_chat/features/agents/browser/vnc_webview_controls.dart';
 import 'package:chuk_chat/features/agents/browser/vnc_webview_screen.dart';
@@ -205,11 +206,13 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
       } else {
         await _startLoopbackSocket();
       }
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'BrowserView.start');
       if (mounted) {
         setState(() {
           _status = 'error';
-          _message = '$error';
+          _message =
+              'The browser view did not start. ${describeError(context, error)}';
         });
       }
     }
@@ -739,10 +742,11 @@ class _BrowserViewPageState extends State<BrowserViewPage> {
       // [_buildFrame] are what talk.
       connectingWidget: const SizedBox(width: 1280, height: 800),
       onError: (error) {
+        logUserError(error, null, 'BrowserView.stream');
         if (mounted) {
           setState(() {
             _status = 'error';
-            _message = '$error';
+            _message = 'The picture of the browser was lost. Open it again.';
           });
         }
       },
@@ -802,7 +806,10 @@ class _StatusBanner extends StatelessWidget {
             ? (m3.success, 'live — you are in control')
             : (m3.warning, message),
       'stopped' => (cs.outline, 'stopped'),
-      'error' => (cs.error, message.isEmpty ? 'error' : message),
+      'error' => (
+        cs.error,
+        message.isEmpty ? 'The browser view stopped. Open it again.' : message,
+      ),
       _ => (m3.warning, 'connecting…'),
     };
     return Container(

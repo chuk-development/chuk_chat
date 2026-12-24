@@ -5,7 +5,7 @@ import 'package:chuk_chat/features/workspaces/services/workspace_storage_service
 
 /// What came out of [pickAndUploadWorkspaceFile].
 class WorkspaceUploadOutcome {
-  const WorkspaceUploadOutcome._({this.fileName, this.error});
+  const WorkspaceUploadOutcome._({this.fileName}) : error = null, stack = null;
 
   /// The user closed the file picker, or declined the size confirmation.
   const WorkspaceUploadOutcome.cancelled() : this._();
@@ -13,13 +13,18 @@ class WorkspaceUploadOutcome {
   const WorkspaceUploadOutcome.uploaded(String fileName)
     : this._(fileName: fileName);
 
-  const WorkspaceUploadOutcome.failed(String error) : this._(error: error);
+  const WorkspaceUploadOutcome.failed(Object this.error, [this.stack])
+    : fileName = null;
 
   /// Name of the uploaded file, null unless the upload finished.
   final String? fileName;
 
-  /// Message to show the user, null unless the upload failed.
-  final String? error;
+  /// What made the upload fail, null unless it failed. Raw: the screen shows
+  /// the sentence [describeError] picks for it, never its text (CHAT-434).
+  final Object? error;
+
+  /// Where [error] was thrown, for the debug log.
+  final StackTrace? stack;
 }
 
 /// Asks for a file and uploads it to [workspaceId].
@@ -75,12 +80,8 @@ Future<WorkspaceUploadOutcome> pickAndUploadWorkspaceFile({
       onConversionStart: onConverting,
     );
     return WorkspaceUploadOutcome.uploaded(fileName);
-  } catch (error) {
-    // StateError carries a message the user can act on; anything else only
-    // has its toString().
-    return WorkspaceUploadOutcome.failed(
-      error is StateError ? error.message : error.toString(),
-    );
+  } catch (error, stack) {
+    return WorkspaceUploadOutcome.failed(error, stack);
   } finally {
     onFinished();
   }
