@@ -12,6 +12,7 @@ import 'package:chuk_chat/core/network/network_status_service.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/core/network/exponential_backoff.dart';
 import 'package:chuk_chat/core/platform/io_helper.dart';
+import 'package:chuk_chat/core/errors/user_error.dart';
 
 /// A service for handling chat-related API interactions,
 /// such as file uploads.
@@ -79,21 +80,21 @@ class ChatApiService {
             await SupabaseService.refreshSession() ??
             SupabaseService.auth.currentSession;
         if (session == null || session.accessToken.isEmpty) {
-          error = 'Session expired. Please sign in again before uploading.';
+          error = 'You were signed out. Sign in again, then attach the file.';
         } else {
           final result = await convert(session.accessToken);
           markdown = result.markdown;
           pageImages = result.pageImages;
           if (result.error != null) {
-            error = 'Failed to convert "$fileName": ${result.error}';
+            error = '"$fileName" was not attached. ${result.error}';
           }
         }
       }
     } on FormatException {
-      error = 'Could not read "$fileName" as UTF-8 text.';
+      error = '"$fileName" was not attached: its text could not be read.';
     } catch (e) {
       if (kDebugMode) debugPrint('File processing failed: ${e.runtimeType}');
-      error = 'Error processing "$fileName". Please try again.';
+      error = '"$fileName" was not attached. Attach it again.';
     }
     onUploadStatusUpdate?.call(
       fileId,
@@ -186,6 +187,7 @@ class ChatApiService {
         throw const TranscriptionException(
           'Invalid transcription response.',
           retryable: true,
+          userMessage: 'The reply of the speech service could not be read.',
         );
       }
       final metadata = decoded?['x_groq'];
@@ -197,11 +199,20 @@ class ChatApiService {
       throw const TranscriptionException(
         'Transcription request timed out. Please try again.',
         retryable: true,
+        userMessage: 'The speech service took too long to answer.',
       );
     } on SocketException {
-      throw const TranscriptionException('Network error', retryable: true);
+      throw const TranscriptionException(
+        'Network error',
+        retryable: true,
+        userMessage: 'There is no internet connection.',
+      );
     } on http.ClientException {
-      throw const TranscriptionException('Network error', retryable: true);
+      throw const TranscriptionException(
+        'Network error',
+        retryable: true,
+        userMessage: 'There is no internet connection.',
+      );
     } finally {
       client.close();
     }
@@ -233,14 +244,23 @@ class TranscriptionResult {
   final Map<String, dynamic>? metadata;
 }
 
-class TranscriptionException implements Exception {
+/// [message] is for the log; it can hold the server's own text. The
+/// screen shows [userMessage] when set, else a sentence picked by
+/// [statusCode] (CHAT-434).
+class TranscriptionException
+    implements UserFacingException, HttpStatusException {
   const TranscriptionException(
     this.message, {
     this.statusCode,
     this.retryable = false,
+    this.userMessage = '',
   });
 
   final bool retryable;
+
+  /// A plain sentence for people, or empty when the status code decides.
+  @override
+  final String userMessage;
 
   /// Live dictation and the offline outbox must agree on when to retry.
   static bool shouldRetry(Object error) {
@@ -256,6 +276,7 @@ class TranscriptionException implements Exception {
   }
 
   final String message;
+  @override
   final int? statusCode;
 
   @override

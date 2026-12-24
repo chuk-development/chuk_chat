@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 import 'package:chuk_chat/core/platform/permission_handler_stub.dart'
     if (dart.library.io) 'package:permission_handler/permission_handler.dart';
 import 'package:chuk_chat/core/platform/io_helper.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/assistant/assistant_microphone.dart'
     show pcmToWav;
 import 'package:chuk_chat/features/chat/services/chat_api_service.dart';
@@ -244,7 +245,10 @@ class AudioRecordingHandler {
         _pcmBuffer.clear();
         await streamingService?.abort();
         onStateChanged?.call();
-        return TranscriptionResult(success: false, error: 'No audio');
+        return TranscriptionResult(
+          success: false,
+          error: 'Nothing was recorded. Try again and speak into the mic.',
+        );
       }
 
       _isTranscribingAudio = true;
@@ -411,7 +415,7 @@ class AudioRecordingHandler {
 
     Future<TranscriptionResult> fromText(String raw) async {
       final String text = raw.trim();
-      if (text.isEmpty) return hardFailure('No text found');
+      if (text.isEmpty) return hardFailure(_noSpeechHeard);
       if (savedPath != null) await VoiceSpoolService.delete(savedPath);
       return TranscriptionResult(
         success: true,
@@ -424,7 +428,7 @@ class AudioRecordingHandler {
       return savedPath == null
           ? TranscriptionResult(
               success: false,
-              error: 'Session expired',
+              error: 'You were signed out. Sign in again to go on.',
               durationMs: durationMs,
             )
           : queued('Offline');
@@ -439,7 +443,7 @@ class AudioRecordingHandler {
           // The token could not be renewed now (often: no network). Keep
           // the recording; the outbox retries with a new session.
           return savedPath == null
-              ? hardFailure('Session expired. Please try again.')
+              ? hardFailure(_sessionEnded)
               : queued('Session expired');
         }
         try {
@@ -451,28 +455,24 @@ class AudioRecordingHandler {
           if (TranscriptionException.shouldRetry(retryError)) {
             return queued('Offline');
           }
-          return hardFailure('Session expired. Please try again.');
+          return hardFailure(_sessionEnded);
         }
       }
       if (TranscriptionException.shouldRetry(error)) {
         return savedPath == null
             ? TranscriptionResult(
                 success: false,
-                error: error.statusCode == 502
-                    ? 'Service unavailable'
-                    : error.message,
+                error: _notTranscribed(error),
                 durationMs: durationMs,
               )
             : queued('Offline');
       }
-      return hardFailure(
-        error.message.isNotEmpty ? error.message : 'Transcription failed',
-      );
+      return hardFailure(_notTranscribed(error));
     } on TimeoutException {
       return savedPath == null
           ? TranscriptionResult(
               success: false,
-              error: 'Timed out',
+              error: 'The speech service took too long to answer. Try again.',
               durationMs: durationMs,
             )
           : queued('Timed out');
@@ -481,13 +481,29 @@ class AudioRecordingHandler {
         return savedPath == null
             ? TranscriptionResult(
                 success: false,
-                error: 'Error: $error',
+                error: _notTranscribed(error),
                 durationMs: durationMs,
               )
             : queued('Offline');
       }
-      return hardFailure('Error: $error');
+      return hardFailure(_notTranscribed(error));
     }
+  }
+
+  static const String _noSpeechHeard =
+      'No speech was heard in the recording. Try again.';
+
+  static const String _sessionEnded =
+      'Your session ended before the recording was turned into text. '
+      'Try again.';
+
+  /// What the user reads when a transcription failed: what did not happen,
+  /// then why in plain words. The raw error only goes to the debug log
+  /// (CHAT-434).
+  static String _notTranscribed(Object error) {
+    logUserError(error, null, 'transcription');
+    return 'The recording was not turned into text. '
+        '${describeUserError(null, classifyError(error))}';
   }
 
   Future<void> dispose() async {
@@ -596,10 +612,11 @@ class AudioRecordingHandler {
           message.contains('timed out')) {
         return null;
       }
+      logUserError(message, null, 'WS transcription');
       if (savedPath != null) await VoiceSpoolService.delete(savedPath);
       return TranscriptionResult(
         success: false,
-        error: message,
+        error: 'The recording was not turned into text. Try again.',
         durationMs: durationMs,
       );
     }
@@ -608,7 +625,7 @@ class AudioRecordingHandler {
     if (text.isEmpty) {
       return TranscriptionResult(
         success: false,
-        error: 'No text found',
+        error: _noSpeechHeard,
         durationMs: durationMs,
       );
     }

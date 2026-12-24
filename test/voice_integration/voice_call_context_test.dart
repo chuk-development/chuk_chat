@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 import 'package:chuk_chat/features/chat/voice/voice_call_context.dart';
 
 Map<String, String> _user(String text) => <String, String>{
@@ -121,6 +122,10 @@ void main() {
         isTrue,
       );
       expect(looksLikeFailedTurn(''), isTrue);
+      expect(
+        looksLikeFailedTurn(turnErrorNote('The question was not sent.')),
+        isTrue,
+      );
       expect(looksLikeFailedTurn('Milk is on the list.'), isFalse);
     });
 

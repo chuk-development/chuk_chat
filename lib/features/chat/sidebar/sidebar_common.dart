@@ -19,6 +19,7 @@ import 'package:chuk_chat/features/chat/streaming/streaming_manager.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/app/bootstrap/update_check_service.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
@@ -341,6 +342,30 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     AppNotifications.showOn(messenger, message, kind: kind);
   }
 
+  /// Shows a failed sidebar action: [what] did not happen, then why, in
+  /// plain words. The raw error only goes to the debug log (CHAT-434).
+  void showSidebarError(
+    ScaffoldMessengerState messenger,
+    Object error,
+    String what, {
+    StackTrace? stack,
+    VoidCallback? onRetry,
+  }) {
+    logUserError(error, stack, what);
+    if (!mounted) return;
+    final AppLocalizations? l = AppLocalizations.of(context);
+    final UserError classified = classifyError(error);
+    final bool retry = onRetry != null && classified.canRetry;
+    AppNotifications.showOn(
+      messenger,
+      '$what ${describeUserError(l, classified)}',
+      kind: AppNotificationKind.error,
+      duration: Duration(seconds: retry ? 7 : 5),
+      actionLabel: retry ? (l?.errActionTryAgain ?? 'Try again') : null,
+      onAction: retry ? onRetry : null,
+    );
+  }
+
   void _onCompletionChanged() {
     setState(() {});
   }
@@ -411,14 +436,15 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ChatStorageService.setChatStarred(chat.id, !chat.isStarred);
-    } on StateError catch (error) {
-      showSidebarNotification(messenger, error.message);
-      return;
-    } catch (error) {
-      showSidebarNotification(
+    } catch (error, stack) {
+      showSidebarError(
         messenger,
-        'Failed to update star: $error',
-        kind: AppNotificationKind.error,
+        error,
+        chat.isStarred
+            ? 'The star was not removed.'
+            : 'The chat was not starred.',
+        stack: stack,
+        onRetry: () => unawaited(toggleSidebarChatStarred(chat)),
       );
       return;
     }
@@ -469,16 +495,26 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
       return;
     }
 
+    await _renameSidebarChatTo(chat, newName, messenger);
+  }
+
+  /// Renames [chat] to the name the user typed. On failure the retry
+  /// button uses the same name, so the typed text is not lost.
+  Future<void> _renameSidebarChatTo(
+    StoredChat chat,
+    String newName,
+    ScaffoldMessengerState messenger,
+  ) async {
     try {
       await ChatStorageService.renameChat(chat.id, newName);
-    } on StateError catch (error) {
-      showSidebarNotification(messenger, error.message);
-      return;
-    } catch (error) {
-      showSidebarNotification(
+    } catch (error, stack) {
+      showSidebarError(
         messenger,
-        'Failed to rename chat: $error',
-        kind: AppNotificationKind.error,
+        error,
+        'The chat was not renamed.',
+        stack: stack,
+        onRetry: () =>
+            unawaited(_renameSidebarChatTo(chat, newName, messenger)),
       );
       return;
     }
@@ -515,16 +551,24 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     );
     if (shouldDelete != true) return;
 
+    await _deleteSidebarChat(chat, chatTitle, messenger);
+  }
+
+  Future<void> _deleteSidebarChat(
+    StoredChat chat,
+    String chatTitle,
+    ScaffoldMessengerState messenger,
+  ) async {
     try {
       await ChatStorageService.deleteChat(chat.id);
-    } on StateError catch (error) {
-      showSidebarNotification(messenger, error.message);
-      return;
-    } catch (error) {
-      showSidebarNotification(
+    } catch (error, stack) {
+      showSidebarError(
         messenger,
-        'Failed to delete chat: $error',
-        kind: AppNotificationKind.error,
+        error,
+        'The chat was not deleted.',
+        stack: stack,
+        onRetry: () =>
+            unawaited(_deleteSidebarChat(chat, chatTitle, messenger)),
       );
       return;
     }
@@ -532,10 +576,11 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
     if (!mounted) return;
     try {
       await onChatDeletedCallback?.call(chat.id);
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'sidebar delete refresh');
       showSidebarNotification(
         messenger,
-        'Chat deleted, but the view failed to refresh: $error',
+        'The chat was deleted. The screen did not update; open another chat.',
         kind: AppNotificationKind.error,
       );
     }
@@ -549,10 +594,11 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
   ) async {
     try {
       await applyChatFilter();
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, '$action list refresh');
       showSidebarNotification(
         messenger,
-        '$action saved, but the chat list failed to refresh: $error',
+        'The change was saved. The chat list did not update yet.',
         kind: AppNotificationKind.error,
       );
     }
@@ -595,7 +641,7 @@ mixin SidebarStateCommon<T extends StatefulWidget> on State<T> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('OK'),
+              child: Text(AppLocalizations.of(dialogContext)?.close ?? 'Close'),
             ),
           ],
         ),

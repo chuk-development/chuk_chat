@@ -1254,9 +1254,14 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
                   resolvedReasoning: resolvedReasoning,
                   tps: tps,
                 );
-              } catch (error) {
+              } catch (error, stack) {
+                logUserError(error, stack, 'Desktop-Send finish');
                 releaseSendLock();
-                final errorText = 'Error: $error';
+                // The raw error stays in the debug log (CHAT-434).
+                final errorText = _turnErrorText(
+                  chatIdForStream,
+                  'The answer could not be finished. Tap Retry to ask again.',
+                );
                 if (activeChatId == chatIdForStream) {
                   _finalizeAiMessage(placeholderIndex, errorText, failed: true);
                   _persistChatWithId(chatIdForStream);
@@ -1364,6 +1369,8 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
           final (errorText, errorBlocksJson) = output.interruption(
             interruptedPartial,
             errorMessage,
+            code: code,
+            agentsThread: ChatOrigin.isAgentsThread(chatIdForStream),
           );
           if (activeChatId == chatIdForStream) {
             // The error blocks go in before the fold, so a regenerate's
@@ -1377,10 +1384,11 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
             );
 
             if (!turn.isResend && mounted) {
-              AppNotifications.show(
+              // The same plain sentence as the error card, never the raw
+              // transport text (CHAT-434).
+              AppNotifications.error(
                 context,
-                errorMessage,
-                duration: Duration(seconds: 2),
+                userFacingStreamError(errorMessage, code: code),
               );
             }
             _persistChatWithId(chatIdForStream);
@@ -1421,12 +1429,19 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
         passSystemPrompt: initialSystemPrompt,
         passImages: imageDataUrls,
       );
-    } catch (error) {
+    } catch (error, stack) {
       releaseSendLock();
-      final message = turn.isResend
-          ? 'Error: $error'
-          : 'Failed to start streaming: $error';
+      // What happened in plain words; the raw error only goes to the debug
+      // log (CHAT-434). The question stays in the chat with Retry.
+      final String why = mounted
+          ? describeError(context, error)
+          : describeUserError(null, classifyError(error));
+      final message = _turnErrorText(
+        chatIdForStream,
+        'The question was not sent. $why Tap Retry to ask again.',
+      );
       if (activeChatId != chatIdForStream) {
+        logUserError(error, stack, 'Desktop-Send start');
         _persistBackgroundAssistant(chatIdForStream, placeholderIndex, {
           'text': message,
           'reasoning': '',
@@ -1435,11 +1450,23 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
       }
       _finalizeAiMessage(placeholderIndex, message, failed: true);
       if (!turn.isResend && mounted) {
-        AppNotifications.show(context, message, duration: Duration(seconds: 2));
+        showErrorNotice(
+          context,
+          error,
+          stack: stack,
+          what: 'The question was not sent.',
+        );
+      } else {
+        logUserError(error, stack, 'Desktop-Send start');
       }
       _persistChatWithId(chatIdForStream);
     }
   }
+
+  /// A turn that ended without an answer: [sentence] as the error card, or
+  /// as the plain row an Agents thread draws for a failed turn.
+  String _turnErrorText(String chatId, String sentence) =>
+      ChatOrigin.isAgentsThread(chatId) ? sentence : turnErrorNote(sentence);
 
   Future<void> _finishDesktopAnswer({
     required DesktopTurn turn,

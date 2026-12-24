@@ -551,9 +551,13 @@ extension _MessageBubbleImages on _MessageBubbleState {
       if (mounted) {
         AppNotifications.show(context, l.imageDeleted);
       }
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'delete image');
       if (mounted) {
-        AppNotifications.show(context, l.deleteFailed(e.toString()));
+        AppNotifications.error(
+          context,
+          l.deleteFailed(describeError(context, e)),
+        );
       }
     }
   }

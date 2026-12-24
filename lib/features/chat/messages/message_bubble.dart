@@ -93,6 +93,7 @@ import 'package:chuk_chat/features/artifacts/spreadsheet/spreadsheet_parser.dart
     show SpreadsheetDocument;
 import 'package:chuk_chat/features/artifacts/spreadsheet/widgets/spreadsheet_viewer.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
 import 'package:chuk_chat/features/artifacts/widgets/sandbox_artifact_block.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/features/workspaces/screens/workspace_management_page.dart';
 import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 
 /// Handles mobile-specific workspace selection UI and workspace–chat linking.
 ///
@@ -28,43 +29,52 @@ class MobileWorkspaceHandler {
   }) async {
     final nameController = TextEditingController();
     final descController = TextEditingController();
+    // A failed create opens the dialog again with what the user typed and
+    // the reason under the name field (CHAT-434: never wipe typed text).
+    String? errorText;
 
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Create Workspace'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Workspace Name'),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: descController,
-              decoration: const InputDecoration(
-                labelText: 'Description (optional)',
+    while (true) {
+      if (!context.mounted) return;
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Create Workspace'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Workspace Name',
+                  errorText: errorText,
+                  errorMaxLines: 3,
+                ),
               ),
-              maxLines: 2,
+              const SizedBox(height: 16),
+              TextField(
+                controller: descController,
+                decoration: const InputDecoration(
+                  labelText: 'Description (optional)',
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(errorText == null ? 'Create' : 'Try again'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Create'),
-          ),
-        ],
-      ),
-    );
+      );
 
-    if (result == true && nameController.text.trim().isNotEmpty) {
+      if (result != true || nameController.text.trim().isEmpty) return;
       try {
         final workspace = await WorkspaceStorageService.createProject(
           nameController.text.trim(),
@@ -74,8 +84,15 @@ class MobileWorkspaceHandler {
         );
         onShowSnackBar('Workspace "${workspace.name}" created');
         onOpenWorkspaceManagement(workspace.id);
-      } catch (e) {
-        onShowSnackBar('Failed to create workspace: $e');
+        return;
+      } catch (e, st) {
+        logUserError(e, st, 'create workspace');
+        if (!context.mounted) return;
+        errorText = errorMessageFor(
+          context,
+          e,
+          what: 'The workspace was not created.',
+        );
       }
     }
   }
@@ -99,8 +116,12 @@ class MobileWorkspaceHandler {
       await WorkspaceStorageService.addChatToProject(workspaceId, activeChatId);
       onShowSnackBar('Chat added to workspace');
       onStateChanged();
-    } catch (e) {
-      onShowSnackBar('Failed to add chat: $e');
+    } catch (e, st) {
+      logUserError(e, st, 'add chat to workspace');
+      onShowSnackBar(
+        'The chat was not added to the workspace. '
+        '${describeUserError(null, classifyError(e))}',
+      );
     }
   }
 
@@ -119,8 +140,12 @@ class MobileWorkspaceHandler {
       );
       onShowSnackBar('Chat removed from workspace');
       onStateChanged();
-    } catch (e) {
-      onShowSnackBar('Failed to remove chat: $e');
+    } catch (e, st) {
+      logUserError(e, st, 'remove chat from workspace');
+      onShowSnackBar(
+        'The chat was not removed from the workspace. '
+        '${describeUserError(null, classifyError(e))}',
+      );
     }
   }
 

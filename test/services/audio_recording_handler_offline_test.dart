@@ -108,7 +108,9 @@ void main() {
     );
     expect(r.success, isFalse);
     expect(r.queueable, isFalse);
-    expect(r.error, 'bad audio');
+    // The server's own text stays in the log, never on screen (CHAT-434).
+    expect(r.error, startsWith('The recording was not turned into text.'));
+    expect(r.error, isNot(contains('bad audio')));
     expect(File(path).existsSync(), isFalse);
   });
 
@@ -134,7 +136,7 @@ void main() {
   test('empty transcript deletes the file', () async {
     final path = await saved();
     final r = await run(path, (_, _) async => '  ');
-    expect(r.error, 'No text found');
+    expect(r.error, 'No speech was heard in the recording. Try again.');
     expect(r.queueable, isFalse);
     expect(File(path).existsSync(), isFalse);
   });

@@ -81,7 +81,10 @@ String userFacingStreamError(String message, {String? code}) {
   }
   String out = message.trim();
   if (out.startsWith('Error: ')) out = out.substring(7).trim();
-  return out.isEmpty ? 'Something went wrong. Tap Retry to ask again.' : out;
+  return out.isEmpty
+      ? 'The answer stopped and the server gave no reason. Tap Retry to ask '
+            'again.'
+      : out;
 }
 
 /// Removes the transport error notice from [text], wherever it sits.

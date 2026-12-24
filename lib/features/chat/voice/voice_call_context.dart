@@ -4,6 +4,7 @@
 // gets at start, and the marker a spoken task carries when it lands in the
 // chat as a user message. No Flutter, no LiveKit.
 
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 import 'package:chuk_chat/features/openui/openui_fence.dart';
 import 'package:chuk_chat/features/voice/voice_playback_context.dart';
 
@@ -124,6 +125,8 @@ bool looksLikeFailedTurn(String text) {
   final String t = text.trim();
   if (t.isEmpty) return true;
   return t.startsWith('Error:') ||
+      // The error card a turn without an answer ends with (turnErrorNote).
+      t.startsWith('> [!$kTurnErrorAlertType]') ||
       t.startsWith('Failed to start streaming') ||
       t.startsWith('You have used all free messages') ||
       t.startsWith('Tool loop stopped after reaching the safety limit');

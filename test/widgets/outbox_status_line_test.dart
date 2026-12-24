@@ -183,7 +183,9 @@ void main() {
 
     expect(find.text('Failed to send'), findsOneWidget);
     expect(findIcon(Icons.error_outline), findsOneWidget);
-    expect(find.byTooltip('Failed to send: HTTP 500'), findsOneWidget);
+    // The raw error ('HTTP 500') never reaches the screen (CHAT-434).
+    expect(find.byTooltip('Failed to send'), findsOneWidget);
+    expect(find.textContaining('500'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
 

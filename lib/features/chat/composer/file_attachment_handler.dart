@@ -21,6 +21,7 @@ import 'package:chuk_chat/features/media/services/image_storage_service.dart';
 import 'package:chuk_chat/features/chat/offline/offline_image_preparer.dart';
 import 'package:chuk_chat/core/files/file_upload_validator.dart';
 import 'package:chuk_chat/core/platform/io_helper.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 
 /// Unified file and image attachment handler shared by desktop and mobile chat.
 ///
@@ -90,11 +91,13 @@ class FileAttachmentHandler {
         source: source,
         imageQuality: 90,
       );
-    } catch (error) {
-      final sourceName = source == ImageSource.camera
-          ? 'camera'
-          : 'photo picker';
-      onError?.call('Unable to open $sourceName: $error');
+    } catch (error, stack) {
+      logUserError(error, stack, 'image picker');
+      onError?.call(
+        source == ImageSource.camera
+            ? 'The camera did not open. Check that the app may use the camera, then try again.'
+            : 'The photo picker did not open. Try again.',
+      );
       return;
     } finally {
       _isPicking = false;
@@ -117,8 +120,11 @@ class FileAttachmentHandler {
     final List<XFile> pickedImages;
     try {
       pickedImages = await _imagePicker.pickMultiImage(imageQuality: 90);
-    } catch (error) {
-      onError?.call('Unable to access photo library: $error');
+    } catch (error, stack) {
+      logUserError(error, stack, 'photo library');
+      onError?.call(
+        'The photo library did not open. Check that the app may use your photos, then try again.',
+      );
       return;
     } finally {
       _isPicking = false;
@@ -296,8 +302,8 @@ class FileAttachmentHandler {
       try {
         final bytes = await img.file.readAsBytes();
         await _uploadEncryptedImageFromBytes(bytes, img.name, img.id);
-      } catch (error) {
-        onError?.call('Failed to upload image "${img.name}": $error');
+      } catch (error, stack) {
+        onError?.call(_imageNotAttached(img.name, error, stack));
         _attachedFiles.removeWhere((f) => f.id == img.id);
         onUpdate?.call();
       }
@@ -544,10 +550,10 @@ class FileAttachmentHandler {
           _offlineWatcher.track();
         }
       }
-    } catch (error) {
+    } catch (error, stack) {
       final index = _attachedFiles.indexWhere((f) => f.id == fileId);
       if (index == -1) return;
-      onError?.call('Failed to upload image "$fileName": $error');
+      onError?.call(_imageNotAttached(fileName, error, stack));
       _attachedFiles.removeAt(index);
       onUpdate?.call();
     }
@@ -595,11 +601,27 @@ class FileAttachmentHandler {
       }
       _attachedFiles[index] = kept;
       onUpdate?.call();
-    } catch (error) {
+    } catch (error, stack) {
+      logUserError(error, stack, 'keep file for agent');
       _attachedFiles.removeWhere((f) => f.id == id);
       onUpdate?.call();
-      onError?.call('Could not keep "$fileName" for the agent: $error');
+      onError?.call(
+        '"$fileName" was not attached. '
+        '${describeUserError(null, classifyError(error))}',
+      );
     }
+  }
+
+  /// The upload of an image failed and its tile left the composer: say so,
+  /// so the user knows to attach it again. No raw error on screen (CHAT-434).
+  static String _imageNotAttached(
+    String fileName,
+    Object error,
+    StackTrace stack,
+  ) {
+    logUserError(error, stack, 'image upload');
+    return '"$fileName" was not attached. '
+        '${describeUserError(null, classifyError(error))}';
   }
 
   static String _extensionOf(String fileName) =>

@@ -228,7 +228,8 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
           }
           widgets.add(ChartRenderer(data: parsed));
         }
-      } catch (e) {
+      } catch (e, st) {
+        logUserError(e, st, '$blockType block');
         widgets.add(
           Container(
             margin: const EdgeInsets.symmetric(vertical: 4),
@@ -239,7 +240,8 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              '$blockType parse error: $e',
+              // The parse error itself goes to the debug log (CHAT-434).
+              'This part of the answer could not be shown.',
               style: TextStyle(
                 fontSize: 11,
                 color: Theme.of(context).colorScheme.error,

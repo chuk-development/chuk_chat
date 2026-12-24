@@ -26,7 +26,7 @@ String sanitizeStreamError(Object error) {
   // A base64 / data-URL fragment leaked into the error — don't surface it.
   if (msg.contains('data:image/') ||
       RegExp(r'[A-Za-z0-9+/]{200,}').hasMatch(msg)) {
-    return 'Failed to send attachments — they may be too large. '
+    return 'The attachments were not sent. They may be too large. '
         'Try fewer or smaller images.';
   }
 
@@ -36,5 +36,7 @@ String sanitizeStreamError(Object error) {
   const int maxLen = 200;
   if (msg.length > maxLen) msg = '${msg.substring(0, maxLen)}…';
 
-  return msg.isEmpty ? 'Something went wrong. Please try again.' : msg;
+  return msg.isEmpty
+      ? 'The answer stopped and the server gave no reason. Try again.'
+      : msg;
 }

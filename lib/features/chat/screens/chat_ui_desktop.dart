@@ -71,6 +71,7 @@ import 'package:chuk_chat/features/chat/services/round_content_block_service.dar
 import 'package:chuk_chat/features/chat/services/title_generation_service.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 import 'package:chuk_chat/features/chat/streaming/desktop_answer.dart';
 import 'package:chuk_chat/features/chat/streaming/desktop_turn.dart';
 import 'package:chuk_chat/features/chat/streaming/stream_window_guard.dart';
@@ -96,6 +97,7 @@ import 'package:chuk_chat/features/workspaces/widgets/workspace_selection_dropdo
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/layout/measure_size.dart';
 import 'package:chuk_chat/shared/text/selection_copy_area.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';

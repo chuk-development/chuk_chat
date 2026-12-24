@@ -321,7 +321,8 @@ class ChatPersistenceHandler {
         debugPrint('🔐 [ChatPersistence] Encryption error');
       }
       onShowSnackBar?.call(
-        'Error saving chat. Your messages are still visible.',
+        'The chat was not saved to your account. Your messages are still '
+        'here on this device.',
       );
       return;
     }

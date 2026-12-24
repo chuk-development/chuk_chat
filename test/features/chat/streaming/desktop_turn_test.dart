@@ -7,6 +7,7 @@ import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/features/chat/models/content_block.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 import 'package:chuk_chat/features/chat/streaming/desktop_turn.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 
 void main() {
   const chat = '00000000-0000-0000-0000-000000000001';
@@ -135,24 +136,36 @@ void main() {
     'a cut answer includes the interruption once in both representations',
     () {
       final output = DesktopTurnOutput(priorText: 'begin');
+      final note = turnErrorNote('timeout');
       final (text, blocks) = output.interruption(
         'ning<tool_call>hidden',
         'timeout',
       );
-      expect(text, 'beginning\n\nError: timeout');
+      expect(text, 'beginning\n\n$note');
       expect(jsonDecode(blocks!), [
         {'type': 'text', 'text': 'begin'},
-        {'type': 'text', 'text': 'ning\n\nError: timeout'},
+        {'type': 'text', 'text': 'ning\n\n$note'},
       ]);
       expect(output.blocks.single.text, 'begin');
-      expect(DesktopTurnOutput().interruption(null, 'timeout'), (
-        'Error: timeout',
-        null,
-      ));
+      expect(DesktopTurnOutput().interruption(null, 'timeout'), (note, null));
       expect(DesktopTurnOutput().interruption('cut', 'timeout'), (
-        'cut\n\nError: timeout',
+        'cut\n\n$note',
         null,
       ));
+      // A transport failure never shows its raw text (CHAT-434).
+      final (raw, _) = DesktopTurnOutput().interruption(
+        null,
+        'WebSocket connection failed: SocketException: Failed host lookup',
+      );
+      expect(raw, isNot(contains('SocketException')));
+      expect(
+        DesktopTurnOutput().interruption(
+          null,
+          'Error: boom',
+          agentsThread: true,
+        ),
+        ('boom', null),
+      );
     },
   );
 }

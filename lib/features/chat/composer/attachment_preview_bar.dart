@@ -854,7 +854,8 @@ class _DocumentPreviewDialogState extends State<_DocumentPreviewDialog> {
                   ),
                   errorBuilder: (context, error) => Center(
                     child: Text(
-                      'Error: $error',
+                      // The raw error is not shown (CHAT-434).
+                      'This page of the PDF could not be shown.',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),

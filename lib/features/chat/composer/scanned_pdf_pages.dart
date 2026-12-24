@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
 import 'package:chuk_chat/features/media/services/image_storage_service.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:uuid/uuid.dart';
 
 /// Replaces a scanned PDF in [attachedFiles] with its rendered pages.
@@ -34,14 +35,18 @@ Future<void> replaceWithScannedPages({
       final bytes = base64Decode(dataUrl.substring(comma + 1));
       paths.add(await ImageStorageService.uploadEncryptedImage(bytes));
     }
-  } catch (error) {
+  } catch (error, stack) {
+    logUserError(error, stack, 'scanned PDF pages');
     discardScannedPages(paths);
     final index = attachedFiles.indexWhere((f) => f.id == fileId);
     if (index != -1) {
       attachedFiles.removeAt(index);
       onUpdate?.call();
     }
-    onError?.call('Failed to prepare the scanned pages of "$fileName": $error');
+    onError?.call(
+      '"$fileName" was not attached: its scanned pages could not be '
+      'prepared. ${describeUserError(null, classifyError(error))}',
+    );
     return;
   }
 

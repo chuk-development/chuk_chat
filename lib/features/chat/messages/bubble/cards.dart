@@ -703,9 +703,13 @@ class _ArtifactInlineCardState extends State<_ArtifactInlineCard> {
         case SaveOutcome.failed:
           NiceSnackBar.showError(context, 'Could not save file');
       }
-    } catch (e) {
+    } catch (e, st) {
+      logUserError(e, st, 'artifact download');
       if (context.mounted) {
-        NiceSnackBar.showError(context, 'Download failed: $e');
+        NiceSnackBar.showError(
+          context,
+          errorMessageFor(context, e, what: 'The file was not saved.'),
+        );
       }
     }
   }

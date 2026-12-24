@@ -26,6 +26,7 @@ import 'package:chuk_chat/core/database/supabase_service.dart';
 import 'package:chuk_chat/core/network/network_status_service.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/chat/streaming/streaming_foreground_service.dart';
 import 'package:chuk_chat/features/chat/services/round_content_block_service.dart';
 import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
@@ -246,19 +247,43 @@ class StreamingMessageHandler {
       return;
     }
 
+    // The caller has already put the question and its placeholder into
+    // the chat. A send that stops here ends the placeholder as a failed
+    // turn with Retry, so the question and its files stay (CHAT-434).
+    void notStarted(String sentence) {
+      onShowSnackBar?.call(sentence);
+      if (activeChatId == null || activeChatId.isEmpty) return;
+      _failPlaceholderBeforeStart(
+        messages,
+        chatId: activeChatId,
+        placeholderIndex: placeholderIndex,
+        sentence: sentence,
+        continuation: continuePriorText != null,
+      );
+    }
+
     if (_isSending) {
-      onShowSnackBar?.call('Please wait');
+      notStarted(
+        'The question was not sent: the last one is still on its way. '
+        'Tap Retry to ask again.',
+      );
       return;
     }
 
     // Check network status before sending
     if (isOffline) {
-      onShowSnackBar?.call('You are offline. Please check your connection.');
+      notStarted(
+        'The question was not sent: there is no internet connection. '
+        'Tap Retry when you are online again.',
+      );
       return;
     }
 
     if (attachedFiles.any((f) => f.isUploading)) {
-      onShowSnackBar?.call('Upload in progress');
+      notStarted(
+        'The question was not sent: a file is still uploading. '
+        'Tap Retry when the upload is done.',
+      );
       return;
     }
 
@@ -301,7 +326,10 @@ class StreamingMessageHandler {
     );
 
     if (!result.isValid) {
-      onShowSnackBar?.call(result.errorMessage ?? 'Invalid message');
+      notStarted(
+        result.errorMessage ??
+            'The question was not sent. Tap Retry to ask again.',
+      );
       return;
     }
 
@@ -419,15 +447,17 @@ class StreamingMessageHandler {
       initialSystemPrompt = await toolCallHandler.buildInitialSystemPrompt(
         toolSession,
       );
-    } catch (error) {
-      if (kDebugMode) {
-        debugPrint('Failed to initialize tool session: $error');
-      }
-      const failureMessage = 'Failed to start streaming. Please try again.';
+    } catch (error, stack) {
+      logUserError(error, stack, 'tool session');
+      final String failureMessage = _failedTurnText(
+        chatId,
+        'The question was not sent. Tap Retry to ask again.',
+      );
       if (onMessageFinalize != null) {
         onMessageFinalize!(placeholderIndex, failureMessage, '', chatId, null);
       }
-      onShowSnackBar?.call(failureMessage);
+      onTurnError?.call(chatId, placeholderIndex, '$error', null);
+      onShowSnackBar?.call('The question was not sent.');
       _markStreamFinalized();
       _isStreaming = false;
       _isSending = false;
@@ -1261,8 +1291,12 @@ class StreamingMessageHandler {
                 debugPrint('Tool loop processing failed: $error');
               }
               finalizeStaleToolState();
-              const userMessage =
-                  'An unexpected error occurred while processing tools.';
+              logUserError(error, null, 'tool loop');
+              final String userMessage = _failedTurnText(
+                chatId,
+                'The tools of this answer did not finish. Tap Retry to ask '
+                'again.',
+              );
               if (onMessageFinalize != null) {
                 onMessageFinalize!(
                   placeholderIndex,
@@ -1272,9 +1306,7 @@ class StreamingMessageHandler {
                   null,
                 );
               }
-              onShowSnackBar?.call(
-                'An unexpected error occurred. Please try again.',
-              );
+              onShowSnackBar?.call('The answer could not be finished.');
               _markStreamFinalized();
               _isStreaming = false;
               _isSending = false;
@@ -1603,11 +1635,9 @@ class StreamingMessageHandler {
         systemPrompt: initialSystemPrompt,
         passImages: images,
       );
-    } catch (error) {
+    } catch (error, stack) {
       if (_isDisposed) return;
-      if (kDebugMode) {
-        debugPrint('Failed to start stream: $error');
-      }
+      logUserError(error, stack, 'start stream');
       if (!regenerate &&
           continuePriorText == null &&
           !ChatOrigin.isAgentsThread(activeChatId) &&
@@ -1622,11 +1652,16 @@ class StreamingMessageHandler {
         await _releaseForegroundKeepAlive();
         return;
       }
-      const failureMessage = 'Failed to start streaming. Please try again.';
+      final String why = describeUserError(null, classifyError(error));
+      final String failureMessage = _failedTurnText(
+        chatId,
+        'The question was not sent. $why Tap Retry to ask again.',
+      );
       if (onMessageFinalize != null) {
         onMessageFinalize!(placeholderIndex, failureMessage, '', chatId, null);
       }
-      onShowSnackBar?.call(failureMessage);
+      onTurnError?.call(chatId, placeholderIndex, '$error', null);
+      onShowSnackBar?.call('The question was not sent. $why');
 
       finalizeStaleToolState();
       _markStreamFinalized();
@@ -1635,6 +1670,38 @@ class StreamingMessageHandler {
       onUpdateUI?.call();
       await _releaseForegroundKeepAlive();
     }
+  }
+
+  /// A failed turn's text: [sentence] as an error card, or the plain row an
+  /// Agents thread draws for a failed turn.
+  static String _failedTurnText(String chatId, String sentence) =>
+      ChatOrigin.isAgentsThread(chatId) ? sentence : turnErrorNote(sentence);
+
+  /// Ends the placeholder of a send that never started. Only the fresh
+  /// "Thinking..." row of a new question is touched: a continuation's row
+  /// holds the answer it continues and stays as it is.
+  void _failPlaceholderBeforeStart(
+    List<Map<String, String>> messages, {
+    required String chatId,
+    required int placeholderIndex,
+    required String sentence,
+    required bool continuation,
+  }) {
+    if (continuation ||
+        placeholderIndex < 0 ||
+        placeholderIndex >= messages.length ||
+        messages[placeholderIndex]['sender'] != 'ai' ||
+        messages[placeholderIndex]['text'] != 'Thinking...') {
+      return;
+    }
+    onMessageFinalize?.call(
+      placeholderIndex,
+      _failedTurnText(chatId, sentence),
+      '',
+      chatId,
+      null,
+    );
+    onTurnError?.call(chatId, placeholderIndex, sentence, null);
   }
 
   /// Cancel active stream
@@ -1929,7 +1996,7 @@ class StreamingMessageHandler {
         if (kDebugMode) {
           debugPrint('Network error during session refresh: $error');
         }
-        onShowSnackBar?.call('Network error. Please check your connection.');
+        onShowSnackBar?.call('There is no internet connection.');
         return null;
       }
 

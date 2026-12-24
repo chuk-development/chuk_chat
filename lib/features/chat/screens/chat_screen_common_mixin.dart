@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/assistant/memory/sidekick_names.dart';
 import 'package:chuk_chat/features/chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/features/chat/screens/chat_screen.dart';
@@ -570,8 +571,17 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   Future<void> speakMessage(String text) async {
     try {
       await TtsAudioService.speak(text);
-    } on Object catch (error) {
-      if (mounted) showSnackBar(error.toString());
+    } on Object catch (error, stack) {
+      logUserError(error, stack, 'read aloud');
+      if (mounted) {
+        showSnackBar(
+          errorMessageFor(
+            context,
+            error,
+            what: 'The message was not read aloud.',
+          ),
+        );
+      }
     }
   }
 

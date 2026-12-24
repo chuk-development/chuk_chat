@@ -10,7 +10,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/chat/models/chat_message.dart'
     show ChatMessageStatus;
@@ -46,8 +46,8 @@ class OutboxStatusLine extends StatefulWidget {
   /// The outbox row of this message, if it has one.
   final String? queueId;
 
-  /// Error text of the message, for the tooltip of a failed line. The row's
-  /// own error wins when there is one.
+  /// Raw error text of the message. It is never shown (CHAT-434: no error
+  /// codes or exception text on screen); kept for callers and debugging.
   final String? lastError;
 
   /// Retry for a message without a row.
@@ -114,38 +114,46 @@ class _OutboxStatusLineState extends State<OutboxStatusLine> {
     });
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  /// Runs one outbox action. A failure says what did not happen ([what])
+  /// and why, in plain words, and offers to try again.
+  Future<void> _run(
+    Future<void> Function() action, {
+    required String what,
+    required VoidCallback retry,
+  }) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       await action();
-    } catch (e) {
+    } catch (e, st) {
       if (kDebugMode) {
         debugPrint('[OutboxStatusLine] action failed: ${e.runtimeType}');
       }
       if (mounted) {
-        final loc = AppLocalizations.of(context);
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          appNotificationSnackBar(
-            message: loc?.messageFailed ?? 'Failed to send',
-            kind: AppNotificationKind.error,
-          ),
-        );
+        showErrorNotice(context, e, stack: st, what: what, onRetry: retry);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _retry(String queueId) =>
-      _run(() => (widget.retryRow ?? OfflineSendCoordinator.retryRow)(queueId));
+  void _retry(String queueId) => _run(
+    () => (widget.retryRow ?? OfflineSendCoordinator.retryRow)(queueId),
+    what: 'The message was not sent.',
+    retry: () => _retry(queueId),
+  );
 
   void _discard(String queueId) => _run(
     () => (widget.discardRow ?? OfflineSendCoordinator.discard)(queueId),
+    what: 'The message was not deleted.',
+    retry: () => _discard(queueId),
   );
 
-  void _recall(String queueId) =>
-      _run(() => (widget.recallRow ?? _recallDefault)(queueId));
+  void _recall(String queueId) => _run(
+    () => (widget.recallRow ?? _recallDefault)(queueId),
+    what: 'The message did not go back into the text field.',
+    retry: () => _recall(queueId),
+  );
 
   static Future<void> _recallDefault(String queueId) =>
       OfflineSendCoordinator.recallToComposer(queueId);
@@ -184,9 +192,7 @@ class _OutboxStatusLineState extends State<OutboxStatusLine> {
       icon: failed ? Icons.error_outline : Icons.schedule,
       label: label,
       color: failed ? t.colorScheme.error : _muted(t),
-      tooltip: failed && widget.lastError != null
-          ? '$label: ${widget.lastError}'
-          : label,
+      tooltip: label,
       actions: [
         if (retry != null)
           _OutboxAction(
@@ -260,13 +266,12 @@ class _OutboxStatusLineState extends State<OutboxStatusLine> {
         );
       case OutboxState.failed:
         final String label = loc?.messageFailed ?? 'Failed to send';
-        final String? error = row.lastError ?? widget.lastError;
         return _line(
           context,
           icon: Icons.error_outline,
           label: label,
           color: t.colorScheme.error,
-          tooltip: error == null ? label : '$label: $error',
+          tooltip: label,
           // Edit: the text goes back into the composer (failed for good).
           actions: [
             retryAction(retryLabel),

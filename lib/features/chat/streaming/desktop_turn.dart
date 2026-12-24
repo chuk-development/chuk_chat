@@ -5,6 +5,7 @@ import 'package:chuk_chat/features/chat/models/chat_stream_event.dart';
 import 'package:chuk_chat/features/chat/models/content_block.dart';
 import 'package:chuk_chat/features/chat/services/round_content_block_service.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 import 'package:chuk_chat/features/chat/streaming/turn_continuation.dart';
 import 'package:chuk_chat/features/tools/parsing/tool_parser.dart';
 
@@ -108,10 +109,20 @@ final class DesktopTurnOutput {
     return '$prefix${stripToolCallBlocksForDisplay(content)}';
   }
 
-  (String, String?) interruption(String? partial, String error) {
+  /// The text and blocks of a turn that ended on [error]. The reader gets
+  /// one plain sentence ([userFacingStreamError]), drawn as an error card
+  /// under what the turn did write, as on mobile. An Agents thread draws a
+  /// failed turn as its own row, so it keeps the sentence without the card.
+  (String, String?) interruption(
+    String? partial,
+    String error, {
+    String? code,
+    bool agentsThread = false,
+  }) {
     final text = stripToolCallBlocksForDisplay(partial ?? '');
     final kept = '$prefix$text'.trim();
-    final note = 'Error: $error';
+    final String friendly = userFacingStreamError(error, code: code);
+    final note = agentsThread ? friendly : turnErrorNote(friendly);
     final interrupted = RoundContentBlockService.withInterruptionNote(
       blocks,
       interruptedText: text,
