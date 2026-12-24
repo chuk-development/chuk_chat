@@ -184,6 +184,7 @@ import 'package:chuk_chat/features/settings/services/theme_controller.dart';
 import 'package:chuk_chat/app/desktop/window_title_service.dart';
 import 'package:chuk_chat/features/agents/widgets/agent_control_panel.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/features/agents/widgets/agent_roster_view.dart';
 import 'package:chuk_chat/features/agents/desktop/desktop_controls.dart';
 import 'package:chuk_chat/features/agents/desktop/desktop_dialog.dart';

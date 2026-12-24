@@ -1389,12 +1389,15 @@ mixin AgentsShellHost on State<MessengerShell> {
   Future<void> _openCloudBoxBilling() async {
     try {
       await openBillingPortal();
-    } catch (error) {
+    } catch (error, stack) {
       if (!mounted) return;
-      AppNotifications.show(
+      // Plain reason and a next step, never the exception text (CHAT-434).
+      showErrorNotice(
         context,
-        error.toString().replaceAll('Exception: ', ''),
-        kind: AppNotificationKind.error,
+        error,
+        stack: stack,
+        what: 'The billing page did not open.',
+        onRetry: _openCloudBoxBilling,
       );
     }
   }
@@ -1686,7 +1689,8 @@ mixin AgentsShellHost on State<MessengerShell> {
             // Names the agent: it is in the roster, not on the host
             // (bead chuk_chat-az1g).
             ? l.tplAgentCreateFailed(agent.name)
-            : l.tplStarterFailed(agent.name, outcome.starterError ?? ''),
+            // The host's own reason is for the log only (CHAT-434).
+            : l.tplStarterFailed(agent.name, '').trim(),
       ),
     );
   }
