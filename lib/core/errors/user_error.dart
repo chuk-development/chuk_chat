@@ -223,8 +223,9 @@ UserErrorKind _kindForStatus(int? status) {
 /// Writes the raw error to the debug log. Never in release builds, never
 /// on screen.
 void logUserError(Object error, [StackTrace? stack, String? where]) {
-  if (!kDebugMode) return;
-  final String prefix = where == null ? '' : '[$where] ';
-  debugPrint('$prefix${error.runtimeType}: $error');
-  if (stack != null) debugPrint(stack.toString());
+  if (kDebugMode) {
+    final String prefix = where == null ? '' : '[$where] ';
+    debugPrint('$prefix${error.runtimeType}: $error');
+    if (stack != null) debugPrint(stack.toString());
+  }
 }

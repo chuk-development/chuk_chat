@@ -33,7 +33,7 @@ String describeUserError(AppLocalizations? l10n, UserError error) {
   String t(String key, String Function(AppLocalizations) pick) =>
       l10n != null ? pick(l10n) : (stringsEn[key] ?? key);
   return switch (error.kind) {
-    UserErrorKind.described => error.detail!,
+    UserErrorKind.described => error.detail ?? '',
     UserErrorKind.offline => t('errOffline', (l) => l.errOffline),
     UserErrorKind.timeout => t('errTimeout', (l) => l.errTimeout),
     UserErrorKind.signedOut => t('errSignedOut', (l) => l.errSignedOut),
