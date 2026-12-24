@@ -202,8 +202,7 @@ then fix the fallout and only hold a dep back when you have **verified** it brea
 stale "capped because X" comment — check whether X is still true first. The full
 per-dep reasoning lives in the `pubspec.yaml` header block. No direct dep is
 held back any more (verified 2026-09-23: `flutter pub outdated` shows every
-direct dep at latest). The old caps on `dynamic_color`, `flutter_secure_storage`,
-`permission_handler` and `app_links` are gone (`compileSdk = 37`). What is left
+direct dep at latest). What is left
 behind are transitive deps capped by their parents, listed in the header.
 The vendored `vendor/markdraw/pubspec.yaml` carries its own constraints (e.g.
 `file_picker <14`) — widen them there when a major lands.
@@ -285,7 +284,7 @@ Pass via `--dart-define=FLAG=value`. Defined in `lib/app/config/platform_config.
 | `FEATURE_SYSTEM_TRAY` | `false` | System tray on desktop. **Also suppresses `window_close_service`** — with it on, closing the window minimises to tray instead of quitting |
 | `FEATURE_LINUX_KEYRING` | `false` | Use libsecret/keyring for encryption key (causes 10s+ startup stall) |
 | `FEATURE_SPOTIFY` | `false` | Leave off: the API server dropped its OAuth route, the tool fails |
-| `FEATURE_OFFICE` | `false` | Chuk Office WebView ("Dokumente"). Run `scripts/build_office_bundle.sh` first: `docs/OFFICE.md` |
+| `FEATURE_OFFICE` | `false` | Chuk Office ("Dokumente"); see `docs/OFFICE.md` |
 
 **There is no `FEATURE_PROJECTS` and no `FEATURE_WORKSPACES`.** Workspaces
 are a per-device user setting (Settings > Personalization, default off,

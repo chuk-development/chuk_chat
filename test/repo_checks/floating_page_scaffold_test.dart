@@ -19,7 +19,12 @@ const Set<String> _frameFiles = {
 
 /// Not migrated yet. Another change moves these pages to
 /// FloatingPageScaffold; remove each entry when its page is done.
-const Set<String> _notMigratedYet = {'lib/app/shell/messenger_shell.dart'};
+const Set<String> _notMigratedYet = {
+  'lib/app/shell/messenger_shell.dart',
+  // The Office page keeps one Scaffold so the WebView is never rebuilt; the
+  // move of its header into the body is in progress (docs/OFFICE.md).
+  'lib/features/office/screens/office_screen.dart',
+};
 
 /// [source] with the text of every comment and string literal replaced by
 /// spaces. Offsets and line breaks stay, so line numbers stay right, and a
