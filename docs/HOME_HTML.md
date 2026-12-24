@@ -44,8 +44,8 @@ plain text (§3).
   - `html`, `css`, `js`: the widget. The JS runs once per page load, in its
     own function, with `w` (§4) as its argument.
   - `state`: a small JSON object. Taps change it through the bridge (§4).
-  - `source`: `null`, or `"host:<id>"` for a widget that came from the old
-    host dashboard (§7).
+  - `source`: `null`, `"host:<id>"` for a widget that came from the old
+    host dashboard (§7), or `"builtin:weather"` (§9).
 - `host_sync`: the last host dashboard version that the app imported (§7).
 
 Limits (the client checks them before every write, the tools say why a
@@ -193,10 +193,33 @@ Home exists:
 - `home_read`: the document (all of it, or one widget with `widget_id`), the
   version, and the sizes. `history: true` lists the stored versions.
 - `home_update`: one op or a list `ops`, stored as one new version:
-  `set_widget` (add, or change the given fields of a widget), `remove_widget`,
+  `set_widget` (add, or change the given fields of a widget; `builtin:
+  "weather"` with `location` for §9), `remove_widget`,
   `move_widget`, `set_state`, `set_page` (`css`, `header`), `restore`
   (`version`). Optional `expected_version`.
 
 Skill: `assets/skills/home-widgets/SKILL.md`. It gives the bridge, the sizes
 and the theme variables, and tells the model to follow what the user asks,
 with only light defaults.
+
+## 9. The built-in weather widget
+
+A widget with `source: "builtin:weather"` has empty `html`, `css` and `js`.
+The app draws it with the pixel weather card of the chat (`pixel_weather/`).
+
+- **State**: `location`, `weather` (the `<weather>` card map), `weather_for`
+  (the place of that data) and `fetched_at`. Never pictures.
+- **Pictures**: `home_weather_view.dart` paints one PNG per hour (scene, bars,
+  knob) and one for the temperature. `HomeWebView` sends them to the page as
+  this widget's `w.state`, first the current hour, then all 24. The page part
+  (`home_weather_page.dart`) only swaps and scales them. The app ignores a
+  `w.save` for this widget.
+- **Fresh data**: `HomeWeatherRefresher` loads the weather when Home opens and
+  the data is 60 minutes old. One try per opening; while Home stays open, one
+  try per hour. A failure keeps the old data; from 3 hours on the widget
+  shows its time. The call is `fetchWeatherCard` (`weather_tools.dart`), the
+  same authenticated call as the `weather` tool.
+- **Add it**: `home_update`, or the button on the weather page
+  (`addWeatherToHome`).
+- **Look at it**: `HOME_WEATHER_SHOTS=1 flutter test
+  test/manual/home_weather_preview_test.dart` writes PNGs with headless Chrome.

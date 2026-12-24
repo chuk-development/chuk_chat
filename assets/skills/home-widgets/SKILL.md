@@ -78,6 +78,21 @@ in `state` (at most 32 KiB per widget); keep only recent entries.
  "js": "const today = s => { const d = chuk.now().toDateString(); return (s.entries||[]).filter(e => new Date(e.at).toDateString() === d).reduce((a,e) => a + e.value, 0); };\nconst draw = s => { w.el.querySelector('.n').textContent = today(s); w.el.querySelector('.g').textContent = '/ ' + s.goal; };\nw.el.querySelectorAll('button').forEach(b => b.onclick = () => { const s = w.state; s.entries = (s.entries||[]).concat({at: chuk.now().toISOString(), value: +b.dataset.v}).slice(-300); w.save(s); draw(s); });\nw.onState(draw); draw(w.state);"}
 ```
 
+## Weather: use the built-in widget
+
+For weather never write your own HTML and never put forecast data in
+`state`. The app has a pixel-art weather widget. It draws itself, loads the
+data and keeps it fresh; you give only the place:
+
+```json
+{"op": "set_widget", "id": "weather", "builtin": "weather", "location": "Kiel, Germany", "size": "full"}
+```
+
+`half` shows the scene and the temperature. `full` adds a 24-hour chart the
+user can drag. No `weather` tool call is needed. If you do not know the
+place, ask for it. To change the place, send `set_widget` with the same `id`
+and a new `location`.
+
 ## Changing things
 
 - Change only the fields you need: `set_widget` with just `css` keeps the

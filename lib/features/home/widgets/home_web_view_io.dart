@@ -25,12 +25,16 @@ import 'package:chuk_chat/features/artifacts/html/artifact_local_server.dart';
 import 'package:chuk_chat/features/artifacts/html/artifact_navigation.dart';
 import 'package:chuk_chat/features/artifacts/html/linux_inline_webview.dart';
 import 'package:chuk_chat/features/artifacts/html/linux_webkit_check.dart';
+import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/weather_strings.dart';
 import 'package:chuk_chat/features/home/models/home_document.dart';
 import 'package:chuk_chat/features/home/render/home_channel.dart';
 import 'package:chuk_chat/features/home/render/home_page_html.dart';
+import 'package:chuk_chat/features/home/render/home_weather_view.dart';
 import 'package:chuk_chat/features/home/services/home_controller.dart';
+import 'package:chuk_chat/features/home/services/home_weather.dart';
 import 'package:chuk_chat/features/home/widgets/home_fallback_view.dart';
 import 'package:chuk_chat/features/home/widgets/home_theme.dart';
+import 'package:chuk_chat/l10n/app_localizations.dart';
 
 enum _Mode { starting, inline, linuxInline, fallback }
 
@@ -60,9 +64,18 @@ class _HomeWebViewState extends State<HomeWebView> {
   Color _background = Colors.white;
   bool _publishing = false;
 
-  /// The design the page shows, and the state JSON it has per widget.
+  /// The design the page shows, and the state it has per widget
+  /// ([_signature]).
   HomeDocument? _shown;
   final Map<String, String> _states = <String, String>{};
+
+  /// The built-in weather widgets as the page sees them (§9), and what each
+  /// view was made from. Pictures only for the page, never stored.
+  final Map<String, Map<String, dynamic>> _weather =
+      <String, Map<String, dynamic>>{};
+  final Map<String, String> _weatherKeys = <String, String>{};
+  AppLocalizations _strings = AppLocalizations(const Locale('en'));
+  bool _h12 = false;
 
   @override
   void initState() {
@@ -88,6 +101,9 @@ class _HomeWebViewState extends State<HomeWebView> {
     super.didChangeDependencies();
     final HomeTheme theme = homeThemeOf(context);
     _background = Theme.of(context).scaffoldBackgroundColor;
+    _strings = weatherStrings(context);
+    _h12 = uses12h(context);
+    if (_channel != null) unawaited(_syncWeather());
     if (theme != _theme) {
       _theme = theme;
       _swap();
@@ -98,13 +114,69 @@ class _HomeWebViewState extends State<HomeWebView> {
     widget.controller.document,
     theme: _theme ?? HomeTheme.light,
     device: _device,
+    stateOf: _pageState,
   );
+
+  /// The state the page gets for [w]: a weather widget gets its view.
+  Map<String, dynamic> _pageState(HomeWidget w) => w.isWeather
+      ? _weather[w.id] ?? homeWeatherPlaceholder(w, _strings)
+      : w.state;
+
+  /// Paints the weather widgets that changed and sends them to the page:
+  /// first the current hour, then the whole day. The future ends after the
+  /// first step, so the page can start with a picture.
+  Future<void> _syncWeather() async {
+    final List<HomeWidget> widgets = <HomeWidget>[
+      for (final HomeWidget w in widget.controller.document.widgets)
+        if (w.isWeather) w,
+    ];
+    final Set<String> ids = <String>{for (final HomeWidget w in widgets) w.id};
+    _weather.removeWhere((String id, _) => !ids.contains(id));
+    _weatherKeys.removeWhere((String id, _) => !ids.contains(id));
+    for (final HomeWidget w in widgets) {
+      final String key = jsonEncode(<Object?>[
+        w.state,
+        w.size.name,
+        _strings.locale.languageCode,
+        _h12,
+      ]);
+      if (_weatherKeys[w.id] == key) continue;
+      _weatherKeys[w.id] = key;
+      if (await _paintWeather(
+        w,
+        key,
+        onlySlot: homeWeatherNowSlot(w.state, DateTime.now()),
+      )) {
+        unawaited(_paintWeather(w, key));
+      }
+    }
+  }
+
+  Future<bool> _paintWeather(HomeWidget w, String key, {int? onlySlot}) async {
+    final Map<String, dynamic> view;
+    try {
+      view = await buildHomeWeatherView(
+        w,
+        strings: _strings,
+        h12: _h12,
+        onlySlot: onlySlot,
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('[home] weather view: ${e.runtimeType}');
+      return false;
+    }
+    if (!mounted || _weatherKeys[w.id] != key) return false;
+    _weather[w.id] = view;
+    _pushChanged();
+    return true;
+  }
 
   Future<void> _publish() async {
     if (_publishing || _channel != null || _mode == _Mode.fallback) return;
     _publishing = true;
     try {
       final ArtifactLocalServer server = await ArtifactLocalServer.shared();
+      await _syncWeather();
       if (!mounted) return;
       final HomeChannel channel = HomeChannel(
         page: _page,
@@ -121,6 +193,8 @@ class _HomeWebViewState extends State<HomeWebView> {
         _url = url;
         _mode = Platform.isLinux ? _Mode.linuxInline : _Mode.inline;
       });
+      // The document may have changed while the first picture was painted.
+      unawaited(_syncWeather());
     } catch (e) {
       if (kDebugMode) debugPrint('[home] page server failed: ${e.runtimeType}');
       if (mounted) setState(() => _mode = _Mode.fallback);
@@ -134,7 +208,7 @@ class _HomeWebViewState extends State<HomeWebView> {
     _states
       ..clear()
       ..addAll(<String, String>{
-        for (final HomeWidget w in doc.widgets) w.id: jsonEncode(w.state),
+        for (final HomeWidget w in doc.widgets) w.id: _signature(w),
       });
   }
 
@@ -153,24 +227,35 @@ class _HomeWebViewState extends State<HomeWebView> {
       if (_mode == _Mode.fallback) setState(() {});
       return;
     }
+    unawaited(_syncWeather());
     final HomeDocument doc = widget.controller.document;
     final HomeDocument? shown = _shown;
     if (shown == null || !doc.sameDesign(shown)) {
       _swap();
       return;
     }
-    final Map<String, Map<String, dynamic>> changed =
-        <String, Map<String, dynamic>>{};
-    for (final HomeWidget w in doc.widgets) {
-      final String json = jsonEncode(w.state);
-      if (_states[w.id] != json) {
-        _states[w.id] = json;
-        changed[w.id] = w.state;
-      }
-    }
     _shown = doc;
-    channel.pushStates(changed);
+    _pushChanged();
   }
+
+  /// Sends the widget states that differ from what the page has. One event
+  /// per widget: a weather view is large, and the page limits a message.
+  void _pushChanged() {
+    final HomeChannel? channel = _channel;
+    if (channel == null) return;
+    for (final HomeWidget w in widget.controller.document.widgets) {
+      final String signature = _signature(w);
+      if (_states[w.id] == signature) continue;
+      _states[w.id] = signature;
+      channel.pushStates(<String, Map<String, dynamic>>{w.id: _pageState(w)});
+    }
+  }
+
+  /// Changes when [_pageState] changes. A weather view is hundreds of kB of
+  /// pictures, so it counts by identity and is not encoded on every tap.
+  String _signature(HomeWidget w) => w.isWeather
+      ? '${identityHashCode(_weather[w.id])}|${homeWeatherPlace(w.state)}'
+      : jsonEncode(w.state);
 
   void _onMessage(Map<String, dynamic> m) {
     if (!mounted) return;
@@ -178,6 +263,8 @@ class _HomeWebViewState extends State<HomeWebView> {
       case 'state':
         final String id = m['id'] as String;
         final Map<String, dynamic> state = m['state'] as Map<String, dynamic>;
+        // A built-in widget is drawn from the app's data only.
+        if (widget.controller.document.widget(id)?.isWeather ?? false) return;
         // The page has drawn it already: do not echo it back.
         _states[id] = jsonEncode(state);
         if (!widget.controller.setWidgetState(id, state)) {

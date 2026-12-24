@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'package:chuk_chat/app/config/platform_config.dart';
 import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/daily_list.dart';
 import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/pixel_font.dart';
 import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/pixel_icons.dart';
@@ -11,15 +12,27 @@ import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/pix
 import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/weather_data.dart';
 import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/weather_mood.dart';
 import 'package:chuk_chat/features/chat/messages/answer_blocks/pixel_weather/weather_strings.dart';
+import 'package:chuk_chat/features/home/services/home_weather.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
+import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/shared/theme/constants.dart' show kRadiusLg;
 
 class PixelWeatherPage extends StatefulWidget {
-  const PixelWeatherPage({super.key, required this.data, this.initialSlot = 0});
+  const PixelWeatherPage({
+    super.key,
+    required this.data,
+    this.initialSlot = 0,
+    this.addToHome = kFeatureAgents ? addWeatherToHome : null,
+  });
 
   final PixelWeatherData data;
   final int initialSlot;
+
+  /// Puts the place on Home; false when it is there already. Null hides the
+  /// button: only the Agents build has a Home.
+  final Future<bool> Function(String location)? addToHome;
 
   @override
   State<PixelWeatherPage> createState() => _PixelWeatherPageState();
@@ -27,6 +40,34 @@ class PixelWeatherPage extends StatefulWidget {
 
 class _PixelWeatherPageState extends State<PixelWeatherPage> {
   late int _selected = widget.initialSlot;
+  bool _adding = false;
+
+  Future<void> _addToHome() async {
+    final Future<bool> Function(String location)? add = widget.addToHome;
+    if (add == null) return;
+    final AppLocalizations l = weatherStrings(context);
+    setState(() => _adding = true);
+    try {
+      final bool added = await add(widget.data.location);
+      if (!mounted) return;
+      if (added) {
+        AppNotifications.success(context, l.pxwAddedToHome);
+      } else {
+        AppNotifications.show(context, l.pxwAlreadyOnHome);
+      }
+    } catch (error, stack) {
+      if (!mounted) return;
+      showErrorNotice(
+        context,
+        error,
+        stack: stack,
+        what: l.pxwAddToHomeFailed,
+        onRetry: _addToHome,
+      );
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +80,20 @@ class _PixelWeatherPageState extends State<PixelWeatherPage> {
     return Theme(
       data: theme.copyWith(scaffoldBackgroundColor: m.ground),
       child: FloatingPageScaffold(
-        appBar: FloatingAppBar(scrim: false, backgroundColor: m.ground),
+        appBar: FloatingAppBar(
+          scrim: false,
+          backgroundColor: m.ground,
+          actions: <Widget>[
+            if (widget.addToHome != null && d.location.isNotEmpty)
+              FloatingHeaderButton(
+                key: const ValueKey<String>('pixel-weather-add-home'),
+                icon: Icons.home_rounded,
+                tooltip: l.pxwAddToHome,
+                busy: _adding,
+                onPressed: _addToHome,
+              ),
+          ],
+        ),
         body: AnimatedContainer(
           duration: const Duration(milliseconds: 300),
           color: m.ground,

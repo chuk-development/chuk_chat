@@ -32,7 +32,10 @@ case "${1:-}" in
       Xvfb "$display" -screen 0 1440x900x24 -nolisten tcp >/dev/null 2>&1 &
       sleep 1
     fi
-    HOME_E2E_DIR="$run" HOME_E2E_SCRIPT="${2:-0}" DISPLAY=$display GDK_BACKEND=x11 \
+    # Apart from the owner's app: a second instance with its own data folders.
+    CHUK_MULTI_INSTANCE=1 XDG_DATA_HOME="$run/xdg/data" \
+      XDG_CONFIG_HOME="$run/xdg/config" XDG_CACHE_HOME="$run/xdg/cache" \
+      HOME_E2E_DIR="$run" HOME_E2E_SCRIPT="${2:-0}" DISPLAY=$display GDK_BACKEND=x11 \
       setsid "$app" >"$run/app.log" 2>&1 < /dev/null &
     echo $! > "$run/app.pid"
     for _ in $(seq 1 50); do

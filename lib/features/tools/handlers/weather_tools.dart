@@ -45,44 +45,15 @@ Future<String> executeWeather({
     hours: hours,
   );
 
-  final effectiveClient = client ?? http.Client();
-  final shouldCloseClient = client == null;
+  final (data, error) = await _requestBraveRich(
+    baseUrl: baseUrl,
+    serverHeaders: serverHeaders,
+    query: query,
+    client: client,
+  );
+  if (data == null) return error ?? 'Weather error: Invalid server response';
 
   try {
-    final body = {'query': query, 'country': 'DE', 'search_lang': 'de'};
-
-    Map<String, dynamic>? data;
-    final mux = await tryToolViaMultiplex(tool: 'brave_rich', payload: body);
-    if (mux.isError) {
-      return 'Weather error: ${mux.error}';
-    }
-    if (mux.isOk) {
-      data = mux.body;
-    } else {
-      final response = await effectiveClient
-          .post(
-            Uri.parse('$baseUrl/v1/tools/brave/rich'),
-            headers: {'Content-Type': 'application/json', ...serverHeaders},
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 25));
-
-      if (response.statusCode == 404) {
-        return 'No weather data from Brave for "$query". Try rephrasing the '
-            'location or a different action.';
-      }
-      if (response.statusCode != 200) {
-        final errorData = tryDecodeJsonObject(response.body);
-        final error = errorData?['error']?.toString();
-        return 'Weather error: ${error ?? 'HTTP ${response.statusCode}'}';
-      }
-
-      data = tryDecodeJsonObject(response.body);
-    }
-    if (data == null) {
-      return 'Weather error: Invalid server response';
-    }
-
     final vertical = data['vertical']?.toString() ?? '';
     final payload = data['data'];
     if (payload is! Map) {
@@ -97,15 +68,183 @@ Future<String> executeWeather({
       vertical: vertical,
       payload: Map<String, dynamic>.from(payload),
     );
-  } on TimeoutException {
-    return 'Weather request timed out. Please try again.';
   } catch (e) {
     return 'Weather error: $e';
-  } finally {
-    if (shouldCloseClient) {
-      effectiveClient.close();
-    }
   }
+}
+
+/// One call to the Brave Rich proxy: (body, null), or (null, why not).
+Future<(Map<String, dynamic>?, String?)> _requestBraveRich({
+  required String baseUrl,
+  required Map<String, String> serverHeaders,
+  required String query,
+  http.Client? client,
+}) async {
+  final effectiveClient = client ?? http.Client();
+  try {
+    final body = {'query': query, 'country': 'DE', 'search_lang': 'de'};
+
+    final mux = await tryToolViaMultiplex(tool: 'brave_rich', payload: body);
+    if (mux.isError) return (null, 'Weather error: ${mux.error}');
+    if (mux.isOk) return (mux.body, null);
+
+    final response = await effectiveClient
+        .post(
+          Uri.parse('$baseUrl/v1/tools/brave/rich'),
+          headers: {'Content-Type': 'application/json', ...serverHeaders},
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode == 404) {
+      return (
+        null,
+        'No weather data from Brave for "$query". Try rephrasing the '
+            'location or a different action.',
+      );
+    }
+    if (response.statusCode != 200) {
+      final errorData = tryDecodeJsonObject(response.body);
+      final error = errorData?['error']?.toString();
+      return (null, 'Weather error: ${error ?? 'HTTP ${response.statusCode}'}');
+    }
+    return (tryDecodeJsonObject(response.body), null);
+  } on TimeoutException {
+    return (null, 'Weather request timed out. Please try again.');
+  } catch (e) {
+    return (null, 'Weather error: $e');
+  } finally {
+    if (client == null) effectiveClient.close();
+  }
+}
+
+/// The weather of [location] as the map a `<weather>` card draws (the fields
+/// of assets/skills/weather-cards/SKILL.md), or null when it cannot be had.
+/// The same call as the `weather` tool; the Home widget refreshes with it.
+///
+/// No `condition` text: Brave's is English, the card names the code itself.
+Future<Map<String, dynamic>?> fetchWeatherCard({
+  required String? serverHttpUrl,
+  required Map<String, String> serverHeaders,
+  required String location,
+  http.Client? client,
+}) async {
+  final place = location.trim();
+  if (place.isEmpty || serverHttpUrl == null || serverHttpUrl.isEmpty) {
+    return null;
+  }
+  final (data, _) = await _requestBraveRich(
+    baseUrl: serverHttpUrl,
+    serverHeaders: serverHeaders,
+    query: _buildQuery(location: place, action: 'current'),
+    client: client,
+  );
+  final payload = data?['data'];
+  if (payload is! Map) return null;
+  final weather = _braveWeather(Map<String, dynamic>.from(payload));
+  return weather == null ? null : _weatherCard(weather, place);
+}
+
+Map<String, dynamic>? _weatherCard(
+  Map<String, dynamic> weather,
+  String locationLabel,
+) {
+  Map<String, dynamic> map(Object? v) =>
+      v is Map ? Map<String, dynamic>.from(v) : const <String, dynamic>{};
+  num? round1(num? v) => v == null ? null : (v * 10).round() / 10;
+  int? code(Object? w) {
+    final id = _asNum(map(w)['id'])?.toInt();
+    return id == null ? null : owmToWmoCode(id);
+  }
+
+  int? percent(Object? pop) {
+    final p = _asNum(pop);
+    return p == null ? null : (p * 100).round();
+  }
+
+  final location = map(weather['location']);
+  final tzOffset = _asNum(location['tzoffset'])?.toInt() ?? 0;
+  final coords = _coordinates(location);
+  ({String? rise, String? set}) sun(Map<String, dynamic> src, DateTime? day) {
+    var rise = _sunTime(src['sunrise'], tzOffset);
+    var set = _sunTime(src['sunset'], tzOffset);
+    if (rise == null && set == null && day != null && coords != null) {
+      final computed = sunTimesUtc(day, coords.lat, coords.lon);
+      final offset = Duration(seconds: tzOffset);
+      rise = computed?.sunrise.add(offset);
+      set = computed?.sunset.add(offset);
+    }
+    return (
+      rise: rise == null ? null : _hhmm(rise),
+      set: set == null ? null : _hhmm(set),
+    );
+  }
+
+  final current = map(weather['current_weather']);
+  final wind = map(current['wind']);
+  final windSpeed = _asNum(wind['speed']);
+  final windDeg = _asNum(wind['deg']);
+  final iso = weather['current_time_iso'];
+  final days = weather['daily'];
+  final hours = weather['hours3'];
+  final daily = <Map<String, dynamic>>[
+    if (days is List)
+      for (final d in days.whereType<Map>().take(7).map(map))
+        () {
+          final date = _localDateTime(d['ts'], tzOffset);
+          final temp = map(d['temperature']);
+          final s = sun(d, date);
+          return <String, dynamic>{
+            if (date != null) 'date': _isoDate(date),
+            'code': ?code(d['weather']),
+            'temp_max': ?round1(_asNum(temp['max'])),
+            'temp_min': ?round1(_asNum(temp['min'])),
+            'precip_prob': ?percent(d['pop']),
+            'sunrise': ?s.rise,
+            'sunset': ?s.set,
+          };
+        }(),
+  ];
+  final hourly = <Map<String, dynamic>>[
+    if (hours is List)
+      for (final h in hours.whereType<Map>().take(10).map(map))
+        if (_localDateTime(h['ts'], tzOffset) case final DateTime time)
+          <String, dynamic>{
+            'time': '${_isoDate(time)} ${_hhmm(time)}',
+            'code': ?code(h['weather']),
+            'temp': ?round1(
+              _asNum(map(h['temperature'])['temp']) ?? _asNum(h['temp']),
+            ),
+            'precip_prob': ?percent(h['pop']),
+          },
+  ];
+  final temp = round1(_asNum(current['temp']));
+  if (temp == null && daily.isEmpty && hourly.isEmpty) return null;
+
+  final firstDay = days is List && days.isNotEmpty ? map(days.first) : null;
+  final today = sun(current, _todayLocal(weather, firstDay, tzOffset));
+  final name = (location['name']?.toString() ?? '').trim();
+  return <String, dynamic>{
+    'location': name.isEmpty ? locationLabel : name,
+    'current': <String, dynamic>{
+      if (iso is String && iso.length >= 16) 'time': iso.substring(11, 16),
+      'temp': ?temp,
+      'feels_like': ?round1(_asNum(current['feels_like'])),
+      'code': ?code(current['weather']),
+      'humidity': ?_asNum(current['humidity']),
+      if (windSpeed != null) 'wind_speed': (windSpeed * 3.6).round(),
+      if (windDeg != null) 'wind_dir': compassPoint(windDeg),
+      'precipitation':
+          ?_precipAmount(current['rain']) ?? _precipAmount(current['snow']),
+      'sunrise': ?today.rise,
+      'sunset': ?today.set,
+      'unit_temp': 'C',
+      'unit_wind': 'km/h',
+      'unit_precip': 'mm',
+    },
+    'daily': daily,
+    'hourly': hourly,
+  };
 }
 
 String _buildQuery({

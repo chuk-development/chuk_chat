@@ -1952,6 +1952,8 @@ final List<ClientTool> builtinTools = [
         '(a list, stored as one version). Ops: '
         'set_widget {id, title?, size? half|full, html?, css?, js?, state?, '
         'index?} adds a widget or changes only the given fields; '
+        'for weather always set_widget {id, builtin: "weather", location, '
+        'size?}: the app draws it and keeps the data fresh; '
         'remove_widget {id}; move_widget {id, index}; '
         'set_state {id, state, merge?}; '
         'set_page {css?, header?, reset_header?} (header "" hides it, '
@@ -1989,6 +1991,18 @@ final List<ClientTool> builtinTools = [
           'type': 'string',
           'enum': ['half', 'full'],
           'description': 'string',
+        },
+        'builtin': {
+          'type': 'string',
+          'enum': ['weather'],
+          'description':
+              'string (set_widget: a ready widget of the app; no html, css, '
+              'js or state)',
+        },
+        'location': {
+          'type': 'string',
+          'description':
+              'string (builtin weather: place, e.g. "Kiel, Germany")',
         },
         'html': {'type': 'string', 'description': 'string (widget body HTML)'},
         'css': {'type': 'string', 'description': 'string (CSS)'},

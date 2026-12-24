@@ -36,6 +36,9 @@ final RegExp _network = RegExp(
   r'\b(fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)',
 );
 
+/// The [HomeWidget.source] of the weather widget the app draws itself (§9).
+const String kHomeWeatherSource = 'builtin:weather';
+
 enum HomeSize { half, full }
 
 /// A refused write: [message] says why, for the model.
@@ -66,8 +69,12 @@ class HomeWidget {
   final String js;
   final Map<String, dynamic> state;
 
-  /// `host:<id>` for a widget that came from the host dashboard (§7).
+  /// `host:<id>` for a widget that came from the host dashboard (§7),
+  /// [kHomeWeatherSource] for the built-in weather (§9).
   final String? source;
+
+  /// The app draws it; its html, css and js here are empty.
+  bool get isWeather => source == kHomeWeatherSource;
 
   HomeWidget copyWith({
     String? title,
@@ -93,6 +100,7 @@ class HomeWidget {
       id == other.id &&
       title == other.title &&
       size == other.size &&
+      isWeather == other.isWeather &&
       html == other.html &&
       css == other.css &&
       js == other.js;
@@ -367,6 +375,52 @@ String? _optString(Map<String, dynamic> op, String key) {
   return v;
 }
 
+/// `set_widget` with `builtin: "weather"`, or on a widget that already is
+/// one: the app draws it, so the op gives only a place, a size and a title.
+HomeWidget _setWeather(String id, HomeWidget? old, Map<String, dynamic> op) {
+  if (op['builtin'] != null && op['builtin'] != 'weather') {
+    throw HomeValidationError(
+      'There is no built-in "${op['builtin']}". The only one is "weather".',
+    );
+  }
+  for (final String key in const <String>['html', 'css', 'js', 'state']) {
+    if (op[key] == null) continue;
+    throw HomeValidationError(
+      'The built-in weather widget takes no "$key": the app draws it and '
+      'loads the data. Give location, size and title. For your own design '
+      'use another widget id; set_page css can style this one.',
+    );
+  }
+  final String place = (_optString(op, 'location') ?? '').trim();
+  final HomeWidget? was = old != null && old.isWeather ? old : null;
+  if (place.isEmpty && was == null) {
+    throw const HomeValidationError(
+      'The weather widget needs "location", for example "Kiel, Germany".',
+    );
+  }
+  if (place.length > 120) {
+    throw const HomeValidationError('"location" is too long.');
+  }
+  final String? title = _optString(op, 'title');
+  final HomeSize? size = _size(op['size']);
+  final Map<String, dynamic> state = <String, dynamic>{
+    ...?was?.state,
+    if (place.isNotEmpty) 'location': place,
+  };
+  if (was != null) return was.copyWith(title: title, size: size, state: state);
+  return HomeWidget(
+    id: id,
+    title: title == null || title.trim().isEmpty
+        ? (place.length > kHomeMaxTitle
+              ? place.substring(0, kHomeMaxTitle)
+              : place)
+        : title,
+    size: size ?? old?.size ?? HomeSize.half,
+    state: state,
+    source: kHomeWeatherSource,
+  );
+}
+
 /// Applies one op. Throws [HomeValidationError] with a reason for the model.
 HomeDocument applyHomeOp(HomeDocument doc, Map<String, dynamic> op) {
   final Object? kind = op['op'];
@@ -379,12 +433,16 @@ HomeDocument applyHomeOp(HomeDocument doc, Map<String, dynamic> op) {
         );
       }
       final HomeWidget? old = doc.widget(id);
+      final bool weather =
+          op['builtin'] != null || (old != null && old.isWeather);
       final String? title = _optString(op, 'title');
       final HomeSize? size = _size(op['size']);
       final Map<String, dynamic>? state = op.containsKey('state')
           ? validateHomeState(id, op['state'])
           : null;
-      final HomeWidget next = old == null
+      final HomeWidget next = weather
+          ? _setWeather(id, old, op)
+          : old == null
           ? HomeWidget(
               id: id,
               title: (title == null || title.trim().isEmpty) ? id : title,

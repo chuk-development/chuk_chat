@@ -134,6 +134,44 @@ Future<void> main() async {
         <String, dynamic>{'op': 'set_widget', ...w.toJson()}..remove('source'),
     ]);
   }
+  // The built-in weather (§9), full and half, with data of this minute: the
+  // harness has no server to load it from.
+  if (controller.document.widget('weather') == null) {
+    await controller.applyOps(<Map<String, dynamic>>[
+      for (final (String id, String size) in <(String, String)>[
+        ('weather', 'full'),
+        ('weather-2', 'half'),
+      ])
+        <String, dynamic>{
+          'op': 'set_widget',
+          'id': id,
+          'builtin': 'weather',
+          'location': 'Kiel, Germany',
+          'size': size,
+          'index': 0,
+        },
+    ]);
+  }
+  final DateTime now = DateTime.now();
+  for (final String id in <String>['weather', 'weather-2']) {
+    controller.setWidgetState(id, <String, dynamic>{
+      'location': 'Kiel, Germany',
+      'weather_for': 'Kiel, Germany',
+      'fetched_at': now.toUtc().toIso8601String(),
+      'weather': <String, dynamic>{
+        'location': 'Kiel',
+        'current': <String, dynamic>{'time': '13:00', 'temp': 8, 'code': 2},
+        'hourly': <Map<String, dynamic>>[
+          for (int i = 0; i < 9; i++)
+            <String, dynamic>{
+              'time': '${'${(13 + i * 3) % 24}'.padLeft(2, '0')}:00',
+              'temp': 8 - i % 5,
+              'code': <int>[2, 63, 65, 3, 1, 0, 0, 73, 2][i],
+            },
+        ],
+      },
+    });
+  }
   void report() {
     final HomeWidget? w = controller.document.widget('pushups');
     final List<Object?> entries = (w?.state['entries'] as List?) ?? <Object?>[];

@@ -629,6 +629,12 @@ const Map<String, String> stringsEs = {
   'pxwForecast': 'Pronóstico',
   'pxwNext24h': 'Próximas 24 horas',
   'pxwOpenDetails': 'Abrir el tiempo',
+  'pxwAddToHome': 'Añadir a Home',
+  'pxwAddedToHome': 'El tiempo está en Home.',
+  'pxwAlreadyOnHome': 'Este lugar ya está en Home.',
+  'pxwAddToHomeFailed': 'El tiempo no se añadió a Home.',
+  'pxwNoData': 'Aún no hay datos del tiempo',
+  'pxwAsOf': 'Datos de {time}',
   // ── end pixel weather card ──
   // ── user-facing errors (CHAT-434) ──
   'errOffline': 'No hay conexión a internet.',

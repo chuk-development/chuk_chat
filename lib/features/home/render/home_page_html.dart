@@ -14,6 +14,7 @@ import 'package:chuk_chat/features/artifacts/html/artifact_wrapper.dart';
 import 'package:chuk_chat/features/artifacts/preview/artifact_libs.dart';
 import 'package:chuk_chat/features/home/models/home_document.dart';
 import 'package:chuk_chat/features/home/render/home_templates.dart';
+import 'package:chuk_chat/features/home/render/home_weather_page.dart';
 
 /// The colours and words the page gets from the app.
 class HomeTheme {
@@ -230,11 +231,13 @@ String homeBridgeScript({
 </script>''';
 
 /// The Home page for [doc] (the inner page, before the CSP goes in).
-/// [device] is `phone` or `desktop`.
+/// [device] is `phone` or `desktop`. [stateOf] gives the state the page sees
+/// (a built-in widget gets its view, §9); null: the stored one.
 String buildHomePage(
   HomeDocument doc, {
   required HomeTheme theme,
   required String device,
+  Map<String, dynamic> Function(HomeWidget w)? stateOf,
 }) {
   final StringBuffer b = StringBuffer()
     ..write('<!doctype html><html lang="${homeEscape(theme.locale)}"><head>')
@@ -244,6 +247,9 @@ String buildHomePage(
       'maximum-scale=1, user-scalable=no">',
     )
     ..write('<style>${_baseCss(theme)}</style>');
+  if (doc.widgets.any((HomeWidget w) => w.isWeather)) {
+    b.write('<style>$kHomeWeatherCss</style>');
+  }
   for (final HomeWidget w in doc.widgets) {
     if (w.css.isNotEmpty) {
       b.write(
@@ -257,7 +263,8 @@ String buildHomePage(
     ..write(
       homeBridgeScript(
         states: <String, Map<String, dynamic>>{
-          for (final HomeWidget w in doc.widgets) w.id: w.state,
+          for (final HomeWidget w in doc.widgets)
+            w.id: stateOf?.call(w) ?? w.state,
         },
         device: device,
         dark: theme.dark,
@@ -276,15 +283,17 @@ String buildHomePage(
   for (final HomeWidget w in doc.widgets) {
     b.write(
       '<section class="w" data-id="${homeEscape(w.id)}" '
-      'data-size="${w.size.name}">${w.html}</section>',
+      'data-size="${w.size.name}"${w.isWeather ? ' data-builtin="weather"' : ''}>'
+      '${w.isWeather ? kHomeWeatherHtml : w.html}</section>',
     );
   }
   b.write('</main></div>');
   for (final HomeWidget w in doc.widgets) {
-    if (w.js.trim().isEmpty) continue;
+    final String js = w.isWeather ? kHomeWeatherJs : w.js;
+    if (js.trim().isEmpty) continue;
     b.write(
       '<script>chuk._run(${homeScriptJson(w.id)},function(w){\n'
-      '${_scriptSafe(w.js)}\n});</script>',
+      '${_scriptSafe(js)}\n});</script>',
     );
   }
   b.write('</body></html>');

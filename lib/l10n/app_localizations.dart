@@ -2493,6 +2493,12 @@ class AppLocalizations {
   String get pxwForecast => _get('pxwForecast');
   String get pxwNext24h => _get('pxwNext24h');
   String get pxwOpenDetails => _get('pxwOpenDetails');
+  String get pxwAddToHome => _get('pxwAddToHome');
+  String get pxwAddedToHome => _get('pxwAddedToHome');
+  String get pxwAlreadyOnHome => _get('pxwAlreadyOnHome');
+  String get pxwAddToHomeFailed => _get('pxwAddToHomeFailed');
+  String get pxwNoData => _get('pxwNoData');
+  String get pxwAsOf => _get('pxwAsOf');
   // ── end pixel weather card ──
 }
 

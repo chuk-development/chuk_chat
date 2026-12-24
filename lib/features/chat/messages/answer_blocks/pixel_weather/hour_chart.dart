@@ -87,7 +87,7 @@ class HourChart extends StatelessWidget {
           children: <Widget>[
             Positioned.fill(
               child: CustomPaint(
-                painter: _BarsPainter(
+                painter: HourBarsPainter(
                   slots: slots,
                   selected: selected,
                   unit: u,
@@ -151,8 +151,10 @@ class HourChart extends StatelessWidget {
   }
 }
 
-class _BarsPainter extends CustomPainter {
-  _BarsPainter({
+/// The bars and the knob. The Home page draws its chart with it too
+/// (lib/features/home/render/home_weather_view.dart).
+class HourBarsPainter extends CustomPainter {
+  HourBarsPainter({
     required this.slots,
     required this.selected,
     required this.unit,
@@ -220,7 +222,7 @@ class _BarsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BarsPainter old) =>
+  bool shouldRepaint(HourBarsPainter old) =>
       old.slots != slots ||
       old.selected != selected ||
       old.unit != unit ||

@@ -305,6 +305,60 @@ void main() {
       expect(result, contains('Local time: 2026-09-23 20:53'));
     });
 
+    test('fetchWeatherCard gives the same data as a card map', () async {
+      Future<Map<String, dynamic>?> fetch(http.Response answer) =>
+          fetchWeatherCard(
+            serverHttpUrl: 'https://api.example.com',
+            serverHeaders: const {'Authorization': 'Bearer t'},
+            location: 'Kiel, Germany',
+            client: MockClient((request) async {
+              expect(request.headers['Authorization'], 'Bearer t');
+              expect(
+                jsonDecode(request.body)['query'],
+                'weather Kiel, Germany',
+              );
+              return answer;
+            }),
+          );
+
+      final card = (await fetch(
+        http.Response(jsonEncode(braveRichPayload(sun: true)), 200),
+      ))!;
+      expect(card['location'], 'Kiel');
+      final current = card['current'] as Map;
+      expect(current['time'], '20:53');
+      expect(current['temp'], 15.1);
+      expect(current['code'], 2);
+      expect(current['humidity'], 82);
+      expect(current['wind_speed'], 7);
+      expect(current['wind_dir'], 'S');
+      expect(current['sunrise'], '07:12');
+      expect(current['sunset'], '19:20');
+      expect(current.containsKey('condition'), isFalse);
+      final daily = card['daily'] as List;
+      expect(daily, hasLength(7));
+      expect(daily.first, containsPair('date', '2026-09-23'));
+      expect(daily.first, containsPair('temp_max', 17.9));
+      expect(daily.first, containsPair('precip_prob', 100));
+      final hourly = card['hourly'] as List;
+      expect(hourly, hasLength(10));
+      expect(hourly.first, {
+        'time': '2026-09-23 14:00',
+        'code': isA<int>(),
+        'temp': 14.8,
+        'precip_prob': 35,
+      });
+
+      // Computed sun times, as in the text output.
+      final computed = (await fetch(
+        http.Response(jsonEncode(braveRichPayload()), 200),
+      ))!;
+      expect((computed['current'] as Map)['sunrise'], '07:07');
+
+      expect(await fetch(http.Response('nope', 500)), isNull);
+      expect(await fetch(http.Response('{"data":{}}', 200)), isNull);
+    });
+
     test('computes sun times from coordinates when Brave has none', () async {
       final result = await runWeather(const {'location': 'Kiel'});
 
