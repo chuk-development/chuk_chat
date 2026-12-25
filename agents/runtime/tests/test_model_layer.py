@@ -376,7 +376,9 @@ def test_a_model_that_is_gone_falls_back_at_once(tmp_path):
 
 
 def test_a_request_error_never_falls_back(tmp_path):
-    endpoint = FakeChatEndpoint([402, 402, text_turn(["never"])])
+    # A 402 parks the run now (a paused upstream, ``test_upstream_paused``);
+    # a refused request (403) still ends it without a fallback.
+    endpoint = FakeChatEndpoint([403, 403, text_turn(["never"])])
     model, settings = _model(endpoint, DEEPSEEK)
     loop = AgentLoop(
         model, ToolRegistry(), _store(tmp_path), model_settings=settings,

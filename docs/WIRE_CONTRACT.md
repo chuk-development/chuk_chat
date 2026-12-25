@@ -782,8 +782,9 @@ host keeps going when the app is closed.
 Policy (`agents/runtime/src/chuk_agents_runtime/model_retry.py`): retries after
 2, 5, 15 and 30 s, then once per 60 s, for 30 min from the first failure of
 that call (`AGENTS_MODEL_RETRY_WINDOW_S`, `0` = off). A `Retry-After` header is
-kept, at most 60 s. A wrong request (400, 401, 402 no credits, 403, 404, 422)
-is not retried. Only the model request is asked again: the loop rebuilds it
+kept, at most 60 s. A wrong request (400, 401, 403, 404, 422)
+is not retried; a paused AI service (402 no credit, 424, `upstream_paused`)
+parks the run (below). Only the model request is asked again: the loop rebuilds it
 from the store, so a tool that already ran keeps its result and never runs
 twice. Text that a stream sent before it broke stays on screen; the retried
 answer follows it, and the `done` frame carries the clean final answer.
@@ -793,6 +794,63 @@ the window is used up, the run ends with the normal `error` terminal and a
 message like `the model service did not answer for 30 min (9 retries, last
 error: HTTP 503); the task stopped`. A Stop during the wait ends the run at
 once.
+
+#### Parked on a paused AI service (IMPLEMENTED, additive; incident 2026-12-25)
+
+```json
+{"type": "heartbeat", "run_id": "<uuid>", "session_key": "<key>", "seq": 14,
+ "elapsed": 431.0, "phase": "retrying",
+ "retry": {"attempt": 1, "in": 58.0, "reason": "upstream_paused",
+           "gives_up_in": 86340.0, "paused": true,
+           "retry_at": "2026-12-25T10:31:00Z"}}
+```
+
+The AI service itself is paused (our OpenRouter account had no credit). The
+run is not failed: it is **parked** and goes on by itself when the service is
+back. The app shows "Paused, continues automatically" (not an error, no Retry
+button). When the service is back, the SAME run goes on: same `run_id`, the
+normal `delta` / `done` frames, one answer. There is no new event type; it is
+this beat with two more keys:
+
+- `paused: true`: the run is parked. Absent on every other retry.
+- `reason: "upstream_paused"`.
+- `retry_at`: ISO 8601 UTC time of the next attempt (the plan; a status
+  check can make it earlier).
+- `gives_up_in`: seconds until the run gives up (24 h from the first pause).
+
+A failure counts as "paused" (`model_retry.is_upstream_paused`) when the error
+body's `code` / `type` / `class` is `upstream_paused` (the API's 503),
+`provider_unavailable` (today's 424: our upstream account was refused and no
+other route serves the model), `insufficient_quota` / `quota`, or the status is
+402 or 424, or (only with no code, never on a 429) the message says so
+("insufficient credits", "upstream problem", ...). Transient 5xx, 429 and
+network errors keep the rule above.
+
+Waits: the answer's `Retry-After` (at most 1 h), then 1, 2 and 5 min, then
+every 5 min; a `Retry-After` is the floor of every wait. Parked runs also ask
+`GET /v1/upstream/status` every 30 s (`{"openrouter": {"ok": bool}}`; a 404
+means "not deployed", asked again after 10 min) and try at once when it says
+ok. Also a run a person waits for parks (the 3 min attended window does not
+apply). A paused failure never falls back to another model. After 24 h the run
+ends with the normal `error` terminal: `The AI service was paused for 24 h and
+is not back yet, so the task stopped. Send the message again later.`
+
+Host side: a parked run gives its parallel slot back while it waits, and the
+wall-clock guard (`AGENTS_RUN_MAX_SECONDS`) does not count parked time. The run
+row keeps `parked_at` while parked; a host restart resumes such a run (F3) for
+the 24 h from `parked_at`, not only for one hour. The user gets ONE push per
+incident ("The AI service is paused (credits). Your agents continue
+automatically when it is back.", kind `upstream_paused`) and ONE when it is
+back (kind `upstream_resumed`), however many runs parked
+(`chuk_agents_host.upstream_incident`). A Telegram chat whose run parks reads
+the sentence once. `AGENTS_UPSTREAM_PAUSE_WINDOW_S` sets the 24 h (`0` = off:
+a paused upstream fails the turn as before); `AGENTS_UPSTREAM_STATUS=0` turns
+the status check off.
+
+API side (contract for api_server): answer a paused upstream with HTTP 503,
+`{"error": {"code": "upstream_paused", "message": ...}}`, `Retry-After: 60`,
+and `x-should-retry: false` (else the OpenAI SDK waits the `Retry-After` and
+asks once more on its own before the host sees the failure).
 
 ### `browser_view` `started` (extended, additive)
 

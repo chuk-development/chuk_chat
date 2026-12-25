@@ -746,6 +746,26 @@ class _Run:
     task_id: str | None = None
     #: The id of the run's user row once the loop wrote it (research #107).
     user_mid: int | None = None
+    #: Incident 2026-12-25: the run is parked while the AI service is paused
+    #: (``model_retry.is_upstream_paused``). When its current wait began
+    #: (monotonic), how long it was parked in all, and how much of that the
+    #: wall-clock guard already added to the run's budget.
+    parked_since: float | None = None
+    parked_total: float = 0.0
+    parked_credited: float = 0.0
+    #: The run holds one of the executor's parallel slots (``_lane_loop``).
+    #: A parked run gives its slot back while it waits (``slot_parked``), so
+    #: the other agents are not blocked by a paused upstream.
+    holds_slot: bool = False
+    slot_parked: bool = False
+    #: The wall-clock guard's live timer (re-armed while the run is parked)
+    #: and the run's end, after which it never fires again.
+    guard_timer: Any = None
+    guard_closed: bool = False
+
+
+#: How soon the wall-clock guard looks again when it fires on a parked run.
+PARKED_GUARD_RECHECK_S = 60.0
 
 
 class _PreRunClock:
@@ -962,12 +982,19 @@ class _Heartbeat:
             return None
         info, since = self._retry
         passed = time.monotonic() - since
-        return {
+        fields: dict[str, Any] = {
             "attempt": int(info.get("attempt") or 1),
             "in": round(max(0.0, float(info.get("delay") or 0.0) - passed), 1),
             "reason": str(info.get("reason") or ""),
             "gives_up_in": round(max(0.0, float(info.get("gives_up_in") or 0.0) - passed), 1),
         }
+        if info.get("paused"):
+            # Incident 2026-12-25: parked on a paused AI service. The app
+            # shows "Paused, continues automatically", not an error.
+            fields["paused"] = True
+            if isinstance(info.get("retry_at"), str):
+                fields["retry_at"] = info["retry_at"]
+        return fields
 
     def set_retry(self, info: dict | None) -> None:
         """A failed model call waits (``info``) or its next attempt starts
@@ -1816,6 +1843,7 @@ class Executor:
         on_approval_pending: Callable[[dict], None] | None = None,
         on_account_frame: Callable[[dict], None] | None = None,
         on_run_ack: Callable[[dict], None] | None = None,
+        on_upstream_status: Callable[[dict], None] | None = None,
         run_max_seconds: float | None = None,
         heartbeat_seconds: float | None = None,
         takeover_url_source: Callable[[str], str | None] | None = None,
@@ -1944,6 +1972,14 @@ class Executor:
         self._on_approval_pending = on_approval_pending
         self._on_account_frame = on_account_frame
         self._on_run_ack = on_run_ack
+        # Incident 2026-12-25: a run parked because the AI service is paused,
+        # and the first answer after it (``{"state": "paused" | "resumed",
+        # "run_id", "session_key", "origin", ...}``). The host tells the user
+        # once per incident.
+        self._on_upstream_status = on_upstream_status
+        # Guards ``_Run.holds_slot`` / ``slot_parked`` (a parked run gives its
+        # parallel slot back while it waits).
+        self._slot_lock = threading.Lock()
         # The wall-clock guard (Bead cowork-qxa); ``None`` = the module default.
         self._run_max_seconds = RUN_MAX_SECONDS if run_max_seconds is None else float(run_max_seconds)
         # The run heartbeat (``protocol.heartbeat_payload``); ``None`` = the
@@ -2461,7 +2497,10 @@ class Executor:
                         self._lanes.pop(session_key, None)
                         return
                 continue
-            with self._parallel:
+            self._parallel.acquire()
+            with self._slot_lock:
+                run.holds_slot, run.slot_parked = True, False
+            try:
                 with self._lanes_lock:
                     self._lane_current[session_key] = run
                 try:
@@ -2473,6 +2512,81 @@ class Executor:
                     # The messages steered into this run end with it, or
                     # (too late for its last model request) run next.
                     self._settle_steers(run, lane)
+            finally:
+                self._drop_slot(run)
+
+    # -- parallel slots of parked runs (incident 2026-12-25) ---------------
+    def _drop_slot(self, run: _Run) -> None:
+        """The run ended: give its slot back, unless a parked wait already did."""
+        with self._slot_lock:
+            held = run.holds_slot and not run.slot_parked
+            run.holds_slot = run.slot_parked = False
+        if held:
+            self._parallel.release()
+
+    def _park_slot(self, run: _Run) -> None:
+        """A parked run waits on a paused upstream: free its slot meanwhile,
+        so an agent whose model still answers is not queued behind it."""
+        with self._slot_lock:
+            if not run.holds_slot or run.slot_parked:
+                return
+            run.slot_parked = True
+        self._parallel.release()
+
+    def _unpark_slot(self, run: _Run) -> None:
+        """The parked run tries again: take a slot first (it may wait behind
+        other runs, as any run does). A Stop while it waits ends the wait; the
+        run then ends without a slot."""
+        with self._slot_lock:
+            if not run.slot_parked:
+                return
+        while not self._parallel.acquire(timeout=0.5):
+            if run.kill.interrupted() or self._stop.is_set():
+                with self._slot_lock:
+                    run.holds_slot = run.slot_parked = False
+                return
+        with self._slot_lock:
+            run.slot_parked = False
+
+    def _on_model_retry(self, run: _Run, request_id: str, info: dict | None) -> None:
+        """The loop's retry observer (CHAT-31). The beat says when the next
+        attempt comes; a parked wait (``info["paused"]``) also frees the run's
+        slot and stops its wall clock, and both come back with the attempt."""
+        paused = isinstance(info, dict) and bool(info.get("paused"))
+        if paused:
+            if run.parked_since is None:
+                run.parked_since = time.monotonic()
+        elif run.parked_since is not None:
+            run.parked_total += max(0.0, time.monotonic() - run.parked_since)
+            run.parked_since = None
+        self._set_retry(request_id, info)
+        if paused:
+            self._park_slot(run)
+        elif info is None:
+            self._unpark_slot(run)
+
+    def _on_upstream(self, run: _Run, state: str, info: dict) -> None:
+        """The loop's upstream observer: the run parked (``paused``) or got
+        its first answer after the pause (``resumed``). The run row keeps
+        ``parked_at`` while it is parked, so a host restart can resume it
+        (``host._process_resumes``); the host hook tells the user."""
+        if run.run_id and state in ("paused", "resumed"):
+            try:
+                with closing(StateStore(self._db_path)) as store:
+                    store.set_run_parked(run.run_id, time.time() if state == "paused" else None)
+            except Exception:  # noqa: BLE001 — a note on the row, never the run
+                logger.debug("parked_at not stored run=%s", run.run_id, exc_info=True)
+        payload = {
+            "state": state,
+            "run_id": run.run_id,
+            "session_key": run.session_key,
+            "origin": run.origin,
+            "automation_id": run.automation_id,
+        }
+        for key in ("reason", "retry_at", "paused_for"):
+            if isinstance(info, dict) and info.get(key) is not None:
+                payload[key] = info[key]
+        self._call_hook(self._on_upstream_status, payload)
 
     def _execute_run(self, run: _Run) -> None:
         """One run, start to terminal. Never raises."""
@@ -7623,7 +7737,10 @@ class Executor:
             phase_observer=lambda phase, tool: self._set_phase(request_id, phase, tool),
             # A failed model call that retries by itself (CHAT-31): the beat
             # says when, so the app shows "retrying in 60 s", not a Resend.
-            retry_observer=lambda info: self._set_retry(request_id, info),
+            retry_observer=lambda info: self._on_model_retry(run, request_id, info),
+            # Incident 2026-12-25: the run parked on a paused AI service, and
+            # its first answer after it (``_on_upstream``).
+            upstream_observer=lambda state, info: self._on_upstream(run, state, info),
             # The mail tools (docs/AGENT_MAIL.md §7). ``user_requested`` is
             # decided here from the run's origin, never by the model.
             agent_mail=self._mail_binding(run),
@@ -7803,8 +7920,7 @@ class Executor:
         finally:
             # Steering: the newest row a model request of this run read.
             run.request_mid = int(getattr(loop, "last_request_mid", 0) or 0)
-            if guard is not None:
-                guard.cancel()
+            self._close_run_guard(run, guard)
             # Before the terminal below: the last beat must not outlive the run.
             self._stop_beat(request_id)
             env_shim.on_run = None
@@ -8484,8 +8600,7 @@ class Executor:
             )
             return
         finally:
-            if guard is not None:
-                guard.cancel()
+            self._close_run_guard(run, guard)
             close = getattr(model, "close", None)
             if callable(close):
                 try:
@@ -8623,14 +8738,43 @@ class Executor:
             return None
         timer = threading.Timer(limit, self._on_run_guard, args=(run,))
         timer.daemon = True
+        run.guard_timer = timer
         timer.start()
         return timer
+
+    def _close_run_guard(self, run: _Run, guard: threading.Timer | None) -> None:
+        """The run ended: cancel its guard, also one re-armed while parked."""
+        run.guard_closed = True
+        for timer in (guard, run.guard_timer):
+            if timer is not None:
+                timer.cancel()
+
+    def _parked_seconds(self, run: _Run) -> float:
+        current = 0.0 if run.parked_since is None else time.monotonic() - run.parked_since
+        return run.parked_total + max(0.0, current)
 
     def _on_run_guard(self, run: _Run) -> None:
         """The run outlived its wall-clock budget: stop it the way a user's stop
         does (kill switch -> the model call is cancelled, the loop ends at its
         next poll). ``timed_out`` turns the resulting ``interrupted`` into
-        ``timeout`` when the run closes."""
+        ``timeout`` when the run closes.
+
+        Time the run spent parked on a paused AI service (incident 2026-12-25)
+        does not count: the guard adds it and looks again later. A parked run
+        has its own 24 h limit (``model_retry.PausePolicy``)."""
+        if run.guard_closed:
+            return
+        extra = self._parked_seconds(run) - run.parked_credited
+        if run.parked_since is not None or extra > 1.0:
+            run.parked_credited += max(0.0, extra)
+            timer = threading.Timer(
+                max(extra, PARKED_GUARD_RECHECK_S), self._on_run_guard, args=(run,)
+            )
+            timer.daemon = True
+            run.guard_timer = timer
+            if not run.guard_closed:
+                timer.start()
+            return
         run.timed_out = True
         logger.warning(
             "task %s: run exceeded %.0fs wall clock; stopping it",
