@@ -1,4 +1,5 @@
 import 'package:chuk_chat/features/chat/models/content_block.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 import 'package:chuk_chat/features/tools/models/tool_call.dart';
 import 'package:chuk_chat/features/tools/services/tool_call_handler.dart'
     show RoundSegment;
@@ -315,8 +316,19 @@ class RoundContentBlockService {
     required String errorNote,
   }) {
     if (blocks.isEmpty) return null;
-    final text = interruptedText.trim();
     final note = errorNote.trim();
+    final text = withoutTurnNote(interruptedText.trim(), note);
+    // A retry's seed blocks can end on the note of the failure before.
+    if (note.isNotEmpty) {
+      blocks = <ContentBlock>[
+        for (final b in blocks)
+          if (b.type != ContentBlockType.text)
+            b
+          else if (withoutTurnNote(b.text ?? '', note) case final String t
+              when t.isNotEmpty)
+            t == b.text ? b : ContentBlock.text(t),
+      ];
+    }
     final combined = text.isEmpty
         ? note
         : note.isEmpty

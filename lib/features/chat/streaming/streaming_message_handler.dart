@@ -1536,9 +1536,12 @@ class StreamingMessageHandler {
           final String errorNote = ChatOrigin.isAgentsThread(chatId)
               ? friendly
               : turnErrorNote(friendly);
-          final finalizedText = salvaged.isEmpty
+          // A retry starts from the stored body, which already ends on
+          // this note: keep it once.
+          final String keptText = withoutTurnNote(salvaged, errorNote);
+          final finalizedText = keptText.isEmpty
               ? errorNote
-              : '$salvaged\n\n$errorNote';
+              : '$keptText\n\n$errorNote';
 
           // In content-block mode the bubble hides the flat text, so the cut
           // pass and the error need their own block (earlier passes are

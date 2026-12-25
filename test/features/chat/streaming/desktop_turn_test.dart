@@ -168,4 +168,15 @@ void main() {
       );
     },
   );
+
+  test('an Agents retry that fails again shows the host error once', () {
+    const String why = 'This model is unavailable right now.';
+    final output = DesktopTurnOutput(
+      priorText: 'Checking.\n\n$why',
+      priorBlocks: const <ContentBlock>[ContentBlock.text('Checking.\n\n$why')],
+    );
+    final (text, blocks) = output.interruption(null, why, agentsThread: true);
+    expect(text, 'Checking.\n\n$why');
+    expect(RegExp(RegExp.escape(why)).allMatches(blocks!), hasLength(1));
+  });
 }

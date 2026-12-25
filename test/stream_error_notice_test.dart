@@ -133,4 +133,21 @@ void main() {
       expect(stripStreamErrorNoticeFromBlocksJson('not json'), 'not json');
     });
   });
+
+  group('withoutTurnNote', () {
+    const String note =
+        'This model is unavailable right now because of an upstream problem.';
+
+    test('a retry keeps the note once, not once per failure', () {
+      const String stored = 'Looking it up.\n\n$note\n\n$note';
+      expect(withoutTurnNote(stored, note), 'Looking it up.');
+      expect(withoutTurnNote(note, note), isEmpty);
+    });
+
+    test('other text stays as written', () {
+      const String text = 'First.\n\nSecond.';
+      expect(withoutTurnNote(text, note), text);
+      expect(withoutTurnNote(text, ''), text);
+    });
+  });
 }

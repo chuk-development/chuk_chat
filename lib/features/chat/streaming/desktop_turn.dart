@@ -119,14 +119,18 @@ final class DesktopTurnOutput {
     String? code,
     bool agentsThread = false,
   }) {
-    final text = stripToolCallBlocksForDisplay(partial ?? '');
-    final kept = '$prefix$text'.trim();
     final String friendly = userFacingStreamError(
       error,
       code: code,
       messageIsUserFacing: agentsThread,
     );
     final note = agentsThread ? friendly : turnErrorNote(friendly);
+    // A retry starts from the stored body, which already ends on this note.
+    final text = withoutTurnNote(
+      stripToolCallBlocksForDisplay(partial ?? ''),
+      note,
+    );
+    final kept = withoutTurnNote('$prefix$text'.trim(), note);
     final interrupted = RoundContentBlockService.withInterruptionNote(
       blocks,
       interruptedText: text,

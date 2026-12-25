@@ -42,6 +42,24 @@ String turnErrorNote(String friendly) {
   return '> [!$kTurnErrorAlertType]\n$body';
 }
 
+/// [text] without any paragraph that is exactly [note].
+///
+/// An Agents thread stores a failed turn's note as plain text (no
+/// `[!INTERRUPTED]` card), so [stripStreamErrorNotice] cannot find it. A
+/// retry or "Continue generation" starts from the stored body, and each
+/// new failure appended the same note again: one row showed "This model is
+/// unavailable right now ..." three times. The note of this failure is
+/// removed from what is kept before it is appended once.
+String withoutTurnNote(String text, String note) {
+  final String target = note.trim();
+  if (target.isEmpty || text.isEmpty) return text;
+  return text
+      .split(RegExp(r'\n{2,}'))
+      .where((String p) => p.trim() != target)
+      .join('\n\n')
+      .trim();
+}
+
 final RegExp _turnErrorNoteRe = RegExp(
   r'(^|\n)> \[!' + kTurnErrorAlertType + r'\][^\n]*(\n>[^\n]*)*',
 );
