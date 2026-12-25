@@ -19,6 +19,18 @@ interval, so the app never shows a wait of hours).
 
 Environment: ``AGENTS_MODEL_RETRY_WINDOW_S`` sets the window; ``0`` turns
 the autonomous retry off (the first failure ends the turn, as before).
+
+**Upstream paused** (incident 2026-12-25: the OpenRouter account had no
+credit). A failure that says the AI service itself is paused
+(:func:`is_upstream_paused`) is not a hiccup and not a wrong request: the
+same request works again once the operator paid. Such a run is parked, not
+failed. It waits with its own ladder (:class:`PausePolicy`: the
+``Retry-After`` of the answer, then 1, 2 and 5 min, then every 5 min) for up
+to 24 h, also when a person waits for it. The app sees it as a ``retrying``
+beat with ``paused: true`` (docs/WIRE_CONTRACT.md, ``heartbeat.retry``). The
+run, its id and its stream stay the same; when the service is back, the same
+run goes on and ends normally. ``AGENTS_UPSTREAM_PAUSE_WINDOW_S`` sets the
+24 h; ``0`` turns parking off (a paused upstream then fails the turn).
 """
 
 from __future__ import annotations
@@ -38,6 +50,18 @@ DEFAULT_WINDOW = 30 * 60.0
 
 #: HTTP statuses that can pass: the request was fine, the service was not.
 RETRYABLE_STATUSES = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
+
+#: The ``reason`` of a parked run (and the API's error code for it).
+UPSTREAM_PAUSED = "upstream_paused"
+#: The waits of a parked run after the first one (the first one is the
+#: answer's ``Retry-After``, else the first step of this ladder).
+PAUSE_LADDER: tuple[float, ...] = (60.0, 120.0, 300.0)
+#: The wait after the ladder: once per 5 min.
+PAUSE_INTERVAL = 300.0
+#: How long a parked run waits before it gives up.
+PAUSE_WINDOW = 24 * 3600.0
+#: The longest ``Retry-After`` a parked run follows.
+MAX_PAUSE_RETRY_AFTER = 3600.0
 
 
 @dataclass(frozen=True)
@@ -86,6 +110,48 @@ def attended_policy(policy: RetryPolicy, attended: bool) -> RetryPolicy:
         slow_interval=policy.slow_interval,
         window=ATTENDED_WINDOW,
     )
+
+
+@dataclass(frozen=True)
+class PausePolicy:
+    """How a run waits while the AI service is paused (:func:`is_upstream_paused`)."""
+
+    ladder: Sequence[float] = PAUSE_LADDER
+    interval: float = PAUSE_INTERVAL
+    window: float = PAUSE_WINDOW
+    max_retry_after: float = MAX_PAUSE_RETRY_AFTER
+
+    @classmethod
+    def from_env(cls) -> "PausePolicy":
+        raw = os.environ.get("AGENTS_UPSTREAM_PAUSE_WINDOW_S", "").strip()
+        try:
+            window = float(raw) if raw else PAUSE_WINDOW
+        except ValueError:
+            window = PAUSE_WINDOW
+        return cls(window=max(0.0, window))
+
+    @property
+    def enabled(self) -> bool:
+        return self.window > 0
+
+    def delay(self, attempt: int, retry_after: float | None = None) -> float:
+        """The wait before retry number ``attempt`` (1 = the first retry).
+
+        The first wait is the answer's ``Retry-After`` (the API knows when it
+        looks again), else the first step of the ladder. Then the ladder (1,
+        2, 5 min), then :attr:`interval`. A ``Retry-After`` is never cut
+        short: it is the floor of every wait, at most :attr:`max_retry_after`.
+        """
+        floor = None
+        if retry_after is not None:
+            floor = min(max(0.0, float(retry_after)), float(self.max_retry_after))
+        if attempt <= 1:
+            if floor is not None and floor > 0:
+                return floor
+            return float(self.ladder[0]) if self.ladder else float(self.interval)
+        index = attempt - 2
+        base = float(self.ladder[index]) if index < len(self.ladder) else float(self.interval)
+        return max(base, floor or 0.0)
 
 
 class EmptyModelResponse(RuntimeError):
@@ -238,6 +304,77 @@ def is_context_overflow(exc: BaseException) -> bool:
     return False
 
 
+#: Error codes / types / classes that say the AI service is paused: the
+#: API's own ``upstream_paused`` (503), today's ``provider_unavailable`` (424:
+#: our OpenRouter account was refused and no other route serves the model),
+#: ``insufficient_quota`` (402: no credit) and the ``quota`` class the
+#: api_server classifier adds (``chat/upstream_errors.py``).
+PAUSED_CODES = frozenset(
+    {
+        UPSTREAM_PAUSED,
+        "provider_unavailable",
+        "insufficient_quota",
+        "insufficient_credits",
+        "insufficient_balance",
+        "quota",
+    }
+)
+#: HTTP statuses that say the same: 402 no credit, 424 no route (CHAT-81).
+PAUSED_STATUSES = frozenset({402, 424})
+#: The wording of a paused service, for an error that carries no code (a
+#: provider's text). Never read on a 429: "quota exceeded" there is a rate
+#: limit, which passes by itself.
+_PAUSED_WORDING = re.compile(
+    r"upstream[ _-]paused|insufficient (?:credits?|balance|funds|quota)"
+    r"|out of credits?|credits? (?:are |is )?(?:used up|exhausted|depleted)"
+    r"|balance (?:is )?empty|unavailable right now because of an upstream problem",
+    re.IGNORECASE,
+)
+
+
+def _codes(item: BaseException) -> list[str]:
+    out: list[str] = []
+    for body in _error_bodies(item):
+        for key in _CODE_FIELDS:
+            value = body.get(key)
+            if isinstance(value, str) and value.strip():
+                out.append(value.strip().lower())
+    code = getattr(item, "code", None)
+    if isinstance(code, str) and code.strip():
+        out.append(code.strip().lower())
+    return out
+
+
+def is_upstream_paused(exc: BaseException) -> bool:
+    """True when a failed model call says the AI service itself is paused
+    (no credit at the provider, our account refused): the request is fine and
+    works again once the operator acts, so the run waits instead of failing.
+
+    Classified from the structured error first: an error ``code`` / ``type``
+    / ``class`` in :data:`PAUSED_CODES` (the API's ``upstream_paused`` 503 and
+    today's ``provider_unavailable`` 424 / ``insufficient_quota`` 402), or
+    HTTP 402 / 424. Only an error with none of those is read for the wording
+    (:data:`_PAUSED_WORDING`), never a 429."""
+    chain = _chain(exc)
+    for item in chain:
+        if any(code in PAUSED_CODES for code in _codes(item)):
+            return True
+        if _status(item) in PAUSED_STATUSES:
+            return True
+    for item in chain:
+        status = _status(item)
+        if status == 429:
+            continue
+        texts = [str(item)]
+        for body in _error_bodies(item):
+            message = body.get("message")
+            if isinstance(message, str):
+                texts.append(message)
+        if any(_PAUSED_WORDING.search(text) for text in texts):
+            return True
+    return False
+
+
 def retry_after_seconds(exc: BaseException) -> float | None:
     """The ``Retry-After`` header of the failure, in seconds, if any."""
     for item in _chain(exc):
@@ -263,22 +400,35 @@ def retry_after_seconds(exc: BaseException) -> float | None:
 @dataclass
 class RetryTracker:
     """The retries of one model call. ``next_delay`` says how long to wait
-    before the next retry, or ``None`` when the window is used up."""
+    before the next retry, or ``None`` when the window is used up.
+
+    A paused upstream (:func:`is_upstream_paused`) has its own count, clock
+    and window (:class:`PausePolicy`); ``paused`` says the last failure was
+    one. The normal retries are not used up by a pause."""
 
     policy: RetryPolicy
     clock: Callable[[], float] = time.monotonic
+    pause_policy: PausePolicy = field(default_factory=PausePolicy)
     attempts: int = 0
     first_failure: float | None = None
     last_reason: str = ""
     #: The last failure could pass, but the window is used up.
     gave_up: bool = False
     history: list[str] = field(default_factory=list)
+    #: The last failure said the AI service is paused; the run is parked.
+    paused: bool = False
+    pause_attempts: int = 0
+    #: When the run was parked first (``clock``); ``None`` = never parked.
+    pause_first: float | None = None
 
     def next_delay(self, exc: BaseException) -> float | None:
+        self.gave_up = False
+        if self.pause_policy.enabled and is_upstream_paused(exc):
+            return self._pause_delay(exc)
+        self.paused = False
         retryable, reason = classify(exc)
         self.last_reason = reason
         self.history.append(reason)
-        self.gave_up = False
         if not retryable or not self.policy.enabled:
             return None
         now = self.clock()
@@ -292,13 +442,45 @@ class RetryTracker:
             return None
         return delay
 
+    def _pause_delay(self, exc: BaseException) -> float | None:
+        self.last_reason = UPSTREAM_PAUSED
+        self.history.append(UPSTREAM_PAUSED)
+        now = self.clock()
+        if self.pause_first is None:
+            self.pause_first = now
+        self.pause_attempts += 1
+        delay = self.pause_policy.delay(self.pause_attempts, retry_after_seconds(exc))
+        if now + delay - self.pause_first > self.pause_policy.window:
+            self.pause_attempts -= 1
+            self.paused = False
+            self.gave_up = True
+            return None
+        self.paused = True
+        return delay
+
+    def pause_left(self) -> float:
+        """Seconds until a parked run gives up."""
+        if self.pause_first is None:
+            return float(self.pause_policy.window)
+        return max(0.0, float(self.pause_policy.window) - (self.clock() - self.pause_first))
+
     def reset(self) -> None:
         self.attempts = 0
         self.first_failure = None
         self.gave_up = False
+        self.paused = False
+        self.pause_attempts = 0
+        self.pause_first = None
 
     def give_up_message(self) -> str:
         """What the app shows when the window is used up."""
+        if self.last_reason == UPSTREAM_PAUSED:
+            since = self.clock() if self.pause_first is None else self.pause_first
+            hours = max(1, round((self.clock() - since) / 3600))
+            return (
+                f"The AI service was paused for {hours} h and is not back yet, so "
+                "the task stopped. Send the message again later."
+            )
         if self.first_failure is None:
             return f"The model service failed ({self.last_reason}). Send the message again."
         minutes = max(1, round((self.clock() - self.first_failure) / 60))

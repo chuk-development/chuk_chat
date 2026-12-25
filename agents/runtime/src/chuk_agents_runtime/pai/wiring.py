@@ -199,11 +199,32 @@ def loop_setup(
         fallback = fallback_from_client(model)
         if fallback is not None:
             extra["model_fallback"] = fallback
+        probe = upstream_probe_from_client(model)
+        if probe is not None:
+            extra["upstream_probe"] = probe
     return model, extra
+
+
+def upstream_probe_from_client(model: Any) -> Any:
+    """The "is the AI service back?" probe of a parked run
+    (:mod:`chuk_agents_runtime.upstream_status`) for the account client's
+    API, or ``None`` for a client that cannot describe itself (a mock) or
+    when ``AGENTS_UPSTREAM_STATUS=0``."""
+    from ..upstream_status import UpstreamStatusProbe, probe_enabled
+
+    if not probe_enabled():
+        return None
+    inner = getattr(model, "inner", None) or model
+    chat_spec = getattr(inner, "chat_spec", None)
+    if not callable(chat_spec):
+        return None
+    base_url = str(chat_spec().get("base_url") or "https://api.chuk.chat")
+    return UpstreamStatusProbe(base_url)
 
 
 __all__ = [
     "fallback_from_client",
+    "upstream_probe_from_client",
     "herenow_tool_gate",
     "instrumentation_capabilities",
     "loop_setup",

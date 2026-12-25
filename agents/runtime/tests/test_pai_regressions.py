@@ -234,10 +234,17 @@ def test_a_stream_that_sends_only_keep_alives_is_aborted(tmp_path, monkeypatch):
     [(402, "credits are used up"), (429, "rate limited, try again shortly")],
 )
 def test_402_and_429_become_messages_for_the_app(tmp_path, status, message):
+    """With parking off (``AGENTS_UPSTREAM_PAUSE_WINDOW_S=0``). With it on, a
+    402 parks the run instead (``test_upstream_paused``)."""
+    from chuk_agents_runtime.model_retry import PausePolicy
+
     endpoint = FakeChatEndpoint([status, status])
     model, settings = _model(endpoint)
     with pytest.raises(ModelServiceError) as caught:
-        AgentLoop(model, ToolRegistry(), _store(tmp_path), model_settings=settings).run("s", "q")
+        AgentLoop(
+            model, ToolRegistry(), _store(tmp_path), model_settings=settings,
+            pause_policy=PausePolicy(window=0),
+        ).run("s", "q")
     assert message in caught.value.user_message
 
 

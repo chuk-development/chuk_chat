@@ -103,6 +103,16 @@ class _Stream:
     dirty: bool = False
     next_edit: float = 0.0
     next_typing: float = 0.0
+    #: The run was told once that the AI service is paused (incident
+    #: 2026-12-25); its parked waits after that are quiet.
+    paused_told: bool = False
+
+
+#: What a chat reads when its run parks on a paused AI service. One plain
+#: sentence, once per run; the answer follows when the service is back.
+PAUSED_MESSAGE = (
+    "The AI service is paused (credits). I continue automatically when it is back."
+)
 
 
 def _safe_file_name(raw: Any, fallback: str) -> str:
@@ -526,6 +536,11 @@ class TelegramGateway(Gateway):
             self._send_file(stream, payload)
         elif kind == "done":
             self._finish(stream, payload)
+        elif kind == "heartbeat":
+            retry = payload.get("retry")
+            if isinstance(retry, dict) and retry.get("paused") and not stream.paused_told:
+                stream.paused_told = True
+                self._send(stream.chat_id, PAUSED_MESSAGE)
         elif kind == "error":
             message = str(payload.get("message") or "unknown error")[:500]
             self._finish(stream, {"final_answer": f"The run failed: {message}"})

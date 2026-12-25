@@ -15,8 +15,12 @@ class _NoCredits:
         raise ModelServiceError("no credits left", status=402)
 
 
-def test_no_credits_reaches_the_app_as_a_readable_error(tmp_path):
+def test_no_credits_reaches_the_app_as_a_readable_error(tmp_path, monkeypatch):
+    """With parking off. With it on, a 402 parks the run and it goes on when
+    the AI service is back (``test_upstream_paused.py``)."""
     from chuk_agents_sandbox import LocalEnvironment
+
+    monkeypatch.setenv("AGENTS_UPSTREAM_PAUSE_WINDOW_S", "0")
 
     channel = paired_channel()
     controller_ep, executor_ep = loopback_pair()
