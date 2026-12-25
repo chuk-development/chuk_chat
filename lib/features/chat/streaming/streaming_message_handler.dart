@@ -1531,6 +1531,7 @@ class StreamingMessageHandler {
           final String friendly = userFacingStreamError(
             errorMessage,
             code: code,
+            messageIsUserFacing: ChatOrigin.isAgentsThread(chatId),
           );
           final String errorNote = ChatOrigin.isAgentsThread(chatId)
               ? friendly

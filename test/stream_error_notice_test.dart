@@ -4,6 +4,69 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 
 void main() {
+  group('userFacingStreamError', () {
+    test(
+      'keeps a curated Agents transport message instead of the generic one',
+      () {
+        // The host's own run error is what the reader needs to see; the
+        // generic "broke off" sentence used to replace it (streamFailure).
+        expect(
+          userFacingStreamError(
+            'Your credits are used up on this host.',
+            code: 'stream_failure',
+            messageIsUserFacing: true,
+          ),
+          'Your credits are used up on this host.',
+        );
+        // A curated connection notice stays too, not the generic sentence.
+        const String notice = 'The question is queued and sends itself later.';
+        expect(
+          userFacingStreamError(
+            notice,
+            code: 'connection_lost',
+            messageIsUserFacing: true,
+          ),
+          notice,
+        );
+      },
+    );
+
+    test('strips an Error: prefix from a curated message', () {
+      expect(
+        userFacingStreamError(
+          'Error: The host is offline.',
+          code: 'stream_failure',
+          messageIsUserFacing: true,
+        ),
+        'The host is offline.',
+      );
+    });
+
+    test(
+      'falls back to the generic sentence when the curated message is empty',
+      () {
+        expect(
+          userFacingStreamError(
+            '',
+            code: 'stream_failure',
+            messageIsUserFacing: true,
+          ),
+          'The answer broke off before it finished. Tap Retry to ask again.',
+        );
+      },
+    );
+
+    test('raw client-loop failures still get the generic sentence', () {
+      expect(
+        userFacingStreamError(
+          'Error: Bad state: Stream is closed',
+          code: 'stream_failure',
+        ),
+        'The answer broke off before it finished. Tap Retry to ask again.',
+      );
+    });
+  });
+
   group('stripStreamErrorNotice', () {
     test('drops the connection notice on its own', () {
       expect(stripStreamErrorNotice(kConnectionErrorNotice), '');

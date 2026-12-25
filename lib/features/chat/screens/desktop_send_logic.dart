@@ -1385,10 +1385,17 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
 
             if (!turn.isResend && mounted) {
               // The same plain sentence as the error card, never the raw
-              // transport text (CHAT-434).
+              // transport text (CHAT-434). An Agents thread's transport
+              // message is already curated, so it stays as it is.
               AppNotifications.error(
                 context,
-                userFacingStreamError(errorMessage, code: code),
+                userFacingStreamError(
+                  errorMessage,
+                  code: code,
+                  messageIsUserFacing: ChatOrigin.isAgentsThread(
+                    chatIdForStream,
+                  ),
+                ),
               );
             }
             _persistChatWithId(chatIdForStream);

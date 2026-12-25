@@ -53,7 +53,24 @@ final RegExp _turnErrorNoteRe = RegExp(
 /// was shown as if it were the answer. Transport failures get one plain
 /// sentence; a server message (already written for people) stays, without
 /// an "Error: " prefix.
-String userFacingStreamError(String message, {String? code}) {
+///
+/// [messageIsUserFacing] marks a message that is already curated for the
+/// reader: every `ErrorEvent` of the Agents transport
+/// (`AgentsChatTransport`) carries a notice or the host's own run error,
+/// never raw socket text. The generic sentences below exist for the
+/// client loop, where a failure arrives as raw technical text (CHAT-434);
+/// applying them to an Agents thread replaced the host's actual reason
+/// with "The answer broke off before it finished".
+String userFacingStreamError(
+  String message, {
+  String? code,
+  bool messageIsUserFacing = false,
+}) {
+  if (messageIsUserFacing) {
+    String out = message.trim();
+    if (out.startsWith('Error: ')) out = out.substring(7).trim();
+    if (out.isNotEmpty) return out;
+  }
   final String lower = message.toLowerCase();
   final bool transport =
       code == StreamErrorCodes.connectionLost ||

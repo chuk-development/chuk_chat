@@ -121,7 +121,11 @@ final class DesktopTurnOutput {
   }) {
     final text = stripToolCallBlocksForDisplay(partial ?? '');
     final kept = '$prefix$text'.trim();
-    final String friendly = userFacingStreamError(error, code: code);
+    final String friendly = userFacingStreamError(
+      error,
+      code: code,
+      messageIsUserFacing: agentsThread,
+    );
     final note = agentsThread ? friendly : turnErrorNote(friendly);
     final interrupted = RoundContentBlockService.withInterruptionNote(
       blocks,
