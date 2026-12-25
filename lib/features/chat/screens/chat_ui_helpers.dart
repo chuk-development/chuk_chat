@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
+import 'package:chuk_chat/features/agents/thread/agents_turn_auto_resume.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
 
 import 'package:uuid/uuid.dart';
@@ -245,11 +247,17 @@ class ChatUiHelpers {
   /// Older rows are rejected because later turns may depend on their partial
   /// answer; resuming one in place would make the visible transcript diverge
   /// from the history that produced those later turns.
+  ///
+  /// In an Agents thread ([chatId]) a failed turn goes on by itself
+  /// ([AgentsTurnAutoResume]). Its failure line is not part of the answer:
+  /// it is removed, and a turn that is asked again from the start keeps
+  /// nothing at all. So such a row is resumable with nothing kept, too.
   static ChatContinuationRequest? prepareContinuation({
     required List<Map<String, String>> messages,
     required int messageIndex,
     required String fallbackModelId,
     required String? fallbackProvider,
+    String? chatId,
   }) {
     if (messageIndex < 0 ||
         messageIndex != messages.length - 1 ||
@@ -265,11 +273,29 @@ class ChatUiHelpers {
     final bool carriedNotice =
         rawText.contains(kConnectionErrorNotice) ||
         (rawBlocks?.contains(kConnectionErrorNotice) ?? false);
-    final priorText = stripStreamErrorNotice(rawText.trim());
-    final priorContentBlocksJson = stripStreamErrorNoticeFromBlocksJson(
+    String priorText = stripStreamErrorNotice(rawText.trim());
+    String? priorContentBlocksJson = stripStreamErrorNoticeFromBlocksJson(
       rawBlocks,
     );
-    if (priorText.isEmpty &&
+    final bool agents = ChatOrigin.isAgentsThread(chatId);
+    final AgentsResumePrior? resume = agents
+        ? AgentsTurnAutoResume.instance.priorFor(chatId)
+        : null;
+    if (resume != null) {
+      if (resume.keepText) {
+        priorText = withoutTurnNote(priorText, resume.note);
+        priorContentBlocksJson = withoutTurnNoteInBlocksJson(
+          priorContentBlocksJson,
+          resume.note,
+        );
+      } else {
+        priorText = '';
+        priorContentBlocksJson = null;
+      }
+    }
+    final bool changed = carriedNotice || resume != null;
+    if (!agents &&
+        priorText.isEmpty &&
         (priorContentBlocksJson == null ||
             priorContentBlocksJson.trim().isEmpty)) {
       return null;
@@ -281,7 +307,7 @@ class ChatUiHelpers {
         .sublist(0, messageIndex + 1)
         .map(Map<String, String>.from)
         .toList();
-    if (carriedNotice) {
+    if (changed) {
       final Map<String, String> lastRow = history.last;
       lastRow['text'] = priorText;
       if (priorContentBlocksJson == null) {

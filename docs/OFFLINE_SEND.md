@@ -437,7 +437,39 @@ delivered, and there is a cut answer to go on from, the composer shows a
 Continue row (`ContinueDock`, `TurnContinuation.eligible`). It is hidden
 while a turn runs, while the composer holds text or files, and while a
 follow-up is queued; never in an Agents thread. The bubble's own Continue
-button stays.
+button stays, except in an Agents thread.
+
+### Agents: a failed turn goes on by itself
+
+An Agents thread has no Retry and no Continue (owner, 2026-12-25). A turn
+that failed for a reason that can pass (the host's run error: model down, no
+credits; a lost run; a dropped socket; `queue_full`) goes on by itself
+(`lib/features/agents/thread/agents_turn_auto_resume.dart`). The transport
+puts the turn on record (`noteFailure`); the open thread hands its failed
+last row to the service (`offer`, `chat_transcript_mixin.dart`); the row
+shows one quiet line, "Paused, continues automatically", and no toast.
+
+The service asks again after 15 s, 30 s, 1 min, 2 min, then every 5 min,
+for 24 h, and 8 s after the link comes back. It sends nothing while the
+link is down, while the host still has a run of the thread
+(`AgentsRunLedger.isRunning`, `AgentsReplayLoader.hostRunning`), while the
+thread is not on screen, or while an attempt is out. A message of the user
+(any other send of the thread, also a side send) cancels it. An answered
+run of the thread after the failure ends it. Not resumed: a stop, a task
+in the outbox (`not sent yet`), refused files.
+
+The attempt runs the screen's continuation path (into the same row). The
+transport rewrites the wire send (`takeSend`): when no tool ran, the same
+question again, with `regenerate` when the host stored it (`user_saved` or
+`done.input_returned`); the row starts empty, the failure line is not part
+of the answer. When a tool ran, the written continue request, so no tool
+runs twice; the row keeps its text minus the failure line, and the answer
+follows as its own paragraph (`DesktopTurnOutput(agentsThread: true)`).
+The host answers a resend of a question it already runs with `duplicate`,
+and the app adopts that run. A terminal with a `retry` object
+(`error.retry`, `done.retry`) means the host keeps the task: the app sends
+nothing and waits. `heartbeat.phase: "retrying"` keeps the run alive, so
+nothing is sent either.
 
 Continue sends an empty message with `x_chuk.retry = "continue"` and the
 history up to the cut answer. No "please continue" text enters the history.

@@ -250,6 +250,7 @@ class AppLocalizations {
   String get agentsPhaseWriting => _get('agentsPhaseWriting');
   String get agentsPhaseWaitingForYou => _get('agentsPhaseWaitingForYou');
   String get agentsPhaseNotDelivered => _get('agentsPhaseNotDelivered');
+  String get agentsTurnPaused => _get('agentsTurnPaused');
   String get agentsPhaseRetry => _get('agentsPhaseRetry');
   // UI audit fixes A: tool phase, automation states, phone agent page.
   String get agentsToolSearchingWeb => _get('agentsToolSearchingWeb');

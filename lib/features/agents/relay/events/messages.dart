@@ -202,8 +202,19 @@ class AgentsRelayReasoning extends AgentsRelayInbound {
 
 /// The executor reported an error.
 class AgentsRelayRunError extends AgentsRelayInbound {
-  const AgentsRelayRunError(this.message, {this.sessionKey, this.runId});
+  const AgentsRelayRunError(
+    this.message, {
+    this.sessionKey,
+    this.runId,
+    this.retry,
+  });
   final String message;
+
+  /// The host keeps the task and runs it again by itself (wire
+  /// `error.retry`, the shape of `heartbeat.retry`). The app then sends no
+  /// copy of its own: the thread shows the paused line and waits for the
+  /// host's run. Null on a host that gives up on the task.
+  final AgentsHostRetry? retry;
 
   /// The thread whose run this error ended. A host that names none (an old
   /// one, or a refused control frame) ended no run the app can point at.

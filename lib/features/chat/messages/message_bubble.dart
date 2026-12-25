@@ -40,6 +40,7 @@ import 'package:chuk_chat/features/chat/messages/answer_blocks/terminal_block.da
 import 'package:chuk_chat/features/agents/services/agents_approval_grants.dart';
 import 'package:chuk_chat/features/agents/approvals/agents_approval_row.dart';
 import 'package:chuk_chat/features/agents/thread/agents_reconnect_card.dart';
+import 'package:chuk_chat/features/agents/thread/agents_turn_auto_resume.dart';
 import 'package:chuk_chat/features/agents/thread/agents_context_chip.dart';
 import 'package:chuk_chat/features/artifacts/models/artifact.dart';
 import 'package:chuk_chat/features/chat/storage/chat_origin.dart';

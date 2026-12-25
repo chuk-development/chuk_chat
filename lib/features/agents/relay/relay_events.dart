@@ -275,12 +275,14 @@ AgentsRelayInbound? _decodeEvent(
         pageBeforeId: relayWireInt(payload['before_id']),
         cost: AgentsRunCost.fromJson(payload['cost']), // F1: cost
         inputReturned: payload['input_returned'] == true,
+        hostRetry: AgentsHostRetry.fromPayload(payload['retry']),
       );
     case 'error':
       return AgentsRelayRunError(
         '${payload['message'] ?? 'Unknown error'}',
         sessionKey: sessionKey,
         runId: runId,
+        retry: AgentsHostRetry.fromPayload(payload['retry']),
       );
     case 'debug_context':
       final sessionKey = payload['session_key'];

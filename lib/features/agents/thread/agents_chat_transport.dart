@@ -25,6 +25,9 @@ import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
 import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
 import 'package:chuk_chat/features/agents/storage/agents_run_cost.dart'; // F1: cost
 import 'package:chuk_chat/features/agents/thread/agents_queued_marks.dart';
+import 'package:chuk_chat/features/agents/thread/agents_turn_auto_resume.dart';
+import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart'
+    show userFacingStreamError;
 import 'package:chuk_chat/features/agents/storage/agents_task_outbox.dart';
 import 'package:chuk_chat/core/diagnostics/debug_trace_service.dart';
 import 'package:chuk_chat/features/settings/services/verbose_service.dart';
@@ -179,6 +182,29 @@ class AgentsChatTransport {
     final String ledgerKey = sideSend
         ? agentsSideLedgerKey(sessionKey)
         : sessionKey;
+    // A failed turn goes on by itself (agents_turn_auto_resume.dart). Its
+    // send names the question again, or asks to go on after work that
+    // already ran; a send of the user's own cancels what waits.
+    final AgentsTurnAutoResume resumes = AgentsTurnAutoResume.instance;
+    AgentsResumeSend? resumeSend;
+    if (sideSend) {
+      resumes.noteUserWrote(sessionKey);
+    } else {
+      resumeSend = resumes.takeSend(sessionKey);
+    }
+    final bool isResume = resumeSend != null;
+    if (resumeSend != null) {
+      message = resumeSend.prompt ?? message;
+      images = resumeSend.images ?? images;
+      regenerate = resumeSend.regenerate;
+    }
+    // The host stored this send's prompt (`user_saved`): a later resend may
+    // replace the turn instead of asking a second time.
+    var promptStored = false;
+    // The host parked this run (`heartbeat.retry.paused`): it waits for the
+    // AI service itself, up to 24 h, and the same run goes on. Its end after
+    // that wait is final: the app does not start another 24 h on its own.
+    var hostParked = false;
     // This send's run, once the host acknowledged it. Several runs of one
     // thread (and of other agents) stream at once: only this run's frames
     // belong to this stream.
@@ -296,6 +322,31 @@ class AgentsChatTransport {
     /// The ledger's run of this stream, from [out.onListen] on.
     AgentsRun? ownRun;
 
+    /// The turn ended on [note] for a reason that can pass: it goes on by
+    /// itself. [hostRetries]: the host keeps the task and runs it again.
+    void noteResumable(String note, {bool hostRetries = false}) {
+      if (sideSend) return;
+      final AgentsRun? run = ownRun;
+      resumes.noteFailure(
+        sessionKey,
+        AgentsTurnFailure(
+          prompt: message,
+          images: attachmentPaths,
+          note: userFacingStreamError(note, messageIsUserFacing: true),
+          promptStored: promptStored || (run?.inputReturned ?? false),
+          didWork: run != null && run.toolCalls.isNotEmpty,
+          wasResume: isResume,
+          hostRetries: hostRetries,
+        ),
+      );
+    }
+
+    /// The turn is someone else's now (the outbox, the host's own run, the
+    /// user's stop), or it was answered: nothing waits for it.
+    void noteSettled() {
+      if (!sideSend) resumes.noteHandedOff(sessionKey);
+    }
+
     // CHAT-122: the run ended while this stream was not listening (the app
     // was in the background, the socket died), so its `done` never came
     // here. The host's idle header says so, and the replay it opens carries
@@ -332,18 +383,24 @@ class AgentsChatTransport {
         ledger.finish(ledgerKey, reason: 'lost');
         run.outcome = outcome;
       }
-      emit(
-        ErrorEvent(
+      final String notice =
           agentsRunEndNotice(
-                outcome,
-                error: error,
-                reason: reason,
-                inputReturned: inputReturned,
-              ) ??
-              agentsRunEndNotice(AgentsRunOutcome.lost) ??
-              '',
-        ),
-      );
+            outcome,
+            error: error,
+            reason: reason,
+            inputReturned: inputReturned,
+          ) ??
+          agentsRunEndNotice(AgentsRunOutcome.lost) ??
+          '';
+      // A run that failed or was lost goes on by itself; a stop is the
+      // user's, and an undelivered task is the outbox's.
+      if (outcome == AgentsRunOutcome.failed ||
+          outcome == AgentsRunOutcome.lost) {
+        noteResumable(notice);
+      } else {
+        noteSettled();
+      }
+      emit(ErrorEvent(notice));
       emit(const DoneEvent());
       closeOut();
     }
@@ -361,6 +418,8 @@ class AgentsChatTransport {
       int? lastMid,
       AgentsRunCost? cost, // F1: cost
       bool inputReturned = false,
+      String? error,
+      bool hostRetries = false,
     }) {
       if (terminated) return;
       terminated = true;
@@ -386,6 +445,28 @@ class AgentsChatTransport {
         cost: cost, // F1: cost
         inputReturned: inputReturned,
       );
+      switch (agentsRunOutcomeFor(reason: reason, finalAnswer: finalAnswer)) {
+        // Only an end that can pass goes on by itself: a stop, a step
+        // limit or a used-up budget (`budget_exceeded`) is the user's to
+        // decide, never a loop that runs on its own.
+        case AgentsRunOutcome.failed
+            when _resumableDoneReasons.contains(reason):
+          noteResumable(
+            agentsRunEndNotice(
+                  AgentsRunOutcome.failed,
+                  error: error,
+                  reason: reason,
+                ) ??
+                '',
+            hostRetries: hostRetries,
+          );
+        case AgentsRunOutcome.failed:
+        case AgentsRunOutcome.answered:
+        case AgentsRunOutcome.stopped:
+        case AgentsRunOutcome.lost:
+        case AgentsRunOutcome.notDelivered:
+          noteSettled();
+      }
       publishAnswer(finalAnswer, reason);
       emit(DoneEvent());
       closeOut();
@@ -556,6 +637,7 @@ class AgentsChatTransport {
               !identical(ledger.runFor(ledgerKey), ownRun)) {
             // The ledger moved on to another run; end only the stream.
             terminated = true;
+            noteSettled();
             emit(FinalContentEvent(answer));
             emit(const DoneEvent());
             closeOut();
@@ -606,6 +688,15 @@ class AgentsChatTransport {
           // the record would sit there and the task would go out again on the
           // next pairing, on top of a run that is working perfectly.
           ledger.heartbeat(ledgerKey);
+          // The status line reads the host's phase from the ledger: a parked
+          // run says "Paused, continues automatically", no error, no button.
+          ledger.hostPhase(
+            ledgerKey,
+            phase: event.phase,
+            tool: event.tool,
+            retry: event.retry,
+          );
+          if (event.retry?.paused ?? false) hostParked = true;
           clearPendingOnce();
           emit(
             HeartbeatEvent(
@@ -654,6 +745,13 @@ class AgentsChatTransport {
           terminated = true;
           ledger.taskRejected(ledgerKey, reason: event.reason);
           clearPendingOnce();
+          if (event.reason == 'queue_full') {
+            // The host is busy for a moment: the turn goes on by itself.
+            noteResumable(_taskRejectionText(event.reason));
+          } else {
+            // Queued for the next pairing, or refused for good.
+            noteSettled();
+          }
           if (event.isRetryable) {
             // `not_provisioned` is the one rejection the app can act on: the
             // host is up and simply does not have this session's token yet.
@@ -775,6 +873,7 @@ class AgentsChatTransport {
           break;
 
         case AgentsRelayUserSaved(:final userMid):
+          promptStored = true;
           // CHAT-200: the host stored this send's prompt as row [userMid].
           // The message on screen takes it, so "Fork from here" works now,
           // not after the next replay. A retry replaced an older row whose
@@ -848,6 +947,15 @@ class AgentsChatTransport {
             break;
           }
           terminated = true;
+          // The host's reason (no credits, the model is down): the turn goes
+          // on by itself, or the host keeps it and runs it again (`retry`).
+          if (hostParked) {
+            // The host already waited for the service (up to 24 h): its
+            // message ("send the message again later") stands.
+            noteSettled();
+          } else {
+            noteResumable(message, hostRetries: event.retry != null);
+          }
           ledger.finish(ledgerKey, reason: 'error', error: message);
           emit(ErrorEvent(message, code: StreamErrorCodes.streamFailure));
           emit(DoneEvent());
@@ -868,6 +976,8 @@ class AgentsChatTransport {
             // the host refused them, three copies of one question ran at once
             // and were billed three times (2026-09-13, 05:12 / 05:13 / 05:14).
             terminated = true;
+            // The host already runs this question: no copy goes after it.
+            noteSettled();
             // Nothing is left to re-send: the host has the question.
             unawaited(
               AgentsPendingTasks.clear(
@@ -919,6 +1029,8 @@ class AgentsChatTransport {
             lastMid: event.lastMid,
             cost: event.cost, // F1: cost
             inputReturned: event.inputReturned,
+            error: event.error,
+            hostRetries: event.hostRetry != null,
           );
         // The `run_ack` is the thread view's (its `_onInbound`, WS-7): it
         // sees every live terminal for the thread, including a run adopted
@@ -986,6 +1098,7 @@ class AgentsChatTransport {
               final String? answer = thisRun.finalAnswer;
               if (answer != null && answer.trim().isNotEmpty) {
                 terminated = true;
+                noteSettled();
                 emit(FinalContentEvent(answer));
                 emit(const DoneEvent());
                 closeOut();
@@ -995,6 +1108,7 @@ class AgentsChatTransport {
               if (outcome == AgentsRunOutcome.answered) {
                 // Answered with the text it streamed into this turn.
                 terminated = true;
+                noteSettled();
                 publishAnswer(null, thisRun.reason);
                 emit(const DoneEvent());
                 closeOut();
@@ -1011,6 +1125,8 @@ class AgentsChatTransport {
           return;
         }
         terminated = true;
+        // Never reached the computer: the app sends it again on its own.
+        noteSettled();
         emit(
           ErrorEvent(
             kAgentsNotSentNotice,
@@ -1043,6 +1159,9 @@ class AgentsChatTransport {
           chain = chain.then((_) async {
             if (terminated) return;
             terminated = true;
+            // The run may go on on the computer: after the reconnect the
+            // replay brings it, or the turn goes on by itself.
+            noteResumable(kAgentsConnectionDroppedNotice);
             ledger.finish(ledgerKey, reason: 'error');
             // `connectionLost`, not `streamFailure`: what raised here is the
             // SOCKET under the stream, not the run. The run belongs to the
@@ -1066,6 +1185,8 @@ class AgentsChatTransport {
       final controller = link.controller.value;
       if (controller == null) {
         terminated = true;
+        // The outbox sends it on the next pairing.
+        noteSettled();
         ledger.finish(ledgerKey, reason: kAgentsQueuedReason);
         // The prompt is not lost because the socket is down: it waits in the
         // outbox and goes out on the next pairing (bead cowork-i7sd). The row
@@ -1103,6 +1224,8 @@ class AgentsChatTransport {
             // that is gone): nothing goes out and nothing is queued, the user
             // has to change the selection. Said in plain words.
             terminated = true;
+            // The user has to change the files: nothing goes on alone.
+            noteSettled();
             ledger.finish(ledgerKey, reason: 'error');
             _notices.add(
               AgentsSendNotice(
@@ -1124,6 +1247,7 @@ class AgentsChatTransport {
             return;
           }
           terminated = true;
+          noteSettled();
           ledger.finish(ledgerKey, reason: kAgentsQueuedReason);
           // The socket said no, so nothing is in flight and there is nothing to
           // wait for an ack on. The prompt moves to the outbox instead, which
@@ -1178,6 +1302,8 @@ class AgentsChatTransport {
       // up again from the ledger and the replay when the reader comes back.
       if (!_takeStopIntent(sessionKey)) return;
       stopRequested = true;
+      // The user stopped it: it does not start again by itself.
+      noteSettled();
       final controller = link.controller.value;
       if (controller == null) return;
       // The thread stops animating even if the terminal this causes never
@@ -1222,6 +1348,16 @@ class AgentsChatTransport {
     return exit != null ? ' ✓ exit $exit\n' : ' ✓ done\n';
   }
 }
+
+/// `done.reason`s of a failed run that may go on by itself: the run broke
+/// (`error`, `failed`) or the host restarted under it. Every other reason
+/// (`stopped`, `max_iterations`, `budget_exceeded`, `host_shutdown`, ...)
+/// waits for the user.
+const Set<String?> _resumableDoneReasons = <String?>{
+  'error',
+  'failed',
+  kAgentsHostRestartedReason,
+};
 
 /// The answer text of one turn from its replayed passes, joined the way the
 /// replay loader joins them into one row, so the turn this stream finalizes

@@ -200,8 +200,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   Future<void> commonSendVoiceOrSynthetic(String text) =>
       _sendComposerOrVoice(voiceText: text);
   @override
-  Future<void> commonContinueGenerationAt(int aiIndex) =>
-      _continueGenerationAt(aiIndex);
+  Future<void> commonContinueGenerationAt(
+    int aiIndex, {
+    bool automatic = false,
+  }) => _continueGenerationAt(aiIndex, automatic: automatic);
   @override
   void commonOnQuestionSkipped() {}
   // --- Outbox on screen (docs/OFFLINE_SEND.md) ---
@@ -2490,9 +2492,14 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   ///
   /// Triggered by the "Continue generation" affordance the bubble renders on
   /// any AI message whose persisted status is [ChatMessageStatus.interrupted].
-  Future<void> _continueGenerationAt(int aiIndex) async {
+  Future<void> _continueGenerationAt(
+    int aiIndex, {
+    bool automatic = false,
+  }) async {
+    // [automatic]: an Agents turn that goes on by itself. It shows no snack
+    // bar and does not scroll (this path never scrolls).
     if (_streamingHandler.isStreaming || _streamingHandler.isSending) {
-      showSnackBar('Please wait');
+      if (!automatic) showSnackBar('Please wait');
       return;
     }
     final request = ChatUiHelpers.prepareContinuation(
@@ -2500,9 +2507,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
       messageIndex: aiIndex,
       fallbackModelId: selectedModelId,
       fallbackProvider: selectedProviderSlug,
+      chatId: activeChatId,
     );
     if (request == null) {
-      showSnackBar('Nothing to continue from');
+      if (!automatic) showSnackBar('Nothing to continue from');
       return;
     }
 
@@ -2512,7 +2520,7 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     final String chatId = activeChatId!;
     final runtime = ChatRuntimeRegistry.instance.get(chatId);
     if (runtime.isSending.value || _streamingHandler.isChatStreaming(chatId)) {
-      showSnackBar('Please wait');
+      if (!automatic) showSnackBar('Please wait');
       return;
     }
     runtime.isSending.value = true;

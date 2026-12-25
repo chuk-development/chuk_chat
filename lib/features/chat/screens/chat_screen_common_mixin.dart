@@ -88,7 +88,14 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   Workspace? commonResolveWorkspace(String chatId);
   void commonStoreCompaction(String chatId, CompactionOutcome outcome);
   Future<void> commonSendVoiceOrSynthetic(String text);
-  Future<void> commonContinueGenerationAt(int aiIndex);
+
+  /// Goes on with the interrupted answer at [aiIndex]. [automatic]: no one
+  /// asked for it (an Agents turn that goes on by itself): it moves neither
+  /// the scroll position nor the focus, and shows no snack bar.
+  Future<void> commonContinueGenerationAt(
+    int aiIndex, {
+    bool automatic = false,
+  });
   void commonOnQuestionSkipped();
   String? voiceChatId;
 

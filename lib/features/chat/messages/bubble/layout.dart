@@ -553,15 +553,67 @@ extension _MessageBubbleLayout on _MessageBubbleState {
     );
   }
 
+  /// The quiet line of a failed Agents turn that goes on by itself
+  /// ([AgentsTurnAutoResume]): no error, no button, nothing to do.
+  Widget _buildPausedTurnLine(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Color color = theme.colorScheme.onSurfaceVariant;
+    final TextStyle style =
+        (theme.textTheme.bodySmall ?? const TextStyle(fontSize: 12)).copyWith(
+          color: color,
+          height: 1.35,
+        );
+    final String label =
+        AppLocalizations.of(context)?.agentsTurnPaused ??
+        'Paused, continues automatically';
+    return Padding(
+      key: const ValueKey<String>('agents-paused-turn-line'),
+      padding: EdgeInsets.only(top: _runGapAbove + 4, bottom: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SizedBox(
+            height: (style.fontSize ?? 12) * (style.height ?? 1.35),
+            child: Center(
+              child: AppIcon(
+                Icons.pause_circle_outline,
+                size: 14,
+                color: color,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Flexible(child: Text(label, style: style)),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAiBubble(BuildContext context) {
-    const bool isUserMessage = false;
-    const bool alignRight = false;
-    if (widget.turnFailed &&
+    final bool agentsFailedRow =
         _agentsBubbles &&
         !widget.isStreamingMessage &&
-        widget.message.trim().isNotEmpty) {
-      return _buildFailedTurnLine(context);
-    }
+        widget.message.trim().isNotEmpty &&
+        (widget.turnFailed || widget.status == ChatMessageStatus.interrupted);
+    if (!agentsFailedRow) return _buildAiBubbleBody(context);
+    // A failed Agents turn: its error line, or, while it waits to go on by
+    // itself, the paused line in its place.
+    return ValueListenableBuilder<Map<String, String>>(
+      valueListenable: AgentsTurnAutoResume.instance.waitingRows,
+      builder: (BuildContext context, Map<String, String> waiting, _) {
+        final String? key = widget.messageId;
+        if (key != null && waiting[widget.chatId] == key) {
+          return _buildPausedTurnLine(context);
+        }
+        if (widget.turnFailed) return _buildFailedTurnLine(context);
+        return _buildAiBubbleBody(context);
+      },
+    );
+  }
+
+  Widget _buildAiBubbleBody(BuildContext context) {
+    const bool isUserMessage = false;
+    const bool alignRight = false;
     // Only the messenger thread swaps an empty running turn for typing dots;
     // the relay may stay silent for a while before the first token.
     final bool working =
@@ -787,11 +839,13 @@ extension _MessageBubbleLayout on _MessageBubbleState {
           : answerBody,
     );
 
+    // Never in an Agents thread: its failed turn goes on by itself.
     final bool showContinueButton =
         !widget.isUser &&
         !widget.isStreamingMessage &&
         widget.status == ChatMessageStatus.interrupted &&
-        widget.onContinueGeneration != null;
+        widget.onContinueGeneration != null &&
+        !_agentsBubbles;
 
     return Align(
       alignment: Alignment.centerLeft,

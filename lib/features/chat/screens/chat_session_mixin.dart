@@ -145,8 +145,11 @@ mixin ChatSessionMixin<T extends ChatScreen> on ChatOutboxMixin<T> {
   @override
   void didUpdateWidget(covariant T oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // A card at the end of the thread (a skill proposal, a takeover, an
+    // answered question) comes into view for a reader at the end. Forced, it
+    // pulled a reader who had scrolled up to read down to the bottom.
     if (widget.transcriptFooter != null && oldWidget.transcriptFooter == null) {
-      scrollChatToBottom(force: true);
+      scrollChatToBottom();
     }
   }
 

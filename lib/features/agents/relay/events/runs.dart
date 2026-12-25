@@ -50,7 +50,18 @@ class AgentsHostRetry {
     required this.inSeconds,
     this.reason,
     this.givesUpInSeconds,
+    this.paused = false,
+    this.retryAt,
   });
+
+  /// The host parked the run: the AI service is paused (no credits, an
+  /// outage) and the SAME run goes on when it is back, up to 24 h (wire
+  /// `heartbeat.retry.paused`). The thread shows one quiet "Paused,
+  /// continues automatically" line, and the app never sends a copy.
+  final bool paused;
+
+  /// When the host looks again (wire `retry.retry_at`), if it said.
+  final DateTime? retryAt;
 
   /// The number of the retry that waits (1 = the first).
   final int attempt;
@@ -72,11 +83,14 @@ class AgentsHostRetry {
     final Object? attempt = raw['attempt'];
     final Object? givesUp = raw['gives_up_in'];
     final Object? reason = raw['reason'];
+    final Object? at = raw['retry_at'];
     return AgentsHostRetry(
       attempt: attempt is num ? attempt.toInt() : 1,
       inSeconds: wait.toDouble(),
       reason: _nonEmptyString(reason),
       givesUpInSeconds: givesUp is num ? givesUp.toDouble() : null,
+      paused: raw['paused'] == true,
+      retryAt: at is String ? DateTime.tryParse(at) : null,
     );
   }
 
@@ -86,10 +100,19 @@ class AgentsHostRetry {
       other.attempt == attempt &&
       other.inSeconds == inSeconds &&
       other.reason == reason &&
-      other.givesUpInSeconds == givesUpInSeconds;
+      other.givesUpInSeconds == givesUpInSeconds &&
+      other.paused == paused &&
+      other.retryAt == retryAt;
 
   @override
-  int get hashCode => Object.hash(attempt, inSeconds, reason, givesUpInSeconds);
+  int get hashCode => Object.hash(
+    attempt,
+    inSeconds,
+    reason,
+    givesUpInSeconds,
+    paused,
+    retryAt,
+  );
 }
 
 /// The host says what it did with one `task` frame (wire `task_ack`).
@@ -195,7 +218,13 @@ class AgentsRelayDone extends AgentsRelayInbound {
     this.cost,
     // ── end F1 ──
     this.inputReturned = false,
+    this.hostRetry,
   });
+
+  /// The run ended without an answer, but the host keeps the task and runs
+  /// it again by itself (wire `done.retry`, the shape of `heartbeat.retry`).
+  /// The app sends no copy of its own. Null on every other terminal.
+  final AgentsHostRetry? hostRetry;
 
   /// The run ended before its first model step, and the host kept the
   /// user's message in the thread (wire `done.input_returned`, #107): the

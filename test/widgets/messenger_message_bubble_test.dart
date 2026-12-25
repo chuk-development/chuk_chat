@@ -560,9 +560,10 @@ void main() {
     );
     await tester.pump();
     // A break-off is worth showing: the same turn without it collapses into
-    // the quiet line. Here the way to continue stays on screen.
+    // the quiet line. It offers no Continue: an Agents turn goes on by
+    // itself (agents_turn_auto_resume.dart, owner 2026-12-25).
     expect(find.textContaining('Worked'), findsNothing);
-    expect(find.text('Continue generation'), findsOneWidget);
+    expect(find.text('Continue generation'), findsNothing);
   });
 
   testWidgets('an ask_user without options is not a reason for a bubble', (
@@ -826,9 +827,8 @@ void main() {
   });
 
   testWidgets(
-    'interrupted answer keeps continuation and no working indicator',
+    'interrupted answer keeps its text, no Continue, no working indicator',
     (tester) async {
-      var continued = false;
       await tester.pumpWidget(
         wrap(
           MessageBubble(
@@ -836,14 +836,15 @@ void main() {
             isUser: false,
             messengerMode: true,
             status: ChatMessageStatus.interrupted,
-            onContinueGeneration: () => continued = true,
+            onContinueGeneration: () {},
           ),
         ),
       );
       await tester.pump();
       expect(find.text('…'), findsNothing);
-      await tester.tap(find.text('Continue generation'));
-      expect(continued, isTrue);
+      expect(find.textContaining('Teilantwort'), findsWidgets);
+      // An Agents turn goes on by itself (agents_turn_auto_resume.dart).
+      expect(find.text('Continue generation'), findsNothing);
     },
   );
 }

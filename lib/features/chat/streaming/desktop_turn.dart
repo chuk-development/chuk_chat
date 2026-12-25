@@ -74,16 +74,32 @@ final class DesktopTurn {
 
 /// The answer under construction. Retrying an empty response drops only
 /// this attempt's tool rounds, never the answer being continued.
+///
+/// In an Agents thread ([agentsThread]) the new text is its own paragraph
+/// after what the turn kept: the host writes a new message, it does not go
+/// on mid-sentence. Glued on, "... try again later." and the answer read
+/// as one line ("later.Berechtigter Einwand").
 final class DesktopTurnOutput {
-  DesktopTurnOutput({String? priorText, List<ContentBlock>? priorBlocks})
-    : prefix = (priorText ?? '').trimRight(),
-      _seed = [...?priorBlocks] {
-    if (_seed.isEmpty && prefix.isNotEmpty) {
-      _seed.add(ContentBlock.text(prefix));
+  DesktopTurnOutput({
+    String? priorText,
+    List<ContentBlock>? priorBlocks,
+    bool agentsThread = false,
+  }) : prefix = _prefixOf(priorText, agentsThread),
+       _seed = [...?priorBlocks] {
+    final String kept = (priorText ?? '').trimRight();
+    if (_seed.isEmpty && kept.isNotEmpty) {
+      _seed.add(ContentBlock.text(kept));
     }
     blocks.addAll(_seed);
   }
 
+  static String _prefixOf(String? priorText, bool agentsThread) {
+    final String kept = (priorText ?? '').trimRight();
+    if (!agentsThread || kept.trim().isEmpty) return kept;
+    return '${kept.trim()}\n\n';
+  }
+
+  /// What the turn kept, with the separator the new text needs after it.
   final String prefix;
   final List<ContentBlock> _seed;
   final blocks = <ContentBlock>[];

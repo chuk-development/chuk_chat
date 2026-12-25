@@ -81,9 +81,15 @@ class AgentsTurnStatus {
     this.toolName,
     this.toolFromHost = false,
     this.retryInSeconds,
+    this.paused = false,
   });
 
   final AgentsTurnPhase phase;
+
+  /// For [AgentsTurnPhase.retrying]: the host parked the run until the AI
+  /// service is back (`heartbeat.retry.paused`). The line says "Paused,
+  /// continues automatically", with no countdown and no button.
+  final bool paused;
 
   /// For [AgentsTurnPhase.retrying]: whole seconds until the host asks the
   /// model again. Null when the host gave no wait.
@@ -128,6 +134,7 @@ class AgentsTurnStatus {
     l10n: l10n,
     toolLabel: _localToolLabel(l10n) ?? toolLabel,
     retryInSeconds: retryInSeconds,
+    paused: paused,
   );
 
   String? _localToolLabel(AppLocalizations? l10n) {
@@ -145,11 +152,18 @@ class AgentsTurnStatus {
       other.toolLabel == toolLabel &&
       other.toolName == toolName &&
       other.toolFromHost == toolFromHost &&
-      other.retryInSeconds == retryInSeconds;
+      other.retryInSeconds == retryInSeconds &&
+      other.paused == paused;
 
   @override
-  int get hashCode =>
-      Object.hash(phase, toolLabel, toolName, toolFromHost, retryInSeconds);
+  int get hashCode => Object.hash(
+    phase,
+    toolLabel,
+    toolName,
+    toolFromHost,
+    retryInSeconds,
+    paused,
+  );
 
   @override
   String toString() => 'AgentsTurnStatus($phase, $toolLabel)';
@@ -283,6 +297,9 @@ AgentsTurnStatus? _hostStatus(AgentsRun run) {
       // The wait as of the beat, less the time since: the line counts down
       // between beats too, and never below zero.
       final AgentsHostRetry? retry = run.hostRetry;
+      if (retry != null && retry.paused) {
+        return const AgentsTurnStatus(AgentsTurnPhase.retrying, paused: true);
+      }
       final DateTime? at = run.hostPhaseAt;
       int? left;
       if (retry != null) {
@@ -304,6 +321,7 @@ String agentsTurnPhaseLabel(
   AppLocalizations? l10n,
   String? toolLabel,
   int? retryInSeconds,
+  bool paused = false,
 }) {
   final AppLocalizations? l = l10n;
   return switch (phase) {
@@ -322,6 +340,8 @@ String agentsTurnPhaseLabel(
           : (l?.agentsPhaseWorking ?? 'Working'),
     AgentsTurnPhase.working => l?.agentsPhaseWorking ?? 'Working',
     AgentsTurnPhase.writing => l?.agentsPhaseWriting ?? 'Writing',
+    AgentsTurnPhase.retrying when paused =>
+      l?.agentsTurnPaused ?? 'Paused, continues automatically',
     AgentsTurnPhase.retrying =>
       retryInSeconds == null || retryInSeconds <= 0
           ? (l?.agentsPhaseRetryingNow ??

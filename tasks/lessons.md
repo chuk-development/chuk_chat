@@ -301,3 +301,24 @@ window). It asks for that next frame, so an open sidebar hid the bug.
 - With Settings > Diagnostics logging on, each turn of the wheel writes one
   "Wheel" line (steps, pixels asked, pixels moved). No line means that the
   event never reached the chat.
+
+## 2026-12-25 · Chat follow: who moves the list while an answer streams
+
+The owner scrolled up during a stream and the chat pulled him down again.
+Three causes, none of them the wheel itself:
+
+- The list got shorter (typing dots gone, a thinking block folded) and
+  clamped the reader at the new end. "Distance 0" counted as "back at the
+  bottom", so the next token followed again. Now only the reader's own move
+  down (or the jump button, a send, an open) clears `_leftBottom`.
+- An Agents replay after a run remounts the chat screen
+  (`agents_thread_view.dart`, `_screenGeneration`), and a new screen opened
+  at the end. The old screen now leaves the reader's place in `deactivate()`
+  (not `dispose()`: the new screen opens the chat before the old one is
+  disposed), and the new one opens there (`ChatScrollMixin._ReadingPlace`).
+- A card at the end of the thread (`transcriptFooter`, e.g. a skill
+  proposal) forced a scroll to the bottom.
+
+A long answer is followed only until its question reaches the top
+(`followAnchorRow`, `_followTarget`). Follow jumps only go down.
+Tests: `test/features/chat/controllers/chat_scroll_follow_test.dart`.

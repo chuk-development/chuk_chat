@@ -147,7 +147,23 @@ String stripStreamErrorNotice(String text) {
 ///
 /// A text block that held nothing but the notice is dropped; the rest keep
 /// their order, so the blocks still describe the same turn.
-String? stripStreamErrorNoticeFromBlocksJson(String? blocksJson) {
+String? stripStreamErrorNoticeFromBlocksJson(String? blocksJson) =>
+    _cleanTextBlocksJson(blocksJson, stripStreamErrorNotice);
+
+/// [withoutTurnNote] for a stored content-block list: an Agents turn that
+/// goes on after a failure keeps its work, never the failure's line.
+String? withoutTurnNoteInBlocksJson(String? blocksJson, String note) =>
+    note.trim().isEmpty
+    ? blocksJson
+    : _cleanTextBlocksJson(
+        blocksJson,
+        (String text) => withoutTurnNote(text.trim(), note),
+      );
+
+String? _cleanTextBlocksJson(
+  String? blocksJson,
+  String Function(String text) clean,
+) {
   if (blocksJson == null || blocksJson.trim().isEmpty) return blocksJson;
   final dynamic decoded;
   try {
@@ -168,7 +184,7 @@ String? stripStreamErrorNoticeFromBlocksJson(String? blocksJson) {
       kept.add(block);
       continue;
     }
-    final String cleaned = stripStreamErrorNotice(
+    final String cleaned = clean(
       (block['text'] ?? block['content'] ?? '').toString(),
     );
     if (cleaned.isEmpty) continue;

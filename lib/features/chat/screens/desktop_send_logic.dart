@@ -607,6 +607,9 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     // reported through [onVoiceTurnStarted] (voice/voice_turn_queue.dart).
     String? voiceText,
     VoiceTurnStarted? onVoiceTurnStarted,
+    // A continuation nobody asked for (an Agents turn that goes on by
+    // itself): no forced scroll, no focus, no snack bar.
+    bool automatic = false,
   }) async {
     // CHAT-80: the agent still works on the last message. This one is
     // answered next to it, at once: no queue in an Agents thread.
@@ -618,7 +621,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
       await _detachForSideSend();
     }
     if (_activeSendOperationId != null) {
-      showSnackBar('Please wait');
+      if (!automatic) showSnackBar('Please wait');
       return;
     }
     final int sendOperationId = _beginSendOperation();
@@ -773,7 +776,9 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
 
       if (isContinuation && !NetworkStatusService.isOnline) {
         ChatStorageService.isMessageOperationInProgress = false;
-        showSnackBar('You are offline. Please check your connection.');
+        if (!automatic) {
+          showSnackBar('You are offline. Please check your connection.');
+        }
         return;
       }
       if (isContinuation &&
@@ -886,9 +891,13 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
         return;
       }
 
-      scrollChatToBottom(force: true);
-      if (voiceText == null) {
-        Future.delayed(Duration.zero, () => composerFocusNode.requestFocus());
+      // An automatic continue leaves the reader where they are: the stream
+      // follows only a reader who is at the bottom already.
+      if (!automatic) {
+        scrollChatToBottom(force: true);
+        if (voiceText == null) {
+          Future.delayed(Duration.zero, () => composerFocusNode.requestFocus());
+        }
       }
 
       // An artifact can arrive before the first two-second autosave. As on
@@ -1102,6 +1111,7 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     final output = DesktopTurnOutput(
       priorText: continuePriorText,
       priorBlocks: continuePriorContentBlocks,
+      agentsThread: ChatOrigin.isAgentsThread(chatIdForStream),
     );
 
     Future<void> startStreamPass({
@@ -1383,7 +1393,11 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
               failureCode: code,
             );
 
-            if (!turn.isResend && mounted) {
+            // A failed Agents turn that goes on by itself raises no toast:
+            // the row says it is paused, and nobody has to do anything.
+            if (!turn.isResend &&
+                mounted &&
+                !AgentsTurnAutoResume.instance.owns(chatIdForStream)) {
               // The same plain sentence as the error card, never the raw
               // transport text (CHAT-434). An Agents thread's transport
               // message is already curated, so it stays as it is.

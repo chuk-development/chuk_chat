@@ -2,6 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:chuk_chat/features/agents/activity/agents_live_status.dart';
+import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart'
+    show isAgentsRunNoticeRow;
+import 'package:chuk_chat/features/agents/thread/agents_turn_auto_resume.dart';
 import 'package:chuk_chat/features/agents/widgets/agents_checkpoints_sheet.dart';
 import 'package:chuk_chat/features/chat/messages/bubble/read_aloud_action.dart';
 import 'package:chuk_chat/features/chat/messages/chat_message_list_item.dart';
@@ -38,6 +41,19 @@ mixin ChatTranscriptMixin<T extends ChatScreen> on ChatScreenCommonMixin<T> {
   @override
   bool get transcriptStreaming => commonIsStreaming || commonIsSending;
 
+  /// The follow of a long answer stops when its question reaches the top.
+  @override
+  int get followAnchorRow {
+    for (int i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]['sender'] == 'user') return i;
+    }
+    return -1;
+  }
+
+  /// A remounted screen (an Agents replay) opens where the reader was.
+  @override
+  String? get scrollMemoryKey => activeChatId;
+
   bool get showsHostTyping =>
       widget.isAgentsChat &&
       widget.hostRunActive &&
@@ -60,6 +76,66 @@ mixin ChatTranscriptMixin<T extends ChatScreen> on ChatScreenCommonMixin<T> {
       ),
     ),
   );
+
+  /// Hands a failed last row of an Agents thread to [AgentsTurnAutoResume],
+  /// which asks again by itself (owner, 2026-12-25: no Retry, no Continue).
+  /// Only when the transport put the turn on record as one that can go on.
+  void _offerAgentsResume(Uuid uuid) {
+    final String? chatId = activeChatId;
+    if (chatId == null ||
+        !ChatOrigin.isAgentsThread(chatId) ||
+        !AgentsTurnAutoResume.instance.owns(chatId) ||
+        messages.isEmpty) {
+      return;
+    }
+    final Map<String, String> row = messages.last;
+    if (row['sender'] != 'ai' || !_agentsTurnFailed(row)) return;
+    final String rowKey = ChatUiHelpers.stableUiKey(row, uuid);
+    final String? question = _lastUserText();
+    AgentsResumeReadiness readiness() {
+      if (!mounted || activeChatId != chatId) {
+        return AgentsResumeReadiness.away;
+      }
+      if (commonIsStreaming || commonIsSending) {
+        return AgentsResumeReadiness.busy;
+      }
+      if (messages.isEmpty) return AgentsResumeReadiness.gone;
+      final Map<String, String> last = messages.last;
+      // Answered meanwhile (the replay), or the user wrote something new.
+      if (last['sender'] != 'ai' ||
+          !_agentsTurnFailed(last) ||
+          _lastUserText() != question) {
+        return AgentsResumeReadiness.gone;
+      }
+      return AgentsResumeReadiness.ready;
+    }
+
+    // After the frame: the service tells the row to draw its paused line.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      AgentsTurnAutoResume.instance.offer(
+        chatId,
+        AgentsResumeBinding(
+          rowKey: rowKey,
+          readiness: readiness,
+          // Automatic: the reader keeps the place they read at.
+          resume: () =>
+              commonContinueGenerationAt(messages.length - 1, automatic: true),
+        ),
+      );
+    });
+  }
+
+  static bool _agentsTurnFailed(Map<String, String> row) =>
+      isTurnError(row) ||
+      row['status'] == 'interrupted' ||
+      isAgentsRunNoticeRow(row);
+
+  String? _lastUserText() {
+    for (int i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]['sender'] == 'user') return messages[i]['text'] ?? '';
+    }
+    return null;
+  }
 
   Widget buildChatTranscript({
     required EdgeInsets padding,
@@ -107,6 +183,7 @@ mixin ChatTranscriptMixin<T extends ChatScreen> on ChatScreenCommonMixin<T> {
       // ([TranscriptRowMemo]).
       final Map<String, String> raw = messages[i];
       final bool isLast = i == messages.length - 1;
+      if (isLast) _offerAgentsResume(uuid);
       final bool isFlyInRow =
           flyInKey != null &&
           raw['sender'] == 'user' &&
@@ -212,12 +289,15 @@ mixin ChatTranscriptMixin<T extends ChatScreen> on ChatScreenCommonMixin<T> {
         onConnectMcpServer: connectMcpCallbackForMessage(i, data),
         onOpenUiMessage: sendOpenUiMessage,
         onSwitchVariant: (variant) => switchVariantAt(i, variant),
+        // An Agents thread offers no Continue: a failed turn goes on by
+        // itself (_offerAgentsResume).
         onContinueGeneration:
             !data.isUser &&
                 i == messages.length - 1 &&
                 data.status == ChatMessageStatus.interrupted &&
                 !commonIsStreaming &&
-                (desktop || !commonIsSending)
+                (desktop || !commonIsSending) &&
+                !ChatOrigin.isAgentsThread(activeChatId)
             ? () => commonContinueGenerationAt(i)
             : null,
         messengerMode: messenger != null,

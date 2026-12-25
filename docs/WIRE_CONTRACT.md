@@ -794,6 +794,17 @@ message like `the model service did not answer for 30 min (9 retries, last
 error: HTTP 503); the task stopped`. A Stop during the wait ends the run at
 once.
 
+### `error.retry` / `done.retry` (app side IMPLEMENTED, additive)
+
+A terminal without an answer may carry the same `retry` object as a beat
+(`{"attempt", "in", "reason"?, "gives_up_in"?}`). It means: the host keeps
+the task and runs it again by itself later. The app then sends no copy of
+its own and shows the turn as paused. Without it, the app asks again on its
+own after a failure that can pass (docs/OFFLINE_SEND.md, "Agents: a failed
+turn goes on by itself"): the same prompt, with `regenerate` when the host
+sent `user_saved` for it. A resend that meets the same prompt still in
+flight must be answered `done` `reason: "duplicate"` (it is today).
+
 ### `browser_view` `started` (extended, additive)
 
 ```json

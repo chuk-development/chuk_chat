@@ -2,7 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart'
-    show RenderAbstractViewport, ScrollCacheExtent, ScrollDirection;
+    show
+        RenderAbstractViewport,
+        RenderSliver,
+        RenderSliverMultiBoxAdaptor,
+        RenderViewport,
+        RenderViewportBase,
+        ScrollCacheExtent,
+        ScrollDirection;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -126,10 +133,18 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
   int _transcriptSplit = 0;
   List<Map<String, String>> _transcriptSnapshot = const [];
 
+  /// The split the slivers on screen were built with ([buildAnchoredTranscript]).
+  /// [_transcriptSplit] can move ahead of it between a setState and the next
+  /// layout; the row walk ([_laidOutRows]) reads the render tree, so it needs
+  /// this one.
+  int _builtSplit = 0;
+
   /// Offset a new scroll position starts at: the bottom of the history for an
-  /// anchored thread, the top otherwise.
+  /// anchored thread, the top otherwise, or the place a reader had on the
+  /// screen this one replaced ([_restoreReadingPlace]).
   double get transcriptInitialOffset =>
-      anchoredTranscript && _transcriptSplit > 0 ? transcriptBottomInset : 0;
+      _restoredOffset ??
+      (anchoredTranscript && _transcriptSplit > 0 ? transcriptBottomInset : 0);
 
   /// How many rows grow upwards from the center line. Call from build.
   ///
@@ -169,6 +184,11 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
 
   /// Open the current rows at their bottom (anchored hosts only).
   void _anchorTranscriptAtBottom() {
+    final _ReadingPlace? place = _takeReadingPlace();
+    if (place != null) {
+      _restoreReadingPlace(place);
+      return;
+    }
     final List<Map<String, String>> rows = transcriptRows;
     int split = rows.length;
     if (transcriptStreaming && split > 0) split--;
@@ -187,12 +207,236 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
         // offset quietly is enough, because the rebuild lays the list out
         // again anyway. The settle below reports it after the frame.
         scrollController.position.correctPixels(target);
+        _lastPixels = double.nan;
       } else {
-        scrollController.jumpTo(target);
+        _jumpOwn(target);
       }
     }
     settleScrollToBottom();
     if (split > 0) _collapseShortTranscript();
+  }
+
+  // ---------------------------------------------------------------------------
+  // The reader's place across a remount.
+  //
+  // An Agents thread mounts a NEW chat screen when a replay rewrote the rows
+  // of the thread on screen (agents_thread_view.dart, `_screenGeneration`),
+  // which happens right after a run ends. A new screen opens its chat at the
+  // bottom, so a reader who had scrolled up to read the answer was thrown to
+  // the very end of it the moment it finished. The screen that goes away
+  // leaves the reader's place here, the next one that opens the same chat
+  // takes it.
+  // ---------------------------------------------------------------------------
+
+  /// The host's chat id, for [_ReadingPlace]. Null: the place is not kept.
+  String? get scrollMemoryKey => null;
+
+  /// Where the reader is while not at the bottom; null at the bottom.
+  _ReadingPlace? _place;
+  bool _placeScheduled = false;
+
+  /// The offset [transcriptInitialOffset] hands to a position created right
+  /// after a restore, until that first layout is done.
+  double? _restoredOffset;
+
+  void _notePlaceSoon() {
+    if (_placeScheduled) return;
+    _placeScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _placeScheduled = false;
+      if (mounted) _notePlace();
+    });
+  }
+
+  /// The first row the reader sees and where its top is on screen.
+  void _notePlace() {
+    final String? chat = scrollMemoryKey;
+    if (chat == null || isStickyBottom || !scrollController.hasClients) {
+      _place = null;
+      return;
+    }
+    final int count = transcriptRows.length;
+    _RowBox? first;
+    for (final _RowBox row in _laidOutRows()) {
+      if (row.index < 0 || row.index >= count) continue;
+      // Rows behind the floating header are not what the reader reads.
+      if (row.bottom <= transcriptTopInset) continue;
+      if (first == null || row.top < first.top) first = row;
+    }
+    _place = first == null
+        ? null
+        : _ReadingPlace(
+            chat: chat,
+            row: first.index,
+            dy: first.top,
+            viewport: scrollController.position.viewportDimension,
+            topInset: transcriptTopInset,
+          );
+  }
+
+  /// The place the screen this one replaced (in this frame) left for the
+  /// same chat.
+  _ReadingPlace? _takeReadingPlace() {
+    final _ReadingPlace? place = _readingPlaceHandoff;
+    final String? chat = scrollMemoryKey;
+    if (place == null || chat == null || place.chat != chat) return null;
+    _readingPlaceHandoff = null;
+    if (place.row >= transcriptRows.length) return null;
+    return place;
+  }
+
+  /// Open the rows with [place]'s row exactly where it was on screen: the row
+  /// becomes the first one below the center line, so nothing between it and
+  /// the end has to be laid out, and the reader is left alone.
+  void _restoreReadingPlace(_ReadingPlace place) {
+    final List<Map<String, String>> rows = transcriptRows;
+    final int split = place.row;
+    setState(() {
+      _transcriptSplit = split;
+      _transcriptSnapshot = List<Map<String, String>>.of(rows.take(split));
+      transcriptEpoch++;
+    });
+    // With history above the line, offset 0 puts the line (the row's top) at
+    // the bottom edge; without, the row is the first one under the padding.
+    final double offset = split > 0
+        ? place.viewport - place.dy
+        : place.topInset - place.dy;
+    _restoredOffset = offset;
+    isStickyBottom = false;
+    _leftBottom = true;
+    if (scrollController.hasClients) {
+      final ScrollPosition position = scrollController.position;
+      if (position is ScrollPositionWithSingleContext) position.goIdle();
+      position.correctPixels(offset);
+    }
+    _lastPixels = double.nan;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _restoredOffset = null;
+      if (mounted) onScrollChanged();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rows on screen, from the render tree.
+  // ---------------------------------------------------------------------------
+
+  /// Every row the list has laid out (on screen and in the cache area), with
+  /// its top in the viewport's coordinates. Read after a layout.
+  List<_RowBox> _laidOutRows() {
+    final List<_RowBox> out = <_RowBox>[];
+    if (!scrollController.hasClients) return out;
+    final RenderObject? root = scrollController.position.context.storageContext
+        .findRenderObject();
+    RenderViewportBase? found;
+    void findViewport(RenderObject node) {
+      if (found != null) return;
+      if (node is RenderViewportBase) {
+        found = node;
+        return;
+      }
+      node.visitChildren(findViewport);
+    }
+
+    if (root != null) findViewport(root);
+    final RenderViewportBase? viewport = found;
+    if (viewport == null || !viewport.attached || !viewport.hasSize) {
+      return out;
+    }
+    final RenderSliver? center = viewport is RenderViewport
+        ? viewport.center
+        : null;
+    // Slivers before the center grow upwards: their child j is row
+    // split - 1 - j. A plain list has its first sliver as the center.
+    bool beforeCenter = center != null;
+    final int split = _builtSplit;
+    viewport.visitChildren((RenderObject sliver) {
+      if (identical(sliver, center)) beforeCenter = false;
+      final bool history = beforeCenter;
+      RenderSliverMultiBoxAdaptor? list;
+      void findList(RenderObject node) {
+        if (list != null) return;
+        if (node is RenderSliverMultiBoxAdaptor) {
+          list = node;
+          return;
+        }
+        node.visitChildren(findList);
+      }
+
+      findList(sliver);
+      final RenderSliverMultiBoxAdaptor? rowsSliver = list;
+      if (rowsSliver == null) return;
+      for (
+        RenderBox? child = rowsSliver.firstChild;
+        child != null;
+        child = rowsSliver.childAfter(child)
+      ) {
+        if (!child.hasSize) continue;
+        final int j = rowsSliver.indexOf(child);
+        out.add(
+          _RowBox(
+            history ? split - 1 - j : split + j,
+            child.localToGlobal(Offset.zero, ancestor: viewport).dy,
+            child.size.height,
+          ),
+        );
+      }
+    });
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // The follow stops at the question.
+  //
+  // A reader at the bottom is carried along by a streaming answer, but only
+  // until the question it answers reaches the top of the view (ChatGPT,
+  // Claude.ai). From there the answer grows below the fold and the reader
+  // reads down from its start; the jump button takes them to the end. A
+  // reader who goes past that point themselves (scrolls down, presses the
+  // button) is followed to the very end again.
+  // ---------------------------------------------------------------------------
+
+  /// Index of the row the follow stops at: the last question. -1: no stop.
+  int get followAnchorRow => -1;
+
+  /// The question whose stop the reader went past. Its cap is off until the
+  /// next question.
+  Map<String, String>? _capReleasedRow;
+
+  /// Where a follow may take the list: the end, or the stop before it.
+  double _followTarget(ScrollPosition position) {
+    final double end = position.maxScrollExtent;
+    if (end - position.pixels <= 0.5) return end;
+    final double? cap = _followCap(position);
+    return cap == null ? end : math.min(end, cap);
+  }
+
+  /// The offset that puts the last question's top under the list's top
+  /// padding, or null when there is no stop (any more).
+  double? _followCap(ScrollPosition position) {
+    final List<Map<String, String>> rows = transcriptRows;
+    final int anchor = followAnchorRow;
+    if (anchor < 0 || anchor >= rows.length) return null;
+    if (identical(_capReleasedRow, rows[anchor])) return null;
+    _RowBox? question;
+    _RowBox? answer;
+    for (final _RowBox row in _laidOutRows()) {
+      if (row.index == anchor) question = row;
+      if (row.index == anchor + 1 && anchor + 1 < rows.length) answer = row;
+    }
+    // Not laid out: far above the view, the stop is long behind.
+    if (question == null) return null;
+    // A question taller than a third of the view would push the answer's
+    // start out of sight: stop at the answer instead.
+    final _RowBox start =
+        answer != null && question.height > position.viewportDimension / 3
+        ? answer
+        : question;
+    final double cap = position.pixels + start.top - transcriptTopInset;
+    if (position.pixels > cap + 1) {
+      _capReleasedRow = rows[anchor];
+      return null;
+    }
+    return cap;
   }
 
   /// The estimate said long and the rows fit after all: go back to the plain
@@ -207,7 +451,7 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
         _transcriptSnapshot = const [];
         transcriptEpoch++;
       });
-      scrollController.jumpTo(0);
+      _jumpOwn(0);
       settleScrollToBottom();
     });
   }
@@ -331,6 +575,7 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
     double Function(int index)? extentOf,
   }) {
     if (extentOf != null) _rowExtent = extentOf;
+    _builtSplit = split;
     SliverChildBuilderDelegate delegate(
       NullableIndexedWidgetBuilder builder,
       int count,
@@ -420,6 +665,33 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
     super.dispose();
   }
 
+  /// A reader up in the chat: a screen that replaces this one in the same
+  /// frame starts there. Here, not in [dispose]: a key change deactivates
+  /// the old screen before it mounts the new one, and disposes it only at
+  /// the end of the build, after the new one has opened the chat.
+  @override
+  void deactivate() {
+    final _ReadingPlace? place = _place;
+    if (place != null) {
+      _readingPlaceHandoff = place;
+      // Only the frame of the remount: a chat opened later opens at its
+      // end, as always.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (identical(_readingPlaceHandoff, place)) {
+          _readingPlaceHandoff = null;
+        }
+      });
+    }
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    // Moved, not replaced (a GlobalKey): the place stays with this screen.
+    if (identical(_readingPlaceHandoff, _place)) _readingPlaceHandoff = null;
+  }
+
   /// Whether the view is pinned to the bottom. When true, new content and a
   /// growing composer keep the latest message in view; when false the user has
   /// scrolled up and is left alone.
@@ -430,7 +702,31 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
   /// bottom" from "just started to scroll up": a wheel step of 5 px was
   /// called "at the bottom", and the next frame jumped back down. The list
   /// then never moved at all (CHAT-438).
+  ///
+  /// Only the reader's own way back to the end clears it (a scroll down that
+  /// reaches it, the jump button, a send). Content that gets SHORTER and
+  /// clamps the list at the new end does not: the typing dots going away, a
+  /// thinking block folding, a tool card closing all did, the list stuck to
+  /// the bottom again, and the next token dragged the reader down.
   bool _leftBottom = false;
+
+  /// Pixels and distance to the end at the last [onScrollChanged], to tell
+  /// a move of the view from growth (NaN: no baseline, after a quiet jump).
+  double _lastPixels = double.nan;
+  double _lastDistance = double.nan;
+
+  /// Above zero while this mixin moves the list itself: its own jumps are
+  /// not the reader's.
+  int _ownMoves = 0;
+
+  void _jumpOwn(double to) {
+    _ownMoves++;
+    try {
+      scrollController.jumpTo(to);
+    } finally {
+      _ownMoves--;
+    }
+  }
 
   /// The message currently pinned to the top of the viewport, if any.
   ///
@@ -516,10 +812,23 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
   /// Recomputes FAB visibility and sticky-bottom state from current scroll
   /// metrics. Safe to call from a scroll listener or a layout-metrics
   /// notification.
-  void onScrollChanged() {
+  void onScrollChanged() => _updateScrollState(layout: false);
+
+  /// [layout]: called for a layout change ([onScrollMetricsChanged]), where a
+  /// moved offset is the list's own correction, never the reader.
+  void _updateScrollState({required bool layout}) {
     if (!scrollController.hasClients) return;
     final position = scrollController.position;
     final distanceToBottom = position.maxScrollExtent - position.pixels;
+    // How the view moved since the last call. Growth leaves the pixels
+    // alone; a list that gets shorter and clamps at its new end keeps the
+    // distance at zero; a correction moves pixels and end together. Only a
+    // move of the view itself changes both, in opposite ways.
+    final bool measured = !layout && _ownMoves == 0 && _lastPixels.isFinite;
+    final double movedBy = measured ? position.pixels - _lastPixels : 0;
+    final double nearerBy = measured ? _lastDistance - distanceToBottom : 0;
+    _lastPixels = position.pixels;
+    _lastDistance = distanceToBottom;
     // If the whole chat fits on screen (nothing to scroll) the button is
     // always useless — hide it unconditionally. Without this guard, a short
     // chat whose maxScrollExtent briefly grows during layout (e.g. when an
@@ -554,14 +863,24 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
     // `forward` means the content moved down — the reader pulled towards
     // earlier messages. One tick of it is enough to let go, at any distance;
     // a growing message never reports it, because growth is not a scroll.
+    //
+    // A move without a gesture the position knows of counts the same: the
+    // arrow keys, Page Up and a click on the scrollbar track animate the
+    // list and leave the direction idle, and a 50 px arrow step stayed
+    // inside the 100 px band, so the next token pulled the list back down.
+    final ScrollDirection direction = position.userScrollDirection;
+    final bool movedUp = movedBy < -0.5 && nearerBy < -0.5;
     final pulledTowardsHistory =
-        position.userScrollDirection == ScrollDirection.forward;
+        direction == ScrollDirection.forward ||
+        (direction == ScrollDirection.idle && movedUp);
 
-    if (distanceToBottom < 0.5 ||
-        position.userScrollDirection == ScrollDirection.reverse) {
-      _leftBottom = false;
-    } else if (pulledTowardsHistory) {
+    if (pulledTowardsHistory) {
       _leftBottom = true;
+    } else if (direction == ScrollDirection.reverse ||
+        (distanceToBottom < 0.5 && movedBy > 0.5 && nearerBy > 0.5)) {
+      // Back at the end by the reader's own move (a scroll down, End,
+      // Page Down). Not a list that shrank under them: see [_leftBottom].
+      _leftBottom = false;
     }
 
     bool nextStickyBottom = isStickyBottom;
@@ -578,6 +897,13 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
       }
     } else if (pulledTowardsHistory || distanceToBottom > 100) {
       nextStickyBottom = false;
+    }
+
+    // Keep the reader's place for a screen that replaces this one.
+    if (!nextStickyBottom) {
+      _notePlaceSoon();
+    } else {
+      _place = null;
     }
 
     final buttonChanged = nextShowScrollButton != showScrollToBottom;
@@ -622,9 +948,11 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
         !hasTopPin &&
         !position.isScrollingNotifier.value &&
         position.maxScrollExtent - position.pixels > 0.5) {
-      scrollController.jumpTo(position.maxScrollExtent);
+      // Down only, and not past the last question ([_followTarget]).
+      final double target = _followTarget(position);
+      if (target - position.pixels > 0.5) _jumpOwn(target);
     }
-    onScrollChanged();
+    _updateScrollState(layout: true);
   }
 
   /// Fed by `MeasureSize` wrapping the composer. When the input grows
@@ -650,10 +978,11 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
       if (!mounted || !scrollController.hasClients) return;
       final ScrollPosition position = scrollController.position;
       if (position.isScrollingNotifier.value) return;
+      // The reader scrolled up in the frame between: leave them there.
+      if (_leftBottom) return;
       isStickyBottom = true;
-      if ((position.maxScrollExtent - position.pixels).abs() > 0.5) {
-        scrollController.jumpTo(position.maxScrollExtent);
-      }
+      final double target = _followTarget(position);
+      if (target - position.pixels > 0.5) _jumpOwn(target);
     });
   }
 
@@ -664,6 +993,16 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
   /// `NotificationListener<ScrollMetricsNotification>` so multiple layout
   /// notifications in one frame only run a single callback.
   void scheduleScrollMetricsChanged() {
+    // The notification comes after the layout that changed the metrics, and
+    // before the next frame's scroll ticks: a correction of that layout
+    // (rows above re-measured) must not read as the reader moving.
+    if (scrollController.hasClients) {
+      final ScrollPosition position = scrollController.position;
+      if (position.hasContentDimensions && position.hasPixels) {
+        _lastPixels = position.pixels;
+        _lastDistance = position.maxScrollExtent - position.pixels;
+      }
+    }
     if (_metricsPostFrameScheduled) return;
     _metricsPostFrameScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -696,9 +1035,9 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
       // tick moves the list without ever being an "activity". Both are moments
       // where a jump would fight the reader.
       if (position.userScrollDirection == ScrollDirection.forward) return;
-      if ((position.maxScrollExtent - position.pixels).abs() > 0.5) {
-        scrollController.jumpTo(position.maxScrollExtent);
-      }
+      // Down only, and not past the last question ([_followTarget]).
+      final double target = _followTarget(position);
+      if (target - position.pixels > 0.5) _jumpOwn(target);
     });
   }
 
@@ -708,6 +1047,8 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
     // forced call, which is the reader pressing the button or opening a chat.
     if (!force && hasTopPin) return;
     if (!force && !isStickyBottom) return;
+    // The reader asked for the end (the button, a send, an open).
+    if (force) _leftBottom = false;
 
     // Instant jump (e.g. opening an existing chat): ListView.builder only
     // reports an *estimated* maxScrollExtent from the items laid out so far,
@@ -739,7 +1080,7 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
         }
         if (_transcriptSplit > 0) {
           setState(() => transcriptEpoch++);
-          scrollController.jumpTo(position.maxScrollExtent);
+          _jumpOwn(position.maxScrollExtent);
           settleScrollToBottom();
           return;
         }
@@ -756,14 +1097,20 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
       final isNearBottom = position.maxScrollExtent - position.pixels < 100;
 
       if (force || isNearBottom) {
+        // A passive call follows like the stream does: down only, and not
+        // past the last question.
+        final double target = force
+            ? position.maxScrollExtent
+            : _followTarget(position);
+        if (!force && target - position.pixels <= 0.5) return;
         if (animate) {
           scrollController.animateTo(
-            position.maxScrollExtent,
+            target,
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOut,
           );
         } else {
-          scrollController.jumpTo(position.maxScrollExtent);
+          _jumpOwn(target);
         }
       }
     });
@@ -777,32 +1124,49 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
   /// the estimated extent of that moment and ends up short, which reads as
   /// "it stopped just before the end". Settling re-jumps until the extent
   /// stops growing.
+  ///
+  /// It follows like the stream: a long answer stays at its start
+  /// ([_followTarget]).
   void settleScrollToBottomIfSticky() {
     if (!mounted || hasTopPin || !isStickyBottom) return;
-    settleScrollToBottom();
+    settleScrollToBottom(capped: true);
   }
 
   /// Jump to the bottom, then keep re-jumping on subsequent frames until the
   /// scroll extent stabilises. ListView.builder grows its *estimated*
   /// maxScrollExtent as it lays out more items / async-sized content, so a
   /// single jump on chat open often stops short of the real bottom.
-  void settleScrollToBottom({double lastExtent = -1, int attempt = 0}) {
+  ///
+  /// [capped]: never past the last question and never up ([_followTarget]),
+  /// for the end of an answer the reader followed.
+  void settleScrollToBottom({
+    double lastExtent = -1,
+    int attempt = 0,
+    bool capped = false,
+  }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !scrollController.hasClients) return;
       // The reader started to scroll up between two of these frames.
       if (attempt > 0 && _leftBottom) return;
       final position = scrollController.position;
-      final target = position.maxScrollExtent;
+      final double end = position.maxScrollExtent;
+      final double target = capped ? _followTarget(position) : end;
 
-      if ((target - position.pixels).abs() > 0.5) {
-        scrollController.jumpTo(target);
+      if (capped
+          ? target - position.pixels > 0.5
+          : (target - position.pixels).abs() > 0.5) {
+        _jumpOwn(target);
       }
 
       // Stop once the extent stops growing (or after a bounded number of
       // frames, to avoid looping forever on pathological layouts).
-      final bool stable = (target - lastExtent).abs() < 0.5;
+      final bool stable = (end - lastExtent).abs() < 0.5;
       if (stable || attempt >= 10) return;
-      settleScrollToBottom(lastExtent: target, attempt: attempt + 1);
+      settleScrollToBottom(
+        lastExtent: end,
+        attempt: attempt + 1,
+        capped: capped,
+      );
     });
   }
 }
@@ -810,6 +1174,41 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
 const ValueKey<String> _kTranscriptCenterKey = ValueKey<String>(
   'chat-transcript-center',
 );
+
+/// A laid-out row of the transcript: its index in the host's rows, its top
+/// in the viewport's coordinates and its height.
+class _RowBox {
+  const _RowBox(this.index, this.top, this.height);
+
+  final int index;
+  final double top;
+  final double height;
+
+  double get bottom => top + height;
+}
+
+/// Where a reader who had scrolled up was: the first row they saw and the
+/// position of its top on screen, for the screen that replaces this one
+/// ([ChatScrollMixin.scrollMemoryKey]).
+class _ReadingPlace {
+  _ReadingPlace({
+    required this.chat,
+    required this.row,
+    required this.dy,
+    required this.viewport,
+    required this.topInset,
+  });
+
+  final String chat;
+  final int row;
+  final double dy;
+  final double viewport;
+  final double topInset;
+}
+
+/// The place a chat screen left in the frame it went away
+/// ([ChatScrollMixin.deactivate]).
+_ReadingPlace? _readingPlaceHandoff;
 
 /// A [ScrollController] whose initial offset is read when a position is
 /// created, not fixed at construction, and whose positions glide on a mouse

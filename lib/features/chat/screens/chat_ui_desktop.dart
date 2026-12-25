@@ -19,6 +19,7 @@ import 'package:chuk_chat/core/platform/desktop_drop_stub.dart'
     if (dart.library.io) 'package:desktop_drop/desktop_drop.dart';
 import 'package:chuk_chat/core/platform/shift_key_tracker.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
+import 'package:chuk_chat/features/agents/thread/agents_turn_auto_resume.dart';
 import 'package:chuk_chat/features/artifacts/preview/preview_actions.dart';
 import 'package:chuk_chat/features/artifacts/preview/web_preview_scope.dart';
 import 'package:chuk_chat/features/artifacts/services/artifact_storage_service.dart';
@@ -69,8 +70,8 @@ import 'package:chuk_chat/features/chat/services/chat_runtime_registry.dart';
 import 'package:chuk_chat/features/chat/services/chat_turn_stats.dart';
 import 'package:chuk_chat/features/chat/services/round_content_block_service.dart';
 import 'package:chuk_chat/features/chat/services/title_generation_service.dart';
-import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 import 'package:chuk_chat/features/chat/storage/chat_storage_service.dart';
+import 'package:chuk_chat/features/chat/storage/chat_origin.dart';
 import 'package:chuk_chat/features/chat/streaming/stream_error_notice.dart';
 import 'package:chuk_chat/features/chat/streaming/desktop_answer.dart';
 import 'package:chuk_chat/features/chat/streaming/desktop_turn.dart';
@@ -95,8 +96,8 @@ import 'package:chuk_chat/features/workspaces/services/workspace_storage_service
 import 'package:chuk_chat/features/workspaces/widgets/workspace_panel.dart';
 import 'package:chuk_chat/features/workspaces/widgets/workspace_selection_dropdown.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
-import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/layout/measure_size.dart';
 import 'package:chuk_chat/shared/text/selection_copy_area.dart';
@@ -333,8 +334,10 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
   Future<void> commonSendVoiceOrSynthetic(String text) =>
       _sendMessage(voiceText: text);
   @override
-  Future<void> commonContinueGenerationAt(int aiIndex) =>
-      _continueGenerationAt(aiIndex);
+  Future<void> commonContinueGenerationAt(
+    int aiIndex, {
+    bool automatic = false,
+  }) => _continueGenerationAt(aiIndex, automatic: automatic);
   @override
   void commonOnQuestionSkipped() => composerFocusNode.requestFocus();
 
@@ -858,9 +861,12 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
 
   /// Continues an interrupted assistant row without adding a synthetic user
   /// bubble. The partial answer stays in history and seeds the new stream.
-  Future<void> _continueGenerationAt(int aiIndex) async {
+  Future<void> _continueGenerationAt(
+    int aiIndex, {
+    bool automatic = false,
+  }) async {
     if (_isStreaming || commonIsSending) {
-      showSnackBar('Please wait');
+      if (!automatic) showSnackBar('Please wait');
       return;
     }
     final request = ChatUiHelpers.prepareContinuation(
@@ -868,9 +874,10 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
       messageIndex: aiIndex,
       fallbackModelId: selectedModelId,
       fallbackProvider: selectedProviderSlug,
+      chatId: activeChatId,
     );
     if (request == null) {
-      showSnackBar('Nothing to continue from');
+      if (!automatic) showSnackBar('Nothing to continue from');
       return;
     }
 
@@ -888,6 +895,7 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
       continuePriorContentBlocks: priorContentBlocks,
       modelIdOverride: request.modelId,
       providerOverride: request.provider,
+      automatic: automatic,
     );
   }
 

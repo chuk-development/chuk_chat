@@ -225,6 +225,7 @@ const Map<String, String> stringsEn = {
   'agentsPhaseWriting': 'Writing',
   'agentsPhaseWaitingForYou': 'Waiting for you',
   'agentsPhaseNotDelivered': 'Not sent yet, trying again',
+  'agentsTurnPaused': 'Paused, continues automatically',
   'agentsPhaseRetry': 'Retry',
   // UI audit fixes A (2026-10-05): tool phase, automation states, the
   // phone agent page.

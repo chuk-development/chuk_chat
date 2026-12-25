@@ -230,6 +230,7 @@ const Map<String, String> stringsDe = {
   'agentsPhaseWriting': 'Schreibt',
   'agentsPhaseWaitingForYou': 'Wartet auf dich',
   'agentsPhaseNotDelivered': 'Noch nicht gesendet, neuer Versuch',
+  'agentsTurnPaused': 'Pausiert, geht von selbst weiter',
   'agentsPhaseRetry': 'Erneut versuchen',
   // UI audit fixes A (2026-10-05): tool phase, automation states, the
   // phone agent page.
