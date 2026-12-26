@@ -11,6 +11,7 @@ import 'package:chuk_chat/features/chat/prompt_cache/prompt_context.dart'
         kToolResultTailCodePoints;
 import 'package:chuk_chat/core/network/multiplex_tool_proxy.dart';
 import 'package:chuk_chat/features/tools/handlers/device_web_reader.dart';
+import 'package:chuk_chat/features/tools/handlers/keyless_web_search.dart';
 import 'package:chuk_chat/core/data/json_helpers.dart';
 import 'package:chuk_chat/features/tools/parsing/untrusted_content.dart';
 
@@ -237,8 +238,8 @@ Future<_CrawlContext> _crawlForContext({
   }
 }
 
-/// Web search via server-side Brave Search proxy.
-/// API key stays on the server; server logs usage/costs.
+/// Web search: free providers on the device first (Exa, Parallel), then the
+/// server-side Brave Search proxy (API key stays on the server).
 ///
 /// Set `type: "images"` to get real photo URLs instead of web pages —
 /// pass one of the returned image_url values to `fetch_image` to display
@@ -255,6 +256,7 @@ Future<String> executeWebSearch({
   required Map<String, String> serverHeaders,
   required Map<String, dynamic> args,
   PageReader deviceReader = readDevicePage,
+  KeylessSearch keylessSearch = searchKeylessWeb,
 }) async {
   final query = args['query'] as String? ?? args['q'] as String? ?? '';
   if (query.isEmpty) {
@@ -337,30 +339,51 @@ Future<String> executeWebSearch({
   final gogglesId = (args['goggles_id'] as String? ?? '').trim();
   if (gogglesId.isNotEmpty) body['goggles_id'] = gogglesId;
 
+  // Brave-only filters keep the search on Brave; a plain search tries the
+  // free providers on the device first (keyless_web_search.dart). A local
+  // server (the API emulator, a dev api_server) means offline tests: Brave.
+  final braveOnly =
+      const <String>{
+        'freshness',
+        'country',
+        'search_lang',
+        'ui_lang',
+        'safesearch',
+        'goggles_id',
+      }.any(body.containsKey) ||
+      _isLoopbackServer(baseUrl);
+
   try {
-    Map<String, dynamic>? data;
-    final mux = await tryToolViaMultiplex(tool: 'brave_search', payload: body);
-    if (mux.isError) {
-      return 'Web search error: ${mux.error}';
-    }
-    if (mux.isOk) {
-      data = mux.body;
-    } else {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/v1/tools/brave/search'),
-            headers: _buildJsonHeaders(serverHeaders),
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
-
-      if (response.statusCode != 200) {
-        final errorData = tryDecodeJsonObject(response.body);
-        final error = errorData?['error']?.toString();
-        return 'Web search error: ${error ?? 'HTTP ${response.statusCode}'}';
+    var data = braveOnly
+        ? null
+        : await _keylessResults(keylessSearch, query, searchCount);
+    if (data == null) {
+      final mux = await tryToolViaMultiplex(
+        tool: 'brave_search',
+        payload: body,
+      );
+      if (mux.isError) {
+        return 'Web search error: ${mux.error}';
       }
+      if (mux.isOk) {
+        data = mux.body;
+      } else {
+        final response = await http
+            .post(
+              Uri.parse('$baseUrl/v1/tools/brave/search'),
+              headers: _buildJsonHeaders(serverHeaders),
+              body: jsonEncode(body),
+            )
+            .timeout(const Duration(seconds: 30));
 
-      data = tryDecodeJsonObject(response.body);
+        if (response.statusCode != 200) {
+          final errorData = tryDecodeJsonObject(response.body);
+          final error = errorData?['error']?.toString();
+          return 'Web search error: ${error ?? 'HTTP ${response.statusCode}'}';
+        }
+
+        data = tryDecodeJsonObject(response.body);
+      }
     }
     if (data == null) {
       return 'Web search error: Invalid server response';
@@ -468,6 +491,29 @@ Future<String> executeWebSearch({
   } catch (e) {
     return 'Web search failed: $e';
   }
+}
+
+bool _isLoopbackServer(String baseUrl) {
+  final host = Uri.tryParse(baseUrl)?.host ?? '';
+  return host == 'localhost' ||
+      host == '::1' ||
+      host == '[::1]' ||
+      host.startsWith('127.');
+}
+
+/// Results of a free search in the Brave proxy's shape, or null when no
+/// free provider answered (the caller then asks Brave).
+Future<Map<String, dynamic>?> _keylessResults(
+  KeylessSearch search,
+  String query,
+  int count,
+) async {
+  final free = await search(query, count);
+  if (free == null || free.hits.isEmpty) return null;
+  return <String, dynamic>{
+    'provider': free.provider,
+    'results': [for (final hit in free.hits) hit.toBraveResult()],
+  };
 }
 
 /// Image search via server-side Brave Image Search proxy.

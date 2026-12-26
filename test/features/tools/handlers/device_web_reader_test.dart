@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 
 import 'package:chuk_chat/features/tools/handlers/device_web_reader.dart';
 import 'package:chuk_chat/features/tools/handlers/web_tools.dart';
+import 'package:chuk_chat/features/tools/handlers/keyless_web_search.dart';
 import 'package:chuk_chat/features/tools/parsing/untrusted_content.dart';
 
 void main() {
@@ -49,6 +50,7 @@ void main() {
           serverHttpUrl: 'https://api.example',
           serverHeaders: const {'Authorization': 'Bearer unit-test'},
           args: const {'query': 'trees'},
+          keylessSearch: noKeylessSearch,
           deviceReader: (url, limit) => read(
             switch (url) {
               page => document('<p>Local trees</p>'),

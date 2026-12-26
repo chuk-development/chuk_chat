@@ -28,6 +28,7 @@ code. Look for an existing feature before adding a directory.
 | Agent conversations, trust and transport | `lib/features/agents/thread/`, `lib/features/agents/pairing/`, `lib/features/agents/relay/` |
 | Files, versioning, preview and drawing | `lib/features/artifacts/` |
 | Built-in tools and generated skills | `lib/features/tools/` |
+| Web search order: free Exa/Parallel on the device, then Brave (`docs/WEB_SEARCH.md`) | `lib/features/tools/handlers/keyless_web_search.dart` |
 | MCP and account integrations | `lib/features/connectors/` |
 | Declarative response components | `lib/features/openui/` |
 | Sign-in and recovery | `lib/features/authentication/` |
