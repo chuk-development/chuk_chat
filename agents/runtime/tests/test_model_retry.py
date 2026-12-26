@@ -24,6 +24,7 @@ from chuk_agents_runtime.loop import (
 )
 from chuk_agents_runtime.model_retry import (
     EmptyModelResponse,
+    PausePolicy,
     RetryPolicy,
     RetryTracker,
     classify,
@@ -117,7 +118,7 @@ def test_the_tracker_gives_up_when_the_window_is_used_up():
 
 def test_a_wrong_request_is_not_a_give_up():
     tracker = RetryTracker(RetryPolicy())
-    assert tracker.next_delay(_Status(402)) is None
+    assert tracker.next_delay(_Status(400)) is None
     assert not tracker.gave_up
 
 
@@ -223,10 +224,15 @@ def test_the_turn_fails_with_a_clear_reason_when_the_window_is_used_up(tmp_path)
     assert "HTTP 500" in info.value.user_message
 
 
-def test_no_credits_is_not_retried(tmp_path):
+def test_no_credits_is_not_retried_when_parking_is_off(tmp_path):
+    """With parking off (``AGENTS_UPSTREAM_PAUSE_WINDOW_S=0``) a 402 ends the
+    turn at once, as before. Parking itself: ``test_upstream_paused.py``."""
     endpoint = FakeChatEndpoint([402, text_turn(["never"])])
     model, settings = _model(endpoint)
-    loop = AgentLoop(model, ToolRegistry(), _store(tmp_path), model_settings=settings, retry_policy=FAST)
+    loop = AgentLoop(
+        model, ToolRegistry(), _store(tmp_path), model_settings=settings, retry_policy=FAST,
+        pause_policy=PausePolicy(window=0),
+    )
     with pytest.raises(ModelServiceError) as info:
         loop.run("s", "q")
     assert "credits are used up" in info.value.user_message

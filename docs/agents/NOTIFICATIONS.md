@@ -215,3 +215,14 @@ Code in `lib/core/notifications/` unless named otherwise.
   `UNREGISTERED`, a 404, or an `INVALID_ARGUMENT` about the token itself.
 - **Restart.** A cut-off task is resumed (under 1 h) or pushed as
   "stopped".
+- **AI service paused** (incident 2026-12-25, `chuk_agents_host.upstream_incident`).
+  When the AI service is paused (no credit at OpenRouter), every run parks
+  and goes on by itself. The user gets ONE push per incident, kind
+  `upstream_paused`: "The AI service is paused (credits). Your agents
+  continue automatically when it is back." When the first parked run gets
+  an answer, ONE more, kind `upstream_resumed`: "The AI service is back.
+  Your agents continue their tasks." Never a status code. The row's
+  `run_id` is `upstream:<incident>:paused|resumed`; a tap opens the thread
+  of the run that parked first. The incident is kept in
+  `upstream-incident.json`, so a restart repeats nothing. A parked run cut
+  off by a restart is resumed for 24 h from when it parked (not only 1 h).

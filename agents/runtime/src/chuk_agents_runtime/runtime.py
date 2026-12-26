@@ -529,6 +529,7 @@ def build_runtime(
     takeover: TakeoverBackend | None = None,
     phase_observer: Callable[[str, str | None], None] | None = None,
     retry_observer: Callable[[dict | None], None] | None = None,
+    upstream_observer: Callable[[str, dict], None] | None = None,
     agent_mail: MailBinding | None = None,
     tool_allowlist: Sequence[str] | None = None,
     base_instructions: str | None = None,
@@ -646,6 +647,9 @@ def build_runtime(
     ``retry_observer`` (docs/WIRE_CONTRACT.md, ``heartbeat.retry``) is told
     when a failed model call waits for its next attempt (a dict) and ``None``
     when the attempt starts (:mod:`chuk_agents_runtime.model_retry`).
+    ``upstream_observer`` is told ``("paused", info)`` when the run parks
+    because the AI service is paused (``upstream_paused``) and
+    ``("resumed", info)`` when a model call of the parked run answered.
 
     ``agent_mail`` (docs/AGENT_MAIL.md §7) adds the mail tools: the full set,
     or the restricted set of one mail. Unset, no mail tool exists.
@@ -1287,6 +1291,8 @@ def build_runtime(
         phase_observer=phase_observer,
         # A failed model call that waits for its next attempt (CHAT-31).
         retry_observer=retry_observer,
+        # The AI service is paused / back (incident 2026-12-25).
+        upstream_observer=upstream_observer,
         # The ``[clock]`` row (bead chuk_chat-gaep): the local date, weekday
         # and time zone, made fresh for each task and appended after its
         # prompt, so "today" and "tomorrow" are right in a session that
