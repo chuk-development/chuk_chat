@@ -29,6 +29,7 @@ from typing import Any, Callable, Iterable
 from chuk_agents_runtime import DEFAULT_MODEL_ID, StateStore, SupabaseSession, fetch_models_info
 from chuk_agents_runtime import mcp_client
 from chuk_agents_runtime.cost import PriceBook
+from chuk_agents_runtime.model_retry import PausePolicy
 from chuk_agents_runtime.dashboard import DashboardStore
 from chuk_agents_runtime.agent_mail import ORIGIN_MAIL, ORIGIN_MAIL_UNTRUSTED
 from chuk_agents_runtime.hindsight_service import (
@@ -157,8 +158,9 @@ from .automations import AutomationManager
 from .proactive import ProactiveManager, daily_journal_writer
 from .webhooks import OUTCOME_OTHER_AGENT, OUTCOME_OTHER_DEVICE
 from .calls import CallService
-from .notification_text import DEFAULT_COWORKER, coworker_name
+from .notification_text import DEFAULT_COWORKER, coworker_name, upstream_text
 from .notify import SupabaseNotifier
+from .upstream_incident import STATE_FILE as UPSTREAM_INCIDENT_FILE, UpstreamIncident
 from .serve import TaskServer
 from .updates.service import UPDATE_CAPABILITY, UPDATE_FRAME, build_update_service
 
@@ -946,6 +948,14 @@ class LocalHost:
         )
         # Retries parked pushes with backoff, also with no app (F4).
         self._notifier.start()
+        # Incident 2026-12-25: one notice when the AI service pauses, one
+        # when it is back, however many runs parked (``_on_upstream_status``).
+        self._upstream_incident = UpstreamIncident(
+            self._workspace / UPSTREAM_INCIDENT_FILE,
+            on_paused=lambda info: self._notify_upstream(info, resumed=False),
+            on_resumed=lambda info: self._notify_upstream(info, resumed=True),
+            logger=self._log,
+        )
         # Clocks a stopped host left armed fire now or later (F9).
         self._restore_waits()
         # Tasks the restart cut off: resumed or reported (F3).
@@ -1319,7 +1329,8 @@ class LocalHost:
     def _queue_resumes(self, runs: list[dict]) -> None:
         """Pick what to do with each run a restart cut off. One resume per
         thread, only for a run the user or an automation started less than
-        :data:`RESUME_WINDOW_SECONDS` ago, never for a resume run itself. The
+        :data:`RESUME_WINDOW_SECONDS` ago (a run parked on a paused AI service:
+        for the pause window from when it parked), never for a resume run itself. The
         rest is reported as stopped. The list is kept in a file, so a second
         restart before the resume ran does not lose it."""
         path = self._workspace / "pending-resumes.json"
@@ -1343,6 +1354,11 @@ class LocalHost:
                 "started_at": float(row.get("started_at") or now),
                 "automation_id": row.get("automation_id"),
             }
+            if row.get("parked_at"):
+                # Incident 2026-12-25: the run was parked on a paused AI
+                # service. It is resumed for as long as the pause window
+                # lasts from when it parked, not only for one hour.
+                entry["parked_at"] = float(row["parked_at"])
             pending.append(entry)
             known.add(run_id)
         self._pending_resumes = pending
@@ -1396,7 +1412,10 @@ class LocalHost:
         resumed_threads: set[str] = set()
         for entry in pending:
             session_key = str(entry.get("session_key") or "")
-            too_old = now - float(entry.get("started_at") or 0) > RESUME_WINDOW_SECONDS
+            if entry.get("parked_at"):
+                too_old = now - float(entry["parked_at"]) > PausePolicy.from_env().window
+            else:
+                too_old = now - float(entry.get("started_at") or 0) > RESUME_WINDOW_SECONDS
             if session_key in resumed_threads:
                 continue  # one resume per thread covers every cut-off run of it
             if too_old:
@@ -2082,6 +2101,9 @@ class LocalHost:
             # The app rendered a live ``done`` (docs/WIRE_CONTRACT.md,
             # ``run_ack``): disarm that run's while-away timer.
             on_run_ack=self._on_run_ack,
+            # Incident 2026-12-25: a run parked because the AI service is
+            # paused, and the first answer after it (one push per incident).
+            on_upstream_status=self._on_upstream_status,
             # The secret set every task injects and masks against.
             secrets=self._secrets_vault,
             on_secret_request_pending=self._on_secret_request_pending,
@@ -3465,6 +3487,25 @@ class LocalHost:
             )
         except Exception:  # noqa: BLE001 — a toast must never take a run down
             pass
+
+    def _on_upstream_status(self, payload: dict) -> None:
+        """A run parked because the AI service is paused, or a parked run got
+        its first answer (the executor's ``on_upstream_status``). The runs go
+        on by themselves; the user hears it once per incident."""
+        incident = getattr(self, "_upstream_incident", None)
+        if incident is None or not isinstance(payload, dict):
+            return
+        incident.note(payload)
+
+    def _notify_upstream(self, info: dict, *, resumed: bool) -> None:
+        notifier = getattr(self, "_notifier", None)
+        notify = getattr(notifier, "notify_upstream", None)
+        if callable(notify):
+            notify(info, resumed=resumed)
+            return
+        desktop = getattr(self, "_desktop_notifier", None)
+        if desktop is not None:
+            desktop.notify(*upstream_text(resumed=resumed))
 
     def _on_budget_warning(self, payload: dict) -> None:
         """An agent's week reached 80 % or 100 % of its budget

@@ -240,6 +240,10 @@ RUNS_MIGRATIONS: tuple[tuple[str, str], ...] = (
     # The id of the run's user row once the loop wrote it. NULL = the prompt
     # never reached the thread (still queued or preparing).
     ("user_mid", "INTEGER"),
+    # Incident 2026-12-25: when the run parked because the AI service is
+    # paused (unix seconds). NULL = not parked. A host restart resumes a
+    # parked run for as long as the pause window lasts, not only one hour.
+    ("parked_at", "REAL"),
     # An old database can also have a ``changes_json`` column. Nothing reads
     # or writes it; it stays so that no migration drops user data.
 )
@@ -1468,6 +1472,15 @@ class StateStore:
             return cur.rowcount > 0
 
         return bool(self._write(op))
+
+    def set_run_parked(self, run_id: str, parked_at: float | None) -> None:
+        """Note on a running run that it is parked on a paused AI service
+        (``parked_at``, unix seconds) or goes on again (``None``)."""
+
+        def op(cur: sqlite3.Cursor) -> None:
+            cur.execute("UPDATE runs SET parked_at=? WHERE run_id=?", (parked_at, run_id))
+
+        self._write(op)
 
     def mark_run_seen(self, run_id: str) -> bool:
         """Set ``seen_at`` once: the app rendered this run's live ``done``

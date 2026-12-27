@@ -106,10 +106,11 @@ class FakeChatEndpoint:
     """``POST /v1/chat/completions`` answering from a script of SSE bodies.
 
     Records every request (headers + JSON body). An entry may be an ``int``
-    status code (e.g. 401) to answer that request with an error instead.
+    status code (e.g. 401) to answer that request with an error instead, or a
+    whole ``httpx2.Response`` (an error with its own body and headers).
     """
 
-    script: list[bytes | int]
+    script: list[bytes | int | httpx2.Response]
     requests: list[dict] = field(default_factory=list)
     on_request: Callable[[dict], None] | None = None
 
@@ -126,6 +127,8 @@ class FakeChatEndpoint:
         if not self.script:
             return httpx2.Response(200, content=text_turn(["(script exhausted)"]), headers={"content-type": "text/event-stream"})
         item = self.script.pop(0)
+        if isinstance(item, httpx2.Response):
+            return item
         if isinstance(item, int):
             return httpx2.Response(item, json={"error": {"message": "unauthorized", "type": "auth"}})
         return httpx2.Response(200, content=item, headers={"content-type": "text/event-stream"})

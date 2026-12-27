@@ -60,6 +60,7 @@ from .notification_text import (
     restart_text,
     secret_request_text,
     takeover_text,
+    upstream_text,
 )
 from .push_outbox import PushOutbox, outbox_key
 from .push_preview import preview_plaintext, seal_for_trusts
@@ -70,6 +71,9 @@ KIND_APPROVAL = "approval_needed"
 KIND_BUDGET = "budget"
 #: A connector's sign-in died. The app opens that connector's Reconnect.
 KIND_MCP_SIGNIN_EXPIRED = "mcp_signin_expired"
+#: Incident 2026-12-25: the AI service is paused / back (one each per incident).
+KIND_UPSTREAM_PAUSED = "upstream_paused"
+KIND_UPSTREAM_RESUMED = "upstream_resumed"
 #: The ``session_key`` prefix of that notification: the app reads the
 #: connector id after it (lib/core/notifications/notification_router.dart).
 MCP_CONNECTOR_TARGET = "mcp-connector:"
@@ -361,6 +365,26 @@ class SupabaseNotifier:
             agent_name=labels.coworker or "",
             session_key=session_key,
             kind=KIND_BUDGET,
+            title=title,
+            body=body,
+        )
+        self._fire(title, body, record)
+
+    def notify_upstream(self, info: dict, *, resumed: bool) -> None:
+        """The AI service is paused (``resumed=False``) or back. The caller
+        (:class:`~chuk_agents_host.upstream_incident.UpstreamIncident`) sends
+        each once per incident; the row's ``run_id`` names the incident and
+        the step, so the table's one-row-per-run rule drops a repeat. A tap
+        opens the thread of the run that parked first."""
+        session_key = str(info.get("session_key") or "default")
+        incident = str(info.get("id") or "0")[:24]
+        title, body = upstream_text(resumed=resumed)
+        record = self._record(
+            run_id=f"upstream:{incident}:{'resumed' if resumed else 'paused'}",
+            agent_id=self._agent_id(),
+            agent_name="",
+            session_key=session_key,
+            kind=KIND_UPSTREAM_RESUMED if resumed else KIND_UPSTREAM_PAUSED,
             title=title,
             body=body,
         )

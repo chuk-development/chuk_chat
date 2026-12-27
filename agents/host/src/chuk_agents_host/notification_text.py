@@ -224,6 +224,26 @@ def budget_text(labels: RunLabels, *, level: str) -> tuple[str, str]:
     return (f"{labels.who}: weekly budget", body)
 
 
+#: Incident 2026-12-25: the AI service is paused (no credit at the provider).
+#: One plain sentence, no status code: the user cannot act and need not.
+UPSTREAM_PAUSED_TITLE = "Your agents are paused"
+UPSTREAM_PAUSED_BODY = (
+    "The AI service is paused (credits). Your agents continue automatically "
+    "when it is back."
+)
+UPSTREAM_RESUMED_TITLE = "Your agents are running again"
+UPSTREAM_RESUMED_BODY = "The AI service is back. Your agents continue their tasks."
+
+
+def upstream_text(*, resumed: bool) -> tuple[str, str]:
+    """Title and body for the one notice of an AI-service pause, and for the
+    one "running again" notice when it is back. Once per incident, never per
+    run (:mod:`chuk_agents_host.upstream_incident`)."""
+    if resumed:
+        return (UPSTREAM_RESUMED_TITLE, UPSTREAM_RESUMED_BODY)
+    return (UPSTREAM_PAUSED_TITLE, UPSTREAM_PAUSED_BODY)
+
+
 def resolve_labels(
     *,
     db_path: str,

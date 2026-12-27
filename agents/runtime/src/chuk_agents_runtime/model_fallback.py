@@ -17,6 +17,9 @@ The rule now:
 * Any other failure (400, 401, 402, 403, ...) never falls back: the request
   or the account is wrong, and another model would fail the same way or
   spend money the user did not agree to.
+* A paused upstream (``model_retry.is_upstream_paused``: no credit, our
+  account refused) never falls back either: the API already moved the call
+  to every other route it has, so the run is parked on its own model.
 
 The chain is the run's own model first, then the tool-capable models in
 order, each model once. A fallback model runs without the provider pin of
@@ -33,7 +36,7 @@ import os
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from .model_retry import _chain, _status, classify
+from .model_retry import _chain, _status, classify, is_upstream_paused
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +117,8 @@ class FallbackChain:
         """Whether a failure after ``attempts`` failed retries on the current
         model moves the run to the next model."""
         if self.exhausted:
+            return False
+        if is_upstream_paused(exc):
             return False
         if model_gone(exc):
             return True

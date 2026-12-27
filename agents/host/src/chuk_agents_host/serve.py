@@ -87,6 +87,7 @@ class TaskServer:
         on_approval_pending: Callable[[dict], None] | None = None,
         on_account_frame: Callable[[dict], None] | None = None,
         on_run_ack: Callable[[dict], None] | None = None,
+        on_upstream_status: Callable[[dict], None] | None = None,
         secrets=None,
         on_secret_request_pending: Callable[[dict], None] | None = None,
         automations=None,
@@ -151,6 +152,9 @@ class TaskServer:
                 on_approval_pending=on_approval_pending,
                 on_account_frame=on_account_frame,
                 on_run_ack=on_run_ack,
+                # Incident 2026-12-25: a run parked on a paused AI service,
+                # and the first answer after it. The host tells the user once.
+                on_upstream_status=on_upstream_status,
                 # The user's secret set (docs/WIRE_CONTRACT.md, "Secrets") and
                 # the "run blocked on a key, no app attached" nudge.
                 secrets=secrets,

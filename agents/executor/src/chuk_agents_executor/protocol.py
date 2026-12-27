@@ -889,7 +889,9 @@ def heartbeat_payload(
     ``tool`` the tool that runs (sent with phase ``tool`` only); both are left
     out when unset. ``retry`` (phase ``retrying`` only) says when the failed
     model call is asked again: ``attempt``, ``in`` (seconds), ``reason`` and
-    ``gives_up_in`` (seconds until the turn fails).
+    ``gives_up_in`` (seconds until the turn fails). A run parked on a paused
+    AI service adds ``paused: true`` and ``retry_at`` (ISO 8601 UTC), with
+    ``reason: "upstream_paused"`` (docs/WIRE_CONTRACT.md, ``heartbeat.retry``).
     """
     payload: dict[str, Any] = {"type": "heartbeat", "seq": int(seq)}
     if run_id:

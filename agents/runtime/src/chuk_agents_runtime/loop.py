@@ -57,12 +57,15 @@ from .context import (
 )
 from .cost import cache_hit_tokens
 from .model_retry import (
+    UPSTREAM_PAUSED,
     EmptyModelResponse,
+    PausePolicy,
     RetryPolicy,
     RetryTracker,
     attended_policy,
     is_context_overflow,
 )
+from .upstream_status import PROBE_INTERVAL_S
 from .registry import ToolRegistry
 from .tool_search import relevance_search
 from .answer_check import EXTRA_STEPS, is_web_task, nudge_text
@@ -414,6 +417,11 @@ Sink = Callable[[str], None]
 FIRST_EVENT_TIMEOUT_S = 45.0
 
 
+def _iso_utc(when: float) -> str:
+    """``when`` (unix seconds) as an ISO 8601 UTC time, seconds precision."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when))
+
+
 class ModelServiceError(RuntimeError):
     """A model call failed in a way the user can act on. ``user_message`` is
     what the app shows (the executor puts it in the error terminal)."""
@@ -620,13 +628,15 @@ class _AnswerCheckContinue(Exception):
 
 class _RetryModelCall(Exception):
     """Leaves the Pydantic AI run so the failed model call is asked again
-    from the store (:mod:`chuk_agents_runtime.model_retry`)."""
+    from the store (:mod:`chuk_agents_runtime.model_retry`). ``paused``: the
+    AI service is paused and the run is parked (``upstream_paused``)."""
 
-    def __init__(self, delay: float, reason: str, attempt: int) -> None:
+    def __init__(self, delay: float, reason: str, attempt: int, *, paused: bool = False) -> None:
         super().__init__(reason)
         self.delay = delay
         self.reason = reason
         self.attempt = attempt
+        self.paused = paused
 
 
 @dataclass
@@ -798,6 +808,9 @@ class AgentLoop:
         phase_observer: Callable[[str, str | None], None] | None = None,
         retry_observer: Callable[[dict | None], None] | None = None,
         retry_policy: RetryPolicy | None = None,
+        pause_policy: PausePolicy | None = None,
+        upstream_probe: Callable[[], bool | None] | None = None,
+        upstream_observer: Callable[[str, dict], None] | None = None,
         clock_provider: Callable[[], list[dict]] | None = None,
         task_context_providers: Sequence[Callable[[], list[dict]]] | None = None,
         context_observer: Callable[[dict], None] | None = None,
@@ -895,6 +908,16 @@ class AgentLoop:
         #: when the attempt starts (docs/WIRE_CONTRACT.md, ``heartbeat.retry``).
         self._retry_observer = retry_observer
         self._retry_policy = retry_policy or RetryPolicy.from_env()
+        #: How a run waits while the AI service is paused (``upstream_paused``,
+        #: :class:`~chuk_agents_runtime.model_retry.PausePolicy`).
+        self._pause_policy = pause_policy or PausePolicy.from_env()
+        #: Asks the API whether the paused service is back, so a parked run
+        #: goes on before its ladder wait ends (``upstream_status``). ``None``:
+        #: the ladder alone.
+        self._upstream_probe = upstream_probe
+        #: Told ``("paused", info)`` when a run parks on a paused upstream and
+        #: ``("resumed", info)`` when a model call of a parked run answered.
+        self._upstream_observer = upstream_observer
         self._model_settings = model_settings
         self._on_delta = on_delta
         self._on_reasoning = on_reasoning
@@ -1433,7 +1456,10 @@ class AgentLoop:
         streaming = not is_legacy(run_model)
         request_log = getattr(run_model, "request_log", None)
 
-        tracker = RetryTracker(attended_policy(self._retry_policy, active.attended))
+        tracker = RetryTracker(
+            attended_policy(self._retry_policy, active.attended),
+            pause_policy=self._pause_policy,
+        )
         try:
             while True:
                 try:
@@ -1547,14 +1573,22 @@ class AgentLoop:
                                             state.iterations -= 1
                                             active.round = state.iterations
                                             self._budget.refund()
+                                            attempt = (
+                                                tracker.pause_attempts
+                                                if tracker.paused
+                                                else tracker.attempts
+                                            )
                                             logger.warning(
                                                 "model call failed (%s); retry %d in %.0f s",
                                                 tracker.last_reason,
-                                                tracker.attempts,
+                                                attempt,
                                                 delay,
                                             )
                                             raise _RetryModelCall(
-                                                delay, tracker.last_reason, tracker.attempts
+                                                delay,
+                                                tracker.last_reason,
+                                                attempt,
+                                                paused=tracker.paused,
                                             ) from exc
                                         if tracker.gave_up:
                                             raise ModelServiceError(
@@ -1566,6 +1600,18 @@ class AgentLoop:
                                             raise mapped from exc
                                         raise
                                     state.in_request = False
+                                    if tracker.pause_first is not None:
+                                        # A parked run got its answer: the
+                                        # AI service is back.
+                                        self._notify_upstream(
+                                            "resumed",
+                                            {
+                                                "attempts": tracker.pause_attempts,
+                                                "paused_for": round(
+                                                    tracker.clock() - tracker.pause_first, 1
+                                                ),
+                                            },
+                                        )
                                     tracker.reset()
                                     state.overflow_retried = False
                                     _count_retries(request_log, timings)
@@ -1695,15 +1741,28 @@ class AgentLoop:
 
     async def _wait_retry(self, retry: _RetryModelCall, tracker: RetryTracker) -> bool:
         """Wait before the next attempt of a failed model call and tell the
-        app. False when a Stop (or the e-stop) came during the wait."""
-        window = tracker.policy.window
-        spent = 0.0 if tracker.first_failure is None else tracker.clock() - tracker.first_failure
-        info = {
+        app. False when a Stop (or the e-stop) came during the wait.
+
+        A parked run (``retry.paused``, the AI service is paused) says so in
+        the info (``paused``, ``retry_at``) and asks the upstream status now
+        and then, so it goes on soon after the service is back."""
+        if retry.paused:
+            gives_up_in = tracker.pause_left()
+        else:
+            window = tracker.policy.window
+            spent = 0.0 if tracker.first_failure is None else tracker.clock() - tracker.first_failure
+            gives_up_in = max(0.0, window - spent)
+        info: dict[str, Any] = {
             "attempt": retry.attempt,
             "delay": round(retry.delay, 1),
             "reason": retry.reason,
-            "gives_up_in": round(max(0.0, window - spent), 1),
+            "gives_up_in": round(gives_up_in, 1),
         }
+        if retry.paused:
+            info["paused"] = True
+            info["retry_at"] = _iso_utc(time.time() + retry.delay)
+            if retry.attempt == 1:
+                self._notify_upstream("paused", dict(info))
         if self._retry_observer is None:
             self._phase(PHASE_RETRYING)
         self._notify_retry(info)
@@ -1711,12 +1770,50 @@ class AgentLoop:
         if tracer.enabled:
             tracer.emit("retry", reason=retry.reason, attempt=retry.attempt + 1, delay=retry.delay)
         try:
-            interrupted = await asyncio.to_thread(self._kill.wait_interrupted, retry.delay)
+            interrupted = await self._sleep_retry(retry.delay, probe=retry.paused)
         finally:
             self._notify_retry(None)
         if interrupted or self._kill.interrupted() or self._kill.estop_engaged():
             return False
         return True
+
+    async def _sleep_retry(self, delay: float, *, probe: bool) -> bool:
+        """Wait ``delay`` seconds; True when a Stop came. With ``probe`` (a
+        parked run) the upstream status is asked every
+        :data:`~chuk_agents_runtime.upstream_status.PROBE_INTERVAL_S`; when it
+        says the service is back, the wait ends early."""
+        if not probe or self._upstream_probe is None:
+            return await asyncio.to_thread(self._kill.wait_interrupted, delay)
+        deadline = time.monotonic() + max(0.0, delay)
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return False
+            if await asyncio.to_thread(self._kill.wait_interrupted, min(left, PROBE_INTERVAL_S)):
+                return True
+            if deadline - time.monotonic() <= 0:
+                return False
+            if await asyncio.to_thread(self._probe_upstream) is True:
+                logger.info("the AI service is back; the parked run goes on")
+                return False
+
+    def _probe_upstream(self) -> bool | None:
+        probe = self._upstream_probe
+        if probe is None:
+            return None
+        try:
+            return probe()
+        except Exception:  # noqa: BLE001 — a probe never breaks a wait
+            return None
+
+    def _notify_upstream(self, state: str, info: dict) -> None:
+        observer = self._upstream_observer
+        if observer is None:
+            return
+        try:
+            observer(state, {"reason": UPSTREAM_PAUSED, **info})
+        except Exception:  # noqa: BLE001 — a notice must not abort a run
+            pass
 
     def _notify_retry(self, info: dict | None) -> None:
         observer = self._retry_observer
