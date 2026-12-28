@@ -239,7 +239,27 @@ const Map<String, String> stringsFr = {
   'privacyPolicy': 'Politique de confidentialité',
   'versionText': 'Version {version}',
   'updateAvailable':
-      'Mise à jour disponible : v{version} \u2014 appuyez pour télécharger',
+      'Mise à jour disponible : v{version} \u2014 appuyez pour mettre à jour',
+  'updateBannerTitle': 'Mise à jour disponible',
+  'updateDownloading': 'Téléchargement de la mise à jour',
+  'updatePermission': 'Autoriser l’installation',
+  'updatePermissionHint':
+      'Autorisez Chuk Chat à installer des applis, puis revenez ici.',
+  'updateReady': 'Mise à jour téléchargée',
+  'updateReadyHint': 'Appuyez pour installer',
+  'updateInstalling': 'Installation de la mise à jour',
+  'updateInstalled': 'Mise à jour installée',
+  'updateRestartHint': 'Appuyez pour redémarrer',
+  'updateFailed': 'Échec de la mise à jour',
+  'updateFailedDownload':
+      'Le téléchargement s’est arrêté. Appuyez pour réessayer.',
+  'updateFailedChecksum':
+      'Le fichier téléchargé est endommagé. Appuyez pour réessayer.',
+  'updateFailedInstall': 'L’installation a échoué. Appuyez pour réessayer.',
+  'updateCopyCommand': 'Copier la commande de terminal',
+  'updateCommandCopied': 'Commande copiée. Exécutez-la dans un terminal.',
+  'updateOpenInBrowser': 'Télécharger dans le navigateur',
+  'updateDismiss': 'Masquer la mise à jour',
   'versionUnavailable': 'Informations de version indisponibles.',
   'copyrightYear': '\u00a9 {year} Chuk Development\nTous droits réservés.',
   'licenses': 'Licences',

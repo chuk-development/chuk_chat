@@ -117,6 +117,15 @@ const bool kFeaturePaymentsDirect = bool.fromEnvironment(
   defaultValue: true,
 );
 
+/// Android: the app downloads and installs its own updates
+/// (docs/RELEASES.md). Google Play forbids this, so a build without direct
+/// payments (the Play build) has it off. `android/app/build.gradle.kts` reads
+/// the same two defines and adds the install permission only when this is on.
+const bool kFeatureSelfUpdate = bool.fromEnvironment(
+  'FEATURE_SELF_UPDATE',
+  defaultValue: kFeaturePaymentsDirect,
+);
+
 // ============================================================================
 // AGENTS-ONLY FEATURE FLAGS
 // ============================================================================

@@ -250,7 +250,26 @@ const Map<String, String> stringsPt = {
   'privacyPolicy': 'Política de Privacidade',
   'versionText': 'Versão {version}',
   'updateAvailable':
-      'Atualização disponível: v{version} \u2014 toque para baixar',
+      'Atualização disponível: v{version} \u2014 toque para atualizar',
+  'updateBannerTitle': 'Atualização disponível',
+  'updateDownloading': 'Baixando a atualização',
+  'updatePermission': 'Permitir a instalação',
+  'updatePermissionHint': 'Permita que o Chuk Chat instale apps e volte aqui.',
+  'updateReady': 'Atualização baixada',
+  'updateReadyHint': 'Toque para instalar',
+  'updateInstalling': 'Instalando a atualização',
+  'updateInstalled': 'Atualização instalada',
+  'updateRestartHint': 'Toque para reiniciar',
+  'updateFailed': 'Falha na atualização',
+  'updateFailedDownload': 'O download parou. Toque para tentar de novo.',
+  'updateFailedChecksum':
+      'O arquivo baixado está danificado. Toque para tentar de novo.',
+  'updateFailedInstall':
+      'A instalação não funcionou. Toque para tentar de novo.',
+  'updateCopyCommand': 'Copiar o comando de terminal',
+  'updateCommandCopied': 'Comando copiado. Execute-o em um terminal.',
+  'updateOpenInBrowser': 'Baixar no navegador',
+  'updateDismiss': 'Ocultar a atualização',
   'versionUnavailable': 'Informações da versão indisponíveis.',
   'copyrightYear':
       '\u00a9 {year} Chuk Development\nTodos os direitos reservados.',

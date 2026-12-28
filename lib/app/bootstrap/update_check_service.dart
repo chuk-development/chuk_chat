@@ -8,7 +8,10 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:chuk_chat/app/bootstrap/app_updater.dart';
 import 'package:chuk_chat/app/bootstrap/release_channel.dart';
+import 'package:chuk_chat/app/bootstrap/update_asset.dart';
+import 'package:chuk_chat/app/config/platform_config.dart';
 import 'package:chuk_chat/core/platform/arch_helper.dart';
 import 'package:chuk_chat/core/platform/io_helper.dart';
 
@@ -26,7 +29,10 @@ class UpdateCheckService {
   /// the newest stable is always in the first page.
   static const String _apiUrl =
       'https://api.github.com/repos/$_owner/$_repo/releases?per_page=30';
-  static const Duration _httpTimeout = Duration(seconds: 5);
+
+  /// The answer has about 800 KB before compression. 5 seconds were too short
+  /// for a slow connection, and then the app never found an update.
+  static const Duration _httpTimeout = Duration(seconds: 20);
 
   /// Minimum interval between automatic checks (4 hours).
   static const Duration _checkInterval = Duration(hours: 4);
@@ -45,27 +51,6 @@ class UpdateCheckService {
   static bool get _isLinuxFull =>
       !kIsWeb && Platform.isLinux && _linuxVariant == 'full';
 
-  /// Page of the signed apt/dnf repository (`scripts/linux_repo/`). It
-  /// shows the commands that install and update the app.
-  static const String linuxRepoPageUrl =
-      'https://chuk-development.github.io/chuk_chat/';
-
-  /// True when the slim .deb/.rpm installed this copy and the package added
-  /// the apt/dnf repository. Such an install updates through the package
-  /// manager (`apt install --only-upgrade chuk-chat`, `dnf upgrade
-  /// chuk-chat`), so the update notice opens the repository page and does
-  /// not download a new package file.
-  static bool get linuxUpdatesViaPackageManager {
-    if (kIsWeb || !Platform.isLinux || _isLinuxFull) return false;
-    try {
-      if (!File('/opt/chuk-chat/chuk_chat').existsSync()) return false;
-      return File('/etc/apt/sources.list.d/chuk-chat.sources').existsSync() ||
-          File('/etc/yum.repos.d/chuk-chat.repo').existsSync();
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Reactive notifier — widgets listen to this for update availability.
   static final ValueNotifier<UpdateInfo?> updateAvailable =
       ValueNotifier<UpdateInfo?>(null);
@@ -80,6 +65,9 @@ class UpdateCheckService {
 
     // Skip on web — web updates via Dokploy automatically
     if (kIsWeb) return;
+
+    // A store build gets its updates from the store.
+    if (Platform.isAndroid && !kFeatureSelfUpdate) return;
 
     // Respect check interval unless forced
     if (!force && _lastCheckTime != null) {
@@ -123,9 +111,16 @@ class UpdateCheckService {
 
       if (candidate != null) {
         // Find the direct download URL for this platform/arch
-        final downloadUrl = linuxUpdatesViaPackageManager
-            ? linuxRepoPageUrl
-            : _findDownloadUrl(candidate.assets);
+        final downloadUrl = _findDownloadUrl(candidate.assets);
+        final installKind = AppUpdater.instance.installKind;
+        final asset = installKind == null
+            ? null
+            : pickUpdateAsset(
+                candidate.assets,
+                kind: installKind,
+                arch: getCurrentArch(),
+                linuxFull: _isLinuxFull,
+              );
         final releasePage =
             'https://github.com/$_owner/$_repo/releases/tag/${candidate.tag}';
 
@@ -134,6 +129,7 @@ class UpdateCheckService {
           latestVersion: candidate.version.toString(),
           downloadUrl: downloadUrl,
           releasePageUrl: releasePage,
+          asset: asset,
           channel: candidate.version.channel ?? ReleaseChannel.stable,
         );
 
@@ -146,6 +142,7 @@ class UpdateCheckService {
       } else {
         // Clear any previous update notification
         updateAvailable.value = null;
+        unawaited(AppUpdater.instance.cleanUp());
         if (kDebugMode) {
           debugPrint('[UpdateCheck] Up to date ($installed)');
         }
@@ -280,7 +277,8 @@ class UpdateCheckService {
     return [];
   }
 
-  /// Launch the download URL for the current platform.
+  /// Opens the download in the browser. Only for an install that cannot
+  /// update itself, or when the update in the app failed (`AppUpdater`).
   /// Falls back to the release page if no direct download is available.
   static Future<void> launchDownload() async {
     final info = updateAvailable.value;
@@ -307,12 +305,16 @@ class UpdateInfo {
   final String currentVersion;
   final String latestVersion;
 
-  /// Direct download URL for the current platform's asset, or null. For a
-  /// Linux install that updates through apt/dnf, the repository page.
+  /// Direct download URL for the current platform's asset, or null. The
+  /// browser opens it when the app cannot update itself.
   final String? downloadUrl;
 
   /// URL to the GitHub releases page (always available).
   final String releasePageUrl;
+
+  /// The file the app downloads and installs itself (`AppUpdater`), or null
+  /// when this install cannot do that.
+  final UpdateAsset? asset;
 
   /// Channel of the offered release. A nightly build can be offered a
   /// stable release when that one is newer.
@@ -323,6 +325,7 @@ class UpdateInfo {
     required this.latestVersion,
     required this.downloadUrl,
     required this.releasePageUrl,
+    this.asset,
     this.channel = ReleaseChannel.stable,
   });
 }
