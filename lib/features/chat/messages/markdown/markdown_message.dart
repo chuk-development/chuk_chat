@@ -45,6 +45,7 @@ import 'package:chuk_chat/features/artifacts/preview/html_artifact_view.dart';
 import 'package:chuk_chat/features/media/widgets/media_tab_action.dart';
 import 'package:chuk_chat/features/artifacts/preview/retained_preview.dart';
 import 'package:chuk_chat/features/artifacts/preview/web_preview_scope.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 
 export 'package:chuk_chat/features/chat/messages/markdown/inline_nodes.dart'
     show

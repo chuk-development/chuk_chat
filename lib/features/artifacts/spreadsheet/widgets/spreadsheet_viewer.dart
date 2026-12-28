@@ -17,6 +17,7 @@ import 'package:chuk_chat/shared/components/components.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:chuk_chat/features/chat/documents/desktop_document_host.dart';
 import 'package:chuk_chat/features/chat/documents/file_viewer_shell.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 
 typedef SpreadsheetParseFn = Future<SpreadsheetDocument> Function(
   Uint8List bytes,
@@ -314,12 +315,13 @@ class _Grid extends StatelessWidget {
         sheet.columnCount * SpreadsheetViewer.columnWidth;
     final List<String> header = sheet.rows.first;
     final int bodyRows = sheet.rows.length - 1;
-    return Scrollbar(
+    return QuietScrollbar(
       controller: horizontal,
-      notificationPredicate: (n) => n.depth == 0,
+      axis: Axis.horizontal,
       child: SingleChildScrollView(
         controller: horizontal,
         scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.only(bottom: QuietScrollbar.laneOf(theme.platform)),
         child: SizedBox(
           width: width,
           child: Column(
@@ -336,7 +338,7 @@ class _Grid extends StatelessWidget {
                 child: _Row(index: 1, cells: header, header: true),
               ),
               Expanded(
-                child: Scrollbar(
+                child: QuietScrollbar(
                   controller: vertical,
                   child: ListView.builder(
                     controller: vertical,

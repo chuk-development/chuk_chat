@@ -230,7 +230,6 @@ Widget bare(ParsedTable table, {double fontSize = 13.5}) => Builder(
           textColor: scheme.onSurface,
           accentColor: scheme.primary,
           fontSize: fontSize,
-          surfaceColor: scheme.surface,
           onTapLink: _open,
         ),
       ),

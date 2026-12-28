@@ -79,7 +79,7 @@ ScrollPosition _tablePosition(WidgetTester tester) =>
 Rect _tableScrollbarRect(WidgetTester tester) => tester.getRect(
   find.descendant(
     of: find.byType(ChukTableClassic),
-    matching: find.byType(Scrollbar),
+    matching: find.byType(RawScrollbar),
   ),
 );
 
@@ -88,10 +88,10 @@ Map<String, Object?> _tableLook(WidgetTester tester) {
   final ChukTableClassic table = tester.widget<ChukTableClassic>(
     find.byType(ChukTableClassic),
   );
-  final Scrollbar bar = tester.widget<Scrollbar>(
+  final RawScrollbar bar = tester.widget<RawScrollbar>(
     find.descendant(
       of: find.byType(ChukTableClassic),
-      matching: find.byType(Scrollbar),
+      matching: find.byType(RawScrollbar),
     ),
   );
   final BuildContext scroller = tester.element(_tableScroller);
@@ -118,18 +118,24 @@ Future<void> _expectPansSideways(WidgetTester tester) async {
   final Rect bar = _tableScrollbarRect(tester);
 
   // The thumb, pressed and moved the way a hand moves a mouse: in small steps.
+  // It shows when the mouse comes over the table.
   pos.jumpTo(0);
   await tester.pump();
-  final TestGesture drag = await tester.startGesture(
-    Offset(bar.left + 20, bar.bottom - 5),
+  final TestGesture drag = await tester.createGesture(
     kind: PointerDeviceKind.mouse,
   );
+  await drag.addPointer(location: bar.center);
+  await tester.pumpAndSettle();
+  await drag.moveTo(Offset(bar.left + 20, bar.bottom - 5));
+  await tester.pump();
+  await drag.down(Offset(bar.left + 20, bar.bottom - 5));
   await tester.pump();
   for (int i = 0; i < 60; i++) {
     await drag.moveBy(const Offset(1, 0));
     await tester.pump(const Duration(milliseconds: 8));
   }
   await drag.up();
+  await drag.removePointer();
   await tester.pumpAndSettle();
   expect(pos.pixels, greaterThan(60), reason: 'dragging the thumb pans');
 

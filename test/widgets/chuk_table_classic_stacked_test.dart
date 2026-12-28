@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/chuk_table_classic.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 
 const List<String> _shopTable = <String>[
   '| Produkt | Preis | Bewertung |',
@@ -71,7 +72,7 @@ void main() {
     // Header once on top, the first column pinned, the rest pans.
     expect(find.byKey(const ValueKey<String>('chuk-table-pinned')), findsOne);
     expect(find.byType(Table), findsOne);
-    expect(find.byType(Scrollbar), findsOne);
+    expect(find.byType(QuietScrollbar), findsOne);
     expect(find.text('Preis'), findsOne);
     expect(find.text('Bewertung'), findsOne);
     expect(find.text('12,59 €'), findsOne);

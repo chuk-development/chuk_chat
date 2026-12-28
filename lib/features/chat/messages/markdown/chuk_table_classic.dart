@@ -11,13 +11,15 @@
 //    Columns with spaces may wrap down to their longest word (and 96 px, or
 //    230 px for a prose column) before the table counts as too wide.
 //  * Too wide: the same table pans sideways, the first column pinned, with a
-//    fade on the edge that has more columns and an always-visible thumb.
+//    fade on the right edge while there is more, and the quiet scrollbar
+//    (quiet_scrollbar.dart) in a strip of its own under the last row.
 //    There is no card-per-row view: a table is always a table, also on a
 //    phone with long prose cells.
 
-import 'package:flutter/gestures.dart';
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/table_cell_text.dart';
+import 'package:chuk_chat/features/chat/messages/markdown/staged_box.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/features/chat/messages/answer_blocks/answer_blocks_parser.dart'
     show statusDomain;
@@ -25,6 +27,7 @@ import 'package:chuk_chat/core/network/favicon.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart'
     show ParsedTable, TableCopyButton, chukCellLink, chukVisibleText;
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 
 /// Upstream's rounded-card table: a shaded, bold header row, thin row
 /// separators, first-column emphasis, accent chips for fully-bold cells, a
@@ -54,14 +57,10 @@ class ChukTableClassic extends StatefulWidget {
   State<ChukTableClassic> createState() => _ChukTableClassicState();
 }
 
-/// Height kept free under a panning table for the mouse scrollbar (desktop).
-const double _kScrollbarLane = 12;
-
-/// The same lane on a touch screen, for the thin always-visible thumb.
-const double _kTouchLane = 6;
-
-/// Width of the fade on an edge that has more columns behind it.
-const double _kFadeWidth = 28;
+/// A table with more rows than this is built in blocks of [_kBlockRows]
+/// rows, so it can come into view without stopping the scroll.
+const int _kBlocksAbove = 12;
+const int _kBlockRows = 8;
 
 /// Cell padding at desktop width.
 const double _kCellPadH = 12;
@@ -166,8 +165,9 @@ class _ColumnPlan {
   /// Column widths; null only for an unbounded width (intrinsic columns).
   final List<double>? widths;
 
-  /// Header first, then every body row. Only for [_Layout.scroll], where the
-  /// pinned column and the panning part must keep the same row heights.
+  /// Header first, then every body row. For [_Layout.scroll], where the
+  /// pinned column and the panning part must keep the same row heights, and
+  /// for a long table, whose blocks need their height before their rows.
   final List<double>? rowHeights;
 
   double? get total => widths?.fold<double>(0, (double a, double b) => a + b);
@@ -252,13 +252,6 @@ String? _highlightOf(String trimmed) {
 }
 
 class _ChukTableClassicState extends State<ChukTableClassic> {
-  /// Shared by the horizontal Scrollbar and its SingleChildScrollView so the
-  /// scrollbar thumb is draggable and the two stay in sync.
-  final ScrollController _hCtrl = ScrollController();
-
-  /// Bumped when the scroll extent changes, so the edge fades follow it.
-  final ValueNotifier<int> _metricsTick = ValueNotifier<int>(0);
-
   /// Tap handlers of the link spans of the last build. Rebuilt every build.
   final List<TapGestureRecognizer> _recognizers = <TapGestureRecognizer>[];
 
@@ -272,8 +265,6 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
   @override
   void dispose() {
     _disposeRecognizers();
-    _hCtrl.dispose();
-    _metricsTick.dispose();
     super.dispose();
   }
 
@@ -312,8 +303,8 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
             DefaultTextStyle.of(context).style,
           );
           final Widget body = switch (plan.layout) {
-            _Layout.scroll => _pinned(context, plan),
-            _Layout.fit => _card(_table(plan, 0, widget.table.columnCount)),
+            _Layout.scroll => _pinned(plan),
+            _Layout.fit => _fitting(plan),
           };
           final double? total = plan.total;
           // A fitting table is as wide as its columns (plus the card
@@ -349,35 +340,54 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
   /// The rows of columns `[first, last)` as one [Table]. With
   /// [ChukTableClassic] panning, every cell gets the measured row height so
   /// the pinned column and the panning part line up.
-  Widget _table(_ColumnPlan plan, int first, int last) {
+  ///
+  /// [ruled] false leaves out the header fill and the row rules: a panning
+  /// table paints them once behind both halves ([_RowRules]).
+  ///
+  /// [from] and [to] pick a block of rows; the header is row 0.
+  Widget _table(
+    _ColumnPlan plan,
+    int first,
+    int last, {
+    bool ruled = true,
+    int from = 0,
+    int? to,
+  }) {
     final ParsedTable t = widget.table;
     final _Facts facts = _cachedFacts(t);
     final List<double>? widths = plan.widths;
     final List<double>? heights = plan.rowHeights;
     final List<TableRow> rows = <TableRow>[
-      TableRow(
-        decoration: BoxDecoration(
-          color: _headerBg,
-          border: Border(bottom: BorderSide(color: _headerRule)),
+      if (from == 0)
+        TableRow(
+          decoration: ruled
+              ? BoxDecoration(
+                  color: _headerBg,
+                  border: Border(bottom: BorderSide(color: _headerRule)),
+                )
+              : null,
+          children: <Widget>[
+            for (int c = first; c < last; c++)
+              _cell(
+                c < t.header.length ? t.header[c] : '',
+                plan.metrics,
+                column: c,
+                facts: facts,
+                header: true,
+                height: heights?[0],
+              ),
+          ],
         ),
-        children: <Widget>[
-          for (int c = first; c < last; c++)
-            _cell(
-              c < t.header.length ? t.header[c] : '',
-              plan.metrics,
-              column: c,
-              facts: facts,
-              header: true,
-              height: heights?[0],
-            ),
-        ],
-      ),
     ];
-    for (int r = 0; r < t.rows.length; r++) {
+    for (
+      int r = from == 0 ? 0 : from - 1;
+      r < (to ?? t.rows.length + 1) - 1;
+      r++
+    ) {
       final List<String> row = t.rows[r];
       rows.add(
         TableRow(
-          decoration: r == 0
+          decoration: r == 0 || !ruled
               ? null
               : BoxDecoration(
                   border: Border(top: BorderSide(color: _rule)),
@@ -409,163 +419,135 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
     );
   }
 
+  /// [block] for every run of rows `[from, to)`, one under the other, each
+  /// in a [StagedBox] when the table is long.
+  Widget _blocks(
+    List<double> heights,
+    Widget Function(int from, int to) block,
+  ) {
+    if (heights.length <= _kBlocksAbove + 1) return block(0, heights.length);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (int from = 0; from < heights.length; from += _kBlockRows)
+          StagedBox(
+            height: _sum(heights, from, from + _kBlockRows),
+            builder: (_) =>
+                block(from, (from + _kBlockRows).clamp(0, heights.length)),
+          ),
+      ],
+    );
+  }
+
+  static double _sum(List<double> heights, int from, int to) => heights
+      .skip(from)
+      .take(to - from)
+      .fold<double>(0, (double a, double b) => a + b);
+
+  /// A table that fits its message.
+  Widget _fitting(_ColumnPlan plan) {
+    final int columns = widget.table.columnCount;
+    final List<double>? heights = plan.rowHeights;
+    if (heights == null) return _card(_table(plan, 0, columns));
+    return _card(
+      CustomPaint(
+        painter: _rules(heights),
+        child: _blocks(
+          heights,
+          (int from, int to) =>
+              _table(plan, 0, columns, ruled: false, from: from, to: to),
+        ),
+      ),
+    );
+  }
+
+  _RowRules _rules(List<double> heights) => _RowRules(
+    heights: heights,
+    headerFill: _headerBg,
+    headerRule: _headerRule,
+    rule: _rule,
+  );
+
   /// A table wider than the message: the first column stands still, the
   /// rest pans under it. Both halves come from one plan with measured row
-  /// heights, so a row is one line across the seam.
-  Widget _pinned(BuildContext context, _ColumnPlan plan) {
+  /// heights, so a row is one line across the seam. The header fill and the
+  /// rules stand still behind both, so the fading edge takes only the text.
+  Widget _pinned(_ColumnPlan plan) {
     final ParsedTable t = widget.table;
     final _Facts facts = _cachedFacts(t);
     final List<double> heights = plan.rowHeights ?? const <double>[];
-    final bool touch = _isTouchPlatform(Theme.of(context).platform);
-    final double lane = touch ? _kTouchLane : _kScrollbarLane;
-
-    final List<Widget> pinned = <Widget>[];
-    for (int r = 0; r < heights.length; r++) {
-      final bool header = r == 0;
-      final String raw = header
-          ? (t.header.isEmpty ? '' : t.header[0])
-          : (t.rows[r - 1].isEmpty ? '' : t.rows[r - 1][0]);
-      pinned.add(
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: header ? _headerBg : null,
-            border: header
-                ? Border(bottom: BorderSide(color: _headerRule))
-                : r == 1
-                ? null
-                : Border(top: BorderSide(color: _rule)),
-          ),
-          child: _cell(
-            raw,
-            plan.metrics,
-            column: 0,
-            facts: facts,
-            header: header,
-            height: heights[r],
-          ),
-        ),
-      );
-    }
-    pinned.add(SizedBox(height: lane));
 
     return _card(
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          DecoratedBox(
-            key: const ValueKey<String>('chuk-table-pinned'),
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              border: Border(right: BorderSide(color: _headerRule)),
-            ),
-            child: SizedBox(
-              width: plan.widths?.first,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: pinned,
+      CustomPaint(
+        painter: _rules(heights),
+        // The pinned rule runs the whole height, the scrollbar strip too.
+        child: SizedBox(
+          height:
+              _sum(heights, 0, heights.length) +
+              QuietScrollbar.laneOf(Theme.of(context).platform),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              DecoratedBox(
+                key: const ValueKey<String>('chuk-table-pinned'),
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  border: Border(right: BorderSide(color: _headerRule)),
+                ),
+                child: SizedBox(
+                  width: plan.widths?.first,
+                  child: _blocks(
+                    heights,
+                    (int from, int to) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        for (int r = from; r < to; r++)
+                          _cell(
+                            r == 0
+                                ? (t.header.isEmpty ? '' : t.header[0])
+                                : (t.rows[r - 1].isEmpty
+                                      ? ''
+                                      : t.rows[r - 1][0]),
+                            plan.metrics,
+                            column: 0,
+                            facts: facts,
+                            header: r == 0,
+                            height: heights[r],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
+              Expanded(
+                child: QuietHorizontalScroll(
+                  fadeKey: const ValueKey<String>('chuk-table-fade'),
+                  child: SizedBox(
+                    width: plan.widths
+                        ?.skip(1)
+                        .fold<double>(0, (double a, double b) => a + b),
+                    child: _blocks(
+                      heights,
+                      (int from, int to) => _table(
+                        plan,
+                        1,
+                        t.columnCount,
+                        ruled: false,
+                        from: from,
+                        to: to,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          Expanded(
-            child: _scroller(
-              context,
-              _table(plan, 1, t.columnCount),
-              touch: touch,
-              lane: lane,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The panning part. The scrollbar has a lane of its own under the rows
-  /// (thin on touch, draggable with a mouse), and an edge that has more
-  /// columns behind it fades out.
-  Widget _scroller(
-    BuildContext context,
-    Widget table, {
-    required bool touch,
-    required double lane,
-  }) {
-    final Widget view = SingleChildScrollView(
-      controller: _hCtrl,
-      scrollDirection: Axis.horizontal,
-      child: Padding(
-        // The thumb is painted at the bottom of the viewport; the lane
-        // keeps it under the rows instead of across the last one.
-        padding: EdgeInsets.only(bottom: lane),
-        child: table,
-      ),
-    );
-    final Widget scrollable = ScrollConfiguration(
-      // Mouse drag pans too: on desktop the wheel scrolls the page, so
-      // without it a wide table could only be panned through the thumb.
-      behavior: ScrollConfiguration.of(context).copyWith(
-        dragDevices: <PointerDeviceKind>{
-          PointerDeviceKind.touch,
-          PointerDeviceKind.mouse,
-          PointerDeviceKind.trackpad,
-          PointerDeviceKind.stylus,
-        },
-        scrollbars: false,
-      ),
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (_) {
-          _metricsTick.value++;
-          return false;
-        },
-        child: Scrollbar(
-          controller: _hCtrl,
-          thumbVisibility: true,
-          interactive: !touch,
-          thickness: touch ? 3 : null,
-          radius: touch ? const Radius.circular(3) : null,
-          child: view,
         ),
       ),
     );
-    // The first layout sends no scroll notification: read the extent once
-    // it exists, so the right-hand fade is there before the first pan.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _metricsTick.value++;
-    });
-    return AnimatedBuilder(
-      animation: Listenable.merge(<Listenable>[_hCtrl, _metricsTick]),
-      child: scrollable,
-      builder: (context, child) {
-        final ScrollPosition? pos = _hCtrl.hasClients ? _hCtrl.position : null;
-        final bool known = pos != null && pos.hasContentDimensions;
-        final bool moreLeft = known && pos.pixels > 0.5;
-        final bool moreRight = !known || pos.pixels < pos.maxScrollExtent - 0.5;
-        return ShaderMask(
-          key: const ValueKey<String>('chuk-table-fade'),
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (Rect rect) {
-            final double f = rect.width <= 0
-                ? 0
-                : (_kFadeWidth / rect.width).clamp(0.0, 0.45);
-            return LinearGradient(
-              colors: <Color>[
-                moreLeft ? Colors.transparent : Colors.white,
-                Colors.white,
-                Colors.white,
-                moreRight ? Colors.transparent : Colors.white,
-              ],
-              stops: <double>[0, f, 1 - f, 1],
-            ).createShader(rect);
-          },
-          child: child,
-        );
-      },
-    );
   }
-
-  static bool _isTouchPlatform(TargetPlatform p) =>
-      p == TargetPlatform.android ||
-      p == TargetPlatform.iOS ||
-      p == TargetPlatform.fuchsia;
 
   _Facts _cachedFacts(ParsedTable t) {
     final _Facts? known = _facts;
@@ -643,47 +625,44 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
     final double avail = maxW - 2; // the card border
     final List<double> natural = List<double>.filled(n, 0);
     final List<double> word = List<double>.filled(n, 0);
-    void measure(int c, String raw, {required bool header}) {
-      final TextStyle style = ambient.merge(
-        _cellStyle(m, header: header, column: c, facts: facts),
-      );
-      final String trimmed = raw.trim();
-      final String text = header ? trimmed : (_highlightOf(trimmed) ?? trimmed);
-      final bool chip = !header && _highlightOf(trimmed) != null;
-      final TextPainter tp = TextPainter(
-        text: _inlineSpans(text, style),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      final double extra =
-          (chip ? 16.0 : 0.0) + (_siteLink(text) == null ? 0 : _iconSpace);
-      if (tp.width + extra > natural[c]) natural[c] = tp.width + extra;
-      tp.dispose();
-      for (final String w in chukVisibleText(
-        trimmed,
-      ).split(_kWhitespaceRunRe)) {
-        if (w.isEmpty) continue;
-        final TextPainter wp = TextPainter(
-          text: TextSpan(
-            text: w,
-            style: style.copyWith(fontWeight: FontWeight.w700),
-          ),
-          textDirection: TextDirection.ltr,
-          textScaler: scaler,
-          maxLines: 1,
-        )..layout();
-        if (wp.width + extra > word[c]) word[c] = wp.width + extra;
-        wp.dispose();
+
+    // One text layout per DIFFERENT text of a style. A long table says the
+    // same thing in row after row, and laying out every cell and every word
+    // of it was most of the frame in which it scrolled into view (CHAT-445).
+    final _Lines lines = _Lines(scaler);
+    void forEachCell(
+      void Function(int c, String raw, {required bool header}) visit,
+    ) {
+      for (int c = 0; c < n; c++) {
+        visit(c, c < t.header.length ? t.header[c] : '', header: true);
+        for (final List<String> row in t.rows.take(_kRowsSampled)) {
+          if (c < row.length) visit(c, row[c], header: false);
+        }
       }
     }
 
-    for (int c = 0; c < n; c++) {
-      measure(c, c < t.header.length ? t.header[c] : '', header: true);
-      for (final List<String> row in t.rows.take(_kRowsSampled)) {
-        if (c < row.length) measure(c, row[c], header: false);
-      }
-    }
+    final List<TextStyle> bodyStyle = <TextStyle>[
+      for (int c = 0; c < n; c++)
+        ambient.merge(_cellStyle(m, header: false, column: c, facts: facts)),
+    ];
+    final List<TextStyle> headerStyle = <TextStyle>[
+      for (int c = 0; c < n; c++)
+        ambient.merge(_cellStyle(m, header: true, column: c, facts: facts)),
+    ];
+    // Room a cell needs next to its text: the chip's padding, the site icon.
+    double extraOf(String text, {required bool chip}) =>
+        (chip ? 16.0 : 0.0) + (_siteLink(text) == null ? 0 : _iconSpace);
+
+    forEachCell((int c, String raw, {required bool header}) {
+      final String trimmed = raw.trim();
+      final String? chip = header ? null : _highlightOf(trimmed);
+      final String text = chip ?? trimmed;
+      final TextStyle style = (header ? headerStyle : bodyStyle)[c];
+      final double width =
+          lines.of(text, style, () => _inlineSpans(text, style)).width +
+          extraOf(text, chip: chip != null);
+      if (width > natural[c]) natural[c] = width;
+    });
 
     double sum(List<double> v) =>
         v.fold<double>(0, (double a, double b) => a + b);
@@ -693,16 +672,47 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
     ];
     final double sumNat = sum(nat);
 
+    // A long table is built in blocks, and a block needs its height first.
+    _ColumnPlan fit(List<double> widths) => _ColumnPlan(
+      _Layout.fit,
+      m,
+      widths: widths,
+      rowHeights: t.rows.length > _kBlocksAbove
+          ? _rowHeights(t, m, widths, facts, lines, ambient)
+          : null,
+    );
+
     if (sumNat <= avail) {
       final double grow = narrow
           ? avail / sumNat
           : (avail / sumNat).clamp(1.0, _kMaxGrow);
-      return _ColumnPlan(
-        _Layout.fit,
-        m,
-        widths: <double>[for (final double w in nat) w * grow],
-      );
+      return fit(<double>[for (final double w in nat) w * grow]);
     }
+
+    List<TextStyle> bold(List<TextStyle> styles) => <TextStyle>[
+      for (final TextStyle style in styles)
+        style.copyWith(fontWeight: FontWeight.w700),
+    ];
+    final List<TextStyle> bodyBold = bold(bodyStyle);
+    final List<TextStyle> headerBold = bold(headerStyle);
+    // The longest word of each column that may wrap: only a table that does
+    // not fit needs it.
+    forEachCell((int c, String raw, {required bool header}) {
+      if (facts.numeric[c] || !facts.spaced[c]) return;
+      final String trimmed = raw.trim();
+      final String? chip = header ? null : _highlightOf(trimmed);
+      final double extra = extraOf(chip ?? trimmed, chip: chip != null);
+      final TextStyle style = (header ? headerBold : bodyBold)[c];
+      for (final String w in chukVisibleText(
+        trimmed,
+      ).split(_kWhitespaceRunRe)) {
+        if (w.isEmpty) continue;
+        final double width =
+            lines.of(w, style, () => TextSpan(text: w, style: style)).width +
+            extra;
+        if (width > word[c]) word[c] = width;
+      }
+    });
 
     final List<double> floor = <double>[
       for (int c = 0; c < n; c++)
@@ -728,14 +738,10 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
       ];
       final double giveTotal = sum(give);
       final double spare = avail - sumFloor;
-      return _ColumnPlan(
-        _Layout.fit,
-        m,
-        widths: <double>[
-          for (int c = 0; c < n; c++)
-            floor[c] + (giveTotal <= 0 ? 0 : spare * give[c] / giveTotal),
-        ],
-      );
+      return fit(<double>[
+        for (int c = 0; c < n; c++)
+          floor[c] + (giveTotal <= 0 ? 0 : spare * give[c] / giveTotal),
+      ]);
     }
 
     final List<double> widths = <double>[
@@ -754,7 +760,7 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
       _Layout.scroll,
       m,
       widths: widths,
-      rowHeights: _rowHeights(t, m, widths, facts, scaler, ambient),
+      rowHeights: _rowHeights(t, m, widths, facts, lines, ambient),
     );
   }
 
@@ -765,7 +771,7 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
     _Metrics m,
     List<double> widths,
     _Facts facts,
-    TextScaler scaler,
+    _Lines lines,
     TextStyle ambient,
   ) {
     final int n = t.columnCount;
@@ -782,13 +788,20 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
           m.padH * 2 -
           (chip != null ? 16 : 0) -
           (icon ? _iconSpace : 0);
-      final TextPainter tp = TextPainter(
-        text: _inlineSpans(chip ?? trimmed, style),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-      )..layout(maxWidth: room < 1 ? 1 : room);
-      final double textHeight = tp.height + (chip != null ? 6 : 0);
-      tp.dispose();
+      final String text = chip ?? trimmed;
+      // On one line in most cells, and that height is known already.
+      final Size line = lines.of(text, style, () => _inlineSpans(text, style));
+      double textHeight = line.height;
+      if (line.width > room) {
+        final TextPainter tp = TextPainter(
+          text: _inlineSpans(text, style),
+          textDirection: TextDirection.ltr,
+          textScaler: lines.scaler,
+        )..layout(maxWidth: room < 1 ? 1 : room);
+        textHeight = tp.height;
+        tp.dispose();
+      }
+      if (chip != null) textHeight += 6;
       return (icon && textHeight < _iconSize ? _iconSize : textHeight) +
           m.padV * 2;
     }
@@ -935,6 +948,73 @@ class _ChukTableClassicState extends State<ChukTableClassic> {
         recognizers: _recognizers,
         classic: true,
       );
+}
+
+/// The size of each different text on one line, for one plan.
+class _Lines {
+  _Lines(this.scaler);
+
+  final TextScaler scaler;
+  final Map<TextStyle, Map<String, Size>> _known =
+      <TextStyle, Map<String, Size>>{};
+
+  Size of(String text, TextStyle style, TextSpan Function() span) =>
+      (_known[style] ??= <String, Size>{})[text] ??= _layout(span());
+
+  Size _layout(TextSpan span) {
+    final TextPainter painter = TextPainter(
+      text: span,
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final Size size = painter.size;
+    painter.dispose();
+    return size;
+  }
+}
+
+/// The header fill and the row rules of a panning table, across its whole
+/// width, behind the cells.
+class _RowRules extends CustomPainter {
+  const _RowRules({
+    required this.heights,
+    required this.headerFill,
+    required this.headerRule,
+    required this.rule,
+  });
+
+  /// Height of every row, header first.
+  final List<double> heights;
+  final Color headerFill;
+  final Color headerRule;
+  final Color rule;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (heights.isEmpty) return;
+    double y = heights.first;
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, y),
+      Paint()..color = headerFill,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, y - 1, size.width, 1),
+      Paint()..color = headerRule,
+    );
+    final Paint line = Paint()..color = rule;
+    for (int r = 1; r < heights.length - 1; r++) {
+      y += heights[r];
+      canvas.drawRect(Rect.fromLTWH(0, y, size.width, 1), line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RowRules old) =>
+      !identical(heights, old.heights) ||
+      headerFill != old.headerFill ||
+      headerRule != old.headerRule ||
+      rule != old.rule;
 }
 
 class _CopyButton extends TableCopyButton {

@@ -7,6 +7,7 @@ import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/features/chat/documents/file_viewer_shell.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 
 /// The viewer for a sent file attachment: a centred dialog on a desktop
 /// window, a tall sheet on the phone (see [showFileViewer]).
@@ -104,7 +105,7 @@ class _DocumentViewerState extends State<DocumentViewer> {
       return FileTextBody(text: _content, kind: _kind);
     }
     final ThemeData theme = Theme.of(context);
-    return Scrollbar(
+    return QuietScrollbar(
       controller: _scrollController,
       child: SingleChildScrollView(
         controller: _scrollController,

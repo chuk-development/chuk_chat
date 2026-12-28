@@ -18,14 +18,13 @@
 /// animation after the release, and no fade.
 library;
 
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 
+import 'package:chuk_chat/features/chat/controllers/transcript_drag.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 
 /// One chat (or agent, or sentinel page like 'home' / 'new') the pager and
@@ -282,8 +281,21 @@ class _SwipeChatPagerState extends State<SwipeChatPager>
       if (target is RenderViewportBase && target.axis == Axis.horizontal) {
         return false;
       }
+      if (_pansSideways(target)) return false;
     }
     return true;
+  }
+
+  /// Whether [target] is the viewport of a [SingleChildScrollView] (every
+  /// table and code block) with content wider than itself. That class is
+  /// private and no [RenderViewportBase], so it is told by its shape.
+  static bool _pansSideways(HitTestTarget target) {
+    if (target is! RenderAbstractViewport || target is! RenderBox) return false;
+    final RenderBox viewport = target as RenderBox;
+    if (viewport is! RenderObjectWithChildMixin<RenderBox>) return false;
+    final RenderBox? content =
+        (viewport as RenderObjectWithChildMixin<RenderBox>).child;
+    return content != null && content.size.width > viewport.size.width + 0.5;
   }
 
   double _rubber(double raw) {
@@ -406,8 +418,11 @@ class _SwipeChatPagerState extends State<SwipeChatPager>
     });
   }
 
-  /// The recognizer gets the pointer through [_PointerFirst], not through a
-  /// [RawGestureDetector], so it is first in line for every move event.
+  /// The recognizer gets the pointer through [PointerDownFirst], not through
+  /// a [RawGestureDetector], so it is first in line for every move event. The
+  /// transcript's [SelectionArea] adds a recognizer that declares victory on
+  /// the first move past the touch slop; entered first, the pager decides
+  /// first on that same event.
   _ChatSwipeRecognizer? _recognizer;
 
   _ChatSwipeRecognizer _ensureRecognizer() {
@@ -416,6 +431,7 @@ class _SwipeChatPagerState extends State<SwipeChatPager>
         allowPointer: _allowPointer,
       ))
       ..allowPointer = _allowPointer
+      ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
       ..onStart = _onStart
       ..onUpdate = _onUpdate
       ..onEnd = _onEnd
@@ -431,7 +447,7 @@ class _SwipeChatPagerState extends State<SwipeChatPager>
   Widget build(BuildContext context) {
     // The tree below is the same shape whatever [enabled] says, so the child
     // never moves to another place in the tree and keeps its State.
-    return _PointerFirst(
+    return PointerDownFirst(
       onPointerDown: _onPointerDown,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
@@ -458,80 +474,20 @@ class _SwipeChatPagerState extends State<SwipeChatPager>
   }
 }
 
-/// Puts itself in the hit-test path BEFORE its children.
-///
-/// Pointer events go to the hit-test entries in path order, and a
-/// recognizer sees move events in the order the recognizers were given the
-/// pointer. Normally the deepest widget is first. The transcript's
-/// [SelectionArea] adds a `TapAndHorizontalDragGestureRecognizer` that
-/// declares victory on the first move past the touch slop, so when one move
-/// event jumps past both slops at once (a quick fling: touch reports 10-20 px
-/// per event) the text selection took the swipe and the chat did not move.
-/// Entered first, the pager decides first on that same event.
-class _PointerFirst extends SingleChildRenderObjectWidget {
-  const _PointerFirst({required this.onPointerDown, required super.child});
-
-  final ValueChanged<PointerDownEvent> onPointerDown;
-
-  @override
-  _RenderPointerFirst createRenderObject(BuildContext context) =>
-      _RenderPointerFirst(onPointerDown);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderPointerFirst renderObject,
-  ) {
-    renderObject.onPointerDown = onPointerDown;
-  }
-}
-
-class _RenderPointerFirst extends RenderProxyBox {
-  _RenderPointerFirst(this.onPointerDown);
-
-  ValueChanged<PointerDownEvent> onPointerDown;
-
-  @override
-  bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (!size.contains(position)) return false;
-    // Translucent: the pager is always in the path, its children decide
-    // whether the point is a hit.
-    result.add(BoxHitTestEntry(this, position));
-    return hitTestChildren(result, position: position);
-  }
-
-  @override
-  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerDownEvent) onPointerDown(event);
-  }
-}
-
 /// A horizontal drag that stays out of the arena for pointers that land on
 /// a text field, and that wins a clearly sideways move before the text
 /// selection underneath does.
 ///
-/// Why the lower slop: the transcript sits in a [SelectionArea]. On touch,
-/// its [SelectableRegion] adds a `TapAndHorizontalDragGestureRecognizer`
-/// that declares victory as soon as the finger passes the device's touch
-/// slop (about 8 px on Android, from `MediaQuery.gestureSettings`). It is
-/// deeper in the tree, so it sees the pointer first, and with the same or a
-/// lower slop it took every swipe: on a phone the chat never moved, while
-/// widget tests (default slop 18 for both) passed. This recognizer accepts a
-/// little earlier, but only for a move that is mostly sideways, so a
-/// vertical scroll with some jitter still belongs to the list.
+/// Only a move that is clearly sideways, past the device's touch slop, is a
+/// swipe; every other move belongs to the list ([VerticalDragFirst], same
+/// [kSidewaysDominance] from the other side). The slop must be the device's
+/// (8 px on Android, not Flutter's default 18): the text selection under
+/// the finger accepts there, and [PointerDownFirst] puts the pager in front
+/// of it only for the same move.
 class _ChatSwipeRecognizer extends HorizontalDragGestureRecognizer {
   _ChatSwipeRecognizer({super.debugOwner, required this.allowPointer});
 
   bool Function(PointerDownEvent event) allowPointer;
-
-  /// The share of the device slop at which a sideways move is ours.
-  static const double _slopFactor = 0.6;
-
-  /// Never accept below this many logical pixels.
-  static const double _minSlop = 4;
-
-  /// How much more sideways than vertical a move must be.
-  static const double _dominance = 1.5;
 
   Offset? _downPosition;
   Offset _lastPosition = Offset.zero;
@@ -569,11 +525,8 @@ class _ChatSwipeRecognizer extends HorizontalDragGestureRecognizer {
       );
     }
     final Offset moved = _lastPosition - down;
-    final double slop = math.max(
-      _minSlop,
-      computeHitSlop(pointerDeviceKind, gestureSettings) * _slopFactor,
-    );
-    return moved.dx.abs() > slop &&
-        moved.dx.abs() > moved.dy.abs() * _dominance;
+    return moved.dx.abs() >
+            computeHitSlop(pointerDeviceKind, gestureSettings) &&
+        moved.dx.abs() > moved.dy.abs() * kSidewaysDominance;
   }
 }

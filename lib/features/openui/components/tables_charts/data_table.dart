@@ -23,6 +23,7 @@ import 'package:chuk_chat/features/openui/openui_theme.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 
 // ------------------------------------------------------------ shared
 
@@ -157,7 +158,7 @@ double tableCellPadRight(int c, int count) =>
 }
 
 /// The card around a table, with the horizontal scroll and its bar.
-class OpenUiTableShell extends StatefulWidget {
+class OpenUiTableShell extends StatelessWidget {
   /// Creates the shell. [builder] gets the available width and builds
   /// the table and whether it scrolls.
   const OpenUiTableShell({required this.builder, this.footer, super.key});
@@ -173,19 +174,6 @@ class OpenUiTableShell extends StatefulWidget {
   final Widget? footer;
 
   @override
-  State<OpenUiTableShell> createState() => _OpenUiTableShellState();
-}
-
-class _OpenUiTableShellState extends State<OpenUiTableShell> {
-  final ScrollController _h = ScrollController();
-
-  @override
-  void dispose() {
-    _h.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final t = OpenUiTheme.of(context);
     return Container(
@@ -198,21 +186,14 @@ class _OpenUiTableShellState extends State<OpenUiTableShell> {
           LayoutBuilder(
             builder: (context, c) {
               final available = c.maxWidth.isFinite ? c.maxWidth : 360.0;
-              final built = widget.builder(context, available);
+              final built = builder(context, available);
               if (!built.scrolls) return built.table;
-              return Scrollbar(
-                controller: _h,
-                thumbVisibility: true,
-                child: SingleChildScrollView(
-                  controller: _h,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: SizedBox(width: built.width, child: built.table),
-                ),
+              return QuietHorizontalScroll(
+                child: SizedBox(width: built.width, child: built.table),
               );
             },
           ),
-          ?widget.footer,
+          ?footer,
         ],
       ),
     );

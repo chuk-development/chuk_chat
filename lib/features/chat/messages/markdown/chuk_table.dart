@@ -20,7 +20,7 @@
 //    its whole text in a tooltip (hover on a desktop, a long press on a
 //    phone), so nothing is lost silently.
 //  * When even the narrowest honest columns do not fit, the table scrolls
-//    sideways with the FIRST COLUMN PINNED and a visible scrollbar — never a
+//    sideways with the FIRST COLUMN PINNED and a fading right edge — never a
 //    grid whose right half is off screen with nothing saying it is there.
 //
 // This replaced one card per row (bead cowork-8vqt). The card stacked a row
@@ -32,12 +32,13 @@
 // that cell renders as an accent-tinted chip. This is the "highlight what
 // matters" convention — no new tag or syntax, just bold.
 
-import 'package:flutter/gestures.dart';
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/table_cell_text.dart';
 
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 import 'package:flutter/services.dart';
 
 /// One parsed markdown table plus the metadata needed to render it.
@@ -219,7 +220,6 @@ class ChukTable extends StatefulWidget {
     this.fontFamily,
     this.fontSize = 13.5,
     this.onTapLink,
-    this.surfaceColor,
   });
 
   final ParsedTable table;
@@ -227,12 +227,6 @@ class ChukTable extends StatefulWidget {
   final Color accentColor;
   final String? fontFamily;
   final double fontSize;
-
-  /// What the table sits on. Used for one thing only: the fade at the right
-  /// edge of a table that scrolls sideways, which has to fade into whatever is
-  /// behind it. Null leaves the fade out; the pinned rule and the scrollbar
-  /// still say the table pans.
-  final Color? surfaceColor;
 
   /// Opens a link from a cell. Null leaves links unopenable — and a cell that
   /// cannot be opened is NOT drawn as a link: it reads as the plain text it
@@ -320,10 +314,6 @@ class _ChukTableState extends State<ChukTable> {
     }
     _linkTaps.clear();
   }
-
-  /// Shared by the horizontal Scrollbar and its SingleChildScrollView so the
-  /// scrollbar thumb is draggable and the two stay in sync.
-  final ScrollController _hCtrl = ScrollController();
 
   /// Per column: true when every filled cell is a link, they all paint the
   /// SAME label, and that label is only the host of the link.
@@ -426,7 +416,6 @@ class _ChukTableState extends State<ChukTable> {
   @override
   void dispose() {
     _releaseLinkTaps();
-    _hCtrl.dispose();
     super.dispose();
   }
 
@@ -725,8 +714,7 @@ class _ChukTableState extends State<ChukTable> {
               return plan.scrolls ? _panning(plan) : _fitting(plan);
             },
           ),
-          // The copy control hangs under the table, flush right, clear of the
-          // scrollbar a panning table draws.
+          // The copy control hangs under the table, flush right.
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Align(
@@ -752,13 +740,12 @@ class _ChukTableState extends State<ChukTable> {
     children: _pane(plan, first: 0, last: plan.widths.length),
   );
 
-  /// Wider than the lane: the first column stands still, the rest pans under
-  /// a scrollbar that is always on screen. Both halves are built from the same
+  /// Wider than the lane: the first column stands still, the rest pans with
+  /// its scrollbar in a strip under the rows. Both halves are built from the same
   /// plan, and every row is the same height, so the two sides cannot drift out
   /// of line.
   Widget _panning(_Plan plan) {
     final double rest = plan.total - plan.widths[0];
-    final Color? surface = widget.surfaceColor;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -776,66 +763,14 @@ class _ChukTableState extends State<ChukTable> {
           ),
         ),
         Expanded(
-          child: ClipRect(
-            child: Stack(
-              children: <Widget>[
-                ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(context).copyWith(
-                    dragDevices: <PointerDeviceKind>{
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                      PointerDeviceKind.trackpad,
-                      PointerDeviceKind.stylus,
-                    },
-                    scrollbars: false,
-                  ),
-                  child: Scrollbar(
-                    controller: _hCtrl,
-                    thickness: 3,
-                    radius: const Radius.circular(6),
-                    thumbVisibility: true,
-                    interactive: true,
-                    child: SingleChildScrollView(
-                      controller: _hCtrl,
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: SizedBox(
-                        width: rest,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: _pane(
-                            plan,
-                            first: 1,
-                            last: plan.widths.length,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (surface != null)
-                  Positioned(
-                    top: 0,
-                    bottom: 0,
-                    right: 0,
-                    width: 20,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: <Color>[
-                              surface.withValues(alpha: 0),
-                              surface,
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+          child: QuietHorizontalScroll(
+            child: SizedBox(
+              width: rest,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: _pane(plan, first: 1, last: plan.widths.length),
+              ),
             ),
           ),
         ),

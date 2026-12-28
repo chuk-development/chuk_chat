@@ -6,6 +6,7 @@ import 'package:chuk_chat/features/chat/messages/markdown/chuk_table.dart';
 import 'package:flutter/services.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 
 import 'charts/chart_test_support.dart';
 
@@ -163,7 +164,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(Scrollbar), findsNothing);
+    expect(find.byType(QuietHorizontalScroll), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -172,7 +173,7 @@ void main() {
   ) async {
     await tester.pumpWidget(_wrap(_table(_prices()), 900));
     await tester.pump();
-    expect(find.byType(Scrollbar), findsNothing);
+    expect(find.byType(QuietHorizontalScroll), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -182,12 +183,12 @@ void main() {
     await tester.pumpWidget(_wrap(_table(_wide()), 360));
     await tester.pump();
 
-    // It says it pans: a scrollbar that stays on screen.
-    expect(find.byType(Scrollbar), findsOneWidget);
+    // It pans: the quiet bar and the fading right edge.
+    expect(find.byType(QuietHorizontalScroll), findsOneWidget);
     // And the subject stands still — it is outside the scroller.
     expect(
       find.descendant(
-        of: find.byType(Scrollbar),
+        of: find.byType(QuietHorizontalScroll),
         matching: find.text('Deutschland'),
       ),
       findsNothing,
@@ -423,7 +424,7 @@ void _copyControlTests() {
     await tester.pump();
 
     // Too many columns for the lane, so the table pans.
-    expect(find.byType(Scrollbar), findsOneWidget);
+    expect(find.byType(QuietHorizontalScroll), findsOneWidget);
     final Finder button = find.ancestor(
       of: find.text('Copy'),
       matching: find.byType(MorphTap),
@@ -431,7 +432,7 @@ void _copyControlTests() {
     // Below the scroller, so it covers neither a cell nor the scrollbar.
     expect(
       tester.getTopLeft(button).dy,
-      greaterThanOrEqualTo(tester.getBottomLeft(find.byType(Scrollbar)).dy),
+      greaterThanOrEqualTo(tester.getBottomLeft(find.byType(QuietHorizontalScroll)).dy),
     );
     // Still on the right edge of the lane the table fills.
     expect(

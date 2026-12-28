@@ -119,28 +119,32 @@ class _ArtifactSourceBodyState extends State<_ArtifactSourceBody> {
       ),
     );
     // Only the source pans horizontally. The numbers share the vertical
-    // scroll, and both scrollbar thumbs stay reachable at the viewport edge.
+    // scroll, and both thumbs sit at the viewport edge.
     return Directionality(
       textDirection: TextDirection.ltr,
       child: ColoredBox(
         color: colors.surface,
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: Scrollbar(
+          child: QuietScrollbar(
             controller: _horizontal,
-            notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
-            thumbVisibility: true,
-            child: Scrollbar(
-              controller: _vertical,
-              thumbVisibility: true,
-              child: SingleChildScrollView(
+            axis: Axis.horizontal,
+            // The bar's own strip: never on the last line of code.
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: QuietScrollbar.laneOf(Theme.of(context).platform),
+              ),
+              child: QuietScrollbar(
                 controller: _vertical,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    gutter,
-                    Expanded(child: code),
-                  ],
+                child: SingleChildScrollView(
+                  controller: _vertical,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      gutter,
+                      Expanded(child: code),
+                    ],
+                  ),
                 ),
               ),
             ),

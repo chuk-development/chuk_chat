@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/features/chat/messages/markdown/chuk_table_classic.dart';
 import 'package:chuk_chat/features/chat/messages/markdown/markdown_message.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 
 const String kWideGermanTable =
     'Hier der Vergleich:\n\n'
@@ -125,10 +126,10 @@ void main() {
       expect(find.text('Ablauf im Detail'), findsOne);
       expect(find.text('Vor- und Nachteile'), findsOne);
 
-      // The thin touch thumb has its own 6 px lane under the last row.
+      // The thin touch thumb has its own strip under the last row.
       final Finder bar = find.descendant(
         of: find.byType(ChukTableClassic),
-        matching: find.byType(Scrollbar),
+        matching: find.byType(QuietScrollbar),
       );
       expect(bar, findsOne);
       final Rect viewport = tester.getRect(_tableScroller);
@@ -138,7 +139,11 @@ void main() {
           matching: find.byType(Table),
         ),
       );
-      expect(rows.bottom, lessThanOrEqualTo(viewport.bottom - 6 + 0.5));
+      expect(rows.bottom, lessThanOrEqualTo(
+          viewport.bottom -
+              QuietScrollbar.laneOf(TargetPlatform.android) +
+              0.5,
+        ));
 
       // The row label stays put in the pinned first column. (The square
       // test font makes it two lines there; a real font needs half the
@@ -172,7 +177,7 @@ void main() {
 
       final Finder bar = find.descendant(
         of: find.byType(ChukTableClassic),
-        matching: find.byType(Scrollbar),
+        matching: find.byType(QuietScrollbar),
       );
       expect(bar, findsOneWidget);
       final Rect viewport = tester.getRect(_tableScroller);
@@ -182,9 +187,10 @@ void main() {
           matching: find.byType(Table),
         ),
       );
-      // The thumb is painted in the bottom 12 px of the viewport; the table
-      // ends above that lane.
-      expect(lastRow.bottom, lessThanOrEqualTo(viewport.bottom - 12 + 0.5));
+      // The thumb is painted in that strip; the table ends above it.
+      expect(lastRow.bottom, lessThanOrEqualTo(
+          viewport.bottom - QuietScrollbar.laneOf(TargetPlatform.linux) + 0.5,
+        ));
     }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
     testWidgets('a table that fits wraps and fills, without a scroller', (

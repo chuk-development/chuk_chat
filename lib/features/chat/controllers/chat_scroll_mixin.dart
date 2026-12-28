@@ -13,6 +13,7 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import 'package:chuk_chat/features/chat/controllers/transcript_drag.dart';
 import 'package:chuk_chat/features/chat/messages/row_extent_cache.dart';
 import 'package:chuk_chat/core/diagnostics/diagnostics_log_service.dart';
 
@@ -599,49 +600,57 @@ mixin ChatScrollMixin<T extends StatefulWidget> on State<T> {
       );
     }
 
-    return CustomScrollView(
+    // The finger goes to the list first, not to the table under it.
+    return VerticalDragFirst(
       controller: scrollController,
-      center: _kTranscriptCenterKey,
-      // With history above the line the line sits at the bottom edge; without
-      // any, it is the top of an ordinary list.
-      anchor: split > 0 ? 1.0 : 0.0,
-      scrollCacheExtent: scrollCacheExtent,
-      slivers: <Widget>[
-        SliverPadding(
-          key: ValueKey<String>('chat-transcript-history-$transcriptEpoch'),
-          // The far end of an upward sliver is the visual top.
-          padding: EdgeInsets.fromLTRB(
-            padding.left,
-            split > 0 ? padding.top : 0,
-            padding.right,
-            0,
-          ),
-          sliver: SliverList(
-            delegate: delegate(
-              (BuildContext context, int j) =>
-                  itemBuilder(context, split - 1 - j),
-              split,
-              (int j) => split - 1 - j,
+      child: Builder(
+        builder: (BuildContext context) => CustomScrollView(
+          controller: scrollController,
+          scrollBehavior: VerticalDragFirst.behaviorOf(context),
+          center: _kTranscriptCenterKey,
+          // With history above the line the line sits at the bottom edge; without
+          // any, it is the top of an ordinary list.
+          anchor: split > 0 ? 1.0 : 0.0,
+          scrollCacheExtent: scrollCacheExtent,
+          slivers: <Widget>[
+            SliverPadding(
+              key: ValueKey<String>('chat-transcript-history-$transcriptEpoch'),
+              // The far end of an upward sliver is the visual top.
+              padding: EdgeInsets.fromLTRB(
+                padding.left,
+                split > 0 ? padding.top : 0,
+                padding.right,
+                0,
+              ),
+              sliver: SliverList(
+                delegate: delegate(
+                  (BuildContext context, int j) =>
+                      itemBuilder(context, split - 1 - j),
+                  split,
+                  (int j) => split - 1 - j,
+                ),
+              ),
             ),
-          ),
-        ),
-        SliverPadding(
-          key: _kTranscriptCenterKey,
-          padding: EdgeInsets.fromLTRB(
-            padding.left,
-            split > 0 ? 0 : padding.top,
-            padding.right,
-            padding.bottom,
-          ),
-          sliver: SliverList(
-            delegate: delegate(
-              (BuildContext context, int j) => itemBuilder(context, split + j),
-              math.max(0, itemCount - split),
-              (int j) => split + j,
+            SliverPadding(
+              key: _kTranscriptCenterKey,
+              padding: EdgeInsets.fromLTRB(
+                padding.left,
+                split > 0 ? 0 : padding.top,
+                padding.right,
+                padding.bottom,
+              ),
+              sliver: SliverList(
+                delegate: delegate(
+                  (BuildContext context, int j) =>
+                      itemBuilder(context, split + j),
+                  math.max(0, itemCount - split),
+                  (int j) => split + j,
+                ),
+              ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 

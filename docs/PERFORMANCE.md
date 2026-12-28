@@ -230,6 +230,26 @@ crawl stops watching at 2.5 s.
 Not a fix, but tempting: a tap throttle for settings rows. It was removed again.
 The "double push" it was for did not exist.
 
+## Chat list: the finger moves, the list stands still (CHAT-445)
+
+Three causes, all found with `test/features/chat/screens/transcript_table_scroll_test.dart`:
+
+- **Gesture arena.** Flutter gives a drag to the first recognizer whose own
+  axis passes the slop, and asks the deepest widget first. A fast drag 25
+  degrees off vertical went to the wide table or to the text selection.
+  `VerticalDragFirst` (`transcript_drag.dart`) decides first and looks at the
+  whole move. `SwipeChatPager` uses the same `kSidewaysDominance`. Set
+  `gestureSettings` on a recognizer you make yourself: without it the slop is
+  18 px, not the 8 px of Android.
+- **Remount during a drag.** A replay page of an Agents thread mounts a new chat
+  screen. `AgentsThreadView` now waits until the finger is up and the list rests.
+- **One answer is one list row.** All its tables were built in one frame. A long
+  table now builds its rows in steps while the list moves (`StagedBox`).
+
+Row height estimates were not a cause: a straight drag was 1:1 before the fix.
+Material's `Scrollbar` insets itself by `MediaQuery.padding`. Inside content
+use `QuietScrollbar` (`docs/DESIGN.md`, section 11).
+
 ## Desktop chat: scroll up and the message rail (2026-11-19)
 
 Owner: "scrolling up is not smooth, it never was", and jumps through the
