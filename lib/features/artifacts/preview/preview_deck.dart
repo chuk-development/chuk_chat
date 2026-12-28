@@ -11,6 +11,7 @@ import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:chuk_chat/features/artifacts/preview/preview_media.dart';
 import 'package:chuk_chat/features/artifacts/preview/retained_preview.dart';
 import 'package:chuk_chat/features/artifacts/preview/web_preview_panel.dart';
+import 'package:chuk_chat/features/office/chat/office_chat_panel.dart';
 
 /// The tab controls live above all native views. Each child has its own
 /// stable key, including when a neighbouring tab closes or a title changes.
@@ -150,6 +151,10 @@ class _PreviewDeckState extends State<PreviewDeck> {
         );
       case PreviewKind.sidekick:
         return widget.sidekick?.call(close) ?? const SizedBox.shrink();
+      case PreviewKind.office:
+        final officeChat = tab.officeChatId;
+        if (officeChat == null) return const SizedBox.shrink();
+        return OfficeChatPanel(chatId: officeChat);
     }
   }
 
@@ -245,6 +250,7 @@ class _TabButton extends StatelessWidget {
     PreviewKind.image => Icons.image_outlined,
     PreviewKind.pdf => Icons.picture_as_pdf_outlined,
     PreviewKind.sidekick => Icons.desktop_windows_outlined,
+    PreviewKind.office => Icons.description_outlined,
     PreviewKind.site => Icons.language_rounded,
     PreviewKind.html => Icons.web_rounded,
     PreviewKind.artifact => switch (tab.document?.type) {

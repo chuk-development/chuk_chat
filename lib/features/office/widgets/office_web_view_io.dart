@@ -238,6 +238,7 @@ class _LinuxOfficeView extends StatefulWidget {
 
 class _LinuxOfficeViewState extends State<_LinuxOfficeView> {
   LinuxWebViewController? _web;
+  _LinuxTransport? _transport;
   bool _failed = false;
 
   @override
@@ -299,7 +300,9 @@ class _LinuxOfficeViewState extends State<_LinuxOfficeView> {
       );
       await web.setBackgroundColor(widget.background);
       if (!mounted || _failed) return;
-      widget.controller.attach(_LinuxTransport(web, widget.server));
+      final _LinuxTransport transport = _LinuxTransport(web, widget.server);
+      _transport = transport;
+      widget.controller.attach(transport);
       await web.loadRequest(LoadRequestParams(uri: widget.server.homeUrl));
     } catch (e) {
       _fail(e);
@@ -319,7 +322,9 @@ class _LinuxOfficeViewState extends State<_LinuxOfficeView> {
 
   @override
   void dispose() {
-    widget.controller.detach();
+    // Only our own page: a newer view of the same controller may be up.
+    final _LinuxTransport? transport = _transport;
+    if (transport != null) widget.controller.detach(transport);
     final LinuxWebViewController? web = _web;
     _web = null;
     if (web != null) unawaited(web.dispose().catchError((Object _) {}));

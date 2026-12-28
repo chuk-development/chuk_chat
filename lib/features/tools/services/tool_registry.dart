@@ -6,12 +6,15 @@ import 'package:chuk_chat/app/config/platform_config.dart'
         kFeatureArtifacts,
         kFeatureAgents,
         kFeatureArtifactHosting,
+        kFeatureOffice,
         kFeatureServerTools,
         kPlatformDesktop,
         kPlatformMobile;
 import 'package:chuk_chat/features/tools/services/tool_executor.dart'
     show ToolExecutor;
 import 'package:chuk_chat/core/platform/io_helper.dart' show Platform;
+import 'package:chuk_chat/features/office/chat/office_chat_tools.dart'
+    show kOfficeChatToolNames, officeChatToolDefs;
 
 const Set<String> _serverBackedToolNames = {
   'github',
@@ -65,6 +68,13 @@ const Map<String, ToolCategory> toolCategoryMap = {
   'typst_compile': ToolCategory.basic,
   'home_read': ToolCategory.basic,
   'home_update': ToolCategory.basic,
+  // Chuk Office in the chat (docs/OFFICE.md), gated by kFeatureOffice.
+  'office_create': ToolCategory.basic,
+  'office_open': ToolCategory.basic,
+  'office_read': ToolCategory.basic,
+  'office_edit': ToolCategory.basic,
+  'office_render': ToolCategory.basic,
+  'office_export': ToolCategory.basic,
 };
 
 /// Discovery catalog: category labels -> human-readable descriptions.
@@ -2042,6 +2052,9 @@ final List<ClientTool> builtinTools = [
       'startseite',
     ],
   ),
+
+  // -- Chuk Office in the chat (docs/OFFICE.md, office_chat_tools.dart) --
+  ...officeChatToolDefs,
 ];
 
 /// Whether the current platform is a mobile device (Android/iOS).
@@ -2090,6 +2103,11 @@ void registerBuiltinTools(ToolExecutor executor) {
     // Home exists only in the Agents build (docs/HOME_HTML.md §8).
     if (!kFeatureAgents &&
         (tool.name == 'home_read' || tool.name == 'home_update')) {
+      continue;
+    }
+    // Office runs in the user's own Office page (FEATURE_OFFICE).
+    if ((!kFeatureOffice || kIsWeb) &&
+        kOfficeChatToolNames.contains(tool.name)) {
       continue;
     }
     executor.registerTool(tool);

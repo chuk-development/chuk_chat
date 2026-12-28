@@ -114,6 +114,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/app/config/platform_config.dart';
+import 'package:chuk_chat/features/office/chat/office_tool_card.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';

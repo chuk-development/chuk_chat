@@ -28,6 +28,36 @@ enum SaveOutcome {
   failed,
 }
 
+/// Longest file name [safeFileName] keeps, in UTF-16 code units (most file
+/// systems allow 255 bytes; this leaves room for a collision suffix and for
+/// multi-byte characters).
+const int kMaxSafeFileNameLength = 120;
+
+/// [name] reduced to a plain file name that cannot leave the target folder
+/// (SEC-10): the last path segment only, no `/ \ :` or control characters,
+/// no leading dots (no `..`, no hidden files), Windows-reserved characters
+/// and trailing dots/spaces removed, at most [kMaxSafeFileNameLength]
+/// characters with the extension kept. An empty result becomes [fallback].
+String safeFileName(String name, {String fallback = 'Datei'}) {
+  // Last segment of either separator style.
+  var s = name.split(RegExp(r'[/\\]')).last;
+  s = s.replaceAll(RegExp(r'[\x00-\x1f\x7f:*?"<>|]'), '_');
+  s = s.replaceFirst(RegExp(r'^[.\s]+'), '');
+  s = s.replaceFirst(RegExp(r'[.\s]+$'), '');
+  // Windows device names (CON, NUL, COM1 ...) cannot be file names there.
+  final dot0 = s.indexOf('.');
+  final stem = (dot0 < 0 ? s : s.substring(0, dot0)).toUpperCase();
+  if (RegExp(r'^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$').hasMatch(stem)) {
+    s = '_$s';
+  }
+  if (s.length > kMaxSafeFileNameLength) {
+    final dot = s.lastIndexOf('.');
+    final ext = dot > 0 && s.length - dot <= 10 ? s.substring(dot) : '';
+    s = s.substring(0, kMaxSafeFileNameLength - ext.length).trimRight() + ext;
+  }
+  return s.isEmpty ? fallback : s;
+}
+
 /// Centralised file-save entry point. Every download in the app should funnel
 /// through here so the user's prompt-vs-default-folder preference is always
 /// respected, regardless of which screen triggered the save.
@@ -51,12 +81,15 @@ class FileSaveService {
     String? dialogTitle,
     List<String>? allowedExtensions,
   }) async {
+    // The name can come from a document title someone else wrote: never let
+    // it become a path (SEC-10).
+    final String name = safeFileName(suggestedName);
     await DownloadPreferencesService.ensureLoaded();
 
     if (kIsWeb) {
       try {
         await SharePlus.instance.share(
-          ShareParams(files: [XFile.fromData(bytes, name: suggestedName)]),
+          ShareParams(files: [XFile.fromData(bytes, name: name)]),
         );
         return const SaveResult._(outcome: SaveOutcome.savedViaShare);
       } catch (error, stack) {
@@ -74,7 +107,7 @@ class FileSaveService {
       try {
         final path = await _writeWithCollisionSuffix(
           folder: folder,
-          fileName: suggestedName,
+          fileName: name,
           bytes: bytes,
         );
         return SaveResult._(outcome: SaveOutcome.savedToFolder, path: path);
@@ -91,7 +124,7 @@ class FileSaveService {
     try {
       final savedUri = await FilePicker.saveFile(
         dialogTitle: dialogTitle ?? 'Save file',
-        fileName: suggestedName,
+        fileName: name,
         type: allowedExtensions == null ? FileType.any : FileType.custom,
         allowedExtensions: allowedExtensions,
         bytes: bytes,

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:chuk_chat/features/artifacts/models/artifact.dart';
 import 'package:chuk_chat/features/artifacts/preview/preview_actions.dart';
 
-enum PreviewKind { artifact, html, site, image, pdf, sidekick }
+enum PreviewKind { artifact, html, site, image, pdf, sidekick, office }
 
 /// One tab lives only in this window. IDs are local handles, never database
 /// keys or URLs. A tab's identity survives document edits and focus changes.
@@ -19,6 +19,7 @@ class PreviewTab {
     this.bytes,
     this.request,
     this.local = false,
+    this.officeChatId,
   });
 
   final String id;
@@ -30,6 +31,9 @@ class PreviewTab {
   Uint8List? bytes;
   final PreviewOpen? request;
   final bool local;
+
+  /// [PreviewKind.office]: the chat whose Office session the tab shows.
+  final String? officeChatId;
 
   Map<String, Object> describe() => {
     'tab_id': id,
@@ -147,6 +151,21 @@ class PreviewTabs {
       bytes: bytes,
     ),
   );
+
+  /// The chat's Office page (docs/OFFICE.md, "Office in the chat"). One
+  /// tab per chat: a second call selects it and takes the new [title].
+  PreviewTab office(String chatId, {required String title}) {
+    final PreviewTab? open = _tabs
+        .where((t) => t.kind == PreviewKind.office && t.officeChatId == chatId)
+        .firstOrNull;
+    if (open != null) {
+      open.title = title;
+      return _show(open);
+    }
+    return _show(
+      PreviewTab._(_newId(), PreviewKind.office, title, officeChatId: chatId),
+    );
+  }
 
   // Each Sidekick has only one live remote desktop stream.
   PreviewTab sidekick({String? id}) {

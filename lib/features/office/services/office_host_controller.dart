@@ -20,6 +20,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:chuk_chat/core/files/file_save_service.dart' show safeFileName;
 import 'package:chuk_chat/features/office/bridge/office_bridge_protocol.dart';
 import 'package:chuk_chat/features/office/storage/office_document_index.dart';
 
@@ -87,17 +88,27 @@ String officeThemeFor(Brightness brightness, {bool highContrast = false}) {
 /// Settings the page gets at run time (`setConfig`).
 @immutable
 class OfficeHostConfig {
-  const OfficeHostConfig({this.syncUrl, this.assetBaseUrl, this.features});
+  const OfficeHostConfig({
+    this.syncUrl,
+    this.assetBaseUrl,
+    this.linkBase,
+    this.features,
+  });
 
   final String? syncUrl;
 
   /// Where the page loads the WASM modules left out of the app bundle.
   final String? assetBaseUrl;
+
+  /// The public origin of share links (SEC-02), e.g.
+  /// `https://office.chuk.chat`.
+  final String? linkBase;
   final Map<String, bool>? features;
 
   OfficeCommand toCommand() => OfficeCommand.setConfig(
     syncUrl: syncUrl,
     assetBaseUrl: assetBaseUrl,
+    linkBase: linkBase,
     features: features,
   );
 }
@@ -108,14 +119,36 @@ class OfficeSavedFile {
     required this.name,
     required this.mime,
     required this.bytes,
+    this.transferId,
   });
 
+  /// A plain file name ([safeFileName]): the page's name comes from a
+  /// document title that any editor can set (SEC-10).
   final String name;
+
+  /// The page's transfer id; an AI export (`office_export`) names it in
+  /// its `aiResult`.
+  final String? transferId;
   final String mime;
   final Uint8List bytes;
 
   @override
   String toString() => 'OfficeSavedFile(${bytes.length} bytes)';
+}
+
+/// The screen or panel that shows a page whose controller it does not own
+/// (the chat's Office panel): the user's own share and export actions go
+/// there when the controller has no callback of its own.
+class OfficeHostView {
+  const OfficeHostView({
+    this.onShareRequested,
+    this.onSaveFile,
+    this.onImportResult,
+  });
+
+  final void Function(OfficeShareRequested request)? onShareRequested;
+  final void Function(OfficeSavedFile file)? onSaveFile;
+  final void Function(bool ok, String? error)? onImportResult;
 }
 
 class _SaveTransfer {
@@ -137,6 +170,7 @@ class OfficeHostController extends ChangeNotifier {
     this.onShareRequested,
     this.onSaveFile,
     this.onImportResult,
+    this.onAiResult,
     this._config,
     OfficeDocumentRef? initialDocument,
   }) : _pendingOpen = initialDocument;
@@ -152,6 +186,12 @@ class OfficeHostController extends ChangeNotifier {
 
   /// The page answered an import: the document is open ([ok]) or not.
   final void Function(bool ok, String? error)? onImportResult;
+
+  /// The page answered an `aiExecute` command (the chat's Office tools).
+  final void Function(OfficeAiResult result)? onAiResult;
+
+  /// The view in front now (see [OfficeHostView]).
+  OfficeHostView? view;
 
   OfficeWebTransport? _transport;
   bool _ready = false;
@@ -203,11 +243,41 @@ class OfficeHostController extends ChangeNotifier {
   void attach(OfficeWebTransport transport) {
     _transport = transport;
     _ready = false;
+    // A new page starts on its start page.
+    _docId = null;
+    _title = null;
+    _dirty = false;
+    _route = '/';
+    _requestedDocId = null;
   }
 
-  void detach() {
+  /// True while an [openDocument] waits for the page's `ready`.
+  bool get hasPendingOpen => _pendingOpen != null;
+
+  /// The document last asked for with [openDocument] in this page (sent or
+  /// waiting for `ready`).
+  String? get requestedDocumentId => _pendingOpen?.docId ?? _requestedDocId;
+  String? _requestedDocId;
+
+  /// Disconnects the page. With [only], only when that transport is still
+  /// the connected one (a new view may have attached already).
+  void detach([OfficeWebTransport? only]) {
+    if (only != null && !identical(only, _transport)) return;
     _transport = null;
     _ready = false;
+  }
+
+  /// True while a WebView is connected.
+  bool get isAttached => _transport != null;
+
+  /// False while the view draws no host header at all (the chat's side
+  /// panel): the page then always keeps its own title bar and Back.
+  bool get hostHeaderAvailable => _hostHeaderAvailable;
+  bool _hostHeaderAvailable = true;
+  set hostHeaderAvailable(bool value) {
+    if (value == _hostHeaderAvailable) return;
+    _hostHeaderAvailable = value;
+    _sendChrome();
   }
 
   /// The page finished a load: if its `ready` went out before the host
@@ -239,6 +309,8 @@ class OfficeHostController extends ChangeNotifier {
         _onDocumentKeys(event);
       case OfficeSaveFilePart():
         _onSavePart(event);
+      case OfficeAiResult():
+        onAiResult?.call(event);
       case OfficeTitleChanged(:final String docId, :final String title):
         if (_docId == null || _docId == docId) {
           _docId = docId;
@@ -252,7 +324,7 @@ class OfficeHostController extends ChangeNotifier {
           notifyListeners();
         }
       case OfficeShareRequested():
-        onShareRequested?.call(event);
+        (onShareRequested ?? view?.onShareRequested)?.call(event);
       case OfficeRouteChanged(:final String path, :final String? docId):
         _route = path;
         if (docId != _docId) {
@@ -266,7 +338,7 @@ class OfficeHostController extends ChangeNotifier {
         _pageTheme = theme;
       case OfficeResult(:final String id, :final bool ok, :final String? error):
         if (_importIds.remove(id)) {
-          onImportResult?.call(ok, error);
+          (onImportResult ?? view?.onImportResult)?.call(ok, error);
         } else if (!ok && kDebugMode) {
           debugPrint('[office] command refused');
         }
@@ -321,14 +393,19 @@ class OfficeHostController extends ChangeNotifier {
     for (final Uint8List? p in t.parts) {
       if (p != null) all.add(p);
     }
-    onSaveFile?.call(
-      OfficeSavedFile(name: t.name, mime: t.mime, bytes: all.takeBytes()),
+    (onSaveFile ?? view?.onSaveFile)?.call(
+      OfficeSavedFile(
+        name: safeFileName(t.name),
+        mime: t.mime,
+        bytes: all.takeBytes(),
+        transferId: part.transferId,
+      ),
     );
   }
 
   void _sendChrome() {
     if (!_ready) return;
-    final bool host = showHostHeader;
+    final bool host = showHostHeader && _hostHeaderAvailable;
     if (_chromeSent == host) return;
     _chromeSent = host;
     _send(OfficeCommand.setChrome(hostTitleBar: host, hostBack: host));
@@ -349,7 +426,10 @@ class OfficeHostController extends ChangeNotifier {
     _sendChrome();
     final OfficeDocumentRef? doc = _pendingOpen;
     _pendingOpen = null;
-    if (doc != null) _send(doc.toOpenCommand());
+    if (doc != null) {
+      _requestedDocId = doc.docId;
+      _send(doc.toOpenCommand());
+    }
     final List<OfficeImportFile> imports = List<OfficeImportFile>.of(
       _pendingImports,
     );
@@ -434,19 +514,47 @@ class OfficeHostController extends ChangeNotifier {
       if (kDebugMode) {
         debugPrint('[office] import not delivered: ${e.runtimeType}');
       }
-      if (!_disposed) onImportResult?.call(false, null);
+      if (!_disposed) {
+        (onImportResult ?? view?.onImportResult)?.call(false, null);
+      }
     }
   }
 
   /// Opens [doc] in the page (now, or once the page is ready) and keeps
   /// it in the index.
+  /// The keys sent are the strongest set the index knows for the id
+  /// ([OfficeDocumentIndex.remember], SEC-03): a weaker link never
+  /// replaces the owner's keys.
   Future<void> openDocument(OfficeDocumentRef doc) async {
+    final OfficeDocumentIndex? index = this.index;
+    final OfficeDocumentRef ref = index == null
+        ? doc
+        : await index.remember(doc);
+    if (_disposed) return;
     if (_ready) {
-      _send(doc.toOpenCommand());
+      _requestedDocId = ref.docId;
+      _send(ref.toOpenCommand());
     } else {
-      _pendingOpen = doc;
+      _pendingOpen = ref;
     }
-    await index?.remember(doc);
+  }
+
+  /// Sends [command] now. False when the page is not ready or the command
+  /// did not reach the bridge.
+  Future<bool> sendNow(OfficeCommand command) async {
+    final OfficeWebTransport? transport = _transport;
+    if (transport == null || !_ready || _disposed) return false;
+    try {
+      final Object? delivered = await transport.evaluate(
+        command.toReceiveScript(),
+      );
+      return delivered == true || delivered == 'true' || delivered == 1;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[office] ${command.name} not delivered: ${e.runtimeType}');
+      }
+      return false;
+    }
   }
 
   /// One step back inside the page (browser history).

@@ -84,7 +84,11 @@ Rules of the server: binds `127.0.0.1` only; the `Host` header must be
 bundle list, by exact path; unknown file kinds are not served. `index.html`
 gets a CSP: scripts only from the bundle plus `'wasm-unsafe-eval'` and
 `'unsafe-eval'` (the Typst compiler's wasm-bindgen glue calls
-`new Function(...)`; without it every PDF export failed, seen 2026-12-23),
+`new Function(...)` with fixed strings from the WASM, its default
+access-model and registry callbacks; without it every PDF export failed,
+seen 2026-12-23; dropping it needs a change in `packages/docs`, see
+`office/INTEGRATION_REQUESTS.md` item 10), frames only from the bundle and
+`blob:` (the print frame; no `data:` frames, SEC-20),
 styles `'unsafe-inline'` (the theme tokens are inline), connections to the
 bundle, `blob:`/`data:`, `https:`/`wss:` (sync server, module server, the AI
 pane's model URL) and plain `ws:`/`http:` URLs of a local sync or module
@@ -112,7 +116,7 @@ messages is in `office/app/README.md` ("Bridge protocol"); the web side is
 `office/app/src/bridge/` (`host.ts` for the round 2 messages).
 
 - On `ready` the app sends, in this order: `setConfig` (`syncUrl`,
-  `assetBaseUrl`), `setUser` (Supabase user id, the profile display name or
+  `assetBaseUrl`, `linkBase`), `setUser` (Supabase user id, the profile display name or
   "Ich", a colour from the id), `setTheme` (`light`, `dark`, or `kontrast` for
   high contrast; it follows the app theme), `setAccessToken`, `setChrome`,
   then `openDocument` when a document waits, then waiting imports. If `ready`
@@ -138,13 +142,21 @@ messages is in `office/app/README.md` ("Bridge protocol"); the web side is
 - `route`: the page's path; it decides Back. Back (header chip, Android back)
   runs `history.back()` in the page on any page except `/`; on `/` it closes
   the screen.
-- `shareRequested`: Android, iOS and macOS open the system share sheet with
-  the link; Linux and Windows copy it and say "Link kopiert". Without a link
+- `shareRequested`: the link gets the public origin first
+  (`officePublicLink`, SEC-02: a link to `http://127.0.0.1:47180` would hand
+  the keys to whatever program holds that port on the recipient's device;
+  `linkBase`, define `OFFICE_LINK_BASE`, default `https://office.chuk.chat`,
+  also goes to the page in `setConfig`). Android, iOS and macOS open the
+  system share sheet with the link; Linux and Windows copy it and say "Link kopiert". Without a link
   the app says to create one in the share dialog first.
 - `saveFile` (exports): the parts are put together (max 200 MB; size, name
   and count must match) and saved with `FileSaveService` (the system save
   dialog, or the download folder the user set; Android SAF). Notice
-  "Gespeichert".
+  "Gespeichert". The name comes from a title any editor can set, so the
+  host keeps only a plain base name (`safeFileName` in
+  `lib/core/files/file_save_service.dart`, SEC-10: no path, no leading dots,
+  no control or reserved characters, 120 characters at most), in the
+  controller and again in `FileSaveService.save`.
 - `importFile`: the app sends the file in 512 KB parts, one after the other;
   the last part carries an id and the page answers when the document is made.
   A refusal shows "Die Datei konnte nicht in Office geöffnet werden."
@@ -168,6 +180,19 @@ title and keys. At rest it is one blob sealed with the user's chat key
 `office_index_v1_<user id>`. Never SharedPreferences: without an unlocked chat
 key, signed out, or on the web, the list stays in memory only. A blob that
 does not open (another key) is ignored, not deleted.
+
+Keys are merged, never just replaced (SEC-03, `mergeOfficeKeys`): the same
+document key and verify key only ever gain a sign key; a weaker set with
+other keys (a view link, an `openDocument` from somewhere else) is dropped;
+a set as strong or stronger with other keys (a rotation) is taken and the
+old set stays in `previousKeys` (never sent to the page). `openDocument`
+sends the merged set. One index per user for the whole app
+(`OfficeDocumentIndex.forUser`), so the screen and the chat panel do not
+write over each other.
+
+The page itself keeps the same keys and the document content in clear in
+the WebView profile (IndexedDB); only the host's copy is sealed (SEC-19, as
+the project rule "no local encryption" wants).
 
 Documents made or imported in the page reach the index through
 `documentKeys` (every document of the page's index once per start, then each
@@ -266,6 +291,16 @@ APK size, release arm64 (`scripts/build_apk.sh --no-install`, 2026-12-23):
 
 ## 8. Not done yet
 
+- **The editor page does not register its editor for the chat's AI yet**
+  (`office/INTEGRATION_REQUESTS.md` item 10.1, a two-line change in
+  `pages/EditorPage.tsx`). Until then every chat Office tool answers "the
+  document did not open".
+- **Share links in the page** still use `location.origin` for "Link
+  kopieren" (item 10.2); the host rewrites only links it is handed.
+- `flutter_inappwebview` 6.1.5 has no `javaScriptHandlersForMainFrameOnly`
+  (SEC-20): a frame inside the page can still reach the handler. The CSP
+  allows only bundle and `blob:` frames.
+
 - **Retry after a failed module load** needs a page reload (app restart):
   `packages/docs` keeps the rejected promise (`compilerPromise` in
   `convert/pdf.ts`, `instance` in `convert/odt.ts`). The fix (reset on
@@ -283,3 +318,57 @@ APK size, release arm64 (`scripts/build_apk.sh --no-install`, 2026-12-23):
   Vulkan-only `build/unit_test_assets/shaders/ink_sparkle.frag`; every widget
   test with an ink splash then failed ("runtime stage data for current
   backend (SkSL)"). Delete `build/unit_test_assets` and run the tests again.
+
+## 9. Office in the chat
+
+With `FEATURE_OFFICE` the chat's AI makes and edits Office documents during
+a conversation, and the user sees them next to the chat: on desktop as a tab
+of the chat's side panel (`PreviewKind.office`, the artifact deck), on a
+phone (or a window too narrow for the panel) as the full Office screen over
+the chat. It is the real collaborative document: the user can type in it
+while the AI works, and every document lands in the user's Office list.
+
+Tools (`lib/features/office/chat/office_chat_tools.dart`, skill
+`assets/skills/office/SKILL.md`; registered in `tool_registry.dart`,
+`tool_executor.dart` and `_nonFactualToolNames` of `tool_call_handler.dart`):
+
+| Tool | What |
+|---|---|
+| `office_create` | `type` docs/sheets/slides, `title`, first content: `content` Markdown (docs) or CSV (sheets), `rows` (sheets), `slides` outline |
+| `office_open` | a document of the user's index by title words or id; no query lists them |
+| `office_read` | the toolset's read view (stable ids) and the editor's tools with parameters |
+| `office_edit` | one `OfficeToolset` call: `tool` + `args` |
+| `office_render` | `doc_render` / `sheet_render` / `slide_render`; the PNG goes to the model as a user message after the tool results (native tool path, `ToolExecutionResult.modelImages`) |
+| `office_export` | `exportFile(format)`, the file stored encrypted and shown as a file card (`SandboxArtifactPayload`, origin `office`) |
+
+Flow: the tool finds the chat's `OfficeChatSession`
+(`lib/features/office/chat/office_chat_session.dart`; one per chat, its
+own `OfficeHostController` and the same sealed index) and shows its view
+through the opener the chat screen bound (`OfficeChatHostBinding` in
+`chat_ui_desktop.dart` / `chat_ui_mobile.dart`). A chat that is not on
+screen has no opener: its tool calls fail instead of acting on the chat in
+front. Then it sends `aiExecute { callId, op, docId?, args }` (ops `create`,
+`status`, `read`, `edit`, `export`) and waits for the page's `aiResult
+{ callId, ok, result, image?, docId?, app?, title?, fileTransferId? }`. An
+export's file comes first as `saveFile` parts with transfer id
+`<callId>-file`; the session keeps AI transfers away from the save dialog.
+The page side is `office/app/src/bridge/ai-bridge.ts` (only for the two host
+transports, never for a framing page) with the editor registry
+`ai-editors.ts`. `office_create` uses the page's `createDoc` and opens
+`/d/<id>`; the first content is the first toolset call (`doc_insert_after`,
+`sheet_set_cells`, `slide_generate_from_outline`). Edits run with
+`ctx = { runId: callId, toolCallId: callId }`, so undo removes one AI step.
+
+Every successful result ends with `office_doc_id: <id>`. The message bubble
+draws one card per document under its last tool call (`OfficeToolCard`,
+hooked into `_artifactCardsByCall` in `bubble/tools.dart`) with
+"In Office öffnen": the chat's panel, or the full Office screen.
+
+When the panel is closed or the tab switched, the page goes; the next tool
+call opens it again and the session opens its current document in the new
+page. When the user opens another document in the panel, "this document"
+in the chat means that one.
+
+Tests: `flutter test test/features/office/chat` (tools against a fake
+page, cards, links), `npx vitest run src/bridge/ai-bridge.test.ts` in
+`office/app`.

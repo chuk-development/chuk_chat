@@ -51,6 +51,7 @@ import 'package:chuk_chat/features/tools/handlers/road_closures_tools.dart'
 import 'package:chuk_chat/features/tools/handlers/artifact_tools.dart'
     as artifact_tools;
 import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
+import 'package:chuk_chat/features/office/chat/office_chat_tools.dart';
 import 'package:chuk_chat/features/tools/parsing/ask_user_args.dart';
 
 class ToolExecutionResult {
@@ -58,10 +59,16 @@ class ToolExecutionResult {
     required this.output,
     required this.isError,
     this.producedBlocks = const [],
+    this.modelImages = const [],
   });
 
   final String output;
   final bool isError;
+
+  /// PNG data URLs for the model's next request (office_render). The tool
+  /// loop sends them as one user message after the tool results, on the
+  /// native tool path only.
+  final List<String> modelImages;
 
   /// Optional content blocks produced as a side-effect of this tool call.
   /// They are appended to the streaming assistant message after the tool
@@ -131,6 +138,13 @@ class ToolExecutor {
     'typst_compile',
     'home_read',
     'home_update',
+    // Chuk Office in the chat (gated in tool_registry by kFeatureOffice).
+    'office_create',
+    'office_open',
+    'office_read',
+    'office_edit',
+    'office_render',
+    'office_export',
   };
 
   /// Tools that stay off until the user turns them on. Empty today.
@@ -537,6 +551,14 @@ class ToolExecutor {
     'computer_send_files': Duration(seconds: 150),
     // 120 s request timeout in image_generation.dart, plus the download.
     'generate_image': Duration(seconds: 180),
+    // Office waits for its page (30 s) and the editor; an export may load
+    // a WASM module once (150 s in office_chat_tools.dart).
+    'office_create': Duration(seconds: 180),
+    'office_open': Duration(seconds: 180),
+    'office_read': Duration(seconds: 180),
+    'office_edit': Duration(seconds: 180),
+    'office_render': Duration(seconds: 180),
+    'office_export': Duration(seconds: 200),
   };
 
   /// Outer limit for MCP tools. The MCP client's own 60-second timeout
@@ -821,6 +843,23 @@ class ToolExecutor {
       case 'home_update':
         final (String out, bool err) = await home_tools.executeHomeUpdate(args);
         return ToolExecutionResult(output: out, isError: err);
+      case 'office_create':
+      case 'office_open':
+      case 'office_read':
+      case 'office_edit':
+      case 'office_render':
+      case 'office_export':
+        final OfficeToolOutcome office = await OfficeChatTools.instance.execute(
+          name,
+          args,
+          chatId: chatId,
+        );
+        return ToolExecutionResult(
+          output: office.output,
+          isError: office.isError,
+          producedBlocks: office.blocks,
+          modelImages: office.images,
+        );
       case 'search_chats':
         return _wrapOutput(await chat_search_tools.executeSearchChats(args));
       case 'generate_qr':

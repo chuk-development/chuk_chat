@@ -146,10 +146,15 @@ String officeCsp({
   }
   return <String>[
     "default-src 'self'",
-    // 'unsafe-eval': the Typst compiler (PDF export) builds a function from
-    // a string through its wasm-bindgen glue (`new Function(...)`); without
-    // it every PDF export fails (seen 2026-12-23). Scripts still come only
-    // from the bundle.
+    // 'unsafe-eval' (SEC-20, checked 2026-12-23): the Typst compiler (PDF
+    // export) has wasm-bindgen imports `new_no_args` / `new_with_args` that
+    // call `new Function(...)`. The strings come from the WASM itself (its
+    // default access-model and package-registry callbacks such as
+    // `return true` and `throw new Error('Dummy AccessModel ...')`), not
+    // from documents; without it every PDF export fails. CSP cannot scope
+    // eval to one script, so it stays until the docs package passes its own
+    // callbacks or runs Typst in a worker (office/INTEGRATION_REQUESTS.md).
+    // Scripts still come only from the bundle; no inline script.
     "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
@@ -157,7 +162,9 @@ String officeCsp({
     "media-src 'self' data: blob:",
     'connect-src ${connect.join(' ')}',
     "worker-src 'self' blob:",
-    "frame-src 'self' blob: data:",
+    // blob: only for the print frame (office/app integration/print.ts
+    // prints a blob URL); no data: frames (SEC-20).
+    "frame-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'none'",

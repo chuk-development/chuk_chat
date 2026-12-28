@@ -83,6 +83,42 @@ Future<void> openOfficeScreen(
   );
 }
 
+/// The run-time settings the page gets when nobody passes others.
+const OfficeHostConfig defaultOfficeHostConfig = OfficeHostConfig(
+  syncUrl: kOfficeSyncUrl,
+  assetBaseUrl: kOfficeAssetBaseUrl,
+  linkBase: kOfficeLinkBase,
+);
+
+/// [url] as a link other people can open (SEC-02). A link on a loopback or
+/// `file:` origin (the bundle server) gets [linkBase] as its origin, path
+/// and fragment stay. Anything that is not http(s) gives null.
+String? officePublicLink(String url, {String linkBase = kOfficeLinkBase}) {
+  final Uri? uri = Uri.tryParse(url);
+  if (uri == null || !(uri.isScheme('https') || uri.isScheme('http'))) {
+    return null;
+  }
+  final String host = uri.host.toLowerCase();
+  final bool loopback =
+      host == 'localhost' ||
+      host == '::1' ||
+      host == '[::1]' ||
+      host.startsWith('127.') ||
+      host == '0.0.0.0';
+  if (!loopback) return url;
+  final Uri? base = Uri.tryParse(linkBase);
+  if (base == null || !base.isScheme('https') || base.host.isEmpty) {
+    return null;
+  }
+  return base
+      .replace(
+        path: uri.path,
+        query: uri.hasQuery ? uri.query : null,
+        fragment: uri.hasFragment ? uri.fragment : null,
+      )
+      .toString();
+}
+
 /// The desktop window title while Office shows [docTitle].
 String officeWindowTitle(String? docTitle) {
   final String t = docTitle?.trim() ?? '';
@@ -104,6 +140,8 @@ String _chatWindowTitle() {
 class OfficeScreen extends StatefulWidget {
   const OfficeScreen({
     super.key,
+    this.controller,
+    this.embedded = false,
     this.document,
     this.importFile,
     this.user,
@@ -115,6 +153,14 @@ class OfficeScreen extends StatefulWidget {
     this.windowTitleSetter,
     this.inlineNotices,
   });
+
+  /// A controller owned by someone else (the chat's Office session, shown
+  /// full screen on a phone). Null: the screen makes and owns its own.
+  final OfficeHostController? controller;
+
+  /// Only the page, no header, no Back handling and no window title: the
+  /// chat's side panel on desktop (its tab bar is the header).
+  final bool embedded;
 
   /// A document to open once the page is ready.
   final OfficeDocumentRef? document;
@@ -152,6 +198,7 @@ class OfficeScreen extends StatefulWidget {
 
 class _OfficeScreenState extends State<OfficeScreen> {
   late final OfficeHostController _controller;
+  OfficeHostView? _view;
   StreamSubscription<AuthState>? _authSub;
   String? _notice;
   Timer? _noticeTimer;
@@ -167,24 +214,31 @@ class _OfficeScreenState extends State<OfficeScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = OfficeHostController(
-      index: widget.index ?? OfficeDocumentIndex(userId: _signedInUserId()),
-      onShareRequested: _onShareRequested,
-      onSaveFile: _onSaveFile,
-      onImportResult: _onImportResult,
-      config:
-          widget.config ??
-          const OfficeHostConfig(
-            syncUrl: kOfficeSyncUrl,
-            assetBaseUrl: kOfficeAssetBaseUrl,
-          ),
-    );
+    final OfficeHostController? given = widget.controller;
+    if (given != null) {
+      _controller = given;
+      _view = OfficeHostView(
+        onShareRequested: _onShareRequested,
+        onSaveFile: _onSaveFile,
+        onImportResult: _onImportResult,
+      );
+      given.view = _view;
+      given.hostHeaderAvailable = !widget.embedded;
+    } else {
+      _controller = OfficeHostController(
+        index: widget.index ?? OfficeDocumentIndex.forUser(_signedInUserId()),
+        onShareRequested: _onShareRequested,
+        onSaveFile: _onSaveFile,
+        onImportResult: _onImportResult,
+        config: widget.config ?? defaultOfficeHostConfig,
+      );
+    }
     _controller.addListener(_onChange);
     final OfficeDocumentRef? doc = widget.document;
     if (doc != null) unawaited(_controller.openDocument(doc));
     final OfficeImportFile? file = widget.importFile;
     if (file != null) unawaited(_controller.importFile(file));
-    _updateWindowTitle();
+    if (!widget.embedded) _updateWindowTitle();
     final OfficeUser? user = widget.user;
     if (user != null) {
       _controller.setUser(user);
@@ -242,7 +296,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
 
   void _onChange() {
     if (!mounted) return;
-    _updateWindowTitle();
+    if (!widget.embedded) _updateWindowTitle();
     setState(() {});
   }
 
@@ -312,9 +366,16 @@ class _OfficeScreenState extends State<OfficeScreen> {
     unawaited(_authSub?.cancel());
     _noticeTimer?.cancel();
     _controller.removeListener(_onChange);
-    _controller.dispose();
+    if (widget.controller == null) {
+      _controller.dispose();
+    } else if (identical(_controller.view, _view)) {
+      // The page goes with this view; the session keeps the controller and
+      // opens the document again in the next view.
+      _controller.view = null;
+      _controller.detach();
+    }
     // Back to the title of the chat in view.
-    _writeWindowTitle(_chatWindowTitle());
+    if (!widget.embedded) _writeWindowTitle(_chatWindowTitle());
     super.dispose();
   }
 
@@ -322,8 +383,31 @@ class _OfficeScreenState extends State<OfficeScreen> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final String title = _controller.title ?? officeEntryLabel(context);
-    final bool header = _controller.showHostHeader;
+    final bool header = _controller.showHostHeader && !widget.embedded;
     final String? notice = _notice;
+    if (widget.embedded) {
+      return ColoredBox(
+        color: theme.scaffoldBackgroundColor,
+        child: Column(
+          children: <Widget>[
+            if (_inline && notice != null)
+              OfficeNoticeBar(
+                message: notice,
+                onClose: () {
+                  _noticeTimer?.cancel();
+                  setState(() => _notice = null);
+                },
+              ),
+            Expanded(
+              key: const ValueKey<String>('office-view'),
+              child:
+                  widget.viewBuilder?.call(context, _controller) ??
+                  OfficeWebView(controller: _controller),
+            ),
+          ],
+        ),
+      );
+    }
     // One tree for both states: hiding the header must not rebuild the
     // WebView (that would reload the page).
     // Without the header nothing sets the status bar icons: dark icons on a
@@ -336,32 +420,36 @@ class _OfficeScreenState extends State<OfficeScreen> {
       child: PopScope<Object?>(
         canPop: !_controller.canGoBackInPage,
         onPopInvokedWithResult: _onPop,
+        // The header is the app's one page header (FloatingAppBar), drawn
+        // in the body and not as the Scaffold's appBar: it comes and goes
+        // with the editor, and the Scaffold must stay the same widget so
+        // the WebView is never rebuilt (FloatingPageScaffold always has a
+        // header). The native view (Linux) is drawn above Flutter, so the
+        // page starts under the header, never behind it.
         child: Scaffold(
           backgroundColor: theme.scaffoldBackgroundColor,
-          extendBodyBehindAppBar: true,
-          appBar: header
-              ? FloatingAppBar(
-                  title: Text(
-                    title,
-                    key: const ValueKey<String>('office-title'),
-                  ),
-                )
-              : null,
-          // The native view (Linux) is drawn above Flutter: it starts under
-          // the header (or the status bar), never behind it.
           // Bottom: the page's phone toolbar stays above the gesture bar.
           body: Padding(
-            padding:
-                (header
-                        ? floatingHeaderInset(context)
-                        : EdgeInsets.only(
-                            top: MediaQuery.paddingOf(context).top,
-                          ))
-                    .copyWith(bottom: MediaQuery.paddingOf(context).bottom),
+            padding: EdgeInsets.only(
+              top: header ? 0 : MediaQuery.paddingOf(context).top,
+              bottom: MediaQuery.paddingOf(context).bottom,
+            ),
             child: ColoredBox(
               color: theme.scaffoldBackgroundColor,
               child: Column(
                 children: <Widget>[
+                  if (header)
+                    SizedBox(
+                      height:
+                          kFloatingAppBarHeight +
+                          MediaQuery.paddingOf(context).top,
+                      child: FloatingAppBar(
+                        title: Text(
+                          title,
+                          key: const ValueKey<String>('office-title'),
+                        ),
+                      ),
+                    ),
                   if (_inline && notice != null)
                     OfficeNoticeBar(
                       message: notice,
@@ -371,6 +459,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                       },
                     ),
                   Expanded(
+                    key: const ValueKey<String>('office-view'),
                     child:
                         widget.viewBuilder?.call(context, _controller) ??
                         OfficeWebView(controller: _controller),
@@ -480,7 +569,9 @@ Future<void> shareOfficeLink(
     }
   }
 
-  final String? url = request.url;
+  // Never a link to this device's loopback server (SEC-02).
+  final String? given = request.url;
+  final String? url = given == null ? null : officePublicLink(given);
   if (url == null) {
     say(
       de

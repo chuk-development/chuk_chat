@@ -27,6 +27,7 @@ class OfficeDocumentRef {
     required this.keys,
     this.title,
     this.openedAt,
+    this.previousKeys,
   });
 
   final String docId;
@@ -35,6 +36,11 @@ class OfficeDocumentRef {
   final String? title;
   final DateTime? openedAt;
 
+  /// The key set [keys] replaced (a rotation, a link with other keys), kept
+  /// so a replacement never loses the old keys for good (SEC-03). Never
+  /// sent to the page.
+  final OfficeDocKeys? previousKeys;
+
   OfficeDocumentRef copyWith({String? title, DateTime? openedAt}) =>
       OfficeDocumentRef(
         docId: docId,
@@ -42,6 +48,7 @@ class OfficeDocumentRef {
         keys: keys,
         title: title ?? this.title,
         openedAt: openedAt ?? this.openedAt,
+        previousKeys: previousKeys,
       );
 
   /// The bridge command that opens this document.
@@ -58,6 +65,7 @@ class OfficeDocumentRef {
     'keys': keys.toJson(),
     if (title != null) 'title': title,
     if (openedAt != null) 'openedAt': openedAt?.toUtc().toIso8601String(),
+    if (previousKeys != null) 'previousKeys': previousKeys?.toJson(),
   };
 
   static OfficeDocumentRef? fromJson(Object? json) {
@@ -76,11 +84,45 @@ class OfficeDocumentRef {
       keys: keys,
       title: title is String ? title : null,
       openedAt: openedAt is String ? DateTime.tryParse(openedAt) : null,
+      previousKeys: OfficeDocKeys.fromJson(json['previousKeys']),
     );
   }
 
   @override
   String toString() => 'OfficeDocumentRef(${app.name}, <redacted>)';
+}
+
+/// The key set to keep when [incoming] arrives for a document whose stored
+/// set is [stored] (SEC-03: a link or an `openDocument` must never take the
+/// owner's keys away):
+///
+/// - same document key and verify key: the stored set, plus the sign key
+///   when only [incoming] has it (rights are only ever added);
+/// - other keys, but [incoming] is weaker (no sign key where the stored set
+///   has one): the stored set stays, [incoming] is dropped;
+/// - other keys, as strong or stronger (a key rotation): [incoming], and the
+///   stored set is kept as `previous`.
+({OfficeDocKeys keys, OfficeDocKeys? previous}) mergeOfficeKeys(
+  OfficeDocKeys? stored,
+  OfficeDocKeys incoming, {
+  OfficeDocKeys? storedPrevious,
+}) {
+  if (stored == null) return (keys: incoming, previous: storedPrevious);
+  if (stored.docKey == incoming.docKey &&
+      stored.verifyKey == incoming.verifyKey) {
+    return (
+      keys: OfficeDocKeys(
+        docKey: stored.docKey,
+        verifyKey: stored.verifyKey,
+        signKey: stored.signKey ?? incoming.signKey,
+      ),
+      previous: storedPrevious,
+    );
+  }
+  if (stored.canWrite && !incoming.canWrite) {
+    return (keys: stored, previous: storedPrevious);
+  }
+  return (keys: incoming, previous: stored);
 }
 
 /// Plain key-value storage for the sealed blob.
@@ -147,6 +189,19 @@ class OfficeDocumentIndex {
 
   static String storageKeyFor(String userId) => 'office_index_v1_$userId';
 
+  static final Map<String, OfficeDocumentIndex> _shared =
+      <String, OfficeDocumentIndex>{};
+
+  /// The one index of [userId] for the whole app (the Office screen and the
+  /// chat's Office panel): two instances would each write their own list
+  /// over the other's. Null: a fresh memory-only index.
+  static OfficeDocumentIndex forUser(String? userId) {
+    if (userId == null) return OfficeDocumentIndex(userId: null);
+    return _shared[userId] ??= OfficeDocumentIndex(userId: userId);
+  }
+
+  bool _loadSkipped = false;
+
   /// The documents, newest first. Call [load] before.
   List<OfficeDocumentRef> get documents {
     final List<OfficeDocumentRef> list = _docs.values.toList();
@@ -161,11 +216,22 @@ class OfficeDocumentIndex {
 
   /// Reads the sealed list once. A blob that cannot be opened (other key,
   /// broken data) is ignored, not deleted: a later key may open it.
-  Future<void> load() => _loading ??= _load();
+  /// A load that found no chat key yet runs again once the key is there.
+  Future<void> load() {
+    if (_loadSkipped && _cipher.ready) {
+      _loadSkipped = false;
+      _loading = null;
+    }
+    return _loading ??= _load();
+  }
 
   Future<void> _load() async {
     final String? uid = userId;
-    if (!_persist || uid == null || !_cipher.ready) return;
+    if (!_persist || uid == null) return;
+    if (!_cipher.ready) {
+      _loadSkipped = true;
+      return;
+    }
     try {
       final String? sealed = await _store.read(storageKeyFor(uid));
       if (sealed == null || sealed.isEmpty) return;
@@ -184,37 +250,59 @@ class OfficeDocumentIndex {
     }
   }
 
-  /// Adds or updates a document and writes the list.
-  Future<void> remember(OfficeDocumentRef ref) async {
+  /// Adds or updates a document (now opened) and writes the list. Keys are
+  /// merged with [mergeOfficeKeys]: the result is what should be opened.
+  Future<OfficeDocumentRef> remember(OfficeDocumentRef ref) async {
     await load();
     final OfficeDocumentRef? old = _docs[ref.docId];
-    _docs[ref.docId] = ref.copyWith(
+    final merged = mergeOfficeKeys(
+      old?.keys,
+      ref.keys,
+      storedPrevious: old?.previousKeys,
+    );
+    final OfficeDocumentRef next = OfficeDocumentRef(
+      docId: ref.docId,
+      app: old != null && merged.keys == old.keys ? old.app : ref.app,
+      keys: merged.keys,
       title: ref.title ?? old?.title,
       openedAt: ref.openedAt ?? DateTime.now(),
+      previousKeys: merged.previous,
     );
+    _docs[ref.docId] = next;
     await _save();
+    return next;
   }
 
-  /// Keeps a document the page reported (`documentKeys`): new keys or a
-  /// new title are written, the time it was last opened stays. No write
-  /// when nothing changed.
+  /// Keeps a document the page reported (`documentKeys`): new keys (merged
+  /// with [mergeOfficeKeys], never weaker) or a new title are written, the
+  /// time it was last opened stays. No write when nothing changed.
   Future<void> rememberKeys(OfficeDocumentRef ref) async {
     await load();
     final OfficeDocumentRef? old = _docs[ref.docId];
     final String? given = ref.title;
     final String? title = (given == null || given.isEmpty) ? old?.title : given;
+    final merged = mergeOfficeKeys(
+      old?.keys,
+      ref.keys,
+      storedPrevious: old?.previousKeys,
+    );
+    final OfficeApp app = old != null && merged.keys == old.keys
+        ? old.app
+        : ref.app;
     if (old != null &&
-        old.app == ref.app &&
-        old.keys == ref.keys &&
+        old.app == app &&
+        old.keys == merged.keys &&
+        old.previousKeys == merged.previous &&
         old.title == title) {
       return;
     }
     _docs[ref.docId] = OfficeDocumentRef(
       docId: ref.docId,
-      app: ref.app,
-      keys: ref.keys,
+      app: app,
+      keys: merged.keys,
       title: title,
       openedAt: old?.openedAt ?? ref.openedAt,
+      previousKeys: merged.previous,
     );
     await _save();
   }

@@ -9,6 +9,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:chuk_chat/features/office/chat/office_chat_panel.dart';
 import 'package:chuk_chat/app/bootstrap/app_lifecycle_service.dart';
 import 'package:chuk_chat/app/bootstrap/tour_key_registry.dart';
 import 'package:chuk_chat/core/network/network_status_service.dart';
@@ -2648,7 +2649,13 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => OfficeChatHostBinding(
+    // The chat's Office page opens over it, full screen (docs/OFFICE.md).
+    chatId: activeChatId ?? widget.selectedChatId,
+    child: _buildChat(context),
+  );
+
+  Widget _buildChat(BuildContext context) {
     final theme = Theme.of(context);
     final Color iconFg = theme.resolvedIconColor;
 

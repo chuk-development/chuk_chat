@@ -376,7 +376,24 @@ extension _MessageBubbleTools on _MessageBubbleState {
   /// `Padding(bottom: 6)`, which silently added a 6 px tail after the
   /// last card on top of whatever spacer the caller appended.
   Map<String, Widget> _artifactCardsByCall(Iterable<ToolCall> toolCalls) {
-    if (!kFeatureArtifacts) return const {};
+    // Office documents of this message: one "In Office öffnen" card each,
+    // under the document's last tool call (docs/OFFICE.md).
+    final Map<String, Widget> officeCards = kFeatureOffice
+        ? <String, Widget>{
+            for (final card in officeToolCards([
+              for (final tc in toolCalls)
+                if (tc.status == ToolCallStatus.completed)
+                  (
+                    id: tc.id,
+                    name: tc.name,
+                    args: tc.arguments,
+                    result: tc.result,
+                  ),
+            ]))
+              card.callId: OfficeToolCard(data: card, chatId: widget.chatId),
+          }
+        : const <String, Widget>{};
+    if (!kFeatureArtifacts) return officeCards;
 
     // One card per artifact_id, not one per tool call. A single document is
     // often compiled several times in one turn (a failed compile, a retry, a
@@ -474,6 +491,7 @@ extension _MessageBubbleTools on _MessageBubbleState {
       for (final entry in errorCards.entries)
         if (!artifactCards.containsKey(entry.key)) entry.value,
       ...anonErrorCards.entries,
+      ...officeCards.entries,
     ]);
   }
 

@@ -14,6 +14,7 @@ class WebPreviewScope extends InheritedWidget {
     this.openDocument,
     this.openMedia,
     this.openMediaBytes,
+    this.openOffice,
     required super.child,
   });
 
@@ -29,6 +30,7 @@ class WebPreviewScope extends InheritedWidget {
         tabs.document(doc.copyWith(chatId: chatId), local: true),
     openMedia: tabs.media,
     openMediaBytes: tabs.data,
+    openOffice: (chat, title) => tabs.office(chat, title: title),
     child: child,
   );
 
@@ -43,6 +45,9 @@ class WebPreviewScope extends InheritedWidget {
   })?
   openMediaBytes;
 
+  /// Shows a chat's Office page as a tab of this pane.
+  final void Function(String chatId, String title)? openOffice;
+
   static WebPreviewScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WebPreviewScope>();
 
@@ -52,5 +57,6 @@ class WebPreviewScope extends InheritedWidget {
       openBrowser != oldWidget.openBrowser ||
       openDocument != oldWidget.openDocument ||
       openMedia != oldWidget.openMedia ||
-      openMediaBytes != oldWidget.openMediaBytes;
+      openMediaBytes != oldWidget.openMediaBytes ||
+      openOffice != oldWidget.openOffice;
 }

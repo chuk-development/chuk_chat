@@ -21,6 +21,15 @@ const String kOfficeAssetBaseUrl = String.fromEnvironment(
   defaultValue: 'https://office.chuk.chat/assets/',
 );
 
+/// The public origin of share links made in the app (SEC-02). The page
+/// itself runs on the loopback bundle server, so it must never build a link
+/// from its own origin. Sent with `setConfig` (`linkBase`); the host also
+/// rewrites any loopback link it is handed (`officePublicLink`).
+const String kOfficeLinkBase = String.fromEnvironment(
+  'OFFICE_LINK_BASE',
+  defaultValue: 'https://office.chuk.chat',
+);
+
 /// The loopback port the bundle server tries first. A fixed port keeps the
 /// page origin (`http://127.0.0.1:<port>`) the same from one start to the
 /// next, so the web app's IndexedDB (offline copies, its own index) stays.

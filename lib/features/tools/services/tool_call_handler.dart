@@ -187,6 +187,14 @@ class ToolCallHandler {
     'computer_write_file',
     'computer_read_file',
     'computer_send_files',
+    // Chuk Office (docs/OFFICE.md): the user's own document, not facts
+    // from sources.
+    'office_create',
+    'office_open',
+    'office_read',
+    'office_edit',
+    'office_render',
+    'office_export',
   };
 
   static const int _maxDiscoveryContexts = 200;
@@ -1006,6 +1014,9 @@ class ToolCallHandler {
     // calls so we can slice off only the blocks added in this round and
     // return them via ToolLoopResult.producedBlocks.
     final producedBlocksBefore = session.producedBlocks.length;
+    // PNGs a tool rendered for the model (office_render), sent after the
+    // round's tool results.
+    final roundImages = <String>[];
 
     // Calls that only read run at the same time; any other call is a
     // barrier (tool_concurrency.dart, the rule Claude Code and Codex use).
@@ -1116,6 +1127,7 @@ class ToolCallHandler {
           if (executionResult.producedBlocks.isNotEmpty) {
             session.producedBlocks.addAll(executionResult.producedBlocks);
           }
+          roundImages.addAll(executionResult.modelImages.take(4));
           // Later copies of this lookup in the same round reuse the result.
           if (!isError && repeatableLookupToolNames.contains(call.name)) {
             priorResults.putIfAbsent(
@@ -1242,6 +1254,24 @@ class ToolCallHandler {
       session.producedBlocks.add(ContentBlock.steer(steer.text));
     }
     if (isNativeToolTurn) {
+      if (roundImages.isNotEmpty) {
+        // A tool message carries text only; the picture goes as a user
+        // message right after the results, the way an attached image does.
+        session.history.add({
+          'role': 'user',
+          'content': [
+            {
+              'type': 'text',
+              'text': 'The rendered image from the tool call above.',
+            },
+            for (final url in roundImages.take(4))
+              {
+                'type': 'image_url',
+                'image_url': {'url': url},
+              },
+          ],
+        });
+      }
       for (final message in followUps) {
         session.history.add({'role': 'user', 'content': message});
       }
@@ -1747,7 +1777,11 @@ class ToolCallHandler {
               ? definition('artifact_schema')
               : null,
           skillToolDef: skillToolDef,
-          skillCatalog: skillCatalog,
+          // The office skill only where its tools are registered
+          // (FEATURE_OFFICE): elsewhere it would only cost prompt tokens.
+          skillCatalog: byName.containsKey('office_create')
+              ? skillCatalog
+              : skillCatalog.where((s) => s.name != 'office').toList(),
           framedContext: snapshot.remindersOn,
           mcpToolCatalog: session.mcpOnDemand
               ? snapshot.mcpTools ?? const <McpToolCatalog>[]

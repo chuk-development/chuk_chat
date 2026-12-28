@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:chuk_chat/features/office/chat/office_chat_panel.dart';
 import 'package:chuk_chat/app/bootstrap/tour_key_registry.dart';
 import 'package:chuk_chat/app/shell/shortcut_registry.dart';
 import 'package:chuk_chat/core/database/supabase_service.dart';
@@ -1025,7 +1026,11 @@ class ChukChatUIDesktopState extends State<ChukChatUIDesktop>
     // chat keeps measuring the window exactly as before.
     if (!widget.agentsThread) {
       final Size window = MediaQuery.sizeOf(context);
-      return _buildScreen(context, window.width, window.height);
+      // The chat's Office page opens beside it (docs/OFFICE.md).
+      return OfficeChatHostBinding(
+        chatId: activeChatId ?? widget.selectedChatId,
+        child: _buildScreen(context, window.width, window.height),
+      );
     }
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) =>

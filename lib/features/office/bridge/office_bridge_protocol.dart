@@ -141,6 +141,7 @@ sealed class OfficeEvent {
       'theme' => OfficeThemeChanged._parse(data),
       'documentKeys' => OfficeDocumentKeys._parse(data),
       'saveFile' => OfficeSaveFilePart._parse(data),
+      'aiResult' => OfficeAiResult._parse(data),
       _ => null,
     };
   }
@@ -354,6 +355,62 @@ class OfficeSaveFilePart extends OfficeEvent {
   String toString() => 'OfficeSaveFilePart(${index + 1}/$count, $size bytes)';
 }
 
+/// The page's answer to an `aiExecute` command (office/app
+/// `src/bridge/ai-bridge.ts`). [result] is text for the model; [image] an
+/// optional PNG data URL (render tools); [fileTransferId] names the
+/// `saveFile` transfer of an export, sent before this event. Never logged:
+/// [result] holds document content.
+class OfficeAiResult extends OfficeEvent {
+  const OfficeAiResult({
+    required this.callId,
+    required this.ok,
+    required this.result,
+    this.image,
+    this.docId,
+    this.app,
+    this.title,
+    this.fileTransferId,
+  });
+
+  final String callId;
+  final bool ok;
+  final String result;
+  final String? image;
+  final String? docId;
+  final OfficeApp? app;
+  final String? title;
+  final String? fileTransferId;
+
+  static OfficeAiResult? _parse(Map<Object?, Object?> d) {
+    final Object? callId = d['callId'];
+    final Object? ok = d['ok'];
+    final Object? result = d['result'];
+    if (callId is! String || callId.isEmpty || ok is! bool) return null;
+    String? text(String key) {
+      final Object? v = d[key];
+      return v is String && v.isNotEmpty ? v : null;
+    }
+
+    final String? image = text('image');
+    return OfficeAiResult(
+      callId: callId,
+      ok: ok,
+      result: result is String ? result : '',
+      // Only a PNG data URL reaches the model.
+      image: image != null && image.startsWith('data:image/png;base64,')
+          ? image
+          : null,
+      docId: text('docId'),
+      app: OfficeApp.tryParse(d['app']),
+      title: text('title'),
+      fileTransferId: text('fileTransferId'),
+    );
+  }
+
+  @override
+  String toString() => 'OfficeAiResult(ok: $ok, ${result.length} chars)';
+}
+
 /// The answer to a command that carried an id.
 class OfficeResult extends OfficeEvent {
   const OfficeResult({required this.id, required this.ok, this.error});
@@ -424,16 +481,40 @@ class OfficeCommand {
   /// Settings at run time: the sync server, the base URL of the WASM
   /// modules left out of the app bundle, feature switches. The page merges
   /// them into the ones it has.
+  ///
+  /// [linkBase] is the public origin of share links
+  /// (`https://office.chuk.chat`): the page's own origin is the loopback
+  /// bundle server, and a link to it would hand the keys to whatever
+  /// program holds that port on the recipient's device (SEC-02).
   factory OfficeCommand.setConfig({
     String? syncUrl,
     String? assetBaseUrl,
+    String? linkBase,
     Map<String, bool>? features,
     String? id,
   }) => OfficeCommand._('setConfig', <String, Object?>{
     'syncUrl': ?syncUrl,
     'assetBaseUrl': ?assetBaseUrl,
+    'linkBase': ?linkBase,
     'features': ?features,
   }, id: id);
+
+  /// One AI step in the open editor (office/app `src/bridge/ai-bridge.ts`).
+  /// [op]: `create` (args: app, title, initial? {name, args}), `read`
+  /// (args: range?, slide?, tools?), `edit` (args: name, args), `export`
+  /// (args: format), `status`. The page answers with an `aiResult` event
+  /// carrying [callId]. [args] may hold document content: never logged.
+  factory OfficeCommand.aiExecute({
+    required String callId,
+    required String op,
+    String? docId,
+    Map<String, Object?> args = const <String, Object?>{},
+  }) => OfficeCommand._('aiExecute', <String, Object?>{
+    'callId': callId,
+    'op': op,
+    'docId': ?docId,
+    'args': args,
+  });
 
   /// What the host draws around the page: its own title bar and its own
   /// Back. The page may then leave out its duplicates.

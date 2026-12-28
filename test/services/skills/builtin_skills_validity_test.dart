@@ -53,7 +53,9 @@ void main() {
         TokenEstimator.estimateTokens('x' * catalogChars),
         // 500 held eight skills; map-features (closures on the map) is a
         // ninth with no inline block to replace, so the bound moved to 560.
-        lessThan(560),
+        // office (Chuk Office tools, FEATURE_OFFICE) is a tenth: 600. The
+        // prompt drops it in builds without the Office tools.
+        lessThan(600),
         reason: 'the level-1 catalog must stay cheap or it never pays back',
       );
     });
