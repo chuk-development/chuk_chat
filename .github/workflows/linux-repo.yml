@@ -75,7 +75,7 @@ jobs:
           gpgconf --homedir "$RUNNER_TEMP/gnupg" --kill all 2>/dev/null || true
           rm -rf "$RUNNER_TEMP/gnupg" "$RUNNER_TEMP/gpg-pass"
 
-      - uses: actions/upload-pages-artifact@v5.0.0
+      - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: ${{ runner.temp }}/site
 
