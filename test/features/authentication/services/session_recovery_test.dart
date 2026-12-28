@@ -44,6 +44,7 @@ class _FakeLink implements RecoveryLink {
   bool disposed = false;
   final List<AccountSession> provisioned = [];
   Future<void> Function(_FakeLink link)? onProvision;
+  Future<void> Function(_FakeLink link)? onAttach;
 
   @override
   Future<void> attach({
@@ -53,6 +54,7 @@ class _FakeLink implements RecoveryLink {
     if (attachFails) throw StateError('host unreachable');
     source = sessionSource;
     this.adopter = adopter;
+    await onAttach?.call(this);
   }
 
   @override
@@ -210,6 +212,45 @@ void main() {
       // The rotation was reported: our own token is known dead, never sent.
       expect(g.exchanged, ['r-host']);
       expect(link.disposed, isTrue);
+    });
+
+    // CHAT-444: the relay takes no expired token, so the link's dial spends
+    // our own token first. The session is live from then on, and the shell
+    // waits for this recovery before it dials.
+    test('ends with the live session, not with the attach', () async {
+      final g = gotrue();
+      final link = _FakeLink()
+        ..onAttach = (link) async {
+          await link.source!.refresh(); // The connector, before the sign-in.
+          await Completer<void>().future; // The handshake never ends.
+        };
+
+      final result = await recovery(
+        link,
+        g,
+      ).run().timeout(const Duration(seconds: 2));
+
+      expect(result.session?.refreshToken, 'r-stash-next');
+      expect(g.exchanged, ['r-stash']);
+      expect(link.provisioned, isEmpty, reason: 'nothing left to ask');
+      expect(link.disposed, isTrue);
+    });
+
+    test('a refused own token still ends on the login page', () async {
+      final g = gotrue(live: const {});
+      final link = _FakeLink()
+        ..onAttach = (link) async {
+          await link.source!.refresh();
+          throw StateError('the relay refused the sign-in');
+        };
+
+      final result = await recovery(
+        link,
+        g,
+      ).run().timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, RecoveryOutcome.tokenRejected);
+      expect(g.exchanged, ['r-stash'], reason: 'spent once, not twice');
     });
 
     test('shows the host the stale pair until a live one exists', () async {

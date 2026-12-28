@@ -262,13 +262,15 @@ void main() {
     expect(socket, isNull, reason: 'it waits for the host');
     expect(AgentsCloudRelaySocket.offlineHosts.value, contains(_host));
 
-    // Half a minute offline: one socket, a presence query every 10 s.
+    // Half a minute offline: one socket, a presence query per second for the
+    // first 10 s (a host that only dials again is back by then), then one
+    // every 10 s.
     await tester.pump(const Duration(seconds: 30));
     expect(socket, isNull);
     final int queries = relay.sent
         .where((f) => f['type'] == 'cowork_presence')
         .length;
-    expect(queries, inInclusiveRange(2, 4));
+    expect(queries, inInclusiveRange(8, 13));
 
     // The host signs in.
     relay.online = true;

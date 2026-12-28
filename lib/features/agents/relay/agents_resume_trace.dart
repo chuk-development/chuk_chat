@@ -25,14 +25,14 @@ class AgentsResumeTrace {
   /// Logging on: debug builds only.
   static bool get enabled => kDebugMode;
 
-  /// The app came back to the foreground.
-  static void start() {
+  /// The app came back to the foreground, or was [what] (a cold start).
+  static void start({String what = 'resumed'}) {
     if (!enabled) return;
     _clock
       ..reset()
       ..start();
     _armed = true;
-    debugPrint('[agents-resume] +0 ms resumed');
+    debugPrint('[agents-resume] +0 ms $what');
   }
 
   /// One step of the reattach. No content: [stage] is a fixed name.

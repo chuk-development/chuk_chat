@@ -35,6 +35,20 @@ abstract interface class RelaySocketProbe {
   Future<bool> probe(Duration timeout);
 }
 
+/// A [RelaySocket] that can carry the client's first message with its own
+/// sign-in ([RelayFlightConnector]).
+abstract interface class RelayFirstFlight {
+  /// True when the first message is on its way already, so the client must not
+  /// send it again.
+  bool get firstFlightSent;
+}
+
+/// Opens a [RelaySocket] to [url] and sends [firstFlight] on it as early as
+/// the transport allows. The returned socket says through [RelayFirstFlight]
+/// whether it did; one that does not say leaves the sending to the client.
+typedef RelayFlightConnector =
+    Future<RelaySocket> Function(Uri url, String firstFlight);
+
 /// A controller that can check its live socket without replacing it.
 ///
 /// On a resume the thread view asks this first: a socket that still answers

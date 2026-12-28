@@ -69,6 +69,7 @@ import 'package:chuk_chat/features/chat/composer/follow_up_dispatcher.dart';
 import 'package:chuk_chat/features/chat/offline/offline_file_sweeper.dart';
 import 'package:chuk_chat/features/chat/offline/offline_send_executor.dart';
 import 'package:chuk_chat/features/agents/relay/agents_background_link.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_warmup.dart';
 import 'package:chuk_chat/features/agents/storage/agents_outbox_flusher.dart';
 import 'package:chuk_chat/features/chat/offline/offline_image_preparer.dart';
 import 'package:chuk_chat/features/chat/offline/voice_outbox_preparer.dart';
@@ -242,6 +243,15 @@ Future<void> _main(List<String> args) async {
   }
 
   StartupTrace.mark('supabase');
+  // The relay's TCP, TLS and WebSocket upgrade run beside the rest of the
+  // start, so the thread view finds an open transport (CHAT-444). Opens
+  // nothing without a paired computer.
+  if (kFeatureAgents &&
+      SupabaseService.isInitialized &&
+      (SupabaseService.auth.currentSession != null ||
+          SessionStash.pending != null)) {
+    unawaited(AgentsRelayWarmup.start());
+  }
   // Keep chat storage cache deterministic to avoid early access races.
   await initChatStorageCache();
   StartupTrace.mark('chat_storage_cache');

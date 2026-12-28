@@ -394,9 +394,31 @@ class AgentsPairingStore {
 
   void _notifyChanged() => _changes.ping();
 
+  /// The identity of each backend, once read. It never changes, and every dial
+  /// needs it: two keystore reads and a key derivation per reconnect are time
+  /// the user waits for (CHAT-444). One future per backend also means that two
+  /// first callers at the same moment cannot make two identities.
+  static final Expando<Future<AgentsDeviceIdentity>> _identities =
+      Expando<Future<AgentsDeviceIdentity>>();
+
   /// Loads the stable device identity, creating and persisting a fresh one on
   /// first use. The same identity is returned on every later launch.
-  Future<AgentsDeviceIdentity> loadOrCreateIdentity() async {
+  Future<AgentsDeviceIdentity> loadOrCreateIdentity() {
+    final Future<AgentsDeviceIdentity>? known = _identities[_store];
+    if (known != null) return known;
+    final Future<AgentsDeviceIdentity> work = _readOrCreateIdentity();
+    _identities[_store] = work;
+    // A locked keystore is a "not yet": the next caller reads again.
+    work.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_identities[_store], work)) _identities[_store] = null;
+      },
+    );
+    return work;
+  }
+
+  Future<AgentsDeviceIdentity> _readOrCreateIdentity() async {
     final storedId = await _store.read(_kDeviceId);
     final storedSeed = await _store.read(_kDeviceSeed);
     if (storedId != null && storedSeed != null) {

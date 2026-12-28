@@ -102,6 +102,7 @@ class AgentsRelayClient
     required this._deviceId,
     required this._signingKeyPair,
     this._connector = defaultRelaySocketConnector,
+    this._flightConnector,
     AgentsApprovedDevices? approvedDevices,
     this._keyVersion = 1,
     this._nowMs,
@@ -124,6 +125,10 @@ class AgentsRelayClient
   final Future<void> Function(AgentsStoredPairing trust)? onTrustUpdated;
   final SimpleKeyPair _signingKeyPair;
   final RelaySocketConnector _connector;
+
+  /// Opens the socket of a cloud reconnect with the `controller_resume` on
+  /// board. Null: [_connector] opens it and the client sends the resume itself.
+  final RelayFlightConnector? _flightConnector;
   final AgentsApprovedDevices _approvedDevices;
 
   /// The user's UI-configured MCP servers. When set, each task frame carries the
@@ -570,7 +575,11 @@ class AgentsRelayClient
 
   /// First pairing and reconnect need the same clean socket state. The
   /// caller must initialize the handshake before it starts listening.
-  Future<RelaySocket> _dial(Uri hostUrl, {AgentsStoredPairing? trust}) async {
+  Future<RelaySocket> _dial(
+    Uri hostUrl, {
+    AgentsStoredPairing? trust,
+    String? firstFlight,
+  }) async {
     _set(const AgentsRelayState(phase: AgentsRelayPhase.connecting));
 
     final RelaySocket socket;
@@ -578,7 +587,10 @@ class AgentsRelayClient
       final url = trust == null
           ? hostUrl
           : await _reconnectDialUrl(hostUrl, trust);
-      socket = await _connector(url);
+      final RelayFlightConnector? flight = _flightConnector;
+      socket = flight != null && firstFlight != null
+          ? await flight(url, firstFlight)
+          : await _connector(url);
     } catch (e) {
       // The socket's own text is for the log; the state says it plainly.
       if (kDebugMode) debugPrint('[agents-relay] dial failed: $e');
@@ -760,7 +772,18 @@ class AgentsRelayClient
     if (_disposed) throw StateError('AgentsRelayClient is disposed');
     if (_socket != null) throw StateError('Already connected');
 
-    final socket = await _dial(hostUrl, trust: pairing);
+    // The resume needs nothing from the network, so it is made first and can
+    // ride with the relay sign-in (CHAT-444). The host still has to answer it
+    // with a signed challenge over this nonce before anything else is sent.
+    final AgentsControllerSession? controllerSession =
+        hostUrl.path == '/v2/relay/ws'
+        ? AgentsControllerSession(_deviceId, _signingKeyPair, pairing)
+        : null;
+    final String? resume = controllerSession == null
+        ? null
+        : jsonEncode(await controllerSession.resume());
+
+    final socket = await _dial(hostUrl, trust: pairing, firstFlight: resume);
     AgentsResumeTrace.mark('relay client: transport ready, resuming session');
     if (kDebugMode) {
       debugPrint(
@@ -770,10 +793,8 @@ class AgentsRelayClient
 
     // Build the reconnect joiner BEFORE listening so the host's reconnect-hello
     // can never race an unset session.
-    _controllerSession = hostUrl.path == '/v2/relay/ws'
-        ? AgentsControllerSession(_deviceId, _signingKeyPair, pairing)
-        : null;
-    _reconnect = _controllerSession != null
+    _controllerSession = controllerSession;
+    _reconnect = controllerSession != null
         ? null
         : AgentsReconnect.joiner(
             deviceId: _deviceId,
@@ -785,9 +806,11 @@ class AgentsRelayClient
 
     final done = _listenForPairing(socket);
 
-    final controllerSession = _controllerSession;
-    if (controllerSession != null) {
-      socket.send(jsonEncode(await controllerSession.resume()));
+    if (resume != null) {
+      final bool sent =
+          socket is RelayFirstFlight &&
+          (socket as RelayFirstFlight).firstFlightSent;
+      if (!sent) socket.send(resume);
     } else {
       _joinChannel(socket, pairing.channelId);
     }

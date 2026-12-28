@@ -88,6 +88,7 @@ import 'package:chuk_chat/features/authentication/services/account_session.dart'
 import 'package:chuk_chat/features/agents/pairing/agents_pairing_uri.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/relay/agents_resume_trace.dart';
+import 'package:chuk_chat/features/agents/relay/agents_warm_transport.dart';
 import 'package:chuk_chat/core/platform/io_helper.dart' show IOException;
 
 /// The endpoint path on the API server.
@@ -280,8 +281,16 @@ class AgentsClaimCancel {
 /// so a socket that died while idle is found in [pongTimeout] of that send.
 ///
 /// While the socket waits for a host that is offline (see
-/// [AgentsCloudRelaySocket.offlineHosts]), the ping is a presence query
-/// every [holdQuery]: it proves the socket and asks about the host.
+/// [AgentsCloudRelaySocket.offlineHosts]), the ping is a presence query: it
+/// proves the socket and asks about the host. It goes out every
+/// [holdQueryFirst] for the first [holdFirst], because a host that only dials
+/// again is back in a second or two, and then every [holdQuery].
+///
+/// A suspended app has no timers, so its counters stand still too. The wall
+/// clock between two ticks shows the gap: after [frozenSuspect] the socket is
+/// asked at once and has [suspectPong] to answer, and after [frozenDead] the
+/// relay has closed its end (it pings every 20 s and waits 20 s), so the socket
+/// is closed with no question (CHAT-444).
 @immutable
 class AgentsRelayLiveness {
   const AgentsRelayLiveness({
@@ -291,7 +300,12 @@ class AgentsRelayLiveness {
     this.activeWindow = const Duration(seconds: 30),
     this.pongTimeout = const Duration(seconds: 3),
     this.holdQuery = const Duration(seconds: 10),
+    this.holdQueryFirst = const Duration(seconds: 1),
+    this.holdFirst = const Duration(seconds: 10),
     this.holdMax = const Duration(seconds: 60),
+    this.frozenSuspect = const Duration(seconds: 3),
+    this.frozenDead = const Duration(seconds: 45),
+    this.suspectPong = const Duration(seconds: 1),
   });
 
   /// How often the socket looks at its counters. Adds at most one [tick] to
@@ -313,6 +327,21 @@ class AgentsRelayLiveness {
   /// The presence query interval while the host is offline.
   final Duration holdQuery;
 
+  /// The presence query interval in the first [holdFirst] of that wait.
+  final Duration holdQueryFirst;
+
+  /// How long [holdQueryFirst] applies.
+  final Duration holdFirst;
+
+  /// A gap between two ticks from here on means the app was suspended.
+  final Duration frozenSuspect;
+
+  /// A gap from here on means the relay has given the socket up.
+  final Duration frozenDead;
+
+  /// The pong limit of the first ping after a suspension.
+  final Duration suspectPong;
+
   /// The longest time a reconnect waits for an offline host before it tries
   /// the host anyway. It limits the cost of a wrong presence answer to one
   /// attempt per [holdMax].
@@ -329,12 +358,16 @@ class AgentsRelayLiveness {
 /// with. [inner] opens the underlying WebSocket and defaults to
 /// [defaultRelaySocketConnector], which already pins `wss://` to our own
 /// certificate (lib/core/network/certificate_pinning.dart) and leaves `ws://` plain.
+///
+/// [useWarmTransport] false leaves a parked [AgentsWarmTransport] to another
+/// link.
 RelaySocketConnector agentsCloudRelayConnector({
   required String deviceId,
   required AccountSessionSource sessionSource,
   RelaySocketConnector inner = defaultRelaySocketConnector,
   Duration handshakeTimeout = const Duration(seconds: 20),
   AgentsRelayLiveness liveness = const AgentsRelayLiveness(),
+  bool useWarmTransport = true,
 }) {
   return (Uri url) async {
     final address = AgentsCloudRelayAddress.tryParse(url);
@@ -346,21 +379,62 @@ RelaySocketConnector agentsCloudRelayConnector({
       inner: inner,
       handshakeTimeout: handshakeTimeout,
       liveness: liveness,
+      useWarmTransport: useWarmTransport,
+    );
+  };
+}
+
+/// [agentsCloudRelayConnector] for a reconnect: the client's first message
+/// (its `controller_resume`) goes out right behind the sign-in, in one flight,
+/// instead of a round trip later (CHAT-444).
+RelayFlightConnector agentsCloudRelayFlightConnector({
+  required String deviceId,
+  required AccountSessionSource sessionSource,
+  RelaySocketConnector inner = defaultRelaySocketConnector,
+  Duration handshakeTimeout = const Duration(seconds: 20),
+  AgentsRelayLiveness liveness = const AgentsRelayLiveness(),
+}) {
+  return (Uri url, String firstFlight) async {
+    final address = AgentsCloudRelayAddress.tryParse(url);
+    if (address == null) return inner(url);
+    return AgentsCloudRelaySocket.connect(
+      address: address,
+      deviceId: deviceId,
+      sessionSource: sessionSource,
+      inner: inner,
+      handshakeTimeout: handshakeTimeout,
+      liveness: liveness,
+      firstFlight: firstFlight,
     );
   };
 }
 
 /// A [RelaySocket] that speaks the cloud relay downward and the local blind
 /// relay upward.
-class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
+class AgentsCloudRelaySocket
+    implements RelaySocket, RelaySocketProbe, RelayFirstFlight {
   AgentsCloudRelaySocket._({
     required this._transport,
     required this._deviceId,
     required this.address,
     this._liveness = const AgentsRelayLiveness(),
+    this._now = DateTime.now,
   });
 
   final AgentsRelayLiveness _liveness;
+
+  /// The wall clock, for the gap a suspended app leaves (see [_beat]).
+  final DateTime Function() _now;
+
+  /// The client's first message, sent with the sign-in. Kept until the socket
+  /// is ready: a host that was offline did not get it, so it goes out again.
+  String? _flight;
+
+  /// The relay said it could not deliver [_flight].
+  bool _flightRefused = false;
+
+  @override
+  bool get firstFlightSent => _flight != null;
 
   /// The hosts the relay last said are offline (CHAT-220). A host joins the
   /// set when a reconnect finds it offline or the relay reports it gone. It
@@ -403,6 +477,7 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
   @visibleForTesting
   static void resetClaimCache() {
     _claimedTargets.clear();
+    AgentsWarmTransport.clear();
     _offlineHosts.value = const <String>{};
     for (final String key in List<String>.of(_handoffs.keys)) {
       _dropHandoff(key);
@@ -569,11 +644,29 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
   /// Time since the open ping, or null when no ping waits for an answer.
   int? _pingOutMs;
 
+  /// The limit for the answer to the open ping.
+  late Duration _pongLimit = _liveness.pongTimeout;
+
+  /// Time in the wait for an offline host.
+  int _heldMs = 0;
+
+  /// The wall clock at the last tick.
+  DateTime? _lastBeat;
+
+  /// How long the app was suspended since the last tick, or zero.
+  Duration get _frozenFor {
+    final DateTime? last = _lastBeat;
+    if (last == null) return Duration.zero;
+    final Duration gap = _now().difference(last);
+    return gap >= _liveness.frozenSuspect ? gap : Duration.zero;
+  }
+
   void _startHeartbeat() {
     if (_heartbeat != null || _closed) return;
     _quietMs = 0;
     _sinceActivityMs = 0;
     _pingOutMs = null;
+    _lastBeat = _now();
     _heartbeat = Timer.periodic(_liveness.tick, (_) => _beat());
   }
 
@@ -587,14 +680,26 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
       _stopHeartbeat();
       return;
     }
+    final Duration frozen = _frozenFor;
+    _lastBeat = _now();
+    if (frozen >= _liveness.frozenDead) {
+      AgentsResumeTrace.mark('cloud relay: suspended too long, closing');
+      unawaited(close());
+      return;
+    }
+    if (frozen > Duration.zero) {
+      _sendPing(limit: _liveness.suspectPong);
+      return;
+    }
     final int step = _liveness.tick.inMilliseconds;
+    if (_holding) _heldMs += step;
     _quietMs += step;
     _sinceActivityMs += step;
     final int? out = _pingOutMs;
     if (out != null) {
       final int waited = out + step;
       _pingOutMs = waited;
-      if (waited >= _liveness.pongTimeout.inMilliseconds) {
+      if (waited >= _pongLimit.inMilliseconds) {
         // No frame since the ping: the socket is half-open. A close is what
         // every reconnect path reacts to.
         if (kDebugMode) debugPrint('[agents-cloud] relay silent, closing');
@@ -602,8 +707,13 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
       }
       return;
     }
+    // During the handshake only a suspension is looked for: the relay answers
+    // no ping before it has checked the sign-in, and that has its own limit.
+    if (!_ready && !_holding) return;
     final Duration quiet = _holding
-        ? _liveness.holdQuery
+        ? (_heldMs < _liveness.holdFirst.inMilliseconds
+              ? _liveness.holdQueryFirst
+              : _liveness.holdQuery)
         : (_isActive ? _liveness.activeQuiet : _liveness.idleQuiet);
     if (_quietMs >= quiet.inMilliseconds) _sendPing();
   }
@@ -611,8 +721,9 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
   bool get _isActive =>
       _sinceActivityMs < _liveness.activeWindow.inMilliseconds;
 
-  void _sendPing() {
+  void _sendPing({Duration? limit}) {
     _pingOutMs = 0;
+    _pongLimit = limit ?? _liveness.pongTimeout;
     try {
       // While the host is offline the presence query is the ping: its
       // answer proves the socket and tells whether the host is back.
@@ -637,24 +748,21 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
   /// Returns when the host is online, when the presence is not known (the
   /// reconnect then goes on as before), or after [AgentsRelayLiveness.holdMax]
   /// (one more try, in case the presence was wrong). Throws when the
-  /// transport goes away first.
-  Future<void> _holdWhileHostOffline() async {
+  /// transport goes away first. True when it had to wait.
+  Future<bool> _holdWhileHostOffline() async {
     final String? target = _targetDeviceId;
-    if (target == null || target.isEmpty) return;
-    try {
-      await _presence.future.timeout(_presenceWait);
-    } on TimeoutException {
-      return;
-    }
+    if (target == null || target.isEmpty) return false;
+    if (await _firstPresence() == null) return false;
     if (_onlineNow.contains(target)) {
       _setHostOffline(target, false);
-      return;
+      return false;
     }
     _setHostOffline(target, true);
     AgentsResumeTrace.mark('cloud relay: host offline, waiting for it');
     final Completer<void> back = Completer<void>();
     _hostBack = back;
     _holding = true;
+    _heldMs = 0;
     _startHeartbeat();
     final Completer<bool> outcome = Completer<bool>();
     final Timer limit = Timer(_liveness.holdMax, () {
@@ -680,6 +788,7 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
         code: 'closed',
       );
     }
+    return true;
   }
 
   /// Applies one presence fact from the relay.
@@ -698,6 +807,17 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
   /// How long a reconnect waits for that snapshot before it claims the heal
   /// channel anyway. The relay sends it right behind `auth_ok`.
   static const Duration _presenceWait = Duration(seconds: 3);
+
+  /// The first presence snapshot, or null when it does not come in
+  /// [_presenceWait]. Throws when the transport goes away first.
+  Future<Set<String>?> _firstPresence() async {
+    await Future.any<void>(<Future<void>>[
+      _presence.future,
+      _transportGone.future,
+    ]).timeout(_presenceWait, onTimeout: () {});
+    if (_transportGone.isCompleted) throw _closedEarly;
+    return _presence.isCompleted ? _presence.future : null;
+  }
 
   /// How long a heal claim may take before the reconnect goes on without it.
   static const Duration _healClaimTimeout = Duration(seconds: 5);
@@ -731,6 +851,8 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
   @override
   Future<bool> probe(Duration timeout) async {
     if (_closed || !_ready || _transportGone.isCompleted) return false;
+    // The relay gave this socket up while the app was suspended.
+    if (_frozenFor >= _liveness.frozenDead) return false;
     final Completer<bool> answer = Completer<bool>();
     _probes.add(answer);
     try {
@@ -761,6 +883,9 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
     RelaySocketConnector inner = defaultRelaySocketConnector,
     Duration handshakeTimeout = const Duration(seconds: 20),
     AgentsRelayLiveness liveness = const AgentsRelayLiveness(),
+    String? firstFlight,
+    bool useWarmTransport = true,
+    DateTime Function() now = DateTime.now,
   }) async {
     final channel = address.pairingChannel;
     if (channel != null && channel.isNotEmpty) {
@@ -774,20 +899,48 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
         return handed;
       }
     }
-    AgentsResumeTrace.mark('cloud relay: resolving session');
-    final session = await _resolveSession(
+    AgentsResumeTrace.mark('cloud relay: session and dial start');
+    final Future<AccountSession> sessionWork = _resolveSession(
       sessionSource,
       timeout: handshakeTimeout,
+    ).then((AccountSession s) {
+      AgentsResumeTrace.mark('cloud relay: session ready');
+      return s;
+    });
+    // Signed out: nothing to dial for.
+    if (sessionSource.current() == null) await sessionWork;
+    // The transport needs no session, so the two run side by side (CHAT-444).
+    // The first failure ends the dial, and a transport that opened for nothing
+    // is closed.
+    final List<Object> parts = await Future.wait<Object>(
+      <Future<Object>>[
+        sessionWork,
+        _dialReconnect(
+          inner,
+          address.dialUri,
+          handshakeTimeout,
+          warmFor: useWarmTransport ? address.targetDeviceId : null,
+        ).then((RelaySocket t) {
+          AgentsResumeTrace.mark('cloud relay: socket open');
+          return t;
+        }),
+      ],
+      eagerError: true,
+      cleanUp: (Object part) {
+        if (part is RelaySocket) unawaited(part.close());
+      },
     );
-    AgentsResumeTrace.mark('cloud relay: session ready, dialling');
-    final transport = await _dial(inner, address.dialUri, handshakeTimeout);
-    AgentsResumeTrace.mark('cloud relay: socket open');
+    final AccountSession session = parts[0] as AccountSession;
     final socket = AgentsCloudRelaySocket._(
-      transport: transport,
+      transport: parts[1] as RelaySocket,
       deviceId: deviceId,
       address: address,
       liveness: liveness,
+      now: now,
     );
+    if (address.pairingChannel == null && address.targetDeviceId != null) {
+      socket._flight = firstFlight;
+    }
     try {
       await socket._handshake(session, handshakeTimeout);
     } catch (_) {
@@ -795,6 +948,78 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
       rethrow;
     }
     return socket;
+  }
+
+  /// When a dial that has not opened yet gets a second one next to it. A lost
+  /// DNS or SYN packet costs seconds (the resolver waits 5 s), and right after
+  /// a phone wakes its radio that is an ordinary case. The first transport to
+  /// open is used, the other one is closed (CHAT-444).
+  static const Duration kDialHedge = Duration(milliseconds: 1500);
+
+  /// [_dial] for a socket the app is waiting for: takes the warm transport
+  /// ([AgentsWarmTransport]) of the host [warmFor] when there is one, and adds
+  /// a second attempt after [kDialHedge]. A failure with no other attempt open
+  /// ends the dial at once: the caller's own redial handles that.
+  static Future<RelaySocket> _dialReconnect(
+    RelaySocketConnector inner,
+    Uri uri,
+    Duration timeout, {
+    required String? warmFor,
+  }) {
+    final Completer<RelaySocket> first = Completer<RelaySocket>();
+    Timer? hedge;
+    int open = 0;
+    void attempt(Future<RelaySocket> work, {Object? Function()? orElse}) {
+      open++;
+      work.then(
+        (RelaySocket socket) {
+          open--;
+          hedge?.cancel();
+          if (first.isCompleted) {
+            unawaited(socket.close());
+          } else {
+            first.complete(socket);
+          }
+        },
+        onError: (Object error, StackTrace stack) {
+          open--;
+          if (first.isCompleted) return;
+          if (orElse != null) {
+            orElse();
+            return;
+          }
+          if (open > 0) return;
+          hedge?.cancel();
+          first.completeError(error, stack);
+        },
+      );
+    }
+
+    void dial() => attempt(Future<RelaySocket>.sync(() => inner(uri)));
+    final Future<RelaySocket>? warm = warmFor == null
+        ? null
+        : AgentsWarmTransport.take(uri, warmFor);
+    if (warm == null) {
+      dial();
+    } else {
+      attempt(
+        warm,
+        orElse: () {
+          dial();
+          return null;
+        },
+      );
+    }
+    if (kDialHedge < timeout) {
+      hedge = Timer(kDialHedge, () {
+        if (!first.isCompleted) dial();
+      });
+    }
+    return _bounded<RelaySocket>(
+      first.future,
+      timeout,
+      onLate: (RelaySocket stale) => unawaited(stale.close()),
+    ).whenComplete(() => hedge?.cancel());
   }
 
   /// Opens the transport, but waits [timeout] at most.
@@ -908,6 +1133,16 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
         'device_id': _deviceId,
       }),
     );
+    // The relay reads the frames of one socket in order, so the first message
+    // may follow the sign-in with no wait. A refused sign-in drops it.
+    final String? flight = _flight;
+    if (flight != null) {
+      _targetDeviceId = address.targetDeviceId;
+      _forward(flight);
+    }
+    // A socket that dies during the handshake (the app was suspended in the
+    // middle of a dial) must not run into the long handshake limit.
+    if (address.pairingChannel == null) _startHeartbeat();
     final authFrame = await auth;
     AgentsResumeTrace.mark('cloud relay: auth answered');
     if (authFrame['type'] != 'auth_ok') {
@@ -935,13 +1170,21 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
       if (heal != null && heal.isNotEmpty && _targetDeviceId != null) {
         await _healIfOffline(heal);
       }
-      await _holdWhileHostOffline();
+      final bool held = await _holdWhileHostOffline();
+      // The host was not there for the first message: say it again.
+      final String? flight = _flight;
+      if (flight != null && (held || _flightRefused)) _forward(flight);
     }
     if (_targetDeviceId == null || _targetDeviceId!.isEmpty) {
       throw const AgentsCloudRelayException(
         'Your Sidekicks are offline. Reconnecting on its own…',
         code: 'no_target',
       );
+    }
+
+    if (address.pairingChannel == null &&
+        (_closed || _transportGone.isCompleted)) {
+      throw _closedEarly;
     }
 
     _ready = true;
@@ -1229,17 +1472,13 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
   /// nobody until a paired app claims it. The claim is the ordinary pairing
   /// claim, so the relay learns nothing new: it binds the parked socket to
   /// this account, and the host still has to pass the controller-session
-  /// handshake before it acts on anything. Never throws: a refusal (the usual
-  /// answer, when the host is simply off) leaves the reconnect as it was.
+  /// handshake before it acts on anything. A refusal (the usual answer, when
+  /// the host is simply off) leaves the reconnect as it was; only a transport
+  /// that goes away throws.
   Future<void> _healIfOffline(String heal) async {
     final target = _targetDeviceId;
     if (target == null) return;
-    Set<String>? online;
-    try {
-      online = await _presence.future.timeout(_presenceWait);
-    } on TimeoutException {
-      online = null;
-    }
+    final Set<String>? online = await _firstPresence();
     AgentsResumeTrace.mark(
       'cloud relay: presence ${online == null ? 'timed out' : 'known'}',
     );
@@ -1362,6 +1601,12 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
     _stopHeartbeat();
     _markGone();
     _pending.clear();
+    final Completer<Map<String, dynamic>>? waiting = _awaiting;
+    _awaiting = null;
+    _awaitingMatch = null;
+    if (waiting != null && !waiting.isCompleted) {
+      waiting.completeError(_closedEarly);
+    }
     final StreamSubscription<dynamic>? sub = _sub;
     _sub = null;
     _upBuffer.clear();
@@ -1395,6 +1640,13 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
     _pingOutMs = null;
     _answerProbes();
 
+    if (!_ready && _flight != null && _isFlightRefusal(frame)) {
+      // The answer to a first message the host was not there for. The presence
+      // decides what happens next, and no waiter may take this for its answer.
+      _flightRefused = true;
+      return;
+    }
+
     final waiting = _awaiting;
     final match = _awaitingMatch;
     if (waiting != null && match != null && match(frame)) {
@@ -1416,6 +1668,12 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
           return;
         }
         _sinceActivityMs = 0;
+        // A frame from the host is the best proof that it is online, whatever
+        // the presence said: do not wait for it, or end the wait.
+        final Object? sender = frame['from_device_id'];
+        if (!_ready && sender is String && sender == _targetDeviceId) {
+          _noteExecutor(sender, true);
+        }
         // Upward it must look exactly like the local relay: one JSON text
         // frame carrying the envelope.
         final text = payload is String ? payload : jsonEncode(payload);
@@ -1491,6 +1749,11 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
     }
   }
 
+  bool _isFlightRefusal(Map<String, dynamic> frame) =>
+      frame['type'] == 'cowork_error' &&
+      frame['code'] == 'executor_offline' &&
+      frame['target_device_id'] == _targetDeviceId;
+
   void _onTransportError(Object error, StackTrace _) {
     _markGone();
     final waiting = _awaiting;
@@ -1506,12 +1769,7 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
     _awaiting = null;
     _awaitingMatch = null;
     if (waiting != null && !waiting.isCompleted) {
-      waiting.completeError(
-        const AgentsCloudRelayException(
-          'The connection closed before your computer answered.',
-          code: 'closed',
-        ),
-      );
+      waiting.completeError(_closedEarly);
     }
     _ready = false;
     if (_upward.isClosed) return;
@@ -1522,6 +1780,12 @@ class AgentsCloudRelaySocket implements RelaySocket, RelaySocketProbe {
     }
     unawaited(_upward.close());
   }
+
+  static const AgentsCloudRelayException _closedEarly =
+      AgentsCloudRelayException(
+        'The connection closed before your computer answered.',
+        code: 'closed',
+      );
 
   /// Passes one frame up, or holds it until the first listener arrives.
   void _emitUp(dynamic frame) {

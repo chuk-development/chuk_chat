@@ -286,6 +286,23 @@ class AgentsReplayLoader extends ChangeNotifier {
   /// `0` means "replay everything", which is always safe to ask for.
   int cursorFor(String sessionKey) => _cursors[sessionKey] ?? 0;
 
+  /// Whether an answer for [sessionKey] was asked for and has not ended.
+  bool isExpecting(String sessionKey) => _drafts.containsKey(sessionKey);
+
+  /// Forgets a request for [sessionKey] the host has not begun to answer (the
+  /// link went away). An answer that is arriving is left alone.
+  void abandon(String sessionKey) {
+    final _Draft? draft = _drafts[sessionKey];
+    if (draft == null || draft.started) return;
+    _drafts.remove(sessionKey);
+    if (_activeSession == sessionKey) _activeSession = null;
+  }
+
+  /// Notifies after each replay answer that ended, also one with nothing new
+  /// (which changes nothing a view would repaint for).
+  Listenable get answered => _answered;
+  final ValueNotifier<int> _answered = ValueNotifier<int>(0);
+
   /// Bumped every time the cache for [sessionKey] is replaced. The thread view
   /// keys the imported screen on it, so a repaint is a remount off fresh rows.
   int revisionFor(String sessionKey) => _revisions[sessionKey] ?? 0;
@@ -555,6 +572,7 @@ class AgentsReplayLoader extends ChangeNotifier {
           draft.hasMore = event.hasMore;
           draft.oldestMid = event.oldestMid;
           await _commit(draft);
+          _answered.value++;
           return;
         }
         // A persisted run terminal, replayed in message order: it closes the

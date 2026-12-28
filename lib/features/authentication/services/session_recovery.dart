@@ -299,6 +299,8 @@ class AgentsRelayRecoveryLink implements RecoveryLink {
       connector: agentsCloudRelayConnector(
         deviceId: identity.deviceId,
         sessionSource: sessionSource,
+        // The transport main() opened is for the shell's own link.
+        useWarmTransport: false,
       ),
       sessionSource: sessionSource,
       sessionAdopter: adopter,
@@ -422,6 +424,38 @@ class SessionRecovery {
     }
   }
 
+  /// Waits for [attach]. A live session that is there first ends the wait: then
+  /// it is returned, and [attach] is left to the disposal of the link. Null
+  /// when the link attached with no live session yet.
+  Future<Session?> _liveBefore(Future<void> attach) async {
+    bool attached = false;
+    Object? failure;
+    StackTrace? trace;
+    final Future<void> settled = attach.then(
+      (_) => attached = true,
+      onError: (Object error, StackTrace stack) {
+        failure = error;
+        trace = stack;
+      },
+    );
+    while (true) {
+      final Session? live = _live();
+      if (live != null && live.accessToken.isNotEmpty) return live;
+      if (failure case final Object error) {
+        Error.throwWithStackTrace(error, trace ?? StackTrace.current);
+      }
+      if (attached) return null;
+      await (_spent.isCompleted
+          ? settled
+          : Future.any<void>(<Future<void>>[settled, _spent.future]));
+    }
+  }
+
+  /// Completes when the app's own token was exchanged. A rotation the host
+  /// reports only comes after the attach, so nothing else can bring a session
+  /// before it.
+  final Completer<void> _spent = Completer<void>();
+
   /// The host rotated the pair: take it. `/token` with the host's token is
   /// fine here — there is no session of our own left to lose.
   Future<AccountSession?> _adopt(String refreshToken) async {
@@ -452,6 +486,7 @@ class SessionRecovery {
     try {
       final session = await _exchange(stash.refreshToken);
       _stashSpent = true;
+      if (session != null && !_spent.isCompleted) _spent.complete();
       if (session == null || session.accessToken.isEmpty) _tokenRefused = true;
       return session;
     } catch (error) {
@@ -511,10 +546,21 @@ class SessionRecovery {
       var attached = false;
       if (link != null) {
         try {
-          await link.attach(sessionSource: _sessionSource, adopter: _adopt);
-          attached = true;
-          await link.provision(stash.toAccountSession());
-          live = await _awaitLive(_hostTimeout);
+          final Future<void> attach = link.attach(
+            sessionSource: _sessionSource,
+            adopter: _adopt,
+          );
+          // The relay takes no expired token, so the link's own dial already
+          // spends the refresh token. When that brings a live session there is
+          // nothing left to ask the host, and the handshake of this link would
+          // only hold back the one the shell is waiting to open: it cost a
+          // second full connect on every start after an hour away (CHAT-444).
+          live = await _liveBefore(attach);
+          if (live == null) {
+            attached = true;
+            await link.provision(stash.toAccountSession());
+            live = await _awaitLive(_hostTimeout);
+          }
         } catch (_) {
           // Host unreachable, handshake failed, or the send failed: fall back.
         }

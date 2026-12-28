@@ -49,6 +49,10 @@ Future<AgentsRelayController> buildDefaultAgentsRelayController(
       deviceId: identity.deviceId,
       sessionSource: sessionSource,
     ),
+    flightConnector: agentsCloudRelayFlightConnector(
+      deviceId: identity.deviceId,
+      sessionSource: sessionSource,
+    ),
     // The user's UI-configured MCP servers ride along on each task frame,
     // resolved with their live bearers at launch (WS-D).
     mcpStore: McpStore(),
