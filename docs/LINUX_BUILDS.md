@@ -572,9 +572,9 @@ repository too. Then the update commands above work.
   version-bump job). The tilde sorts before the stable release in dpkg and
   rpm, so the stable release upgrades a nightly. Old `v1.0.115-pre.2` tags
   gave `1.0.115~pre.2`. Channels: `docs/RELEASES.md`.
-- **App:** `UpdateCheckService.linuxUpdatesViaPackageManager` is true when
-  `/opt/chuk-chat/chuk_chat` and the repository file exist. Then the update
-  notice opens the repository page, not a package download.
+- **App:** the update notice installs the new package itself with a password
+  prompt (`docs/RELEASES.md`, "In-app install"). `apt upgrade` and `dnf
+  upgrade` also work.
 
 ### Layout and channels
 

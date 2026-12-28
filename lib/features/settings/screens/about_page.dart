@@ -16,7 +16,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/settings/services/developer_options_service.dart';
+import 'package:chuk_chat/app/bootstrap/app_updater.dart';
 import 'package:chuk_chat/app/bootstrap/update_check_service.dart';
+import 'package:chuk_chat/app/shell/update_banner.dart';
 import 'package:chuk_chat/core/diagnostics/build_info.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
@@ -213,17 +215,25 @@ class _AboutPageState extends State<AboutPage> {
                         ],
                         const SizedBox(height: 14),
                         if (updateInfo != null)
-                          Semantics(
-                            button: true,
-                            label: l.updateAvailable(updateInfo.latestVersion),
-                            child: GestureDetector(
-                              onTap: UpdateCheckService.launchDownload,
-                              child: ExpressiveBadge(
-                                l.updateAvailable(updateInfo.latestVersion),
-                                tone: m3.primaryContainer,
-                                icon: Icons.system_update_outlined,
-                              ),
-                            ),
+                          ValueListenableBuilder<UpdateStatus>(
+                            valueListenable: AppUpdater.instance.status,
+                            builder: (context, status, _) {
+                              final label = status.phase == UpdatePhase.idle
+                                  ? l.updateAvailable(updateInfo.latestVersion)
+                                  : updateStatusText(l, updateInfo, status);
+                              return Semantics(
+                                button: true,
+                                label: label,
+                                child: GestureDetector(
+                                  onTap: AppUpdater.instance.advance,
+                                  child: ExpressiveBadge(
+                                    label,
+                                    tone: m3.primaryContainer,
+                                    icon: Icons.system_update_outlined,
+                                  ),
+                                ),
+                              );
+                            },
                           )
                         else
                           ExpressiveBadge(

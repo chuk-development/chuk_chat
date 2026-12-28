@@ -3,6 +3,7 @@ package dev.chuk.chat
 import android.content.Intent
 import dev.chuk.chat.assist.AssistantHostActivity
 import dev.chuk.chat.share.ShareBridge
+import dev.chuk.chat.update.AppUpdateBridge
 import dev.chuk.chat.voice.VoiceCallBridge
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -33,6 +34,7 @@ class MainActivity : AssistantHostActivity() {
     super.configureFlutterEngine(flutterEngine)
     launcher = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "chuk/assistant/account")
     account = launcher
+    AppUpdateBridge(this, flutterEngine.dartExecutor.binaryMessenger)
     val bridge = VoiceCallBridge(this, flutterEngine.dartExecutor.binaryMessenger)
     voiceCall = bridge
     bridge.onIntent(intent)

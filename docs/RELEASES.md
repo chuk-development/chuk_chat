@@ -74,12 +74,48 @@ and the dnf repository for nightlies keep the old name `beta`
 - The installed version is `RELEASE_TAG`, else the package version.
 - The sidebar row (`lib/app/shell/update_banner.dart`) shows the version and
   the channel of the offered release, for example `v1.0.116-nightly.3 ·
-  Nightly`. A tap downloads the asset for the platform and the ABI.
+  Nightly`. A tap starts the update inside the app (next section).
 - There is no setting to change the channel. To change to Nightly, install a
   nightly from the GitHub releases page. To change back to Stable, install
   the next stable. It installs over the nightly.
 
+## In-app install
+
+The app downloads and installs the update itself. No browser opens. Code:
+`lib/app/bootstrap/app_updater.dart` (the steps), `update_installer_io.dart`
+(the platform work), `update_asset.dart` (which file). The sidebar row and the
+badge on the About page show the state.
+
+The download goes to `updates/` in the app cache directory. The app checks the
+size and the SHA-256 (field `digest` of the GitHub API) before the install. An
+asset without a digest, or with a URL outside the project's releases, is not
+used. When the app is up to date, it deletes the directory.
+
+| Install | How it updates |
+|---------|----------------|
+| Android | Asks one time for "Install unknown apps", then opens the system installer. Android accepts only the same signing key. |
+| Linux `.deb` | `pkexec apt-get install` (password prompt), then "Tap to restart" |
+| Linux `.rpm` | `pkexec` with `dnf`, `zypper` or `rpm`, then "Tap to restart" |
+| Linux AppImage | Replaces its own file. Asks for the password only when the directory is not writable. |
+| Windows setup | Starts the new setup with `/SILENT` and exits. The setup starts the app again (`[Run]` in `build-cross-platform.yml`). |
+| Flatpak, Windows ZIP, macOS, local builds | Cannot update itself: a tap opens the browser |
+
+- **Play build:** `FEATURE_SELF_UPDATE` has the value of
+  `FEATURE_PAYMENTS_DIRECT` as its default, so `build_aab` has it off. Then
+  there is no update check, and Gradle leaves out `src/selfUpdate/`
+  (`REQUEST_INSTALL_PACKAGES`). Google Play does not allow this permission for
+  self-updates.
+- **AppImage trap:** a terminal that is an AppImage gives its `APPIMAGE`
+  variable to all programs it starts. The app uses the variable only when its
+  own binary is in `APPDIR`. Without this check it would overwrite the
+  terminal.
+- **No password prompt** (no polkit agent runs, `pkexec` code 127): the row
+  offers the `sudo` command to copy.
+- A version without this feature still uses the browser one last time.
+
 ## Tests
 
 `test/app/bootstrap/release_channel_test.dart` (order, versionCode, channel
-filter) and `test/app/shell/update_banner_test.dart` (sidebar row).
+filter), `test/app/shell/update_banner_test.dart` (sidebar row),
+`update_asset_test.dart`, `update_installer_test.dart` and
+`app_updater_test.dart` (in-app install).

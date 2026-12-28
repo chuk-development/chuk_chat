@@ -62,6 +62,12 @@ val dartDefines: Map<String, String> =
 // plugin adds. A build without the flag has the manifest it had before.
 val voiceCall = dartDefines["FEATURE_VOICE_CALL"] == "true"
 
+// In-app updates (kFeatureSelfUpdate in platform_config.dart, same rule): the
+// install permission and the APK file provider are in src/selfUpdate/. The Play
+// build (FEATURE_PAYMENTS_DIRECT=false) must not have them.
+val selfUpdate =
+    (dartDefines["FEATURE_SELF_UPDATE"] ?: dartDefines["FEATURE_PAYMENTS_DIRECT"] ?: "true") == "true"
+
 // Kotlin 2.2 removed the `kotlinOptions` block inside `android {}`; the JVM
 // target now goes through the top-level Kotlin `compilerOptions` DSL.
 kotlin {
@@ -183,6 +189,11 @@ androidComponents {
         variant.sources.manifests.addStaticManifestFile(
             file("$overlay/AndroidManifest.xml").absolutePath,
         )
+        if (selfUpdate) {
+            variant.sources.manifests.addStaticManifestFile(
+                file("src/selfUpdate/AndroidManifest.xml").absolutePath,
+            )
+        }
     }
 }
 

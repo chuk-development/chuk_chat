@@ -1214,6 +1214,9 @@ jobs:
 
           [Run]
           Filename: "{app}\chuk_chat.exe"; Description: "{cm:LaunchProgram,Chuk Chat}"; Flags: nowait postinstall skipifsilent
+          ; An update from inside the app runs this setup silently
+          ; (update_installer_io.dart): start the new version again.
+          Filename: "{app}\chuk_chat.exe"; Flags: nowait; Check: WizardSilent
           "@ | Out-File -Encoding UTF8 chuk_chat.iss
 
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" chuk_chat.iss

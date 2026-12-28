@@ -568,6 +568,23 @@ class AppLocalizations {
   String builtOn(String date) => _get('builtOn').replaceAll('{date}', date);
   String updateAvailable(String version) =>
       _get('updateAvailable').replaceAll('{version}', version);
+  String get updateBannerTitle => _get('updateBannerTitle');
+  String get updateDownloading => _get('updateDownloading');
+  String get updatePermission => _get('updatePermission');
+  String get updatePermissionHint => _get('updatePermissionHint');
+  String get updateReady => _get('updateReady');
+  String get updateReadyHint => _get('updateReadyHint');
+  String get updateInstalling => _get('updateInstalling');
+  String get updateInstalled => _get('updateInstalled');
+  String get updateRestartHint => _get('updateRestartHint');
+  String get updateFailed => _get('updateFailed');
+  String get updateFailedDownload => _get('updateFailedDownload');
+  String get updateFailedChecksum => _get('updateFailedChecksum');
+  String get updateFailedInstall => _get('updateFailedInstall');
+  String get updateCopyCommand => _get('updateCopyCommand');
+  String get updateCommandCopied => _get('updateCommandCopied');
+  String get updateOpenInBrowser => _get('updateOpenInBrowser');
+  String get updateDismiss => _get('updateDismiss');
   String get versionUnavailable => _get('versionUnavailable');
   String copyrightYear(String year) =>
       _get('copyrightYear').replaceAll('{year}', year);
