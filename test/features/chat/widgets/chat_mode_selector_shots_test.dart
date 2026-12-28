@@ -64,44 +64,6 @@ const List<ChatModelChoice> _picked = <ChatModelChoice>[
   ),
 ];
 
-const List<ChatModelChoice> _others = <ChatModelChoice>[
-  ChatModelChoice(id: 'amazon/ergo-1.0', name: 'Amazon Ergo'),
-  ChatModelChoice(id: 'google/gemma-4-31b-it', name: 'Google: Gemma 4 31B'),
-  ChatModelChoice(
-    id: 'inclusionai/ling-3.2-air',
-    name: 'inclusionAI: Ling 3.2 Air',
-  ),
-  ChatModelChoice(id: 'meta/muse-spark-open', name: 'Meta: Muse Spark Open'),
-  ChatModelChoice(
-    id: 'meta-llama/llama-4-maverick',
-    name: 'Meta: Llama 4 Maverick',
-  ),
-  ChatModelChoice(id: 'minimax/minimax-m3', name: 'MiniMax: MiniMax M3'),
-  ChatModelChoice(
-    id: 'mistralai/mistral-5-flash',
-    name: 'Mistral: Mistral 5 Flash',
-  ),
-  ChatModelChoice(id: 'moonshotai/kimi-k3', name: 'MoonshotAI: Kimi K3'),
-  ChatModelChoice(
-    id: 'nvidia/nemotron-3.5-super-vl',
-    name: 'NVIDIA: Nemotron 3.5 Super VL',
-  ),
-  ChatModelChoice(id: 'openai/gpt-oss-120b', name: 'OpenAI: gpt-oss-120b'),
-  ChatModelChoice(id: 'qwen/qwen3.8-27b', name: 'Qwen: Qwen3.8 27B'),
-  ChatModelChoice(
-    id: 'reflection/beam-1.0-501b-a23b',
-    name: 'Reflection: Beam 1.0 501B A23B',
-  ),
-  ChatModelChoice(id: 'stepfun/step-5', name: 'StepFun: Step 5'),
-  ChatModelChoice(id: 'tencent/hy4', name: 'Tencent: Hy4'),
-  ChatModelChoice(
-    id: 'thinkingmachines/inkling-2-mini',
-    name: 'Thinking Machines: Inkling 2 Mini',
-  ),
-  ChatModelChoice(id: 'xiaomi/mimo-v2.6-pro', name: 'Xiaomi: MiMo-V2.6-Pro'),
-  ChatModelChoice(id: 'z-ai/glm-5.4', name: 'Z.ai: GLM 5.4'),
-];
-
 Future<void> _shoot(WidgetTester tester, String name) async {
   final String? dir = Platform.environment['MODEL_MENU_SHOTS'];
   if (dir == null) return;
@@ -142,11 +104,9 @@ Future<void> _open(
   final Widget selector = ChatModeSelector(
     mode: mode,
     height: phone ? 40 : 36,
-    showLabel: !phone,
     menuAbove: phone ? frame : null,
     onModeChanged: (_) {},
     onModelSelected: (_) {},
-    onModelWithEffort: (_, _) {},
     onReasoningEffortChanged: (_) {},
     onOpenModelScreen: () {},
     selectedModelId: mode == ChatMode.custom
@@ -159,7 +119,6 @@ Future<void> _open(
     reasoningEffort: 'low',
     reasoningLevels: const <String>['none', 'low', 'high'],
     pickedModels: _picked,
-    otherModels: _others,
   );
   // On the phone the pill sits in the composer box, as in the app, so the
   // shot shows that the menu clears the box.
@@ -237,12 +196,12 @@ void main() {
           addTearDown(() => debugDefaultTargetPlatformOverride = null);
           await _open(tester, size: size, brightness: brightness, mode: mode);
           expect(tester.takeException(), isNull);
-          expect(find.text('Your models'), findsOneWidget);
-          expect(find.text('All models'), findsOneWidget);
+          expect(find.text('Thinking'), findsOneWidget);
+          expect(find.byType(TextField), findsNothing);
           if (form == 'phone') {
             // The whole menu clears the composer box.
             expect(
-              tester.getRect(find.text('Manage models')).bottom,
+              tester.getRect(find.text('More models')).bottom,
               lessThan(tester.getRect(find.byType(ChatComposerFrame)).top),
             );
           }

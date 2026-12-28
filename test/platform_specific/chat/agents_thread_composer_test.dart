@@ -18,7 +18,7 @@ import 'package:chuk_chat/features/agents/storage/agents_run_ledger.dart';
 import 'package:chuk_chat/features/settings/services/verbose_service.dart';
 import 'package:chuk_chat/features/agents/thread/agents_thread_view.dart';
 import 'package:chuk_chat/features/chat/widgets/chat_mode_selector.dart';
-import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
+import 'package:chuk_chat/features/chat/composer/composer_targets.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 
 import '../../support/fake_relay_controller.dart';
@@ -132,31 +132,27 @@ void main() {
     expect(find.textContaining("You're chatting with an AI"), findsNothing);
   });
 
-  testWidgets('the plus menu is the M3E vertical menu, unframed, with '
-      'Workspace', (tester) async {
+  testWidgets('plus opens the attach panel above the composer: three tiles, '
+      'then the rows', (tester) async {
     await pumpPhoneThread(tester);
 
-    await tester.tap(findIcon(Icons.add_rounded).first);
+    final Rect add = tester.getRect(findIcon(Icons.add_rounded).first);
+    await tester.tapAt(add.center);
     await tester.pumpAndSettle();
 
-    expect(find.text('Workspace'), findsOneWidget);
-    final MenuTileGroup group = tester.widget<MenuTileGroup>(
-      find.byType(MenuTileGroup),
-    );
-    expect(group.outerRadius, kMenuOuterRadius);
+    final Rect panel = tester.getRect(find.byType(ComposerPanelBody));
+    expect(panel.bottom, lessThan(add.top));
+    final Rect camera = tester.getRect(find.text('Camera'));
+    final Rect photos = tester.getRect(find.text('Photos'));
+    final Rect files = tester.getRect(find.text('Files'));
+    expect(camera.center.dy, photos.center.dy);
+    expect(photos.center.dy, files.center.dy);
+    expect(camera.right, lessThan(photos.left));
     expect(
-      find.ancestor(
-        of: find.byType(MenuTileGroup),
-        matching: find.byWidgetPredicate(
-          (Widget w) =>
-              w is Container &&
-              w.decoration is BoxDecoration &&
-              (w.decoration! as BoxDecoration).border != null,
-        ),
-      ),
-      findsNothing,
-      reason: 'M3 Expressive menus have no outline',
+      tester.getRect(find.text('Reference a chat')).top,
+      greaterThan(files.bottom),
     );
+    expect(find.text('Workspace'), findsOneWidget);
     expect(composerHasFocus(tester), isFalse);
   });
 
@@ -165,6 +161,6 @@ void main() {
     await pumpPhoneThread(tester);
 
     expect(find.byType(ChatModeSelector), findsNothing);
-    expect(find.text('Manage models'), findsNothing);
+    expect(find.text('More models'), findsNothing);
   });
 }

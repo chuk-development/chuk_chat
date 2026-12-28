@@ -24,7 +24,9 @@ import 'package:chuk_chat/features/chat/composer/chat_reference_picker.dart';
 import 'package:chuk_chat/features/chat/composer/composer_bottom_band.dart';
 import 'package:chuk_chat/features/chat/composer/composer_focus_policy.dart';
 import 'package:chuk_chat/features/chat/composer/composer_menu.dart';
+import 'package:chuk_chat/features/chat/composer/composer_attach_panel.dart';
 import 'package:chuk_chat/features/chat/composer/composer_metrics.dart';
+import 'package:chuk_chat/features/chat/composer/composer_targets.dart';
 import 'package:chuk_chat/features/chat/composer/composer_notice.dart';
 import 'package:chuk_chat/features/chat/composer/composer_recording.dart';
 import 'package:chuk_chat/features/chat/composer/composer_send_button.dart';
@@ -143,7 +145,13 @@ class ChukChatUIMobile extends ChatScreen {
     super.agentsTitle,
     super.unreadSince,
     super.onUnreadSeen,
+    this.composerPill,
   });
+
+  /// Draws the pill of the action row in place of the model control: the
+  /// Sidekick in view, with the way into its settings (CHAT-447). It gets
+  /// the composer box its panel opens above.
+  final ComposerPillBuilder? composerPill;
 
   @override
   State<ChukChatUIMobile> createState() => ChukChatUIMobileState();
@@ -717,7 +725,6 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             AppIcon(
@@ -1242,55 +1249,56 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
   // --- FILE HANDLERS ---
 
-  /// The attachment menu, anchored to the plus button in the same style as
-  /// the mode menu. It used to be a sheet sliding up from the bottom edge,
-  /// which looked like a different app every time it appeared.
+  /// The attach panel above the composer: camera, photos and files as big
+  /// tiles, the rest as rows ([ComposerAttachPanel]).
   Future<void> _handleAddAttachmentTap(BuildContext anchorContext) async {
     if (!mounted) return;
     final bool supportsImages = modelSupportsImageInput;
-    final Color iconFg = Theme.of(context).resolvedIconColor;
     final l10n = AppLocalizations.of(context)!;
+    final String? workspaceName = switch (selectedWorkspaceId) {
+      final String id => WorkspaceStorageService.getWorkspace(id)?.name,
+      null => null,
+    };
 
-    final choice = await showAnchoredComposerMenu<_AttachChoice>(
-      anchorContext: anchorContext,
-      outlined: true,
-      items: <PopupMenuEntry<_AttachChoice>>[
-        composerMenuRow(
-          value: _AttachChoice.camera,
-          iconFg: iconFg,
-          icon: Icons.photo_camera_outlined,
-          label: l10n.camera,
-          isEnabled: supportsImages,
-        ),
-        composerMenuRow(
-          value: _AttachChoice.photos,
-          iconFg: iconFg,
-          icon: Icons.photo_library_outlined,
-          label: l10n.photos,
-          isEnabled: supportsImages,
-        ),
-        composerMenuRow(
-          value: _AttachChoice.files,
-          iconFg: iconFg,
-          icon: Icons.attach_file,
-          label: l10n.files,
-        ),
-        composerMenuRow(
-          value: _AttachChoice.chatReference,
-          iconFg: iconFg,
-          icon: Icons.chat_bubble_outline,
-          label: l10n.chatReferenceAction,
-        ),
-        if (_workspacesEnabled)
-          composerMenuRow(
-            value: _AttachChoice.workspace,
-            iconFg: iconFg,
-            icon: Icons.folder_outlined,
-            label: selectedWorkspaceId == null
-                ? 'Workspace'
-                : 'Change workspace',
+    final choice = await showComposerPanel<_AttachChoice>(
+      anchorContext,
+      frame: _composerFrameKey,
+      panel: ComposerAttachPanel<_AttachChoice>(
+        tiles: <ComposerAttachOption<_AttachChoice>>[
+          ComposerAttachOption(
+            value: _AttachChoice.camera,
+            icon: Icons.photo_camera_outlined,
+            label: l10n.camera,
+            enabled: supportsImages,
           ),
-      ],
+          ComposerAttachOption(
+            value: _AttachChoice.photos,
+            icon: Icons.photo_library_outlined,
+            label: l10n.photos,
+            enabled: supportsImages,
+          ),
+          ComposerAttachOption(
+            value: _AttachChoice.files,
+            icon: Icons.attach_file,
+            label: l10n.files,
+          ),
+        ],
+        note: supportsImages ? null : l10n.composerNoImages,
+        rows: <ComposerAttachOption<_AttachChoice>>[
+          ComposerAttachOption(
+            value: _AttachChoice.chatReference,
+            icon: Icons.chat_bubble_outline,
+            label: l10n.chatReferenceAction,
+          ),
+          if (_workspacesEnabled)
+            ComposerAttachOption(
+              value: _AttachChoice.workspace,
+              icon: Icons.folder_outlined,
+              label: 'Workspace',
+              detail: workspaceName,
+            ),
+        ],
+      ),
     );
 
     if (!mounted || choice == null) return;
@@ -1326,50 +1334,21 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
   /// The workspace in use, shown beside the mode pill — not floating over
   /// the middle of the chat, where it covered the conversation. Tapping it
   /// opens the same workspace menu the plus button does.
-  Widget _buildWorkspaceChip(Color iconFg) {
+  Widget _buildWorkspaceChip() {
     final workspace = WorkspaceStorageService.getWorkspace(
       selectedWorkspaceId!,
     );
     if (workspace == null) return const SizedBox.shrink();
 
     return Builder(
-      builder: (anchorContext) => InkWell(
-        onTap: () => _openWorkspaceMenu(anchorContext),
-        borderRadius: BorderRadius.circular(19),
-        child: Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(19),
-            border: Border.all(
-              color: iconFg.withValues(alpha: 0.3),
-              width: 1.8,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(
-                Icons.folder_outlined,
-                size: 17,
-                color: workspace.displayColor,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  workspace.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: iconFg,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
+      builder: (anchorContext) => ComposerPill(
+        leading: AppIcon(
+          Icons.folder_outlined,
+          size: 18,
+          color: workspace.displayColor,
         ),
+        label: workspace.name,
+        onTap: () => _openWorkspaceMenu(anchorContext),
       ),
     );
   }
@@ -3011,10 +2990,10 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
   /// The composer: one rounded box, two rows.
   ///
-  /// Row one is the text, row two the actions — the same shape the desktop
-  /// composer has, so the two platforms stop looking like different apps.
-  /// The mode control shows only its icon here; the words live in its menu,
-  /// where there is room for them.
+  /// Row one is the text over the full width. Row two is every action on one
+  /// line (CHAT-448): plus and the pill on the left, the microphone and send
+  /// on the right, under the thumb. The pill names the model in a chat and
+  /// the Sidekick in a Sidekick thread ([ChukChatUIMobile.composerPill]).
   ///
   /// Height is driven by the number of text lines and nothing else. An
   /// earlier version of this box measured itself through SafeArea, so every
@@ -3034,255 +3013,233 @@ class ChukChatUIMobileState extends State<ChukChatUIMobile>
 
     final Color borderColor = isRecording
         ? Colors.red.withValues(alpha: 0.4)
-        : iconFg.withValues(alpha: 0.25);
+        : iconFg.withValues(alpha: 0.10);
+    final AppLocalizations l = AppLocalizations.of(context)!;
+    final ComposerPillBuilder? pill = widget.composerPill;
 
     return ChatComposerFrame(
       key: _composerFrameKey,
       borderColor: borderColor,
-      child: Stack(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Everything above the action row keeps clear of the pinned
-              // target, as on the desktop.
-              Padding(
-                padding: EdgeInsets.only(
-                  // Wider while the voice target stands beside stop.
-                  right: sendTargetInset(busy: showStopAction),
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: ComposerSendButton.chatHeight,
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: ComposerSendButton.chatHeight,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasAttachments)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6, right: 6),
+                    child: AttachmentPreviewBar(
+                      files: _fileHandler.attachedFiles,
+                      onRemove: removeComposerAttachment,
+                    ),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (hasAttachments)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6, right: 6),
-                          child: AttachmentPreviewBar(
-                            files: _fileHandler.attachedFiles,
-                            onRemove: removeComposerAttachment,
-                          ),
-                        ),
-                      if (messageActionsHandler.isEditing)
-                        ComposerNotice(
-                          icon: Icons.edit,
-                          label: 'Editing message',
-                          actionLabel: 'Cancel',
-                          onAction: cancelEditMessage,
-                        ),
-                      // Messenger mode: the message the next send quotes, on the same
-                      // one-line notice as an edit or a queued message.
-                      if (widget.messengerMode)
-                        if (_replyDrafts[_messengerChatKey] case final reply?)
-                          ComposerNotice(
-                            icon: Icons.reply_rounded,
-                            label:
-                                'Reply to ${reply.author}: '
-                                '"${reply.text.replaceAll(RegExp(r'\s+'), ' ').trim()}"',
-                            actionLabel: AppLocalizations.of(context)!.cancel,
-                            onAction: () => setState(
-                              () => _replyDrafts.remove(_messengerChatKey),
-                            ),
-                          ),
-                      // The `/` and `@` menu, while a trigger is open.
-                      ComposerTriggerMenu(controller: composerTrigger),
-                      // "Continue generating" after a transient failure.
-                      buildSharedContinueDock(),
-                      // The queue dock: messages sent while the reply runs.
-                      buildQueueDock(),
+                if (messageActionsHandler.isEditing)
+                  ComposerNotice(
+                    icon: Icons.edit,
+                    label: 'Editing message',
+                    actionLabel: 'Cancel',
+                    onAction: cancelEditMessage,
+                  ),
+                // Messenger mode: the message the next send quotes, on the same
+                // one-line notice as an edit or a queued message.
+                if (widget.messengerMode)
+                  if (_replyDrafts[_messengerChatKey] case final reply?)
+                    ComposerNotice(
+                      icon: Icons.reply_rounded,
+                      label:
+                          'Reply to ${reply.author}: '
+                          '"${reply.text.replaceAll(RegExp(r'\s+'), ' ').trim()}"',
+                      actionLabel: l.cancel,
+                      onAction: () => setState(
+                        () => _replyDrafts.remove(_messengerChatKey),
+                      ),
+                    ),
+                // The `/` and `@` menu, while a trigger is open.
+                ComposerTriggerMenu(controller: composerTrigger),
+                // "Continue generating" after a transient failure.
+                buildSharedContinueDock(),
+                // The queue dock: messages sent while the reply runs.
+                buildQueueDock(),
 
-                      // ── Row one: what you are saying ──
-                      //
-                      // The waveform is drawn over the text field, not in place of it:
-                      // the field keeps its slot in the layout, so the composer is
-                      // exactly as tall while recording as it is at rest and the thread
-                      // does not jump the moment the microphone opens.
-                      ComposerInputRow(
-                        isRecording: isRecording,
-                        audioLevels: _audioHandler.audioLevels,
-                        levelsListenable: _audioHandler.levelsListenable,
-                        accentColor: theme.colorScheme.primary,
-                        timeColor: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.7,
+                // ── Row one: what you are saying ──
+                //
+                // The waveform is drawn over the text field, not in place of it:
+                // the field keeps its slot in the layout, so the composer is
+                // exactly as tall while recording as it is at rest and the thread
+                // does not jump the moment the microphone opens.
+                ComposerInputRow(
+                  isRecording: isRecording,
+                  audioLevels: _audioHandler.audioLevels,
+                  levelsListenable: _audioHandler.levelsListenable,
+                  accentColor: theme.colorScheme.primary,
+                  timeColor: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                  child: buildKeyboardListener(
+                    focusNode: _rawKeyboardListenerFocusNode,
+                    controller: composerController,
+                    onSend: () {
+                      // A hardware Enter picks from the open menu.
+                      if (composerTrigger.isOpen &&
+                          composerTrigger.visible.isNotEmpty) {
+                        composerTrigger.pick(
+                          composerTrigger.visible[composerTrigger.highlight],
+                        );
+                        return;
+                      }
+                      unawaited(
+                        sendOrSubmitEdit(
+                          alternate:
+                              HardwareKeyboard.instance.isControlPressed ||
+                              HardwareKeyboard.instance.isMetaPressed,
                         ),
-                        child: buildKeyboardListener(
-                          focusNode: _rawKeyboardListenerFocusNode,
-                          controller: composerController,
-                          onSend: () {
-                            // A hardware Enter picks from the open menu.
-                            if (composerTrigger.isOpen &&
-                                composerTrigger.visible.isNotEmpty) {
-                              composerTrigger.pick(
-                                composerTrigger.visible[composerTrigger
-                                    .highlight],
-                              );
-                              return;
-                            }
-                            unawaited(
-                              sendOrSubmitEdit(
-                                alternate:
-                                    HardwareKeyboard
-                                        .instance
-                                        .isControlPressed ||
-                                    HardwareKeyboard.instance.isMetaPressed,
-                              ),
-                            );
-                          },
-                          child: KeyedSubtree(
-                            key: TourKeyRegistry.instance.anchorFor(
-                              TourSlots.chatInput,
+                      );
+                    },
+                    child: KeyedSubtree(
+                      key: TourKeyRegistry.instance.anchorFor(
+                        TourSlots.chatInput,
+                      ),
+                      // Hidden composer scrollbar (reads as clutter); the field grows
+                      // to ~8 lines before it scrolls.
+                      child: ScrollConfiguration(
+                        behavior: ScrollConfiguration.of(context)
+                            .copyWith(scrollbars: false),
+                        child: Semantics(
+                          identifier: 'message_input',
+                          child: TextField(
+                            controller: composerController,
+                            focusNode: composerFocusNode,
+                            // No focus while the sidebar covers the chat. Set here,
+                            // not on the node: TextField writes this value back to
+                            // its node on every rebuild.
+                            canRequestFocus: !widget.isSidebarExpanded,
+                            selectionControls:
+                                ComposerSelectionControls.instance,
+                            autofocus: false,
+                            keyboardType: TextInputType.multiline,
+                            textInputAction: TextInputAction.newline,
+                            scrollController: composerScrollController,
+                            style: TextStyle(
+                              color: theme.colorScheme.onSurface,
+                              fontSize: composerFontSize(),
+                              height: 1.35,
                             ),
-                            // Hidden composer scrollbar (reads as clutter); the field grows
-                            // to ~8 lines before it scrolls.
-                            child: ScrollConfiguration(
-                              behavior: ScrollConfiguration.of(context)
-                                  .copyWith(scrollbars: false),
-                              child: Semantics(
-                                identifier: 'message_input',
-                                child: TextField(
-                                  controller: composerController,
-                                  focusNode: composerFocusNode,
-                                  // No focus while the sidebar covers the chat. Set here,
-                                  // not on the node: TextField writes this value back to
-                                  // its node on every rebuild.
-                                  canRequestFocus: !widget.isSidebarExpanded,
-                                  selectionControls:
-                                      ComposerSelectionControls.instance,
-                                  autofocus: false,
-                                  keyboardType: TextInputType.multiline,
-                                  textInputAction: TextInputAction.newline,
-                                  scrollController: composerScrollController,
-                                  style: TextStyle(
-                                    color: theme.colorScheme.onSurface,
-                                    fontSize: composerFontSize(),
-                                    height: 1.35,
-                                  ),
-                                  minLines: 1,
-                                  maxLines: 8,
-                                  decoration: InputDecoration(
-                                    hintText: messageActionsHandler.isEditing
-                                        ? AppLocalizations.of(context)!
-                                              .editYourMessage
-                                        : AppLocalizations.of(context)!
-                                              .askMeAnything,
-                                    hintStyle: TextStyle(
-                                      color: theme.colorScheme.onSurface
-                                          .withValues(alpha: 0.5),
-                                      fontSize: composerFontSize(),
-                                    ),
-                                    filled: false,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    contentPadding: const EdgeInsets.only(
-                                      left: 8,
-                                      top: 6,
-                                      bottom: 6,
-                                      right: 6,
-                                    ),
-                                    isDense: true,
-                                  ),
-                                  cursorColor: accent,
-                                  cursorWidth: 1.5,
+                            minLines: 1,
+                            maxLines: 8,
+                            decoration: InputDecoration(
+                              hintText: messageActionsHandler.isEditing
+                                  ? l.editYourMessage
+                                  : l.askMeAnything,
+                              hintStyle: TextStyle(
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.5,
                                 ),
+                                fontSize: composerFontSize(),
                               ),
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: const EdgeInsets.only(
+                                left: 10,
+                                top: 6,
+                                bottom: 6,
+                                right: 6,
+                              ),
+                              isDense: true,
                             ),
+                            cursorColor: accent,
+                            cursorWidth: 1.5,
                           ),
                         ),
                       ),
-                    ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          SizedBox(height: ComposerMetrics.rowGap - ComposerMetrics.tapSlop),
+
+          // ── Row two: what you can do about it ──
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Rebuilds when model capabilities load, so the attach menu
+              // reflects image support live on cold start without a second tap.
+              ValueListenableBuilder<int>(
+                valueListenable: ModelCapabilitiesService.revision,
+                builder: (context, _, _) => Builder(
+                  builder: (anchorContext) => ComposerIconTarget(
+                    icon: Icons.add_rounded,
+                    label: l.composerAdd,
+                    filled: true,
+                    onTap: () => _handleAddAttachmentTap(anchorContext),
+                    semanticsId: 'composer_add',
                   ),
                 ),
               ),
-
-              const SizedBox(height: 4),
-
-              // ── Row two: what you can do about it ──
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // Rebuilds when model capabilities load, so the attach menu
-                  // reflects image support live on cold start without a second tap.
-                  ValueListenableBuilder<int>(
-                    valueListenable: ModelCapabilitiesService.revision,
-                    builder: (context, _, _) => Builder(
-                      builder: (anchorContext) => buildTinyIconButton(
-                        icon: Icons.add_rounded,
-                        iconSize: 22,
-                        buttonSize: ComposerMetrics.targetSize,
-                        // Round, so the tap ink is a circle and not a square
-                        // patch behind a round icon.
-                        cornerRadius: ComposerMetrics.targetSize / 2,
-                        onTap: () => _handleAddAttachmentTap(anchorContext),
-                        isActive: hasAttachments,
-                        color: iconFg,
-                      ),
+              const SizedBox(width: ComposerMetrics.targetGap),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: pill != null
+                          ? pill(context, _composerFrameKey)
+                          : buildSharedModelControl(
+                              height: ComposerMetrics.targetSize,
+                              menuAbove: _composerFrameKey,
+                            ),
                     ),
-                  ),
-                  const SizedBox(width: ComposerMetrics.targetGap),
-                  buildSharedModelControl(
-                    height: ComposerMetrics.targetSize,
-                    showLabel: false,
-                    menuAbove: _composerFrameKey,
-                  ),
-                  if (_workspacesEnabled && selectedWorkspaceId != null) ...[
-                    const SizedBox(width: ComposerMetrics.targetGap),
-                    Flexible(child: _buildWorkspaceChip(iconFg)),
+                    if (_workspacesEnabled && selectedWorkspaceId != null) ...[
+                      const SizedBox(width: ComposerMetrics.targetGap),
+                      Flexible(child: _buildWorkspaceChip()),
+                    ],
                   ],
-                  const Spacer(),
-                  if (isRecording) ...[
-                    buildTinyIconButton(
-                      icon: Icons.stop_rounded,
-                      iconSize: 20,
-                      buttonSize: ComposerMetrics.targetSize,
-                      cornerRadius: ComposerMetrics.targetSize / 2,
-                      onTap: handleMicTap,
-                      isActive: true,
-                      color: Colors.red,
-                      semanticsId: 'mic_button',
-                    ),
-                  ] else if (!hasTypedText && !showStopAction) ...[
-                    buildTinyIconButton(
-                      icon: Icons.mic,
-                      iconSize: 20,
-                      buttonSize: ComposerMetrics.targetSize,
-                      cornerRadius: ComposerMetrics.targetSize / 2,
-                      onTap: handleMicTap,
-                      isActive: false,
-                      color: iconFg,
-                      semanticsId: 'mic_button',
-                    ),
-                  ] else if (_showFullscreenButton && !showStopAction) ...[
-                    // Takes the microphone's slot: the microphone only shows with
-                    // an empty field and this only with a long one, so the two
-                    // never want the place at the same time. Out here instead of
-                    // inside the field, the typed text keeps the full width.
-                    buildTinyIconButton(
-                      icon: Icons.open_in_full_rounded,
-                      iconSize: 18,
-                      buttonSize: ComposerMetrics.targetSize,
-                      cornerRadius: ComposerMetrics.targetSize / 2,
-                      onTap: _openFullscreenEditor,
-                      isActive: false,
-                      color: iconFg,
-                      semanticsId: 'fullscreen_composer_button',
-                    ),
-                  ],
-                ],
+                ),
+              ),
+              if (isRecording)
+                ComposerIconTarget(
+                  icon: Icons.stop_rounded,
+                  label: l.composerStopRecording,
+                  color: Colors.red,
+                  filled: true,
+                  onTap: handleMicTap,
+                  semanticsId: 'mic_button',
+                )
+              else if (!hasTypedText && !showStopAction)
+                ComposerIconTarget(
+                  icon: Icons.mic,
+                  label: l.composerDictate,
+                  onTap: handleMicTap,
+                  semanticsId: 'mic_button',
+                )
+              else if (_showFullscreenButton && !showStopAction)
+                // Takes the microphone's slot: the microphone only shows
+                // with an empty field and this only with a long one, so
+                // the two never want the place at the same time.
+                ComposerIconTarget(
+                  icon: Icons.open_in_full_rounded,
+                  iconSize: 19,
+                  label: l.composerFullScreen,
+                  onTap: _openFullscreenEditor,
+                  semanticsId: 'fullscreen_composer_button',
+                ),
+              const SizedBox(width: ComposerMetrics.targetGap),
+              buildSendTarget(
+                hasAttachments: hasAttachments,
+                busy: showStopAction,
+                onStop: _cancelCurrentOperation,
+                semanticsId: 'send_button',
               ),
             ],
-          ),
-          buildSendButton(
-            hasAttachments: hasAttachments,
-            busy: showStopAction,
-            onStop: _cancelCurrentOperation,
-            semanticsId: 'send_button',
           ),
         ],
       ),

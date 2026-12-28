@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/features/agents/desktop/desktop_dialog.dart';
-import 'package:chuk_chat/features/agents/desktop/desktop_metrics.dart';
+import 'package:chuk_chat/shared/components/page_header.dart';
 
 /// A short form in the agent creation flow. The computer list scrolls within
 /// the available height, while the name field uses its intrinsic height.
@@ -37,14 +36,7 @@ class AgentSetupDialog extends StatelessWidget {
     // 36 px buttons. The phone keeps its thumb-sized one.
     final bool desk = isAgentsDesktop(context);
     return Dialog(
-      backgroundColor: scheme.surfaceContainerHigh,
-      elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          desk ? kDeskDialogRadius : kRadiusDialog,
-        ),
-      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Padding(
@@ -55,15 +47,7 @@ class AgentSetupDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Text(
-                title,
-                style: desk
-                    ? text.titleLarge?.copyWith(fontWeight: FontWeight.w700)
-                    : text.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                      ),
-              ),
+              Text(title, style: sheetTitleStyle(theme)),
               const SizedBox(height: 6),
               Text(
                 subtitle,

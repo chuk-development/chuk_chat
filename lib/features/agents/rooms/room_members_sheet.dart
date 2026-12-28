@@ -26,6 +26,7 @@ import 'package:chuk_chat/features/agents/models/agents_agent.dart';
 import 'package:chuk_chat/features/agents/models/agents_room.dart';
 import 'package:chuk_chat/features/agents/hosts/agents_host_tag.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 class RoomMembersSheet extends StatelessWidget {
   const RoomMembersSheet({
@@ -63,143 +64,117 @@ class RoomMembersSheet extends StatelessWidget {
     final cs = theme.colorScheme;
     final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    return AppSheetFrame(
+      title: room.name,
+      trailing: Text(
+        '${room.members.length} members',
+        style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+      ),
+      scrollable: false,
+      child: ListView(
+        shrinkWrap: true,
+        // The keyboard inset rides at the bottom of the scroll view:
+        // the candidate list can sit under an open keyboard.
+        padding: EdgeInsets.fromLTRB(
+          kAppSheetGutter,
+          4,
+          kAppSheetGutter,
+          appSheetBottomInset(context) + keyboard,
+        ),
+        children: [
+          ExpressiveGroup(
+            children: [
+              ExpressiveSwitchRow(
+                key: const ValueKey<String>('room-agent-to-agent'),
+                title: 'Agents can reply to each other',
+                subtitle: 'With this off, they only answer you.',
+                value: room.agentToAgent,
+                onChanged: onAgentToAgentChanged,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text('Members', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          ExpressiveGroup(
+            children: [
+              for (final m in room.members)
+                ExpressiveRow(
+                  key: ValueKey<String>('room-member-${m.agentId}'),
+                  title: '@${m.handle}',
+                  leading: ExpressiveFace(
+                    id: m.agentId,
+                    label: m.handle,
+                    size: 28,
+                  ),
+                  trailing: IconButton(
+                    tooltip: _atMinimum
+                        ? 'A room needs at least two members'
+                        : 'Remove',
+                    icon: const AppIcon(Icons.remove_circle_outline, size: 20),
+                    onPressed: _atMinimum ? null : () => onRemove(m.agentId),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text('Add an agent', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          if (candidates.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'No other agents to add.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            )
+          else
+            ExpressiveGroup(
               children: [
-                Expanded(
-                  child: Text(room.name, style: theme.textTheme.titleMedium),
-                ),
-                Text(
-                  '${room.members.length} members',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: ListView(
-                // The keyboard inset rides at the bottom of the scroll view:
-                // the candidate list can sit under an open keyboard.
-                padding: EdgeInsets.only(bottom: keyboard),
-                children: [
-                  ExpressiveGroup(
-                    children: [
-                      ExpressiveSwitchRow(
-                        key: const ValueKey<String>('room-agent-to-agent'),
-                        title: 'Agents can reply to each other',
-                        subtitle: 'With this off, they only answer you.',
-                        value: room.agentToAgent,
-                        onChanged: onAgentToAgentChanged,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text('Members', style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 6),
-                  ExpressiveGroup(
-                    children: [
-                      for (final m in room.members)
-                        ExpressiveRow(
-                          key: ValueKey<String>('room-member-${m.agentId}'),
-                          title: '@${m.handle}',
-                          leading: ExpressiveFace(
-                            id: m.agentId,
-                            label: m.handle,
-                            size: 28,
-                          ),
-                          trailing: IconButton(
-                            tooltip: _atMinimum
-                                ? 'A room needs at least two members'
-                                : 'Remove',
-                            icon: const AppIcon(
-                              Icons.remove_circle_outline,
-                              size: 20,
-                            ),
-                            onPressed: _atMinimum
-                                ? null
-                                : () => onRemove(m.agentId),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text('Add an agent', style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 6),
-                  if (candidates.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'No other agents to add.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: cs.onSurfaceVariant,
+                for (final agent in candidates)
+                  if (blockedReason?.call(agent) case final String blocked)
+                    ExpressiveRow(
+                      key: ValueKey<String>('room-candidate-${agent.id}'),
+                      title: agent.name,
+                      subtitle: blocked,
+                      leading: Opacity(
+                        opacity: 0.5,
+                        child: ExpressiveFace(
+                          id: agent.id,
+                          label: agent.name,
+                          size: 28,
                         ),
                       ),
                     )
                   else
-                    ExpressiveGroup(
-                      children: [
-                        for (final agent in candidates)
-                          if (blockedReason?.call(agent)
-                              case final String blocked)
-                            ExpressiveRow(
-                              key: ValueKey<String>(
-                                'room-candidate-${agent.id}',
-                              ),
-                              title: agent.name,
-                              subtitle: blocked,
-                              leading: Opacity(
-                                opacity: 0.5,
-                                child: ExpressiveFace(
-                                  id: agent.id,
-                                  label: agent.name,
-                                  size: 28,
-                                ),
-                              ),
-                            )
-                          else
-                            ExpressiveRow(
-                              key: ValueKey<String>(
-                                'room-candidate-${agent.id}',
-                              ),
-                              title: agent.name,
-                              subtitle: AgentsHostLabels.instance.labelFor(
-                                agent.hostId,
-                              ),
-                              leading: ExpressiveFace(
-                                id: agent.id,
-                                label: agent.name,
-                                size: 28,
-                              ),
-                              trailing: IconButton(
-                                tooltip: 'Add',
-                                icon: const AppIcon(
-                                  Icons.add_circle_outline,
-                                  size: 20,
-                                ),
-                                onPressed: () => onAdd(
-                                  AgentsRoomMember(
-                                    agentId: agent.id,
-                                    handle: agent.name,
-                                    hostId: agent.hostId,
-                                  ),
-                                ),
-                              ),
-                            ),
-                      ],
+                    ExpressiveRow(
+                      key: ValueKey<String>('room-candidate-${agent.id}'),
+                      title: agent.name,
+                      subtitle: AgentsHostLabels.instance.labelFor(
+                        agent.hostId,
+                      ),
+                      leading: ExpressiveFace(
+                        id: agent.id,
+                        label: agent.name,
+                        size: 28,
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Add',
+                        icon: const AppIcon(Icons.add_circle_outline, size: 20),
+                        onPressed: () => onAdd(
+                          AgentsRoomMember(
+                            agentId: agent.id,
+                            handle: agent.name,
+                            hostId: agent.hostId,
+                          ),
+                        ),
+                      ),
                     ),
-                ],
-              ),
+              ],
             ),
-          ],
-        ),
+        ],
       ),
     );
   }

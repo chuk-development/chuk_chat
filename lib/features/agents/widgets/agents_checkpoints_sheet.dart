@@ -28,6 +28,8 @@ import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/features/chat/messages/message_bubble.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
+import 'package:chuk_chat/shared/components/page_header.dart';
 
 AppLocalizations _l10n(BuildContext context) =>
     AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
@@ -44,14 +46,19 @@ Future<void> showAgentsCheckpointsSheet(
   AgentsCheckpoints? service,
   AgentsRunLedger? ledger,
 }) {
-  return expressiveSheet<void>(
+  return showAppSheet<void>(
     context,
-    title: _l10n(context).ckTitle,
-    child: AgentsCheckpointsPanel(
-      sessionKey: sessionKey,
-      agentName: agentName,
-      service: service,
-      ledger: ledger,
+    builder: (BuildContext sheetContext) => AppSheetFrame(
+      title: _l10n(sheetContext).ckTitle,
+      scrollable: false,
+      child: AppSheetFlexBody(
+        child: AgentsCheckpointsPanel(
+          sessionKey: sessionKey,
+          agentName: agentName,
+          service: service,
+          ledger: ledger,
+        ),
+      ),
     ),
   );
 }
@@ -245,12 +252,15 @@ class _AgentsCheckpointsPanelState extends State<AgentsCheckpointsPanel> {
     return Flexible(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
-        child: SingleChildScrollView(
-          child: Column(
-            key: const ValueKey<String>('agents-checkpoints-panel'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: children,
+        child: AppScrollFade(
+          color: appSheetColor(context),
+          child: SingleChildScrollView(
+            child: Column(
+              key: const ValueKey<String>('agents-checkpoints-panel'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: children,
+            ),
           ),
         ),
       ),
@@ -520,9 +530,6 @@ class _ConflictDialog extends StatelessWidget {
     final List<String> shown = conflicts.take(_shown).toList();
     return Dialog(
       key: const ValueKey<String>('agents-rewind-conflicts'),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(kRadiusDialog),
-      ),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
@@ -532,7 +539,7 @@ class _ConflictDialog extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Text(l.ckConflictTitle, style: theme.textTheme.titleLarge),
+              Text(l.ckConflictTitle, style: sheetTitleStyle(theme)),
               const SizedBox(height: 8),
               Text(l.ckConflictBody, style: theme.textTheme.bodyMedium),
               const SizedBox(height: 12),

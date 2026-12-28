@@ -9,7 +9,7 @@ double contrastRatio(Color a, Color b) {
 
 /// The lowest contrast at which the reader's own foreground colour stays on
 /// an accent fill.
-const double kMinOnFillContrast = 2.0;
+const double kMinOnFillContrast = 2.5;
 
 /// The text or glyph colour for something that sits on a [fill] (an accent
 /// pill, a filled button, the user bubble).

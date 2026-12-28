@@ -420,7 +420,6 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   /// Shared mode/model selector pill used by both desktop and mobile composers.
   Widget buildSharedModelControl({
     required double height,
-    bool showLabel = true,
     ValueChanged<double?>? onDropdownLift,
     GlobalKey? menuAbove,
   }) {
@@ -431,7 +430,6 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
         key: TourKeyRegistry.instance.anchorFor(TourSlots.modelDropdown),
         child: ChatModeSelector(
           mode: chatMode,
-          showLabel: showLabel,
           height: height,
           onDropdownLift: onDropdownLift,
           menuAbove: menuAbove,
@@ -446,7 +444,6 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
           },
           standardDetail: standardDetail,
           pickedModels: pickedModels,
-          otherModels: otherModels,
           reasoningEffort: ChatModeService.sanitizeReasoningForModel(
             reasoningEffort,
             modelId: selectedModelId,
@@ -462,8 +459,6 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
           onReasoningEffortChanged: setReasoningEffort,
           onModeChanged: setChatMode,
           onModelSelected: applyModelSelection,
-          onModelWithEffort: (id, effort) =>
-              applyModelSelection(id, effort: effort),
           onOpenModelScreen: openModelScreen,
         ),
       ),
@@ -471,11 +466,10 @@ mixin ChatScreenCommonMixin<T extends ChatScreen>
   }
 
   /// Shared Continue dock above the composer.
-  Widget buildSharedContinueDock({double trailingInset = 0}) {
+  Widget buildSharedContinueDock() {
     return ListenableBuilder(
       listenable: _sharedContinueDockListenable,
       builder: (BuildContext context, _) => ContinueDock(
-        trailingInset: trailingInset,
         visible: TurnContinuation.eligible(
           messages: messages,
           busy: composerBusy,

@@ -7,6 +7,7 @@ import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/model_selection/services/per_model_system_prompt_service.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 /// Bottom sheet for editing a per-model system prompt and merge mode.
 ///
@@ -18,21 +19,12 @@ Future<bool?> showPerModelSystemPromptSheet({
   required String modelName,
   ModelPromptConfig? initial,
 }) {
-  return showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-      child: _PerModelSystemPromptEditor(
-        modelId: modelId,
-        modelName: modelName,
-        initial: initial,
-      ),
+  return showAppSheet<bool>(
+    context,
+    builder: (_) => _PerModelSystemPromptEditor(
+      modelId: modelId,
+      modelName: modelName,
+      initial: initial,
     ),
   );
 }
@@ -133,123 +125,76 @@ class _PerModelSystemPromptEditorState
     final m3 = theme.m3;
     final hasInitial = widget.initial != null;
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l.perModelPromptTitle,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              widget.modelName,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: m3.onSurfaceVariant,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              l.perModelPromptHint,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: m3.onSurfaceVariant,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 16),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.4,
-              ),
-              child: TextField(
-                controller: _ctrl,
-                maxLines: null,
-                minLines: 5,
-                expands: false,
-                keyboardType: TextInputType.multiline,
-                textInputAction: TextInputAction.newline,
-                decoration: InputDecoration(
-                  hintText: l.perModelPromptPlaceholder,
-                  filled: true,
-                  fillColor: m3.surfaceContainer,
-                  contentPadding: const EdgeInsets.all(14),
+    return AppSheetFrame(
+      title: l.perModelPromptTitle,
+      subtitle: widget.modelName,
+      footer: Row(
+        children: [
+          if (hasInitial) ...[
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _saving ? null : _delete,
+                icon: const AppIcon(Icons.delete_outline, size: 18),
+                label: Text(
+                  l.perModelPromptRemove,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            Text(l.perModelPromptModeLabel, style: theme.textTheme.labelLarge),
-            const SizedBox(height: 8),
-            _ModeChips(
-              mode: _mode,
-              onChanged: (m) => setState(() => _mode = m),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _modeDescription(l, _mode),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: m3.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                if (hasInitial)
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _saving ? null : _delete,
-                      icon: const AppIcon(Icons.delete_outline, size: 18),
-                      label: Text(
-                        l.perModelPromptRemove,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (hasInitial) const SizedBox(width: 12),
-                Expanded(
-                  child: TextButton(
-                    onPressed: _saving
-                        ? null
-                        : () => Navigator.of(context).pop(false),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    child: Text(l.cancel),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _saving ? null : _save,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    child: Text(_saving ? l.saving : l.save),
-                  ),
-                ),
-              ],
-            ),
+            const SizedBox(width: 12),
           ],
-        ),
+          Expanded(
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? l.saving : l.save),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l.perModelPromptHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: m3.onSurfaceVariant,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 16),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.4,
+            ),
+            child: TextField(
+              controller: _ctrl,
+              maxLines: null,
+              minLines: 5,
+              expands: false,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
+              decoration: InputDecoration(
+                hintText: l.perModelPromptPlaceholder,
+                filled: true,
+                fillColor: m3.surfaceContainerHigh,
+                contentPadding: const EdgeInsets.all(14),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(l.perModelPromptModeLabel, style: theme.textTheme.labelLarge),
+          const SizedBox(height: 8),
+          _ModeChips(mode: _mode, onChanged: (m) => setState(() => _mode = m)),
+          const SizedBox(height: 8),
+          Text(
+            _modeDescription(l, _mode),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: m3.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }

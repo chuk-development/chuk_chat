@@ -16,7 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/features/agents/models/agents_room.dart';
 import 'package:chuk_chat/app/shell/messenger_shell.dart';
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
+import 'package:chuk_chat/features/agents/widgets/sidekick_composer_pill.dart';
+import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
 import 'package:chuk_chat/features/home/widgets/home_page.dart';
 import 'package:chuk_chat/features/authentication/services/account_session.dart';
 import 'package:chuk_chat/features/agents/roster/agent_roster_source.dart';
@@ -84,7 +85,7 @@ Future<void> _png(WidgetTester tester, String name) async {
     find.byKey(const ValueKey<String>('shot')),
   );
   await tester.runAsync(() async {
-    final ui.Image image = await rb.toImage(pixelRatio: 1);
+    final ui.Image image = await rb.toImage(pixelRatio: 2);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     final File out = File('_scratch/chat286/${_tag}_$name.png');
     out.parent.createSync(recursive: true);
@@ -216,14 +217,14 @@ AgentsRelayRoomHistory _history(_Shell s) {
   );
 }
 
-/// Drags the phone's strip to the next place until the group is in view.
+/// Swipes the phone to the next place until the group is in view.
 Future<void> _openGroupOnPhone(WidgetTester tester) async {
   for (int i = 0; i < 4; i++) {
     if (find.byType(RoomThreadView).evaluate().isNotEmpty) return;
-    await tester.timedDrag(
-      find.byKey(const ValueKey<String>('phone-agents-strip')),
-      const Offset(-200, 0),
-      const Duration(milliseconds: 500),
+    await tester.fling(
+      find.byType(SwipeChatPager),
+      const Offset(-300, 0),
+      1000,
     );
     await _frames(tester, 12);
   }
@@ -271,6 +272,16 @@ void main() {
   testWidgets('render: phone group', (tester) async {
     final _Shell s = await _pumpShell(tester, const Size(412, 915));
     await _png(tester, 'phone_sidekick');
+    await tester.tap(find.byType(SidekickComposerPill));
+    await _frames(tester);
+    await _png(tester, 'phone_sidekick_panel');
+    await tester.tapAt(const Offset(200, 300));
+    await _frames(tester);
+    await tester.tap(find.bySemanticsIdentifier('composer_add'));
+    await _frames(tester);
+    await _png(tester, 'phone_attach_panel');
+    await tester.tapAt(const Offset(200, 300));
+    await _frames(tester);
     // The group is a place of the swipe, after the Sidekicks.
     await _openGroupOnPhone(tester);
     expect(find.byType(RoomThreadView), findsOneWidget);
@@ -299,8 +310,10 @@ void main() {
   }, skip: !_write);
 
   group('a group opens like a Sidekick chat', () {
-    testWidgets('phone: in the body under the strip, no route of its own; '
-        'the strip opens its details; back goes to Home', (tester) async {
+    testWidgets('phone: in the body under the row, no route of its own; '
+        'its composer pill opens its details; back goes to Home', (
+      tester,
+    ) async {
       final _Shell s = await _pumpShell(tester, const Size(412, 915));
       await _openGroupOnPhone(tester);
       expect(find.byType(RoomThreadView), findsOneWidget);
@@ -317,15 +330,22 @@ void main() {
           ),
         ),
       );
-      // The strip names the group, as it names a Sidekick.
+      // The composer names the group, as it names a Sidekick.
       expect(
-        tester.widget<ChatTitleStrip>(find.byType(ChatTitleStrip)).selectedId,
+        tester
+            .widget<SidekickComposerPill>(find.byType(SidekickComposerPill))
+            .place
+            .id,
         s.room.id,
       );
       expect(find.byType(AgentsThreadView), findsNothing, reason: 'off stage');
 
       // A tap on the name: the group's details, as a Sidekick's settings.
-      await tester.tap(find.byType(ChatTitleStrip));
+      await tester.tap(find.byType(SidekickComposerPill));
+      await _frames(tester);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('sidekick_panel_settings')),
+      );
       await _frames(tester);
       expect(find.byType(RoomDetailsPanel), findsOneWidget);
       Navigator.of(tester.element(find.byType(RoomDetailsPanel))).pop();

@@ -11,7 +11,6 @@ import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_search_bar.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:chuk_chat/shared/theme/constants.dart';
@@ -46,6 +45,8 @@ import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:chuk_chat/features/agents/screens/agent_model_page.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
 import 'package:chuk_chat/shared/widgets/searchable_picker.dart';
+import 'package:chuk_chat/shared/icons/remote_logo_tile.dart';
+import 'package:chuk_chat/shared/components/app_picker_row.dart';
 
 // ─── Data models (mirroring FastAPI Pydantic models) ─────────────────────
 
@@ -792,48 +793,12 @@ class _ModelSelectorPageState extends State<ModelSelectorPage>
     return tokens.toString();
   }
 
+  /// The logo of a provider or a model, in the app's one logo tile.
   Widget _buildIconWidget(
     String? imageUrl,
     IconData fallbackIcon, {
     double size = 24,
-  }) {
-    final Color tint = Theme.of(context).colorScheme.onSurfaceVariant;
-    if (imageUrl != null && imageUrl.isNotEmpty) {
-      final isSvg = imageUrl.toLowerCase().endsWith('.svg');
-      if (isSvg) {
-        return SvgPicture.network(
-          imageUrl,
-          width: size,
-          height: size,
-          fit: BoxFit.contain,
-          placeholderBuilder: (context) => SizedBox(
-            width: size,
-            height: size,
-            child: Center(
-              child: AppIcon(Icons.downloading, color: tint, size: size / 2),
-            ),
-          ),
-        );
-      } else {
-        return Image.network(
-          imageUrl,
-          width: size,
-          height: size,
-          fit: BoxFit.contain,
-          cacheWidth: (size * 2).toInt(),
-          cacheHeight: (size * 2).toInt(),
-          errorBuilder: (context, error, stackTrace) {
-            if (kDebugMode) {
-              debugPrint('Error loading image from $imageUrl: $error');
-            }
-            return AppIcon(fallbackIcon, color: tint, size: size);
-          },
-        );
-      }
-    } else {
-      return AppIcon(fallbackIcon, color: tint, size: size);
-    }
-  }
+  }) => RemoteLogoTile(url: imageUrl, fallbackIcon: fallbackIcon, size: size);
 
   @override
   Widget build(BuildContext context) {
@@ -1440,35 +1405,25 @@ class _ProviderPill extends StatelessWidget {
     final ModelProviderInfo? cheapest = _cheapestProvider();
     final String? picked = await showSearchablePicker<String>(
       anchorContext,
-      hintText: 'Search providers',
-      title: 'Provider · ${ChatModeSelector.stripLabPrefix(model.name)}',
+      hintText: l.providerSearchHint,
+      title:
+          '${l.modelProvider} · ${ChatModeSelector.stripLabPrefix(model.name)}',
       width: 320,
       options: <PickerOption<String>>[
         PickerOption<String>(
           value: _kDisabledValue,
-          label: 'Disabled',
-          leading: AppIcon(
-            Icons.block,
-            size: 16,
-            color: Theme.of(anchorContext).m3.onSurfaceVariant,
-          ),
+          label: l.providerDisabled,
+          icon: Icons.block,
           selected: selectedProvider == null && !isAutoSelected,
         ),
         if (hasMultipleProviders)
           PickerOption<String>(
             value: kAutoCheapestProviderSlug,
-            label: cheapest == null
-                ? l.autoCheapest
-                : l.autoCheapestCurrently(
-                    cheapest.name,
-                    '${cheapest.pricing.formatTokenPrice(cheapest.pricing.prompt)} in',
-                  ),
-            subtitle: cheapest == null ? null : _formatInOutPrice(cheapest),
-            leading: AppIcon(
-              Icons.bolt,
-              size: 16,
-              color: Theme.of(anchorContext).m3.onSurfaceVariant,
-            ),
+            label: l.autoCheapest,
+            subtitle: cheapest == null
+                ? null
+                : l.autoNow(cheapest.name, _formatInOutPrice(cheapest)),
+            icon: Icons.bolt,
             selected: isAutoSelected,
           ),
         for (final provider in providersByTurnCost(model.providers))
@@ -1479,7 +1434,7 @@ class _ProviderPill extends StatelessWidget {
             leading: buildIconWidget(
               provider.iconUrl,
               Icons.business,
-              size: 16,
+              size: kAppPickerLeading,
             ),
             selected:
                 !isAutoSelected && selectedProvider?.slug == provider.slug,
@@ -1526,7 +1481,7 @@ class _ProviderPill extends StatelessWidget {
       iconWidget = buildIconWidget(
         selectedProvider!.iconUrl,
         Icons.business,
-        size: 16,
+        size: 20,
       );
       label = selectedProvider!.name;
     } else {
@@ -1649,7 +1604,7 @@ class _ModePickerPanel extends StatelessWidget {
             : buildIconWidget(
                 data.modelIconUrl,
                 Icons.psychology_alt,
-                size: 16,
+                size: 20,
               ),
         // The server's choice: shown, not a control.
         onTap: null,

@@ -29,11 +29,11 @@ import 'package:chuk_chat/features/payments/screens/pricing_page.dart'
 import 'package:chuk_chat/features/agents/services/agents_cloud_box_api.dart';
 import 'package:chuk_chat/features/agents/services/agents_plans.dart';
 import 'package:chuk_chat/features/authentication/services/user_status_service.dart';
-import 'package:chuk_chat/shared/expressive/feedback.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/features/agents/hosts/agents_cloud_box_addon.dart';
 import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/feedback/error_feedback.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 /// Opens the checkout with the add-on in [size] pre-selected.
 typedef CloudBoxCheckoutOpener = Future<void> Function(
@@ -105,10 +105,10 @@ Future<bool> showCloudBoxBookSheet(
   CloudBoxPortalOpener? openPortal,
 }) async {
   final AppLocalizations l = _l(context);
-  final _BookOutcome? outcome = await expressiveSheet<_BookOutcome>(
+  final _BookOutcome? outcome = await showAppSheet<_BookOutcome>(
     context,
     title: l.cloudBoxBook,
-    child: CloudBoxBookSheet(
+    builder: (_) => CloudBoxBookSheet(
       api: api ?? HttpAgentsCloudBoxApi.instance,
       sizes: _sizesOr(sizes),
       openPaymentPage: openPaymentPage,
@@ -270,10 +270,10 @@ Future<bool> showCloudBoxResizeSheet(
   final List<AgentsCloudBoxSize> offered = _sizesOr(
     status.sizesAvailable.isNotEmpty ? status.sizesAvailable : sizes,
   );
-  final bool? upgraded = await expressiveSheet<bool>(
+  final bool? upgraded = await showAppSheet<bool>(
     context,
     title: l.cloudBoxChangeSize,
-    child: CloudBoxResizeSheet(
+    builder: (_) => CloudBoxResizeSheet(
       api: api ?? HttpAgentsCloudBoxApi.instance,
       sizes: offered,
       currentId: status.size,
@@ -638,47 +638,38 @@ class _SheetBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            picker,
-            if (note case final String note) ...<Widget>[
-              const SizedBox(height: 16),
-              Text(
-                note,
-                key: noteKey,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (error case final String error) ...<Widget>[
-              const SizedBox(height: 12),
-              Text(
-                error,
-                key: errorKey,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.error,
-                ),
-              ),
-            ],
-            if (help case final Widget help) ...<Widget>[
-              const SizedBox(height: 12),
-              Align(alignment: AlignmentDirectional.centerStart, child: help),
-            ],
-            if (busy || confirm != null) ...<Widget>[
-              const SizedBox(height: 20),
-              Center(child: busy ? const ExpressiveLoader(size: 40) : confirm),
-            ],
-          ],
-        ),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        picker,
+        if (note case final String note) ...<Widget>[
+          const SizedBox(height: 16),
+          Text(
+            note,
+            key: noteKey,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        if (error case final String error) ...<Widget>[
+          const SizedBox(height: 12),
+          Text(
+            error,
+            key: errorKey,
+            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
+          ),
+        ],
+        if (help case final Widget help) ...<Widget>[
+          const SizedBox(height: 12),
+          Align(alignment: AlignmentDirectional.centerStart, child: help),
+        ],
+        if (busy || confirm != null) ...<Widget>[
+          const SizedBox(height: 20),
+          Center(child: busy ? const ExpressiveLoader(size: 40) : confirm),
+        ],
+      ],
     );
   }
 }

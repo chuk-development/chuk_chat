@@ -32,7 +32,8 @@ import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/features/agents/desktop/desktop_dialog.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
-import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
+import 'package:chuk_chat/shared/components/app_search_field.dart';
 
 /// What the user asked for. [template] null is the blank agent.
 @immutable
@@ -157,140 +158,109 @@ class _AgentTemplatePickerState extends State<AgentTemplatePicker> {
 
   @override
   Widget build(BuildContext context) {
-    final bool desk = isAgentsDesktop(context);
-    final MediaQueryData media = MediaQuery.of(context);
-    // The phone sheet takes most of the screen, so the list has room; the
-    // desktop dialog is already capped by `AgentsDesktopDialog`.
-    final double maxHeight = desk ? double.infinity : media.size.height * 0.9;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          child: Padding(
-            padding: desk
-                ? const EdgeInsets.fromLTRB(20, 20, 20, 16)
-                : const EdgeInsets.fromLTRB(16, 20, 16, 16),
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              child: _naming ? _nameStep(desk) : _pickStep(desk),
-            ),
-          ),
-        ),
-      ),
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOutCubic,
+      child: _naming ? _nameStep(isAgentsDesktop(context)) : _pickStep(),
     );
   }
 
   // --- step 1: pick ------------------------------------------------------
 
-  Widget _pickStep(bool desk) {
+  Widget _pickStep() {
     final ThemeData theme = Theme.of(context);
     final AppLocalizations l = _l;
-    return Column(
+    return AppSheetFrame(
       key: const ValueKey<String>('tpl-step-pick'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _title(l.tplPickerTitle, desk),
-        const SizedBox(height: 4),
-        Text(
-          l.tplPickerSubtitle,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+      title: l.tplPickerTitle,
+      subtitle: l.tplPickerSubtitle,
+      scrollable: false,
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          kAppSheetPillInset,
+          2,
+          kAppSheetPillInset,
+          10,
         ),
-        const SizedBox(height: 14),
-        SbSearchField(
-          key: const ValueKey<String>('tpl-search'),
-          controller: _search,
-          focusNode: _searchFocus,
-          hintText: l.tplSearchHint,
-          onClear: () => setState(_search.clear),
-        ),
-        const SizedBox(height: 10),
-        ConnectedGroup(
-          key: const ValueKey<String>('tpl-categories'),
-          margin: EdgeInsets.zero,
-          labels: <String>[
-            l.tplCategoryAll,
-            l.tplCategoryWork,
-            l.tplCategoryWatch,
-            l.tplCategoryPersonal,
-          ],
-          selected: _segment,
-          onSelected: (int index) => setState(() => _segment = index),
-        ),
-        const SizedBox(height: 12),
-        Flexible(
-          child: ListenableBuilder(
-            listenable: _search,
-            builder: (BuildContext context, _) {
-              final List<AgentTemplate> rows = _visible(l);
-              return ListView(
-                key: const ValueKey<String>('tpl-list'),
-                shrinkWrap: true,
-                children: <Widget>[
-                  // The blank agent is the old way in. It stays on top
-                  // while the user browses, and steps aside for a search.
-                  if (_search.text.trim().isEmpty) ...<Widget>[
-                    ExpressiveGroup(
-                      children: <Widget>[
-                        ExpressiveRow(
-                          key: const ValueKey<String>('tpl-blank'),
-                          leading: const AgentTemplateFace(template: null),
-                          title: l.tplBlankName,
-                          subtitle: l.tplBlankDesc,
-                          onTap: () => _choose(null),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (rows.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 20),
-                      child: Text(
-                        l.tplNoMatch,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    )
-                  else
-                    ExpressiveGroup(
-                      children: <Widget>[
-                        for (final AgentTemplate template in rows)
-                          ExpressiveRow(
-                            key: ValueKey<String>('tpl-${template.id}'),
-                            leading: AgentTemplateFace(template: template),
-                            title: l.tpl(template.nameKey),
-                            subtitle: l.tpl(template.descriptionKey),
-                            onTap: () => _choose(template),
-                          ),
-                      ],
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            ExpressiveButton(
-              label: l.tplCancel,
-              color: theme.colorScheme.surfaceContainerHighest,
-              onColor: theme.colorScheme.onSurfaceVariant,
-              dense: desk,
-              onTap: () => Navigator.of(context).pop(),
+            AppSearchField(
+              key: const ValueKey<String>('tpl-search'),
+              controller: _search,
+              focusNode: _searchFocus,
+              hintText: l.tplSearchHint,
+            ),
+            const SizedBox(height: 10),
+            ConnectedGroup(
+              key: const ValueKey<String>('tpl-categories'),
+              margin: EdgeInsets.zero,
+              labels: <String>[
+                l.tplCategoryAll,
+                l.tplCategoryWork,
+                l.tplCategoryWatch,
+                l.tplCategoryPersonal,
+              ],
+              selected: _segment,
+              onSelected: (int index) => setState(() => _segment = index),
             ),
           ],
         ),
-      ],
+      ),
+      child: ListenableBuilder(
+        listenable: _search,
+        builder: (BuildContext context, _) {
+          final List<AgentTemplate> rows = _visible(l);
+          return ListView(
+            key: const ValueKey<String>('tpl-list'),
+            shrinkWrap: true,
+            padding: appSheetListPadding(context),
+            children: <Widget>[
+              // The blank agent is the old way in. It stays on top
+              // while the user browses, and steps aside for a search.
+              if (_search.text.trim().isEmpty) ...<Widget>[
+                ExpressiveGroup(
+                  children: <Widget>[
+                    ExpressiveRow(
+                      key: const ValueKey<String>('tpl-blank'),
+                      leading: const AgentTemplateFace(template: null),
+                      title: l.tplBlankName,
+                      subtitle: l.tplBlankDesc,
+                      onTap: () => _choose(null),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (rows.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    l.tplNoMatch,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                ExpressiveGroup(
+                  children: <Widget>[
+                    for (final AgentTemplate template in rows)
+                      ExpressiveRow(
+                        key: ValueKey<String>('tpl-${template.id}'),
+                        leading: AgentTemplateFace(template: template),
+                        title: l.tpl(template.nameKey),
+                        subtitle: l.tpl(template.descriptionKey),
+                        onTap: () => _choose(template),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -303,182 +273,122 @@ class _AgentTemplatePickerState extends State<AgentTemplatePicker> {
     final AppLocalizations l = _l;
     final AgentTemplate? template = _template;
     final AgentStarterAutomation? starter = template?.starter;
-    return Column(
+    return AppSheetFrame(
       key: const ValueKey<String>('tpl-step-name'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            FloatingHeaderButton(
-              key: const ValueKey<String>('tpl-back'),
-              icon: Icons.arrow_back_rounded,
-              tooltip: l.tplBack,
-              onPressed: _back,
-            ),
-            const SizedBox(width: 12),
-            AgentTemplateFace(template: template, size: 44),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    template == null ? l.tplBlankName : l.tpl(template.nameKey),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    template == null
-                        ? l.tplBlankDesc
-                        : l.tpl(template.descriptionKey),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          FloatingHeaderButton(
+            key: const ValueKey<String>('tpl-back'),
+            icon: Icons.arrow_back_rounded,
+            tooltip: l.tplBack,
+            onPressed: _back,
+          ),
+          const SizedBox(width: 12),
+          AgentTemplateFace(template: template, size: 44),
+        ],
+      ),
+      title: template == null ? l.tplBlankName : l.tpl(template.nameKey),
+      subtitle: template == null
+          ? l.tplBlankDesc
+          : l.tpl(template.descriptionKey),
+      footer: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: ExpressiveButton(
+          key: const ValueKey<String>('tpl-create'),
+          label: l.tplCreate,
+          dense: desk,
+          onTap: _create,
         ),
-        const SizedBox(height: 16),
-        Flexible(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _label(l.tplNameLabel),
+          TextField(
+            key: const ValueKey<String>('tpl-name'),
+            controller: _name,
+            autofocus: template == null,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.done,
+            cursorColor: scheme.primary,
+            style: (desk ? text.bodyLarge : text.titleMedium)?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: scheme.surfaceContainerHighest,
+              hintText: l.tplNameHint,
+              errorText: _nameError,
+              helperText: _nameError == null ? l.tplNameLater : null,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 14,
+              ),
+              border: _fieldBorder,
+              enabledBorder: _fieldBorder,
+              focusedBorder: _fieldBorder,
+              errorBorder: _fieldBorder,
+              focusedErrorBorder: _fieldBorder,
+            ),
+            onChanged: (_) {
+              if (_nameError != null) setState(() => _nameError = null);
+            },
+            onSubmitted: (_) => _create(),
+          ),
+          if (starter != null) ...<Widget>[
+            const SizedBox(height: 16),
+            _label(l.tplStarterTitle),
+            ExpressiveGroup(
               children: <Widget>[
-                _label(l.tplNameLabel),
-                TextField(
-                  key: const ValueKey<String>('tpl-name'),
-                  controller: _name,
-                  autofocus: template == null,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.done,
-                  cursorColor: scheme.primary,
-                  style: (desk ? text.bodyLarge : text.titleMedium)?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: scheme.surfaceContainerHighest,
-                    hintText: l.tplNameHint,
-                    errorText: _nameError,
-                    helperText: _nameError == null ? l.tplNameLater : null,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    border: _fieldBorder,
-                    enabledBorder: _fieldBorder,
-                    focusedBorder: _fieldBorder,
-                    errorBorder: _fieldBorder,
-                    focusedErrorBorder: _fieldBorder,
-                  ),
-                  onChanged: (_) {
-                    if (_nameError != null) setState(() => _nameError = null);
-                  },
-                  onSubmitted: (_) => _create(),
+                ExpressiveSwitchRow(
+                  key: const ValueKey<String>('tpl-starter'),
+                  title: l.tpl(starter.nameKey),
+                  subtitle: l.tpl(starter.whenKey),
+                  value: _startAutomation,
+                  onChanged: (bool on) => setState(() => _startAutomation = on),
                 ),
-                if (starter != null) ...<Widget>[
-                  const SizedBox(height: 16),
-                  _label(l.tplStarterTitle),
-                  ExpressiveGroup(
-                    children: <Widget>[
-                      ExpressiveSwitchRow(
-                        key: const ValueKey<String>('tpl-starter'),
-                        title: l.tpl(starter.nameKey),
-                        subtitle: l.tpl(starter.whenKey),
-                        value: _startAutomation,
-                        onChanged: (bool on) =>
-                            setState(() => _startAutomation = on),
-                      ),
-                    ],
-                  ),
-                ],
-                if (template != null && template.tools.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 16),
-                  _label(l.tplUses),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: <Widget>[
-                      for (final AgentTemplateTool tool in template.tools)
-                        _ToolChip(label: l.tpl('tpl.tool.${tool.name}')),
-                    ],
-                  ),
-                ],
-                if (template != null) ...<Widget>[
-                  const SizedBox(height: 16),
-                  _label(l.tplPersonaTitle),
-                  Container(
-                    key: const ValueKey<String>('tpl-persona'),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Text(
-                      template.persona,
-                      style: text.bodySmall?.copyWith(
-                        color: scheme.onSurface,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    l.tplPersonaNote,
-                    style: text.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
               ],
             ),
-          ),
-        ),
-        const SizedBox(height: 18),
-        // A Wrap, not a Row: at 360 px and 1.3 text scale two long German
-        // labels do not fit side by side, and then Create goes under Cancel.
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 10,
-          runSpacing: 8,
-          children: <Widget>[
-            ExpressiveButton(
-              label: l.tplCancel,
-              color: scheme.surfaceContainerHighest,
-              onColor: scheme.onSurfaceVariant,
-              dense: desk,
-              onTap: () => Navigator.of(context).pop(),
-            ),
-            ExpressiveButton(
-              key: const ValueKey<String>('tpl-create'),
-              label: l.tplCreate,
-              dense: desk,
-              onTap: _create,
+          ],
+          if (template != null && template.tools.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 16),
+            _label(l.tplUses),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final AgentTemplateTool tool in template.tools)
+                  _ToolChip(label: l.tpl('tpl.tool.${tool.name}')),
+              ],
             ),
           ],
-        ),
-      ],
-    );
-  }
-
-  Widget _title(String label, bool desk) {
-    final TextTheme text = Theme.of(context).textTheme;
-    return Text(
-      label,
-      style: desk
-          ? text.titleLarge?.copyWith(fontWeight: FontWeight.w700)
-          : text.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
+          if (template != null) ...<Widget>[
+            const SizedBox(height: 16),
+            _label(l.tplPersonaTitle),
+            Container(
+              key: const ValueKey<String>('tpl-persona'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                template.persona,
+                style: text.bodySmall?.copyWith(
+                  color: scheme.onSurface,
+                  height: 1.4,
+                ),
+              ),
             ),
+            const SizedBox(height: 6),
+            Text(
+              l.tplPersonaNote,
+              style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

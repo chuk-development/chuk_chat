@@ -5,6 +5,7 @@ import 'package:chuk_chat/features/chat/models/chat_message.dart';
 import 'package:chuk_chat/features/chat/models/stored_chat.dart';
 import 'package:chuk_chat/features/chat/services/chat_reference_service.dart';
 import 'package:chuk_chat/features/chat/composer/chat_reference_picker.dart';
+import 'package:chuk_chat/features/chat/widgets/chat_picker.dart';
 
 import '../../../support/test_app.dart';
 
@@ -140,15 +141,15 @@ void main() {
             builder: (context) => Scaffold(
               body: TextButton(
                 onPressed: () async {
-                  picked = await showDialog<String>(
-                    context: context,
-                    builder: (_) => ChatReferencePicker(
-                      chats: [
-                        _chat('a', title: 'Trip plan'),
-                        _chat('b', title: 'Taxes'),
-                      ],
-                    ),
+                  final chat = await showChatPicker(
+                    context,
+                    title: 'Reference a chat',
+                    chats: [
+                      _chat('a', title: 'Trip plan'),
+                      _chat('b', title: 'Taxes'),
+                    ],
                   );
+                  picked = chat?.id;
                 },
                 child: const Text('open'),
               ),

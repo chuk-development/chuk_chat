@@ -1,21 +1,21 @@
-// Shared composer picker: mode, search, effort and the full catalogue.
+// The composer's model menu: Standard, the few picked models, how hard the
+// model thinks, and the way to the model screen. Never the catalogue.
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:chuk_chat/features/chat/composer/composer_targets.dart';
 import 'package:chuk_chat/features/chat/services/chat_mode_service.dart';
 import 'package:chuk_chat/features/chat/services/chat_profile_service.dart';
 import 'package:chuk_chat/features/model_selection/services/model_cache_service.dart';
 import 'package:chuk_chat/features/chat/widgets/chat_mode_selector.dart';
 import 'package:chuk_chat/shared/components/state_surface.dart';
+import 'package:chuk_chat/shared/expressive/pill_geometry.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/icons/model_logo.dart';
-import 'package:chuk_chat/shared/theme/constants.dart';
-import 'package:chuk_chat/shared/theme/theme_presets.dart';
 
 import '../../../support/kv_cache_test_env.dart';
 import '../../../helpers/icon_finder.dart';
@@ -28,7 +28,6 @@ Future<void> _pump(
   ChatMode mode = ChatMode.custom,
   ValueChanged<ChatMode>? onModeChanged,
   ValueChanged<String>? onModelSelected,
-  void Function(String, String)? onModelWithEffort,
   Alignment alignment = Alignment.center,
   ThemeData? theme,
   String reasoningEffort = 'none',
@@ -38,7 +37,6 @@ Future<void> _pump(
   String? selectedModelId,
   String? modelLabel,
   List<ChatModelChoice> pickedModels = const <ChatModelChoice>[],
-  List<ChatModelChoice> otherModels = const <ChatModelChoice>[],
   String? standardDetail,
 }) async {
   await tester.pumpWidget(
@@ -54,7 +52,6 @@ Future<void> _pump(
             mode: mode,
             onModeChanged: onModeChanged ?? (_) {},
             onModelSelected: onModelSelected,
-            onModelWithEffort: onModelWithEffort,
             reasoningEffort: reasoningEffort,
             reasoningLevels: reasoningLevels,
             onReasoningEffortChanged: onReasoningEffortChanged,
@@ -62,7 +59,6 @@ Future<void> _pump(
             selectedModelId: selectedModelId,
             modelLabel: modelLabel,
             pickedModels: pickedModels,
-            otherModels: otherModels,
             standardDetail: standardDetail,
           ),
         ),
@@ -181,7 +177,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Standard'), findsNWidgets(2)); // pill + menu row
-      expect(find.text('Manage models'), findsOneWidget);
+      expect(find.text('More models'), findsOneWidget);
       expect(_checks(), findsOneWidget);
     });
 
@@ -204,23 +200,6 @@ void main() {
       await tester.tap(find.text('Standard'));
       await tester.pumpAndSettle();
       expect(find.text('Reasoning'), findsNothing);
-    });
-
-    testWidgets('keeps reasoning levels behind a settings button', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        mode: ChatMode.standard,
-        onReasoningEffortChanged: (_) {},
-      );
-
-      await tester.tap(find.text('Standard'));
-      await tester.pumpAndSettle();
-
-      expect(find.byTooltip('Reasoning · Standard'), findsOneWidget);
-      expect(find.text('REASONING'), findsNothing);
-      expect(find.text('Low'), findsNothing);
     });
 
     testWidgets('picking Standard from Custom reports it once', (tester) async {
@@ -272,7 +251,6 @@ void main() {
 
       await tester.tap(find.text('Standard'));
       await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsOneWidget);
       expect(find.text('V4 Flash'), findsNothing);
     });
 
@@ -287,7 +265,7 @@ void main() {
         onModelSelected: (_) {},
       );
 
-      await tester.tap(findIcon(Icons.tune).first);
+      await tester.tap(find.byType(ChatModeSelector));
       await tester.pumpAndSettle();
       expect(find.text('V4 Flash'), findsNWidgets(2));
       expect(find.text('Choose model'), findsNothing);
@@ -306,233 +284,6 @@ void main() {
   });
 
   group('model choices and options', () {
-    testWidgets(
-      'model and effort share the sidebar check and regular aligned labels',
-      (tester) async {
-        await _pump(
-          tester,
-          alignment: Alignment.topLeft,
-          theme: buildAppTheme(
-            accent: kDefaultAccentColor,
-            iconFg: kDefaultIconFgColor,
-            bg: kDefaultBgColor,
-            brightness: Brightness.dark,
-            palette: kPlaneDarkPalette,
-          ),
-          selectedModelId: 'test/flash',
-          modelLabel: 'Flash',
-          reasoningLevels: const ['none', 'low', 'high', 'max'],
-          onModelSelected: (_) {},
-          onReasoningEffortChanged: (_) {},
-        );
-        await tester.tap(find.text('Flash'));
-        await tester.pumpAndSettle();
-        expect(
-          tester.getRect(find.byType(TextField)).top,
-          greaterThan(tester.getRect(find.byType(ChatModeSelector)).bottom),
-        );
-        final model = find.text('Flash').last;
-        final modelRect = tester.getRect(
-          find.ancestor(of: model, matching: find.byType(StateSurface)).first,
-        );
-        expect(modelRect.height, 38);
-        await tester.tap(find.byTooltip('Reasoning · Flash'));
-        await tester.pumpAndSettle();
-        expect(_checks(), findsNWidgets(2));
-        for (final check in tester.widgetList<HugeIcon>(_checks())) {
-          expect(check.size, 19);
-        }
-        final off = find.text('Off').last;
-        final nameStyle = tester.widget<Text>(model).style;
-        expect(nameStyle?.fontWeight, FontWeight.w400);
-        for (final label in [
-          off,
-          find.text('Low'),
-          find.text('High'),
-          find.text('Max'),
-        ]) {
-          final style = tester.widget<Text>(label).style;
-          expect(style?.fontSize, nameStyle?.fontSize);
-          expect(style?.fontWeight, nameStyle?.fontWeight);
-          expect(tester.getTopLeft(label).dx, tester.getTopLeft(off).dx);
-          final rect = tester.getRect(
-            find.ancestor(of: label, matching: find.byType(StateSurface)).first,
-          );
-          expect(rect.height, modelRect.height);
-        }
-        expect(
-          tester.getCenter(_checks().last).dx,
-          greaterThan(tester.getTopRight(off).dx),
-        );
-        expect(
-          tester.getTopLeft(find.text('Reasoning')).dy,
-          greaterThanOrEqualTo(modelRect.top),
-        );
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.linux),
-    );
-
-    testWidgets('options only show supported levels and ignore a repeat', (
-      tester,
-    ) async {
-      final changed = <String>[];
-      await _pump(
-        tester,
-        mode: ChatMode.standard,
-        reasoningEffort: 'high',
-        onReasoningEffortChanged: changed.add,
-        onOpenModelScreen: () {},
-      );
-      for (final level in ['High', 'Low']) {
-        await tester.tap(find.text('Standard'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Reasoning · Standard'));
-        await tester.pumpAndSettle();
-        expect(find.text('Reasoning'), findsOneWidget);
-        expect(find.text('Off'), findsOneWidget);
-        expect(find.text('Medium'), findsNothing);
-        expect(find.text('Low'), findsOneWidget);
-        await tester.tap(find.text(level).last);
-        await tester.pumpAndSettle();
-        expect(find.byType(TextField), findsNothing);
-      }
-      expect(changed, ['low']);
-    });
-
-    testWidgets(
-      'desktop opens with search focused and reveals options on hover',
-      (tester) async {
-        await _pump(
-          tester,
-          mode: ChatMode.standard,
-          alignment: Alignment.bottomRight,
-          pickedModels: const [
-            ChatModelChoice(id: 'test/flash', name: 'Flash'),
-          ],
-          onModelSelected: (_) {},
-          onModelWithEffort: (_, _) {},
-        );
-        await tester.tap(find.text('Standard'));
-        await tester.pumpAndSettle();
-        expect(
-          tester
-              .widget<EditableText>(find.byType(EditableText))
-              .focusNode
-              .hasFocus,
-          isTrue,
-        );
-        expect(find.byTooltip('Reasoning · Flash'), findsNothing);
-        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-        await mouse.addPointer();
-        await mouse.moveTo(tester.getCenter(find.text('Flash')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Reasoning · Flash'));
-        await tester.pumpAndSettle();
-        expect(
-          tester.getRect(find.text('High')).right,
-          lessThan(tester.getRect(find.byType(TextField)).left),
-        );
-        await mouse.removePointer();
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.linux),
-    );
-
-    testWidgets('the model and its own effort are picked together', (
-      tester,
-    ) async {
-      final picked = <String>[];
-      await _pump(
-        tester,
-        mode: ChatMode.standard,
-        pickedModels: const [
-          ChatModelChoice(
-            id: 'test/kimi',
-            name: 'Kimi K3',
-            providerSlug: 'fireworks/serverless',
-          ),
-        ],
-        onModelSelected: picked.add,
-        onModelWithEffort: (id, level) => picked.add('$id/$level'),
-      );
-      await tester.tap(find.text('Standard'));
-      await tester.pumpAndSettle();
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer();
-      await mouse.moveTo(tester.getCenter(find.text('Kimi K3')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Reasoning · Kimi K3'));
-      await tester.pumpAndSettle();
-      expect(picked, isEmpty);
-      await tester.tap(find.text('High'));
-      await tester.pumpAndSettle();
-      expect(picked, ['test/kimi/high']);
-      await mouse.removePointer();
-    });
-
-    testWidgets(
-      'search reaches past forty entries and handles no match and Enter',
-      (tester) async {
-        final picked = <String>[];
-        await _pump(
-          tester,
-          mode: ChatMode.standard,
-          alignment: Alignment.bottomRight,
-          pickedModels: [
-            for (var i = 0; i < 55; i++)
-              ChatModelChoice(id: 'lab/id-$i', name: 'Lab: Model $i'),
-          ],
-          onModelSelected: picked.add,
-          onOpenModelScreen: () {},
-        );
-        await tester.tap(find.text('Standard'));
-        await tester.pumpAndSettle();
-        final field = find.byType(TextField);
-        final pill = tester.getRect(find.byType(ChatModeSelector));
-        final footer = tester.getRect(find.text('Manage models'));
-        final start = tester.getRect(field).top;
-        expect(footer.bottom, lessThan(pill.top));
-        expect(tester.getRect(field).right, lessThanOrEqualTo(pill.right));
-        await tester.enterText(field, 'unknown');
-        await tester.pumpAndSettle();
-        expect(find.text('No matching models'), findsOneWidget);
-        expect(tester.getRect(field).top, start);
-        expect(find.text('Manage models'), findsOneWidget);
-        await tester.enterText(field, ' LAB/ID-54 ');
-        await tester.pumpAndSettle();
-        expect(find.text('Model 54'), findsOneWidget);
-        await tester.testTextInput.receiveAction(TextInputAction.search);
-        await tester.pumpAndSettle();
-        expect(picked, ['lab/id-54']);
-      },
-    );
-
-    testWidgets('a phone search keeps its footer above the keyboard', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(340, 700);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await _pump(
-        tester,
-        mode: ChatMode.standard,
-        alignment: Alignment.bottomLeft,
-        pickedModels: [
-          for (var i = 0; i < 12; i++)
-            ChatModelChoice(id: 'lab/$i', name: 'Model $i'),
-        ],
-        onModelSelected: (_) {},
-        onOpenModelScreen: () {},
-      );
-      await tester.tap(find.text('Standard'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(TextField));
-      tester.view.viewInsets = const FakeViewPadding(bottom: 340);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(find.text('Manage models')).bottom, lessThan(360));
-      expect(tester.getRect(find.byType(TextField)).top, greaterThan(0));
-      expect(tester.takeException(), isNull);
-    });
-
     testWidgets('lists the picked models and reports the pick', (tester) async {
       final picked = <String>[];
       await _pump(
@@ -633,7 +384,7 @@ void main() {
         final double nameX = tester.getTopLeft(find.text('Kimi K3')).dx;
         expect(tester.getTopLeft(find.text('Foo 1')).dx, nameX);
         expect(tester.getTopLeft(find.text('V4 Flash').last).dx, nameX);
-        expect(tester.getTopLeft(find.text('Manage models')).dx, nameX);
+        expect(tester.getTopLeft(find.text('More models')).dx, nameX);
       },
     );
 
@@ -652,8 +403,8 @@ void main() {
 
       await tester.tap(find.text('Standard'));
       await tester.pumpAndSettle();
-      expect(find.text('Manage models'), findsOneWidget);
-      await tester.tap(find.text('Manage models'));
+      expect(find.text('More models'), findsOneWidget);
+      await tester.tap(find.text('More models'));
       await tester.pumpAndSettle();
       expect(opened, 1);
     });
@@ -673,122 +424,93 @@ void main() {
 
       await tester.tap(find.text('Standard'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Manage models'));
+      await tester.tap(find.text('More models'));
       await tester.pumpAndSettle();
 
       expect(opened, 1);
     });
   });
 
-  group('the whole catalogue and the phone drop-up (CHAT-360)', () {
-    testWidgets('lists every other model under All models and picks it', (
+  group('a short menu (CHAT-448)', () {
+    testWidgets('lists four picked models at most, the last custom one '
+        'first', (tester) async {
+      await _pump(
+        tester,
+        mode: ChatMode.custom,
+        selectedModelId: 'lab/9',
+        modelLabel: 'Model 9',
+        pickedModels: [
+          for (var i = 0; i < 12; i++)
+            ChatModelChoice(id: 'lab/$i', name: 'Model $i'),
+        ],
+        onModelSelected: (_) {},
+        onOpenModelScreen: () {},
+      );
+      await tester.tap(find.byType(ChatModeSelector));
+      await tester.pumpAndSettle();
+      final Finder rows = find.byType(ComposerPanelRow);
+      final labels = [
+        for (final row in tester.widgetList<ComposerPanelRow>(rows)) row.label,
+      ];
+      expect(labels, [
+        'Standard',
+        'Model 9',
+        'Model 0',
+        'Model 1',
+        'Model 2',
+        'More models',
+      ]);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('the thinking level is one tap and the menu stays open', (
       tester,
     ) async {
-      final picked = <String>[];
+      final changed = <String>[];
       await _pump(
         tester,
         mode: ChatMode.standard,
-        alignment: Alignment.topLeft,
-        reasoningLevels: const ['none'],
-        pickedModels: const [
-          ChatModelChoice(id: 'moonshotai/kimi-k3', name: 'Moonshot: Kimi K3'),
-        ],
-        otherModels: const [
-          // Already picked: listed once, under Your models.
-          ChatModelChoice(id: 'moonshotai/kimi-k3', name: 'Moonshot: Kimi K3'),
-          ChatModelChoice(id: 'qwen/qwen3.8-27b', name: 'Qwen: Qwen3.8 27B'),
-        ],
-        onModelSelected: picked.add,
+        reasoningEffort: 'high',
+        onReasoningEffortChanged: changed.add,
         onOpenModelScreen: () {},
       );
       await tester.tap(find.text('Standard'));
       await tester.pumpAndSettle();
-
-      expect(find.text('Your models'), findsOneWidget);
-      expect(find.text('All models'), findsOneWidget);
-      expect(find.text('Kimi K3'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Qwen3.8 27B')).dy,
-        greaterThan(tester.getTopLeft(find.text('All models')).dy),
-      );
-      await tester.enterText(find.byType(TextField), 'qwen');
+      expect(find.text('Medium'), findsNothing);
+      await tester.tap(find.text('High').last); // already on
+      await tester.tap(find.text('Low'));
       await tester.pumpAndSettle();
-      expect(find.text('Kimi K3'), findsNothing);
-      await tester.tap(find.text('Qwen3.8 27B'));
-      await tester.pumpAndSettle();
-      expect(picked, ['qwen/qwen3.8-27b']);
+      expect(changed, ['low']);
+      expect(find.text('More models'), findsOneWidget);
     });
 
-    testWidgets('a phone opens a compact drop-up with 48 dp rows', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(412, 892);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      var opened = 0;
+    testWidgets('the pill says how hard the model thinks', (tester) async {
+      await _pump(tester, mode: ChatMode.standard, reasoningEffort: 'high');
+      expect(find.text('High'), findsOneWidget);
+      await _pump(tester, mode: ChatMode.standard);
+      expect(find.text('Off'), findsNothing);
+    });
+
+    testWidgets('the drop-down is exactly as high as it says', (tester) async {
       await _pump(
         tester,
         mode: ChatMode.standard,
-        alignment: Alignment.bottomRight,
+        alignment: Alignment.topLeft,
         standardDetail: 'DeepSeek V4.1 Flash',
         reasoningEffort: 'low',
-        pickedModels: [
-          for (var i = 0; i < 4; i++)
-            ChatModelChoice(id: 'lab/$i', name: 'Model $i'),
-        ],
-        otherModels: [
-          for (var i = 4; i < 30; i++)
-            ChatModelChoice(id: 'lab/$i', name: 'Model $i'),
-        ],
+        pickedModels: const [ChatModelChoice(id: 'a/b', name: 'B')],
         onModelSelected: (_) {},
         onReasoningEffortChanged: (_) {},
-        onOpenModelScreen: () => opened++,
+        onOpenModelScreen: () {},
       );
-      await tester.tap(find.text('Standard'));
+      await tester.tap(find.byType(ChatModeSelector));
       await tester.pumpAndSettle();
-
-      // A drop-up at the pill, not a sheet (owner, CHAT-361).
-      expect(find.byType(BottomSheet), findsNothing);
+      // Standard with its detail, one model, thinking, more models.
       expect(
-        tester.getRect(find.byType(TextField)).bottom,
-        lessThan(tester.getRect(find.byType(ChatModeSelector)).top),
+        tester.getSize(find.byType(ComposerPanelBody)).height,
+        16 + 50 + 40 + (13 + 26 + PillGeometry.filterTapHeight) + (13 + 40),
       );
-      // The keyboard stays down until the field is tapped.
-      expect(
-        tester
-            .widget<EditableText>(find.byType(EditableText))
-            .focusNode
-            .hasFocus,
-        isFalse,
-      );
-      for (final label in ['Standard', 'Model 0', 'Manage models']) {
-        final rect = tester.getRect(
-          find
-              .ancestor(
-                of: find.text(label).last,
-                matching: find.byType(StateSurface),
-              )
-              .first,
-        );
-        expect(rect.height, inInclusiveRange(40, 48), reason: label);
-      }
-      // The level of the mode in use is on its row, as a dial.
-      expect(find.byTooltip('Reasoning · Standard'), findsOneWidget);
-      expect(find.text('Low'), findsOneWidget);
-
-      // A search with the keyboard up keeps the foot above it.
-      await tester.tap(find.byType(TextField));
-      tester.view.viewInsets = const FakeViewPadding(bottom: 340);
-      await tester.pumpAndSettle();
-      expect(
-        tester.getRect(find.text('Manage models')).bottom,
-        lessThan(892 - 340),
-      );
-      expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Manage models'));
-      await tester.pumpAndSettle();
-      expect(opened, 1);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
   });
 
   group('the phone menu clears the composer', () {
@@ -825,7 +547,6 @@ void main() {
                             onModeChanged: (_) {},
                             onModelSelected: (_) {},
                             onOpenModelScreen: () {},
-                            showLabel: false,
                             menuAbove: frame,
                             pickedModels: [
                               for (var i = 0; i < 20; i++)
@@ -849,19 +570,16 @@ void main() {
       final Rect foot = tester.getRect(
         find
             .ancestor(
-              of: find.text('Manage models'),
+              of: find.text('More models'),
               matching: find.byType(StateSurface),
             )
             .first,
       );
       expect(foot.bottom, lessThan(box.top));
-      // The search field is in the menu, above the composer as well.
-      expect(tester.getRect(find.byType(TextField)).bottom, lessThan(box.top));
-      // It stays at the pill's side of the screen.
-      expect(
-        tester.getRect(find.byType(TextField)).left,
-        lessThan(tester.getRect(find.byType(ChatModeSelector)).right),
-      );
+      // As wide as the composer it belongs to.
+      final Rect menu = tester.getRect(find.byType(ComposerPanelBody));
+      expect(menu.left, box.left);
+      expect(menu.width, box.width);
       expect(tester.takeException(), isNull);
     });
   });

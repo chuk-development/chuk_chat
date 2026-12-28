@@ -528,7 +528,6 @@ extension DesktopSendLogic on ChukChatUIDesktopState {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             AppIcon(

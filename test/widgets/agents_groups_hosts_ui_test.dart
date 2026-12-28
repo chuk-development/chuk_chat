@@ -210,7 +210,6 @@ void main() {
           body: RoomCreateSheet(
             agents: agents,
             onSubmit: (_) {},
-            onCancel: () {},
             blockedReason: (candidate, chosen) =>
                 candidate.id.startsWith('host:') &&
                     chosen.any((a) => a.id.startsWith('host:'))

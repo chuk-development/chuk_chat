@@ -52,7 +52,7 @@ import 'package:chuk_chat/core/notifications/notification_router.dart';
 import 'package:chuk_chat/features/agents/mobile/mobile_agent_list.dart';
 import 'package:chuk_chat/features/chat/screens/mobile_chat_chrome.dart';
 import 'package:chuk_chat/app/shell/app_mode_switch.dart';
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
+import 'package:chuk_chat/features/agents/widgets/sidekick_composer_pill.dart';
 import 'package:chuk_chat/features/home/widgets/home_page.dart';
 import 'package:chuk_chat/features/media/screens/mobile_media_page.dart';
 import 'package:chuk_chat/features/agents/thread/agents_thread_composer.dart';
@@ -451,8 +451,10 @@ void main() {
   /// 'Agent profile' is the page itself.
   Future<void> tapPhoneMenu(WidgetTester tester, String label) async {
     if (find.byType(MobileAgentsSettingsPage).evaluate().isEmpty) {
+      await tester.tap(find.byType(SidekickComposerPill));
+      await tester.pumpAndSettle();
       await tester.tap(
-        find.byKey(const ValueKey<String>('phone-agents-strip')),
+        find.byKey(const ValueKey<String>('sidekick_panel_settings')),
       );
       await tester.pumpAndSettle();
     }
@@ -1039,11 +1041,11 @@ void main() {
     expect(profile.shape, template.shape);
   });
 
-  testWidgets('Cancel in the template picker adds nothing', (tester) async {
+  testWidgets('Closing the template picker adds nothing', (tester) async {
     final (controller, roster) = await pumpShell(tester);
 
     await sendShortcut(tester, LogicalKeyboardKey.keyN);
-    await tester.tap(find.widgetWithText(ExpressiveButton, 'Cancel'));
+    await tester.tap(find.byKey(const ValueKey<String>('app-sheet-close')));
     await tester.pumpAndSettle();
 
     expect(find.byType(AgentTemplatePicker), findsNothing);
@@ -1589,17 +1591,15 @@ void main() {
     });
 
     // Off stage too: a pushed route (a room) covers the shell.
-    ChatTitleStrip strip(WidgetTester tester) => tester.widget<ChatTitleStrip>(
-      find.byType(ChatTitleStrip, skipOffstage: false),
+    SwipeChatPager pager(WidgetTester tester) => tester.widget<SwipeChatPager>(
+      find.byType(SwipeChatPager, skipOffstage: false),
     );
 
     String shownThread(WidgetTester tester) =>
         tester.widget<AgentsThreadView>(threadView).threadKey;
 
-    testWidgets('the top bar and the strip, agents only (Home is no swipe '
-        'page); no drawer, no bottom bar; the chat starts under the strip', (
-      tester,
-    ) async {
+    testWidgets('the top bar, agents only (Home is no swipe page); no '
+        'drawer, no bottom bar; the chat starts under the row', (tester) async {
       final (controller, roster) = await pumpShell(
         tester,
         size: const Size(420, 900),
@@ -1609,7 +1609,7 @@ void main() {
 
       final String agentId = roster.agents.single.id;
       expect(find.byType(MobileTopBar), findsOneWidget);
-      final ChatTitleStrip bar = strip(tester);
+      final SwipeChatPager bar = pager(tester);
       expect(bar.entries.map((SwipeChatEntry e) => e.id).toList(), <String>[
         agentId,
       ]);
@@ -1628,7 +1628,7 @@ void main() {
       expect(find.text('Media'), findsNothing, reason: 'no tab bar');
       // Without a Chats half there is no Chats | Agents switch.
       expect(find.byType(AppModeSwitch), findsNothing);
-      // The first message starts under the strip.
+      // The first message starts under the one row.
       expect(
         tester.widget<AgentsThreadView>(threadView).topInset,
         tester.view.viewPadding.top + kMobileTopBarHeight,
@@ -1657,7 +1657,7 @@ void main() {
       await tester.pumpAndSettle();
       // The main agent, then the host. No Home.
       expect(
-        strip(tester).entries.map((SwipeChatEntry e) => e.id).toList(),
+        pager(tester).entries.map((SwipeChatEntry e) => e.id).toList(),
         <String>[main.id, host.id],
       );
       expect(shownThread(tester), host.threads.single.key);
@@ -1671,7 +1671,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(shownThread(tester), main.threads.single.key);
-      expect(strip(tester).selectedId, main.id);
+      expect(pager(tester).selectedId, main.id);
 
       // One more swipe right: nothing is left of the main agent, Home is
       // not a page of the swipe. It springs back.
@@ -1681,7 +1681,7 @@ void main() {
         1000,
       );
       await tester.pumpAndSettle();
-      expect(strip(tester).selectedId, main.id);
+      expect(pager(tester).selectedId, main.id);
       expect(conversation, findsOneWidget);
       expect(find.byType(HomePage), findsNothing);
 
@@ -1692,14 +1692,14 @@ void main() {
         1000,
       );
       await tester.pumpAndSettle();
-      expect(strip(tester).selectedId, host.id);
+      expect(pager(tester).selectedId, host.id);
       expect(shownThread(tester), host.threads.single.key);
       expect(tester.state(threadView), same(threadState));
       expect(controllerBuilds, 1);
     });
 
-    testWidgets('a tap on the strip opens the agent\'s settings; a drag on '
-        'the strip selects the next agent', (tester) async {
+    testWidgets('the composer names the agent; its panel opens the '
+        'settings and switches to another agent', (tester) async {
       final (controller, roster) = await pumpShell(
         tester,
         size: const Size(420, 900),
@@ -1710,18 +1710,25 @@ void main() {
       final other = roster.addAgent(name: 'jade-heron');
       await tester.pumpAndSettle();
       expect(
-        strip(tester).entries.map((SwipeChatEntry e) => e.id).toList(),
+        pager(tester).entries.map((SwipeChatEntry e) => e.id).toList(),
         <String>[host.id, other.id],
       );
-      expect(strip(tester).selectedId, host.id);
-      // The next agent does not peek in: only the name in view shows.
+      expect(pager(tester).selectedId, host.id);
+      final Finder pill = find.byType(SidekickComposerPill);
       expect(
-        find.byKey(ValueKey<String>('chat_title_strip_${other.id}')),
-        findsNothing,
+        find.descendant(of: pill, matching: find.text(host.name)),
+        findsOneWidget,
       );
+      expect(find.text('jade-heron'), findsNothing);
 
-      final Rect bar = tester.getRect(find.byType(ChatTitleStrip));
-      await tester.tapAt(bar.center);
+      await tester.tap(pill);
+      await tester.pumpAndSettle();
+      // The panel stands above the composer, at its width.
+      final Rect settings = tester.getRect(
+        find.byKey(const ValueKey<String>('sidekick_panel_settings')),
+      );
+      expect(settings.bottom, lessThan(tester.getRect(pill).top));
+      await tester.tapAt(settings.center);
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);
       expect(
@@ -1734,16 +1741,20 @@ void main() {
       );
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(strip(tester).selectedId, host.id);
+      expect(pager(tester).selectedId, host.id);
 
-      await tester.timedDrag(
-        find.byType(ChatTitleStrip),
-        const Offset(-200, 0),
-        const Duration(milliseconds: 500),
+      await tester.tap(pill);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('sidekick_panel_${other.id}')),
       );
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: pill, matching: find.text('jade-heron')),
+        findsOneWidget,
+      );
       expect(shownThread(tester), other.threads.single.key);
-      expect(strip(tester).selectedId, other.id);
+      expect(pager(tester).selectedId, other.id);
       expect(controllerBuilds, 1);
     });
 
@@ -1781,24 +1792,24 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final String agentId = strip(tester).selectedId!;
+      final String agentId = pager(tester).selectedId!;
       expect(agentId, isNot(AgentsHalfPage.homeId));
-      expect(strip(tester).entries.last.id, room.id);
+      expect(pager(tester).entries.last.id, room.id);
 
-      // The room is the next place: a drag on the strip opens it.
-      await tester.timedDrag(
-        find.byType(ChatTitleStrip),
-        const Offset(-200, 0),
-        const Duration(milliseconds: 500),
+      // The room is the next place: a swipe opens it.
+      await tester.fling(
+        find.byType(SwipeChatPager),
+        const Offset(-300, 0),
+        1000,
       );
       for (int i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(RoomThreadView), findsOneWidget);
-      expect(strip(tester).selectedId, room.id);
+      expect(pager(tester).selectedId, room.id);
       // No route of its own (CHAT-286): the group sits in the shell's body,
-      // under the same top bar and strip as a Sidekick.
+      // under the same top bar as a Sidekick.
       expect(
         ModalRoute.of(tester.element(find.byType(RoomThreadView)))!.isFirst,
         isTrue,
@@ -1806,18 +1817,18 @@ void main() {
       expect(find.byType(MobileTopBar), findsOneWidget);
       expect(conversation, findsNothing, reason: 'the thread is off stage');
 
-      // Back from the strip: the agent again, in the same thread view.
-      await tester.timedDrag(
-        find.byType(ChatTitleStrip),
-        const Offset(200, 0),
-        const Duration(milliseconds: 500),
+      // Swipe back: the agent again, in the same thread view.
+      await tester.fling(
+        find.byType(SwipeChatPager),
+        const Offset(300, 0),
+        1000,
       );
       for (int i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(RoomThreadView), findsNothing);
-      expect(strip(tester).selectedId, agentId);
+      expect(pager(tester).selectedId, agentId);
       expect(conversation, findsOneWidget);
     });
 
@@ -1835,7 +1846,7 @@ void main() {
       // Closed: the list is off stage, the conversation is in front.
       expect(find.byType(AgentRosterView), findsNothing);
       expect(conversation, findsOneWidget);
-      final String before = strip(tester).selectedId!;
+      final String before = pager(tester).selectedId!;
       expect(before, isNot(other.id));
 
       await tester.tap(find.byTooltip('Menu'));
@@ -1860,7 +1871,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(AgentRosterView), findsNothing);
-      expect(strip(tester).selectedId, other.id);
+      expect(pager(tester).selectedId, other.id);
       expect(tester.getRect(conversation).left, 0);
       expect(controllerBuilds, 1);
     });
@@ -1935,12 +1946,8 @@ void main() {
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      // Home: the top bar has no strip and the pager stands still.
-      expect(find.byType(ChatTitleStrip), findsNothing);
-      expect(
-        tester.widget<MobileTopBar>(find.byType(MobileTopBar)).strip,
-        isNull,
-      );
+      // Home: no Sidekick is named and the pager stands still.
+      expect(find.byType(SidekickComposerPill), findsNothing);
       expect(
         tester.widget<SwipeChatPager>(find.byType(SwipeChatPager)).enabled,
         isFalse,
@@ -2257,19 +2264,16 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     // The phone: the room is a place of the swipe, after the agent, not a
-    // row in a second list. The strip names only the place in view, so the
-    // room is in its entries but not on screen (owner, 2026-11-05).
+    // row in a second list. The composer names only the place in view, so
+    // the room is a place of the pager but not on screen (owner, 2026-11-05).
     await pumpAt(const Size(360, 900));
     expect(find.byType(MobileAgentList), findsNothing);
-    final ChatTitleStrip strip = tester.widget<ChatTitleStrip>(
-      find.byType(ChatTitleStrip),
+    final SwipeChatPager pager = tester.widget<SwipeChatPager>(
+      find.byType(SwipeChatPager),
     );
-    expect(strip.entries.last.id, room.id);
-    expect(strip.entries.last.title, 'launch');
-    expect(
-      find.byKey(ValueKey<String>('chat_title_strip_${room.id}')),
-      findsNothing,
-    );
+    expect(pager.entries.last.id, room.id);
+    expect(pager.entries.last.title, 'launch');
+    expect(find.text('launch'), findsNothing);
 
     // The desktop roster: same room, under its own quiet label, and Control
     // Rooms is still in the rail — this is a second way in, not a move.

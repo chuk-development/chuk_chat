@@ -529,6 +529,7 @@ mixin AgentsShellHost on State<MessengerShell> {
           unawaited(controller.requestAgentList().catchError((Object _) {}));
           // #117: the broadcasts missed while the app slept.
           _requestThreadReads(controller);
+          _prefetchThreads(controller);
         }
         // Back in front: the open thread's newest turn is read now.
         _autoReadOpenThreadAfterFrame();
@@ -1042,6 +1043,7 @@ mixin AgentsShellHost on State<MessengerShell> {
       _rememberTimer!.cancel();
       unawaited(_writeRememberedSelection());
     }
+    _replayPrefetch.dispose();
     _hostLifecycle?.dispose();
     _flushPendingWrites();
     _roster.removeListener(_onRosterChanged);
@@ -1470,7 +1472,9 @@ mixin AgentsShellHost on State<MessengerShell> {
   /// dictation there gets. Null for a group.
   SidekickOwner? _sidekickOfThread(String threadKey) {
     final String? id = _agentIdForThread(threadKey);
-    return id == null ? null : (agentId: id, hostId: _roster.byId(id)?.hostId);
+    return id == null
+        ? null
+        : (agentId: id, hostId: _roster.byId(id)?.hostId);
   }
 
   /// Which agent owns [threadKey]. A run's events belong to the thread that
@@ -1489,6 +1493,30 @@ mixin AgentsShellHost on State<MessengerShell> {
   AppLocalizations get _l10n =>
       AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
 
+  final AgentsReplayPrefetch _replayPrefetch = AgentsReplayPrefetch();
+
+  /// Fetches the news of the other threads in the background (CHAT-444), so a
+  /// Sidekick the user opens next is current already. Only the threads of the
+  /// computer on this link.
+  void _prefetchThreads(AgentsRelayController? controller) {
+    if (controller == null) return;
+    final String? hostId = AgentsRelayLinks.instance.primaryHostId;
+    final List<AgentsThreadInfo> threads = <AgentsThreadInfo>[
+      for (final AgentsAgent agent in _roster.visibleAgents)
+        if (_onHost(agent, hostId)) ...agent.threads,
+    ];
+    final DateTime never = DateTime.fromMillisecondsSinceEpoch(0);
+    threads.sort(
+      (AgentsThreadInfo a, AgentsThreadInfo b) =>
+          (b.lastActivity ?? never).compareTo(a.lastActivity ?? never),
+    );
+    _replayPrefetch.run(
+      controller,
+      threads: threads.map((AgentsThreadInfo t) => t.key),
+      onScreen: _selectedThreadKey,
+    );
+  }
+
   void _onPaired(String peerDeviceId) {
     final String? hostId = AgentsRelayLinks.instance.primaryHostId;
     // A person reads "Your computer", not the raw device id. The same label
@@ -1506,6 +1534,7 @@ mixin AgentsShellHost on State<MessengerShell> {
     unawaited(_controller.value?.requestAgentList());
     // #117: the shared read records, once per paired session.
     _requestThreadReads(_controller.value);
+    _prefetchThreads(_controller.value);
     // `ensureHostAgent` notifies the roster, which lands the restore; this only
     // covers the case where the agent was already listed, so nothing notified.
     if (_selectedAgentId == null) _autoSelect();
@@ -1538,6 +1567,7 @@ mixin AgentsShellHost on State<MessengerShell> {
     List<AgentsThreadAction> menuActions = const <AgentsThreadAction>[],
     VoidCallback? onTogglePanel,
     bool panelOpen = false,
+    ComposerPillBuilder? composerPill,
   }) {
     final agent = _selectedAgent;
     return AgentsThreadView(
@@ -1585,6 +1615,7 @@ mixin AgentsShellHost on State<MessengerShell> {
       panelOpen: panelOpen,
       topInset: topInset,
       phoneLayout: phone,
+      composerPill: composerPill,
       linkReport: _linkReport,
       emptyState: _buildStatusPanel(),
     );
@@ -1741,7 +1772,6 @@ mixin AgentsShellHost on State<MessengerShell> {
             _roomBlockedReason(candidate, <(String, String?)>[
               for (final AgentsAgent a in chosen) (a.id, _agentHost(a)),
             ]),
-        onCancel: () => Navigator.of(sheetContext).pop(),
         onSubmit: (draft) {
           // CHAT-177 phase 2: every member names its computer, and the group
           // lives on one of them (the one on screen when it has a member).
@@ -1840,7 +1870,7 @@ mixin AgentsShellHost on State<MessengerShell> {
   }
 
   /// A room's conversation, for the phone route and the desktop centre pane.
-  Widget _buildRoomBody(AgentsRoom room) {
+  Widget _buildRoomBody(AgentsRoom room, {ComposerPillBuilder? composerPill}) {
     // The group's home host (CHAT-177 phase 2), not always the one on screen.
     final controller = _roomFrames.controllerOf(room);
     AgentsRelayController? live() =>
@@ -1860,6 +1890,7 @@ mixin AgentsShellHost on State<MessengerShell> {
       );
     }
     return RoomThreadPage(
+      composerPill: composerPill,
       roomId: room.id,
       roomName: room.name,
       members: room.members,

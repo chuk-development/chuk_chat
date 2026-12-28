@@ -99,14 +99,6 @@ class _WorkspaceManagementPageState extends State<WorkspaceManagementPage>
   Future<void> _addChat() {
     return addChatToWorkspace(
       existingChatIds: _project?.chatIds ?? const <String>[],
-      pickChat: (availableChats) => showModalBottomSheet<StoredChat>(
-        context: context,
-        isScrollControlled: true,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        builder: (context) => _ChatSelectorSheet(chats: availableChats),
-      ),
     );
   }
 
@@ -532,7 +524,6 @@ class _WorkspaceManagementPageState extends State<WorkspaceManagementPage>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Edit Workspace'),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -597,7 +588,6 @@ class _WorkspaceManagementPageState extends State<WorkspaceManagementPage>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete Workspace'),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: const Text(
           'Are you sure? This will remove the workspace workspace. '
           'Chats and files will not be deleted.',
@@ -609,7 +599,9 @@ class _WorkspaceManagementPageState extends State<WorkspaceManagementPage>
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -622,70 +614,5 @@ class _WorkspaceManagementPageState extends State<WorkspaceManagementPage>
       await WorkspaceStorageService.deleteProject(widget.workspaceId);
       if (mounted) Navigator.pop(context);
     }
-  }
-}
-
-/// Bottom sheet for selecting a chat to add to workspace
-class _ChatSelectorSheet extends StatelessWidget {
-  final List<StoredChat> chats;
-
-  const _ChatSelectorSheet({required this.chats});
-
-  @override
-  Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      initialChildSize: 0.5,
-      minChildSize: 0.3,
-      maxChildSize: 0.9,
-      expand: false,
-      builder: (context, scrollController) {
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[400],
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Select Chat to Add',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                controller: scrollController,
-                itemCount: chats.length,
-                itemBuilder: (context, index) {
-                  final chat = chats[index];
-                  return ListTile(
-                    leading: const AppIcon(Icons.chat),
-                    title: Text(
-                      chat.customName ?? chat.previewText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      '${chat.messages.length} messages',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    onTap: () => Navigator.pop(context, chat),
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
-    );
   }
 }

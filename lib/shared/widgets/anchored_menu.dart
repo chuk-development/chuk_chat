@@ -277,10 +277,13 @@ class _AnchoredMenuRoute<T> extends PopupRoute<T> {
                     explicitChildNodes: true,
                     child: Material(
                       color: color,
-                      elevation: 2,
+                      elevation: menuElevation(context),
                       shadowColor: Colors.black,
                       surfaceTintColor: Colors.transparent,
-                      borderRadius: BorderRadius.circular(borderRadius),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(borderRadius),
+                        side: menuHairline(context),
+                      ),
                       clipBehavior: Clip.antiAlias,
                       child: panel,
                     ),

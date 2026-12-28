@@ -26,7 +26,9 @@ import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 import 'package:chuk_chat/features/agents/models/agents_agent.dart';
 import 'package:chuk_chat/features/agents/models/agents_room.dart';
+import 'package:chuk_chat/features/chat/composer/composer_metrics.dart';
 import 'package:chuk_chat/features/chat/composer/composer_send_button.dart';
+import 'package:chuk_chat/features/chat/composer/composer_targets.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/rooms/agents_room_hosts.dart';
 import 'package:chuk_chat/features/chat/composer/chat_composer_box.dart';
@@ -35,8 +37,8 @@ import 'package:chuk_chat/features/agents/rooms/room_mention_picker.dart';
 import 'package:chuk_chat/features/agents/rooms/room_thread_view.dart';
 
 /// The Sidekick composer's send target (`chat_ui_mobile.dart`).
-const double _kSendWidth = 44;
-const double _kSendHeight = 36;
+const double _kSendWidth = ComposerSendButton.chatWidth;
+const double _kSendHeight = ComposerSendButton.chatHeight;
 
 class RoomThreadPage extends StatefulWidget {
   const RoomThreadPage({
@@ -52,6 +54,7 @@ class RoomThreadPage extends StatefulWidget {
     this.onSend,
     this.onStop,
     this.onReady,
+    this.composerPill,
   });
 
   /// The room this page shows. Frames for any other room on the shared socket
@@ -102,6 +105,10 @@ class RoomThreadPage extends StatefulWidget {
   /// history (which then arrives as a `room_history` event on [inbound]).
   final VoidCallback? onReady;
 
+  /// The pill that names the group in the composer's action row (the phone,
+  /// CHAT-447). Null: the row holds only the send target.
+  final ComposerPillBuilder? composerPill;
+
   @override
   State<RoomThreadPage> createState() => _RoomThreadPageState();
 }
@@ -113,6 +120,9 @@ class _RoomThreadPageState extends State<RoomThreadPage> {
     if (widget.userMessage case final String first) AgentsRoomTurn.user(first),
   ];
   // Marks the members' @handles while they are typed (CHAT-286).
+  /// The composer box: the pill's panel opens above it.
+  final GlobalKey _composerFrame = GlobalKey(debugLabel: 'roomComposer');
+
   late final MentionTextEditingController _composer =
       MentionTextEditingController(handles: roomMentionHandles(widget.members));
   AgentsRoomStop? _stop;
@@ -498,64 +508,64 @@ class _RoomThreadPageState extends State<RoomThreadPage> {
   }
 
   /// The Sidekick's composer (`chat_ui_mobile.dart` `_buildSearchBar`): the
-  /// same box, the same field and the same send target pinned at its top
-  /// right, at the same size. Only the key handling is the group's, because
+  /// same box, the same field, the same pill and the same send target at the
+  /// end of the action row. Only the key handling is the group's, because
   /// only a group has @mentions; Stop takes the send target's place while
   /// the group runs.
   Widget _composerBox(BuildContext context, AppLocalizations l, bool stop) {
     return ChatComposerBox(
-      field: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: _kSendHeight),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Focus(
-                  // Not a stop on the way round the screen: it only reads
-                  // the keys the field is about to get. It must stay
-                  // DIRECTLY around the field, or the picker loses Enter.
-                  canRequestFocus: false,
-                  skipTraversal: true,
-                  onKeyEvent: _onComposerKey,
-                  child: ChatComposerField(
-                    controller: _composer,
-                    maxLines: 6,
-                    // Once the socket is gone there is nowhere to send:
-                    // disable the field so the user is not typing into a
-                    // dead room.
-                    enabled: !_disconnected,
-                    hintText: _disconnected
-                        ? l.agentsGroupReopenToSend
-                        : l.agentsGroupMessageHint,
-                    onSubmitted: _onSubmitted,
-                  ),
-                ),
-              ),
+      key: _composerFrame,
+      field: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: _kSendHeight),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Focus(
+            // Not a stop on the way round the screen: it only reads the keys
+            // the field is about to get. It must stay DIRECTLY around the
+            // field, or the picker loses Enter.
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: _onComposerKey,
+            child: ChatComposerField(
+              controller: _composer,
+              maxLines: 6,
+              // Once the socket is gone there is nowhere to send: disable
+              // the field so the user is not typing into a dead room.
+              enabled: !_disconnected,
+              hintText: _disconnected
+                  ? l.agentsGroupReopenToSend
+                  : l.agentsGroupMessageHint,
+              onSubmitted: _onSubmitted,
             ),
           ),
-          const SizedBox(width: 8),
-          ComposerSendButton(
-            controller: _composer,
-            // Always a live target: [_send] itself ignores an empty field, and
-            // a send right after typing must not wait for the next frame.
-            hasOtherContent: true,
-            onSend: _disconnected ? () {} : _send,
-            onStop: _stopRun,
-            stopping: stop,
-            width: _kSendWidth,
-            height: _kSendHeight,
-            radius: 20,
-            sendIcon: Icons.arrow_upward_rounded,
-            iconSize: 26,
-            stopIconSize: 22,
-            sendIconScaleY: 0.95,
-            semanticsId: stop ? 'room_stop_button' : 'send_button',
-          ),
-        ],
+        ),
       ),
-      actions: const <Widget>[],
+      actions: <Widget>[
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: widget.composerPill?.call(context, _composerFrame),
+          ),
+        ),
+        const SizedBox(width: ComposerMetrics.targetGap),
+        ComposerSendButton(
+          controller: _composer,
+          // Always a live target: [_send] itself ignores an empty field, and
+          // a send right after typing must not wait for the next frame.
+          liveWhenEmpty: true,
+          onSend: _disconnected ? () {} : _send,
+          onStop: _stopRun,
+          stopping: stop,
+          width: _kSendWidth,
+          height: _kSendHeight,
+          radius: _kSendHeight / 2,
+          sendIcon: Icons.arrow_upward_rounded,
+          iconSize: 26,
+          stopIconSize: 22,
+          sendIconScaleY: 0.95,
+          semanticsId: stop ? 'room_stop_button' : 'send_button',
+        ),
+      ],
     );
   }
 

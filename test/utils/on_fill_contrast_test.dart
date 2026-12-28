@@ -1,5 +1,5 @@
 // The on-accent colour rule (UI audit 2026-10-05, R-1 to R-3): keep the
-// reader's own foreground on an accent fill unless it falls below 2 : 1, then
+// reader's own foreground on an accent fill unless it falls below 2.5 : 1, then
 // black or white; and a darker accent ink for text on light surfaces.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +36,14 @@ void main() {
     test('a dark fill with a dark preferred colour flips to white', () {
       expect(
         readableOnFill(const Color(0xFF1A237E), const Color(0xFF202020)),
+        white,
+      );
+    });
+
+    test('near-black on the dark grey accent of the light theme flips', () {
+      // 2.05 : 1: "Save" was not readable (CHAT-446).
+      expect(
+        readableOnFill(const Color(0xFF45484A), const Color(0xFF0F0F10)),
         white,
       );
     });

@@ -1099,7 +1099,7 @@ Future<Map<String, String>?> showMcpCredentialDialog(
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
-            ElevatedButton(
+            FilledButton(
               onPressed: () {
                 final values = <String, String>{};
                 for (final field in fields) {
@@ -1329,7 +1329,7 @@ class _AddByUrlDialogState extends State<_AddByUrlDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        ElevatedButton(
+        FilledButton(
           onPressed: () => Navigator.pop(context, _controller.text),
           child: const Text('Connect'),
         ),

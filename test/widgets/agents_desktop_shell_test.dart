@@ -730,7 +730,7 @@ void main() {
       expect(find.byType(AgentTemplatePicker), findsOneWidget);
       expect(find.byType(BottomSheet), findsNothing);
       expect(find.byType(AgentsDesktopDialog), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.byKey(const ValueKey<String>('app-sheet-close')));
       await tester.pumpAndSettle();
 
       await shortcut(tester, LogicalKeyboardKey.keyN, shift: true);

@@ -12,9 +12,8 @@
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 import 'package:chuk_chat/shared/components/state_surface.dart';
-import 'package:chuk_chat/shared/theme/constants.dart'
-    show kCompactModeBreakpoint;
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
 /// Corner radius of a group container: the spec's large corner family,
@@ -36,6 +35,20 @@ const double kMenuGroupGap = 4;
 /// Kept for callers that still read it; rows of one group no longer have a
 /// gap between them.
 const double kMenuTileGap = 0;
+
+/// The lift of a menu: a small shadow in the light theme, none in the dark
+/// one, where [menuHairline] draws the edge.
+double menuElevation(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? 0 : 2;
+
+/// The edge of a menu in the dark theme: translucent, so it fits on every
+/// fill. None in the light theme.
+BorderSide menuHairline(BuildContext context) {
+  final ThemeData theme = Theme.of(context);
+  return theme.brightness == Brightness.dark
+      ? BorderSide(color: theme.colorScheme.onSurface.withValues(alpha: 0.08))
+      : BorderSide.none;
+}
 
 /// The Material 3 Expressive vertical menu surface.
 ///
@@ -82,14 +95,15 @@ class MenuTileGroup extends StatelessWidget {
       out.add(
         Material(
           color: color,
-          // Level 2: a small neutral shadow lifts the menu off the page. Never
-          // a coloured one.
-          elevation: 2,
+          // Light: a small neutral shadow lifts the menu off the page. Dark:
+          // a shadow does not show, so a hairline does it.
+          elevation: menuElevation(context),
           shadowColor: Colors.black,
           surfaceTintColor: Colors.transparent,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(outerRadius),
+            side: menuHairline(context),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: kMenuRowInset),
@@ -246,120 +260,36 @@ class MenuActionRow extends StatelessWidget {
   }
 }
 
-/// A menu as a bottom sheet: the house sheet chrome, then the same tiles a
-/// dropdown is made of. What a long press opens on a phone and what a click
-/// opens on a pointer are then the same menu in two places.
+/// A menu as a sheet ([showAppSheet]): the same tiles a dropdown is made of.
+/// What a long press opens on a phone and what a click opens on a pointer are
+/// then the same menu in two places.
 ///
-/// On a wide window a bottom sheet runs edge to edge under the sidebar and the
-/// chat alike, so there the same content opens as a centred card instead,
-/// the width of a phone sheet.
+/// [title] names what the menu acts on; [leading] stands in front of it.
 Future<T?> showMenuSheet<T>(
   BuildContext context, {
   required List<List<Widget>> groups,
-  Widget? header,
+  String? title,
+  Widget? leading,
   Color? color,
 }) {
-  final ColorScheme scheme = Theme.of(context).colorScheme;
-  final Size screen = MediaQuery.of(context).size;
-  Widget body({required bool handle}) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: <Widget>[
-      if (handle) ...<Widget>[
-        const MenuSheetHandle(),
-        const SizedBox(height: 14),
-      ],
-      if (header != null) ...<Widget>[header, const SizedBox(height: 10)],
-      Flexible(
-        child: SingleChildScrollView(
-          child: MenuTileGroup(
-            groups: groups,
-            color: color ?? scheme.surfaceContainerHigh,
-          ),
-        ),
-      ),
-    ],
-  );
-
-  if (screen.width >= kCompactModeBreakpoint) {
-    return showDialog<T>(
-      context: context,
-      // The navigator the bottom sheet uses, so a tile that pops through
-      // its own context closes the same route at both widths.
-      useRootNavigator: false,
-      builder: (BuildContext dialogContext) => Dialog(
-        backgroundColor: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        insetPadding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 520,
-            maxHeight: screen.height * 0.7,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-            child: body(handle: false),
-          ),
-        ),
-      ),
-    );
-  }
-
-  return showMenuSheetRoute<T>(
+  return showAppSheet<T>(
     context,
-    builder: (BuildContext sheetContext) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-      child: body(handle: true),
-    ),
-  );
-}
-
-/// Top corner of the house bottom sheet.
-const double kMenuSheetRadius = 36;
-
-/// The drag handle of the house bottom sheet: a short bar in
-/// `outlineVariant`, centred.
-class MenuSheetHandle extends StatelessWidget {
-  const MenuSheetHandle({super.key});
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Container(
-      width: 36,
-      height: 4,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.outlineVariant,
-        borderRadius: BorderRadius.circular(2),
+    // One navigator for both forms, so a tile that pops through its own
+    // context closes the same route at both widths.
+    useRootNavigatorForDialog: false,
+    builder: (BuildContext sheetContext) => AppSheetFrame(
+      title: title,
+      leading: leading,
+      padding: EdgeInsets.fromLTRB(
+        kAppSheetMenuInset,
+        2,
+        kAppSheetMenuInset,
+        appSheetBottomInset(sheetContext),
+      ),
+      child: MenuTileGroup(
+        groups: groups,
+        color: color ?? Theme.of(sheetContext).colorScheme.surfaceContainerHigh,
       ),
     ),
-  );
-}
-
-/// The house bottom sheet with any content: `surfaceContainerLow`, 36 px
-/// top corners, at most [maxHeightFactor] of the screen, above the system
-/// bar. [showMenuSheet] and pickers with their own state (the composer's
-/// model menu) both open through it, so every phone sheet is one surface.
-/// The content draws its own [MenuSheetHandle].
-Future<T?> showMenuSheetRoute<T>(
-  BuildContext context, {
-  required WidgetBuilder builder,
-  double maxHeightFactor = 0.8,
-}) {
-  final ColorScheme scheme = Theme.of(context).colorScheme;
-  final Size screen = MediaQuery.sizeOf(context);
-  return showModalBottomSheet<T>(
-    context: context,
-    // A long list scrolls inside the sheet instead of pushing it to the top
-    // of the screen.
-    constraints: BoxConstraints(maxHeight: screen.height * maxHeightFactor),
-    backgroundColor: scheme.surfaceContainerLow,
-    showDragHandle: false,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(kMenuSheetRadius),
-      ),
-    ),
-    isScrollControlled: true,
-    builder: (BuildContext sheetContext) =>
-        SafeArea(top: false, child: builder(sheetContext)),
   );
 }

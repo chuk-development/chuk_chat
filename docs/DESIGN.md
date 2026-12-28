@@ -161,6 +161,11 @@ header is the reference.
 | A label floating over media (model name over an image) | `FloatingChromeSurface` pill |
 | The accent "new chat" button | `AccentIconButton` |
 | A target inside page content (a card or row action) | `ExpressiveIconButton` (squircle) — not in headers or overlays |
+| A bottom sheet, and its dialog on a wide window | `showAppSheet` + `AppSheetFrame` (§2.3) |
+| A menu of actions as a sheet | `showMenuSheet` with `MenuActionRow`s |
+| A search field, on any surface | `AppSearchField` (`PinnedSettingsSearchBar` under a page header) |
+| A choice from a list | `showSearchablePicker`; its row is `AppPickerRow` |
+| A logo from the network (a provider, a model) | `RemoteLogoTile` (`lib/shared/icons/remote_logo_tile.dart`) |
 
 `ChromeChip` (Agents chat header) and the inbox bar chip are thin wrappers
 over `FloatingHeaderButton`; do not add a fourth copy. **Never transparent**:
@@ -211,6 +216,59 @@ the sidebar block use the same numbers.
 you move a row to `StateSurface`, lower the baseline
 (`UI_LIBRARY_WRITE=1 flutter test test/repo_checks/ui_library_test.dart`).
 
+### 2.3 Sheets, pickers, search (owner, CHAT-446)
+
+Two pickers did the same job and looked like two apps. Now each part exists
+once, in `lib/shared/components/`. Do not build a second one.
+
+**The sheet.** Open every sheet with `showAppSheet`. The fill is
+`surfaceContainerLow`. The top corner is `kMenuSheetRadius` (36). The handle
+is `MenuSheetHandle`. The sheet is at most 80 % of the window high, and it
+stays above the keyboard. On a wide window the same content is a centred
+dialog (480 px, corner `kRadiusDialog`) with a close chip.
+
+- **`AppSheetFrame`** draws the inside: the title, an optional pinned header
+  (the search field), the content, and an optional pinned footer (the
+  buttons of a form). The content scrolls under a soft fade. No row is cut
+  hard.
+- **The title** has one style: `sheetTitleStyle` (18 px, weight 700). The
+  title of an `AlertDialog` gets the same style from the dialog theme.
+- **One left edge.** The title, a form and the leading slot of every row
+  start at 24 (`kAppSheetGutter`). The search field and the selection of a
+  row start at 12.
+- **Text fields** on a sheet get the fill `surfaceContainerHigh` from the
+  sheet. Do not set it again.
+- **No Cancel button** on a picker, a menu or a form. The user swipes down,
+  taps outside, or uses the close chip. A question ("Delete?") keeps its two
+  answers.
+
+**The search field.** `AppSearchField` is a pill, 44 px high. Its fill is one
+visible step off the surface behind it, on a page, a sheet and a dialog.
+Do not give it a fill. Pass `surface` only when a plain coloured box is
+behind it.
+
+**The picker row.** `AppPickerRow` is at least 52 px high on touch (44 with a
+mouse). It has a leading slot of 24, a label (16 px, weight 500) and a quiet
+subtitle. The chosen row has the fill `m3.selection` and a check at the end.
+Its label keeps the full text colour: a grey label on a grey pill looks
+switched off. An action is not a choice: use `MenuActionRow` for it.
+
+**The picker.** `showSearchablePicker` puts the three together. On a phone it
+is a sheet. On a wide window it is a panel at the control that opened it, or
+a centred dialog with `anchored: false`.
+
+**Logos.** `RemoteLogoTile` gives all logos one size. An app icon fills the
+tile. A bare mark is trimmed, scaled to one size and put on a light fill, or
+on a dark fill when the mark is almost white.
+
+**Dialogs** take shape, fill and title style from the dialog theme. Do not
+pass `shape` or `backgroundColor` to an `AlertDialog`. The main button is a
+`FilledButton`. The colour of a destructive button is `colorScheme.error`.
+
+`test/repo_checks/ui_library_test.dart` fails on a `showModalBottomSheet`
+outside the component and on a text field with a search glyph outside
+`AppSearchField`.
+
 ## 3. The veil, top and bottom
 
 `lib/shared/expressive/top_veil.dart`. Since 2026-11-20 the top veil stands on
@@ -229,26 +287,18 @@ it. The gradient below is only the bottom veil and `topVeilDecoration`.
 
 Phone (owner's design, 2026-11-05): no drawer and no bottom navigation bar.
 `lib/app/shell/mobile/mobile_top_bar.dart` is the one top bar of both
-halves: the menu chip, the Chats | Agents switch, the add button, and in the
-Sidekicks half under them the title strip (`chat_title_strip.dart`) that
-names the place in view. The Chats half has no strip (owner, 2026-12-19):
-the round add button is its one new-chat entry, and the chat starts under
-the row.
+halves: the menu chip, the Home | Chats | Sidekicks switch and the add
+button. No half has a second row (Chats: owner, 2026-12-19; Sidekicks:
+owner, 2026-12-28, CHAT-447). The transcript starts under the one row.
 A horizontal swipe (`swipe_chat_pager.dart`) moves to the previous or next
-place; a tap on the strip lists them all (`chat_switcher_sheet.dart`).
-Settings, Media and the other pages are rows of the menu chip's sheet. The
-composer is always at the bottom: in a thread it is the chat's own, on the
-Agents Home it is `mobile_home_composer.dart`, which sends to the main agent.
+place. The composer is always at the bottom.
 
-The title strip (redesign 2026-11-10) is one 56 px pill, the M3 search bar
-height, its edges in line with the chips above. Content is left-aligned like
-the M3 Expressive app bar title: the face (36) at the inner edge, the title
-in title-medium emphasized, the last line under it, the position dots at the
-right end. The neighbours do not peek in: a centred carousel left a wide
-empty band on the left. A swipe is quick and small, not a page flight: the
-chat follows the finger, and on release it moves on 0.12 of a page and fades
-(90 ms), the next one fades in from 0.06 (150 ms). The title only slides
-56 px and fades. A swipe keeps the keyboard up.
+**The composer names the Sidekick** (CHAT-447). In a Sidekick thread and in a
+group, the pill of the action row shows the face and the name
+(`sidekick_composer_pill.dart`). In a chat, the same pill shows the model. A
+tap on the Sidekick pill opens a panel above the composer: the Sidekick with
+"Settings" on top, then its schedules, files and screen, then the other
+Sidekicks to switch to. A long press opens the settings directly.
 
 The menu chip opens the sidebar for the active half of the app.
 
@@ -309,9 +359,10 @@ presentation, zip, database, image, video, book.
 | Icon action inside page content | `ExpressiveIconButton`, 48 px, corner ≈ size × 0.34 |
 | Labelled action | `ExpressiveButton`, same corner family |
 | Navigation pill / filter pill | `PillGeometry` — outer 30, segment capsule 22, inset 8, segment height 44, whole pill 60. Both controls read those numbers from `lib/shared/expressive/pill_geometry.dart`; the outer radius is half the outer height, so the curves are concentric and the end segments follow the shell. A segment takes 4 of the ring above and below as tap slop, so what a finger hits is 52 even though the capsule paints 44. A pill segment SELECTS ON POINTER DOWN (`MorphTap(instant: true)`) — a recognised tap is lost to the list the pill sits over — so a press springs and fills at once and never draws an outline for a selection that has not happened. |
-| Card, sheet, attachment row, panel | 14–18 |
+| Card, attachment row, panel | 14–18 |
+| Bottom sheet | top corners 36, `kMenuSheetRadius` (§2.3) |
 | File message row | 18, full lane width |
-| Dropdown, overflow menu, long-press action sheet | `MenuTileGroup` (`shared/widgets/menu_tile_group.dart`) — the official M3 Expressive vertical menu: each group is ONE container (`surfaceContainerLow`, corner 20, small neutral shadow, 4 inset top and bottom), groups split by a 4 gap instead of a divider line (the spec allows one or two gaps per menu), no outline. Row ink and the selected pill sit 4 in from the container edge with corner 16. The chosen row is the vibrant selection: `tertiaryContainer` pill, `onTertiaryContainer` content, emphasized label, a check leading it (or after the label when the row has a logo). The menu expands from its anchor on the spatial default spring. The anchored dropdown and the message menu share this surface. |
+| Dropdown, overflow menu, long-press action sheet | `MenuTileGroup` (`shared/widgets/menu_tile_group.dart`) — the official M3 Expressive vertical menu: each group is ONE container (`surfaceContainerLow`, corner 20, a small neutral shadow in the light theme and a translucent hairline in the dark one, 4 inset top and bottom), groups split by a 4 gap instead of a divider line (the spec allows one or two gaps per menu), no outline. Row ink and the selected pill sit 4 in from the container edge with corner 16. The chosen row is the vibrant selection: `tertiaryContainer` pill, `onTertiaryContainer` content, emphasized label, a check leading it (or after the label when the row has a logo). The menu expands from its anchor on the spatial default spring. The anchored dropdown and the message menu share this surface. |
 | Dialog | `kRadiusDialog` |
 | Chat bubble | chuk_chat's bubble (`lib/features/chat/messages/bubble/layout.dart`): user bubble 16, the tail corner 5 on the last bubble of a run. The AI answer has no bubble in chuk_chat and a bubble of the same shape in an Agents thread (§9). `shared/expressive/bubble_shape.dart` (22 / 7) is no longer drawn by the thread. |
 | Agent face | the expressive silhouette family (`shared/expressive/shapes.dart`) |
@@ -361,7 +412,7 @@ such as 6, 7, 9, 10 or 18.
   bubble) the text and glyph colour is `colorScheme.onPrimary`, or
   `readableOnFill(fill, iconFg)` for a fill that is not exactly `primary`
   (`lib/shared/theme/theme_extensions.dart`). Rule: the user's icon colour stays
-  unless it is below 2 : 1 on the fill; then black or white, whichever reads
+  unless it is below 2.5 : 1 on the fill; then black or white, whichever reads
   better. White on an orange accent stays white; the near-white default on the
   pastel blue default becomes black.
 - **The accent as a text or icon colour** on a surface (a selected name, a
@@ -407,11 +458,10 @@ group. The thread does the same. The bubble itself is chuk_chat's
   once by a small sender row above its first answer (face 18 + name in
   `labelMedium`, `onSurfaceVariant`; the member colour only in the face).
 - **Groups open like a Sidekick (CHAT-286).** No route of their own: on a
-  phone the group takes the thread's place under the strip (a tap on the
-  name opens its details, back goes to Home); on a desktop window it fills
+  phone the group takes the thread's place (its pill in the
+  composer opens its details, back goes to Home); on a desktop window it fills
   the centre pane under the Sidekick header (`RoomChromePill` + the details
-  chip, no close chip). Same composer as a Sidekick (send pinned top
-  right). The members' `@handles` and `@all` are marked in every message
+  chip, no close chip). Same composer as a Sidekick. The members' `@handles` and `@all` are marked in every message
   and while typed (`mention_text.dart`: own colour, weight 700, a 14 %
   tint behind; never a link).
 - **A turn that is still working (CHAT-256).** Its typing dots are the next
@@ -547,10 +597,14 @@ Never a picture the agent drew, never a second bar widget.
   a tooltip; a right-aligned column is a number column and never ellipsises,
   because a cut price reads as a price and is not one. A column that cannot
   fit gives room to the subject column first. Only a table that cannot honestly
-  fit pans sideways, and then the first column is PINNED and the scrollbar
-  stays on screen — it never scrolls off the right edge unannounced. The one
+  fit pans sideways, and then the first column is PINNED and the right edge
+  fades — it never scrolls off the right edge unannounced. The one
   card per row this replaced fit, and read as a stack of forms: no two rows
   lined up and two rows filled a phone.
+- Use `QuietHorizontalScroll` / `QuietScrollbar` for a bar inside content, not
+  `Scrollbar`. The bar is 2 to 3 px, `onSurfaceVariant` at 40 %, in its own strip
+  under the last row, never on text. Touch shows it only during a pan, a mouse
+  on hover. The right edge fades only while there is more to the right.
 - A link cell carries the label the DOCUMENT gave it. When the document gave
   only a bare URL, the app labels the cell with the host — and when a whole
   column is then the same host in every row, the repeated string is no
@@ -658,18 +712,25 @@ in `mobile_chat_chrome.dart`), so both layouts read the same.
 
 ### 14.5 Composer
 
-- chuk_chat's composer (`_buildSearchBar` in `chat_ui_desktop.dart`, the same
-  one the phone uses in `chat_ui_mobile.dart`), with its own shape and
-  buttons. There is no second desktop composer and no keyboard hint line
-  (AGENTS_UI_UNIFY.md, Result A).
-- One row: plus, the field, the mode control (chat only), microphone, send.
-  Empty, the box is 48 px high. It grows with the text to 144 px, then the
-  field scrolls. Send is the only filled target; stop takes its place while a
-  reply streams. Notices (attachments, edit, reply, queue, `/` menu) sit above
-  the row.
-- Phone: when the draft no longer fits on one line, the field takes the full
-  width and the buttons go to a second row under it. The mode control is
-  icon-only there.
+- One composer (CHAT-448): `_buildComposer` in `chat_ui_mobile.dart` and in
+  `chat_ui_desktop.dart`, and the group's `ChatComposerBox`. There is no
+  keyboard hint line.
+- Row one is the text, over the full width. Row two is every action on one
+  line: plus and the pill on the left; the microphone and send on the right.
+  All targets have one height (`ComposerMetrics.targetSize`). Never pin send
+  to the top corner again: it stood above the microphone and cut the text.
+- The box has the fill of the top bar's chips and a hairline. Plus and
+  the pill have the quiet fill `composerTargetFill`. Send is the only strong
+  target. With nothing to send, it is quiet too.
+- The targets are `ComposerIconTarget` and `ComposerPill`
+  (`composer_targets.dart`). Do not draw another one.
+- Phone: plus, the model pill and the Sidekick pill open the same surface
+  (`showComposerPanel`): above the composer, at its width, with its corner.
+  Its rows are `ComposerPanelRow`. Plus shows camera, photos and files as
+  three tiles, the rest as rows.
+- The model menu is not the catalogue. It has Standard, at most four picked
+  models, the thinking level as one row of buttons, and "More models". Search,
+  prices and providers are on the model screen.
 - Under the composer, `ComposerBottomBand` is opaque in the screen colour from
   the composer's top down to the screen edge, with a 16 px fade above it. The
   transcript scrolls behind it; no message text shows next to the composer,
@@ -680,8 +741,8 @@ in `mobile_chat_chrome.dart`), so both layouts read the same.
 
 ### 14.6 Dialogs and menus
 
-- New agent, new room, rename, delete: centred dialogs (max 480 px wide),
-  never full-screen sheets.
+- New agent, new room, pickers and forms: `showAppSheet`, which is a centred
+  dialog here (max 480 px wide, §2.3). Rename and delete: an `AlertDialog`.
 - Menus are the `MenuTileGroup` menus, the same shape on the phone and on the
   desktop (docs/AGENTS_UI_UNIFY.md). There is no dense desktop menu.
 

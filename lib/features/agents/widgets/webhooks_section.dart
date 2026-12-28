@@ -24,6 +24,7 @@ import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/features/automations/widgets/automation_editor_sheet.dart'
     show WebhookUrlOnceView;
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 class WebhooksSection extends StatefulWidget {
   const WebhooksSection({
@@ -110,18 +111,12 @@ class WebhooksSectionState extends State<WebhooksSection> {
       pillToast(context, l.webhookUrlGone);
       return;
     }
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext ctx) => Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: WebhookUrlOnceView(
-              url: url,
-              onDone: () => Navigator.of(ctx).pop(),
-            ),
-          ),
+    await showAppSheet<void>(
+      context,
+      builder: (BuildContext ctx) => AppSheetFrame(
+        child: WebhookUrlOnceView(
+          url: url,
+          onDone: () => Navigator.of(ctx).pop(),
         ),
       ),
     );

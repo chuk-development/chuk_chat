@@ -30,6 +30,7 @@ import 'package:chuk_chat/shared/expressive/working_dots.dart';
 import 'package:chuk_chat/features/chat/sidebar/hover_marquee_text.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 import 'package:chuk_chat/shared/icons/brand_wordmark.dart';
+import 'package:chuk_chat/shared/components/app_search_field.dart';
 
 /// The colour the sidebar panel is painted in — the same step off the page
 /// that a floating card takes in the chat.
@@ -599,8 +600,10 @@ class SbGroupHeader extends StatelessWidget {
   }
 }
 
-/// The pill-shaped search field of the bottom bar.
-class SbSearchField extends StatefulWidget {
+/// The sidebar's search field: the app's one search field
+/// ([AppSearchField]) with the sidebar's hint. In a nav card it is
+/// [transparent]: the card is its surface.
+class SbSearchField extends StatelessWidget {
   const SbSearchField({
     super.key,
     required this.controller,
@@ -608,8 +611,6 @@ class SbSearchField extends StatefulWidget {
     required this.onClear,
     this.hintText,
     this.transparent = false,
-    this.onSubmitted,
-    this.autofocus = false,
   });
 
   final TextEditingController controller;
@@ -623,123 +624,18 @@ class SbSearchField extends StatefulWidget {
   /// supplies the surface.
   final bool transparent;
 
-  /// Enter in the field. Null does nothing, as the sidebar's filter needs.
-  final ValueChanged<String>? onSubmitted;
-
-  /// Takes the focus when it first shows — for a field that is the whole
-  /// point of the surface it sits on (the Agents quick switcher).
-  final bool autofocus;
-
   @override
-  State<SbSearchField> createState() => _SbSearchFieldState();
-}
-
-class _SbSearchFieldState extends State<SbSearchField> {
-  /// Whether the clear button belongs on screen. Tracked here, from the
-  /// controller, because the field must not depend on the host happening to
-  /// rebuild it on every keystroke — a host that debounces its own work
-  /// would otherwise leave the button behind.
-  bool _hasText = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _hasText = widget.controller.text.isNotEmpty;
-    widget.controller.addListener(_onControllerChanged);
-  }
-
-  @override
-  void didUpdateWidget(covariant SbSearchField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onControllerChanged);
-      widget.controller.addListener(_onControllerChanged);
-      _hasText = widget.controller.text.isNotEmpty;
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_onControllerChanged);
-    super.dispose();
-  }
-
-  void _onControllerChanged() {
-    final bool hasText = widget.controller.text.isNotEmpty;
-    if (hasText == _hasText) return;
-    setState(() => _hasText = hasText);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final Color muted = theme.m3.onSurfaceVariant;
-    return Container(
-      height: widget.transparent ? kSbNavCardHeight : 44,
-      decoration: BoxDecoration(
-        color: widget.transparent
-            ? Colors.transparent
-            : theme.m3.surfaceContainer,
-        borderRadius: widget.transparent
-            ? (SbCardShape.of(context) ?? BorderRadius.circular(kSbCardRadius))
-            : BorderRadius.circular(999),
-      ),
-      child: TextField(
-        controller: widget.controller,
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
-        onSubmitted: widget.onSubmitted,
-        style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 14),
-        cursorColor: theme.colorScheme.primary,
-        // Centred in the pill rather than padded down from the top — the
-        // padded version sits high whenever the pill is taller than the line.
-        textAlignVertical: TextAlignVertical.center,
-        decoration: InputDecoration(
-          hintText:
-              widget.hintText ??
-              AppLocalizations.of(context)?.searchChatsHint ??
-              'Search chats',
-          hintStyle: TextStyle(color: muted, fontSize: 14),
-          prefixIcon: AppIcon(Icons.search_rounded, size: 19, color: muted),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 40,
-            minHeight: 44,
-          ),
-          // The app theme fills every field and rounds it to kRadiusField.
-          // Left on, that fill is painted OVER the pill below it, which
-          // is why the bar kept looking square however round the box was.
-          filled: false,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
-          // Every state, not just the resting one: `border` alone leaves the
-          // theme's focused outline in place, and the field then grows a
-          // coloured ring the cards around it do not have.
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          focusedErrorBorder: InputBorder.none,
-          // The clear button only exists while there is something to clear,
-          // so an untouched field stays a clean pill.
-          suffixIcon: !_hasText
-              ? null
-              : InkResponse(
-                  radius: 16,
-                  onTap: widget.onClear,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: AppIcon(Icons.close_rounded, size: 17, color: muted),
-                  ),
-                ),
-          suffixIconConstraints: const BoxConstraints(
-            minWidth: 32,
-            minHeight: 32,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppSearchField(
+    controller: controller,
+    focusNode: focusNode,
+    onClear: onClear,
+    hintText:
+        hintText ??
+        AppLocalizations.of(context)?.searchChatsHint ??
+        'Search chats',
+    bare: transparent,
+    height: transparent ? kSbNavCardHeight : kAppSearchFieldHeight,
+  );
 }
 
 /// Side of the settings gear's place in [SbAccountLine] when the parent

@@ -697,13 +697,10 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     final m3 = theme.m3;
     final l = AppLocalizations.of(context)!;
     final color = _hsv.toColor();
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: m3.surfaceContainerHigh,
       title: Text(l.pickAColor),
       content: SizedBox(
         width: 320,
@@ -794,7 +791,6 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
           child: Text(l.cancel),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: cs.primary),
           onPressed: () => Navigator.pop(context, color),
           child: Text(l.useColor),
         ),

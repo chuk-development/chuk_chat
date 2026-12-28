@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:chuk_chat/features/chat/composer/composer_targets.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_desktop.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
@@ -110,14 +111,14 @@ void main() {
       await pumpThread(tester, phone: true);
       expect(find.byType(ChukChatUIMobile), findsOneWidget);
       expect(find.byType(ChatModeSelector), findsNothing);
-      expect(find.text('Manage models'), findsNothing);
+      expect(find.text('More models'), findsNothing);
     });
 
     testWidgets('on the desktop', (tester) async {
       await pumpThread(tester, phone: false);
       expect(find.byType(ChukChatUIDesktop), findsOneWidget);
       expect(find.byType(ChatModeSelector), findsNothing);
-      expect(find.text('Manage models'), findsNothing);
+      expect(find.text('More models'), findsNothing);
     });
   });
 
@@ -199,15 +200,14 @@ void main() {
         final raised = tester.getRect(button);
         expect(raised.top, greaterThan(0));
         expect(raised.bottom, lessThan(docked.bottom));
-        final search = find.byType(TextField).last;
-        expect(tester.getRect(search).top, greaterThan(raised.bottom));
         expect(
-          tester.getRect(find.text('Manage models')).bottom,
-          lessThan(420),
+          tester.getRect(find.byType(ComposerPanelBody)).top,
+          greaterThan(raised.bottom),
         );
+        expect(tester.getRect(find.text('More models')).bottom, lessThan(420));
         await tester.tapAt(const Offset(10, 10));
         await tester.pumpAndSettle();
-        expect(find.text('Manage models'), findsNothing);
+        expect(find.text('More models'), findsNothing);
         expect(tester.getRect(button), docked);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.linux),

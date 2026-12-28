@@ -302,7 +302,10 @@ void main() {
       final Rect s = tester.getRect(primary);
       // Same size and centre line, 8 px apart, voice on the left.
       expect(v.size, s.size);
-      expect(v.size, const Size(44, 36));
+      expect(
+        v.size,
+        const Size(ComposerSendButton.chatWidth, ComposerSendButton.chatHeight),
+      );
       expect(v.center.dy, closeTo(s.center.dy, 0.01));
       expect(s.left - v.right, closeTo(ComposerSendButton.chatGap, 0.01));
       // The glyph sits in the centre of its target.
@@ -311,12 +314,6 @@ void main() {
       );
       expect((glyph.center.dx - v.center.dx).abs(), lessThan(0.5));
       expect((glyph.center.dy - v.center.dy).abs(), lessThan(0.5));
-      // The whole row fits the inset the composer keeps free for it.
-      final Rect row = tester.getRect(find.byType(ComposerSendButton));
-      expect(
-        row.width + ComposerSendButton.chatGap,
-        ComposerSendButton.chatInsetWithVoice,
-      );
     });
 
     testWidgets('a tap on voice starts the call and does not stop', (
@@ -387,30 +384,6 @@ void main() {
 
       await pumpChat(tester, busy: false);
       expect(beside, findsNothing);
-    });
-
-    test('inset: wider only while voice stands beside stop', () {
-      expect(
-        ComposerSendButton.chatInsetFor(stopping: true, voiceAvailable: true),
-        ComposerSendButton.chatInsetWithVoice,
-      );
-      expect(
-        ComposerSendButton.chatInsetFor(stopping: true, voiceAvailable: false),
-        ComposerSendButton.chatInset,
-      );
-      expect(
-        ComposerSendButton.chatInsetFor(stopping: false, voiceAvailable: true),
-        ComposerSendButton.chatInset,
-      );
-      expect(
-        ComposerSendButton.chatInsetFor(
-          stopping: true,
-          voiceAvailable: true,
-          loading: true,
-        ),
-        ComposerSendButton.chatInset,
-      );
-      expect(ComposerSendButton.chatInsetWithVoice, 104);
     });
   });
 }

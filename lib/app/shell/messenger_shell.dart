@@ -107,7 +107,9 @@ import 'package:chuk_chat/features/agents/models/agents_room.dart';
 import 'package:chuk_chat/features/agents/screens/agent_host_activity_page.dart';
 import 'package:chuk_chat/features/settings/screens/desktop_settings_modal.dart';
 import 'package:chuk_chat/features/settings/screens/settings_page.dart';
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
+import 'package:chuk_chat/features/agents/widgets/sidekick_composer_pill.dart';
+import 'package:chuk_chat/features/chat/composer/composer_targets.dart';
+import 'package:chuk_chat/shared/layout/floating_chrome_surface.dart';
 import 'package:chuk_chat/features/media/screens/mobile_media_page.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_top_bar.dart';
 import 'package:chuk_chat/app/shell/mobile/pull_up_to_create.dart';
@@ -176,6 +178,7 @@ import 'package:chuk_chat/features/agents/pairing/agents_host_links.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_host_peering.dart';
 import 'package:chuk_chat/features/agents/rooms/agents_room_hosts.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
+import 'package:chuk_chat/features/agents/relay/agents_replay_prefetch.dart';
 import 'package:chuk_chat/features/agents/services/agents_shell_status.dart';
 import 'package:chuk_chat/features/agents/rooms/room_source.dart';
 import 'package:chuk_chat/core/notifications/agents_notifications.dart';
@@ -1321,6 +1324,11 @@ class _MessengerShellState extends State<MessengerShell>
             members: room.members,
             size: 32,
             store: _agentProfiles,
+            // The gap between the faces takes the fill of the pill.
+            ringColor: Color.alphaBlend(
+              composerTargetFill(Theme.of(context)),
+              FloatingChromeSurface.fillOf(context, alpha: 1),
+            ),
           ),
         ),
     ];
@@ -1332,6 +1340,61 @@ class _MessengerShellState extends State<MessengerShell>
     if (room != null) return room.id;
     if (status) return _kPhoneStatusId;
     return _selectedAgentId ?? _kPhoneStatusId;
+  }
+
+  /// The composer's pill for the place in view (CHAT-447): its face and
+  /// name, and behind a tap its settings, schedules, files and screen, and
+  /// the other places. Null while the status page is in view.
+  ComposerPillBuilder? _phonePillBuilder(
+    List<SwipeChatEntry> entries,
+    String selectedId,
+  ) {
+    final int index = swipeChatIndexOf(entries, selectedId);
+    if (index < 0 || selectedId == _kPhoneStatusId) return null;
+    return (BuildContext context, GlobalKey frame) => SidekickComposerPill(
+      place: entries[index],
+      frame: frame,
+      onSettings: _openShownAgentSettings,
+      actions: _phonePillActions(),
+      others: <SwipeChatEntry>[
+        for (final SwipeChatEntry entry in entries)
+          if (entry.id != selectedId) entry,
+      ],
+      onSelect: _onPhoneSelected,
+    );
+  }
+
+  /// What the pill offers for the Sidekick in view. A group has only its
+  /// details.
+  List<SidekickPanelAction> _phonePillActions() {
+    final AgentsAgent? agent = _selectedAgent;
+    final String key = _selectedThreadKey;
+    if (_phoneRoom != null || agent == null || key.isEmpty) {
+      return const <SidekickPanelAction>[];
+    }
+    return <SidekickPanelAction>[
+      SidekickPanelAction(
+        icon: Icons.schedule_outlined,
+        label: _l10n.agentsCwSchedules,
+        onTap: () => unawaited(
+          openSettingsSurface(
+            context,
+            (_) => AutomationsPage(sessionKey: key, chatName: agent.name),
+          ),
+        ),
+      ),
+      SidekickPanelAction(
+        icon: Icons.folder_open_rounded,
+        label: _l10n.agentsCwDocuments,
+        onTap: () => _openChatFiles(key, agent.name),
+      ),
+      if (_browserOpen)
+        SidekickPanelAction(
+          icon: Icons.desktop_windows_outlined,
+          label: _l10n.agentsCwOpenScreen,
+          onTap: () => unawaited(_openBrowserView()),
+        ),
+    ];
   }
 
   /// A swipe landed on [id]. Called while the body is off screen, so the
@@ -1394,7 +1457,12 @@ class _MessengerShellState extends State<MessengerShell>
   /// A group on the phone, in the thread's place: the list starts under the
   /// top bar and the strip ([top]) and scrolls up behind them, the composer
   /// sits at the bottom. Keyed by the group, so another group starts fresh.
-  Widget _buildPhoneRoom(BuildContext context, AgentsRoom room, double top) {
+  Widget _buildPhoneRoom(
+    BuildContext context,
+    AgentsRoom room,
+    double top,
+    ComposerPillBuilder? pill,
+  ) {
     return Builder(
       builder: (BuildContext context) {
         final MediaQueryData media = MediaQuery.of(context);
@@ -1402,7 +1470,7 @@ class _MessengerShellState extends State<MessengerShell>
           data: media.copyWith(padding: media.padding.copyWith(top: top)),
           child: KeyedSubtree(
             key: ValueKey<String>('phone-room-${room.id}'),
-            child: _buildRoomBody(room),
+            child: _buildRoomBody(room, composerPill: pill),
           ),
         );
       },
@@ -1441,9 +1509,6 @@ class _MessengerShellState extends State<MessengerShell>
         final String selectedId = _phoneSelectedId(status);
         final double top =
             MediaQuery.viewPaddingOf(context).top + kMobileTopBarHeight;
-        // Home has no strip: the dashboard starts under the switch row.
-        final double homeTop =
-            MediaQuery.viewPaddingOf(context).top + kMobileTopBarRowOnlyHeight;
         if (thread) _schedulePhoneRead();
         final bool unread = _roster.visibleAgents.any(_readMarks.isUnread);
         if (unread != _phoneUnread.value) {
@@ -1471,7 +1536,11 @@ class _MessengerShellState extends State<MessengerShell>
                       icon: Icons.person_add_alt_1_rounded,
                       label: l?.agentsNewAgent ?? 'New agent',
                       onCreate: () => unawaited(_openOnboarding()),
-                      child: _buildThread(topInset: top, phone: true),
+                      child: _buildThread(
+                        topInset: top,
+                        phone: true,
+                        composerPill: _phonePillBuilder(entries, selectedId),
+                      ),
                     ),
                   ),
                 ),
@@ -1489,7 +1558,12 @@ class _MessengerShellState extends State<MessengerShell>
                 key: const ValueKey<String>('phone-room'),
                 child: ColoredBox(
                   color: Theme.of(context).scaffoldBackgroundColor,
-                  child: _buildPhoneRoom(context, room, top),
+                  child: _buildPhoneRoom(
+                    context,
+                    room,
+                    top,
+                    _phonePillBuilder(entries, selectedId),
+                  ),
                 ),
               ),
             if (_phoneHomeBuilt)
@@ -1503,7 +1577,7 @@ class _MessengerShellState extends State<MessengerShell>
                       excluding: !home,
                       child: ColoredBox(
                         color: Theme.of(context).scaffoldBackgroundColor,
-                        child: _buildPhoneHome(context, homeTop),
+                        child: _buildPhoneHome(context, top),
                       ),
                     ),
                   ),
@@ -1543,22 +1617,6 @@ class _MessengerShellState extends State<MessengerShell>
                   menuTooltip: l?.chatSwipeMenu ?? 'Menu',
                   addTooltip: l?.agentsNewAgent ?? 'New agent',
                   addIcon: Icons.person_add_alt_1_rounded,
-                  strip: home
-                      ? null
-                      : ChatTitleStrip(
-                          key: const ValueKey<String>('phone-agents-strip'),
-                          entries: entries,
-                          selectedId: selectedId,
-                          controller: _phonePager,
-                          // One way to an agent's settings: a tap on
-                          // its name (owner, 2026-11-13). A group's name
-                          // opens the group's details the same way.
-                          onTap: _openShownAgentSettings,
-                          semanticsHint:
-                              l?.agentsStripHint ?? 'Swipe to switch agents',
-                          workingLabel: l?.chatSwipeWorking ?? 'working',
-                          emptyTitle: l?.agentsModeAgents ?? 'Sidekicks',
-                        ),
                 ),
               ),
             ],

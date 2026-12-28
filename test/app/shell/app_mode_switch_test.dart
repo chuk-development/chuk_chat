@@ -19,8 +19,7 @@ import 'package:chuk_chat/features/agents/screens/agents_install_page.dart';
 import 'package:chuk_chat/app/shell/messenger_shell.dart';
 import 'package:chuk_chat/features/agents/mobile/mobile_agent_list.dart';
 import 'package:chuk_chat/shared/layout/kept_tabs.dart';
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
-import 'package:chuk_chat/app/shell/mobile/mobile_top_bar.dart';
+import 'package:chuk_chat/features/agents/widgets/sidekick_composer_pill.dart';
 import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
 import 'package:chuk_chat/app/shell/root_wrapper_desktop.dart';
 import 'package:chuk_chat/app/shell/root_wrapper_mobile.dart';
@@ -496,59 +495,56 @@ void main() {
       expect(threadView, findsOneWidget);
     });
 
-    testWidgets('Home is the switch\'s first segment: it shows Home in the '
-        'Agents half, with no strip and a still pager; Agents leaves it', (
-      tester,
-    ) async {
-      await pumpShell(tester);
-      // The swipe never reaches Home: the agent is the only page.
-      await tester.fling(
-        find.byType(SwipeChatPager),
-        const Offset(300, 0),
-        1000,
-      );
-      await tester.pumpAndSettle();
-      expect(home, findsNothing);
-      expect(conversation, findsOneWidget);
-      expect(
-        tester
-            .widget<ChatTitleStrip>(find.byType(ChatTitleStrip))
-            .entries
-            .map((SwipeChatEntry e) => e.id),
-        isNot(contains(AgentsHalfPage.homeId)),
-      );
+    testWidgets(
+      'Home is the switch\'s first segment: it shows Home in the '
+      'Agents half, with no Sidekick named and a still pager; Agents leaves it',
+      (tester) async {
+        await pumpShell(tester);
+        // The swipe never reaches Home: the agent is the only page.
+        await tester.fling(
+          find.byType(SwipeChatPager),
+          const Offset(300, 0),
+          1000,
+        );
+        await tester.pumpAndSettle();
+        expect(home, findsNothing);
+        expect(conversation, findsOneWidget);
+        expect(
+          tester
+              .widget<SwipeChatPager>(find.byType(SwipeChatPager))
+              .entries
+              .map((SwipeChatEntry e) => e.id),
+          isNot(contains(AgentsHalfPage.homeId)),
+        );
 
-      await pickHome(tester);
-      expect(home, findsOneWidget);
-      expect(conversation, findsNothing);
-      expect(shownMode(tester), AppMode.agents);
-      expect(tester.widget<AppModeSwitch>(onStageSwitch()).home, isTrue);
-      expect(onStageSwitch(), findsOneWidget);
-      expect(
-        tester.widget<MobileTopBar>(find.byType(MobileTopBar)).strip,
-        isNull,
-      );
-      expect(find.byType(ChatTitleStrip), findsNothing);
-      expect(
-        tester.widget<SwipeChatPager>(find.byType(SwipeChatPager)).enabled,
-        isFalse,
-      );
-      // A swipe on Home goes nowhere.
-      await tester.fling(home, const Offset(-300, 0), 1000);
-      await tester.pumpAndSettle();
-      expect(home, findsOneWidget);
+        await pickHome(tester);
+        expect(home, findsOneWidget);
+        expect(conversation, findsNothing);
+        expect(shownMode(tester), AppMode.agents);
+        expect(tester.widget<AppModeSwitch>(onStageSwitch()).home, isTrue);
+        expect(onStageSwitch(), findsOneWidget);
+        expect(find.byType(SidekickComposerPill), findsNothing);
+        expect(
+          tester.widget<SwipeChatPager>(find.byType(SwipeChatPager)).enabled,
+          isFalse,
+        );
+        // A swipe on Home goes nowhere.
+        await tester.fling(home, const Offset(-300, 0), 1000);
+        await tester.pumpAndSettle();
+        expect(home, findsOneWidget);
 
-      await pick(tester, 'Sidekicks');
-      expect(home, findsNothing);
-      expect(conversation, findsOneWidget);
-      expect(shownMode(tester), AppMode.agents);
-      expect(tester.widget<AppModeSwitch>(onStageSwitch()).home, isFalse);
-      expect(find.byType(ChatTitleStrip), findsOneWidget);
-      expect(
-        tester.widget<SwipeChatPager>(find.byType(SwipeChatPager)).enabled,
-        isTrue,
-      );
-    });
+        await pick(tester, 'Sidekicks');
+        expect(home, findsNothing);
+        expect(conversation, findsOneWidget);
+        expect(shownMode(tester), AppMode.agents);
+        expect(tester.widget<AppModeSwitch>(onStageSwitch()).home, isFalse);
+        expect(find.byType(SidekickComposerPill), findsOneWidget);
+        expect(
+          tester.widget<SwipeChatPager>(find.byType(SwipeChatPager)).enabled,
+          isTrue,
+        );
+      },
+    );
 
     testWidgets('Home from Chats brings the Agents half with Home in front', (
       tester,
@@ -711,7 +707,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(home, findsOneWidget);
-      expect(find.byType(ChatTitleStrip), findsNothing);
+      expect(find.byType(SidekickComposerPill), findsNothing);
     });
 
     testWidgets('a 360 px phone at 1.3 text fits the header without overflow', (

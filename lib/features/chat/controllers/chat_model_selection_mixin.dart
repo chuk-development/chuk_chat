@@ -64,9 +64,6 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
   /// Models available from the composer's quick picker.
   List<ChatModelChoice> pickedModels = const <ChatModelChoice>[];
 
-  /// Every other model the catalogue serves, below the picked ones.
-  List<ChatModelChoice> otherModels = const <ChatModelChoice>[];
-
   /// Retired id → successor, from the catalogue the menu was built from.
   Map<String, String> _modelSuccessors = const <String, String>{};
 
@@ -430,19 +427,9 @@ mixin ChatModelSelectionMixin<W extends StatefulWidget>
         ),
     ]..sort(byName);
 
-    // The rest of the catalogue: every model the server serves, so the
-    // menu offers all of them, not only the pinned ones (CHAT-360).
-    final everything = <ChatModelChoice>[
-      for (final model in catalogue)
-        if (model['id'] case final String id
-            when id.isNotEmpty && !ids.contains(id))
-          ChatModelChoice(id: id, name: names[id] ?? prettyModelId(id)),
-    ]..sort(byName);
-
     if (!mounted) return;
     setState(() {
       pickedModels = picked;
-      otherModels = everything;
       _modelSuccessors = successors;
     });
   }

@@ -128,6 +128,7 @@ final Map<int, HugeIconData> _map = <int, HugeIconData>{
   // -- things
   Icons.person.codePoint: HugeIcons.user,
   Icons.person_outline.codePoint: HugeIcons.user,
+  Icons.person_add_alt_1_rounded.codePoint: HugeIcons.userAdd01,
   Icons.person_rounded.codePoint: HugeIcons.user,
   Icons.account_circle.codePoint: HugeIcons.user02,
   Icons.groups_outlined.codePoint: HugeIcons.userGroup,
@@ -232,7 +233,9 @@ final Map<int, HugeIconData> _map = <int, HugeIconData>{
   Icons.warning_outlined.codePoint: HugeIcons.alert02,
   Icons.dark_mode_outlined.codePoint: HugeIcons.moon02,
   Icons.light_mode_outlined.codePoint: HugeIcons.sun01,
-  Icons.photo_camera_rounded.codePoint: HugeIcons.image01,
+  Icons.photo_camera_rounded.codePoint: HugeIcons.camera01,
+  Icons.photo_camera_outlined.codePoint: HugeIcons.camera01,
+  Icons.photo_library_outlined.codePoint: HugeIcons.image01,
   Icons.circle.codePoint: HugeIcons.circle,
 
   // -- mail (docs/AGENT_MAIL.md §6)

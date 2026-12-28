@@ -19,6 +19,7 @@ import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/features/agents/desktop/desktop_metrics.dart';
 import 'package:chuk_chat/features/agents/rooms/room_faces.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_chrome.dart';
+import 'package:chuk_chat/shared/components/app_search_field.dart';
 
 /// What the user picked.
 sealed class QuickSwitcherPick {
@@ -199,14 +200,12 @@ class _QuickSwitcherState extends State<QuickSwitcher> {
                     skipTraversal: true,
                     onKeyEvent: (FocusNode node, KeyEvent event) =>
                         _onKey(node, event, matches.length),
-                    // The sidebar's search field.
-                    child: SbSearchField(
+                    child: AppSearchField(
                       key: const ValueKey<String>('quick-switcher-field'),
                       controller: _query,
                       focusNode: _queryFocus,
                       autofocus: true,
                       hintText: 'Jump to an agent or a room',
-                      onClear: _query.clear,
                       onSubmitted: (_) {
                         if (matches.isNotEmpty) _open(matches[index]);
                       },

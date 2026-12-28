@@ -35,7 +35,7 @@ whole-word matches and include a few doc-comment mentions.
 | 11 | Composer + send | Primary action emphasis | Send button is a custom widget | Check against M3E icon button M size, square shape, pressed morph | S |
 | 12 | Attach menu (`+`) | FAB menu is for 2–6 actions from a FAB; from an inline `+` the official choice is a menu | Anchored menu, fine | Keep the menu; give the rows icons in the leading slot (already), M3E spacing | S |
 | 13 | Dialogs | Dialog (M3E: extra-large corner, emphasized headline) | 74 `showDialog`, 59 `AlertDialog`, no wrapper | One `showExpressiveDialog` wrapper; emphasized title type | M |
-| 14 | Bottom sheets | Bottom sheet | 17 raw `showModalBottomSheet`, 4 `expressiveSheet` | All through one sheet wrapper with the official drag handle and spring | M |
+| 14 | Bottom sheets | Bottom sheet | Done (CHAT-446): `showAppSheet` + `AppSheetFrame`, `docs/DESIGN.md` §2.3 | Open: the official open spring | S |
 | 15 | Snackbars | Snackbar | 80 `showSnackBar`; theme already makes them floating pills | Route through `pillToast`; check spec corner and colours | S |
 | 16 | Selection | Switch (M3E icon thumb), Slider (M3E sizes, inset icon), Checkbox, Radio | Default M3 look, no slider/checkbox theme | Theme switch thumb icons, M3E slider, checkbox theme | S |
 | 17 | Segmented / toggles | Button group (connected) | 2 `SegmentedButton`, `ConnectedGroup` pill | Move both to an M3E connected button group with neighbour push | M |

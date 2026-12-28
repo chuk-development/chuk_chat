@@ -23,6 +23,7 @@ import 'package:chuk_chat/features/workspaces/services/workspace_file_upload.dar
 import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
 import 'package:chuk_chat/shared/feedback/nice_snackbar.dart';
 import 'package:chuk_chat/features/workspaces/widgets/workspace_file_viewer.dart';
+import 'package:chuk_chat/features/chat/widgets/chat_picker.dart';
 
 /// Shared workspace actions for a [State] that manages a single workspace.
 ///
@@ -195,7 +196,9 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: Text(deleteLabel ?? 'Delete'),
           ),
         ],
@@ -276,10 +279,9 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
   // ---------------------------------------------------------------------
 
   /// Lets the user pick one of the chats that are not in the workspace yet and
-  /// adds it. [pickChat] owns the presentation (dialog or bottom sheet).
+  /// adds it.
   Future<void> addChatToWorkspace({
     required Iterable<String> existingChatIds,
-    required Future<StoredChat?> Function(List<StoredChat> available) pickChat,
   }) async {
     final existing = existingChatIds.toSet();
     final availableChats = ChatStorageService.savedChats
@@ -291,7 +293,11 @@ mixin WorkspaceActionsMixin<T extends StatefulWidget> on State<T> {
       return;
     }
 
-    final selected = await pickChat(availableChats);
+    final selected = await showChatPicker(
+      context,
+      title: 'Add a chat',
+      chats: availableChats,
+    );
     if (selected == null || !mounted) return;
 
     try {

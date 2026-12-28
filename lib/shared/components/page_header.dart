@@ -37,6 +37,12 @@ TextStyle pageHeaderTitleStyle(ThemeData theme) {
   );
 }
 
+/// The style of every sheet title, and of the title of a dialog built from
+/// one: the page title's face, a step larger (18 px, weight 700).
+TextStyle sheetTitleStyle(ThemeData theme) =>
+    pageHeaderTitleStyle(theme)
+        .copyWith(fontSize: 18, fontWeight: FontWeight.w700, height: 1.25);
+
 /// The frosted material behind a page header.
 ///
 /// It fills its box: the status bar and the header row. What scrolls under

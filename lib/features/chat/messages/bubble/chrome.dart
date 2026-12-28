@@ -261,24 +261,7 @@ extension _MessageBubbleChrome on _MessageBubbleState {
     unawaited(
       showMenuSheet<void>(
         context,
-        header: Row(
-          children: [
-            AppIcon(
-              Icons.language,
-              size: 18,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-                color: colorScheme.onSurface,
-              ),
-            ),
-          ],
-        ),
+        title: label,
         groups: <List<Widget>>[rows(popover: false)],
       ),
     );

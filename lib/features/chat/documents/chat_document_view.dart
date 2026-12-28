@@ -451,7 +451,6 @@ class _ChatDocumentViewState extends State<ChatDocumentView> {
           textColor: theme.colorScheme.onSurface,
           accentColor: theme.colorScheme.primary,
           fontSize: 14,
-          surfaceColor: theme.colorScheme.surface,
           onTapLink: (href) => openDocumentLink(context, href),
         ),
       ),

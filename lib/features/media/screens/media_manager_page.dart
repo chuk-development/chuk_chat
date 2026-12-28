@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import 'package:chuk_chat/shared/components/page_header.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/shared/layout/floating_chrome_surface.dart';
 
@@ -1811,13 +1812,13 @@ class _PdfPreviewDialog extends StatelessWidget {
                   Expanded(
                     child: Text(
                       name,
-                      style: theme.textTheme.titleMedium,
+                      style: sheetTitleStyle(theme),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  IconButton(
-                    icon: const AppIcon(Icons.close),
+                  FloatingHeaderButton(
+                    icon: Icons.close,
                     tooltip: MaterialLocalizations.of(context)
                         .closeButtonTooltip,
                     onPressed: () => Navigator.of(context).pop(),
@@ -1989,11 +1990,11 @@ class _ImageInfoDialog extends StatelessWidget {
                       Expanded(
                         child: Text(
                           'Image info',
-                          style: theme.textTheme.titleLarge,
+                          style: sheetTitleStyle(theme),
                         ),
                       ),
-                      IconButton(
-                        icon: const AppIcon(Icons.close),
+                      FloatingHeaderButton(
+                        icon: Icons.close,
                         tooltip: MaterialLocalizations.of(context)
                             .closeButtonTooltip,
                         onPressed: () => Navigator.of(context).pop(),

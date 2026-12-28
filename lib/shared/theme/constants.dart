@@ -116,6 +116,7 @@ const double kRadiusField = 16.0;
 const double kRadiusMenu = 16.0;
 const double kRadiusRow = 14.0;
 const double kRadiusDialog = 28.0;
+const double kRadiusSheet = 36.0; // top corners of a bottom sheet
 
 /// Stadium radius for every button. Buttons are pills app-wide.
 const double kRadiusPill = 999.0;
@@ -293,7 +294,7 @@ ThemeData buildAppTheme({
       p?.onSurfaceVariant ?? iconFg.withValues(alpha: scaled(0.82));
 
   // The user's own bubble. A coloured accent fills it at 80 % over the page;
-  // its text keeps the reader's icon colour unless that falls below 2 : 1,
+  // its text keeps the reader's icon colour unless that falls below 2.5 : 1,
   // then black or white. A grey accent (Plane, white, black) would give grey
   // under white or black text, which reads as a disabled button. Then the
   // bubble is a raised surface like a card or menu, with the normal text
@@ -325,7 +326,7 @@ ThemeData buildAppTheme({
     primary: accent,
     // What sits on an accent fill: a filled button's label, its glyph, a
     // selected pill segment, a badge. The reader's own icon colour, unless
-    // it is below 2 : 1 on the accent; then black or white, whichever reads
+    // it is below 2.5 : 1 on the accent; then black or white, whichever reads
     // better (`readableOnFill`). White on an orange accent stays white; the
     // near-white default icon colour on the pastel blue default (1.33 : 1)
     // becomes black.
@@ -414,6 +415,12 @@ ThemeData buildAppTheme({
   // textTheme; the chat body keeps its own resolved font on top of this.
   final String? uiFontFamily = resolveUiFontFamily(uiFont);
 
+  // A bare style has no family, and a component theme replaces the text
+  // theme's one: buttons and chips then fell back to the platform font.
+  final TextStyle buttonText = _kButtonTextStyle.copyWith(
+    fontFamily: uiFontFamily,
+  );
+
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
@@ -436,6 +443,7 @@ ThemeData buildAppTheme({
       behavior: SnackBarBehavior.floating,
       backgroundColor: surface,
       contentTextStyle: TextStyle(
+        fontFamily: uiFontFamily,
         color: iconFg,
         fontSize: 14,
         fontWeight: FontWeight.w500,
@@ -526,7 +534,7 @@ ThemeData buildAppTheme({
         disabledForegroundColor: iconFg.withValues(alpha: 0.38),
         padding: _kButtonPadding,
         minimumSize: _kButtonMinSize,
-        textStyle: _kButtonTextStyle,
+        textStyle: buttonText,
         elevation: 0,
       ).copyWith(shape: _kM3eButtonShape),
     ),
@@ -536,7 +544,7 @@ ThemeData buildAppTheme({
         foregroundColor: iconFg,
         padding: _kButtonPadding,
         minimumSize: _kButtonMinSize,
-        textStyle: _kButtonTextStyle,
+        textStyle: buttonText,
         elevation: 0,
       ).copyWith(shape: _kM3eButtonShape),
     ),
@@ -546,7 +554,7 @@ ThemeData buildAppTheme({
         side: BorderSide(color: outline),
         padding: _kButtonPadding,
         minimumSize: _kButtonMinSize,
-        textStyle: _kButtonTextStyle,
+        textStyle: buttonText,
       ).copyWith(shape: _kM3eButtonShape),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -554,7 +562,7 @@ ThemeData buildAppTheme({
         foregroundColor: accentInk,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         minimumSize: const Size(0, 44),
-        textStyle: _kButtonTextStyle,
+        textStyle: buttonText,
       ).copyWith(shape: _kM3eButtonShape),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -568,7 +576,7 @@ ThemeData buildAppTheme({
         selectedBackgroundColor: primaryContainer,
         shape: RoundedRectangleBorder(borderRadius: kBorderRadiusPill),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        textStyle: _kButtonTextStyle,
+        textStyle: buttonText,
       ),
     ),
     chipTheme: ChipThemeData(
@@ -576,7 +584,11 @@ ThemeData buildAppTheme({
       selectedColor: primaryContainer,
       side: BorderSide(color: outlineVariant),
       shape: RoundedRectangleBorder(borderRadius: kBorderRadiusPill),
-      labelStyle: TextStyle(color: iconFg, fontSize: 13),
+      labelStyle: TextStyle(
+        fontFamily: uiFontFamily,
+        color: iconFg,
+        fontSize: 13,
+      ),
     ),
 
     // Progress and sliders on the current Material 3 spec (not the 2023
@@ -597,7 +609,11 @@ ThemeData buildAppTheme({
       elevation: 3,
       shape: RoundedRectangleBorder(borderRadius: kBorderRadiusMenu),
       menuPadding: const EdgeInsets.symmetric(vertical: 8),
-      textStyle: TextStyle(color: iconFg, fontSize: 14),
+      textStyle: TextStyle(
+        fontFamily: uiFontFamily,
+        color: iconFg,
+        fontSize: 14,
+      ),
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
@@ -629,14 +645,21 @@ ThemeData buildAppTheme({
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(kRadiusDialog),
       ),
+      // The title of a sheet (`sheetTitleStyle`), so a question and a picker
+      // speak with one voice.
+      titleTextStyle: TextStyle(
+        fontFamily: uiFontFamily,
+        color: iconFg.withValues(alpha: 0.92),
+        fontSize: 18,
+        height: 1.25,
+        fontWeight: FontWeight.w700,
+      ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: surfaceLow,
       elevation: 0,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(kRadiusDialog),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(kRadiusSheet)),
       ),
     ),
     tooltipTheme: TooltipThemeData(
@@ -644,7 +667,11 @@ ThemeData buildAppTheme({
         color: surfaceHighest,
         borderRadius: BorderRadius.circular(8),
       ),
-      textStyle: TextStyle(color: iconFg, fontSize: 12),
+      textStyle: TextStyle(
+        fontFamily: uiFontFamily,
+        color: iconFg,
+        fontSize: 12,
+      ),
     ),
 
     // ── Text fields ───────────────────────────────────────────────────

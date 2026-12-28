@@ -70,6 +70,7 @@ import 'package:chuk_chat/features/openui/openui_message_block.dart';
 import 'package:chuk_chat/features/openui/openui_fence.dart';
 import 'package:chuk_chat/features/chat/messages/growing_text_scan.dart';
 import 'package:chuk_chat/features/chat/models/chat_reply.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
 import 'package:chuk_chat/features/chat/messages/messenger_context_menu.dart';
 import 'package:chuk_chat/features/chat/messages/message_reaction_badge.dart';

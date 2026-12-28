@@ -172,10 +172,6 @@ class _WorkspaceDetailPageState extends State<_WorkspaceDetailDesktop>
   Future<void> _addChat() {
     return addChatToWorkspace(
       existingChatIds: _project?.chatIds ?? const <String>[],
-      pickChat: (availableChats) => showDialog<StoredChat>(
-        context: context,
-        builder: (context) => _ChatSelectorDialog(chats: availableChats),
-      ),
     );
   }
 
@@ -699,7 +695,9 @@ class _WorkspaceDetailPageState extends State<_WorkspaceDetailDesktop>
                               TextButton(
                                 onPressed: () => Navigator.pop(context, true),
                                 style: TextButton.styleFrom(
-                                  foregroundColor: Colors.red,
+                                  foregroundColor: Theme.of(context)
+                                      .colorScheme
+                                      .error,
                                 ),
                                 child: const Text('Delete'),
                               ),
@@ -849,108 +847,6 @@ class _ContextUsageBar extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-// ---------- Chat Selector Dialog ----------
-
-class _ChatSelectorDialog extends StatefulWidget {
-  final List<StoredChat> chats;
-
-  const _ChatSelectorDialog({required this.chats});
-
-  @override
-  State<_ChatSelectorDialog> createState() => _ChatSelectorDialogState();
-}
-
-class _ChatSelectorDialogState extends State<_ChatSelectorDialog> {
-  final _searchController = TextEditingController();
-  late List<StoredChat> _filtered;
-
-  @override
-  void initState() {
-    super.initState();
-    _filtered = widget.chats;
-    _searchController.addListener(_filter);
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _filter() {
-    final query = _searchController.text.toLowerCase();
-    setState(() {
-      if (query.isEmpty) {
-        _filtered = widget.chats;
-      } else {
-        _filtered = widget.chats.where((chat) {
-          final name = (chat.customName ?? chat.previewText).toLowerCase();
-          return name.contains(query);
-        }).toList();
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Select Chat'),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.chats.length > 5)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Search chats...',
-                    prefixIcon: const AppIcon(Icons.search, size: 20),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                ),
-              ),
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: _filtered.length,
-                itemBuilder: (context, index) {
-                  final chat = _filtered[index];
-                  return ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    title: Text(
-                      chat.customName ?? chat.previewText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      '${chat.messages.length} messages',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    onTap: () => Navigator.pop(context, chat),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-      ],
     );
   }
 }

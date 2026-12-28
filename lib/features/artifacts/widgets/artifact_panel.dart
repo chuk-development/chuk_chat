@@ -931,8 +931,10 @@ class ArtifactBottomSheet extends StatelessWidget {
         return PrimaryScrollController(
           controller: scrollController,
           child: Material(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            color: appSheetColor(context),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(kMenuSheetRadius),
+            ),
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
@@ -944,17 +946,9 @@ class ArtifactBottomSheet extends StatelessWidget {
                       Navigator.of(context).maybePop();
                     }
                   },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.onSurface
-                            .withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
+                  child: const Padding(
+                    padding: EdgeInsets.fromLTRB(0, 14, 0, 8),
+                    child: MenuSheetHandle(),
                   ),
                 ),
                 Expanded(

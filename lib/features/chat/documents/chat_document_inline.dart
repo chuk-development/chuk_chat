@@ -439,7 +439,6 @@ class _InlineChatDocumentState extends State<InlineChatDocument> {
               textColor: scheme.onSurface,
               accentColor: scheme.primary,
               fontSize: 13.5,
-              surfaceColor: bubble.fill,
               onTapLink: (String href) => openDocumentLink(context, href),
             ),
             if (cut) ...<Widget>[

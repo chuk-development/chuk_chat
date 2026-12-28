@@ -69,7 +69,7 @@ void main() {
       find.widgetWithText(TextField, 'Server URL'),
       'https://api.github.com/mcp',
     );
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Connect'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Connect'));
     await tester.pumpAndSettle();
 
     // The config reached the store and the row shows under Connected, named
@@ -105,7 +105,7 @@ void main() {
       find.widgetWithText(TextField, 'Server URL'),
       'not a url',
     );
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Connect'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Connect'));
     await tester.pumpAndSettle();
 
     expect(await store.load(), isEmpty);

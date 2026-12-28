@@ -10,6 +10,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:chuk_chat/features/chat/composer/chat_composer_box.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/chat/screens/chat_ui_desktop.dart';
 import 'package:chuk_chat/features/chat/composer/composer_send_button.dart';
@@ -71,7 +72,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('desktop composer: target beside the field, one action row', (
+  testWidgets('desktop composer: the text on top, one action row', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1440, 900);
@@ -93,7 +94,7 @@ void main() {
     final Finder composer = find
         .ancestor(
           of: find.byType(ComposerSendButton),
-          matching: find.byType(Stack),
+          matching: find.byType(ChatComposerFrame),
         )
         .first;
     final Rect send = tester.getRect(find.byType(ComposerSendButton));
@@ -112,21 +113,14 @@ void main() {
       findsNothing,
     );
 
-    // The target shares the field's first line: it does not stand on a row
-    // of its own above the text.
-    expect(send.left, greaterThanOrEqualTo(field.right));
-    expect(
-      field.top,
-      lessThanOrEqualTo(send.top + 1),
-      reason: 'the field starts at the top of the box, level with the target',
-    );
-    expect(field.top, lessThan(send.center.dy));
-
-    // Every action-row target shares one vertical centre, under the field.
-    for (final Rect r in <Rect>[add, mic]) {
-      expect(r.center.dy, closeTo(mic.center.dy, 1));
+    // The text has the full width; every action is on one line under it, at
+    // one height (CHAT-448).
+    for (final Rect r in <Rect>[add, mic, send]) {
+      expect(r.center.dy, closeTo(send.center.dy, 1));
       expect(r.top, greaterThanOrEqualTo(field.bottom));
     }
-    expect(send.bottom, lessThanOrEqualTo(mic.top));
+    expect(field.right, greaterThan(mic.right));
+    expect(add.right, lessThan(mic.left));
+    expect(mic.right, lessThan(send.left));
   });
 }

@@ -24,6 +24,7 @@ import 'package:chuk_chat/features/maps/map_geometry.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/features/maps/widgets/map_tiles.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 /// Fixed signal colours: they mean the same on every theme, like road signs.
 Color mapFeatureColor(MapFeatureKind kind) => switch (kind) {
@@ -566,14 +567,9 @@ class _FeaturesFullscreenPage extends StatelessWidget {
 
 /// The detail sheet of one feature: what, when, detour, source.
 Future<void> showMapFeatureDetails(BuildContext context, MapFeatureSpec spec) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-    ),
-    builder: (ctx) => _FeatureDetails(spec: spec),
+  return showAppSheet<void>(
+    context,
+    builder: (_) => _FeatureDetails(spec: spec),
   );
 }
 
@@ -597,61 +593,39 @@ class _FeatureDetails extends StatelessWidget {
       if (spec.town != null) spec.town!,
     ].join(', ');
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _KindBadge(kind: spec.kind, size: 30),
-                const SizedBox(width: 10),
-                Text(
-                  _kindName(context, spec.kind),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: mapFeatureColor(spec.kind),
-                  ),
-                ),
-              ],
+    return AppSheetFrame(
+      leading: _KindBadge(kind: spec.kind, size: 30),
+      title: spec.label,
+      subtitle: _kindName(context, spec.kind),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (where.isNotEmpty && where != spec.label)
+            _DetailLine(icon: HugeIcons.mapPin, text: where),
+          if (spec.dates != null)
+            _DetailLine(icon: HugeIcons.calendar03, text: spec.dates!),
+          if (spec.info != null)
+            _DetailLine(icon: HugeIcons.informationCircle, text: spec.info!),
+          if (spec.detour != null)
+            _DetailLine(
+              icon: HugeIcons.route01,
+              text: '${de ? 'Umleitung' : 'Detour'}: ${spec.detour}',
             ),
-            const SizedBox(height: 12),
-            Text(
-              spec.label,
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
+          // AI-controlled input — only http(s) may reach the OS launcher.
+          if (sourceUri != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: ExpressiveButton(
+                icon: Icons.open_in_new,
+                label: de ? 'Quelle öffnen' : 'Open source',
+                tonal: true,
+                dense: true,
+                onTap: () =>
+                    launchUrl(sourceUri, mode: LaunchMode.externalApplication),
+              ),
             ),
-            if (where.isNotEmpty && where != spec.label)
-              _DetailLine(icon: HugeIcons.mapPin, text: where),
-            if (spec.dates != null)
-              _DetailLine(icon: HugeIcons.calendar03, text: spec.dates!),
-            if (spec.info != null)
-              _DetailLine(icon: HugeIcons.informationCircle, text: spec.info!),
-            if (spec.detour != null)
-              _DetailLine(
-                icon: HugeIcons.route01,
-                text: '${de ? 'Umleitung' : 'Detour'}: ${spec.detour}',
-              ),
-            // AI-controlled input — only http(s) may reach the OS launcher.
-            if (sourceUri != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: ExpressiveButton(
-                  icon: Icons.open_in_new,
-                  label: de ? 'Quelle öffnen' : 'Open source',
-                  tonal: true,
-                  dense: true,
-                  onTap: () => launchUrl(
-                    sourceUri,
-                    mode: LaunchMode.externalApplication,
-                  ),
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

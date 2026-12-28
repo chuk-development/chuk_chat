@@ -25,6 +25,5 @@ const double kDeskDetailsDefault = 340;
 /// before the thread is squeezed any further.
 const double kDeskThreadMin = 420;
 
-/// Dialogs on the desktop: at most this wide, with this corner.
+/// Dialogs on the desktop: at most this wide.
 const double kDeskDialogMaxWidth = 480;
-const double kDeskDialogRadius = 20;

@@ -22,10 +22,9 @@ import 'package:chuk_chat/features/automations/services/automations_source.dart'
 import 'package:chuk_chat/shared/expressive/connected_group.dart';
 import 'package:chuk_chat/shared/expressive/feedback.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
-import 'package:chuk_chat/features/agents/desktop/desktop_dialog.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
-import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/features/automations/widgets/schedule_picker.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 /// The widest the editor gets as a desktop dialog: room for the schedule
 /// pills, the "Where runs go" choice and the switch titles in full.
@@ -53,28 +52,17 @@ Future<AgentsAutomation?> showAutomationEditor(
     source: source,
     webhooks: webhooks,
   );
-  if (isAgentsDesktop(context)) {
-    // The root navigator: opened from the narrow details pane, the dialog
-    // still sits in the middle of the window, not inside the pane.
-    return showDialog<AgentsAutomation>(
-      context: context,
-      builder: (BuildContext dialogContext) => AgentsDesktopDialog(
-        maxWidth: kAutomationEditorDialogMaxWidth,
-        // The sheet's surface: the fields and pills keep their contrast.
-        backgroundColor: Theme.of(dialogContext)
-            .colorScheme
-            .surfaceContainerLow,
-        child: AutomationEditorDialogFrame(title: title, child: form),
-      ),
-    );
-  }
-  return expressiveSheet<AgentsAutomation>(context, title: title, child: form);
+  return showAppSheet<AgentsAutomation>(
+    context,
+    maxWidth: kAutomationEditorDialogMaxWidth,
+    builder: (_) => AutomationEditorFrame(title: title, child: form),
+  );
 }
 
-/// The desktop dialog around the form: the title with a close button, then
-/// the form, whose body scrolls and whose Save stays at the bottom.
-class AutomationEditorDialogFrame extends StatelessWidget {
-  const AutomationEditorDialogFrame({
+/// The sheet around the form: the form's body scrolls and its Save stays at
+/// the bottom.
+class AutomationEditorFrame extends StatelessWidget {
+  const AutomationEditorFrame({
     super.key,
     required this.title,
     required this.child,
@@ -84,51 +72,11 @@ class AutomationEditorDialogFrame extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return Padding(
-      key: const ValueKey<String>('automation-editor-dialog'),
-      padding: const EdgeInsets.fromLTRB(28, 20, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.headlineSmall,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 12),
-              FloatingHeaderButton(
-                key: const ValueKey<String>('automation-editor-close'),
-                icon: Icons.close_rounded,
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          // The form's own right edge lines up with the title, not with the
-          // close button's padding.
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[child],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppSheetFrame(
+    title: title,
+    scrollable: false,
+    child: AppSheetFlexBody(child: child),
+  );
 }
 
 AppLocalizations _l10n(BuildContext context) =>
@@ -1090,7 +1038,12 @@ class _AutomationEditorFormState extends State<AutomationEditorForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Flexible(child: SingleChildScrollView(child: body)),
+            Flexible(
+              child: AppScrollFade(
+                color: appSheetColor(context),
+                child: SingleChildScrollView(child: body),
+              ),
+            ),
             const SizedBox(height: 12),
             footer,
           ],

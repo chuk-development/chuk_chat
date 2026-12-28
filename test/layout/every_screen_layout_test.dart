@@ -50,7 +50,7 @@ import 'package:chuk_chat/features/settings/screens/tool_calling_settings_page.d
 import 'package:chuk_chat/features/payments/screens/usage_details_page.dart';
 import 'package:chuk_chat/features/agents/mobile/mobile_agent_list.dart';
 import 'package:chuk_chat/features/agents/mobile/mobile_agent_sheet.dart';
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
+import 'package:chuk_chat/features/agents/widgets/sidekick_composer_pill.dart';
 import 'package:chuk_chat/features/chat/composer/mobile_home_composer.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_top_bar.dart';
 import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
@@ -79,6 +79,7 @@ import 'package:chuk_chat/features/model_selection/widgets/model_selection_dropd
 import 'package:chuk_chat/features/agents/rooms/room_create_sheet.dart';
 import 'package:chuk_chat/features/agents/rooms/room_list_view.dart';
 import 'package:chuk_chat/features/agents/rooms/room_members_sheet.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 import '../support/agent_mail_fake.dart';
 import '../support/fake_relay_controller.dart';
@@ -245,11 +246,7 @@ Widget _sheetHost(WidgetBuilder builder) => Scaffold(
   body: Builder(
     builder: (BuildContext context) => Center(
       child: TextButton(
-        onPressed: () => showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          builder: builder,
-        ),
+        onPressed: () => showAppSheet<void>(context, builder: builder),
         child: const Text('Open'),
       ),
     ),
@@ -512,19 +509,20 @@ List<_Screen> _screens() => <_Screen>[
         onMenu: () {},
         centre: AppModeSwitch(mode: AppMode.agents, onChanged: (_) {}),
         onAdd: () {},
-        strip: ChatTitleStrip(
-          entries: const <SwipeChatEntry>[
-            SwipeChatEntry(id: 'home', title: 'Home', subtitle: 'Dashboard'),
-            SwipeChatEntry(
-              id: 'amber',
-              title: 'Chief of Staff with a long name',
-              subtitle: 'The build is green and the notes are out.',
-              unread: true,
-            ),
-          ],
-          selectedId: 'amber',
-          onTap: () {},
+      ),
+    ),
+  ),
+  _Screen(
+    'agents/sidekick_composer_pill',
+    (_) => _hosted(
+      SidekickComposerPill(
+        place: const SwipeChatEntry(
+          id: 'amber',
+          title: 'Chief of Staff with a long name',
+          leading: Icon(Icons.face),
         ),
+        frame: GlobalKey(),
+        onSettings: () {},
       ),
     ),
   ),
@@ -711,7 +709,7 @@ List<_Screen> _screens() => <_Screen>[
     'widgets/room_create_sheet',
     (_) => _sheetHost(
       (BuildContext context) =>
-          RoomCreateSheet(agents: _roster(), onSubmit: (_) {}, onCancel: () {}),
+          RoomCreateSheet(agents: _roster(), onSubmit: (_) {}),
     ),
     after: _openSheet,
   ),

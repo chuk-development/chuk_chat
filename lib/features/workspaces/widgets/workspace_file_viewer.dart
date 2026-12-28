@@ -14,6 +14,7 @@ import 'package:chuk_chat/features/workspaces/services/workspace_storage_service
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/components/page_header.dart';
 
 /// Dialog to view and edit workspace files and their markdown summaries
 class WorkspaceFileViewer extends StatefulWidget {
@@ -224,7 +225,6 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
 
     return Dialog(
       backgroundColor: bgColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
         width: dialogWidth.clamp(400.0, 1000.0),
         height: dialogHeight.clamp(400.0, 800.0),
@@ -243,11 +243,7 @@ class _WorkspaceFileViewerState extends State<WorkspaceFileViewer>
                     children: [
                       Text(
                         widget.file.fileName,
-                        style: TextStyle(
-                          color: iconFg,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: sheetTitleStyle(Theme.of(context)),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),

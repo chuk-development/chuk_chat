@@ -16,15 +16,10 @@ class ContinueDock extends StatelessWidget {
     super.key,
     required this.visible,
     required this.onContinue,
-    this.trailingInset = 0,
   });
 
   final bool visible;
   final VoidCallback onContinue;
-
-  /// Space kept free on the right, for a send button floating over the
-  /// composer's top right corner (desktop).
-  final double trailingInset;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +29,7 @@ class ContinueDock extends StatelessWidget {
         AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
     return Padding(
       key: const ValueKey<String>('composer-continue-dock'),
-      padding: EdgeInsets.only(bottom: 6, right: trailingInset),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Container(
         padding: const EdgeInsets.only(left: 10, right: 4, top: 4, bottom: 4),
         constraints: const BoxConstraints(minHeight: 36),

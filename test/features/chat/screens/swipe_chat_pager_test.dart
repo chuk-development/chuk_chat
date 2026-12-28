@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
 import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
 
 const List<SwipeChatEntry> _entries = <SwipeChatEntry>[
@@ -138,8 +137,8 @@ void main() {
       final TestGesture gesture = await tester.startGesture(
         tester.getCenter(find.text('message line 3')),
       );
-      // The first move is already far past the selection's slop (8) and the
-      // pager's (4.8): whoever sees it first wins the arena.
+      // The first move is already far past the slop (8) that the selection
+      // and the pager share: whoever sees it first wins the arena.
       for (int i = 0; i < 6; i++) {
         await gesture.moveBy(const Offset(-40, 0));
         await tester.pump(const Duration(milliseconds: 16));
@@ -149,6 +148,27 @@ void main() {
       expect(host.selected, 'b');
     },
   );
+
+  // The pager used Flutter's default slop (18), not the device's (8), so the
+  // text selection took every slow swipe (CHAT-445).
+  testWidgets('a slow swipe over a SelectionArea switches', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const _SelectableHost());
+    final _SelectableHostState host = tester.state(
+      find.byType(_SelectableHost),
+    );
+    final TestGesture gesture = await tester.startGesture(
+      tester.getCenter(find.text('message line 3')),
+    );
+    for (int i = 0; i < 100; i++) {
+      await gesture.moveBy(const Offset(-3, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(host.selected, 'b');
+  });
 
   testWidgets(
     'a vertical scroll with a little sideways jitter does not switch',
@@ -564,60 +584,6 @@ void main() {
     expect(host.calls, isEmpty);
     expect(controller.progress.value, 0);
     expect(tester.getTopLeft(find.byType(_Chat)).dx, 0);
-  });
-
-  testWidgets('a drag on a ChatTitleStrip wired to the pager switches chats', (
-    WidgetTester tester,
-  ) async {
-    final SwipeChatPagerController controller = SwipeChatPagerController();
-    addTearDown(controller.dispose);
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    String selected = 'b';
-    await tester.pumpWidget(
-      StatefulBuilder(
-        builder: (BuildContext context, StateSetter setState) => MaterialApp(
-          home: Scaffold(
-            body: Column(
-              children: <Widget>[
-                ChatTitleStrip(
-                  entries: _entries,
-                  selectedId: selected,
-                  controller: controller,
-                ),
-                Expanded(
-                  child: SwipeChatPager(
-                    entries: _entries,
-                    selectedId: selected,
-                    controller: controller,
-                    onSelected: (String id) => setState(() => selected = id),
-                    child: _Chat(chatId: selected),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    final Finder strip = find.byType(ChatTitleStrip);
-    await tester.timedDrag(
-      strip,
-      const Offset(-160, 0),
-      const Duration(milliseconds: 600),
-    );
-    await tester.pumpAndSettle();
-    expect(selected, 'c');
-    expect(find.text('chat c'), findsOneWidget);
-
-    await tester.timedDrag(
-      strip,
-      const Offset(160, 0),
-      const Duration(milliseconds: 600),
-    );
-    await tester.pumpAndSettle();
-    expect(selected, 'b');
   });
 }
 

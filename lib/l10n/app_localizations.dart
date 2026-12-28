@@ -759,10 +759,19 @@ class AppLocalizations {
   String get free => _get('free');
   String get best => _get('best');
   String get autoCheapest => _get('autoCheapest');
-  String autoCheapestCurrently(String provider, String price) =>
-      _get('autoCheapestCurrently')
+
+  /// Under "Auto": the provider it uses now, with its prices and speed.
+  String autoNow(String provider, String details) =>
+      _get('autoNow')
           .replaceAll('{provider}', provider)
-          .replaceAll('{price}', price);
+          .replaceAll('{details}', details);
+  String get providerSearchHint => _get('providerSearchHint');
+  String get providerDisabled => _get('providerDisabled');
+
+  // ── Pickers ────────────────────────────────────────────────
+  String get pickerEmpty => _get('pickerEmpty');
+  String pickerNoMatchFor(String query) =>
+      _get('pickerNoMatchFor').replaceAll('{query}', query);
 
   // ── Message bubble / chat ──────────────────────────────────
   String get openInMailApp => _get('openInMailApp');
@@ -836,6 +845,13 @@ class AppLocalizations {
   String get models => _get('models');
   String get searchModels => _get('searchModels');
   String get pickerManageModels => _get('pickerManageModels');
+  String get composerAdd => _get('composerAdd');
+  String get composerDictate => _get('composerDictate');
+  String get composerStopRecording => _get('composerStopRecording');
+  String get composerFullScreen => _get('composerFullScreen');
+  String get composerNoImages => _get('composerNoImages');
+  String get pickerMoreModels => _get('pickerMoreModels');
+  String get pickerThinking => _get('pickerThinking');
   String get pickerYourModels => _get('pickerYourModels');
   String get pickerAllModels => _get('pickerAllModels');
   String get pickerNoMatches => _get('pickerNoMatches');

@@ -616,40 +616,12 @@ extension _MessageBubbleTools on _MessageBubbleState {
   }
 
   void _showToolCallDetails(ToolCall toolCall) {
-    final theme = Theme.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    unawaited(
+      showAppSheet<void>(
+        context,
+        title: toolCall.name,
+        builder: (_) => _buildToolCallExpandedWidget(toolCall),
       ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(sheetContext).size.height * 0.75,
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    toolCall.name,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildToolCallExpandedWidget(toolCall),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 

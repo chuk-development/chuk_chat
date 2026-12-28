@@ -17,10 +17,11 @@
 // the stop face shows and the chat can call (CHAT-335): the voice-call glyph
 // on a tonal, outlined target directly left of stop, so the user can switch
 // into the call while the answer keeps streaming. Stop stays where it is.
-// The composer reserves room for it with [ComposerSendButton.chatInsetFor].
+// Both stand at the end of the composer's action row.
 
 import 'package:flutter/material.dart';
 
+import 'package:chuk_chat/features/chat/composer/composer_targets.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
@@ -53,18 +54,18 @@ class ComposerSendButton extends StatelessWidget {
     this.semanticsId = 'send_button',
     this.sendTooltip,
     this.voiceBesideStop = false,
+    this.liveWhenEmpty = false,
   });
 
-  static const double chatWidth = 44;
-  static const double chatHeight = 36;
+  /// Takes the tap with an empty field too: the caller checks the text
+  /// itself (a group's composer). The target still looks quiet then.
+  final bool liveWhenEmpty;
 
-  /// Gap between the two targets, and between the targets and the text.
+  static const double chatWidth = 48;
+  static const double chatHeight = 40;
+
+  /// Gap between the two targets.
   static const double chatGap = 8;
-  static const double chatInset = chatWidth + chatGap;
-
-  /// The right inset of the composer content while the voice target stands
-  /// beside stop: both targets and their gaps.
-  static const double chatInsetWithVoice = chatInset + chatWidth + chatGap;
 
   /// Semantics id and key of the voice target beside stop.
   static const String voiceBesideStopId = 'composer_voice_while_streaming';
@@ -85,6 +86,7 @@ class ComposerSendButton extends StatelessWidget {
     this.semanticsId = 'send_button',
     this.sendTooltip,
   }) : voiceBesideStop = true,
+       liveWhenEmpty = false,
        hasOtherContent = hasAttachments || recording,
        stopping = stopsWhile(busy: busy, micActive: recording),
        onSend = recording ? sendRecording : sendText,
@@ -167,21 +169,6 @@ class ComposerSendButton extends StatelessWidget {
           ) ==
           ComposerSendFace.stop;
 
-  /// The right inset the chat composer keeps free for its targets, so text
-  /// never runs under them. Same inputs as [showsVoiceBesideStop].
-  static double chatInsetFor({
-    required bool stopping,
-    required bool voiceAvailable,
-    bool loading = false,
-  }) =>
-      showsVoiceBesideStop(
-        stopping: stopping,
-        voiceAvailable: voiceAvailable,
-        loading: loading,
-      )
-      ? chatInsetWithVoice
-      : chatInset;
-
   /// The face for a composer state. Loading wins, then stop, then content.
   /// Whether a busy chat (a response streams, or a send is in flight) makes
   /// the target the stop target. Not while the microphone is open: then the
@@ -221,15 +208,22 @@ class ComposerSendButton extends StatelessWidget {
 
   Widget _build(BuildContext context, ComposerSendFace face, bool hasContent) {
     final ThemeData theme = Theme.of(context);
-    final Color fill = face == ComposerSendFace.stop
+    // Nothing to send yet: a quiet target, not a strong one that does not
+    // answer.
+    final bool idle = face == ComposerSendFace.send && !hasContent;
+    final Color fill = idle
+        ? composerTargetFill(theme)
+        : face == ComposerSendFace.stop
         ? Colors.red
         : theme.colorScheme.primary;
-    final Color on = theme.accentButtonForeground(fill);
+    final Color on = idle
+        ? theme.resolvedIconColor.withValues(alpha: 0.45)
+        : theme.accentButtonForeground(fill);
     final VoidCallback? onTap = switch (face) {
       ComposerSendFace.loading => null,
       ComposerSendFace.stop => onStop,
       ComposerSendFace.voice => onVoice,
-      ComposerSendFace.send => hasContent ? onSend : null,
+      ComposerSendFace.send => hasContent || liveWhenEmpty ? onSend : null,
     };
     final String label = switch (face) {
       ComposerSendFace.loading => 'Transcribing',

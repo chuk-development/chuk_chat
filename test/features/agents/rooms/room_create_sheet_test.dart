@@ -15,18 +15,13 @@ AgentsAgent _agent(String id, String name, {String? role}) => AgentsAgent(
 void main() {
   Future<List<AgentsRoomDraft>> pump(
     WidgetTester tester,
-    List<AgentsAgent> agents, {
-    VoidCallback? onCancel,
-  }) async {
+    List<AgentsAgent> agents,
+  ) async {
     final drafts = <AgentsRoomDraft>[];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: RoomCreateSheet(
-            agents: agents,
-            onSubmit: drafts.add,
-            onCancel: onCancel,
-          ),
+          body: RoomCreateSheet(agents: agents, onSubmit: drafts.add),
         ),
       ),
     );
@@ -281,11 +276,11 @@ void main() {
     );
   });
 
-  testWidgets('cancel is offered when the caller wants it', (tester) async {
-    var cancelled = 0;
-    await pump(tester, [_agent('a', 'amber')], onCancel: () => cancelled++);
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
-    expect(cancelled, 1);
+  testWidgets('no Cancel: the sheet closes with a swipe or its chip', (
+    tester,
+  ) async {
+    await pump(tester, [_agent('a', 'amber')]);
+    expect(find.text('Cancel'), findsNothing);
   });
 
   testWidgets('who answers: Lead picks a lead and rides in the draft with the '

@@ -12,8 +12,8 @@ import 'package:chuk_chat/shared/feedback/app_notification.dart';
 import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/widgets/anchored_menu.dart';
-import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/components/components.dart';
 
 /// Sort options for workspace list
 enum ProjectSortMode { recentlyUpdated, name, mostFiles, mostChats }
@@ -167,7 +167,9 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -280,27 +282,11 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
           ),
         ),
 
-        // Search field (rounded outline, matches reference).
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: SizedBox(
-            height: 48,
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: l.searchWorkspacesHint,
-                prefixIcon: AppIcon(Icons.search, color: iconFg, size: 22),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: AppIcon(Icons.clear, color: iconFg, size: 18),
-                        onPressed: () => _searchController.clear(),
-                      )
-                    : null,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                isDense: true,
-              ),
-              style: const TextStyle(fontSize: 15),
-            ),
+          child: AppSearchField(
+            controller: _searchController,
+            hintText: l.searchWorkspacesHint,
           ),
         ),
 
@@ -700,7 +686,6 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
               : (previewName.hashCode.abs() ~/ 7) % icons.length];
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: isWide ? 480 : screenWidth * 0.9),
         child: Form(
@@ -716,7 +701,7 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
                   decoration: BoxDecoration(
                     color: previewColor.withValues(alpha: isDark ? 0.1 : 0.06),
                     borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(20),
+                      top: Radius.circular(kRadiusDialog),
                     ),
                   ),
                   child: Column(
@@ -741,11 +726,7 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
                       const SizedBox(height: 12),
                       Text(
                         'New Workspace',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          color: iconFg,
-                        ),
+                        style: sheetTitleStyle(Theme.of(context)),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -885,13 +866,6 @@ class _CreateProjectDialogState extends State<_CreateProjectDialog> {
                         onPressed: _submit,
                         style: FilledButton.styleFrom(
                           backgroundColor: previewColor,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 12,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: kBorderRadiusPill,
-                          ),
                         ),
                         child: const Text('Create Workspace'),
                       ),

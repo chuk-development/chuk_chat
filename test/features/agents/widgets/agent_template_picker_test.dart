@@ -205,14 +205,15 @@ void main() {
     expect(find.text('Give it a name.'), findsOneWidget);
   });
 
-  testWidgets('Back returns to the list; Cancel returns null', (tester) async {
+  testWidgets('Back returns to the list; a tap outside returns null', (tester) async {
     final harness = await _open(tester);
     await tester.tap(_key('tpl-research'));
     await tester.pumpAndSettle();
     await tester.tap(_key('tpl-back'));
     await tester.pumpAndSettle();
     expect(_key('tpl-blank'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    expect(find.text('Cancel'), findsNothing);
+    await tester.tapAt(const Offset(180, 10));
     await tester.pumpAndSettle();
     expect(harness.closed, isTrue);
     expect(harness.result, isNull);

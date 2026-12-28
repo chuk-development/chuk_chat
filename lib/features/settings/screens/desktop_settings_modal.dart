@@ -72,6 +72,7 @@ import 'package:chuk_chat/features/settings/screens/secrets_settings_page.dart';
 import 'package:chuk_chat/features/settings/screens/embedding_settings_page.dart';
 import 'package:chuk_chat/features/settings/screens/herenow_settings_page.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_core.dart';
+import 'package:chuk_chat/shared/components/app_search_field.dart';
 
 /// Opens the desktop settings modal over the current chat UI.
 Future<void> showDesktopSettingsModal(
@@ -629,28 +630,10 @@ class _DesktopSettingsModalState extends State<DesktopSettingsModal> {
           // Search.
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: TextField(
+            child: AppSearchField(
               controller: _searchController,
+              hintText: '${l.settings}…',
               onChanged: (v) => setState(() => _query = v),
-              style: TextStyle(color: cs.onSurface, fontSize: 14),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: '${l.settings}…',
-                hintStyle: TextStyle(color: m3.onSurfaceVariant, fontSize: 14),
-                prefixIcon: AppIcon(
-                  Icons.search,
-                  size: 18,
-                  color: m3.onSurfaceVariant,
-                ),
-                filled: true,
-                fillColor: m3.surfaceContainerHigh,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                // A pill, like every other search field in the app.
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(999),
-                  borderSide: BorderSide.none,
-                ),
-              ),
             ),
           ),
           Expanded(

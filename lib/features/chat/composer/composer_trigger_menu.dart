@@ -21,16 +21,9 @@ String triggerGroupLabel(AppLocalizations l, TriggerGroup g) => switch (g) {
 };
 
 class ComposerTriggerMenu extends StatefulWidget {
-  const ComposerTriggerMenu({
-    super.key,
-    required this.controller,
-    this.trailingInset = 0,
-  });
+  const ComposerTriggerMenu({super.key, required this.controller});
 
   final ComposerTriggerController controller;
-
-  /// Space kept free on the right (the desktop's floating send button).
-  final double trailingInset;
 
   static const double rowHeight = 40;
   static const int maxVisibleRows = 6;
@@ -97,7 +90,7 @@ class _ComposerTriggerMenuState extends State<ComposerTriggerMenu> {
             ? 1
             : items.length.clamp(1, ComposerTriggerMenu.maxVisibleRows);
         return Padding(
-          padding: EdgeInsets.only(bottom: 6, right: widget.trailingInset),
+          padding: const EdgeInsets.only(bottom: 6),
           child: Container(
             key: const ValueKey<String>('composer-trigger-menu'),
             decoration: BoxDecoration(

@@ -20,11 +20,20 @@
 /// - [StateSurface], [listItemRadius], [listItemStateLayer]: the one
 ///   interactive list item. Rest, hover, focus, press and selection paint in
 ///   one shape.
+/// - [showAppSheet], [AppSheetFrame]: the one bottom sheet, and the centred
+///   dialog the same content is on a wide window.
+/// - [AppSearchField]: the one search field. [PinnedSettingsSearchBar] is the
+///   same field under a page header.
+/// - [AppPickerRow]: one choice in a picker. `showSearchablePicker` puts the
+///   three together.
 /// - [SidebarFrame]: the desktop sidebar's open and close (fade + content
 ///   glide), shared by the Chats and the Agents halves.
 library;
 
 export 'package:chuk_chat/shared/expressive/expressive_screen.dart';
+export 'package:chuk_chat/shared/components/app_picker_row.dart';
+export 'package:chuk_chat/shared/components/app_search_field.dart';
+export 'package:chuk_chat/shared/components/app_sheet.dart';
 export 'package:chuk_chat/shared/components/page_header.dart';
 export 'package:chuk_chat/shared/components/sidebar_frame.dart';
 export 'package:chuk_chat/shared/components/state_surface.dart';

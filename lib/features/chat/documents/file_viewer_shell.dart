@@ -18,6 +18,8 @@ import 'package:chuk_chat/shared/text/format_bytes.dart';
 import 'package:chuk_chat/features/agents/desktop/desktop_dialog.dart';
 import 'package:chuk_chat/features/chat/documents/desktop_document_host.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
+import 'package:chuk_chat/shared/widgets/quiet_scrollbar.dart';
 
 /// The widest the viewer dialog gets on a desktop window.
 const double kFileViewerMaxWidth = 800;
@@ -32,14 +34,19 @@ Future<T?> showFileViewer<T>(
   final Color scrim = Theme.of(context).colorScheme.scrim
       .withValues(alpha: 0.6);
   if (MobileLayout.isPhone(context)) {
-    final double maxHeight = MediaQuery.sizeOf(context).height * 0.9;
-    return showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    return showAppSheet<T>(
+      context,
+      maxHeightFactor: 0.9,
       barrierColor: scrim,
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      builder: builder,
+      builder: (BuildContext sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const SizedBox(height: 14),
+          const MenuSheetHandle(),
+          Flexible(child: builder(sheetContext)),
+        ],
+      ),
     );
   }
   return showDialog<T>(
@@ -297,7 +304,7 @@ class _FileTextBodyState extends State<FileTextBody> {
             ),
           );
     return SelectionArea(
-      child: Scrollbar(controller: _scroll, child: content),
+      child: QuietScrollbar(controller: _scroll, child: content),
     );
   }
 }

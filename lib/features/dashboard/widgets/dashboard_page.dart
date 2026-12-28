@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
-import 'package:chuk_chat/shared/theme/constants.dart' show kRadiusDialog;
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/features/agents/services/main_agent_launcher.dart';
 import 'package:chuk_chat/features/dashboard/services/dashboard_controller.dart';
@@ -168,10 +167,6 @@ class _DashboardPageState extends State<DashboardPage> {
     final bool? ok = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialog) => AlertDialog(
-        backgroundColor: theme.m3.surfaceContainerHigh,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(kRadiusDialog),
-        ),
         title: Text(l.dashRemoveTitle(w.title)),
         content: Text(l.dashRemoveBody),
         actions: <Widget>[

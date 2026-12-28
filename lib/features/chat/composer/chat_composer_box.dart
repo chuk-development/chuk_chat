@@ -1,8 +1,8 @@
 /// The chat composer's shell: one rounded box, two rows.
 ///
-/// Row one is what you are saying, row two what you can do about it. Every
-/// number here — the 26 corner, the two-pixel hairline at a quarter alpha, the
-/// 8 of padding, the flat neutral shadow — is the mobile chat composer's, so a
+/// Row one is what you are saying, row two what you can do about it. The fill
+/// is the chrome fill of the top bar, the corner [kRadiusXxl], the padding 8:
+/// the phone chat, the Sidekick thread and the group draw this one box, so a
 /// second screen that needs a composer stops inventing a third look. The box
 /// owns the chrome and nothing else: the field, the notices above it and the
 /// targets below it are all handed in, because those differ per screen while
@@ -12,6 +12,9 @@ library;
 import 'package:flutter/material.dart';
 
 import 'package:chuk_chat/features/chat/composer/composer_focus_policy.dart';
+import 'package:chuk_chat/features/chat/composer/composer_metrics.dart';
+import 'package:chuk_chat/shared/layout/floating_chrome_surface.dart';
+import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 
 class ChatComposerBox extends StatelessWidget {
@@ -51,7 +54,7 @@ class ChatComposerBox extends StatelessWidget {
           ...notices,
           field,
           if (actions.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 4),
+            SizedBox(height: ComposerMetrics.rowGap - ComposerMetrics.tapSlop),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: actions,
@@ -122,7 +125,7 @@ class ChatComposerField extends StatelessWidget {
             focusedBorder: InputBorder.none,
             disabledBorder: InputBorder.none,
             contentPadding: const EdgeInsets.only(
-              left: 8,
+              left: 10,
               top: 6,
               bottom: 6,
               right: 6,
@@ -140,8 +143,16 @@ class ChatComposerField extends StatelessWidget {
 
 /// Shared surface for a two-row composer or the chat's pinned send control.
 class ChatComposerFrame extends StatelessWidget {
-  const ChatComposerFrame({super.key, required this.child, this.borderColor});
+  const ChatComposerFrame({
+    super.key,
+    required this.child,
+    this.borderColor,
+    this.minHeight = 0,
+  });
   final Widget child;
+
+  /// The least height of the box (a desktop box is roomier at rest).
+  final double minHeight;
   final Color? borderColor;
   @override
   Widget build(BuildContext context) {
@@ -149,22 +160,17 @@ class ChatComposerFrame extends StatelessWidget {
     final Color iconFg = theme.resolvedIconColor;
     return Container(
       decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor.withValues(alpha: 0.98),
-        borderRadius: BorderRadius.circular(26),
+        // The chrome fill of the bar on top: the two ends of the screen are
+        // one material (CHAT-448). A hairline, no shadow.
+        color: FloatingChromeSurface.fillOf(context, alpha: 1),
+        borderRadius: BorderRadius.circular(kRadiusXxl),
         border: Border.all(
-          color: borderColor ?? iconFg.withValues(alpha: 0.25),
-          width: 2,
+          color: borderColor ?? iconFg.withValues(alpha: 0.10),
         ),
-        // Neutral and small, never a coloured glow (docs/DESIGN.md §8).
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
-      padding: const EdgeInsets.all(8),
+      constraints: BoxConstraints(minHeight: minHeight),
+      // The targets of the last row bring their tap slop with them.
+      padding: EdgeInsets.fromLTRB(8, 8, 8, 8 - ComposerMetrics.tapSlop),
       child: child,
     );
   }

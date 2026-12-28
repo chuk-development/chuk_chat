@@ -7,13 +7,11 @@
 
 import 'package:flutter/material.dart';
 
-import 'package:chuk_chat/shared/theme/constants.dart'
-    show kRadiusDialog, kRadiusMd, kRadiusXs;
+import 'package:chuk_chat/shared/theme/constants.dart' show kRadiusXs;
 import 'package:chuk_chat/l10n/app_localizations.dart';
 import 'package:chuk_chat/l10n/strings_en.dart';
 import 'package:chuk_chat/app/shell/shortcut_registry.dart';
-import 'package:chuk_chat/shared/layout/floating_app_bar.dart'
-    show FloatingHeaderButton;
+import 'package:chuk_chat/shared/components/components.dart';
 
 /// Open the shortcut list over [context].
 Future<void> showShortcutsDialog(BuildContext context) {
@@ -96,9 +94,6 @@ class _ShortcutsDialogState extends State<ShortcutsDialog> {
     }
 
     return Dialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(kRadiusDialog),
-      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480, maxHeight: 560),
         child: Padding(
@@ -112,9 +107,7 @@ class _ShortcutsDialogState extends State<ShortcutsDialog> {
                   Expanded(
                     child: Text(
                       _t(l10n, 'shortcutsTitle', (l) => l.shortcutsTitle),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                      style: sheetTitleStyle(theme),
                     ),
                   ),
                   FloatingHeaderButton(
@@ -132,21 +125,15 @@ class _ShortcutsDialogState extends State<ShortcutsDialog> {
               const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.only(right: 6),
-                child: TextField(
+                child: AppSearchField(
                   key: const ValueKey<String>('shortcuts-search'),
                   controller: _query,
                   autofocus: true,
                   onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: _t(
-                      l10n,
-                      'shortcutsSearchHint',
-                      (l) => l.shortcutsSearchHint,
-                    ),
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(kRadiusMd),
-                    ),
+                  hintText: _t(
+                    l10n,
+                    'shortcutsSearchHint',
+                    (l) => l.shortcutsSearchHint,
                   ),
                 ),
               ),

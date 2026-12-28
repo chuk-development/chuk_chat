@@ -27,6 +27,7 @@ import 'package:chuk_chat/shared/feedback/error_feedback.dart';
 import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 /// The one command from the runbook (docs/RUNBOOK_2026-09-08_USER_BROWSER.md,
 /// steps 1 and 2): build the add-on and register the bridge with the
@@ -508,10 +509,10 @@ Future<void> showUserBrowserSetupSheet(
   final AgentsPermissionsService s =
       service ?? AgentsPermissionsService.instance;
   final AppLocalizations l = _l(context);
-  return expressiveSheet<void>(
+  return showAppSheet<void>(
     context,
     title: l.ubLabelUserBrowser,
-    child: ListenableBuilder(
+    builder: (_) => ListenableBuilder(
       listenable: s,
       builder: (BuildContext context, _) {
         final UserBrowserStatus status =

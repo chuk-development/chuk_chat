@@ -2,7 +2,7 @@
 /// [MobileLayout.minTouchTarget] in both directions.
 ///
 /// It names nothing: it WALKS the tree of the phone's top bar (menu, switch
-/// slot, add, title strip) and of the attachment bar, collects
+/// slot, add) and of the attachment bar, collects
 /// every widget that takes a tap, and measures it. A new control that is added
 /// too small therefore fails here without anyone remembering to list it.
 library;
@@ -11,10 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/features/model_selection/models/chat_model.dart';
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_layout.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_top_bar.dart';
-import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/shared/expressive/motion.dart';
 import 'package:chuk_chat/features/chat/composer/attachment_preview_bar.dart';
@@ -71,19 +69,7 @@ void main() {
       tester,
       Align(
         alignment: Alignment.topCenter,
-        child: MobileTopBar(
-          onMenu: () {},
-          centre: null,
-          onAdd: () {},
-          strip: ChatTitleStrip(
-            entries: const <SwipeChatEntry>[
-              SwipeChatEntry(id: 'home', title: 'Home'),
-              SwipeChatEntry(id: 'a1', title: 'Chief of Staff'),
-            ],
-            selectedId: 'a1',
-            onTap: () {},
-          ),
-        ),
+        child: MobileTopBar(onMenu: () {}, centre: null, onAdd: () {}),
       ),
     );
 

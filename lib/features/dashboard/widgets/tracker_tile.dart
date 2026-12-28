@@ -55,14 +55,7 @@ class TrackerTile extends StatelessWidget {
     final TrackerEntry? last = tracker.undoable;
     final String? choice = await showMenuSheet<String>(
       context,
-      header: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Text(
-          tracker.title,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-      ),
+      title: tracker.title,
       groups: <List<Widget>>[
         <Widget>[
           Builder(

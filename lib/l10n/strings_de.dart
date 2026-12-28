@@ -686,7 +686,6 @@ const Map<String, String> stringsDe = {
   'free': 'Kostenlos',
   'best': 'Beste',
   'autoCheapest': 'Auto',
-  'autoCheapestCurrently': 'Auto · gerade {provider} ({price})',
 
   // ── Message bubble / chat ──────────────────────────────────
   'openInMailApp': 'In Mail-App öffnen',
@@ -760,6 +759,13 @@ const Map<String, String> stringsDe = {
   'models': 'Modelle',
   'searchModels': 'Modelle suchen...',
   'pickerManageModels': 'Modelle verwalten',
+  'composerAdd': 'Hinzufügen',
+  'composerDictate': 'Diktieren',
+  'composerStopRecording': 'Aufnahme stoppen',
+  'composerFullScreen': 'Vollbild',
+  'composerNoImages': 'Dieses Modell kann keine Bilder sehen',
+  'pickerMoreModels': 'Mehr Modelle',
+  'pickerThinking': 'Nachdenken',
   'pickerYourModels': 'Deine Modelle',
   'pickerAllModels': 'Alle Modelle',
   'pickerNoMatches': 'Keine passenden Modelle',
@@ -2391,4 +2397,10 @@ const Map<String, String> stringsDe = {
   'errActionTryAgain': 'Erneut versuchen',
   'errActionSignIn': 'Anmelden',
   'errActionAddCredit': 'Guthaben aufladen',
+  // ── Pickers (CHAT-446) ─────────────────────────────────────
+  'pickerNoMatchFor': 'Nichts passt zu „{query}“.',
+  'pickerEmpty': 'Keine Auswahl vorhanden',
+  'providerSearchHint': 'Anbieter suchen',
+  'providerDisabled': 'Deaktiviert',
+  'autoNow': 'Jetzt {provider} · {details}',
 };

@@ -7,7 +7,10 @@
 // - more `InkWell(`, `InkResponse(` or `ListTile(` calls in a file than the
 //   baseline allows. A list row uses StateSurface, which paints rest, hover,
 //   focus, press and selection in one shape. A file that drew its own ink
-//   is in the baseline; the baseline may only shrink.
+//   is in the baseline; the baseline may only shrink, and
+// - a `showModalBottomSheet` outside app_sheet.dart (use showAppSheet), and
+// - a text field with a search glyph outside app_search_field.dart (use
+//   AppSearchField).
 //
 // After a migration the count in a file goes down, and this test asks to
 // lower the baseline too, so the allowlist cannot grow back silently:
@@ -25,6 +28,9 @@ const String _baselinePath = 'test/repo_checks/ui_library_baseline.json';
 
 /// The library itself, and the chrome widgets it is built from.
 const Set<String> _libraryFiles = <String>{
+  // The targets of the composer: their ink is inset from the tap area.
+  'lib/features/chat/composer/composer_targets.dart',
+  'lib/shared/components/app_search_field.dart',
   'lib/shared/components/page_header.dart',
   'lib/shared/components/state_surface.dart',
   'lib/shared/layout/floating_app_bar.dart',
@@ -41,6 +47,21 @@ final RegExp _ownInk = RegExp(r'(?<![\w.])(InkWell|InkResponse|ListTile)\(');
 final RegExp _sliverAppBar = RegExp(r'(?<![\w.])SliverAppBar\(');
 final RegExp _blur = RegExp(r'(?<![\w.])BackdropFilter\(');
 
+const String _sheetFile = 'lib/shared/components/app_sheet.dart';
+const String _searchFile = 'lib/shared/components/app_search_field.dart';
+
+final RegExp _rawSheet = RegExp(
+  r'(?<![\w.])(showModalBottomSheet|showBottomSheet|expressiveSheet)\b',
+);
+final RegExp _textField = RegExp(r'(?<![\w.])TextF(?:ield|ormField)\(');
+final RegExp _searchGlyph = RegExp(
+  r'Icons\.search(?:_rounded|_outlined)?\b|HugeIcons\.search01\b',
+);
+
+/// Search fields that still draw themselves, each with its reason. Only
+/// remove entries.
+const Set<String> _searchAllowed = <String>{};
+
 int _line(String s, int offset) =>
     '\n'.allMatches(s.substring(0, offset)).length + 1;
 
@@ -56,6 +77,33 @@ List<String> findHeaderCopies(String path, String source) {
       for (final RegExpMatch m in _blur.allMatches(code))
         '$path:${_line(code, m.start)}: BackdropFilter. A header uses '
             'PageHeaderBackdrop (through FloatingAppBar or TopVeil).',
+  ];
+}
+
+/// The end of the call whose opening parenthesis is at [open].
+int _closing(String code, int open) {
+  int depth = 0;
+  for (int i = open; i < code.length; i++) {
+    if (code[i] == '(') depth++;
+    if (code[i] == ')' && --depth == 0) return i;
+  }
+  return code.length;
+}
+
+/// The sheets and search fields one file builds on its own.
+List<String> findSheetAndSearchCopies(String path, String source) {
+  final String code = blankCommentsAndStrings(source);
+  return <String>[
+    if (path != _sheetFile)
+      for (final RegExpMatch m in _rawSheet.allMatches(code))
+        '$path:${_line(code, m.start)}: ${m.group(1)}. Use showAppSheet.',
+    if (path != _searchFile && !_searchAllowed.contains(path))
+      for (final RegExpMatch m in _textField.allMatches(code))
+        if (_searchGlyph.hasMatch(
+          code.substring(m.start, _closing(code, m.end - 1)),
+        ))
+          '$path:${_line(code, m.start)}: a text field with a search glyph. '
+              'Use AppSearchField.',
   ];
 }
 
@@ -110,6 +158,34 @@ Widget b() => BackdropFilter(filter: f, child: x);
         hasLength(1),
       );
     });
+  });
+
+  test('finds a raw sheet and a hand-built search field', () {
+    const String src = '''
+void a(c) => showModalBottomSheet<void>(context: c, builder: b);
+Widget b() => TextField(
+  decoration: InputDecoration(prefixIcon: AppIcon(Icons.search_rounded)),
+);
+Widget c() => TextField(decoration: InputDecoration(prefixIcon: x));
+Widget d() => Row(children: [AppIcon(Icons.search), TextField()]);
+// showModalBottomSheet in a comment does not count
+''';
+    expect(findSheetAndSearchCopies('lib/x.dart', src), hasLength(2));
+    expect(findSheetAndSearchCopies(_sheetFile, src), hasLength(1));
+    expect(findSheetAndSearchCopies(_searchFile, src), hasLength(1));
+  });
+
+  test('every sheet and every search field comes from the library', () {
+    final List<String> problems = <String>[];
+    for (final File file
+        in Directory('lib')
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((File f) => f.path.endsWith('.dart'))) {
+      final String path = file.path.replaceAll(r'\', '/');
+      problems.addAll(findSheetAndSearchCopies(path, file.readAsStringSync()));
+    }
+    expect(problems, isEmpty, reason: 'docs/DESIGN.md §2.3');
   });
 
   test('no page builds its own header material', () {

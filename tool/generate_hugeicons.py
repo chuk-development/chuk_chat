@@ -132,11 +132,17 @@ def attribute_name(key: str) -> str:
     return CAMEL.sub(r"\1-\2", key).lower()
 
 
+def stroke(key: str, value):
+    """The set draws 1.5 in a 24 box. The app's labels are weight 500 to 600,
+    and an 18 to 20 px glyph beside them looked thin: 1.75 matches them."""
+    return "1.75" if key == "strokeWidth" and str(value) == "1.5" else value
+
+
 def to_svg(nodes: list) -> str:
     lines = []
     for tag, attributes in nodes:
         pairs = " ".join(
-            f'{attribute_name(key)}="{value}"'
+            f'{attribute_name(key)}="{stroke(key, value)}"'
             for key, value in attributes.items()
             if key != "key"
         )

@@ -667,7 +667,6 @@ const Map<String, String> stringsEn = {
   'free': 'Free',
   'best': 'Best',
   'autoCheapest': 'Auto',
-  'autoCheapestCurrently': 'Auto · now {provider} ({price})',
 
   // ── Message bubble / chat ──────────────────────────────────
   'openInMailApp': 'Open in Mail App',
@@ -741,6 +740,13 @@ const Map<String, String> stringsEn = {
   'models': 'Models',
   'searchModels': 'Search models...',
   'pickerManageModels': 'Manage models',
+  'composerAdd': 'Add',
+  'composerDictate': 'Dictate',
+  'composerStopRecording': 'Stop recording',
+  'composerFullScreen': 'Full screen',
+  'composerNoImages': 'This model cannot see pictures',
+  'pickerMoreModels': 'More models',
+  'pickerThinking': 'Thinking',
   'pickerYourModels': 'Your models',
   'pickerAllModels': 'All models',
   'pickerNoMatches': 'No matching models',
@@ -2358,4 +2364,10 @@ const Map<String, String> stringsEn = {
   'errActionTryAgain': 'Try again',
   'errActionSignIn': 'Sign in',
   'errActionAddCredit': 'Add credit',
+  // ── Pickers (CHAT-446) ─────────────────────────────────────
+  'pickerNoMatchFor': 'Nothing matches "{query}".',
+  'pickerEmpty': 'Nothing to choose from',
+  'providerSearchHint': 'Search providers',
+  'providerDisabled': 'Disabled',
+  'autoNow': 'Now {provider} · {details}',
 };

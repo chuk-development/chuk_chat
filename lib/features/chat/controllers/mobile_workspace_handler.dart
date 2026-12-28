@@ -66,7 +66,7 @@ class MobileWorkspaceHandler {
               onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
-            ElevatedButton(
+            FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
               child: Text(errorText == null ? 'Create' : 'Try again'),
             ),

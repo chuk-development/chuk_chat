@@ -13,7 +13,7 @@ import 'package:chuk_chat/features/voice/widgets/voice_call_controls.dart';
 import 'package:chuk_chat/features/voice/widgets/voice_call_stage.dart';
 import 'package:chuk_chat/features/voice/widgets/voice_visualizer.dart';
 import 'package:chuk_chat/shared/widgets/anchored_menu.dart';
-import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
+import 'package:chuk_chat/shared/components/components.dart';
 
 /// Back (and the chat button) return to the chat while the call continues.
 /// The close button ends the call.
@@ -392,71 +392,61 @@ class _VoiceCallFullscreenPageState extends State<VoiceCallFullscreenPage> {
   }
 
   Future<void> _chooseVoice() async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (context) => ListenableBuilder(
+    final selected = await showAppSheet<String>(
+      context,
+      builder: (_) => ListenableBuilder(
         listenable: c,
-        builder: (context, _) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.5,
-          builder: (context, scrollController) => ListView(
-            controller: scrollController,
-            padding: const EdgeInsets.all(20),
+        builder: (context, _) => AppSheetFrame(
+          title: 'Choose voice',
+          padding: appSheetListPadding(context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Choose voice',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
               for (final voice in c.availableVoices)
-                ListTile(
-                  title: Text(voice),
+                AppPickerRow(
+                  label: voice,
                   selected: voice == c.voiceId,
                   subtitle: voice == c.defaultVoiceId
-                      ? const Text('Default for new calls')
+                      ? 'Default for new calls'
                       : null,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (voice == c.voiceId)
-                        const HugeIcon(HugeIcons.tick02, size: 20),
-                      IconButton(
-                        tooltip: voice == c.defaultVoiceId
-                            ? 'Default voice'
-                            : 'Use $voice as default',
-                        isSelected: voice == c.defaultVoiceId,
-                        icon: const HugeIcon(HugeIcons.star, size: 20),
-                        color: voice == c.defaultVoiceId
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
-                        onPressed: voice == c.defaultVoiceId
-                            ? null
-                            : () => unawaited(
-                                _action(() => c.setDefaultVoice(voice)),
-                              ),
-                      ),
-                    ],
+                  trailing: ExpressiveIconButton(
+                    tooltip: voice == c.defaultVoiceId
+                        ? 'Default voice'
+                        : 'Use $voice as default',
+                    hugeIcon: HugeIcons.star,
+                    size: 40,
+                    color: Colors.transparent,
+                    onColor: voice == c.defaultVoiceId
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                    onTap: voice == c.defaultVoiceId
+                        ? null
+                        : () => unawaited(
+                            _action(() => c.setDefaultVoice(voice)),
+                          ),
                   ),
                   onTap: () => Navigator.pop(context, voice),
                 ),
-              const SizedBox(height: 12),
-              Text('Engine', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'Applies to your next call.',
-                style: Theme.of(context).textTheme.bodySmall,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Engine', style: sheetTitleStyle(Theme.of(context))),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Applies to your next call.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
               for (final engine in VoiceCallEngine.values)
-                ListTile(
-                  title: Text(_engineTitle(engine)),
-                  subtitle: Text(_engineSubtitle(engine)),
+                AppPickerRow(
+                  label: _engineTitle(engine),
+                  subtitle: _engineSubtitle(engine),
                   selected: engine == c.defaultEngine,
-                  trailing: engine == c.defaultEngine
-                      ? const HugeIcon(HugeIcons.tick02, size: 20)
-                      : null,
                   onTap: engine == c.defaultEngine
                       ? null
                       : () => unawaited(

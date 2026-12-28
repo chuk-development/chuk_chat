@@ -441,14 +441,11 @@ class _DocumentExplorerState extends State<_DocumentExplorer> {
                   banner,
                   const SizedBox(height: 12),
                 ],
-                _SearchField(
+                AppSearchField(
                   controller: _search,
+                  hintText: 'Search files',
                   onChanged: (String value) =>
                       setState(() => options.query = value),
-                  onClear: () => setState(() {
-                    _search.clear();
-                    options.query = '';
-                  }),
                 ),
                 const SizedBox(height: 10),
                 ConnectedGroup(
@@ -554,7 +551,6 @@ class _DocumentExplorerState extends State<_DocumentExplorer> {
     String query,
     bool empty,
   ) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -563,47 +559,10 @@ class _DocumentExplorerState extends State<_DocumentExplorer> {
           child: Row(
             children: [
               Expanded(
-                child: TextField(
+                child: AppSearchField(
                   controller: _search,
+                  hintText: 'Search files',
                   onChanged: (value) => setState(() => options.query = value),
-                  decoration: InputDecoration(
-                    hintText: 'Search files',
-                    prefixIcon: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: HugeIcon(HugeIcons.search01, size: 20),
-                    ),
-                    prefixIconConstraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    suffixIcon: query.isEmpty
-                        ? null
-                        : Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ExpressiveIconButton(
-                              hugeIcon: HugeIcons.cancel01,
-                              tooltip: 'Clear search',
-                              size: 36,
-                              onTap: () => setState(() {
-                                _search.clear();
-                                options.query = '';
-                              }),
-                            ),
-                          ),
-                    suffixIconConstraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    filled: true,
-                    fillColor: scheme.surfaceContainerHighest,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(
-                        ConnectedGroup.outerRadius,
-                      ),
-                      borderSide: BorderSide.none,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -942,78 +901,6 @@ class _Crumb extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// The list's search input, in the shape the roster uses: one rounded filled
-/// field, the app's own glyph inside it, and a clear target that appears only
-/// when there is something to clear.
-class _SearchField extends StatelessWidget {
-  const _SearchField({
-    required this.controller,
-    required this.onChanged,
-    required this.onClear,
-  });
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    final bool hasText = controller.text.isNotEmpty;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(ConnectedGroup.outerRadius),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 5, 7, 5),
-        child: Row(
-          children: <Widget>[
-            HugeIcon(
-              HugeIcons.search01,
-              size: 20,
-              color: scheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                onChanged: onChanged,
-                textInputAction: TextInputAction.search,
-                cursorColor: scheme.primary,
-                style: theme.textTheme.titleMedium,
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  hintText: 'Search files',
-                  hintStyle: theme.textTheme.titleMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  filled: false,
-                ),
-              ),
-            ),
-            hasText
-                ? ExpressiveIconButton(
-                    hugeIcon: HugeIcons.cancel01,
-                    onTap: onClear,
-                    size: 40,
-                    color: scheme.surfaceContainerHigh,
-                    tooltip: 'Clear search',
-                  )
-                : const SizedBox(width: 8, height: 40),
-          ],
-        ),
       ),
     );
   }

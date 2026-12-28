@@ -118,29 +118,28 @@ void main() {
     expect(findIcon(Icons.stop_rounded), findsNothing);
   });
 
-  // The phone draws the desktop composer's target in the desktop's place:
-  // pinned to the top right of the box, beside the text, at 44 x 36. It is
-  // not in the action row under the text (owner: "muss genau gleich sein").
-  testWidgets('the target sits top right of the composer, desktop size', (
+  // Every action is on one line under the text (CHAT-448): plus and the pill
+  // on the left, the microphone and send on the right. The text has the full
+  // width.
+  testWidgets('send ends the action row, in line with the other targets', (
     tester,
   ) async {
     await pumpPhoneChat(tester);
 
-    final Finder target = find.byKey(
-      const ValueKey<String>('composer-send-target'),
+    final Rect send = tester.getRect(
+      find.byKey(const ValueKey<String>('composer-send-target')),
     );
-    expect(target, findsOneWidget);
-    expect(tester.getSize(target), const Size(44, 36));
-
-    final Rect send = tester.getRect(target);
     final Rect field = tester.getRect(find.byType(TextField).first);
     final Rect mic = tester.getRect(findId('mic_button'));
-
-    // Beside the text, on its first line, not below it.
-    expect(send.left, greaterThanOrEqualTo(field.right));
-    expect(send.top, lessThan(field.bottom));
-    expect(send.bottom, lessThanOrEqualTo(mic.top));
-    // Right edge flush with the action row's last target (the microphone).
-    expect(send.right, closeTo(mic.right, 1));
+    final Rect add = tester.getRect(findId('composer_add'));
+    expect(send.top, greaterThanOrEqualTo(field.bottom));
+    expect(send.center.dy, closeTo(mic.center.dy, 0.5));
+    expect(send.center.dy, closeTo(add.center.dy, 0.5));
+    // A finger gets 48 dp on every target of the row.
+    expect(add.height, 48);
+    expect(mic.height, 48);
+    expect(mic.right, lessThanOrEqualTo(send.left));
+    expect(field.right, closeTo(send.right, 1));
+    expect(add.left, closeTo(field.left, 1));
   });
 }

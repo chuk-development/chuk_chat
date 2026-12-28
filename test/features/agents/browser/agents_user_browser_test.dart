@@ -377,9 +377,13 @@ void main() {
       service.handleUserBrowserStatus(_push(_block(connected: false)));
       await tester.pump();
       expect(find.text('Your browser is not connected'), findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey<String>('agents-user-browser-check')),
+      final Finder check = find.byKey(
+        const ValueKey<String>('agents-user-browser-check'),
       );
+      // In a low window the steps scroll.
+      await tester.ensureVisible(check);
+      await tester.pumpAndSettle();
+      await tester.tap(check);
       await tester.pump();
       expect(host.sent.last['type'], 'agent_permissions_get');
     });

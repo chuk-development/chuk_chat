@@ -191,9 +191,8 @@ void main() {
       state.pickedModels.firstWhere((m) => m.id == _flash).providerSlug,
       'relace/fp4',
     );
-    // Everything else the catalogue serves is offered below.
-    expect(state.otherModels.map((m) => m.id), contains('qwen/qwen3.8-27b'));
-    expect(state.otherModels.map((m) => m.id), isNot(contains(_flash)));
+    // The rest of the catalogue is on the model screen, not in the menu.
+    expect(ids, isNot(contains('qwen/qwen3.8-27b')));
     // A saved selection of the retired id marks the successor's row.
     expect(state.menuModelId('deepseek/deepseek-v4.1-flash'), _flash);
   });
@@ -258,6 +257,5 @@ void main() {
       standardModel,
       _glm,
     ]);
-    expect(state.otherModels, isEmpty);
   });
 }

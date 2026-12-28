@@ -710,6 +710,78 @@ void main() {
       expect(controllers.last.state.value.phase, AgentsRelayPhase.paired);
     });
 
+    // CHAT-444: a link that was up is dialled again with no wait.
+    testWidgets('a settled link that drops is dialled again at once', (
+      tester,
+    ) async {
+      final (controllers, _) = await pumpPersistent(tester);
+      await tester.pump(const Duration(seconds: 8)); // A watchdog tick.
+      controllers.single.set(
+        const AgentsRelayState(phase: AgentsRelayPhase.closed),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(controllers, hasLength(2));
+      expect(controllers.last.state.value.phase, AgentsRelayPhase.paired);
+    });
+
+    // CHAT-444: the view dialled the computer used last while the shell was
+    // still restoring the selection. The switch to the other computer came in
+    // the middle of that dial and was dropped, so the open Sidekick stayed on
+    // "Connecting…" with a link to a computer it does not live on.
+    testWidgets('a switch to another computer in the middle of a dial is '
+        'followed at once', (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = await seededStore();
+      final hostPub = await (await AgentsDeviceKeys.generate())
+          .extractPublicKey();
+      await store.savePairing(
+        AgentsStoredPairing(
+          hostUrl: Uri.parse('ws://10.0.0.10:8787'),
+          channelId: 'cowork00cafecafe',
+          channelKey: Uint8List(32),
+          peerDeviceId: 'cowork-host',
+          peerPublicKey: hostPub,
+        ),
+      );
+      const String second = 'local:cowork00cafecafe';
+      final controllers = <_GatedRelayController>[];
+      Widget view(String? hostId) => _app(
+        AgentsThreadView(
+          controllerBuilder: () async {
+            final c = _GatedRelayController(open: controllers.isNotEmpty);
+            controllers.add(c);
+            return c;
+          },
+          sessionSource: const _FakeSessionSource(),
+          pairingStore: store,
+          hostId: hostId,
+        ),
+      );
+      await tester.pumpWidget(view(null));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump();
+      expect(controllers.single.dialled.single.channelId, 'cowork00deadbeef');
+
+      await tester.pumpWidget(view(second));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump();
+      expect(controllers, hasLength(2));
+      expect(controllers.last.dialled.single.hostId, second);
+      expect(controllers.last.state.value.isPaired, isTrue);
+
+      // The first dial ends late. It changes nothing any more.
+      controllers.first.gate.completeError(StateError('replaced'));
+      await tester.pumpAndSettle();
+      expect(controllers, hasLength(2));
+      expect(AgentsRelayLink.instance.controller.value, same(controllers.last));
+      expect(AgentsRelayLinks.instance.primaryHostId, second);
+    });
+
     testWidgets('while the relay is down, dials come at most ~4 s apart, and '
         'the link is back within 5 s of the relay', (tester) async {
       tester.view.physicalSize = const Size(1400, 900);
@@ -1788,6 +1860,25 @@ void main() {
 Future<void> _flushIdleTimers(WidgetTester tester) async {
   await MultiplexSession.shutdown();
   await tester.pumpAndSettle();
+}
+
+/// A fake whose dial waits for the test, unless it is [open].
+class _GatedRelayController extends FakeRelayController {
+  _GatedRelayController({required this.open});
+
+  final bool open;
+  final Completer<void> gate = Completer<void>();
+  final List<AgentsStoredPairing> dialled = <AgentsStoredPairing>[];
+
+  @override
+  Future<void> reconnect({
+    required Uri hostUrl,
+    required AgentsStoredPairing pairing,
+  }) async {
+    dialled.add(pairing);
+    if (!open) await gate.future;
+    await super.reconnect(hostUrl: hostUrl, pairing: pairing);
+  }
 }
 
 /// A fake whose socket can be asked whether it still answers.

@@ -39,6 +39,7 @@ import 'package:chuk_chat/shared/icons/model_logo.dart';
 import 'package:chuk_chat/shared/widgets/searchable_picker.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_surface.dart';
+import 'package:chuk_chat/shared/icons/remote_logo_tile.dart';
 
 /// The " via …" part of the last run's line, with its leading space.
 ///
@@ -607,10 +608,11 @@ class _AgentModelPageState extends State<AgentModelPage> {
           for (final provider in providers)
             ExpressiveRow(
               key: ValueKey<String>('agent_provider_${provider.slug}'),
-              icon: Icons.dns_outlined,
-              tone: provider.slug == state.providerSlug
-                  ? null
-                  : Theme.of(context).m3.surfaceContainerHighest,
+              leading: RemoteLogoTile(
+                url: provider.iconUrl,
+                fallbackIcon: Icons.dns_outlined,
+                size: 42,
+              ),
               title: provider.name,
               // The name keeps two lines next to the Cheapest badge and the
               // check: at 1.3 text scale one line cut it to "RunAnywhe…".

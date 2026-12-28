@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/l10n/app_localizations.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/features/automations/services/agents_automation.dart';
 import 'package:chuk_chat/features/automations/services/automations_source.dart';
@@ -157,10 +158,7 @@ void main() {
   ) async {
     await open(tester, kDesktop, existing: _scheduleRow());
 
-    expect(
-      find.byKey(const ValueKey<String>('automation-editor-dialog')),
-      findsOneWidget,
-    );
+    expect(find.byType(AppSheetDialog), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
     final Rect box = tester.getRect(
       find.byKey(const ValueKey<String>('agents-desktop-dialog-box')),
@@ -197,24 +195,16 @@ void main() {
     await png(tester, 'desktop_edit_bottom');
 
     // The close button closes it.
-    await tester.tap(
-      find.byKey(const ValueKey<String>('automation-editor-close')),
-    );
+    await tester.tap(find.byKey(const ValueKey<String>('app-sheet-close')));
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey<String>('automation-editor-dialog')),
-      findsNothing,
-    );
+    expect(find.byType(AppSheetDialog), findsNothing);
   });
 
   testWidgets('desktop: the new automation opens the same dialog', (
     WidgetTester tester,
   ) async {
     await open(tester, kDesktop);
-    expect(
-      find.byKey(const ValueKey<String>('automation-editor-dialog')),
-      findsOneWidget,
-    );
+    expect(find.byType(AppSheetDialog), findsOneWidget);
     expect(find.text('New automation'), findsOneWidget);
     expectNothingCut(tester);
     await png(tester, 'desktop_new');
@@ -225,10 +215,7 @@ void main() {
   ) async {
     await open(tester, kPhone, existing: _scheduleRow());
     expect(find.byType(BottomSheet), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<String>('automation-editor-dialog')),
-      findsNothing,
-    );
+    expect(find.byType(AppSheetDialog), findsNothing);
     for (final String text in <String>[
       'Daily',
       'Weekdays',

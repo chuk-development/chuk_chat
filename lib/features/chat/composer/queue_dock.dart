@@ -19,7 +19,6 @@ class QueueDock extends StatelessWidget {
     required this.onEdit,
     required this.onRemove,
     this.onSteerNow,
-    this.trailingInset = 0,
   });
 
   final FollowUpQueue queue;
@@ -32,10 +31,6 @@ class QueueDock extends StatelessWidget {
   /// available (an Agents thread): the action is not shown.
   final ValueChanged<String>? onSteerNow;
 
-  /// Space kept free on the right, for a send button floating over the
-  /// composer's top right corner (desktop).
-  final double trailingInset;
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -45,7 +40,7 @@ class QueueDock extends StatelessWidget {
         if (items.isEmpty) return const SizedBox.shrink();
         return Padding(
           key: const ValueKey<String>('composer-queue-dock'),
-          padding: EdgeInsets.only(bottom: 6, right: trailingInset),
+          padding: const EdgeInsets.only(bottom: 6),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

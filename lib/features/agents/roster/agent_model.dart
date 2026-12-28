@@ -45,10 +45,14 @@ class AgentProvider {
     this.promptPrice,
     this.completionPrice,
     this.contextLength,
+    this.iconUrl,
   });
 
   final String slug;
   final String name;
+
+  /// The provider's logo, as the catalogue names it.
+  final String? iconUrl;
 
   /// USD per token, as the catalogue ships it. Null when it is not listed.
   final double? promptPrice;
@@ -68,6 +72,7 @@ class AgentProvider {
     }
 
     final context = raw['context_length'];
+    final icon = raw['icon_url'];
     return AgentProvider(
       slug: slug,
       name: name is String && name.trim().isNotEmpty
@@ -76,6 +81,7 @@ class AgentProvider {
       promptPrice: price('prompt'),
       completionPrice: price('completion'),
       contextLength: context is num ? context.toInt() : null,
+      iconUrl: icon is String && icon.isNotEmpty ? icon : null,
     );
   }
 

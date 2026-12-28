@@ -19,6 +19,8 @@ import 'package:chuk_chat/features/agents/models/agents_room.dart';
 import 'package:chuk_chat/features/agents/hosts/agents_host_tag.dart';
 import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
 import 'package:chuk_chat/features/agents/rooms/room_settings_controls.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
+import 'package:chuk_chat/shared/components/app_search_field.dart';
 
 /// Above this many candidates the list stops being scannable, so the sheet
 /// offers a search field. Below it the field would be one more empty box.
@@ -29,7 +31,6 @@ class RoomCreateSheet extends StatefulWidget {
     super.key,
     required this.agents,
     required this.onSubmit,
-    this.onCancel,
     this.blockedReason,
   });
 
@@ -44,7 +45,6 @@ class RoomCreateSheet extends StatefulWidget {
   blockedReason;
 
   final void Function(AgentsRoomDraft draft) onSubmit;
-  final VoidCallback? onCancel;
 
   @override
   State<RoomCreateSheet> createState() => _RoomCreateSheetState();
@@ -151,23 +151,33 @@ class _RoomCreateSheetState extends State<RoomCreateSheet> {
     final l = roomL10n(context);
     final visible = _visible;
     final members = _members;
-    return SafeArea(
+    return AppSheetFrame(
+      title: l.agentsGroupNew,
+      scrollable: false,
+      footer: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: FilledButton(
+          onPressed: _canCreate ? _submit : null,
+          child: Text(l.agentsGroupCreate),
+        ),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(
+          kAppSheetGutter,
+          4,
+          kAppSheetGutter,
+          0,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l.agentsGroupNew, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 12),
             TextField(
               key: const ValueKey<String>('room-create-name'),
               controller: _nameController,
               decoration: InputDecoration(
                 labelText: l.agentsGroupName,
                 hintText: l.agentsGroupNameHint,
-                border: const OutlineInputBorder(),
-                isDense: true,
                 errorText: _nameError,
               ),
               onChanged: (_) => setState(() {}),
@@ -200,13 +210,9 @@ class _RoomCreateSheetState extends State<RoomCreateSheet> {
                 children: [
                   if (_searchable) ...[
                     const SizedBox(height: 8),
-                    TextField(
+                    AppSearchField(
                       controller: _searchController,
-                      decoration: InputDecoration(
-                        hintText: l.agentsGroupSearchAgents,
-                        border: const OutlineInputBorder(),
-                        isDense: true,
-                      ),
+                      hintText: l.agentsGroupSearchAgents,
                       onChanged: (_) => setState(() {}),
                     ),
                   ],
@@ -283,25 +289,11 @@ class _RoomCreateSheetState extends State<RoomCreateSheet> {
                     decoration: InputDecoration(
                       labelText: l.agentsGroupInstructions,
                       hintText: l.agentsGroupInstructionsHint,
-                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (widget.onCancel != null)
-                  TextButton(onPressed: widget.onCancel, child: Text(l.cancel)),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _canCreate ? _submit : null,
-                  child: Text(l.agentsGroupCreate),
-                ),
-              ],
             ),
           ],
         ),

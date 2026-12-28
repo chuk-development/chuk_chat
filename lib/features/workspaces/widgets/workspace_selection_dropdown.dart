@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:chuk_chat/features/workspaces/models/workspace_model.dart';
 import 'package:chuk_chat/features/workspaces/services/workspace_storage_service.dart';
+import 'package:chuk_chat/features/chat/composer/composer_targets.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
 
@@ -29,7 +30,6 @@ class _WorkspaceSelectionDropdownState
     extends State<WorkspaceSelectionDropdown> {
   List<Workspace> _projects = [];
   StreamSubscription<void>? _projectChangesSubscription;
-  final ValueNotifier<bool> _isHovered = ValueNotifier<bool>(false);
 
   @override
   void initState() {
@@ -44,7 +44,6 @@ class _WorkspaceSelectionDropdownState
   @override
   void dispose() {
     _projectChangesSubscription?.cancel();
-    _isHovered.dispose();
     super.dispose();
   }
 
@@ -73,80 +72,27 @@ class _WorkspaceSelectionDropdownState
     final iconFgColor = theme.resolvedIconColor;
     final bgColor = theme.scaffoldBackgroundColor;
     final selectedProject = _selectedProject;
-    final displayColor = selectedProject?.displayColor;
-
-    // When workspace is active: use workspace color for styling
-    final Color effectiveBgColor = _hasProject
-        ? (displayColor ?? iconFgColor)
-        : bgColor;
-    final Color effectiveIconColor = _hasProject ? Colors.white : iconFgColor;
-
-    final buttonContent = MouseRegion(
-      onEnter: (_) => _isHovered.value = true,
-      onExit: (_) => _isHovered.value = false,
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _isHovered,
-        builder: (context, hovered, child) {
-          final Color borderColor = _hasProject
-              ? (displayColor ?? iconFgColor).withValues(alpha: 0.8)
-              : hovered
-              ? iconFgColor
-              : iconFgColor.withValues(alpha: 0.3);
-          final double borderWidth = _hasProject ? 2.0 : (hovered ? 2.2 : 1.8);
-
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            curve: Curves.easeOutCubic,
-            height: 36,
-            padding: EdgeInsets.symmetric(horizontal: _hasProject ? 8 : 0),
-            decoration: BoxDecoration(
-              color: effectiveBgColor,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: borderColor, width: borderWidth),
+    // The composer's own targets: a round one with nothing picked, the pill
+    // with the name of the workspace in use. The menu button takes the tap.
+    final Widget buttonContent = IgnorePointer(
+      child: selectedProject == null
+          ? const ComposerIconTarget(
+              icon: Icons.folder_outlined,
+              iconSize: 20,
+              label: 'Workspace',
+              filled: true,
+              onTap: null,
+            )
+          : ComposerPill(
+              leading: AppIcon(
+                selectedProject.displayIcon,
+                size: 18,
+                color: selectedProject.displayColor,
+              ),
+              label: selectedProject.name,
+              maxLabelWidth: 120,
+              onTap: null,
             ),
-            child: _hasProject
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppIcon(
-                        selectedProject?.displayIcon ?? Icons.folder,
-                        color: effectiveIconColor,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 6),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 80),
-                        child: Text(
-                          selectedProject?.name ?? '?',
-                          style: TextStyle(
-                            color: effectiveIconColor,
-                            fontSize: 13,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      AppIcon(
-                        Icons.keyboard_arrow_down,
-                        color: effectiveIconColor.withValues(alpha: 0.7),
-                        size: 16,
-                      ),
-                    ],
-                  )
-                // Same size as other icon buttons: 44x36
-                : SizedBox(
-                    width: 44,
-                    height: 36,
-                    child: AppIcon(
-                      Icons.folder_outlined,
-                      color: effectiveIconColor,
-                      size: 20,
-                    ),
-                  ),
-          );
-        },
-      ),
     );
 
     return PopupMenuButton<String?>(

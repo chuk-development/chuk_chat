@@ -31,6 +31,7 @@ import 'package:chuk_chat/features/workspaces/widgets/workspace_actions_mixin.da
 import 'package:chuk_chat/features/workspaces/widgets/workspace_file_viewer.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
 
 class WorkspaceFilesPage extends StatefulWidget {
   final String workspaceId;
@@ -260,81 +261,47 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage>
   // ─── Add content sheet ─────────────────────────────────────────────────
 
   Future<void> _showAddSheet() async {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final m3 = theme.m3;
     final l = AppLocalizations.of(context)!;
 
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: cs.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: m3.outlineVariant,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  l.projectAddContent,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _SheetTile(
-                icon: Icons.upload_file_outlined,
-                label: l.projectUploadFromDevice,
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  _pickFromDevice();
-                },
-              ),
-              _SheetTile(
-                icon: Icons.photo_camera_outlined,
-                label: l.projectTakePhoto,
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  _takePhoto();
-                },
-              ),
-              _SheetTile(
-                icon: Icons.photo_library_outlined,
-                label: l.projectPickImage,
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  _pickImage();
-                },
-              ),
-              _SheetTile(
-                icon: Icons.note_add_outlined,
-                label: l.projectCreateDocument,
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  _createDocument();
-                },
-              ),
-            ],
+    await showMenuSheet<void>(
+      context,
+      title: l.projectAddContent,
+      groups: [
+        [
+          MenuActionRow(
+            icon: Icons.upload_file_outlined,
+            label: l.projectUploadFromDevice,
+            onTap: () {
+              Navigator.pop(context);
+              _pickFromDevice();
+            },
           ),
-        ),
-      ),
+          MenuActionRow(
+            icon: Icons.photo_camera_outlined,
+            label: l.projectTakePhoto,
+            onTap: () {
+              Navigator.pop(context);
+              _takePhoto();
+            },
+          ),
+          MenuActionRow(
+            icon: Icons.photo_library_outlined,
+            label: l.projectPickImage,
+            onTap: () {
+              Navigator.pop(context);
+              _pickImage();
+            },
+          ),
+          MenuActionRow(
+            icon: Icons.note_add_outlined,
+            label: l.projectCreateDocument,
+            onTap: () {
+              Navigator.pop(context);
+              _createDocument();
+            },
+          ),
+        ],
+      ],
     );
   }
 
@@ -443,65 +410,6 @@ class _WorkspaceFilesPageState extends State<WorkspaceFilesPage>
   }
 }
 
-// ─── Tile inside add-content bottom sheet ──────────────────────────────────
-
-class _SheetTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _SheetTile({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final m3 = theme.m3;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: m3.surfaceContainer,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          borderRadius: kBorderRadiusRow,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: cs.primaryContainer.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: AppIcon(icon, size: 22, color: cs.onPrimaryContainer),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-                AppIcon(Icons.chevron_right, color: m3.onSurfaceVariant),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ─── File tile ─────────────────────────────────────────────────────────────
 
 class _FileTile extends StatelessWidget {
@@ -569,39 +477,24 @@ class _FileTile extends StatelessWidget {
                 icon: AppIcon(Icons.more_horiz, color: m3.onSurfaceVariant),
                 onPressed: () async {
                   final l = AppLocalizations.of(context)!;
-                  final choice = await showModalBottomSheet<String>(
-                    context: context,
-                    backgroundColor: theme.colorScheme.surface,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(24),
-                      ),
-                    ),
-                    builder: (ctx) => SafeArea(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(height: 8),
-                          ListTile(
-                            leading: const AppIcon(Icons.visibility_outlined),
-                            title: Text(l.projectView),
-                            onTap: () => Navigator.pop(ctx, 'view'),
-                          ),
-                          ListTile(
-                            leading: const AppIcon(
-                              Icons.delete_outline,
-                              color: Colors.red,
-                            ),
-                            title: Text(
-                              l.delete,
-                              style: const TextStyle(color: Colors.red),
-                            ),
-                            onTap: () => Navigator.pop(ctx, 'delete'),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                      ),
-                    ),
+                  final choice = await showMenuSheet<String>(
+                    context,
+                    title: file.fileName,
+                    groups: [
+                      [
+                        MenuActionRow(
+                          icon: Icons.visibility_outlined,
+                          label: l.projectView,
+                          onTap: () => Navigator.pop(context, 'view'),
+                        ),
+                        MenuActionRow(
+                          icon: Icons.delete_outline,
+                          label: l.delete,
+                          tone: theme.colorScheme.error,
+                          onTap: () => Navigator.pop(context, 'delete'),
+                        ),
+                      ],
+                    ],
                   );
                   if (choice == 'view' && context.mounted) {
                     WorkspaceFileViewer.show(context, file, workspaceId);

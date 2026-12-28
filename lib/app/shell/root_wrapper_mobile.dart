@@ -43,6 +43,7 @@ import 'package:flutter/services.dart';
 import 'package:chuk_chat/features/chat/controllers/chat_debug_snapshot.dart';
 import 'package:chuk_chat/core/share/share_intent_service.dart';
 import 'package:chuk_chat/features/settings/services/workspaces_setting.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 /* ---------- ROOT WRAPPER MOBILE (for Phones) ---------- */
 class RootWrapperMobile extends StatefulWidget {
@@ -785,11 +786,11 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
     if (_artifactSheetOpen) return;
 
     _artifactSheetOpen = true;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
+    showAppSheet<void>(
+      context,
+      // A document, not a menu: it takes the whole height and snaps to a
+      // smaller one (ArtifactBottomSheet).
+      maxHeightFactor: 1,
       barrierColor: Colors.black.withValues(alpha: 0.4),
       builder: (_) => ArtifactBottomSheet(
         onOpenSourceChat: artifact.chatId == _selectedChatId
@@ -871,7 +872,7 @@ class _RootWrapperMobileState extends State<RootWrapperMobile>
     // viewPaddingOf: see the plain build below. The bar has no title pill
     // here, so the chat starts under its one row.
     final double topInset =
-        MediaQuery.viewPaddingOf(context).top + kMobileTopBarRowOnlyHeight;
+        MediaQuery.viewPaddingOf(context).top + kMobileTopBarHeight;
     final List<SwipeChatEntry> entries = _swipeEntries(context);
     final String selectedId = _selectedChatId ?? _kNewChatEntryId;
 

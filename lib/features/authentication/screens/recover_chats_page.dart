@@ -177,7 +177,9 @@ class _RecoverChatsPageState extends State<RecoverChatsPage> {
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: Text(l.deletePermanently),
           ),
         ],
@@ -217,7 +219,9 @@ class _RecoverChatsPageState extends State<RecoverChatsPage> {
                   Navigator.of(ctx).pop(true);
                 }
               },
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
               child: Text(l.confirmDelete),
             ),
           ],

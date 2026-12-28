@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:chuk_chat/features/chat/composer/composer_targets.dart';
 import 'package:chuk_chat/features/settings/services/mobile_chat_preferences.dart';
 
 import 'package:flutter/foundation.dart' show kDebugMode, setEquals;
@@ -38,7 +39,10 @@ import 'package:chuk_chat/features/agents/relay/agents_relay_client.dart';
 import 'package:chuk_chat/features/agents/pairing/agents_host_links.dart';
 import 'package:chuk_chat/features/agents/relay/agents_relay_link.dart';
 import 'package:chuk_chat/features/agents/relay/agents_replay_loader.dart';
+import 'package:chuk_chat/core/network/network_status_service.dart';
+import 'package:chuk_chat/features/agents/relay/agents_relay_warmup.dart';
 import 'package:chuk_chat/features/agents/relay/agents_resume_trace.dart';
+import 'package:chuk_chat/features/agents/relay/agents_warm_transport.dart';
 import 'package:chuk_chat/features/agents/storage/agents_task_outbox.dart';
 import 'package:chuk_chat/features/agents/storage/agents_outbox_flusher.dart';
 import 'package:chuk_chat/features/agents/thread/agents_chat_transport.dart';
@@ -151,6 +155,7 @@ class AgentsThreadView extends StatefulWidget {
     this.panelOpen = false,
     this.topInset = 0,
     this.phoneLayout = false,
+    this.composerPill,
     this.linkReport,
     this.emptyState,
     this.openBrowserView,
@@ -272,6 +277,10 @@ class AgentsThreadView extends StatefulWidget {
   /// phone layout too — that is how the layout is checked on Linux.
   final bool phoneLayout;
 
+  /// Names the Sidekick in the phone composer's action row, with the way
+  /// into its settings (CHAT-447).
+  final ComposerPillBuilder? composerPill;
+
   /// Where this view publishes what it knows about the link: not read yet, no
   /// pairing, connecting, offline, connected. The shell turns it into the
   /// status it shows while there is no conversation (agents_shell_status.dart).
@@ -337,6 +346,49 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// every switch (element tree, render tree, semantics) was the biggest
   /// frame of an agent switch.
   int _screenGeneration = 0;
+
+  /// The reader's hand is on the transcript: fingers down on it, and whether
+  /// it moves. A remount then would take the list from under the finger; the
+  /// finger went on and the new list stood still (CHAT-445).
+  int _fingersOnChat = 0;
+  bool _chatMoving = false;
+
+  bool get _readerIsScrolling => _fingersOnChat > 0 || _chatMoving;
+
+  void _onChatFingerDown(PointerDownEvent _) {
+    _fingersOnChat++;
+    // Whatever moved is held now. This also ends a movement whose end never
+    // came, because its list went away.
+    _chatMoving = false;
+  }
+
+  void _onChatFingerGone(PointerEvent _) {
+    if (_fingersOnChat > 0) _fingersOnChat--;
+    _syncRevisionSoon();
+  }
+
+  bool _onChatScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    if (n is ScrollStartNotification) {
+      _chatMoving = true;
+    } else if (n is ScrollEndNotification) {
+      _chatMoving = false;
+      _syncRevisionSoon();
+    }
+    return false;
+  }
+
+  /// Adopts a replay that was held back while the reader scrolled. After the
+  /// frame: a fling starts right after the finger is gone, and a scroll can
+  /// end inside a layout.
+  void _syncRevisionSoon() {
+    if (_loader.revisionFor(widget.threadKey) == _revision) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) _syncRevision();
+      })
+      ..ensureVisualUpdate();
+  }
 
   /// Wraps the desktop screen, so the pane's wheel fallback can reach the
   /// transcript of whichever screen is mounted. The screen keeps its own
@@ -510,13 +562,29 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// flight — so recovery never depends on a single fragile transition.
   Timer? _watchdogTimer;
 
+  /// Which [_reconnect] is the current one. A dial that was superseded (the
+  /// reader moved to another computer, the app came back from a suspension)
+  /// may still end later; it must not touch the state of its successor.
+  int _dialAttempt = 0;
+
+  /// The same for [reconnect], which also builds the controller.
+  int _rebuild = 0;
+
+  /// Whether [_reconnect] is what set [_busy], and not a pairing.
+  bool _dialling = false;
+
+  /// Whether the link was up at the last watchdog tick. A drop of such a link
+  /// is dialled again with no wait (CHAT-444); one that drops right after it
+  /// came up keeps the backoff, so a flapping host makes no tight loop.
+  bool _linkSettled = false;
+
   /// Capped exponential backoff for auto-reconnect after an unexpected drop
-  /// (CHAT-220): 250 ms, 500 ms, 1 s, 2 s, then 4 s at most. The cap is low
-  /// on purpose. A host that is offline costs no redials at all, because the
-  /// cloud socket stays open and waits for the host
-  /// (`AgentsCloudRelaySocket.offlineHosts`); so the dials that fail here
-  /// fail on the network or the relay, and the app must be back within
-  /// seconds when those return.
+  /// (CHAT-220): at once when the link was settled, then 250 ms, 500 ms, 1 s,
+  /// 2 s, then 4 s at most. The cap is low on purpose. A host that is offline
+  /// costs no redials at all, because the cloud socket stays open and waits
+  /// for the host (`AgentsCloudRelaySocket.offlineHosts`); so the dials that
+  /// fail here fail on the network or the relay, and the app must be back
+  /// within seconds when those return.
   static const Duration _baseBackoff = Duration(milliseconds: 250);
   static const Duration _maxBackoff = Duration(seconds: 4);
 
@@ -606,6 +674,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     MobileChatPreferences.instance.addListener(_refreshView);
     unawaited(MobileChatPreferences.instance.load());
     AgentsCloudRelaySocket.offlineHosts.addListener(_refreshView);
+    NetworkStatusService.isOnlineListenable.addListener(_onNetworkChanged);
     // Safety net (see [_watchdogTimer]): re-arm reconnect on a slow cadence.
     _watchdogTimer = Timer.periodic(
       const Duration(seconds: 8),
@@ -688,6 +757,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     _autoReconnectTimer?.cancel();
     _watchdogTimer?.cancel();
     AgentsCloudRelaySocket.offlineHosts.removeListener(_refreshView);
+    NetworkStatusService.isOnlineListenable.removeListener(_onNetworkChanged);
     _cancelResumeHostWait();
     VerboseService.instance.removeListener(_onVerboseChanged);
     AppThemeService.instance.removeListener(_refreshView);
@@ -743,12 +813,15 @@ class AgentsThreadViewState extends State<AgentsThreadView>
 
   /// How long a resume waits for the old socket to answer before it is
   /// replaced. The relay answers a ping in one round trip; a socket that does
-  /// not answer in this time is treated as dead.
-  static const Duration resumeProbeTimeout = Duration(milliseconds: 1500);
+  /// not answer in this time is treated as dead. Short, because a new transport
+  /// opens next to the question ([AgentsRelayWarmup.resumed]): a wrong "dead"
+  /// costs two round trips and a delta replay, a wrong "alive" is what the
+  /// reader waits for (CHAT-444).
+  static const Duration resumeProbeTimeout = Duration(milliseconds: 300);
 
   /// How long a kept socket has for the HOST to answer the post-resume replay
   /// before it is replaced after all. See [_awaitHostAfterResume].
-  static const Duration resumeHostAnswerTimeout = Duration(seconds: 2);
+  static const Duration resumeHostAnswerTimeout = Duration(milliseconds: 1200);
 
   /// The app is in front again (bead chuk_chat-kl8x).
   ///
@@ -774,6 +847,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// ([_awaitHostAfterResume]); the queued prompts wait for that answer.
   Future<void> _onResumed() async {
     final AgentsRelayController? controller = _controller;
+    AgentsRelayWarmup.resumed(_storedPairing);
     if (controller != null &&
         controller.state.value.isPaired &&
         controller is AgentsLinkProbe) {
@@ -814,6 +888,9 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     // Android may leave a suspended socket marked paired. Replace it on
     // resume rather than waiting for a heartbeat or an old backoff timer.
     if (_storedPairing != null) {
+      // A dial from before the suspension waits on a socket that may be dead.
+      _supersedeDial();
+      _rebuildingForResume = false;
       unawaited(reconnect(force: true));
       return;
     }
@@ -888,6 +965,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   void _onHostAnsweredAfterResume() {
     final AgentsRelayController? watched = _resumeHostController;
     _cancelResumeHostWait();
+    AgentsWarmTransport.clear();
     AgentsResumeTrace.mark('resume: host answered, socket confirmed');
     if (watched != null &&
         identical(watched, _controller) &&
@@ -965,7 +1043,9 @@ class AgentsThreadViewState extends State<AgentsThreadView>
   /// reconnect.
   Future<void> _switchHost(String hostId) async {
     final AgentsPairingStore? store = widget.pairingStore;
-    if (store == null || _busy) return;
+    // Not in the middle of a pairing. A dial to the computer the reader just
+    // left is no reason to stay there: it is superseded below.
+    if (store == null || (_busy && !_dialling)) return;
     AgentsStoredPairing? next;
     try {
       next = await store.loadPairing(hostId: hostId);
@@ -974,6 +1054,8 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     }
     if (!mounted || next == null || widget.hostId != hostId) return;
     if (_storedPairing?.hostId == hostId) return;
+    _supersedeDial();
+    _rebuildingForResume = false;
     final AgentsStoredPairing? leaving = _storedPairing;
     final AgentsRelayController? old = _controller;
     final AgentsHostLinks? hostLinks = AgentsHostLinks.current;
@@ -1386,6 +1468,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     // nothing answers (bead cowork-gnr8).
     _ledger.sweep();
     final AgentsRelayController? controller = _controller;
+    _linkSettled = controller != null && controller.state.value.isPaired;
     if (controller != null && controller.state.value.isPaired) {
       // A prompt whose send failed is waiting out its backoff in a queue this
       // view may not belong to. Nothing else re-looks at the other threads'
@@ -1417,15 +1500,41 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     _reconnectAttempts = 0;
   }
 
+  /// The device is online again: whatever the backoff still waits for is over.
+  void _onNetworkChanged() {
+    if (!mounted || !NetworkStatusService.isOnline) return;
+    if (_storedPairing == null || _busy || _lastDialRefused) return;
+    final AgentsRelayPhase? phase = _controller?.state.value.phase;
+    if (phase != AgentsRelayPhase.closed && phase != AgentsRelayPhase.error) {
+      return;
+    }
+    _resetReconnectBackoff();
+    _linkSettled = true;
+    _scheduleAutoReconnect();
+  }
+
+  /// Lets go of a [_reconnect] that is still running, so that a new one can
+  /// start now. Its controller is replaced and disposed by the caller's dial.
+  void _supersedeDial() {
+    if (!_dialling) return;
+    _dialAttempt++;
+    _dialling = false;
+    if (mounted) setState(() => _busy = false);
+  }
+
   void _scheduleAutoReconnect() {
     if (_autoReconnectTimer != null || widget.pairingStore == null) return;
     final exponent = _reconnectAttempts.clamp(0, 8);
     final Duration cap = _lastDialRefused ? _authBackoff : _maxBackoff;
-    final delayMs = (_baseBackoff.inMilliseconds * (1 << exponent)).clamp(
-      0,
-      cap.inMilliseconds,
-    );
-    _reconnectAttempts++;
+    final bool atOnce = _linkSettled && !_lastDialRefused;
+    _linkSettled = false;
+    final delayMs = atOnce
+        ? 0
+        : (_baseBackoff.inMilliseconds * (1 << exponent)).clamp(
+            0,
+            cap.inMilliseconds,
+          );
+    if (!atOnce) _reconnectAttempts++;
     _failedReconnects++;
     // Counted as a failure the moment it is scheduled, so the user-facing
     // "offline" state follows the retries rather than a phase transition.
@@ -1446,20 +1555,23 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     // `mounted` too: the auto-reconnect timer awaits `_buildController`
     // first, and the view can be disposed during that await (review F6).
     if (!mounted || controller == null || stored == null || _busy) return;
+    final int attempt = ++_dialAttempt;
     setState(() {
       _localError = null;
       _busy = true;
+      _dialling = true;
     });
     try {
       // The authenticated host may have migrated our loopback trust to its
       // cloud route since this view was mounted. Do not keep dialling a stale
       // in-memory URL after a host restart.
       final latest = await widget.pairingStore?.reloadPairing(stored) ?? stored;
-      if (!mounted) return;
+      if (!mounted || attempt != _dialAttempt) return;
       _storedPairing = latest;
       _setPrimaryHost(latest.hostId);
       AgentsResumeTrace.mark('reconnect: pairing loaded');
       await controller.reconnect(hostUrl: latest.hostUrl, pairing: latest);
+      if (attempt != _dialAttempt) return;
       _lastDialRefused = false;
       AgentsResumeTrace.mark('reconnect: relay handshake done');
       final session = widget.sessionSource.current();
@@ -1468,12 +1580,16 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         AgentsResumeTrace.mark('reconnect: account provisioned');
       }
     } catch (error) {
+      if (attempt != _dialAttempt) return;
       _lastDialRefused =
           error is AgentsCloudRelayException &&
           (error.code == 'auth_error' || error.code == 'no_session');
       if (mounted) setState(() => _localError = _connectionFailureText(error));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (attempt == _dialAttempt) {
+        _dialling = false;
+        if (mounted) setState(() => _busy = false);
+      }
     }
   }
 
@@ -1485,12 +1601,18 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       return;
     }
     _resetReconnectBackoff();
+    final int rebuild = ++_rebuild;
     _rebuildingForResume = true;
     if (mounted) setState(() {});
     try {
       AgentsResumeTrace.mark('forced reconnect: rebuilding controller');
       await _buildController();
       AgentsResumeTrace.mark('forced reconnect: controller built');
+      // A dial that began during the build ran on the controller this one has
+      // just replaced. Left alone it kept [_busy], and the new controller was
+      // never dialled at all.
+      if (rebuild != _rebuild) return;
+      _supersedeDial();
       await _reconnect();
       AgentsResumeTrace.mark('forced reconnect: done');
     } catch (error) {
@@ -1499,8 +1621,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
       }
       if (mounted) setState(() => _localError = _kComputerAway);
     } finally {
-      _rebuildingForResume = false;
-      if (mounted) setState(() {});
+      if (rebuild == _rebuild) {
+        _rebuildingForResume = false;
+        if (mounted) setState(() {});
+      }
     }
   }
 
@@ -2455,6 +2579,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     setState(() {
       _waitingForRows = false;
       _revision = revision;
+      _chatMoving = false;
       _screenGeneration++;
     });
   }
@@ -2467,6 +2592,10 @@ class AgentsThreadViewState extends State<AgentsThreadView>
     if (revision == _revision) return;
     if (_ledger.isRunning(widget.threadKey)) {
       AgentsResumeTrace.mark('replay revision $revision held: run in flight');
+      return;
+    }
+    if (_readerIsScrolling) {
+      AgentsResumeTrace.mark('replay revision $revision held: reader scrolls');
       return;
     }
     AgentsResumeTrace.mark('replay revision $revision painted (remount)');
@@ -2505,7 +2634,15 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         // the page colour, as the phone's top bar does: the messages scroll
         // up behind it and disappear before they reach a chip. Only the
         // first row starts below the header's row, so nothing covers it.
-        final Widget chat = _buildChat(context, desktop: desktop);
+        final Widget chat = Listener(
+          onPointerDown: _onChatFingerDown,
+          onPointerUp: _onChatFingerGone,
+          onPointerCancel: _onChatFingerGone,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onChatScroll,
+            child: _buildChat(context, desktop: desktop),
+          ),
+        );
         // The header floats over the transcript, so a wheel over it (or
         // anything else above the list) scrolls the chat: right after
         // folding the panes the pointer still rests on the header's toggle.
@@ -2780,6 +2917,7 @@ class AgentsThreadViewState extends State<AgentsThreadView>
         composerAbove: above,
         composerSeat: seat,
         agentsTitle: widget.title,
+        composerPill: widget.composerPill,
         unreadSince: widget.unreadSince,
         onUnreadSeen: widget.onUnreadSeen,
         onToggleSidebar: _noopToggleSidebar,

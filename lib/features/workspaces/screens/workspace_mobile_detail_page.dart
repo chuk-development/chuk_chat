@@ -30,6 +30,7 @@ import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/shared/icons/icon_map.dart';
+import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
 
 class WorkspaceMobileDetailPage extends StatefulWidget {
   final String workspaceId;
@@ -130,7 +131,9 @@ class _WorkspaceMobileDetailPageState extends State<WorkspaceMobileDetailPage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: Text(l.delete),
           ),
         ],
@@ -163,9 +166,6 @@ class _WorkspaceMobileDetailPageState extends State<WorkspaceMobileDetailPage> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setDialogState) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-            ),
             title: Text(l.projectEditProjectTitle),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -280,43 +280,31 @@ class _WorkspaceMobileDetailPageState extends State<WorkspaceMobileDetailPage> {
             icon: Icons.more_vert,
             tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
             onPressed: () async {
-              final theme = Theme.of(context);
-              final choice = await showModalBottomSheet<String>(
-                context: context,
-                backgroundColor: theme.colorScheme.surface,
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                ),
-                builder: (ctx) => SafeArea(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(height: 8),
-                      ListTile(
-                        leading: const AppIcon(Icons.edit_outlined),
-                        title: Text(l.projectEditProject),
-                        onTap: () => Navigator.pop(ctx, 'edit'),
-                      ),
-                      ListTile(
-                        leading: const AppIcon(Icons.notes_outlined),
-                        title: Text(l.projectInstructions),
-                        onTap: () => Navigator.pop(ctx, 'instructions'),
-                      ),
-                      ListTile(
-                        leading: const AppIcon(
-                          Icons.delete_outline,
-                          color: Colors.red,
-                        ),
-                        title: Text(
-                          l.projectDeleteProject,
-                          style: const TextStyle(color: Colors.red),
-                        ),
-                        onTap: () => Navigator.pop(ctx, 'delete'),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  ),
-                ),
+              final choice = await showMenuSheet<String>(
+                context,
+                title: ws.name,
+                groups: [
+                  [
+                    MenuActionRow(
+                      icon: Icons.edit_outlined,
+                      label: l.projectEditProject,
+                      onTap: () => Navigator.pop(context, 'edit'),
+                    ),
+                    MenuActionRow(
+                      icon: Icons.notes_outlined,
+                      label: l.projectInstructions,
+                      onTap: () => Navigator.pop(context, 'instructions'),
+                    ),
+                  ],
+                  [
+                    MenuActionRow(
+                      icon: Icons.delete_outline,
+                      label: l.projectDeleteProject,
+                      tone: Theme.of(context).colorScheme.error,
+                      onTap: () => Navigator.pop(context, 'delete'),
+                    ),
+                  ],
+                ],
               );
               if (!mounted) return;
               if (choice == 'edit') _editNameDescription();

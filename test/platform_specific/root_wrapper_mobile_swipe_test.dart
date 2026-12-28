@@ -15,7 +15,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:chuk_chat/features/chat/screens/chat_ui_mobile.dart';
 import 'package:chuk_chat/app/shell/mobile/mobile_top_bar.dart';
-import 'package:chuk_chat/features/chat/screens/chat_title_strip.dart';
 import 'package:chuk_chat/features/chat/screens/swipe_chat_pager.dart';
 import 'package:chuk_chat/app/shell/root_wrapper_mobile.dart';
 import 'package:chuk_chat/features/chat/sidebar/sidebar_mobile.dart';
@@ -148,11 +147,10 @@ void main() {
       moreOrLessEquals(menu.center.dy, epsilon: 0.5),
     );
     expect(add.center.dy, moreOrLessEquals(menu.center.dy, epsilon: 0.5));
-    expect(find.byType(ChatTitleStrip), findsNothing);
     expect(find.text('New chat'), findsNothing);
     expect(
       tester.widget<ChukChatUIMobile>(find.byType(ChukChatUIMobile)).topInset,
-      24 + kMobileTopBarRowOnlyHeight,
+      24 + kMobileTopBarHeight,
     );
 
     await tester.tap(findId('mobile_menu_button'));

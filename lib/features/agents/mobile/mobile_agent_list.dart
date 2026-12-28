@@ -76,6 +76,7 @@ import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/widgets/anchored_menu.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/features/agents/rooms/room_faces.dart';
+import 'package:chuk_chat/shared/components/app_search_field.dart';
 
 /// The account monogram: "alex.smith@…" → "A", "Alex Smith" → "AS".
 String accountMonogram(String? label) {
@@ -670,10 +671,11 @@ class _MobileAgentListState extends State<MobileAgentList> {
               tooltip: 'Close search',
               semanticsId: 'mobile_home_search_close',
             ),
-            middle: _SearchField(
+            middle: AppSearchField(
               controller: _query,
               focusNode: _searchFocus,
               height: kMobileChromeChip,
+              hintText: 'Search agents',
               onClear: () => setState(_query.clear),
             ),
           )
@@ -693,10 +695,11 @@ class _MobileAgentListState extends State<MobileAgentList> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _SearchField(
+                child: AppSearchField(
                   controller: _query,
                   focusNode: _searchFocus,
                   height: _barControlHeight,
+                  hintText: 'Search agents',
                   onClear: () => setState(_query.clear),
                 ),
               ),
@@ -995,109 +998,6 @@ class _BarChip extends StatelessWidget {
     onPressed: onTap,
     accent: accent,
   );
-}
-
-/// The roster's search input: one rounded, filled field that carries its own
-/// glyph and its own clear target.
-///
-/// It is a field and it looks like one. A bare [TextField] on the header's
-/// background had no shape at all, so the row simply lost its title and gained
-/// a caret. It takes the height of the switch it replaces and of the target
-/// beside it, and its corner is that switch's corner — a field that grew
-/// taller than the button next to it was the one thing in the row that looked
-/// borrowed from another screen.
-class _SearchField extends StatelessWidget {
-  const _SearchField({
-    required this.controller,
-    required this.focusNode,
-    required this.height,
-    required this.onClear,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-
-  /// The height of the row's other controls, so the field is their sibling.
-  final double height;
-
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    final TextTheme text = Theme.of(context).textTheme;
-    final bool hasText = controller.text.isNotEmpty;
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(height / 2),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 7, 0),
-        child: Row(
-          children: <Widget>[
-            HugeIcon(
-              HugeIcons.search01,
-              size: 20,
-              color: scheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                textInputAction: TextInputAction.search,
-                cursorColor: scheme.primary,
-                style: text.titleMedium,
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  // The field's height comes from the box around it now, so
-                  // the input takes only the room its own line needs.
-                  contentPadding: EdgeInsets.zero,
-                  hintText: 'Search agents',
-                  hintStyle: text.titleMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  filled: false,
-                ),
-              ),
-            ),
-            // The clear target appears only when there is something to clear,
-            // and it grows in rather than popping into the field.
-            AnimatedSwitcher(
-              duration: kExpressiveShort,
-              switchInCurve: kExpressiveDecelerate,
-              transitionBuilder: (Widget child, Animation<double> t) =>
-                  ScaleTransition(
-                    scale: t,
-                    child: FadeTransition(opacity: t, child: child),
-                  ),
-              child: hasText
-                  ? ExpressiveIconButton(
-                      key: const ValueKey<bool>(true),
-                      hugeIcon: HugeIcons.cancel01,
-                      onTap: onClear,
-                      size: 40,
-                      color: scheme.surfaceContainerHigh,
-                      tooltip: 'Clear',
-                      semanticsId: 'mobile_home_search_clear',
-                    )
-                  : const SizedBox(
-                      key: ValueKey<bool>(false),
-                      width: 8,
-                      height: 40,
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class MobileAgentRow extends StatelessWidget {

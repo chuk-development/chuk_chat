@@ -19,6 +19,7 @@ import 'package:chuk_chat/features/chat/documents/chat_document_view.dart';
 import 'package:chuk_chat/features/media/widgets/document_viewer.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/features/artifacts/widgets/sandbox_artifact_block.dart';
+import 'package:chuk_chat/shared/components/app_search_field.dart';
 
 part 'chat_documents_explorer.dart';
 

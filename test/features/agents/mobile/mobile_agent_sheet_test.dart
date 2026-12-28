@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chuk_chat/features/agents/mobile/mobile_agent_sheet.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
 
 import '../../../platform_specific/mobile/mobile_support.dart';
@@ -65,13 +66,13 @@ void main() {
     expect(find.text('Rooms'), findsNothing);
     expect(find.text('Settings'), findsNothing);
 
-    // Every row is a full-width, ≥ 48 dp target. The menu surface keeps a
-    // 16 dp margin on each side, so "full width" is the sheet's width.
+    // Every row is a full-width, ≥ 48 dp target. The menu surface keeps the
+    // sheet's margin on each side, so "full width" is the sheet's width.
     final Size row = tester.getSize(
       find.widgetWithText(MenuActionRow, 'Copy Debug Chat'),
     );
     expect(row.height, greaterThanOrEqualTo(48));
-    expect(row.width, kPhoneSize.width - 32);
+    expect(row.width, kPhoneSize.width - 2 * kAppSheetMenuInset);
 
     await tester.tap(find.text('Copy Debug Chat'));
     await tester.pumpAndSettle();

@@ -391,7 +391,9 @@ class _AgentRosterViewState extends State<AgentRosterView> {
           TextButton(
             key: const ValueKey<String>('agents-confirm-button'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: const Text('Delete'),
           ),
         ],

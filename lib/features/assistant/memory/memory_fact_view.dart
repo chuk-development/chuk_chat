@@ -20,6 +20,7 @@ import 'package:chuk_chat/shared/icons/huge_icon.dart';
 import 'package:chuk_chat/shared/theme/constants.dart';
 import 'package:chuk_chat/shared/theme/theme_extensions.dart';
 import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 /// Runs [edit] and says how it went. [done] is shown when it worked.
 Future<void> runMemoryEdit(
@@ -76,14 +77,7 @@ class _MemoryFactViewState extends State<MemoryFactView> {
     if (all == null) return;
     final String? path = await showMenuSheet<String>(
       context,
-      header: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Text(
-          memoryStrings(context).memMoveTo,
-          style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-      ),
+      title: memoryStrings(context).memMoveTo,
       groups: <List<Widget>>[
         for (final (_, List<MemoryTopic> topics) in all.byFolder)
           <Widget>[
@@ -316,68 +310,36 @@ class _EditFactState extends State<_EditFact> {
   Widget build(BuildContext context) {
     final AppLocalizations l = memoryStrings(context);
     final ThemeData theme = Theme.of(context);
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          24,
-          20,
-          20 + MediaQuery.viewInsetsOf(context).bottom,
+    return AppSheetFrame(
+      title: l.memEdit,
+      subtitle: l.memEditHint,
+      footer: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: ExpressiveButton(
+          key: const ValueKey<String>('memory-edit-save'),
+          label: l.memSave,
+          onTap: () => Navigator.of(context).pop(_text.text),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Text(
-              l.memEdit,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            MemoryMeta(l.memEditHint, maxLines: 2),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: theme.m3.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(kRadiusLg),
-              ),
-              child: TextField(
-                key: const ValueKey<String>('memory-edit-text'),
-                controller: _text,
-                autofocus: true,
-                minLines: 2,
-                maxLines: 8,
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  filled: false,
-                  contentPadding: EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                ExpressiveButton(
-                  label: l.memHistCancel,
-                  tonal: true,
-                  onTap: () => Navigator.of(context).pop(),
-                ),
-                ExpressiveButton(
-                  key: const ValueKey<String>('memory-edit-save'),
-                  label: l.memSave,
-                  onTap: () => Navigator.of(context).pop(_text.text),
-                ),
-              ],
-            ),
-          ],
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: theme.m3.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(kRadiusLg),
+        ),
+        child: TextField(
+          key: const ValueKey<String>('memory-edit-text'),
+          controller: _text,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 8,
+          decoration: const InputDecoration(
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+            contentPadding: EdgeInsets.symmetric(vertical: 14),
+          ),
         ),
       ),
     );

@@ -283,9 +283,8 @@ mixin ChatSessionMixin<T extends ChatScreen> on ChatOutboxMixin<T> {
     );
   }
 
-  Widget buildQueueDock({double trailingInset = 0}) => QueueDock(
+  Widget buildQueueDock() => QueueDock(
     queue: followUps.queue,
-    trailingInset: trailingInset,
     onEdit: (id, text) => setState(() => followUps.edit(id, text)),
     onRemove: (id) => setState(() => followUps.remove(id)),
     onSteerNow: followUps.steerAvailable
@@ -303,45 +302,30 @@ mixin ChatSessionMixin<T extends ChatScreen> on ChatOutboxMixin<T> {
           agentName: widget.isAgentsChat ? widget.agentsTitle : null,
         );
 
-  /// The right inset the composer keeps free for [buildSendButton]'s
-  /// targets: wider while the voice target stands beside stop (CHAT-335).
-  /// Pass the same [busy] as to [buildSendButton].
-  double sendTargetInset({required bool busy}) =>
-      ComposerSendButton.chatInsetFor(
-        stopping: ComposerSendButton.stopsWhile(
-          busy: busy,
-          micActive: audioHandler.isMicActive,
-        ),
-        loading: audioHandler.isTranscribingAudio,
-        voiceAvailable: composerVoice != null,
-      );
-
-  Widget buildSendButton({
+  /// Send, stop or voice: the end of the composer's action row, on the
+  /// phone and on the desktop.
+  Widget buildSendTarget({
     required bool hasAttachments,
     required bool busy,
     required VoidCallback onStop,
     required String semanticsId,
     String? sendTooltip,
-  }) => Positioned(
-    top: 0,
-    right: 0,
-    child: ComposerSendButton.chat(
-      controller: composerController,
-      hasAttachments: hasAttachments,
-      recording: audioHandler.isMicActive,
-      loading: audioHandler.isTranscribingAudio,
-      busy: busy,
-      onStop: onStop,
-      sendRecording: handleAudioSend,
-      sendText: sendOrSubmitEdit,
-      // While a reply streams this also draws the voice target beside stop.
-      // Starting the call there does not stop the reply: the call is a pill
-      // over the chat, and its spoken tasks queue behind the running turn
-      // (ChatVoiceBinding, VoiceTurnQueue.isBusy).
-      onVoice: composerVoice,
-      semanticsId: semanticsId,
-      sendTooltip: sendTooltip,
-    ),
+  }) => ComposerSendButton.chat(
+    controller: composerController,
+    hasAttachments: hasAttachments,
+    recording: audioHandler.isMicActive,
+    loading: audioHandler.isTranscribingAudio,
+    busy: busy,
+    onStop: onStop,
+    sendRecording: handleAudioSend,
+    sendText: sendOrSubmitEdit,
+    // While a reply streams this also draws the voice target beside stop.
+    // Starting the call there does not stop the reply: the call is a pill
+    // over the chat, and its spoken tasks queue behind the running turn
+    // (ChatVoiceBinding, VoiceTurnQueue.isBusy).
+    onVoice: composerVoice,
+    semanticsId: semanticsId,
+    sendTooltip: sendTooltip,
   );
 
   @override

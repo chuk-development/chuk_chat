@@ -24,6 +24,7 @@ import 'package:chuk_chat/features/settings/widgets/expressive_settings.dart';
 import 'package:chuk_chat/shared/layout/floating_app_bar.dart';
 import 'package:chuk_chat/shared/widgets/menu_tile_group.dart';
 import 'package:chuk_chat/features/settings/widgets/settings_list_view.dart';
+import 'package:chuk_chat/shared/components/app_sheet.dart';
 
 AppLocalizations _l10n(BuildContext context) =>
     AppLocalizations.of(context) ?? AppLocalizations(const Locale('en'));
@@ -260,13 +261,18 @@ Future<AgentsLoginEntry?> showLoginVaultSheet(
   String? initialOrigin,
 }) {
   final AppLocalizations l = _l10n(context);
-  return expressiveSheet<AgentsLoginEntry>(
+  return showAppSheet<AgentsLoginEntry>(
     context,
-    title: entry == null ? l.loginVaultAdd : l.loginVaultEditTitle,
-    child: LoginVaultForm(
-      vault: vault,
-      entry: entry,
-      initialOrigin: initialOrigin,
+    builder: (_) => AppSheetFrame(
+      title: entry == null ? l.loginVaultAdd : l.loginVaultEditTitle,
+      scrollable: false,
+      child: AppSheetFlexBody(
+        child: LoginVaultForm(
+          vault: vault,
+          entry: entry,
+          initialOrigin: initialOrigin,
+        ),
+      ),
     ),
   );
 }
@@ -531,167 +537,172 @@ class _LoginVaultFormState extends State<LoginVaultForm> {
     final bool hasTotp = entry?.hasTotp ?? false;
     final String? hostError = _hostError;
     return Flexible(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            ExpressiveField(
-              child: TextField(
-                key: const ValueKey<String>('login-vault-field-site'),
-                controller: _site,
-                enabled: !_editing,
-                autocorrect: false,
-                enableSuggestions: false,
-                keyboardType: TextInputType.url,
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  labelText: l.loginVaultSite,
-                  hintText: 'https://github.com',
-                ),
-                onChanged: (_) {
-                  _clearErrors();
-                  setState(() {});
-                },
-              ),
-            ),
-            _help(
-              'site',
-              origin == null || _editing ? null : l.loginVaultSiteKeeps(origin),
-            ),
-            ExpressiveField(
-              child: TextField(
-                key: const ValueKey<String>('login-vault-field-username'),
-                controller: _username,
-                enabled: !_editing,
-                autocorrect: false,
-                enableSuggestions: false,
-                keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  labelText: l.loginVaultUsername,
-                ),
-                onChanged: (_) => _clearErrors(),
-              ),
-            ),
-            _help('username', null),
-            _secretField(
-              key: 'password',
-              controller: _password,
-              undo: _passwordUndo,
-              label: l.loginVaultPassword,
-              obscure: !_showPassword,
-              suffix: ExpressiveIconButton(
-                key: const ValueKey<String>('login-vault-toggle-password'),
-                hugeIcon: _showPassword ? HugeIcons.viewOff : HugeIcons.view,
-                size: 40,
-                color: Colors.transparent,
-                onColor: theme.colorScheme.onSurfaceVariant,
-                tooltip: _showPassword
-                    ? l.loginVaultHidePassword
-                    : l.loginVaultShowPassword,
-                onTap: () => setState(() => _showPassword = !_showPassword),
-              ),
-            ),
-            _help('password', _editing ? l.loginVaultPasswordEditHelp : null),
-            if (!_removeTotp) ...<Widget>[
-              _secretField(
-                key: 'totp',
-                controller: _totp,
-                undo: _totpUndo,
-                label: l.loginVaultTotp,
-                suffix: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (widget.canScan ?? agentsCameraIsDefault())
-                      ExpressiveIconButton(
-                        key: const ValueKey<String>('login-vault-scan-totp'),
-                        hugeIcon: HugeIcons.qrCode,
-                        size: 40,
-                        color: Colors.transparent,
-                        onColor: theme.colorScheme.onSurfaceVariant,
-                        tooltip: l.loginVaultScanQr,
-                        onTap: _saving ? null : () => unawaited(_scanTotp()),
-                      ),
-                    ExpressiveIconButton(
-                      key: const ValueKey<String>('login-vault-paste-totp'),
-                      hugeIcon: HugeIcons.clipboardPaste,
-                      size: 40,
-                      color: Colors.transparent,
-                      onColor: theme.colorScheme.onSurfaceVariant,
-                      tooltip: l.loginVaultPasteTotp,
-                      onTap: _saving ? null : () => unawaited(_pasteTotp()),
-                    ),
-                  ],
+      child: AppScrollFade(
+        color: appSheetColor(context),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ExpressiveField(
+                child: TextField(
+                  key: const ValueKey<String>('login-vault-field-site'),
+                  controller: _site,
+                  enabled: !_editing,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    labelText: l.loginVaultSite,
+                    hintText: 'https://github.com',
+                  ),
+                  onChanged: (_) {
+                    _clearErrors();
+                    setState(() {});
+                  },
                 ),
               ),
               _help(
-                'totp',
-                _totpRead ??
-                    (hasTotp ? l.loginVaultTotpKeep : l.loginVaultTotpHelp),
-              ),
-            ],
-            if (hasTotp)
-              ExpressiveSwitchRow(
-                key: const ValueKey<String>('login-vault-remove-totp'),
-                title: l.loginVaultTotpRemove,
-                value: _removeTotp,
-                onChanged: _saving
+                'site',
+                origin == null || _editing
                     ? null
-                    : (bool v) => setState(() {
-                        _removeTotp = v;
-                        if (v) _clearTotp();
-                      }),
+                    : l.loginVaultSiteKeeps(origin),
               ),
-            ExpressiveField(
-              child: TextField(
-                key: const ValueKey<String>('login-vault-field-label'),
-                controller: _label,
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  labelText: l.loginVaultLabel,
-                ),
-                onChanged: (_) => _clearErrors(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            ExpressiveInfoCard(
-              key: const ValueKey<String>('login-vault-model-never'),
-              text: l.loginVaultModelNever,
-            ),
-            const SizedBox(height: 18),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Opacity(
-                opacity: _saving ? 0.6 : 1,
-                child: ExpressiveButton(
-                  key: const ValueKey<String>('login-vault-save'),
-                  label: l.loginVaultSave,
-                  icon: Icons.check,
-                  onTap: () => unawaited(_save()),
+              ExpressiveField(
+                child: TextField(
+                  key: const ValueKey<String>('login-vault-field-username'),
+                  controller: _username,
+                  enabled: !_editing,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    labelText: l.loginVaultUsername,
+                  ),
+                  onChanged: (_) => _clearErrors(),
                 ),
               ),
-            ),
-            if (_saving)
-              const Padding(
-                padding: EdgeInsets.only(top: 10),
-                child: LinearProgressIndicator(minHeight: 2),
+              _help('username', null),
+              _secretField(
+                key: 'password',
+                controller: _password,
+                undo: _passwordUndo,
+                label: l.loginVaultPassword,
+                obscure: !_showPassword,
+                suffix: ExpressiveIconButton(
+                  key: const ValueKey<String>('login-vault-toggle-password'),
+                  hugeIcon: _showPassword ? HugeIcons.viewOff : HugeIcons.view,
+                  size: 40,
+                  color: Colors.transparent,
+                  onColor: theme.colorScheme.onSurfaceVariant,
+                  tooltip: _showPassword
+                      ? l.loginVaultHidePassword
+                      : l.loginVaultShowPassword,
+                  onTap: () => setState(() => _showPassword = !_showPassword),
+                ),
               ),
-            if (hostError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  hostError,
-                  key: const ValueKey<String>('login-vault-error'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
+              _help('password', _editing ? l.loginVaultPasswordEditHelp : null),
+              if (!_removeTotp) ...<Widget>[
+                _secretField(
+                  key: 'totp',
+                  controller: _totp,
+                  undo: _totpUndo,
+                  label: l.loginVaultTotp,
+                  suffix: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (widget.canScan ?? agentsCameraIsDefault())
+                        ExpressiveIconButton(
+                          key: const ValueKey<String>('login-vault-scan-totp'),
+                          hugeIcon: HugeIcons.qrCode,
+                          size: 40,
+                          color: Colors.transparent,
+                          onColor: theme.colorScheme.onSurfaceVariant,
+                          tooltip: l.loginVaultScanQr,
+                          onTap: _saving ? null : () => unawaited(_scanTotp()),
+                        ),
+                      ExpressiveIconButton(
+                        key: const ValueKey<String>('login-vault-paste-totp'),
+                        hugeIcon: HugeIcons.clipboardPaste,
+                        size: 40,
+                        color: Colors.transparent,
+                        onColor: theme.colorScheme.onSurfaceVariant,
+                        tooltip: l.loginVaultPasteTotp,
+                        onTap: _saving ? null : () => unawaited(_pasteTotp()),
+                      ),
+                    ],
+                  ),
+                ),
+                _help(
+                  'totp',
+                  _totpRead ??
+                      (hasTotp ? l.loginVaultTotpKeep : l.loginVaultTotpHelp),
+                ),
+              ],
+              if (hasTotp)
+                ExpressiveSwitchRow(
+                  key: const ValueKey<String>('login-vault-remove-totp'),
+                  title: l.loginVaultTotpRemove,
+                  value: _removeTotp,
+                  onChanged: _saving
+                      ? null
+                      : (bool v) => setState(() {
+                          _removeTotp = v;
+                          if (v) _clearTotp();
+                        }),
+                ),
+              ExpressiveField(
+                child: TextField(
+                  key: const ValueKey<String>('login-vault-field-label'),
+                  controller: _label,
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    labelText: l.loginVaultLabel,
+                  ),
+                  onChanged: (_) => _clearErrors(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ExpressiveInfoCard(
+                key: const ValueKey<String>('login-vault-model-never'),
+                text: l.loginVaultModelNever,
+              ),
+              const SizedBox(height: 18),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Opacity(
+                  opacity: _saving ? 0.6 : 1,
+                  child: ExpressiveButton(
+                    key: const ValueKey<String>('login-vault-save'),
+                    label: l.loginVaultSave,
+                    icon: Icons.check,
+                    onTap: () => unawaited(_save()),
                   ),
                 ),
               ),
-          ],
+              if (_saving)
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: LinearProgressIndicator(minHeight: 2),
+                ),
+              if (hostError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    hostError,
+                    key: const ValueKey<String>('login-vault-error'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
